@@ -8,5 +8,6 @@
     },
     "prettier.tabWidth": 4,
     "prettier.useTabs": false,
-    "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"]
+    "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+    "rust-analyzer.linkedProjects": ["rust/backend/Cargo.toml", "rust/shared/Cargo.toml"]
 }
