@@ -1,0 +1,9 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "baseUrl": ".",
+        "allowSyntheticDefaultImports": true
+    },
+    "include": ["src/**/*", ".env.json"],
+    "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.spec.ts", "src/**/__tests__/*"]
+}

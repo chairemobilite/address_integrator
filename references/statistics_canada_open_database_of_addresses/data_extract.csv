@@ -1,0 +1,1000 @@
+latitude,longitude,source_id,id,group_id,street_no,street,str_name,str_type,str_dir,unit,city,postal_code,full_addr,city_pcs,str_name_pcs,str_type_pcs,str_dir_pcs,csduid,csdname,pruid,provider
+47.98535,-67.61149,255842,dde2a8623a6ad7026515,926349,,Woods Road,Woods,,,,,,Woods Road,,WOOD,RD,,2406904,Ruisseau-Ferguson,24,Province of New Brunswick
+47.45901,-68.52242,283910,8f8ca223493ad1c1c3f1,945664,,Chemin Tier 4,Tier 4,,,,,,Chemin Tier 4,,TIER 4,CH,,2413005,Dégelis,24,Province of New Brunswick
+45.48989,-75.72049,,8d69d650753e7e0ef390,2129719,88,Rue de Lacaune,Lacaune,Rue,,,,,88 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49063,-75.72171,,b57f014f69984d764dfa,2046904,115,Rue de Lacaune,Lacaune,Rue,,,,,115 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49015,-75.72161,,4ebaff2804d64ae2dffc,2046054,112,Rue de Lacaune,Lacaune,Rue,,,,,112 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49060,-75.72152,,210af1db7bb44a273ed4,2045732,111,Rue de Lacaune,Lacaune,Rue,,,,,111 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49039,-75.72039,,fb0d046b321d9eb190ad,2129332,87,Rue de Lacaune,Lacaune,Rue,,,,,87 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49035,-75.72021,,f5723f98c57b16047477,2127779,83,Rue de Lacaune,Lacaune,Rue,,,,,83 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49033,-75.72001,,ff96795fb048c84abd72,2125268,79,Rue de Lacaune,Lacaune,Rue,,,,,79 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49286,-75.72051,,f3fe5913ed46fbf2ad12,2071216,203,Rue de Sérignan,Sérignan,Rue,,,,,203 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43525,-75.74512,,1a00e0b80ee5861c9964,2046794,115,Rue Bisson,Bisson,Rue,,,,,115 Rue Bisson,GATINEAU,BISSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43883,-75.74480,,82711e4afe88561593da,2062270,165,Rue Bisson,Bisson,Rue,,,,,165 Rue Bisson,GATINEAU,BISSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46503,-75.74945,,43b85eb761f371b28928,2109847,54,Rue Georges-Bilodeau,Georges-Bilodeau,Rue,,,,,54 Rue Georges-Bilodeau,GATINEAU,GEORGES BILODEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43879,-75.78614,,bc18a2ebe7e3cb2e7a1f,2101531,442,Boulevard des Grives,Grives,Boulevard,,,,,442 Boulevard des Grives,GATINEAU,GRIVES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.43871,-75.78606,,d6ff33b6f8d7d1611cd5,2101456,440,Boulevard des Grives,Grives,Boulevard,,,,,440 Boulevard des Grives,GATINEAU,GRIVES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.49031,-75.72235,,47609616a4cad25d3a2f,2051373,128,Rue de Lacaune,Lacaune,Rue,,,,,128 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49066,-75.72191,,d0945a62dbad607bb59f,2048061,119,Rue de Lacaune,Lacaune,Rue,,,,,119 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49079,-75.72271,,1049742988017600e253,2053808,135,Rue de Lacaune,Lacaune,Rue,,,,,135 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49104,-75.72236,,c51e9065539ade21ec77,2042850,104,Rue de Sérignan,Sérignan,Rue,,,,,104 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49010,-75.72142,,55de8fbe1a7abfd861ac,2043962,108,Rue de Lacaune,Lacaune,Rue,,,,,108 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49006,-75.72124,,6f36e7d607fd0eab264c,2042742,104,Rue de Lacaune,Lacaune,Rue,,,,,104 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49042,-75.72058,,5fbf2636bcba55d2d384,2131451,91,Rue de Lacaune,Lacaune,Rue,,,,,91 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49303,-75.72173,,0519f87fafec4cc80a64,2066643,183,Rue de Sérignan,Sérignan,Rue,,,,,183 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49304,-75.72021,,d5dbb1fa81edb45e3a75,2073420,216,Rue de Sérignan,Sérignan,Rue,,,,,216 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49659,-75.68316,,d34763fe9d3780c76bed,2124274,766,Rue Nobert,Nobert,Rue,,,,,766 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51446,-75.62046,,233403bef45630c9d0af,2128267,84,Rue des Pommetiers,Pommetiers,Rue,,,,,84 Rue des Pommetiers,GATINEAU,POMMETIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43114,-75.71885,,77d9843919e83ec90fe1,2046023,112,Rue Garneau,Garneau,Rue,,,,,112 Rue Garneau,GATINEAU,GARNEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43913,-75.78636,,0eb37d107d5d2aff4337,2101732,448,Boulevard des Grives,Grives,Boulevard,,,,,448 Boulevard des Grives,GATINEAU,GRIVES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.52887,-75.48214,,88e5c5db5fb553a6d7ac,2059659,155,Rue des Hauts-Bois,Hauts-Bois,Rue,,,,,155 Rue des Hauts-Bois,GATINEAU,HAUTS BOIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47570,-75.68188,,050019b623627b0c05e1,2068959,195,Chemin de la Savane,Savane,Chemin,,D,,,195(D) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47586,-75.68195,,63fcb790f88e796d29d8,2068959,195,Chemin de la Savane,Savane,Chemin,,E,,,195(E) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.50003,-75.67713,,594f76d134ff26c2bb27,2095643,388,Rue Lahaie,Lahaie,Rue,,D,,,388(D) Rue Lahaie,GATINEAU,LAHAIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40687,-75.85716,,7c5d4bfa4b5106078814,2056234,142,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,142 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40682,-75.85715,,eff19366365ac2f7def2,2056472,143,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,143 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40670,-75.85698,,454539646b145be86bf0,2065006,176,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,176 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40673,-75.85693,,0c65d752194e8eea0b53,2065124,177,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,177 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40605,-75.85601,,ef5a5a93092d90a157a2,2106282,5,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,5 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40601,-75.85607,,7c94a5743f9128a2aac4,2114576,6,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,6 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40598,-75.85612,,112a7a1a47a7a1fc266a,2121079,7,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,7 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40595,-75.85617,,f1b5243575684eba969c,2126302,8,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,8 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50355,-75.66624,,c509166c1c0ef41a5f7a,2081437,268,Rue du Merlot,Merlot,Rue,,,,,268 Rue du Merlot,GATINEAU,MERLOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50344,-75.66586,,398d0ad95535161140df,2082683,276,Rue du Merlot,Merlot,Rue,,,,,276 Rue du Merlot,GATINEAU,MERLOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40172,-75.84777,,c765307b9318d4b7c7e5,2126419,80,Rue du Collège,Collège,Rue,,,,,80 Rue du Collège,GATINEAU,COLLEGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40639,-75.85707,,7c4347e5365378264935,2110942,55,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,55 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40704,-75.85799,,2424ef59d14ccd07de38,2122425,72,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,72 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40704,-75.85785,,35d6d4e7968e1e03efe7,2122823,73,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,73 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40699,-75.85781,,8b325f1f574c8759e993,2123217,74,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,74 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40704,-75.85893,,e76de450eab71548c04f,2129850,88,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,88 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49102,-75.72211,,e05285d625e5430881a9,2041533,100,Rue de Sérignan,Sérignan,Rue,,,,,100 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48964,-75.71916,,3b0e0adc62ea2d5a733b,2114848,60,Rue de Lacaune,Lacaune,Rue,,,,,60 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50479,-75.65820,,e1c8a463010252837cd8,2046102,112,Rue de l'Orée-des-Bois,Orée-des-Bois,Rue,,,,,112 Rue de l'Orée-des-Bois,GATINEAU,OREE DES BOIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51218,-75.53591,,9c096ac7c732eb385460,2069310,1984,Boulevard Maloney Est,Maloney,Boulevard,Est,,,,1984 Boulevard Maloney Est,GATINEAU,MALONEY,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.48976,-75.71973,,322112a1745f73f32203,2122262,72,Rue de Lacaune,Lacaune,Rue,,,,,72 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49027,-75.71963,,d1015431df118b3aba47,2121782,71,Rue de Lacaune,Lacaune,Rue,,,,,71 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49023,-75.71923,,c05ff68d0dd8308a74d6,2116721,63,Rue de Lacaune,Lacaune,Rue,,,,,63 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41932,-75.84394,,dd0f3e2fed93de4b38bc,2077010,238,Rue Fred-Forsythe,Fred-Forsythe,Rue,,,,,238 Rue Fred-Forsythe,GATINEAU,FRED FORSYTHE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53605,-75.48349,,f6e4dfb365789012ee29,2045586,1109,Rue de Neuville,Neuville,Rue,,,,,1109 Rue de Neuville,GATINEAU,NEUVILLE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.54608,-75.42104,,12ef61cdb89e40531b5d,2127963,833,Chemin de Masson,Masson,Chemin,,,,,833 Chemin de Masson,GATINEAU,MASSON,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47601,-75.68197,,1c46d4053237ac0b1929,2068959,195,Chemin de la Savane,Savane,Chemin,,F,,,195(F) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47595,-75.68238,,921d3bb827e34eeef25c,2068959,195,Chemin de la Savane,Savane,Chemin,,G,,,195(G) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47590,-75.68276,,91506a549cfcf076c55f,2068959,195,Chemin de la Savane,Savane,Chemin,,I,,,195(I) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.50004,-75.67699,,bc939386588e32d8487b,2095643,388,Rue Lahaie,Lahaie,Rue,,B,,,388(B) Rue Lahaie,GATINEAU,LAHAIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40774,-75.85680,,08c5e44c11dae6345b81,2057541,148,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,148 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40706,-75.85718,,caf3f57734b7dd9505c3,2054577,138,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,138 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40696,-75.85717,,0a3608b2e4152d8d626a,2055822,140,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,140 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40679,-75.85682,,03f1f00b8d853be23ecd,2065398,179,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,179 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40683,-75.85660,,dd07ee6ea49aaf9c348d,2066393,181,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,181 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40643,-75.85600,,fbe680cb9223708f3706,2066509,182,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,182 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40619,-75.85580,,db063a9998cd5899fe10,2040490,1,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,1 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40612,-75.85590,,bf42c5dc0dd80d38d13a,2085873,3,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,3 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40189,-75.85448,,3d125121f707a2f4dd6a,2128152,84,Rue Front,Front,Rue,,,,,84 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39969,-75.84197,,e7a6eca11ba865ce2c2f,2056190,142,Rue North,North,Rue,,,,,142 Rue North,GATINEAU,NORTH,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40626,-75.85768,,4a9181e3c37ccaba9244,2102236,45,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,45 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40642,-75.85742,,9e577d92469295c4c204,2106741,50,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,50 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40649,-75.85732,,6b6a38e28a9ca26649e1,2108501,52,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,52 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40697,-75.85810,,e398ff218f4ddaaaa1c6,2121412,70,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,70 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40693,-75.85772,,3d47dc161a97f02cf7af,2123737,75,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,75 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40685,-75.85762,,899c2e20eef2009ccbe2,2124564,77,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,77 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49074,-75.72228,,f8e819f39d01e83b0242,2051080,127,Rue de Lacaune,Lacaune,Rue,,,,,127 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49302,-75.72213,,2792d8c6f10512558633,2064810,175,Rue de Sérignan,Sérignan,Rue,,,,,175 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49002,-75.72105,,c64aa70d06520fdeabff,2041419,100,Rue de Lacaune,Lacaune,Rue,,,,,100 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49049,-75.72095,,ba9ef784ff470c99c86f,2133907,99,Rue de Lacaune,Lacaune,Rue,,,,,99 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48998,-75.72087,,654b109d14c2ee9eb752,2133045,96,Rue de Lacaune,Lacaune,Rue,,,,,96 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49046,-75.72077,,f44acd430a3e83236ed8,2132718,95,Rue de Lacaune,Lacaune,Rue,,,,,95 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51467,-75.62091,,884065b99efb9673ae9c,2129398,87,Rue des Pommetiers,Pommetiers,Rue,,,,,87 Rue des Pommetiers,GATINEAU,POMMETIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58615,-75.42026,,8d0fa8d15dfe86f5b9bd,2132739,95,Rue Maclaren Ouest,Maclaren,Rue,Ouest,,,,95 Rue Maclaren Ouest,GATINEAU,MACLAREN,RUE,W,2481017,Gatineau,24,Ville de Gatineau
+45.58005,-75.40951,,01c1538c2e3c09318020,2056805,145,Rue Churchill,Churchill,Rue,,,,,145 Rue Churchill,GATINEAU,CHURCHILL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.59170,-75.41038,,fa56760eebdf308e4730,2101711,447,Rue de la Scierie,Scierie,Rue,,,,,447 Rue de la Scierie,GATINEAU,SCIERIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47554,-75.68185,,6d8c455e582f5320bc46,2068959,195,Chemin de la Savane,Savane,Chemin,,C,,,195(C) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47588,-75.68304,,18a8362b86b5e4b8b66f,2068959,195,Chemin de la Savane,Savane,Chemin,,J,,,195(J) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47560,-75.68300,,666fe5d267828329c724,2068959,195,Chemin de la Savane,Savane,Chemin,,K,,,195(K) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47593,-75.68258,,88f0fe9f845de8868d94,2068959,195,Chemin de la Savane,Savane,Chemin,,H,,,195(H) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40729,-75.85659,,38aa908505558321aa05,2059755,155,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,155 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40737,-75.85679,,1ab7599b8a4f8ff766a5,2052610,130,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,130 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40733,-75.85692,,06055d27328b56cef6c1,2053178,132,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,132 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40701,-75.85719,,5468a23301e15722c871,2054819,139,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,139 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40651,-75.85645,,2a598f7357fa314be265,2062557,166,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,166 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40653,-75.85689,,e976bf735894be1f0546,2064509,173,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,173 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40661,-75.85699,,f76b6d6aedfd36f6c9c4,2064823,175,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,175 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40615,-75.85586,,c6b34f216d838825a54e,2069889,2,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,2 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50431,-75.66678,,36f50668fb82b8c61ad0,2076485,232,Rue du Merlot,Merlot,Rue,,,,,232 Rue du Merlot,GATINEAU,MERLOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51645,-75.61437,,fe6a1ea82a9c09b96ec2,2092327,35,Rue Tony,Tony,Rue,,,,,35 Rue Tony,GATINEAU,TONY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40645,-75.85737,,28d47fec61835de86653,2107629,51,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,51 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40647,-75.85716,,14895b71c983d16d482d,2109273,53,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,53 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40675,-75.85764,,96b944294de9af083921,2124937,78,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,78 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40652,-75.85800,,cc2ff0bc7a214eacc44f,2128695,85,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,85 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49160,-75.72373,,eea158c983de750731d9,2085362,299,Rue de Saint-Vallier,Saint-Vallier,Rue,,,,,299 Rue de Saint-Vallier,GATINEAU,ST VALLIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48962,-75.71850,,63fb3d8b776b99547a4d,2108290,52,Rue de Lacaune,Lacaune,Rue,,,,,52 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48985,-75.71840,,c424258e8b4afdc0fdf1,2104402,48,Rue de Lacaune,Lacaune,Rue,,,,,48 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49634,-75.60519,,abdfc7530dee2e2093a5,2041391,100,Rue Hamel,Hamel,Rue,,,,,100 Rue Hamel,GATINEAU,HAMEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49302,-75.72154,,93b1da9231f3a84753db,2067166,187,Rue de Sérignan,Sérignan,Rue,,,,,187 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49303,-75.72133,,949ead2858dfe2b9d790,2068473,191,Rue de Sérignan,Sérignan,Rue,,,,,191 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48972,-75.71954,,c588600c3cf12aef4855,2119542,68,Rue de Lacaune,Lacaune,Rue,,,,,68 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48969,-75.71935,,afea58dc776cb46fc851,2117306,64,Rue de Lacaune,Lacaune,Rue,,,,,64 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49331,-75.72077,,7147733d3b144255e281,2071367,204,Rue de Sérignan,Sérignan,Rue,,,,,204 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49325,-75.72059,,8a283d8cec31f63af560,2071851,208,Rue de Sérignan,Sérignan,Rue,,,,,208 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49317,-75.72044,,650157b07cbfb4666e80,2072976,212,Rue de Sérignan,Sérignan,Rue,,,,,212 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41926,-75.74643,,b7a99bae7e2048bffe1b,2126274,8,Rue Sainte-Ursule,Sainte-Ursule,Rue,,,,,8 Rue Sainte-Ursule,GATINEAU,ST URSULE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44374,-75.85399,,d0dee154300e1eda708a,2041894,1010,Chemin Klock,Klock,Chemin,,,,,1010 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.56893,-75.43281,,63ea2cae94dbe538a6a0,2065967,18,Rue Racan,Racan,Rue,,,,,18 Rue Racan,GATINEAU,RACAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49163,-75.72395,,b083b3fe25f3717db6c0,2085118,295,Rue de Saint-Vallier,Saint-Vallier,Rue,,,,,295 Rue de Saint-Vallier,GATINEAU,ST VALLIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49035,-75.72258,,160915e07029bcb05520,2053065,132,Rue de Lacaune,Lacaune,Rue,,,,,132 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48955,-75.71879,,aef0d23d120890095de7,2111496,56,Rue de Lacaune,Lacaune,Rue,,,,,56 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51501,-75.61683,,193a5a500b0a0e58659a,2109989,54,Rue des Pommetiers,Pommetiers,Rue,,,,,54 Rue des Pommetiers,GATINEAU,POMMETIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49086,-75.59698,,6217bdd87c2cfb695a77,2130877,9,Rue Servant,Servant,Rue,,,,,9 Rue Servant,GATINEAU,SERVANT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48994,-75.72068,,c5098da29b499c4382e6,2131814,92,Rue de Lacaune,Lacaune,Rue,,,,,92 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48985,-75.72030,,08d69aedc5d744034d89,2128189,84,Rue de Lacaune,Lacaune,Rue,,,,,84 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48979,-75.71992,,dab8b177556a9c839b7a,2124039,76,Rue de Lacaune,Lacaune,Rue,,,,,76 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40699,-75.85892,,e9180d53d5238dd31926,2129444,87,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,87 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40724,-75.85892,,d4298cbc51a069359ef9,2131938,92,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,92 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40767,-75.85776,,91c28c59daeaa0a9b29d,2048166,119,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,119 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40752,-75.85750,,fdba8b1888bb650f0bab,2050421,124,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,124 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40743,-75.85749,,f60d983674a645866fbc,2050910,126,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,126 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47561,-75.68279,,a36209dc28a6a74057dc,2068959,195,Chemin de la Savane,Savane,Chemin,,L,,,195(L) Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40763,-75.85661,,a4844de1c7d6825f110c,2059003,151,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,151 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40730,-75.85705,,a2017b543ee1d32deca5,2053640,134,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,134 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40729,-75.85712,,0308ab594d7665fd66f7,2053897,135,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,135 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40720,-75.85721,,7f53e87ec86dcc50cb2c,2054168,136,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,136 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40640,-75.85594,,f38d51b865a35f931175,2066654,183,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,183 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40637,-75.85588,,b288538edb0e4023fdae,2066811,184,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,184 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40633,-75.85582,,b8c60a4ff033e58f284f,2066940,185,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,185 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40629,-75.85578,,201490517830e7cd04f3,2067047,186,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,186 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50196,-75.66429,,306de88365d8221a072d,2065372,179,Rue Radmore,Radmore,Rue,,,,,179 Rue Radmore,GATINEAU,RADMORE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39966,-75.84248,,f5e9e84bc751b759fef6,2052569,130,Rue North,North,Rue,,,,,130 Rue North,GATINEAU,NORTH,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40629,-75.85764,,91f2fca33a28411b2e40,2102974,46,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,46 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40632,-75.85758,,8903e349f12542a383b6,2103806,47,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,47 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40680,-75.85840,,ebb88251cc70762c7fc8,2118027,65,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,65 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40683,-75.85835,,75ad547633ebeab61654,2118551,66,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,66 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40669,-75.85774,,e82e38b5fecec5f8fcb1,2126662,80,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,80 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40665,-75.85779,,0e877a4e68195febfae9,2127086,81,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,81 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40662,-75.85784,,271b232e449a70b4120c,2127468,82,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,82 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.85870,,78e8bc6b91e917e125b7,2134021,99,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,99 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.85862,,ba8a22aecaa8e300fdcc,2041557,100,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,100 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40767,-75.85769,,ae8e759d66c9d88fb2a5,2049332,120,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,120 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40672,-75.85768,,244f0bedc5b82af58585,2125400,79,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,79 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.85849,,f9b3c95601d975f4b20b,2042148,102,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,102 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40721,-75.85857,,b88e0446531c656cf075,2043178,105,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,105 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40766,-75.85798,,89cb511bea980faa46bf,2047355,116,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,116 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40766,-75.85784,,b4786345f376cdb35018,2047857,118,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,118 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39651,-75.84665,,afc26f468477e06773ca,2118272,66,Rue Bancroft,Bancroft,Rue,,,,,66 Rue Bancroft,GATINEAU,BANCROFT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42339,-75.79922,,29ffbea30aadd90b0717,2068933,195,Rue des Montagnais,Montagnais,Rue,,,,,195 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42539,-75.79688,,d41b647b2b52f0cbe337,2110007,54,Rue Robert-Pilon,Robert-Pilon,Rue,,,,,54 Rue Robert-Pilon,GATINEAU,ROBERT PILON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42456,-75.79670,,1ad731473fb86e937ffc,2099478,42,Rue Robert-Pilon,Robert-Pilon,Rue,,,,,42 Rue Robert-Pilon,GATINEAU,ROBERT PILON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39978,-75.84540,,7c648c3a03da717c3d23,2117939,65,Rue North,North,Rue,,,,,65 Rue North,GATINEAU,NORTH,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47705,-75.74887,,e252c7a83d9fe08ed4fe,2074978,225,Rue du Dôme,Dôme,Rue,,,,,225 Rue du Dôme,GATINEAU,DOME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47482,-75.74803,,e300f427ede4a9d6b7fe,2060160,158,Rue du Dôme,Dôme,Rue,,,,,158 Rue du Dôme,GATINEAU,DOME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47285,-75.74349,,9c14158cea07e8907d32,2059475,154,Chemin Freeman,Freeman,Chemin,,,,,154 Chemin Freeman,GATINEAU,FREEMAN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47369,-75.74116,,122ff798514af0b71776,2047651,1173,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,1173 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.44961,-75.73501,,c59f3eb07260467cb504,2111181,556,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,556 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45009,-75.73496,,eeda3ca4c9004a76d821,2048547,12,Rue Eugène-Dagenais,Eugène-Dagenais,Rue,,,,,12 Rue Eugène-Dagenais,GATINEAU,EUGENE DAGENAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45208,-75.73541,,47bc17a40579e9529e30,2121326,70,Rue Mutchmore,Mutchmore,Rue,,,,,70 Rue Mutchmore,GATINEAU,MUTCHMORE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44951,-75.73491,,0bcda7d4d86ba1c1eed4,2110990,550,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,550 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45570,-75.74506,,2b549786a8edd05cdc5b,2100083,43,Rue Charron,Charron,Rue,,,,,43 Rue Charron,GATINEAU,CHARRON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45506,-75.74346,,94ae3cc97e36763b6fc8,2063319,17,Rue Charron,Charron,Rue,,,,,17 Rue Charron,GATINEAU,CHARRON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45377,-75.74187,,7120ed4b3674b890a4cb,2051181,127,Rue Valin,Valin,Rue,,,,,127 Rue Valin,GATINEAU,VALIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44500,-75.78460,,91b47540341e4e34320d,2073756,22,Rue des Alizés,Alizés,Rue,,,,,22 Rue des Alizés,GATINEAU,ALIZES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44789,-75.75245,,60de048ef4386e6df0fb,2061330,160,Boulevard de la Cité-des-Jeunes,Cité-des-Jeunes,Boulevard,,,,,160 Boulevard de la Cité-des-Jeunes,GATINEAU,CITE DES JEUNES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46127,-75.76465,,437069b0126c6d497962,2106083,5,Rue Marcoux,Marcoux,Rue,,,,,5 Rue Marcoux,GATINEAU,MARCOUX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45546,-75.76108,,cf5fff1697eed3c3836f,2085263,298,Boulevard de la Cité-des-Jeunes,Cité-des-Jeunes,Boulevard,,,,,298 Boulevard de la Cité-des-Jeunes,GATINEAU,CITE DES JEUNES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45556,-75.76129,,75e181f8592ee1144685,2086529,300,Boulevard de la Cité-des-Jeunes,Cité-des-Jeunes,Boulevard,,,,,300 Boulevard de la Cité-des-Jeunes,GATINEAU,CITE DES JEUNES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46490,-75.74885,,78334fe65304b3b1d173,2113451,59,Rue Daniel-Johnson,Daniel-Johnson,Rue,,,,,59 Rue Daniel-Johnson,GATINEAU,DANIEL JOHNSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46311,-75.74774,,4c93330f9d9cacb26f8a,2057985,15,Rue Daniel-Johnson,Daniel-Johnson,Rue,,,,,15 Rue Daniel-Johnson,GATINEAU,DANIEL JOHNSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46216,-75.74878,,214d48875d5cc79561c9,2108360,52,Boulevard du Mont-Bleu,Mont-Bleu,Boulevard,,,,,52 Boulevard du Mont-Bleu,GATINEAU,MONT BLEU,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46099,-75.74312,,a79007c5a6df0725276e,2122621,73,Rue Chouinard,Chouinard,Rue,,,,,73 Rue Chouinard,GATINEAU,CHOUINARD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45631,-75.74152,,6823198171828d328896,2122050,716,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,716 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45698,-75.74165,,ec409fbfa6396249f806,2079183,25,Rue Normand,Normand,Rue,,,,,25 Rue Normand,GATINEAU,NORMAND,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45711,-75.74169,,78ee011a7bbddbd9d618,2082028,27,Rue Normand,Normand,Rue,,,,,27 Rue Normand,GATINEAU,NORMAND,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46004,-75.74102,,360e30000136bf56399b,2124629,774,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,774 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45957,-75.76493,,f18c7199caa384454777,2087955,311,Place des Sorbiers,Sorbiers,Place,,,,,311 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45961,-75.76502,,89b1b18c5bc6d5a0a38a,2088332,317,Place des Sorbiers,Sorbiers,Place,,,,,317 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45955,-75.76508,,f7ec3b98b732dd028b4c,2089303,323,Place des Sorbiers,Sorbiers,Place,,,,,323 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.49030,-75.71982,,f8d0bfa41a144e5b7069,2123574,75,Rue de Lacaune,Lacaune,Rue,,,,,75 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49025,-75.71944,,6b0c423f58f8415738d5,2119003,67,Rue de Lacaune,Lacaune,Rue,,,,,67 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41517,-75.89102,,bc4dd77ce8eedf5e9451,2049398,1205,Chemin Queen's Park,Queen's Park,Chemin,,,,,1205 Chemin Queen's Park,GATINEAU,QUEEN PARK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.56508,-75.42367,,bfc300f1aa720537d761,2132535,945,Rue Grandmaison,Grandmaison,Rue,,,,,945 Rue Grandmaison,GATINEAU,GRANDMAISON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39860,-75.84682,,7618930de24af1bc91b7,2045335,110,Rue Brook,Brook,Rue,,,,,110 Rue Brook,GATINEAU,BROOK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53233,-75.49031,,39879b5a2393ccfffbe2,2047683,1178,Rue de Neuville,Neuville,Rue,,,,,1178 Rue de Neuville,GATINEAU,NEUVILLE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40724,-75.85659,,42c3df3a4b0aa252587d,2059953,156,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,156 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40719,-75.85657,,fdc2a70e13680005eff1,2060107,157,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,157 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40714,-75.85656,,ae34e69ae7d9fdd21cee,2060254,158,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,158 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40738,-75.85672,,05c89b12c926d2da6864,2051733,129,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,129 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40676,-75.85687,,dd3846dad9cffddc9301,2065237,178,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,178 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40644,-75.85655,,c1c25ed5b6f4a2e9b396,2062995,168,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,168 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40642,-75.85661,,62cb01329240a6de62e5,2063148,169,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,169 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40642,-75.85677,,a9bae4804ceb0f9b3819,2063974,170,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,170 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40646,-75.85681,,9008b44d1f42a329e40b,2064173,171,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,171 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53098,-75.64617,,e5c3308cf80573c9604b,2056963,1457,Rue Daniel,Daniel,Rue,,,,,1457 Rue Daniel,GATINEAU,DANIEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49765,-75.57646,,cb61c74dfed624c57261,2054202,1364,Rue Rita,Rita,Rue,,,,,1364 Rue Rita,GATINEAU,RITA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40209,-75.85463,,c9ccbf7f170d6b40c094,2128922,86,Rue Front,Front,Rue,,,,,86 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39499,-75.84605,,65be7378846b41fc5906,2132793,95,Rue Principale,Principale,Rue,,,,,95 Rue Principale,GATINEAU,PRINCIPALE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40635,-75.85702,,17ad4ca4c529e302a66d,2111704,56,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,56 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40642,-75.85814,,d4d5e9fe48c62b620c67,2112358,57,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,57 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45721,-75.76445,,ad4af80a3178e9e1fbc6,2131402,91,Rue des Églantiers,Églantiers,Rue,,,,,91 Rue des Églantiers,GATINEAU,EGLANTIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45701,-75.76395,,03498ef2486c60e87601,2127719,83,Rue des Églantiers,Églantiers,Rue,,,,,83 Rue des Églantiers,GATINEAU,EGLANTIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45697,-75.76382,,4c4392b11375eeb191a3,2126922,81,Rue des Églantiers,Églantiers,Rue,,,,,81 Rue des Églantiers,GATINEAU,EGLANTIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45968,-75.76453,,42caeaf5c893261dc94f,2070856,200,Place des Sorbiers,Sorbiers,Place,,,,,200 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45963,-75.76460,,c44abc97c09aa9909c37,2071603,206,Place des Sorbiers,Sorbiers,Place,,,,,206 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45967,-75.76411,,d43f1c9f8f1d67c9c685,2071723,207,Place des Sorbiers,Sorbiers,Place,,,,,207 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45941,-75.76397,,b9211994f00f7d76c408,2078423,245,Place des Sorbiers,Sorbiers,Place,,,,,245 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45971,-75.76412,,b26c3f623c0e8f67e901,2071509,205,Place des Sorbiers,Sorbiers,Place,,,,,205 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45967,-75.76402,,9b80db073573f801508e,2072843,211,Place des Sorbiers,Sorbiers,Place,,,,,211 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45759,-75.76259,,ccda0a885802ca469ed1,2131873,92,Rue Perras,Perras,Rue,,,,,92 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45767,-75.76254,,374b7d2a17e0c537fff1,2131138,90,Rue Perras,Perras,Rue,,,,,90 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45778,-75.76247,,2cbbc1bab277d2d524bb,2129785,88,Rue Perras,Perras,Rue,,,,,88 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45784,-75.76240,,f4ceec7520b5ebc77f9c,2128999,86,Rue Perras,Perras,Rue,,,,,86 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45963,-75.76365,,f5da6ec145ff825f7f8d,2050403,124,Place des Sorbiers,Sorbiers,Place,,,,,124 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45969,-75.76292,,8d785d2d18a6f2ba3ea6,2053414,133,Place des Sorbiers,Sorbiers,Place,,,,,133 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45958,-75.76304,,81446ab0e0617ddc32f0,2056025,141,Place des Sorbiers,Sorbiers,Place,,,,,141 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45958,-75.76291,,79f4a983d5e6c3e480a1,2057689,149,Place des Sorbiers,Sorbiers,Place,,,,,149 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45949,-75.76303,,f009a1ba386e49f570db,2056921,145,Place des Sorbiers,Sorbiers,Place,,,,,145 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.46114,-75.76461,,78840a35ff388f58247b,2069065,196,Boulevard du Mont-Bleu,Mont-Bleu,Boulevard,,,,,196 Boulevard du Mont-Bleu,GATINEAU,MONT BLEU,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46171,-75.76161,,800b2e5dd82bce6bdb03,2092016,35,Rue Hinchey,Hinchey,Rue,,,,,35 Rue Hinchey,GATINEAU,HINCHEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46210,-75.76164,,a12e38a45e65d0f12a81,2099313,42,Rue Hinchey,Hinchey,Rue,,,,,42 Rue Hinchey,GATINEAU,HINCHEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45969,-75.76571,,f5182085e956847925ec,2090215,330,Place des Sorbiers,Sorbiers,Place,,,,,330 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.40646,-75.85819,,1e5eb500fb34c4ff6653,2113021,58,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,58 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40702,-75.85804,,8ced9050643d0b67179f,2121933,71,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,71 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40709,-75.85893,,f39d504624f53e4cb26c,2130177,89,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,89 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49209,-75.72683,,3c86634fb6f1e0b904d2,2076785,235,Rue de Saint-Vallier,Saint-Vallier,Rue,,,,,235 Rue de Saint-Vallier,GATINEAU,ST VALLIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49077,-75.72247,,9aef47ca6dd97e44e999,2052798,131,Rue de Lacaune,Lacaune,Rue,,,,,131 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49019,-75.72179,,21a7041f2f5fbd8f0c09,2047232,116,Rue de Lacaune,Lacaune,Rue,,,,,116 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49076,-75.72295,,58e342466a309d9828b9,2054724,139,Rue de Lacaune,Lacaune,Rue,,,,,139 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49056,-75.72133,,bc933ca6b8f56e01f7ed,2043636,107,Rue de Lacaune,Lacaune,Rue,,,,,107 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49053,-75.72114,,d48202a6ad97d8039c2a,2042386,103,Rue de Lacaune,Lacaune,Rue,,,,,103 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49301,-75.72115,,d1f25451dcbc274c2647,2068960,195,Rue de Sérignan,Sérignan,Rue,,,,,195 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48982,-75.72011,,7a9f36e41e170a1b1e71,2126504,80,Rue de Lacaune,Lacaune,Rue,,,,,80 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57550,-75.42489,,1bbbc7dda2e09ca55947,2054024,136,Rue Elzéar-Lafleur,Elzéar-Lafleur,Rue,,,,,136 Rue Elzéar-Lafleur,GATINEAU,ELZEAR LAFLEUR,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57924,-75.43744,,ff287f916b6de3df9d11,2047024,115,Rue Walker,Walker,Rue,,,,,115 Rue Walker,GATINEAU,WALKER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52413,-75.49635,,89bf40fcd7705df0cef5,2049401,1206,Rue des Laurentides,Laurentides,Rue,,,,,1206 Rue des Laurentides,GATINEAU,LAURENTIDES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39863,-75.84612,,3cd2b53415317e0581a3,2132649,95,Rue Court,Court,Rue,,,,,95 Rue Court,GATINEAU,COURT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57492,-75.42973,,b84073f4cb1d2be5fdad,2093899,37,Rue Arcand,Arcand,Rue,,,,,37 Rue Arcand,GATINEAU,ARCAND,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58472,-75.39418,,8243e8b471590486b1dc,2116305,620,Rue Matte,Matte,Rue,,,,,620 Rue Matte,GATINEAU,MATTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43792,-75.78741,,6f29441913f4121477a6,2045045,11,Rue du Nordet,Nordet,Rue,,,,,11 Rue du Nordet,GATINEAU,NORDET,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.55917,-75.43833,,24895d49b7ec72e3e534,2066933,185,Rue des Samares,Samares,Rue,,,,,185 Rue des Samares,GATINEAU,SAMARES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.54616,-75.42108,,d3b1d5f5b0a49e37828e,2127988,835,Chemin de Masson,Masson,Chemin,,,,,835 Chemin de Masson,GATINEAU,MASSON,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40758,-75.85660,,ab4598ebe80cc6270f08,2059233,152,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,152 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40733,-75.85660,,3753547af56309ed95d6,2059556,154,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,154 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58578,-75.41529,,6455d576e3ec683392db,2046907,115,Rue Lamennais,Lamennais,Rue,,,,,115 Rue Lamennais,GATINEAU,LAMENNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58579,-75.41454,,55b57c76727d83b36e2c,2051647,129,Rue Lamennais,Lamennais,Rue,,,,,129 Rue Lamennais,GATINEAU,LAMENNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58550,-75.41241,,df6fd5951e2b546ca920,2113079,581,Rue Bélanger,Bélanger,Rue,,,,,581 Rue Bélanger,GATINEAU,BELANGER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58734,-75.40567,,b3bc2b3075b306f814dc,2077934,240,Rue Dorchester,Dorchester,Rue,,,,,240 Rue Dorchester,GATINEAU,DORCHESTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51918,-75.49036,,d461e3e63b89f211e996,2058216,15,Rue de Lachine,Lachine,Rue,,,,,15 Rue de Lachine,GATINEAU,LACHINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52002,-75.49026,,2013e9d03af62bb5258d,2128191,84,Rue de Lachine,Lachine,Rue,,,,,84 Rue de Lachine,GATINEAU,LACHINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52082,-75.49013,,4e8c432d8045696ba9de,2123106,74,Rue de Lachine,Lachine,Rue,,,,,74 Rue de Lachine,GATINEAU,LACHINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52860,-75.68081,,ffb06ab544a16f8a7609,2042230,1027,Montée Paiement,Paiement,Montée,,,,,1027 Montée Paiement,GATINEAU,PAIEMENT,MONTEE,,2481017,Gatineau,24,Ville de Gatineau
+45.53553,-75.68645,,2125c51827ef0ca265e6,2081312,266,Chemin Saint-Columban,Saint-Columban,Chemin,,,,,266 Chemin Saint-Columban,GATINEAU,ST COLUMBAN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.49263,-75.64811,,eae8208deaeb27a1b8f6,2073522,217,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,217 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49655,-75.65179,,239d4c9b699b77d94303,2108857,528,Rue Larente,Larente,Rue,,,,,528 Rue Larente,GATINEAU,LARENTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50054,-75.65262,,d726d9b4c3ac6f48d863,2061395,160,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,160 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50055,-75.65250,,02a26168f4810883953f,2062119,164,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,164 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49799,-75.65010,,4fd604cc4d33e3554845,2069434,199,Rue Thompson,Thompson,Rue,,,,,199 Rue Thompson,GATINEAU,THOMPSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49644,-75.64221,,8eb401b79bdfe068dbbd,2103999,475,Boulevard Labrosse,Labrosse,Boulevard,,,,,475 Boulevard Labrosse,GATINEAU,LABROSSE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.49284,-75.64637,,a34b5b72a0686c936f90,2078241,243,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,243 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49285,-75.64626,,f71e0acb518022f6fb01,2078426,245,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,245 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.48831,-75.65318,,2c36f38de36274b2bd80,2085150,296,Rue Gauthier,Gauthier,Rue,,,,,296 Rue Gauthier,GATINEAU,GAUTHIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48836,-75.65319,,d2c4ea4b614fbaa58571,2085270,298,Rue Gauthier,Gauthier,Rue,,,,,298 Rue Gauthier,GATINEAU,GAUTHIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48934,-75.65362,,15f203b3fa7697bb4028,2089602,329,Rue Gauthier,Gauthier,Rue,,,,,329 Rue Gauthier,GATINEAU,GAUTHIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49164,-75.65756,,9d7ba4a4db4b6f81dfe9,2096639,398,Rue Du Vigneau,Du Vigneau,Rue,,,,,398 Rue Du Vigneau,GATINEAU,DU VIGNEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48805,-75.66028,,1716f6cf501e59aad414,2086820,304,Rue Laviolette,Laviolette,Rue,,,,,304 Rue Laviolette,GATINEAU,LAVIOLETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50136,-75.57682,,3dcbab30ff69678153fa,2107778,513,Rue de la Blanche,Blanche,Rue,,,,,513 Rue de la Blanche,GATINEAU,BLANCHE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43768,-75.70876,,8ff3971bc818508f931e,2076361,231,Rue Laurier,Laurier,Rue,,,,,231 Rue Laurier,GATINEAU,LAURIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43770,-75.70885,,5636fb4612be53a3f2bf,2076574,233,Rue Laurier,Laurier,Rue,,,,,233 Rue Laurier,GATINEAU,LAURIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47602,-75.77495,,07dd2961b0aa8a568cff,2097851,40,Boulevard de la Technologie,Technologie,Boulevard,,,,,40 Boulevard de la Technologie,GATINEAU,TECHNOLOGIE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47655,-75.76882,,10fac7ae0d09c9cc10eb,2110595,55,Rue du Contrefort,Contrefort,Rue,,,,,55 Rue du Contrefort,GATINEAU,CONTREFORT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47289,-75.76872,,cea4341bafe4a3ddd5a4,2093240,36,Rue des Monts,Monts,Rue,,,,,36 Rue des Monts,GATINEAU,MONTS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47284,-75.76874,,baadb51c06422eec05e9,2095105,38,Rue des Monts,Monts,Rue,,,,,38 Rue des Monts,GATINEAU,MONTS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47278,-75.76875,,038c5596900885c42c03,2097706,40,Rue des Monts,Monts,Rue,,,,,40 Rue des Monts,GATINEAU,MONTS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47495,-75.76782,,721820bab6445257a1ab,2113174,584,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,584 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47493,-75.76773,,773ca560a4a65d0ef692,2112618,578,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,578 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47492,-75.76763,,f0924615597bcc890395,2112449,572,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,572 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47463,-75.76793,,bd8621e4a0208719fbf6,2111794,562,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,562 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47357,-75.76579,,1c1724c847666cb94160,2105661,499,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,499 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47353,-75.76583,,db5f57952944e6802463,2106847,501,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,501 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47340,-75.76637,,35fe512be0e9291e954e,2108814,527,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,527 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47352,-75.76627,,9359e124b43f37db9173,2107953,517,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,517 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47328,-75.76241,,43996fbaa5b0970017de,2110945,55,Rue du Val-Perché,Val-Perché,Rue,,,,,55 Rue du Val-Perché,GATINEAU,VAL PERCHE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47634,-75.76390,,c43e60d8c8bde1b0f82b,2057006,146,Avenue de la Citadelle,Citadelle,Avenue,,,,,146 Avenue de la Citadelle,GATINEAU,CITADELLE,AV,,2481017,Gatineau,24,Ville de Gatineau
+45.47625,-75.76371,,6f9cc1012c0a02350633,2056560,144,Avenue de la Citadelle,Citadelle,Avenue,,,,,144 Avenue de la Citadelle,GATINEAU,CITADELLE,AV,,2481017,Gatineau,24,Ville de Gatineau
+45.48105,-75.64595,,158584ae5434d1667dfb,2047504,117,Rue Fernand-Arvisais,Fernand-Arvisais,Rue,,,,,117 Rue Fernand-Arvisais,GATINEAU,FERNAND ARVISAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46684,-75.70346,,41e782f5dc3c3e0e8c5e,2107876,515,Rue de Pointe-Gatineau,Pointe-Gatineau,Rue,,,,,515 Rue de Pointe-Gatineau,GATINEAU,POINTE GATINEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46683,-75.70372,,46e3cecd0be9003babae,2108613,521,Rue de Pointe-Gatineau,Pointe-Gatineau,Rue,,,,,521 Rue de Pointe-Gatineau,GATINEAU,POINTE GATINEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46679,-75.70428,,da90bc6d0145893fe5ce,2109662,539,Rue de Pointe-Gatineau,Pointe-Gatineau,Rue,,,,,539 Rue de Pointe-Gatineau,GATINEAU,POINTE GATINEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46681,-75.70396,,032e664be2c0532951fe,2108908,529,Rue de Pointe-Gatineau,Pointe-Gatineau,Rue,,,,,529 Rue de Pointe-Gatineau,GATINEAU,POINTE GATINEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57120,-75.43157,,f7a5e54ae1cc7e7f0f5c,2040609,10,Rue Bouladier,Bouladier,Rue,,,,,10 Rue Bouladier,GATINEAU,BOULADIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57124,-75.43130,,2cf485c5f77021228a56,2114086,6,Rue Bouladier,Bouladier,Rue,,,,,6 Rue Bouladier,GATINEAU,BOULADIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57125,-75.43212,,f475d0adff3218aacdab,2073818,22,Rue Bouladier,Bouladier,Rue,,,,,22 Rue Bouladier,GATINEAU,BOULADIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57133,-75.43219,,8cdddb0418d2e044c70f,2080255,26,Rue Bouladier,Bouladier,Rue,,,,,26 Rue Bouladier,GATINEAU,BOULADIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52395,-75.49389,,c1b2ac96605acd99e9e9,2046919,115,Impasse de Lorraine,Lorraine,Impasse,,,,,115 Impasse de Lorraine,GATINEAU,LORRAINE,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.52408,-75.49428,,2eb319741a6e5bf626b8,2053355,133,Impasse de Lorraine,Lorraine,Impasse,,,,,133 Impasse de Lorraine,GATINEAU,LORRAINE,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.42597,-75.77436,,024c3dddef8c58d4e317,2088383,318,Boulevard des Trembles,Trembles,Boulevard,,,,,318 Boulevard des Trembles,GATINEAU,TREMBLES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.53055,-75.48363,,6eac19e30dea723b533d,2088151,315,Rue de Castillon,Castillon,Rue,,,,,315 Rue de Castillon,GATINEAU,CASTILLON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40601,-75.85635,,d43d416b01adf9bbc753,2041224,10,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,10 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40575,-75.85712,,57a7d4875889585981bd,2083545,28,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,28 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40612,-75.85715,,72bfb6a5fdec9029ac22,2092336,35,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,35 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40606,-75.85726,,8eb2947dcde7443c2104,2094334,37,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,37 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40615,-75.85773,,e2ce2afd1d69f8148d73,2101419,44,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,44 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40218,-75.85422,,668b4e7656ae2805f0fd,2124505,77,Rue Pearson,Pearson,Rue,,,,,77 Rue Pearson,GATINEAU,PEARSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40164,-75.84132,,0ee20d30241e4b468294,2123674,75,Impasse de la Pommeraie,Pommeraie,Impasse,,,,,75 Impasse de la Pommeraie,GATINEAU,POMMERAIE,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.40113,-75.84748,,467faa0ae1ea6e23ec87,2107861,515,Rue Jean-Chénier,Jean-Chénier,Rue,,,,,515 Rue Jean-Chénier,GATINEAU,JEAN CHENIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40359,-75.86870,,2c5ce529569c783550ef,2132598,95,Rue Beaulac,Beaulac,Rue,,,,,95 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40718,-75.85892,,6edea6d6feb9fdc859ba,2131571,91,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,91 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40722,-75.85850,,2480fa1d43dd68975119,2042872,104,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,104 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40724,-75.85843,,01973d19bdbc2cb52726,2042501,103,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,103 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40765,-75.85811,,4de6c1942413b6ddc1fe,2046680,114,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,114 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40766,-75.85805,,355826857f4e6ab9bcb2,2047012,115,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,115 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40738,-75.85803,,6b1e3998a8ca7a9b65b7,2045500,110,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,110 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42370,-75.79923,,7601b5b51c1d5684f1c8,2069399,199,Rue des Montagnais,Montagnais,Rue,,,,,199 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42395,-75.79924,,97d28e0502c0979fccdc,2071189,203,Rue des Montagnais,Montagnais,Rue,,,,,203 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42482,-75.79873,,9cb2fe0077b2247c2765,2073265,215,Rue des Montagnais,Montagnais,Rue,,,,,215 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49568,-75.67914,,fb67e47013f16bcd5fb8,2073492,217,Rue Lacombe,Lacombe,Rue,,,,,217 Rue Lacombe,GATINEAU,LACOMBE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50764,-75.66058,,78227a2b0ebf17382f09,2094620,376,Rue de Chalifoux,Chalifoux,Rue,,,,,376 Rue de Chalifoux,GATINEAU,CHALIFOUX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50767,-75.66042,,28baf4c15be68480ba30,2095272,380,Rue de Chalifoux,Chalifoux,Rue,,,,,380 Rue de Chalifoux,GATINEAU,CHALIFOUX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40598,-75.85671,,252789b13b572a5f830b,2055556,14,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,14 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40624,-75.85693,,5df53cb64fe9f7410c89,2087822,31,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,31 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40621,-75.85698,,eaa67b1668cfe9b2dc16,2089052,32,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,32 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40619,-75.85704,,c0f215cb0a61dc9408d5,2090151,33,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,33 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40615,-75.85710,,925e84760c90882983b4,2091191,34,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,34 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50032,-75.66537,,0b510feea2e43eb5b844,2087904,311,Rue Beauvais,Beauvais,Rue,,,,,311 Rue Beauvais,GATINEAU,BEAUVAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40157,-75.85303,,95f3040bfcab8c08fdfd,2128636,85,Rue Pearson,Pearson,Rue,,,,,85 Rue Pearson,GATINEAU,PEARSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40298,-75.84515,,9e94d4d062684816972e,2043512,107,Rue Bagot,Bagot,Rue,,,,,107 Rue Bagot,GATINEAU,BAGOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40223,-75.85627,,726a93537cefea5281bb,2043029,105,Chemin Eardley,Eardley,Chemin,,,,,105 Chemin Eardley,GATINEAU,EARDLEY,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39800,-75.84774,,f8a1e622f6e064c023bc,2105092,49,Rue Denise-Friend,Denise-Friend,Rue,,,,,49 Rue Denise-Friend,GATINEAU,DENISE FRIEND,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40453,-75.87124,,e19236c4d75cc7326f82,2052702,131,Rue Beaulac,Beaulac,Rue,,,,,131 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40166,-75.86199,,a03b90e7415ce6d10c8b,2072626,21,Rue Xavier,Xavier,Rue,,,,,21 Rue Xavier,GATINEAU,XAVIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39731,-75.85628,,e2e6647e1fb5cc31747a,2060878,16,Rue John,John,Rue,,,,,16 Rue John,GATINEAU,JOHN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39484,-75.85433,,222ee273a47d0a460286,2114246,6,Rue Front,Front,Rue,,,,,6 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46637,-75.88958,,bfaa2f5182da4ba65017,2104947,489,Chemin Baillie,Baillie,Chemin,,,,,489 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.46547,-75.88512,,1024c627a35a6b69d86b,2051197,1270,Chemin Perry,Perry,Chemin,,,,,1270 Chemin Perry,GATINEAU,PERRY,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45464,-75.88957,,96a6e5e96e830067d725,2049845,1221,Grande Allée,Grande Allée,,,,,,1221 Grande Allée,GATINEAU,GRANDE,ALLEE,,2481017,Gatineau,24,Ville de Gatineau
+45.46238,-75.89052,,1e3b0cea07eb3fa61b24,2051790,1297,Grande Allée,Grande Allée,,,,,,1297 Grande Allée,GATINEAU,GRANDE,ALLEE,,2481017,Gatineau,24,Ville de Gatineau
+45.45089,-75.87685,,648bf96b5871ab36e4ea,2115767,613,Rue Boisvert,Boisvert,Rue,,,,,613 Rue Boisvert,GATINEAU,BOISVERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42411,-75.85446,,b43919859e0214a71b9e,2115711,611,Chemin Antoine-Boucher,Antoine-Boucher,Chemin,,,,,611 Chemin Antoine-Boucher,GATINEAU,ANTOINE BOUCHER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.43303,-75.86830,,884c0f422f05809b73c3,2120148,69,Chemin Scholle,Scholle,Chemin,,,,,69 Chemin Scholle,GATINEAU,SCHOLLE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.43667,-75.86836,,6a40b8213ca4aaf849a9,2133995,99,Chemin Scholle,Scholle,Chemin,,,,,99 Chemin Scholle,GATINEAU,SCHOLLE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41817,-75.84919,,a5158a52beaa441ee35f,2065321,179,Rue Jean-Lesage,Jean-Lesage,Rue,,,,,179 Rue Jean-Lesage,GATINEAU,JEAN LESAGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40170,-75.82090,,3c332ce3f0a365197ebf,2090924,34,Chemin Grimes,Grimes,Chemin,,,,,34 Chemin Grimes,GATINEAU,GRIMES,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38408,-75.81089,,2404d43b0b72d1fc5ee6,2040236,1,Rue Deschênes,Deschênes,Rue,,,,,1 Rue Deschênes,GATINEAU,DESCHENES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40353,-75.86861,,f62bb68a8d615723e0fe,2132050,93,Rue Beaulac,Beaulac,Rue,,,,,93 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40061,-75.84551,,b45df077925035f628ce,2130328,9,Rue André-Larue,André-Larue,Rue,,,,,9 Rue André-Larue,GATINEAU,ANDRE LARUE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39851,-75.85548,,e046a2c338a45cd45231,2107354,51,Rue Front,Front,Rue,,,,,51 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46701,-75.89104,,3989eb3b10d8d2918726,2103001,460,Chemin Baillie,Baillie,Chemin,,,,,460 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.46753,-75.87984,,ba5e296325a0515991c3,2119863,688,Chemin Baillie,Baillie,Chemin,,,,,688 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47946,-75.88008,,75af651962be493667f7,2106782,500,Chemin Daly,Daly,Chemin,,,,,500 Chemin Daly,GATINEAU,DALY,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40557,-75.85681,,675a82ed9c9bd656c988,2077869,24,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,24 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40565,-75.85696,,5f35ca3a9ee12dadc6c1,2079359,25,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,25 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40599,-75.85735,,6b20597ed4407b45b5b5,2096270,39,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,39 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40601,-75.85752,,3d97033eb6ade4544e60,2097865,40,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,40 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40604,-75.85757,,40536670088d5216a599,2098719,41,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,41 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39716,-75.84379,,bd4862f9779453849e85,2094852,38,Rue Broad,Broad,Rue,,,,,38 Rue Broad,GATINEAU,BROAD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39720,-75.84387,,29c33dec1134c99dc1f4,2097379,40,Rue Broad,Broad,Rue,,,,,40 Rue Broad,GATINEAU,BROAD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40058,-75.85246,,5c3b18d29f1543b72c17,2121204,70,Chemin Eardley,Eardley,Chemin,,,,,70 Chemin Eardley,GATINEAU,EARDLEY,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40241,-75.85459,,41eec0ad6b979149e5e4,2129687,88,Rue Front,Front,Rue,,,,,88 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40421,-75.87044,,7d7e350c6d8bf892de85,2046786,115,Rue Beaulac,Beaulac,Rue,,,,,115 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40426,-75.87052,,48a9fd80f4fafce3ffb2,2047454,117,Rue Beaulac,Beaulac,Rue,,,,,117 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39939,-75.85908,,e93b48ca38a1faafe7bc,2058459,15,Rue Raoul-Roy,Raoul-Roy,Rue,,,,,15 Rue Raoul-Roy,GATINEAU,RAOUL ROY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40166,-75.86210,,6d647ff35d68503d96c0,2068251,19,Rue Xavier,Xavier,Rue,,,,,19 Rue Xavier,GATINEAU,XAVIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49366,-75.72452,,16eaeefda68064c33955,2114921,60,Rue du Mont-Luc,Mont-Luc,Rue,,,,,60 Rue du Mont-Luc,GATINEAU,MONT LUC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49704,-75.72294,,74667708fbbfdeadcbbf,2124173,76,Rue Stéphane,Stéphane,Rue,,,,,76 Rue Stéphane,GATINEAU,STEPHANE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49229,-75.71957,,1f14c984b0882cac9f57,2133126,96,Rue de Roquevaire,Roquevaire,Rue,,,,,96 Rue de Roquevaire,GATINEAU,ROQUEVAIRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49246,-75.71876,,3dfbf7ef38db7a393b94,2046981,115,Rue de Roquevaire,Roquevaire,Rue,,,,,115 Rue de Roquevaire,GATINEAU,ROQUEVAIRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49272,-75.71914,,d9ee0aad0b2aa1a05e58,2127868,83,Rue de Roquevaire,Roquevaire,Rue,,,,,83 Rue de Roquevaire,GATINEAU,ROQUEVAIRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47605,-75.71542,,2607bb161a1bc9a38d6f,2126993,81,Rue de Lourdes,Lourdes,Rue,,,,,81 Rue de Lourdes,GATINEAU,LOURDES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47606,-75.71519,,327e9007dd5b65075638,2127800,83,Rue de Lourdes,Lourdes,Rue,,,,,83 Rue de Lourdes,GATINEAU,LOURDES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47601,-75.71442,,16edadbf875928dd4275,2060294,159,Rue d'Auvergne,Auvergne,Rue,,,,,159 Rue d'Auvergne,GATINEAU,AUVERGNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48652,-75.73053,,f65246f5af68d24a8572,2132051,93,Rue de Beausoleil,Beausoleil,Rue,,,,,93 Rue de Beausoleil,GATINEAU,BEAUSOLEIL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52349,-75.69718,,5211b44d0957e7e2e82d,2124062,76,Rue de Lotbinière,Lotbinière,Rue,,,,,76 Rue de Lotbinière,GATINEAU,LOTBINIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52865,-75.67959,,dc01d22fc8e4d6bfafa0,2043803,1076,Montée Paiement,Paiement,Montée,,,,,1076 Montée Paiement,GATINEAU,PAIEMENT,MONTEE,,2481017,Gatineau,24,Ville de Gatineau
+45.53231,-75.68073,,ee64c0be090bb289487d,2047040,1150,Montée Paiement,Paiement,Montée,,,,,1150 Montée Paiement,GATINEAU,PAIEMENT,MONTEE,,2481017,Gatineau,24,Ville de Gatineau
+45.53700,-75.67150,,7e5763b912e7316f775b,2046996,115,Chemin Saint-Columban,Saint-Columban,Chemin,,,,,115 Chemin Saint-Columban,GATINEAU,ST COLUMBAN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.49717,-75.68069,,3d39764780762180e89b,2061603,161,Rue Lacombe,Lacombe,Rue,,,,,161 Rue Lacombe,GATINEAU,LACOMBE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49257,-75.69815,,1c059caef516c78afb40,2104355,48,Rue de Grondines,Grondines,Rue,,,,,48 Rue de Grondines,GATINEAU,GRONDINES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49174,-75.69723,,a5a37f2c57e9aaaf496b,2052827,131,Rue de Morency,Morency,Rue,,,,,131 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49104,-75.69669,,21483ca19a03a6f82ec0,2059703,155,Rue de Morency,Morency,Rue,,,,,155 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49278,-75.69670,,607ea0e54c0c33965281,2059829,156,Rue Ernest-Gaboury,Ernest-Gaboury,Rue,,,,,156 Rue Ernest-Gaboury,GATINEAU,ERNEST GABOURY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49171,-75.69470,,20753835a830fb5593bc,2078553,247,Rue de Morency,Morency,Rue,,,,,247 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49123,-75.69338,,449234a4c63337767290,2074910,224,Rue de Morency,Morency,Rue,,,,,224 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49160,-75.69313,,189180ec737e9036239b,2076281,230,Rue de Morency,Morency,Rue,,,,,230 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48923,-75.69587,,960d6c59f910e6684944,2121066,7,Rue de Toulouse,Toulouse,Rue,,,,,7 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39690,-75.84751,,52293628a9d1617837b8,2112762,58,Rue du Couvent,Couvent,Rue,,,,,58 Rue du Couvent,GATINEAU,COUVENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42314,-75.79917,,b503df0478665539cc04,2068446,191,Rue des Montagnais,Montagnais,Rue,,,,,191 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42499,-75.79816,,f7f8b0d7884b378bd2b9,2073693,219,Rue des Montagnais,Montagnais,Rue,,,,,219 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42483,-75.79676,,89bd2e735734b8c70342,2102915,46,Rue Robert-Pilon,Robert-Pilon,Rue,,,,,46 Rue Robert-Pilon,GATINEAU,ROBERT PILON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40571,-75.85660,,af65671719f0eac10d99,2070669,20,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,20 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40572,-75.85707,,d0f721252909ffdf0ba3,2082212,27,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,27 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40579,-75.85719,,a1a3bce1146eb570649c,2084734,29,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,29 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40609,-75.85720,,41dae2868baad19ce61c,2093401,36,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,36 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40192,-75.85336,,e24f434698d0b38e9574,2125342,79,Rue Pearson,Pearson,Rue,,,,,79 Rue Pearson,GATINEAU,PEARSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40167,-75.84103,,b68482071a73119eedc6,2126599,80,Impasse de la Pommeraie,Pommeraie,Impasse,,,,,80 Impasse de la Pommeraie,GATINEAU,POMMERAIE,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.40298,-75.84500,,444ab6fa417c499ef578,2044191,109,Rue Bagot,Bagot,Rue,,,,,109 Rue Bagot,GATINEAU,BAGOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40054,-75.85604,,ac1c378d5820b223a1f1,2040228,1,Rue D'Aiguillon,D'Aiguillon,Rue,,,,,1 Rue D'Aiguillon,GATINEAU,D AIGUILLON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39932,-75.85279,,eb15a718fc2050bb1410,2106728,50,Rue Tiberius,Tiberius,Rue,,,,,50 Rue Tiberius,GATINEAU,TIBERIUS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40451,-75.86574,,08526bda99832d629c29,2074676,222,Rue des Hautes-Rives,Hautes-Rives,Rue,,,,,222 Rue des Hautes-Rives,GATINEAU,HAUTES RIVES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40445,-75.86556,,57896e1b0b8725af21dc,2074445,220,Rue des Hautes-Rives,Hautes-Rives,Rue,,,,,220 Rue des Hautes-Rives,GATINEAU,HAUTES RIVES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40460,-75.87144,,f539844e13ab21accf52,2053720,135,Rue Beaulac,Beaulac,Rue,,,,,135 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39556,-75.84889,,dd52d1e0886cd53406d3,2096256,39,Rue Symmes,Symmes,Rue,,,,,39 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46618,-75.89978,,7b7f88538c7838c6e33e,2087851,310,Chemin Baillie,Baillie,Chemin,,,,,310 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.46784,-75.87566,,9ba682c2a622ee73bd55,2122893,735,Chemin Baillie,Baillie,Chemin,,,,,735 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.49250,-75.74199,,1d513d0f17446897f626,2095124,38,Rue Oster,Oster,Rue,,,,,38 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49244,-75.74195,,c4d89b7e6f86a8ae3682,2099428,42,Rue Oster,Oster,Rue,,,,,42 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49248,-75.74186,,493234191bb4d119ba32,2101291,44,Rue Oster,Oster,Rue,,,,,44 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49704,-75.72303,,a41a2440d6331e9a896e,2126654,80,Rue Stéphane,Stéphane,Rue,,,,,80 Rue Stéphane,GATINEAU,STEPHANE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48573,-75.72907,,fac7aa9a524c3efc6781,2122974,74,Rue de Beausoleil,Beausoleil,Rue,,,,,74 Rue de Beausoleil,GATINEAU,BEAUSOLEIL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48884,-75.72404,,8f92d1a19d5fdec9030e,2082574,275,Rue de Cannes,Cannes,Rue,,,,,275 Rue de Cannes,GATINEAU,CANNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48874,-75.72400,,8cf3623ec2e3324566d1,2082731,277,Rue de Cannes,Cannes,Rue,,,,,277 Rue de Cannes,GATINEAU,CANNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48853,-75.72391,,050537528eddfb307408,2082837,279,Rue de Cannes,Cannes,Rue,,,,,279 Rue de Cannes,GATINEAU,CANNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45458,-75.88390,,d3faa7e44ea1d4cbc9cf,2046436,1130,Chemin Perry,Perry,Chemin,,,,,1130 Chemin Perry,GATINEAU,PERRY,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.46202,-75.89053,,e7956c7db7a77d80a8ea,2051763,1293,Grande Allée,Grande Allée,,,,,,1293 Grande Allée,GATINEAU,GRANDE,ALLEE,,2481017,Gatineau,24,Ville de Gatineau
+45.46323,-75.89059,,0ce17773d54a458751c6,2052654,1305,Grande Allée,Grande Allée,,,,,,1305 Grande Allée,GATINEAU,GRANDE,ALLEE,,2481017,Gatineau,24,Ville de Gatineau
+45.41322,-75.80874,,6a55ab4d1fecbc9c29d1,2096330,390,Chemin Vanier,Vanier,Chemin,,,,,390 Chemin Vanier,GATINEAU,VANIER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.42631,-75.87668,,012adf7b8c8ba50c80a8,2100592,431,Rue Mozart,Mozart,Rue,,,,,431 Rue Mozart,GATINEAU,MOZART,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43202,-75.86815,,547b5e4630c0a996ad8a,2117988,65,Chemin Scholle,Scholle,Chemin,,,,,65 Chemin Scholle,GATINEAU,SCHOLLE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41832,-75.84923,,c3b3710637be6ebd0fff,2065083,177,Rue Jean-Lesage,Jean-Lesage,Rue,,,,,177 Rue Jean-Lesage,GATINEAU,JEAN LESAGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41989,-75.84172,,5817df34d280a7369a59,2087098,308,Rue Oscar-Ladouceur,Oscar-Ladouceur,Rue,,,,,308 Rue Oscar-Ladouceur,GATINEAU,OSCAR LADOUCEUR,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41533,-75.84461,,34c02e29e360b45a5b4a,2075075,226,Avenue du Bois-Franc,Bois-Franc,Avenue,,,,,226 Avenue du Bois-Franc,GATINEAU,BOIS FRANC,AV,,2481017,Gatineau,24,Ville de Gatineau
+45.41208,-75.84961,,95f029284be56c56c8b4,2076470,232,Chemin Klock,Klock,Chemin,,,,,232 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41192,-75.84959,,b4344483dc85bee9f9b4,2075306,228,Chemin Klock,Klock,Chemin,,,,,228 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38172,-75.80847,,24be3886467936c5a821,2085875,3,Rue des Ursulines,Ursulines,Rue,,,,,3 Rue des Ursulines,GATINEAU,URSULINES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38193,-75.80404,,fe93dd0e0a6e6ac45b10,2106147,5,Rue Osgoode,Osgoode,Rue,,,,,5 Rue Osgoode,GATINEAU,OSGOODE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38325,-75.80707,,250b4b32ae429642b4a7,2118991,67,Rue Jean-Paul-Poirier,Jean-Paul-Poirier,Rue,,,,,67 Rue Jean-Paul-Poirier,GATINEAU,JEAN PAUL POIRIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38178,-75.80441,,7052f54783f184fc0b02,2082217,27,Chemin Vanier,Vanier,Chemin,,,,,27 Chemin Vanier,GATINEAU,VANIER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38760,-75.80597,,687560b2d869408152ea,2067631,19,Rue de Cherbourg,Cherbourg,Rue,,,,,19 Rue de Cherbourg,GATINEAU,CHERBOURG,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45312,-75.83491,,8b46012b4dccd2b5468b,2066253,180,Chemin Simmons,Simmons,Chemin,,,,,180 Chemin Simmons,GATINEAU,SIMMONS,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40035,-75.80545,,4c1d74c8856eb066b193,2118569,660,Chemin d'Aylmer,Aylmer,Chemin,,,,,660 Chemin d'Aylmer,GATINEAU,AYLMER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39831,-75.80166,,0a7c779c8194f808c2dd,2111535,56,Rue Lynn,Lynn,Rue,,,,,56 Rue Lynn,GATINEAU,LYNN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39199,-75.79748,,3da9ffd89132ca973e73,2132112,93,Rue Félix-Leclerc,Félix-Leclerc,Rue,,,,,93 Rue Félix-Leclerc,GATINEAU,FELIX LECLERC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38716,-75.81031,,4d88754e14b72995aeb7,2061310,160,Rue Bertha,Bertha,Rue,,,,,160 Rue Bertha,GATINEAU,BERTHA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38503,-75.82225,,5d1b0c671c11cf63dfaf,2105883,5,Rue Dickens,Dickens,Rue,,,,,5 Rue Dickens,GATINEAU,DICKENS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38690,-75.82228,,70b7cdee9610ed8d37bd,2055642,140,Chemin Cochrane,Cochrane,Chemin,,,,,140 Chemin Cochrane,GATINEAU,COCHRANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38540,-75.82197,,4944a42ecb5822877b39,2062467,166,Chemin Cochrane,Cochrane,Chemin,,,,,166 Chemin Cochrane,GATINEAU,COCHRANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39557,-75.82283,,6582d22c66fa95526795,2044660,11,Chemin Cochrane,Cochrane,Chemin,,,,,11 Chemin Cochrane,GATINEAU,COCHRANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.79443,,b54defcb5d6f3838b769,2073781,22,Rue Arthur-Rimbaud,Arthur-Rimbaud,Rue,,,,,22 Rue Arthur-Rimbaud,GATINEAU,ARTHUR RIMBAUD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40664,-75.79110,,00f442293f7ac2297a4e,2086554,300,Rue de Honfleur,Honfleur,Rue,,,,,300 Rue de Honfleur,GATINEAU,HONFLEUR,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40654,-75.79961,,4edccc1e2059f1765105,2052268,13,Rue Paul-Verlaine,Paul-Verlaine,Rue,,,,,13 Rue Paul-Verlaine,GATINEAU,PAUL VERLAINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.79499,,aa81d21ba746dc5d61f9,2057780,15,Rue Arthur-Rimbaud,Arthur-Rimbaud,Rue,,,,,15 Rue Arthur-Rimbaud,GATINEAU,ARTHUR RIMBAUD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49309,-75.74173,,3748dc514646be5f038a,2123154,74,Rue Oster,Oster,Rue,,,,,74 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49279,-75.74204,,3b0382b10dfda0ba9f06,2077693,24,Rue Oster,Oster,Rue,,,,,24 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49261,-75.74200,,44bc769afd731b60cedc,2086329,30,Rue Oster,Oster,Rue,,,,,30 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38623,-75.80465,,6818457db509c0b3b50f,2129447,87,Chemin Vanier,Vanier,Chemin,,,,,87 Chemin Vanier,GATINEAU,VANIER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47074,-75.85202,,769bcba825225afedc79,2056504,1435,Chemin de la Montagne,Montagne,Chemin,,,,,1435 Chemin de la Montagne,GATINEAU,MONTAGNE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45560,-75.83698,,245345d3a2b713c8c295,2053439,1331,Chemin Cook,Cook,Chemin,,,,,1331 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40053,-75.80492,,46f0e3e218ab9c578252,2118620,662,Chemin d'Aylmer,Aylmer,Chemin,,,,,662 Chemin d'Aylmer,GATINEAU,AYLMER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40358,-75.79469,,d301e090b1dcd722e3eb,2128736,852,Chemin d'Aylmer,Aylmer,Chemin,,,,,852 Chemin d'Aylmer,GATINEAU,AYLMER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38679,-75.80964,,7fee5cdbed639755c5d8,2062309,165,Chemin Garden,Garden,Chemin,,,,,165 Chemin Garden,GATINEAU,GARDEN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39550,-75.81089,,35787ddbd4a4ad08fd74,2107367,51,Chemin Garden,Garden,Chemin,,,,,51 Chemin Garden,GATINEAU,GARDEN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40736,-75.85685,,a6bda1a023be7d411790,2052891,131,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,131 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40731,-75.85699,,8b2cd564a9d651ac5528,2053426,133,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,133 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40654,-75.85640,,8396fef1b349e6625fff,2062395,165,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,165 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40648,-75.85651,,1d3512d1653cc803f061,2062777,167,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,167 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40650,-75.85685,,b04fa86694f6ce814caf,2064369,172,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,172 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40657,-75.85694,,5d5998f70d72e145465b,2064633,174,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,174 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39554,-75.84596,,e212d51e8d879d41a59b,2119697,68,Rue Symmes,Symmes,Rue,,,,,68 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39501,-75.84590,,57303424b7ff1bbc8d8e,2133411,97,Rue Principale,Principale,Rue,,,,,97 Rue Principale,GATINEAU,PRINCIPALE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53023,-75.64600,,b1fa04add464a89b2698,2056494,1433,Rue Daniel,Daniel,Rue,,,,,1433 Rue Daniel,GATINEAU,DANIEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39968,-75.84219,,134d0e6b3909ad46acaa,2054533,138,Rue North,North,Rue,,,,,138 Rue North,GATINEAU,NORTH,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40644,-75.85711,,aa60d32930c5ed005aad,2110063,54,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,54 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40649,-75.85825,,9192324912031b818366,2113745,59,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,59 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40657,-75.85834,,4382237e5c9684ec22bb,2115660,61,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,61 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40689,-75.85825,,ac4f892e8ddeab2e9e68,2119708,68,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,68 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49027,-75.72216,,af1ea7b0a243feb69309,2050307,124,Rue de Lacaune,Lacaune,Rue,,,,,124 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49069,-75.72209,,766f09c6f3b56b3e8a97,2050018,123,Rue de Lacaune,Lacaune,Rue,,,,,123 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49023,-75.72198,,bc82c8cd35ff35c75aa3,2049198,120,Rue de Lacaune,Lacaune,Rue,,,,,120 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48401,-75.57947,,ce9ff584791753de9842,2047431,1169,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,1169 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.49303,-75.72193,,7f171010e3a9e1f09000,2065386,179,Rue de Sérignan,Sérignan,Rue,,,,,179 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49299,-75.72097,,d774713809ff38c9562c,2069426,199,Rue de Sérignan,Sérignan,Rue,,,,,199 Rue de Sérignan,GATINEAU,SERIGNAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49709,-75.68355,,1d1e9dd4d15cba286788,2124593,771,Rue Nobert,Nobert,Rue,,,,,771 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39480,-75.81097,,625976bdbe35454e1485,2113510,59,Chemin Garden,Garden,Chemin,,,,,59 Chemin Garden,GATINEAU,GARDEN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39133,-75.82323,,b8d7077c6cc824b90e4e,2082472,273,Chemin Fraser,Fraser,Chemin,,,,,273 Chemin Fraser,GATINEAU,FRASER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39551,-75.82280,,27edf388be6f8e4ca331,2051958,13,Chemin Cochrane,Cochrane,Chemin,,,,,13 Chemin Cochrane,GATINEAU,COCHRANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39176,-75.82697,,2377f6c798e1875ef731,2072438,21,Rue Nelson,Nelson,Rue,,,,,21 Rue Nelson,GATINEAU,NELSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39178,-75.82687,,5847e69a922ac0b26b4d,2068013,19,Rue Nelson,Nelson,Rue,,,,,19 Rue Nelson,GATINEAU,NELSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40940,-75.79758,,ba9cfe130160cdfb220d,2106157,5,Rue Paul-Claudel,Paul-Claudel,Rue,,,,,5 Rue Paul-Claudel,GATINEAU,PAUL CLAUDEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41703,-75.79649,,e7e6069755c4cd3d7dc6,2041805,101,Rue des Manoirs,Manoirs,Rue,,,,,101 Rue des Manoirs,GATINEAU,MANOIRS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49286,-75.74171,,2e1578d5f0065916290a,2111594,56,Rue Oster,Oster,Rue,,,,,56 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40768,-75.85762,,7f4cc76ba870c35436c4,2049608,121,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,121 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.85751,,9be8ced926a22a9bb6e1,2049823,122,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,122 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40757,-75.85750,,a1368077ab039f0471cb,2050119,123,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,123 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43753,-75.78695,,bb9bd32d5521904bc45d,2040402,1,Rue du Nordet,Nordet,Rue,,,,,1 Rue du Nordet,GATINEAU,NORDET,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43788,-75.78737,,1feda11a6daaed327c87,2130774,9,Rue du Nordet,Nordet,Rue,,,,,9 Rue du Nordet,GATINEAU,NORDET,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43758,-75.78698,,87e29c3b936f6c3f73a1,2085742,3,Rue du Nordet,Nordet,Rue,,,,,3 Rue du Nordet,GATINEAU,NORDET,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49788,-75.57734,,789d4a3170ff30da982f,2053688,1347,Rue Rita,Rita,Rue,,,,,1347 Rue Rita,GATINEAU,RITA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43298,-75.73147,,e66bd1c335027462f493,2125179,79,Rue Crémazie,Crémazie,Rue,,,,,79 Rue Crémazie,GATINEAU,CREMAZIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43353,-75.73143,,d73b1a38e8bfc52dde48,2128526,85,Rue Crémazie,Crémazie,Rue,,,,,85 Rue Crémazie,GATINEAU,CREMAZIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43472,-75.73083,,af2df26e4324dab36724,2040535,10,Rue Amherst,Amherst,Rue,,,,,10 Rue Amherst,GATINEAU,AMHERST,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48566,-75.65497,,046ccde0ceae39418be3,2074713,222,Rue de la Reine-Élisabeth Ouest,Reine-Élisabeth,Rue,Ouest,,,,222 Rue de la Reine-Élisabeth Ouest,GATINEAU,REINE ELISABETH,RUE,W,2481017,Gatineau,24,Ville de Gatineau
+45.49715,-75.68375,,4027b6eae7ca759559ab,2124690,779,Rue Nobert,Nobert,Rue,,,,,779 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.59662,-75.41720,,87ef2cd68e183f40e0c1,2052524,130,Rue Judge,Judge,Rue,,,,,130 Rue Judge,GATINEAU,JUDGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51947,-75.50560,,1f4ef989025f6e997bb3,2065420,1798,Chemin de Montréal Ouest,Montréal,Chemin,Ouest,,,,1798 Chemin de Montréal Ouest,GATINEAU,MONTREAL,CH,W,2481017,Gatineau,24,Ville de Gatineau
+45.52330,-75.49868,,5eac6f490dad0f298b09,2041668,101,Rue d'Arizona,Arizona,Rue,,,,,101 Rue d'Arizona,GATINEAU,ARIZONA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52408,-75.49635,,739e848fd5ee7557bc08,2049381,1204,Rue des Laurentides,Laurentides,Rue,,,,,1204 Rue des Laurentides,GATINEAU,LAURENTIDES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49998,-75.67698,,82f45b4e5df9896baf2d,2095643,388,Rue Lahaie,Lahaie,Rue,,A,,,388(A) Rue Lahaie,GATINEAU,LAHAIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49997,-75.67712,,a2db688371f3c7595355,2095643,388,Rue Lahaie,Lahaie,Rue,,C,,,388(C) Rue Lahaie,GATINEAU,LAHAIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40775,-75.85673,,5e66f06cea9baa733605,2057699,149,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,149 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40773,-75.85687,,a0a042e192f36b6a6f54,2057325,147,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,147 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40754,-75.85660,,191862cd73739d599744,2059401,153,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,153 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40691,-75.85717,,03f0e7240f412580b818,2056037,141,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,141 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40680,-75.85665,,a87f0be904417f48e0b1,2066269,180,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,180 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40681,-75.85644,,084fd41a07ca9e89d620,2060444,159,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,159 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40662,-75.85623,,001c71c49492987105e1,2062206,164,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,164 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40608,-75.85596,,40da9cfce21651d5b354,2097268,4,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,4 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40596,-75.85631,,6631adc6de57c0e8bdbc,2130943,9,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,9 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39554,-75.84584,,644004cc7ccf633503d2,2121401,70,Rue Symmes,Symmes,Rue,,,,,70 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40599,-75.84669,,3e68ae86a0015a79ab76,2048078,119,Rue Louis-Saint-Laurent,Louis-Saint-Laurent,Rue,,,,,119 Rue Louis-Saint-Laurent,GATINEAU,LOUIS ST LAURENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40653,-75.85829,,980e0d5cea35bdc1f586,2115054,60,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,60 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40662,-75.85844,,0b93752bc49b73905714,2116264,62,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,62 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40686,-75.85830,,118de7525e28243e0e26,2119150,67,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,67 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49213,-75.65535,,7bffd8f0a0ffab81c164,2074625,221,Boulevard Saint-René Ouest,Saint-René,Boulevard,Ouest,,,,221 Boulevard Saint-René Ouest,GATINEAU,ST RENE,BOUL,W,2481017,Gatineau,24,Ville de Gatineau
+45.48621,-75.66193,,40628a85392f91dfec89,2092678,356,Rue Gouin,Gouin,Rue,,,,,356 Rue Gouin,GATINEAU,GOUIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46065,-75.71065,,cbfcb466930f47e85b91,2054590,1380,Rue Saint-Louis,Saint-Louis,Rue,,,,,1380 Rue Saint-Louis,GATINEAU,ST LOUIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48286,-75.64985,,cc0a4deff826a7b989f8,2062278,165,Rue Bruchési,Bruchési,Rue,,,,,165 Rue Bruchési,GATINEAU,BRUCHESI,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48165,-75.64361,,f9620e01af3147706f5c,2088193,315,Rue Notre-Dame,Notre-Dame,Rue,,,,,315 Rue Notre-Dame,GATINEAU,NOTRE DAME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48307,-75.64436,,0608b0c30add20cdbb97,2062351,165,Rue Napoléon-Groulx,Napoléon-Groulx,Rue,,,,,165 Rue Napoléon-Groulx,GATINEAU,NAPOLEON GROULX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48311,-75.64446,,61504dd563f9761f399e,2062728,167,Rue Napoléon-Groulx,Napoléon-Groulx,Rue,,,,,167 Rue Napoléon-Groulx,GATINEAU,NAPOLEON GROULX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48189,-75.64233,,bd3a6d9cad1be6db24ad,2053794,135,Rue Harold,Harold,Rue,,,,,135 Rue Harold,GATINEAU,HAROLD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48197,-75.64384,,d93344dcb92a3c7498b0,2054532,138,Rue Napoléon-Groulx,Napoléon-Groulx,Rue,,,,,138 Rue Napoléon-Groulx,GATINEAU,NAPOLEON GROULX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48786,-75.64617,,1399f8f901021fba036a,2082718,277,Rue Alice,Alice,Rue,,,,,277 Rue Alice,GATINEAU,ALICE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48967,-75.64388,,d240f51604d5ce739a98,2089495,327,Rue Guillemette,Guillemette,Rue,,,,,327 Rue Guillemette,GATINEAU,GUILLEMETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48974,-75.64391,,5504acb9a03c019f5b25,2089606,329,Rue Guillemette,Guillemette,Rue,,,,,329 Rue Guillemette,GATINEAU,GUILLEMETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53872,-75.59387,,89c3f0433018886f4ce2,2125457,793,Montée Dalton,Dalton,Montée,,,,,793 Montée Dalton,GATINEAU,DALTON,MONTEE,,2481017,Gatineau,24,Ville de Gatineau
+45.49882,-75.62771,,45d9522ae9fc8e06cba9,2063257,17,Rue de Bécancour,Bécancour,Rue,,,,,17 Rue de Bécancour,GATINEAU,BECANCOUR,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50263,-75.61904,,a5d23851582ecbeb97d6,2119011,67,Rue Le Marquis,Le Marquis,Rue,,,,,67 Rue Le Marquis,GATINEAU,LE MARQUIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48094,-75.63415,,ab442996822d8cbc7ce5,2105678,499,Rue Notre-Dame,Notre-Dame,Rue,,,,,499 Rue Notre-Dame,GATINEAU,NOTRE DAME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48164,-75.63177,,1762bb739eb0db8ac2f8,2110292,545,Rue Clément,Clément,Rue,,,,,545 Rue Clément,GATINEAU,CLEMENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48164,-75.63168,,d1060ffa659a8ae7e320,2110351,547,Rue Clément,Clément,Rue,,,,,547 Rue Clément,GATINEAU,CLEMENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45165,-75.88952,,634ef075ffff9b1e3c82,2101496,441,Chemin Cook,Cook,Chemin,,,,,441 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45340,-75.87379,,869dc4694eb426dac6aa,2121951,710,Chemin Cook,Cook,Chemin,,,,,710 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.43472,-75.73054,,01cc438e6a1e645d0d97,2114017,6,Rue Amherst,Amherst,Rue,,,,,6 Rue Amherst,GATINEAU,AMHERST,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43490,-75.73287,,ba4b4d79a31e053a46ea,2073426,216,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,216 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.43545,-75.73285,,3c28d290ac78cf703d70,2076516,232,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,232 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.43603,-75.73225,,f8d1895a35f0cfe07779,2049525,121,Rue Lois,Lois,Rue,,,,,121 Rue Lois,GATINEAU,LOIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43423,-75.73728,,df9fe73438f6e8e10e7e,2125092,79,Rue Amherst,Amherst,Rue,,,,,79 Rue Amherst,GATINEAU,AMHERST,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44494,-75.71658,,f6aae5935571c0c9addc,2081880,27,Rue Joanisse,Joanisse,Rue,,,,,27 Rue Joanisse,GATINEAU,JOANISSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44638,-75.71453,,a7e6a37d4ef5b6bf3889,2044557,11,Rue Bériault,Bériault,Rue,,,,,11 Rue Bériault,GATINEAU,BERIAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47628,-75.77412,,702c08dd9007dbaa76be,2100436,43,Rue de la Sablière,Sablière,Rue,,,,,43 Rue de la Sablière,GATINEAU,SABLIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47635,-75.77294,,9516811341021e8889be,2091130,34,Rue de la Sablière,Sablière,Rue,,,,,34 Rue de la Sablière,GATINEAU,SABLIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47295,-75.76870,,d65da7ce1cf59acfd26a,2091042,34,Rue des Monts,Monts,Rue,,,,,34 Rue des Monts,GATINEAU,MONTS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47247,-75.76784,,a72e5067018c520cac3b,2106472,50,Rue de la Fondrière,Fondrière,Rue,,,,,50 Rue de la Fondrière,GATINEAU,FONDRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47244,-75.76763,,d8ef18069bc2aef1d384,2102727,46,Rue de la Fondrière,Fondrière,Rue,,,,,46 Rue de la Fondrière,GATINEAU,FONDRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47407,-75.76828,,42e217283f98bbca88cc,2040274,1,Rue de la Falaise,Falaise,Rue,,,,,1 Rue de la Falaise,GATINEAU,FALAISE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47491,-75.76785,,b266a61660abf3fc3930,2113110,582,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,582 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47497,-75.76772,,ae2078fbb7c59745cac3,2113058,580,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,580 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47458,-75.76833,,24a91e2023880fb77a28,2115900,618,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,618 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47467,-75.76841,,1ceaea4eb6e06f2b2dea,2115852,616,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,616 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47351,-75.76584,,7d6efd2d82fbcaa5b778,2106907,503,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,503 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47356,-75.76591,,3bc3a76e9ff057a131a5,2107043,507,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,507 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47338,-75.76632,,cf1f7b6e6c973d2321db,2109436,533,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,533 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47344,-75.76627,,8f96be358ee8b74d833c,2108746,525,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,525 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47323,-75.76238,,73c6a4eba5eed05fb75d,2109275,53,Rue du Val-Perché,Val-Perché,Rue,,,,,53 Rue du Val-Perché,GATINEAU,VAL PERCHE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40692,-75.85819,,8ea2bbe03caf462fa06e,2120179,69,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,69 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40689,-75.85766,,aaec9ca40690c560f446,2124183,76,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,76 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40738,-75.85889,,2c995979c5b893f51f3b,2132488,94,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,94 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40762,-75.85855,,09c54dce3fb23c88b372,2041886,101,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,101 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40721,-75.85864,,2d5d7c941b313b97a2e3,2043419,106,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,106 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40766,-75.85791,,e5d835c96196cc43d04d,2047616,117,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,117 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40773,-75.85694,,453351a8bacf7ea99546,2057131,146,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,146 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40771,-75.85700,,bbe83dbd8ed208aedae2,2056936,145,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,145 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40772,-75.85708,,aff6b174bff74b0e630c,2056719,144,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,144 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40769,-75.85661,,45c44e0f4c24a90504b7,2058794,150,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,150 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40716,-75.85721,,07d1e32ef17b1cb742d0,2054375,137,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,137 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40677,-75.85641,,f41cc1ce83b0f92cdd74,2061504,160,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,160 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40673,-75.85637,,3cb0495854fa9cc755a2,2061660,161,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,161 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40669,-75.85632,,a979a93b7b5325d2f8ee,2061798,162,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,162 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40665,-75.85628,,58fbba39af087106cc8e,2061996,163,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,163 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50415,-75.55757,,3afed881a4332179094e,2063995,1704,Rue Schryer,Schryer,Rue,,,,,1704 Rue Schryer,GATINEAU,SCHRYER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50337,-75.66560,,c5acb6c9b8b4e44ba154,2083626,280,Rue du Merlot,Merlot,Rue,,,,,280 Rue du Merlot,GATINEAU,MERLOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50332,-75.66542,,d438c127920ae3502bbb,2083885,284,Rue du Merlot,Merlot,Rue,,,,,284 Rue du Merlot,GATINEAU,MERLOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50327,-75.66524,,62a0514e69e9413eeaf3,2084127,288,Rue du Merlot,Merlot,Rue,,,,,288 Rue du Merlot,GATINEAU,MERLOT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40635,-75.85753,,0680be7b45cb2477fcb8,2104618,48,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,48 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40639,-75.85747,,0bf68c5cb5b8c6565cb1,2105349,49,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,49 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40666,-75.85848,,e0816f4a3f65ff8f5d2e,2116891,63,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,63 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40676,-75.85846,,ac5ddc994701b4af0c24,2117482,64,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,64 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40658,-75.85790,,b1563124f4f817baa15e,2127902,83,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,83 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40749,-75.85887,,4d48d2df1919632f1e62,2133157,96,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,96 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40754,-75.85886,,7c46756622a7842f7a32,2133441,97,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,97 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40761,-75.85877,,286bc47f9a963f05926f,2133682,98,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,98 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40655,-75.85796,,cf7ceb6c20b243f24326,2128319,84,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,84 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40694,-75.85889,,c1f77bc1fd52019d7cbb,2129045,86,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,86 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40734,-75.85888,,f6381c226e9f2169aa6c,2132225,93,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,93 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40743,-75.85887,,5eadbe8b8f444d692bb2,2132845,95,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,95 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40747,-75.85749,,1710a8c3ff34be1fa9b2,2050688,125,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,125 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40735,-75.85758,,fcfeff488505b2ea2c5d,2051179,127,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,127 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40749,-75.85805,,271f6af616ad58ba59f0,2046170,112,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,112 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47581,-75.74037,,dd91a491ee4aa85260b4,2048922,12,Rue du Rivage,Rivage,Rue,,,,,12 Rue du Rivage,GATINEAU,RIVAGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49777,-75.57919,,91b8a4bc1a3c7e3ebe34,2052667,1307,Rue Rita,Rita,Rue,,,,,1307 Rue Rita,GATINEAU,RITA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53478,-75.44816,,816676d208f20472f01f,2059449,154,Rue Brabant,Brabant,Rue,,,,,154 Rue Brabant,GATINEAU,BRABANT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47250,-75.75720,,3ebd9080148cf38dcf83,2078888,25,Avenue de la Citadelle,Citadelle,Avenue,,,,,25 Avenue de la Citadelle,GATINEAU,CITADELLE,AV,,2481017,Gatineau,24,Ville de Gatineau
+45.47281,-75.75130,,494e13a259f6686f4b33,2055499,14,Impasse du Sillon,Sillon,Impasse,,,,,14 Impasse du Sillon,GATINEAU,SILLON,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.46374,-75.74027,,b36f4acde6617480ed7a,2131223,901,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,901 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46216,-75.73686,,9d0a365984d0bb861921,2079724,254,Rue Deveault,Deveault,Rue,,,,,254 Rue Deveault,GATINEAU,DEVEAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47556,-75.76948,,f71163678b2d85bc0414,2105106,49,Rue de l'Éboulis,Éboulis,Rue,,,,,49 Rue de l'Éboulis,GATINEAU,EBOULIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47275,-75.76968,,da517fd6ac435c212972,2128553,85,Rue de la Fondrière,Fondrière,Rue,,,,,85 Rue de la Fondrière,GATINEAU,FONDRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47627,-75.76506,,835380ddec63acb988dc,2059624,155,Avenue de la Citadelle,Citadelle,Avenue,,,,,155 Avenue de la Citadelle,GATINEAU,CITADELLE,AV,,2481017,Gatineau,24,Ville de Gatineau
+45.49019,-75.69710,,e658bce971de0c669c7d,2061441,160,Rue de Morency,Morency,Rue,,,,,160 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49065,-75.69727,,e0c81d54e688a1627d9c,2057485,148,Rue de Morency,Morency,Rue,,,,,148 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49050,-75.69744,,ccedb65d1ecfcc8715fe,2059177,152,Rue de Morency,Morency,Rue,,,,,152 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49027,-75.69683,,e9dc3ada56e5033c22f8,2062149,164,Rue de Morency,Morency,Rue,,,,,164 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48979,-75.69559,,fe7b6832a745093e77d6,2068210,19,Rue de Toulouse,Toulouse,Rue,,,,,19 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49032,-75.69284,,2673d86bb762d383fe1f,2127082,81,Rue de Toulouse,Toulouse,Rue,,,,,81 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49037,-75.69267,,c8816afa97f8c1e28081,2128691,85,Rue de Toulouse,Toulouse,Rue,,,,,85 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48112,-75.69489,,50c62c688fb25dd5046d,2049251,120,Rue Nelligan,Nelligan,Rue,,,,,120 Rue Nelligan,GATINEAU,NELLIGAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48571,-75.68866,,572443452aeb91ebc83c,2085085,295,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,295 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.49028,-75.69409,,f33ae255051bd176563a,2109265,53,Rue de Toulouse,Toulouse,Rue,,,,,53 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49063,-75.69287,,0fdfd7b14bff4c17a34c,2120176,69,Rue de Toulouse,Toulouse,Rue,,,,,69 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48138,-75.69492,,15a3439b9c145ac2f937,2050353,124,Rue Nelligan,Nelligan,Rue,,,,,124 Rue Nelligan,GATINEAU,NELLIGAN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48620,-75.68872,,66771dc068ac7680a13e,2086892,305,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,305 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48605,-75.68873,,cb07671793a8b55ab737,2086641,301,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,301 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48579,-75.68866,,5c204f33edcc25be2d81,2085231,297,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,297 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48668,-75.68877,,ac384a36f6c206a7f71f,2088173,315,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,315 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48653,-75.68878,,d8f3ff243e97a95d7197,2087931,311,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,311 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47599,-75.71116,,5ad9e12f8a65ffb61c43,2058423,15,Rue de Pincourt,Pincourt,Rue,,,,,15 Rue de Pincourt,GATINEAU,PINCOURT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45028,-75.73605,,904337ae91f5d22180cb,2113298,588,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,588 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45179,-75.74452,,f3f9677f121caa500080,2067353,189,Rue Archambault,Archambault,Rue,,,,,189 Rue Archambault,GATINEAU,ARCHAMBAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45380,-75.74489,,ee3990a3a3a77553931f,2073628,219,Rue Archambault,Archambault,Rue,,,,,219 Rue Archambault,GATINEAU,ARCHAMBAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45185,-75.74279,,060717c0e0f4ab422ee7,2121392,70,Rue St-Onge,St-Onge,Rue,,,,,70 Rue St-Onge,GATINEAU,ST ONGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45181,-75.74191,,98b4ef69c7334dd21e0d,2129432,87,Rue St-Onge,St-Onge,Rue,,,,,87 Rue St-Onge,GATINEAU,ST ONGE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44941,-75.73914,,756dde43e5f20ce85f25,2069720,2,Rue Lessard,Lessard,Rue,,,,,2 Rue Lessard,GATINEAU,LESSARD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44522,-75.78419,,9c6005e40b21223f56ca,2084231,29,Rue des Alizés,Alizés,Rue,,,,,29 Rue des Alizés,GATINEAU,ALIZES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45110,-75.75730,,0c240d3c1ba8fcd82881,2078115,242,Boulevard de la Cité-des-Jeunes,Cité-des-Jeunes,Boulevard,,,,,242 Boulevard de la Cité-des-Jeunes,GATINEAU,CITE DES JEUNES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45087,-75.75702,,e1c0c008e66d604b10d9,2076822,236,Boulevard de la Cité-des-Jeunes,Cité-des-Jeunes,Boulevard,,,,,236 Boulevard de la Cité-des-Jeunes,GATINEAU,CITE DES JEUNES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45526,-75.76075,,7d8a32f54f4a6702943d,2085142,296,Boulevard de la Cité-des-Jeunes,Cité-des-Jeunes,Boulevard,,,,,296 Boulevard de la Cité-des-Jeunes,GATINEAU,CITE DES JEUNES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46283,-75.75474,,0adbb2ea03868e04ac58,2065964,18,Rue des Pyrénées,Pyrénées,Rue,,,,,18 Rue des Pyrénées,GATINEAU,PYRENEES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46408,-75.75511,,c177ccaf4e157748a8bb,2070057,20,Rue de Chaliers,Chaliers,Rue,,,,,20 Rue de Chaliers,GATINEAU,CHALIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46382,-75.75327,,3c6f9bc2d36e2cb0287c,2044502,11,Rue de l'Aquitaine,Aquitaine,Rue,,,,,11 Rue de l'Aquitaine,GATINEAU,AQUITAINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46238,-75.75074,,b6ed4cedd0b5edc81b68,2120072,69,Rue Lucien-Brault,Lucien-Brault,Rue,,,,,69 Rue Lucien-Brault,GATINEAU,LUCIEN BRAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45751,-75.74287,,41c580fbd0378a043d1b,2123259,741,Boulevard Saint-Joseph,Saint-Joseph,Boulevard,,,,,741 Boulevard Saint-Joseph,GATINEAU,ST JOSEPH,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45598,-75.74048,,f6e39ce411c46aae153b,2068017,19,Rue Normand,Normand,Rue,,,,,19 Rue Normand,GATINEAU,NORMAND,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45735,-75.73975,,8845566bf0ea9d33dfea,2071951,209,Rue Mutchmore,Mutchmore,Rue,,,,,209 Rue Mutchmore,GATINEAU,MUTCHMORE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45729,-75.73971,,97cb19f7894d8ff2ff01,2071700,207,Rue Mutchmore,Mutchmore,Rue,,,,,207 Rue Mutchmore,GATINEAU,MUTCHMORE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45399,-75.73675,,75ce29c06773bc43e4b5,2047545,117,Rue Louis-Hébert,Louis-Hébert,Rue,,,,,117 Rue Louis-Hébert,GATINEAU,LOUIS HEBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45839,-75.76563,,7f7190089b1ad0522164,2105932,5,Rue des Étudiants,Étudiants,Rue,,,,,5 Rue des Étudiants,GATINEAU,ETUDIANTS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45839,-75.76556,,d8dc6bd6f708d1996e9b,2120643,7,Rue des Étudiants,Étudiants,Rue,,,,,7 Rue des Étudiants,GATINEAU,ETUDIANTS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48092,-75.69553,,88fa4f80240f4c47c65b,2105266,49,Rue d'Orléans,Orléans,Rue,,,,,49 Rue d'Orléans,GATINEAU,ORLEANS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48084,-75.69612,,08592c5711e8e59c9b9b,2098610,41,Rue d'Orléans,Orléans,Rue,,,,,41 Rue d'Orléans,GATINEAU,ORLEANS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48389,-75.70874,,1121d36887ccaa4a6aab,2126875,81,Rue de Bourassa,Bourassa,Rue,,,,,81 Rue de Bourassa,GATINEAU,BOURASSA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48262,-75.70258,,7b0771b6d1645cdf903a,2073904,22,Rue du Curé-André-Préseault,Curé-André-Préseault,Rue,,,,,22 Rue du Curé-André-Préseault,GATINEAU,CURE ANDRE PRESEAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48346,-75.70273,,10f1b9bac43dd3373ccf,2094904,38,Rue du Curé-André-Préseault,Curé-André-Préseault,Rue,,,,,38 Rue du Curé-André-Préseault,GATINEAU,CURE ANDRE PRESEAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48306,-75.70269,,14a1ac4ad2a46038d15e,2086066,30,Rue du Curé-André-Préseault,Curé-André-Préseault,Rue,,,,,30 Rue du Curé-André-Préseault,GATINEAU,CURE ANDRE PRESEAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48269,-75.70464,,46c6d6a2deaedac6d39e,2072394,21,Rue de Matapédia,Matapédia,Rue,,,,,21 Rue de Matapédia,GATINEAU,MATAPEDIA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47576,-75.68614,,a2f261064d9cd9a8d743,2074090,22,Rue de Lausanne,Lausanne,Rue,,,,,22 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47581,-75.68615,,be67418c4a149f37b65d,2080516,26,Rue de Lausanne,Lausanne,Rue,,,,,26 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47599,-75.68617,,a8d7ebf36086df20fdc9,2097614,40,Rue de Lausanne,Lausanne,Rue,,,,,40 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47607,-75.68619,,6acb875eff91af4922f6,2101195,44,Rue de Lausanne,Lausanne,Rue,,,,,44 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47871,-75.68070,,0242db5c46192dbb9d95,2095330,381,Boulevard de la Cité,Cité,Boulevard,,,,,381 Boulevard de la Cité,GATINEAU,CITE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47928,-75.68005,,fe6f4b030ca8d01ce2a5,2096560,396,Boulevard de la Cité,Cité,Boulevard,,,,,396 Boulevard de la Cité,GATINEAU,CITE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.39553,-75.85232,,b0e404a8b6cbbaf2db88,2049018,12,Rue Tiberius,Tiberius,Rue,,,,,12 Rue Tiberius,GATINEAU,TIBERIUS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39500,-75.85183,,c5fc28e2f59dcd1f354b,2066050,18,Rue Symmes,Symmes,Rue,,,,,18 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39532,-75.84887,,2a20dc3b3b4da62d2b91,2097849,40,Rue Symmes,Symmes,Rue,,,,,40 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45268,-75.88425,,ec755dd7041d31b3a607,2109383,532,Chemin Cook,Cook,Chemin,,,,,532 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45290,-75.88282,,4d7545b10e6420a1116d,2111733,560,Chemin Cook,Cook,Chemin,,,,,560 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45276,-75.88217,,027766e6c0b2cdf1a04c,2111961,568,Chemin Cook,Cook,Chemin,,,,,568 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45279,-75.88163,,bebb9f67aeffe36c6720,2112612,578,Chemin Cook,Cook,Chemin,,,,,578 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.43199,-75.86884,,6c232179bf1445c2f66f,2117450,64,Chemin Scholle,Scholle,Chemin,,,,,64 Chemin Scholle,GATINEAU,SCHOLLE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.43328,-75.86906,,6aee827b838875b92a37,2122389,72,Chemin Scholle,Scholle,Chemin,,,,,72 Chemin Scholle,GATINEAU,SCHOLLE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41938,-75.84389,,9c2bf84e62e603fae96b,2081163,264,Rue Oscar-Ladouceur,Oscar-Ladouceur,Rue,,,,,264 Rue Oscar-Ladouceur,GATINEAU,OSCAR LADOUCEUR,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41175,-75.84957,,bb2ef5a7c9f414684018,2074889,224,Chemin Klock,Klock,Chemin,,,,,224 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41159,-75.84955,,9d2a3ff50467d607fd68,2074458,220,Chemin Klock,Klock,Chemin,,,,,220 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38090,-75.80161,,79df72bce5ec4477d5fc,2088848,32,Rue Martel,Martel,Rue,,,,,32 Rue Martel,GATINEAU,MARTEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38091,-75.80142,,bc2b3bc177df39038762,2091016,34,Rue Martel,Martel,Rue,,,,,34 Rue Martel,GATINEAU,MARTEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38655,-75.80917,,cd3a4d526fed465428b4,2062885,168,Chemin Garden,Garden,Chemin,,,,,168 Chemin Garden,GATINEAU,GARDEN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.38670,-75.80897,,2737fbd736b6386f56e8,2062096,164,Chemin Garden,Garden,Chemin,,,,,164 Chemin Garden,GATINEAU,GARDEN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39305,-75.79570,,998f1d1d345c8ac7ac54,2112801,58,Rue Félix-Leclerc,Félix-Leclerc,Rue,,,,,58 Rue Félix-Leclerc,GATINEAU,FELIX LECLERC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39824,-75.83411,,855321ea37afd8e2a377,2079386,250,Avenue des Artisans,Artisans,Avenue,,,,,250 Avenue des Artisans,GATINEAU,ARTISANS,AV,,2481017,Gatineau,24,Ville de Gatineau
+45.39698,-75.83571,,8a763590fb00976e2a2c,2066383,181,Rue Principale,Principale,Rue,,,,,181 Rue Principale,GATINEAU,PRINCIPALE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38835,-75.82073,,36343a42172d451e089e,2050558,125,Chemin Foley,Foley,Chemin,,,,,125 Chemin Foley,GATINEAU,FOLEY,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47622,-75.71265,,400b5df4401d2ce7a842,2067841,19,Rue Homier,Homier,Rue,,,,,19 Rue Homier,GATINEAU,HOMIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47593,-75.71254,,70e04403e73709e68ba0,2087500,31,Rue Homier,Homier,Rue,,,,,31 Rue Homier,GATINEAU,HOMIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47585,-75.71253,,4e4e1dd8bf7c751d5990,2092018,35,Rue Homier,Homier,Rue,,,,,35 Rue Homier,GATINEAU,HOMIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47602,-75.71121,,54b73442198851914b94,2063686,17,Rue de Pincourt,Pincourt,Rue,,,,,17 Rue de Pincourt,GATINEAU,PINCOURT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48828,-75.70788,,a7c19db7390259f1d6f3,2050715,1253,Boulevard Saint-René Ouest,Saint-René,Boulevard,Ouest,,,,1253 Boulevard Saint-René Ouest,GATINEAU,ST RENE,BOUL,W,2481017,Gatineau,24,Ville de Gatineau
+45.48832,-75.70755,,38966a56054f429e70fe,2050491,1249,Boulevard Saint-René Ouest,Saint-René,Boulevard,Ouest,,,,1249 Boulevard Saint-René Ouest,GATINEAU,ST RENE,BOUL,W,2481017,Gatineau,24,Ville de Gatineau
+45.48833,-75.70741,,b4cb1e5f9c8b59035942,2050467,1245,Boulevard Saint-René Ouest,Saint-René,Boulevard,Ouest,,,,1245 Boulevard Saint-René Ouest,GATINEAU,ST RENE,BOUL,W,2481017,Gatineau,24,Ville de Gatineau
+45.48843,-75.70652,,94d60bf441ca64b1762a,2049889,1229,Boulevard Saint-René Ouest,Saint-René,Boulevard,Ouest,,,,1229 Boulevard Saint-René Ouest,GATINEAU,ST RENE,BOUL,W,2481017,Gatineau,24,Ville de Gatineau
+45.48205,-75.70189,,d1175f3b81e615a24927,2095633,388,Boulevard Gréber,Gréber,Boulevard,,,,,388 Boulevard Gréber,GATINEAU,GREBER,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48198,-75.70189,,91780203b72fd3ec88a1,2095543,386,Boulevard Gréber,Gréber,Boulevard,,,,,386 Boulevard Gréber,GATINEAU,GREBER,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48358,-75.70279,,7f08117edf5b6d4ee16b,2099220,42,Rue du Curé-André-Préseault,Curé-André-Préseault,Rue,,,,,42 Rue du Curé-André-Préseault,GATINEAU,CURE ANDRE PRESEAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45953,-75.76530,,cc0dadb7d3ea18fd5e3c,2091524,345,Place des Sorbiers,Sorbiers,Place,,,,,345 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45964,-75.76487,,0cf0ad940e0057a706a7,2086918,305,Place des Sorbiers,Sorbiers,Place,,,,,305 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45716,-75.76434,,ec8411da998648c9020f,2130039,89,Rue des Églantiers,Églantiers,Rue,,,,,89 Rue des Églantiers,GATINEAU,EGLANTIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45711,-75.76420,,cb918bf5e8fe9abc344b,2129279,87,Rue des Églantiers,Églantiers,Rue,,,,,87 Rue des Églantiers,GATINEAU,EGLANTIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45937,-75.76449,,a5582ebe9a59a0066313,2076883,236,Place des Sorbiers,Sorbiers,Place,,,,,236 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45705,-75.76408,,671f29b3628a1cc77364,2128545,85,Rue des Églantiers,Églantiers,Rue,,,,,85 Rue des Églantiers,GATINEAU,EGLANTIERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45931,-75.76448,,b354c8565baaa7b5c01c,2077047,238,Place des Sorbiers,Sorbiers,Place,,,,,238 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45936,-75.76465,,d4501ef55148148f734f,2078339,244,Place des Sorbiers,Sorbiers,Place,,,,,244 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45968,-75.76462,,17584d22edb4afbd4c4c,2071369,204,Place des Sorbiers,Sorbiers,Place,,,,,204 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45962,-75.76469,,c3759532b7d1fa078b25,2072727,210,Place des Sorbiers,Sorbiers,Place,,,,,210 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45971,-75.76419,,5982391990eaca456339,2070980,201,Place des Sorbiers,Sorbiers,Place,,,,,201 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45959,-75.76408,,6aaac8e75f88551e6597,2073520,217,Place des Sorbiers,Sorbiers,Place,,,,,217 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45727,-75.76343,,113d470a1799a311ffe8,2116803,63,Rue des Ormes,Ormes,Rue,,,,,63 Rue des Ormes,GATINEAU,ORMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45735,-75.76339,,7146b4dfaf0ecb059c46,2115578,61,Rue des Ormes,Ormes,Rue,,,,,61 Rue des Ormes,GATINEAU,ORMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45743,-75.76329,,80aa1c41b0f378bd3f70,2113650,59,Rue des Ormes,Ormes,Rue,,,,,59 Rue des Ormes,GATINEAU,ORMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45793,-75.76228,,bf80b6c91cdacf095d1e,2128259,84,Rue Perras,Perras,Rue,,,,,84 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45952,-75.76350,,4101029cbbc1fc7c44d0,2057530,148,Place des Sorbiers,Sorbiers,Place,,,,,148 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45953,-75.76363,,cf23c2bc3fa4307fbd0a,2055806,140,Place des Sorbiers,Sorbiers,Place,,,,,140 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45964,-75.76351,,3237a80728fe1ccefbb2,2053159,132,Place des Sorbiers,Sorbiers,Place,,,,,132 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45826,-75.76197,,e7f658b8a3a12d2a73d9,2124119,76,Rue Perras,Perras,Rue,,,,,76 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45834,-75.76192,,cc77db9fa96ae3a3e654,2123164,74,Rue Perras,Perras,Rue,,,,,74 Rue Perras,GATINEAU,PERRAS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46111,-75.76493,,87581b2c534a95bc4817,2070810,200,Boulevard du Mont-Bleu,Mont-Bleu,Boulevard,,,,,200 Boulevard du Mont-Bleu,GATINEAU,MONT BLEU,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48485,-75.70301,,465db659201a2c9b01da,2118346,66,Rue du Curé-André-Préseault,Curé-André-Préseault,Rue,,,,,66 Rue du Curé-André-Préseault,GATINEAU,CURE ANDRE PRESEAULT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46563,-75.70386,,583cd1d77272e45f6386,2047261,116,Rue Marengère,Marengère,Rue,,,,,116 Rue Marengère,GATINEAU,MARENGERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46553,-75.70384,,c85ce73500ab0c00f876,2046083,112,Rue Marengère,Marengère,Rue,,,,,112 Rue Marengère,GATINEAU,MARENGERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46538,-75.70386,,a1e77775918ee0db8811,2043993,108,Rue Marengère,Marengère,Rue,,,,,108 Rue Marengère,GATINEAU,MARENGERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46529,-75.70384,,ec7e5942d0210d6fdd19,2042779,104,Rue Marengère,Marengère,Rue,,,,,104 Rue Marengère,GATINEAU,MARENGERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47589,-75.68616,,d839ed7501a5d37c0289,2088795,32,Rue de Lausanne,Lausanne,Rue,,,,,32 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47591,-75.68616,,b993493d010b3e42c463,2090972,34,Rue de Lausanne,Lausanne,Rue,,,,,34 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47593,-75.68616,,147f4f5bab1d3013f43f,2093157,36,Rue de Lausanne,Lausanne,Rue,,,,,36 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47538,-75.68122,,365475f6ef5601f1b5bd,2071969,209,Chemin de la Savane,Savane,Chemin,,,,,209 Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47583,-75.68161,,c4369ae0d63063b824d1,2072840,211,Chemin de la Savane,Savane,Chemin,,,,,211 Chemin de la Savane,GATINEAU,SAVANE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47421,-75.68511,,f7f62df0b9596d4b0163,2114837,60,Rue Jean-Talon,Jean-Talon,Rue,,,,,60 Rue Jean-Talon,GATINEAU,JEAN TALON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46574,-75.69691,,b3778d4137e598a665ca,2070470,20,Rue Onésime,Onésime,Rue,,,,,20 Rue Onésime,GATINEAU,ONESIME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46202,-75.69895,,8a5b6fc25caca3bdb8c6,2043410,106,Rue Saint-Antoine,Saint-Antoine,Rue,,,,,106 Rue Saint-Antoine,GATINEAU,ST ANTOINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50337,-75.67526,,4cdc4e347f5c55ce7e8e,2122794,73,Rue de Sauternes,Sauternes,Rue,,,,,73 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50303,-75.67519,,fa18fecc1e0eeccd4125,2119118,67,Rue de Sauternes,Sauternes,Rue,,,,,67 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50305,-75.67493,,6bf1a2b786d1f22cdc05,2116855,63,Rue de Sauternes,Sauternes,Rue,,,,,63 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50306,-75.67463,,27e0753502add33b7bc3,2113706,59,Rue de Sauternes,Sauternes,Rue,,,,,59 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50190,-75.67410,,89bae8bf64ac8a1ba67a,2092273,35,Rue de Sauternes,Sauternes,Rue,,,,,35 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50234,-75.67342,,76866d244ff876fc7eeb,2105592,496,Rue Nobert,Nobert,Rue,,,,,496 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50272,-75.67434,,7fa88685abd19e4f4c1d,2107057,507,Rue Nobert,Nobert,Rue,,,,,507 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50152,-75.67280,,f412bb615b1731821ab3,2061185,16,Rue de Sauternes,Sauternes,Rue,,,,,16 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46112,-75.76470,,f0863247c4fee6f7ec00,2069278,198,Boulevard du Mont-Bleu,Mont-Bleu,Boulevard,,,,,198 Boulevard du Mont-Bleu,GATINEAU,MONT BLEU,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45972,-75.76580,,84cbe0efa924f9d96ea7,2090542,336,Place des Sorbiers,Sorbiers,Place,,,,,336 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45979,-75.76575,,9b3f877767041bb0b978,2091367,342,Place des Sorbiers,Sorbiers,Place,,,,,342 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.45985,-75.76583,,4fb5f0fdc92b1b52a270,2091664,348,Place des Sorbiers,Sorbiers,Place,,,,,348 Place des Sorbiers,GATINEAU,SORBIERS,PLACE,,2481017,Gatineau,24,Ville de Gatineau
+45.58661,-75.40990,,215f6b9feb9fc0801304,2111198,557,Rue James,James,Rue,,,,,557 Rue James,GATINEAU,JAMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52087,-75.49937,,901a846662cb5194ebb4,2056482,1430,Chemin de Montréal Ouest,Montréal,Chemin,Ouest,,,,1430 Chemin de Montréal Ouest,GATINEAU,MONTREAL,CH,W,2481017,Gatineau,24,Ville de Gatineau
+45.51940,-75.49148,,45d3f3290e6a6959008f,2057112,146,Rue du Ruisseau,Ruisseau,Rue,,,,,146 Rue du Ruisseau,GATINEAU,RUISSEAU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51900,-75.48996,,a328f3b13930bc68ba99,2067877,19,Rue de Lachine,Lachine,Rue,,,,,19 Rue de Lachine,GATINEAU,LACHINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.51893,-75.48980,,35d35e86fe28c1f3a4c5,2072325,21,Rue de Lachine,Lachine,Rue,,,,,21 Rue de Lachine,GATINEAU,LACHINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49030,-75.64910,,27f30f542964a8a0c258,2069259,198,Rue Isaac-Jogues,Isaac-Jogues,Rue,,,,,198 Rue Isaac-Jogues,GATINEAU,ISAAC JOGUES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48996,-75.64885,,06960633eb4f499285ff,2071157,203,Rue Garnier,Garnier,Rue,,,,,203 Rue Garnier,GATINEAU,GARNIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49000,-75.64888,,57a9f27844577189742c,2071445,205,Rue Garnier,Garnier,Rue,,,,,205 Rue Garnier,GATINEAU,GARNIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50030,-75.65156,,97ac0551d752149dcc71,2066746,184,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,184 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50038,-75.65154,,de71b3b9ff7eb57f8515,2066459,182,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,182 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50009,-75.65154,,5cc96cf9276d8d0169f2,2067266,188,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,188 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49285,-75.64615,,bf08b5e3343df5f156e7,2078568,247,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,247 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49286,-75.64605,,4927ba55b4080639dbfd,2078733,249,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,249 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.48874,-75.65323,,5e4619759ecdbf56ecef,2087870,310,Rue Gauthier,Gauthier,Rue,,,,,310 Rue Gauthier,GATINEAU,GAUTHIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49162,-75.65444,,9e9245267aa351ca362e,2096407,392,Rue Hétu,Hétu,Rue,,,,,392 Rue Hétu,GATINEAU,HETU,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50089,-75.64494,,62a8c87a4f9b6664a062,2088413,319,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,319 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50090,-75.64464,,e214895680f2cc9cade8,2089500,327,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,327 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50158,-75.64444,,494a168182990630032f,2103687,47,Rue O'Farrell,O'Farrell,Rue,,,,,47 Rue O'Farrell,GATINEAU,O FARRELL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50182,-75.64334,,3ef0c34c6ec88a2349da,2074187,22,Rue O'Farrell,O'Farrell,Rue,,,,,22 Rue O'Farrell,GATINEAU,O FARRELL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50179,-75.64299,,cdaf5015ebee1699572e,2117058,637,Boulevard Labrosse,Labrosse,Boulevard,,,,,637 Boulevard Labrosse,GATINEAU,LABROSSE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.50911,-75.64767,,b20b8474d44168ea706c,2105300,49,Rue de Rougemont,Rougemont,Rue,,,,,49 Rue de Rougemont,GATINEAU,ROUGEMONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50714,-75.65173,,cc9c94f0f7a6eb8debde,2127489,820,Rue Main,Main,Rue,,,,,820 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50676,-75.65168,,eb04bc1356a2484914a6,2126786,806,Rue Main,Main,Rue,,,,,806 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49473,-75.66991,,3639c08eb00a155a83e5,2104946,489,Rue Antoine,Antoine,Rue,,,,,489 Rue Antoine,GATINEAU,ANTOINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40514,-75.79419,,8b6e01a1eee6a3e87efa,2101432,44,Rue Voltaire,Voltaire,Rue,,,,,44 Rue Voltaire,GATINEAU,VOLTAIRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40969,-75.78719,,a970fade4c8e7c7e9b2d,2130351,9,Rue Atholl-Doune,Atholl-Doune,Rue,,,,,9 Rue Atholl-Doune,GATINEAU,ATHOLL DOUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40992,-75.78724,,f82ef1bd708cae487ee4,2044517,11,Rue Atholl-Doune,Atholl-Doune,Rue,,,,,11 Rue Atholl-Doune,GATINEAU,ATHOLL DOUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40831,-75.80612,,9409e4fff09fa049d85d,2119434,68,Rue Chimo,Chimo,Rue,,,,,68 Rue Chimo,GATINEAU,CHIMO,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49289,-75.74215,,7280fcbada70a7ca61e6,2048828,12,Rue Oster,Oster,Rue,,,,,12 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49283,-75.74220,,de1efc7f03fbf2ba618b,2055382,14,Rue Oster,Oster,Rue,,,,,14 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49278,-75.74216,,fcfb1d8e6ce9759ee7c1,2065913,18,Rue Oster,Oster,Rue,,,,,18 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49283,-75.74208,,703d26549052a286ee62,2070477,20,Rue Oster,Oster,Rue,,,,,20 Rue Oster,GATINEAU,OSTER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49697,-75.72249,,cae9b0777baba23f5ebd,2119694,68,Rue Stéphane,Stéphane,Rue,,,,,68 Rue Stéphane,GATINEAU,STEPHANE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49028,-75.71813,,fb270e24c8695f60e130,2093143,36,Rue de Lacaune,Lacaune,Rue,,,,,36 Rue de Lacaune,GATINEAU,LACAUNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46651,-75.74774,,11e9533379a62cef859d,2126428,80,Rue Daniel-Johnson,Daniel-Johnson,Rue,,,,,80 Rue Daniel-Johnson,GATINEAU,DANIEL JOHNSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47444,-75.71995,,2d9c7ef569a93a0da720,2115570,61,Rue de Nevers,Nevers,Rue,,,,,61 Rue de Nevers,GATINEAU,NEVERS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47601,-75.71919,,7c55d79ac592592aad2e,2125281,79,Rue de Lisieux,Lisieux,Rue,,,,,79 Rue de Lisieux,GATINEAU,LISIEUX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49116,-75.66108,,89ff22214dbba824b579,2096358,391,Rue Laviolette,Laviolette,Rue,,,,,391 Rue Laviolette,GATINEAU,LAVIOLETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48228,-75.61167,,02451d1f8388bb7e0662,2121172,70,Rue Charpentier,Charpentier,Rue,,,,,70 Rue Charpentier,GATINEAU,CHARPENTIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48249,-75.61111,,7d98a1d270de1c63fe71,2124363,77,Rue Charpentier,Charpentier,Rue,,,,,77 Rue Charpentier,GATINEAU,CHARPENTIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47611,-75.61304,,e9665ffec312da3aa775,2128350,841,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,841 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47641,-75.77320,,944a5df03e414acc5d0b,2093341,36,Rue de la Sablière,Sablière,Rue,,,,,36 Rue de la Sablière,GATINEAU,SABLIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47360,-75.76927,,772dd3932bcd374c0218,2088671,32,Rue de la Falaise,Falaise,Rue,,,,,32 Rue de la Falaise,GATINEAU,FALAISE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47367,-75.76914,,b1cfd305507462cfb151,2086118,30,Rue de la Falaise,Falaise,Rue,,,,,30 Rue de la Falaise,GATINEAU,FALAISE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47656,-75.76891,,0234d860e1d6099ddfa3,2112105,57,Rue du Contrefort,Contrefort,Rue,,,,,57 Rue du Contrefort,GATINEAU,CONTREFORT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47243,-75.76747,,1587a095a29461519403,2099269,42,Rue de la Fondrière,Fondrière,Rue,,,,,42 Rue de la Fondrière,GATINEAU,FONDRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47242,-75.76739,,3cb50269e550cc99af9a,2097504,40,Rue de la Fondrière,Fondrière,Rue,,,,,40 Rue de la Fondrière,GATINEAU,FONDRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47631,-75.76784,,9e69b3137bd9ed16fd79,2095855,39,Rue du Contrefort,Contrefort,Rue,,,,,39 Rue du Contrefort,GATINEAU,CONTREFORT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47487,-75.76841,,779ef05f07d3dafe5eb6,2115257,606,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,606 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47488,-75.76765,,f93bb4e46f8e7747aa7c,2112388,570,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,570 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47464,-75.76802,,8ce71fe0cfc7eeb93465,2111968,568,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,568 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47454,-75.76770,,bb84922a6b82889f601c,2110331,546,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,546 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47455,-75.76781,,af7fb951045d9497073f,2111038,552,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,552 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47460,-75.76736,,00549a4d41df583ea338,2114157,6,Rue du Contrefort,Contrefort,Rue,,,,,6 Rue du Contrefort,GATINEAU,CONTREFORT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47350,-75.76622,,11c6b45b63687dcfd830,2108010,519,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,519 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47347,-75.76616,,c72aff5d303642552ef5,2108603,521,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,521 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47334,-75.76591,,4457ce80794250d367c4,2104694,481,Boulevard des Hautes-Plaines,Hautes-Plaines,Boulevard,,,,,481 Boulevard des Hautes-Plaines,GATINEAU,HAUTES PLAINES,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47474,-75.76597,,c4b105a5ec02f88fa758,2065671,18,Rue de l'Escarpement,Escarpement,Rue,,,,,18 Rue de l'Escarpement,GATINEAU,ESCARPEMENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48929,-75.72407,,10fdb093f5cc9d417402,2081335,267,Rue de Cannes,Cannes,Rue,,,,,267 Rue de Cannes,GATINEAU,CANNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48260,-75.73823,,eafc66ec1accb98b891a,2111582,56,Rue de Nantel,Nantel,Rue,,,,,56 Rue de Nantel,GATINEAU,NANTEL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53586,-75.68354,,f511662616770b4a46e6,2076779,235,Chemin Saint-Columban,Saint-Columban,Chemin,,,,,235 Chemin Saint-Columban,GATINEAU,ST COLUMBAN,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.52246,-75.70637,,89a323c41bb7381fc45a,2093820,368,Montée Saint-Amour,Saint-Amour,Montée,,,,,368 Montée Saint-Amour,GATINEAU,ST AMOUR,MONTEE,,2481017,Gatineau,24,Ville de Gatineau
+45.50109,-75.68209,,48ec7d426fac29401ea4,2045409,110,Rue Laflamme,Laflamme,Rue,,,,,110 Rue Laflamme,GATINEAU,LAFLAMME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50116,-75.68188,,c35d81c3c1e012a122b3,2043337,106,Rue Laflamme,Laflamme,Rue,,,,,106 Rue Laflamme,GATINEAU,LAFLAMME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50120,-75.68179,,5a334f3dbc7475d2cee8,2042061,102,Rue Laflamme,Laflamme,Rue,,,,,102 Rue Laflamme,GATINEAU,LAFLAMME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50128,-75.68161,,8156484a3b79a75bddae,2133605,98,Rue Laflamme,Laflamme,Rue,,,,,98 Rue Laflamme,GATINEAU,LAFLAMME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46523,-75.69982,,22fcb99b472e5a254166,2133346,97,Boulevard Gréber,Gréber,Boulevard,,,,,97 Boulevard Gréber,GATINEAU,GREBER,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46576,-75.69678,,169b8b54906e2b55c264,2074192,22,Rue Onésime,Onésime,Rue,,,,,22 Rue Onésime,GATINEAU,ONESIME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46612,-75.69653,,df1a107330bc602e9a91,2091865,35,Rue Claire,Claire,Rue,,,,,35 Rue Claire,GATINEAU,CLAIRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46614,-75.69628,,bd640747484a07c9e273,2093989,37,Rue Claire,Claire,Rue,,,,,37 Rue Claire,GATINEAU,CLAIRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47003,-75.69951,,3d7cf2eac88e870860eb,2102752,46,Rue Georges-Vanier,Georges-Vanier,Rue,,,,,46 Rue Georges-Vanier,GATINEAU,GEORGES VANIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50188,-75.67597,,8fba93ddbb498e742aa2,2110126,540,Rue Nobert,Nobert,Rue,,,,,540 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50209,-75.67476,,443f1ae39e9bda1b0658,2108568,520,Rue Nobert,Nobert,Rue,,,,,520 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50213,-75.67466,,59cd3c2ea39ade4fbee8,2107918,516,Rue Nobert,Nobert,Rue,,,,,516 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50235,-75.67307,,dc7ef3030ca7d63ccbfd,2105461,492,Rue Nobert,Nobert,Rue,,,,,492 Rue Nobert,GATINEAU,NOBERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50187,-75.67291,,adef0190bb813e829bb2,2083483,28,Rue de Sauternes,Sauternes,Rue,,,,,28 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50181,-75.67278,,fb8478e4fc4cd5259de5,2077799,24,Rue de Sauternes,Sauternes,Rue,,,,,24 Rue de Sauternes,GATINEAU,SAUTERNES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50637,-75.66847,,f81b7eb3bebf8d105296,2101126,44,Rue de la Gironde,Gironde,Rue,,,,,44 Rue de la Gironde,GATINEAU,GIRONDE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50096,-75.64405,,7668bfba29f345d71d9d,2091396,343,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,343 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50199,-75.64407,,5e17e57263e8d3cdc9eb,2087651,31,Rue O'Farrell,O'Farrell,Rue,,,,,31 Rue O'Farrell,GATINEAU,O FARRELL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50204,-75.64396,,3e687695ac59b3fdc327,2082033,27,Rue O'Farrell,O'Farrell,Rue,,,,,27 Rue O'Farrell,GATINEAU,O FARRELL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50671,-75.65166,,e8a339ea818b30824a2a,2126823,808,Rue Main,Main,Rue,,,,,808 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50067,-75.65093,,b6794b7432c3381ce027,2070791,200,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,200 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50067,-75.65065,,52157133c87b07c59bb7,2071314,204,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,204 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49279,-75.64707,,cf8c3440a0a5fbfb3081,2076400,231,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,231 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49280,-75.64695,,053b7306d106df098c4e,2076598,233,Boulevard Saint-René Est,Saint-René,Boulevard,Est,,,,233 Boulevard Saint-René Est,GATINEAU,ST RENE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49659,-75.66387,,fe6f80e0e27952667fd7,2108699,524,Rue Guindon,Guindon,Rue,,,,,524 Rue Guindon,GATINEAU,GUINDON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49198,-75.69780,,67956cd19df0e9f50e6a,2048096,119,Rue de Morency,Morency,Rue,,,,,119 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49320,-75.69883,,f7664323495831aefc63,2087488,31,Rue de Grondines,Grondines,Rue,,,,,31 Rue de Grondines,GATINEAU,GRONDINES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49313,-75.69862,,b6ffc2d36d067a69d51b,2092005,35,Rue de Grondines,Grondines,Rue,,,,,35 Rue de Grondines,GATINEAU,GRONDINES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49097,-75.69654,,b41b52128b39d74c61bf,2060393,159,Rue de Morency,Morency,Rue,,,,,159 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49069,-75.69535,,d3071d735c0dec679885,2068593,192,Rue de Morency,Morency,Rue,,,,,192 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49099,-75.69622,,5615656540d220e21c34,2064773,175,Rue de Morency,Morency,Rue,,,,,175 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49115,-75.69608,,ae5d240844878ab1c27f,2065352,179,Rue de Morency,Morency,Rue,,,,,179 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49142,-75.69379,,a278bdcf7906a4ffb8df,2074481,220,Rue de Morency,Morency,Rue,,,,,220 Rue de Morency,GATINEAU,MORENCY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48993,-75.69508,,886824120ac9436934a2,2084725,29,Rue de Toulouse,Toulouse,Rue,,,,,29 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49033,-75.69388,,27de65dcbf500d2ca7c8,2112352,57,Rue de Toulouse,Toulouse,Rue,,,,,57 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49050,-75.69343,,d2e9f58c964387748629,2115654,61,Rue de Toulouse,Toulouse,Rue,,,,,61 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49056,-75.69323,,f4187af2eaacfa7dd7dc,2118020,65,Rue de Toulouse,Toulouse,Rue,,,,,65 Rue de Toulouse,GATINEAU,TOULOUSE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48438,-75.68949,,8e5e3a30144c58d853d4,2048694,12,Rue de Laterrière,Laterrière,Rue,,,,,12 Rue de Laterrière,GATINEAU,LATERRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48828,-75.68896,,9900e39935ead5d27dd1,2093679,365,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,365 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48808,-75.68897,,d60a37207bf7b75df707,2093586,363,Boulevard de l'Hôpital,Hôpital,Boulevard,,,,,363 Boulevard de l'Hôpital,GATINEAU,HOPITAL,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.46102,-75.70082,,89a5fe0d2e780c40be71,2047908,1184,Rue Saint-Louis,Saint-Louis,Rue,,,,,1184 Rue Saint-Louis,GATINEAU,ST LOUIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49076,-75.65491,,8263ecfbbbaaab2842dd,2072778,211,Rue Duquette Ouest,Duquette,Rue,Ouest,,,,211 Rue Duquette Ouest,GATINEAU,DUQUETTE,RUE,W,2481017,Gatineau,24,Ville de Gatineau
+45.49041,-75.65532,,bbf2d20e155539601611,2074420,220,Rue Duquette Ouest,Duquette,Rue,Ouest,,,,220 Rue Duquette Ouest,GATINEAU,DUQUETTE,RUE,W,2481017,Gatineau,24,Ville de Gatineau
+45.47577,-75.68486,,5a49d4db9ecbc87e5f33,2131453,91,Rue de Lausanne,Lausanne,Rue,,,,,91 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47587,-75.68489,,96c9489c2f60e5e45374,2129336,87,Rue de Lausanne,Lausanne,Rue,,,,,87 Rue de Lausanne,GATINEAU,LAUSANNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58465,-75.39793,,5944cb712a5b6a6761f5,2090593,337,Rue Sauvé,Sauvé,Rue,,,,,337 Rue Sauvé,GATINEAU,SAUVE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58460,-75.39852,,cfecad8ac1c6d9b8a50f,2089421,325,Rue Sauvé,Sauvé,Rue,,,,,325 Rue Sauvé,GATINEAU,SAUVE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.58257,-75.40539,,62adb290c892f38c6b1c,2077136,239,Rue Sauvé,Sauvé,Rue,,,,,239 Rue Sauvé,GATINEAU,SAUVE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57231,-75.43196,,5bdbf4fb699fb6d46e72,2108960,53,Rue Bouladier,Bouladier,Rue,,,,,53 Rue Bouladier,GATINEAU,BOULADIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57107,-75.43115,,a53f7896ce3df1b835dd,2129163,869,Rue Charette,Charette,Rue,,,,,869 Rue Charette,GATINEAU,CHARETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57085,-75.43107,,e45c47a8b906b8b692fb,2129541,877,Rue Charette,Charette,Rue,,,,,877 Rue Charette,GATINEAU,CHARETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52506,-75.48854,,7cd2e4be1eab2a0be54e,2042198,1023,Rue Yvon-Pichette,Yvon-Pichette,Rue,,,,,1023 Rue Yvon-Pichette,GATINEAU,YVON PICHETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.52384,-75.49377,,e2382811a4c5588c9343,2045750,111,Impasse de Lorraine,Lorraine,Impasse,,,,,111 Impasse de Lorraine,GATINEAU,LORRAINE,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.40608,-75.85644,,32c02063618045b22859,2049031,12,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,12 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40573,-75.85655,,637b450e8e05877c0e13,2068223,19,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,19 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40567,-75.85665,,b31669ee11524d509d95,2072599,21,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,21 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40568,-75.85702,,6f7c056644f76fc5f4ca,2080761,26,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,26 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.57885,-75.38955,,8cba0d9836033c56e3e3,2071759,208,Rue Carpentier,Carpentier,Rue,,,,,208 Rue Carpentier,GATINEAU,CARPENTIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39881,-75.84280,,a4f1110250424a7b0e9e,2057375,148,Rue Brook,Brook,Rue,,,,,148 Rue Brook,GATINEAU,BROOK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39587,-75.84127,,b4637d1c335affc76889,2042864,104,Rue Symmes,Symmes,Rue,,,,,104 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40258,-75.85434,,ea8d562cd271ff02401c,2131057,90,Rue Front,Front,Rue,,,,,90 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40371,-75.86714,,ac50d5b9d0f27d615498,2060685,16,Impasse du Courant,Courant,Impasse,,,,,16 Impasse du Courant,GATINEAU,COURANT,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.47569,-75.71235,,3fd1f3cf2a7830616b49,2100229,43,Rue Homier,Homier,Rue,,,,,43 Rue Homier,GATINEAU,HOMIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47599,-75.71181,,0cb0789192d54155a1d8,2101148,44,Rue Homier,Homier,Rue,,,,,44 Rue Homier,GATINEAU,HOMIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48786,-75.70742,,87c85cfe997f0d4d0c39,2130462,9,Rue de Cléricy,Cléricy,Rue,,,,,9 Rue de Cléricy,GATINEAU,CLERICY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48788,-75.70672,,59cccd3cd3bf984f550a,2085483,3,Rue de Cléricy,Cléricy,Rue,,,,,3 Rue de Cléricy,GATINEAU,CLERICY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48648,-75.70379,,0392ee35a2653b374882,2072002,21,Rue de l'Acadie,Acadie,Rue,,,,,21 Rue de l'Acadie,GATINEAU,ACADIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48649,-75.70364,,ebcf137de3380d1f7001,2067476,19,Rue de l'Acadie,Acadie,Rue,,,,,19 Rue de l'Acadie,GATINEAU,ACADIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49315,-75.64889,,5879658ffac9094dfc3e,2099792,425,Rue Larente,Larente,Rue,,,,,425 Rue Larente,GATINEAU,LARENTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50020,-75.65260,,0c2a5851563eaf3e099a,2115755,612,Rue Main,Main,Rue,,,,,612 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50017,-75.65155,,79492d9db9fe51742a19,2067005,186,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,186 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50015,-75.65073,,c15063ed8569885bad38,2068312,190,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,190 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.50036,-75.65078,,ee177a6680abea02c5ea,2068801,194,Boulevard La Vérendrye Est,La Vérendrye,Boulevard,Est,,,,194 Boulevard La Vérendrye Est,GATINEAU,LA VERENDRYE,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.49139,-75.65348,,b6a583825a20baa2e35f,2095628,388,Rue Gauthier,Gauthier,Rue,,,,,388 Rue Gauthier,GATINEAU,GAUTHIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49040,-75.65998,,ab41291e44207ebadf2e,2088055,313,Rue Duquette Ouest,Duquette,Rue,Ouest,,,,313 Rue Duquette Ouest,GATINEAU,DUQUETTE,RUE,W,2481017,Gatineau,24,Ville de Gatineau
+45.49115,-75.66115,,5d0572ace3f60d821614,2096452,393,Rue Laviolette,Laviolette,Rue,,,,,393 Rue Laviolette,GATINEAU,LAVIOLETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48650,-75.65510,,5649ec7841403b4f19ba,2081151,264,Rue Laurel,Laurel,Rue,,,,,264 Rue Laurel,GATINEAU,LAUREL,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48304,-75.66633,,f63e6d0f2bd4734a2ead,2068503,192,Rue André-Ménard,André-Ménard,Rue,,,,,192 Rue André-Ménard,GATINEAU,ANDRE MENARD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49244,-75.65558,,8b46384825c166d2f8e1,2076617,234,Rue Bélec,Bélec,Rue,,,,,234 Rue Bélec,GATINEAU,BELEC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48773,-75.66071,,8a65cc5eae844be80d87,2085337,299,Rue Laviolette,Laviolette,Rue,,,,,299 Rue Laviolette,GATINEAU,LAVIOLETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46067,-75.71027,,19e8a650f84a4609c7ce,2054398,1372,Rue Saint-Louis,Saint-Louis,Rue,,,,,1372 Rue Saint-Louis,GATINEAU,ST LOUIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48186,-75.64232,,df64a2760885ea4ab67a,2053334,133,Rue Harold,Harold,Rue,,,,,133 Rue Harold,GATINEAU,HAROLD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48210,-75.64197,,6398095f7468cfe261c3,2055685,140,Rue Harold,Harold,Rue,,,,,140 Rue Harold,GATINEAU,HAROLD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48416,-75.64224,,ac8c4a5ae5784016939c,2068791,194,Rue Harold,Harold,Rue,,,,,194 Rue Harold,GATINEAU,HAROLD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40570,-75.84979,,50ce5dbf0c75509c86f1,2120068,69,Rue Louis-Saint-Laurent,Louis-Saint-Laurent,Rue,,,,,69 Rue Louis-Saint-Laurent,GATINEAU,LOUIS ST LAURENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40432,-75.86521,,2214dc6e9a0eb6e4da5b,2073368,216,Rue des Hautes-Rives,Hautes-Rives,Rue,,,,,216 Rue des Hautes-Rives,GATINEAU,HAUTES RIVES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40713,-75.85893,,8fba3da311feedbbc2b7,2131183,90,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,90 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40733,-75.85766,,2a9ddb03de446d9ee464,2051490,128,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,128 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40733,-75.85778,,9451d9ab4ef3459cbe93,2043747,107,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,107 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40733,-75.85786,,157d840da535b4157fac,2044086,108,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,108 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40732,-75.85792,,975b5c99b2b6d9382501,2044382,109,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,109 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42433,-75.79839,,c0e52ba4495d03a2bde6,2068591,192,Rue des Montagnais,Montagnais,Rue,,,,,192 Rue des Montagnais,GATINEAU,MONTAGNAIS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50782,-75.58558,,966e5bb12b3855dd028e,2131736,92,Rue de la Clairière,Clairière,Rue,,,,,92 Rue de la Clairière,GATINEAU,CLAIRIERE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39979,-75.84516,,f4bc4d4623e4d5221497,2120109,69,Rue North,North,Rue,,,,,69 Rue North,GATINEAU,NORTH,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49599,-75.69241,,ca8f98a0aa042dd94a4b,2125335,79,Impasse Paul-David,Paul-David,Impasse,,,,,79 Impasse Paul-David,GATINEAU,PAUL DAVID,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.40594,-75.85668,,cc5a46558ab29afa8f23,2058591,15,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,15 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40590,-75.85662,,d573559f2111687d1ee6,2061256,16,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,16 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40587,-75.85657,,2b1a9a5f9557187ded3d,2063813,17,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,17 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40628,-75.85688,,b2cf5456c960d29a3ace,2086485,30,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,30 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.38993,-75.79778,,67403ac5ec7de410da50,2133125,96,Chemin Robert-Stewart,Robert-Stewart,Chemin,,,,,96 Chemin Robert-Stewart,GATINEAU,ROBERT STEWART,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39871,-75.84358,,e80b1ffa1e97156c50e8,2055624,140,Rue Brook,Brook,Rue,,,,,140 Rue Brook,GATINEAU,BROOK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40171,-75.85344,,10b586a885a63be0bf55,2127030,81,Rue Pearson,Pearson,Rue,,,,,81 Rue Pearson,GATINEAU,PEARSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40180,-75.85300,,6ad0c8cc9cc594d282a0,2127843,83,Rue Pearson,Pearson,Rue,,,,,83 Rue Pearson,GATINEAU,PEARSON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39803,-75.84764,,687fa2c412771b003939,2107294,51,Rue Denise-Friend,Denise-Friend,Rue,,,,,51 Rue Denise-Friend,GATINEAU,DENISE FRIEND,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40431,-75.87064,,1c54179984db1dcc6f6c,2047964,119,Rue Beaulac,Beaulac,Rue,,,,,119 Rue Beaulac,GATINEAU,BEAULAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48159,-75.64232,,34d11f4eb5800ce33c5b,2091512,345,Rue Notre-Dame,Notre-Dame,Rue,,,,,345 Rue Notre-Dame,GATINEAU,NOTRE DAME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47684,-75.64527,,2a82520e86f52f3b945c,2082283,270,Rue Riviera,Riviera,Rue,,,,,270 Rue Riviera,GATINEAU,RIVIERA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47685,-75.64509,,a18cbaadad2229ce7438,2082548,274,Rue Riviera,Riviera,Rue,,,,,274 Rue Riviera,GATINEAU,RIVIERA,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48535,-75.65042,,e12c239d5e9bcb16f3df,2076596,233,Rue Spruce,Spruce,Rue,,,,,233 Rue Spruce,GATINEAU,SPRUCE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48843,-75.64969,,0173b414b0ba4185fb5d,2066337,181,Rue Guillemette,Guillemette,Rue,,,,,181 Rue Guillemette,GATINEAU,GUILLEMETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49202,-75.65223,,d441b82fd475dc539cb9,2096680,399,Rue Main,Main,Rue,,,,,399 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48895,-75.65330,,54b8498e2dee4b12d082,2089233,322,Rue Gauthier,Gauthier,Rue,,,,,322 Rue Gauthier,GATINEAU,GAUTHIER,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49093,-75.65268,,50dae97280b479392231,2093791,368,Rue Édouard-Charette,Édouard-Charette,Rue,,,,,368 Rue Édouard-Charette,GATINEAU,EDOUARD CHARETTE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49206,-75.65225,,583311c47668b57a148a,2059548,154,Boulevard Saint-René Ouest,Saint-René,Boulevard,Ouest,,,,154 Boulevard Saint-René Ouest,GATINEAU,ST RENE,BOUL,W,2481017,Gatineau,24,Ville de Gatineau
+45.48538,-75.65392,,b46b9d8710260e5cd859,2077989,240,Rue Oak,Oak,Rue,,,,,240 Rue Oak,GATINEAU,OAK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48522,-75.65387,,62680851a536667a0339,2076662,234,Rue Oak,Oak,Rue,,,,,234 Rue Oak,GATINEAU,OAK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48522,-75.65398,,1aef56034e0b6c38f50c,2076865,236,Rue Oak,Oak,Rue,,,,,236 Rue Oak,GATINEAU,OAK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48302,-75.66656,,490658ecf84401fe74c2,2068982,196,Rue André-Ménard,André-Ménard,Rue,,,,,196 Rue André-Ménard,GATINEAU,ANDRE MENARD,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47880,-75.64629,,f86bc2660e2cac0a454e,2079450,250,Rue Saint-André,Saint-André,Rue,,,,,250 Rue Saint-André,GATINEAU,ST ANDRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47864,-75.64993,,c65e6c6369a7cff9218f,2118456,66,Rue Main,Main,Rue,,,,,66 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47869,-75.64993,,502302c8c612e081c262,2119574,68,Rue Main,Main,Rue,,,,,68 Rue Main,GATINEAU,MAIN,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48268,-75.64571,,16830a80da9c918116bb,2082406,272,Rue La Madeleine,La Madeleine,Rue,,,,,272 Rue La Madeleine,GATINEAU,LA MADELEINE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48076,-75.64408,,0391f969566e29af26be,2046372,113,Rue Napoléon-Groulx,Napoléon-Groulx,Rue,,,,,113 Rue Napoléon-Groulx,GATINEAU,NAPOLEON GROULX,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47964,-75.64523,,43d987baf0fc689dbabd,2082881,279,Rue Saint-André,Saint-André,Rue,,,,,279 Rue Saint-André,GATINEAU,ST ANDRE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47929,-75.64635,,c6e0a52fe3489234a5b3,2126444,80,Rue East,East,Rue,,,,,80 Rue East,GATINEAU,EAST,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47805,-75.64461,,9dd181f9996f43f894f7,2083904,284,Rue Saint-Sauveur,Saint-Sauveur,Rue,,,,,284 Rue Saint-Sauveur,GATINEAU,ST SAUVEUR,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.53539,-75.60654,,bb8d1dac90806b3d293f,2054103,136,Chemin Myre,Myre,Chemin,,,,,136 Chemin Myre,GATINEAU,MYRE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40443,-75.86988,,d33b61067d2b246467dd,2101944,45,Impasse Emerson,Emerson,Impasse,,,,,45 Impasse Emerson,GATINEAU,EMERSON,IMPASSE,,2481017,Gatineau,24,Ville de Gatineau
+45.40399,-75.86418,,d1cef70215280c033e40,2070930,201,Rue des Hautes-Rives,Hautes-Rives,Rue,,,,,201 Rue des Hautes-Rives,GATINEAU,HAUTES RIVES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39544,-75.85065,,149e3acc77c1e966984a,2082191,27,Rue Symmes,Symmes,Rue,,,,,27 Rue Symmes,GATINEAU,SYMMES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39651,-75.85002,,eba0e92b7431efb2c7f4,2072171,21,Rue Dalhousie,Dalhousie,Rue,,,,,21 Rue Dalhousie,GATINEAU,DALHOUSIE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39669,-75.85001,,a25bc19f9ddeeb0bdf85,2099215,42,Rue du Couvent,Couvent,Rue,,,,,42 Rue du Couvent,GATINEAU,COUVENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.46611,-75.89897,,2bcf75231d2f674cd629,2090171,330,Chemin Baillie,Baillie,Chemin,,,,,330 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.46778,-75.87652,,53be1de01d35cf9e36fb,2121949,710,Chemin Baillie,Baillie,Chemin,,,,,710 Chemin Baillie,GATINEAU,BAILLIE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.45924,-75.88699,,ebdfaadbe9addcbc49e3,2128389,844,Rue des Saisons,Saisons,Rue,,,,,844 Rue des Saisons,GATINEAU,SAISONS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45625,-75.88662,,f491f31fc1c60c908a11,2127164,814,Rue des Saisons,Saisons,Rue,,,,,814 Rue des Saisons,GATINEAU,SAISONS,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.44883,-75.88040,,49ae2288460f8233dd9f,2108797,527,Rue Boisvert,Boisvert,Rue,,,,,527 Rue Boisvert,GATINEAU,BOISVERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45022,-75.88001,,f8b4ecb8ff276c990265,2107886,516,Rue Boisvert,Boisvert,Rue,,,,,516 Rue Boisvert,GATINEAU,BOISVERT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.42553,-75.87654,,d9c821eea6dbaedad5ab,2099719,423,Rue Mozart,Mozart,Rue,,,,,423 Rue Mozart,GATINEAU,MOZART,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43530,-75.87788,,a9e5f2695c68c0545cf4,2104973,489,Rue Vivaldi,Vivaldi,Rue,,,,,489 Rue Vivaldi,GATINEAU,VIVALDI,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43627,-75.87719,,b8ca87b0091fda8ec8be,2105510,494,Rue Vivaldi,Vivaldi,Rue,,,,,494 Rue Vivaldi,GATINEAU,VIVALDI,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.43607,-75.86941,,f88839ea7eeef031ec37,2131907,92,Chemin Scholle,Scholle,Chemin,,,,,92 Chemin Scholle,GATINEAU,SCHOLLE,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41126,-75.84951,,567df8ee31238dbdcec1,2072935,212,Chemin Klock,Klock,Chemin,,,,,212 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.41238,-75.84965,,a710a069102b8077b6d7,2077962,240,Chemin Klock,Klock,Chemin,,,,,240 Chemin Klock,GATINEAU,KLOCK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40125,-75.80991,,b4146231106ac3b3035d,2112764,58,Rue de la Croisée,Croisée,Rue,,,,,58 Rue de la Croisée,GATINEAU,CROISEE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.41203,-75.80851,,7a166d8aaedfaf6b9e94,2094392,370,Chemin Vanier,Vanier,Chemin,,,,,370 Chemin Vanier,GATINEAU,VANIER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.40984,-75.80814,,cc73c7516562f1339d00,2091289,340,Chemin Vanier,Vanier,Chemin,,,,,340 Chemin Vanier,GATINEAU,VANIER,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.39908,-75.85489,,3310e5ffffe49482b692,2109831,54,Rue Front,Front,Rue,,,,,54 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.39909,-75.85477,,e3c60615e94294594527,2111428,56,Rue Front,Front,Rue,,,,,56 Rue Front,GATINEAU,FRONT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50243,-75.64150,,2616fd2ed8f2e8f5b165,2044220,109,Rue de Charny,Charny,Rue,,,,,109 Rue de Charny,GATINEAU,CHARNY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50176,-75.64020,,35fde4d7b7967f240a6f,2043272,106,Rue de Candiac,Candiac,Rue,,,,,106 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50169,-75.64018,,190945158aa7e11b3968,2043875,108,Rue de Candiac,Candiac,Rue,,,,,108 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50243,-75.64031,,bf2dad8381d8cc95319a,2131012,90,Rue de Candiac,Candiac,Rue,,,,,90 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50212,-75.63900,,ca04d4f5141d429367c6,2075212,227,Rue de Malartic,Malartic,Rue,,,,,227 Rue de Malartic,GATINEAU,MALARTIC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50224,-75.63966,,3561a3935166b07fdb27,2132623,95,Rue de Candiac,Candiac,Rue,,,,,95 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50341,-75.63926,,8f6553dea5f8a84fa249,2068924,195,Rue de Malartic,Malartic,Rue,,,,,195 Rue de Malartic,GATINEAU,MALARTIC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50242,-75.64188,,376326d37e88876bb26e,2043005,105,Rue de Charny,Charny,Rue,,,,,105 Rue de Charny,GATINEAU,CHARNY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49869,-75.64140,,3a77f3099ce71971431e,2058478,15,Rue de Rimouski,Rimouski,Rue,,,,,15 Rue de Rimouski,GATINEAU,RIMOUSKI,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49916,-75.64135,,904b6cafb59ddd7607c6,2071123,203,Rue de Candiac,Candiac,Rue,,,,,203 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49926,-75.64048,,5bd94670bee7b08b57a4,2067081,187,Rue de Candiac,Candiac,Rue,,,,,187 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49175,-75.60451,,3a51a80f61acb359d26d,2114049,6,Rue Beauchamp,Beauchamp,Rue,,,,,6 Rue Beauchamp,GATINEAU,BEAUCHAMP,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48556,-75.63361,,15458be3869270dfde3a,2107965,518,Rue Alban-Lavigne,Alban-Lavigne,Rue,,,,,518 Rue Alban-Lavigne,GATINEAU,ALBAN LAVIGNE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48411,-75.62645,,f566560b103311dd796b,2117543,641,Boulevard Maloney Est,Maloney,Boulevard,Est,,,,641 Boulevard Maloney Est,GATINEAU,MALONEY,BOUL,E,2481017,Gatineau,24,Ville de Gatineau
+45.48363,-75.63939,,d0a72b81d18484b15849,2064286,172,Boulevard Labrosse,Labrosse,Boulevard,,,,,172 Boulevard Labrosse,GATINEAU,LABROSSE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48181,-75.62782,,ce44d27bb87d595bfad4,2115768,613,Rue Clément,Clément,Rue,,,,,613 Rue Clément,GATINEAU,CLEMENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45123,-75.89870,,af78f822fee2240f0198,2084769,290,Chemin Cook,Cook,Chemin,,,,,290 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47659,-75.62451,,f42baedb9338104b4d01,2118733,667,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,667 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47659,-75.62432,,29b590bc965ddbf287ac,2119201,671,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,671 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47658,-75.62140,,ac3be186a1ed896523b8,2122857,731,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,731 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47658,-75.62060,,378b3afc0e4bcf0753b1,2123340,747,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,747 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48470,-75.61042,,27c324585f26b70672b0,2127149,813,Rue Larouche,Larouche,Rue,,,,,813 Rue Larouche,GATINEAU,LAROUCHE,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50303,-75.63920,,a4c4022a5d697a16bd88,2071183,203,Rue de Malartic,Malartic,Rue,,,,,203 Rue de Malartic,GATINEAU,MALARTIC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50157,-75.63836,,ae2b1fbe86e69d9b26e7,2079817,255,Rue de Malartic,Malartic,Rue,,,,,255 Rue de Malartic,GATINEAU,MALARTIC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50159,-75.63823,,da91cef509d0f335a538,2080139,259,Rue de Malartic,Malartic,Rue,,,,,259 Rue de Malartic,GATINEAU,MALARTIC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.50306,-75.63777,,64670b613116c75f3d9c,2062852,168,Rue de Charny,Charny,Rue,,,,,168 Rue de Charny,GATINEAU,CHARNY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49914,-75.64148,,a47d071a1f47cba16540,2071634,207,Rue de Candiac,Candiac,Rue,,,,,207 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49921,-75.64108,,0c35f6e4db378ccb48b1,2069335,199,Rue de Candiac,Candiac,Rue,,,,,199 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49922,-75.64095,,9335abf23a28febba42f,2068864,195,Rue de Candiac,Candiac,Rue,,,,,195 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.49930,-75.64007,,6ad12943cfab3184f9a5,2065284,179,Rue de Candiac,Candiac,Rue,,,,,179 Rue de Candiac,GATINEAU,CANDIAC,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48365,-75.63875,,3d1cf4fb75e0d80d0574,2066460,182,Boulevard Labrosse,Labrosse,Boulevard,,,,,182 Boulevard Labrosse,GATINEAU,LABROSSE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48398,-75.63932,,e0cf61204dc974faad74,2067006,186,Boulevard Labrosse,Labrosse,Boulevard,,,,,186 Boulevard Labrosse,GATINEAU,LABROSSE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.48145,-75.63838,,fdf67ed260b62f98e983,2099801,425,Rue Notre-Dame,Notre-Dame,Rue,,,,,425 Rue Notre-Dame,GATINEAU,NOTRE DAME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48145,-75.63833,,f6b2e8ca612ab3b6e8d3,2099876,427,Rue Notre-Dame,Notre-Dame,Rue,,,,,427 Rue Notre-Dame,GATINEAU,NOTRE DAME,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48180,-75.62819,,b20f2e09d083de445eab,2115271,607,Rue Clément,Clément,Rue,,,,,607 Rue Clément,GATINEAU,CLEMENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.48181,-75.62787,,2c2e86ae38cd1ac0bc76,2115715,611,Rue Clément,Clément,Rue,,,,,611 Rue Clément,GATINEAU,CLEMENT,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.47661,-75.62603,,17c6fd75aec914573d1f,2117016,635,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,635 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.45096,-75.90215,,2b66d40e9ee3d3f3b6e4,2074413,220,Chemin Cook,Cook,Chemin,,,,,220 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.47659,-75.62469,,1e6dc5ede379a3957d42,2118646,663,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,663 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47658,-75.62276,,8c962a74c52b56b69d1e,2121486,703,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,703 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.47658,-75.62120,,98fae3d91e2122d4eb00,2122903,735,Boulevard Hurtubise,Hurtubise,Boulevard,,,,,735 Boulevard Hurtubise,GATINEAU,HURTUBISE,BOUL,,2481017,Gatineau,24,Ville de Gatineau
+45.39841,-75.85348,,5928686ba84387f210f0,2110532,55,Rue Brook,Brook,Rue,,,,,55 Rue Brook,GATINEAU,BROOK,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40001,-75.85647,,cc91e0a883011a0f8f10,2096861,4,Rue D'Aiguillon,D'Aiguillon,Rue,,,,,4 Rue D'Aiguillon,GATINEAU,D AIGUILLON,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.45446,-75.85923,,9798e137190f99535586,2133173,960,Chemin Cook,Cook,Chemin,,,,,960 Chemin Cook,GATINEAU,COOK,CH,,2481017,Gatineau,24,Ville de Gatineau
+45.50472,-75.57534,,c4caa11196eaf9a7b05b,2053672,1344,Rue des Hirondelles,Hirondelles,Rue,,,,,1344 Rue des Hirondelles,GATINEAU,HIRONDELLES,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40564,-75.85671,,4256b214942eef4211d5,2074348,22,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,22 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40561,-75.85675,,14d924b515748a5bc2b0,2076182,23,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,23 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau
+45.40608,-75.85762,,d39cb6fea2b022e12e94,2099547,42,Rue de la Terrasse-Eardley,Terrasse-Eardley,Rue,,,,,42 Rue de la Terrasse-Eardley,GATINEAU,TSSE EARDLEY,RUE,,2481017,Gatineau,24,Ville de Gatineau

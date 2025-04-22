@@ -1,0 +1,84 @@
+Autoroute 15
+Autoroute 25
+Autoroute 50
+Autoroute 530
+Autoroute 640
+Autoroute 730
+Autoroute 930
+Autoroute 955
+Autoroute Antonio-Barrette
+Autoroute Bonaventure
+Autoroute Chomedey
+Autoroute Décarie
+Autoroute de l'Énergie
+Autoroute de l'Acier
+Autoroute de l'Outaouais
+Autoroute de la Côte-de-Liesse
+Autoroute de la Vallée-des-Forts
+Autoroute des Cantons-de-l'Est
+Autoroute des Laurentides
+Autoroute du Souvenir
+Autoroute Félix-Leclerc
+Autoroute Jacques-O'Bready
+Autoroute Jean-Lesage
+Autoroute Jean-Noël-Lavoie
+Autoroute Joseph-Armand-Bombardier
+Autoroute Louis-Bilodeau
+Autoroute Métropolitaine
+Autoroute Papineau
+Autoroute René-Lévesque
+Autoroute Transcanadienne
+Autoroute Ville-Marie
+Autoroute Louis-Hippolyte-Lafontaine
+
+
+
+
+alt_name=Autoroute Laval;Autoroute Laval (A-440);Autoroute 440
+name=Autoroute Jean-Noël-Lavoie
+
+alt_name=Desserte Laval Ouest (A-440);Desserte nord Autoroute Laval Ouest;Autoroute Jean-Noël-Lavoie;Autoroute Laval;Autoroute Laval (A-440);Autoroute 440
+name=Desserte nord Laval Ouest (A-440)
+
+alt_name=Desserte Laval Ouest (A-440);Desserte sud Autoroute Laval Ouest;Autoroute Jean-Noël-Lavoie;Autoroute Laval;Autoroute Laval (A-440);Autoroute 440
+name=Desserte sud Laval Ouest (A-440)
+
+alt_name=Desserte Laval Est (A-440);Desserte nord Autoroute Laval Est;Autoroute Jean-Noël-Lavoie;Autoroute Laval;Autoroute Laval (A-440);Autoroute 440
+name=Desserte nord Laval Est (A-440)
+
+alt_name=Desserte Laval Est (A-440);Desserte sud Autoroute Laval Est;Autoroute Jean-Noël-Lavoie;Autoroute Laval;Autoroute Laval (A-440);Autoroute 440
+name=Desserte sud Laval Est (A-440)
+
+
+
+
+alt_name=Autoroute des Laurentides (A-15);Autoroute 15
+name=Autoroute des Laurentides
+
+alt_name=Desserte des Laurentides (A-15);Desserte ouest des Laurentides;Autoroute des Laurentides;Autoroute des Laurentides (A-15);Autoroute 15
+name=Desserte ouest des Laurentides (A-15)
+
+alt_name=Desserte des Laurentides (A-15);Desserte est des Laurentides;Autoroute des Laurentides;Autoroute des Laurentides (A-15);Autoroute 15
+name=Desserte est des Laurentides (A-15)
+
+
+
+
+alt_name=Autoroute Chomedey (A-13);Autoroute 13
+name=Autoroute Chomedey
+
+alt_name=Desserte Chomedey (A-13);Desserte ouest Chomedey;Autoroute Chomedey;Autoroute Chomedey (A-13);Autoroute 13
+name=Desserte ouest Chomedey (A-13)
+
+alt_name=Desserte Chomedey (A-13);Desserte est Chomedey;Autoroute Chomedey;Autoroute Chomedey (A-13);Autoroute 13
+name=Desserte est Chomedey (A-13)
+
+
+
+
+alt_name=Autoroute Papineau (A-19);Autoroute 19
+name=Autoroute Papineau
+
+
+
+name=Autoroute 25

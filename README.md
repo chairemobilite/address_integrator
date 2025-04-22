@@ -1,0 +1,106 @@
+# Address Integrator
+
+This is an application used to integrate multiple sources of addresses and roads data.
+Data sources include:
+
+- Statistics Canada Open Database of Addresses (ODA)
+- Property Assessment Roll (Rôle foncier du Québec)
+- Adresses Québec AQ Géo/AQ Routes (Streets/Roads) + AQ GéoBâti (Addresses)
+- Odonymes officiels et désofficialisés (Québec) (Streets/Roads)
+- OpenStreetMap (OSM)
+- DGEQ addresses file (Directeur général des élections du Québec)
+- Canada Post (Postes Canada)
+
+## Overview
+
+The Address Integrator application collects, normalizes, and consolidates street/roads and address data from multiple authoritative sources to create a comprehensive and accurate address and street name database for Quebec. By integrating these diverse data sources, the application improves address validation, geocoding, and spatial analysis capabilities.
+
+## Features
+
+- Data import tools for each supported data source (except property assessment roll and Adresses Québec, which must be imported separately)
+- Normalization of road and street names with ability to correct/manually join data with different names for the same entity
+- Normalization of address components across different formats with error detection
+- Spatial analysis of address and road network data (in a future version)
+- API for street names and address lookup (in a future version)
+
+## Data Sources
+
+### Statistics Canada Open Database of Addresses (ODA)
+The [Open Database of Addresses](https://www.statcan.gc.ca/en/lode/databases/oda) is a publicly available dataset containing residential, commercial, and institutional addresses across Canada.
+
+### Property Assessment Roll (Rôle foncier du Québec)
+Contains property assessment information including addresses for properties in Quebec municipalities (no postal code). Available for free at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/roles-d-evaluation-fonciere-du-quebec)
+
+### Adresses Québec (AQ Géo - AQ Routes)
+Provides comprehensive road network data covering Quebec, including highways, local roads, and street names. Free version available at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/adresses-quebec). Paid version (needed for validation) available at [Ministère des Ressources naturelles et des Forêts](https://mrnf.gouv.qc.ca/repertoire-geographique/adresses-quebec-reseau-routier/)
+
+### Adresses Québec (AQ GéoBâti)
+Contains address points across Quebec (postal code available in paid version). Free version available at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/adresses-quebec). Paid version (needed for validation) available at [Ministère des Ressources naturelles et des Forêts](https://mrnf.gouv.qc.ca/repertoire-geographique/adresses-quebec-reseau-routier/)
+
+### Odonymes officiels et desofficialisés (Québec)
+Official and former street names in Quebec, maintained by the [Commission de toponymie du Québec](https://toponymie.gouv.qc.ca/ct/accueil.aspx).
+
+### [OpenStreetMap](https://www.openstreetmap.org/) (OSM)
+Crowd-sourced geographic database that includes road networks, address points, and other geographic features.
+
+### Fichier d'adresses [Élections Québec (DGEQ)](https://www.electionsquebec.qc.ca/)
+Address database maintained by the Quebec Directeur général des élections (not accessible to the public), includes residential and non-residential addresses, elector or not.
+
+### [Canada Post (Postes Canada)](https://www.canadapost-postescanada.ca/)
+Postal address data including postal codes and delivery points.
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js and yarn
+- PostgreSQL with PostGIS extension
+- Access to the data sources (some may require licensing)
+
+### Installation
+
+1. Clone the repository
+   ```
+   git clone ssh://git@github.com/kaligrafy/address_integrator
+   cd address-integrator
+   ```
+
+2. Install dependencies
+   ```
+   yarn
+   ```
+
+3. Set up environment variables
+   ```
+   cp .env.example .env
+   ```
+   Edit the `.env` file with your database credentials and other configuration
+
+4. Compile
+   ```
+   yarn compile
+   ```
+
+5. Run database migrations (it will setup db too)
+
+   Note that Property assessment roll and Adresses Quebec databases are not created with this tool. They must be installed and imported separately.
+   See [Adresses Quebec setup](backend/src/db/adressesQuebec/setupAdressesQuebec.md) and [Rôle foncier setup](backend/src/db/propertyRegistry/setupPropertyRegistry.md) for details
+   ```
+   yarn migrate
+   ```
+
+6. Test
+   ```
+   yarn test
+   ```
+
+7. Import data sources
+   ```
+   yarn import:statcanoda
+   yarn import:quebecodonyms
+   # Additional import commands for other data sources
+   ```
+
+## Usage
+
+Start the application:

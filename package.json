@@ -1,0 +1,44 @@
+{
+    "name": "qc-address-validator",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "workspaces": [
+        "frontend",
+        "backend",
+        "shared"
+    ],
+    "scripts": {
+        "start:debug": "yarn workspace backend start:debug",
+        "start": "yarn workspace backend start",
+        "build:dev": "yarn workspace frontend build:dev",
+        "build:prod": "yarn workspace frontend build:prod",
+        "compile": "yarn workspace shared compile && yarn workspace frontend compile && yarn workspace backend compile",
+        "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+        "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
+        "lint": "eslint \"**/*.{ts,tsx}\" --fix",
+        "lint:check": "eslint \"**/*.{ts,tsx}\"",
+        "test": "yarn workspaces run vitest run",
+        "test:watch": "yarn workspaces run vitest",
+        "setup:db": "yarn run setup:statCanOda && yarn run setup:quebecOdonyms",
+        "setup:statCanOda": "yarn workspace backend node dist/db/statCanOda/setup.js",
+        "setup:quebecOdonyms": "yarn workspace backend node dist/db/quebecOdonyms/setup.js",
+        "migrate:statCanOda": "yarn workspace backend run knex migrate:latest --knexfile dist/db/statCanOda/knexfile.ts",
+        "migrate:statCanOda:rollback": "yarn workspace backend run knex migrate:rollback --knexfile dist/db/statCanOda/knexfile.ts",
+        "migrate:quebecOdonyms": "yarn workspace backend run knex migrate:latest --knexfile dist/db/quebecOdonyms/knexfile.ts",
+        "migrate:quebecOdonyms:rollback": "yarn workspace backend run knex migrate:rollback --knexfile dist/db/quebecOdonyms/knexfile.ts",
+        "migrate": "yarn run setup:db && yarn run migrate:statCanOda && yarn run migrate:quebecOdonyms",
+        "clean": "rm -rf frontend/dist/* backend/dist/* shared/dist/*",
+        "import:statcanoda": "yarn workspace backend import:statcanoda",
+        "import:quebecodonyms": "yarn workspace backend import:quebecodonyms"
+    },
+    "devDependencies": {
+        "concurrently": "^9.1.2",
+        "prettier": "^3.5.3",
+        "eslint": "^9.23.0",
+        "@eslint/js": "^9.23.0",
+        "globals": "^16.0.0",
+        "@typescript-eslint/eslint-plugin": "^8.28.0",
+        "@typescript-eslint/parser": "^8.28.0"
+    }
+}

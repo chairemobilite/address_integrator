@@ -1,0 +1,248 @@
+/* Reset default styles */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: "Lato", Helvetica, Arial, sans-serif;
+    font-size: 0.8rem;
+    font-weight: 300;
+    line-height: 1.1;
+    color: #1c262f;
+}
+
+h1, h2, h3 {
+    margin-top: 1rem;
+    margin-bottom: 0.3rem;
+    opacity: 0.5;
+}
+
+h1:first-child, h2:first-child {
+    margin-top: 0;
+}
+
+/* Fix Leaflet marker icon issues */
+.leaflet-default-icon-path {
+    background-image: url(https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png);
+}
+
+.leaflet-control-container .leaflet-control {
+    z-index: 0 !important;
+}
+
+.leaflet-tooltip {
+    background-color: rgba(255, 255, 255, 0.2);
+    padding: 0.2rem;
+    border: none;
+    box-shadow: none;
+    font-weight: normal;
+    font-size: 8px;
+}
+
+.leaflet-tooltip-top:before,
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+    position: absolute;
+	pointer-events: none;
+	border: 6px solid transparent;
+	background: transparent;
+	content: "";
+}
+
+.container {
+    margin-top: 2rem;
+    width: 100vw;
+    height: 100vh;
+    margin: 0;
+    padding: 0;
+    display: flex;
+}
+
+.container-record {
+    display: flex;
+    flex-flow: row;
+    justify-content: left;
+    align-items: stretch;
+    height: 100%;
+    width: 100%;
+}
+
+.container-record-data {
+    display: flex;
+    flex-flow: row;
+    justify-content: flex-start;
+    align-items: stretch;
+    width: 30%;
+    height: 100%;
+    margin-top: 2rem;
+}
+
+.container-poi-form {
+    width: 100%;
+    padding: 0.5rem;
+}
+
+.container-poi-form label {
+    display: block;
+    padding-bottom: 0.1rem;
+    margin-bottom: 0.3rem;
+    border-bottom: 1px solid #ccc;
+}
+
+.container-poi-form label span {
+    margin-right: 0.2rem;
+}
+
+.container-map {
+    margin-top: 2rem;
+    width: 70%;
+    height: 100%;
+    position: relative;
+}
+
+.container-google {
+    margin-top: 2rem;
+}
+
+.container-data {
+    display: flex;
+    flex-flow: column;
+    justify-content: top;
+    align-items: stretch;
+    padding: 0.5rem;
+    width: 100%;
+    overflow-y: auto;
+}
+
+dt {
+    display: inline;
+    margin-right: 0.2rem;
+    font-weight: bold;
+}
+
+dd {
+    display: inline;
+}
+
+.map {
+    width: 100%;
+    height: 100%;
+}
+
+/* Layout utilities */
+.flex {
+    display: flex;
+}
+
+.flex-col {
+    flex-direction: column;
+}
+
+.items-center {
+    align-items: center;
+}
+
+.justify-between {
+    justify-content: space-between;
+}
+
+._strong {
+    font-weight: bold;
+}
+
+._oblique {
+    font-style: oblique;
+}
+
+.navigation {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2rem;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 0.5rem;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    z-index: 1000;
+}
+
+.navigation button {
+    padding: 0.25rem 1rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.navigation input {
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.navigation button:hover {
+    background: #f0f0f0;
+}
+
+
+.map-controls {
+    position: absolute;
+    top: 10px;
+    right: 50px;
+    z-index: 1000;
+    display: flex;
+    gap: 5px;
+}
+
+.map-control-button {
+    padding: 6px 12px;
+    background-color: white;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.map-control-button:hover {
+    background-color: #f0f0f0;
+}
+
+.map-control-button.active {
+    background-color: #e0e0e0;
+    border-color: #999;
+}
+
+.context-menu-container {
+    position: absolute;
+    background-color: white;
+    font-size: 9px;
+    z-index: 1000;
+    padding: 2px;
+    line-height: 1.0;
+    border: 1px solid #ccc;
+}
+
+.context-menu {
+    overflow-y: scroll;
+    max-height: 400px;
+}
+
+.context-menu-item {
+    cursor: pointer;
+    padding: 1px;
+}
+
+.context-menu-item + .context-menu-item {
+    border-top: 1px solid #ccc;
+}
+
+.context-menu-item:hover {
+    background-color: #f0f0f0;
+}

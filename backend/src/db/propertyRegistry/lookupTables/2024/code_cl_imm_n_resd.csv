@@ -1,0 +1,16 @@
+code,descriptio
+1A,"Moins de 0,5%"
+1B,"0,5% ou plus et moins de 1%"
+1C,1% ou plus et moins de 2%
+2,2% ou plus et moins de 4%
+3,4% ou plus et moins de 8%
+4,8% ou plus et moins de 15%
+5,15% ou plus et moins de 30%
+6,30% ou plus et moin de 50%
+7,50% ou plus et moins de 70%
+8,70% ou plus et moins de 95%
+9,95% ou plus et moins de 100%
+10,100%: l'unité est entièrement «non résidentielle»
+11,"Assiette d'une voie ferrée située dans une cour de triage, visée à l'article 244,51 LFM et qui ne fait pas partie d'un CFIL"
+12,"Centre d'hébergement et de soins de longue durée, visée à l'article 244,52 LFM"
+13,Chemin de fer d'intérêt local (CFIL)
