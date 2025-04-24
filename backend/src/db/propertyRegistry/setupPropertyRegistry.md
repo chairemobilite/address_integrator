@@ -4,17 +4,17 @@ _Note: This process is for importing Property Assessment Roll (Rôle foncier du 
 
 1. Set environment variables for your database name, year, and previous year for comparison. Replace with your actual values:
 
-   ```bash
-   export DB_NAME="your_db_name"
-   export DB_PORT="port"
-   export YEAR="your_year"
-   export PREVIOUS_YEAR="previous_year"
-   # Example:
-   # export DB_NAME="roles_fonciers_quebec"
-   # export DB_PORT="5432"
-   # export YEAR="2024"
-   # export PREVIOUS_YEAR="2023"
-   ```
+    ```bash
+    export DB_NAME="your_db_name"
+    export DB_PORT="port"
+    export YEAR="your_year"
+    export PREVIOUS_YEAR="previous_year"
+    # Example:
+    # export DB_NAME="roles_fonciers_quebec"
+    # export DB_PORT="5432"
+    # export YEAR="2024"
+    # export PREVIOUS_YEAR="2023"
+    ```
 
 2. Ensure you have the GDB version 10.0/10_0 from Données Québec for the appropriate year.
 
@@ -139,7 +139,7 @@ CREATE TABLE "${YEAR}".role_foncier (
     value_land bigint, /* b05ex1_b05v_unite_evaln.RL0402A */
     value_building bigint, /* b05ex1_b05v_unite_evaln.RL0403A */
     value_total bigint, /* b05ex1_b05v_unite_evaln.RL0404A */
-    geog_changed_entrance_aligned boolean, 
+    geog_changed_entrance_aligned boolean,
     geog_changed_entrance_aligned_distance_m bigint,
     value_changed boolean,
     postal_code character varying(12),
@@ -208,7 +208,7 @@ INSERT INTO "${YEAR}".role_foncier_adresses (
     address_app_number,
     address_complement
 )
-SELECT 
+SELECT
     r.id_provinc,
     r.code_mun,
     CAST(a.RL0101A as integer),
@@ -232,7 +232,7 @@ Insert property data into the main table:
 
 ```sql
 INSERT INTO "${YEAR}".role_foncier (
-    id_provinc, 
+    id_provinc,
     geog,
     date_entree,
     anrole,
@@ -254,7 +254,7 @@ INSERT INTO "${YEAR}".role_foncier (
     mat18_building_id,
     mat18_local_id
 )
-SELECT 
+SELECT
     r.id_provinc,
     r.shape,
     CAST(r.date_entree AS integer),
@@ -287,10 +287,10 @@ Save the original geometry for comparison and validation:
 
 ```sql
 INSERT INTO "${YEAR}".role_foncier_original (
-    id_provinc, 
+    id_provinc,
     geog
 )
-SELECT 
+SELECT
     r.id_provinc,
     r.shape
 FROM "${YEAR}".rol_unite_p r
@@ -309,9 +309,9 @@ CREATE INDEX r_mat18_building_id ON "${YEAR}".role_foncier (mat18_building_id);
 ### Add Foreign Key Constraints
 
 ```sql
-ALTER TABLE "${YEAR}".role_foncier 
-ADD CONSTRAINT role_foncier_code_utilisation 
-FOREIGN KEY (code_utilisation) 
+ALTER TABLE "${YEAR}".role_foncier
+ADD CONSTRAINT role_foncier_code_utilisation
+FOREIGN KEY (code_utilisation)
 REFERENCES "${YEAR}".code_utilisation (code);
 
 CREATE INDEX role_foncier_code ON "${YEAR}".role_foncier (code_utilisation);
@@ -323,7 +323,7 @@ Identify properties that are new in this year's data:
 
 ```sql
 UPDATE "${YEAR}".role_foncier SET is_new = TRUE WHERE id_provinc IN
-(SELECT r_new.id_provinc FROM "${YEAR}".role_foncier AS r_new 
+(SELECT r_new.id_provinc FROM "${YEAR}".role_foncier AS r_new
 LEFT JOIN "${PREVIOUS_YEAR}".role_foncier r_old ON r_old.id_provinc = r_new.id_provinc
 GROUP BY r_new.id_provinc
 HAVING COUNT(r_old.id_provinc) = 0);
@@ -335,9 +335,9 @@ Calculate count of local units in buildings:
 
 ```sql
 WITH c1 AS (
-SELECT 
+SELECT
 r.mat18_building_id, COUNT(*) as count_locals
-FROM "${YEAR}".role_foncier r 
+FROM "${YEAR}".role_foncier r
 WHERE r.mat18_local_id IS NOT NULL
 GROUP BY code_mun, r.mat18_building_id
 ORDER BY r.mat18_building_id)
@@ -350,9 +350,9 @@ Calculate count of flats in buildings:
 
 ```sql
 WITH c1 AS (
-SELECT 
+SELECT
 r.mat18_building_id, SUM(COALESCE(building_flats, 0) + COALESCE(building_rental_rooms, 0)) as count_flats
-FROM "${YEAR}".role_foncier r 
+FROM "${YEAR}".role_foncier r
 WHERE r.mat18_local_id IS NOT NULL
 GROUP BY code_mun, r.mat18_building_id
 ORDER BY r.mat18_building_id)
@@ -381,7 +381,7 @@ Apply geometry changes from previous year for continuity:
 
 ```sql
 WITH geog_match AS (
-SELECT 
+SELECT
     r_old_orig.id_provinc,
     r_old_orig.geog AS old_geog,
     r_old.geog AS updated_geog,
@@ -432,7 +432,7 @@ CREATE VIEW "${YEAR}".addresses_formatted AS SELECT
 id,
 rfa.id_provinc,
 (ST_Y(rf.geog::geometry))::text || ',' || (ST_X(rf.geog::geometry))::text as lat_lon,
-trim(regexp_replace(concat_ws('', (CASE WHEN address_app_number IS NOT NULL THEN address_app_number END), 
+trim(regexp_replace(concat_ws('', (CASE WHEN address_app_number IS NOT NULL THEN address_app_number END),
 (' ' || CASE WHEN address_civic_number_start IS NOT NULL THEN address_civic_number_start END),
 (CASE WHEN address_civic_letter_start IS NOT NULL THEN '-' || address_civic_letter_start END),
 (' ' || CASE WHEN address_civic_number_end IS NOT NULL THEN ' - ' || address_civic_number_end END),
@@ -446,9 +446,9 @@ as address_text,
 rf.postal_code as postal_code,
 rfa.code_mun as code_mun,
 address_app_number,
-address_civic_number_start, 
+address_civic_number_start,
 address_civic_letter_start,
-address_civic_number_end, 
+address_civic_number_end,
 address_civic_letter_end,
 cg.descriptio as generique,
 cl.descriptio as lien,
@@ -491,7 +491,7 @@ Add code utilization descriptions to the main table for easier reference:
 
 ```sql
 UPDATE "${YEAR}".role_foncier rf SET code_utilisation_description = c.descriptio
-FROM "${YEAR}".code_utilisation c 
+FROM "${YEAR}".code_utilisation c
 WHERE c.code = rf.code_utilisation;
 ```
 
@@ -526,9 +526,9 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER 
+CREATE TRIGGER
 tr_role_foncier_update_geog
-BEFORE INSERT OR UPDATE of geog on 
+BEFORE INSERT OR UPDATE of geog on
 "${YEAR}".role_foncier
 FOR EACH ROW EXECUTE PROCEDURE "${YEAR}".set_geog_changed_entrance_aligned_to_true();
 ```
@@ -553,7 +553,7 @@ CREATE VIEW "${YEAR}".large_area_flats AS
   role_foncier.is_ignored IS NOT TRUE AND
   (role_foncier.land_area_sq_m IS NULL OR role_foncier.land_area_sq_m >= 10000::numeric) AND
   role_foncier.is_in_od_montreal IS TRUE AND
-  (role_foncier.code_utilisation <> ALL (ARRAY[4215, 4111])) 
+  (role_foncier.code_utilisation <> ALL (ARRAY[4215, 4111]))
   AND
   (
     ((value_building IS NOT NULL AND value_building <> 0) OR building_flats >= 1
@@ -563,7 +563,7 @@ CREATE VIEW "${YEAR}".large_area_flats AS
 CREATE VIEW "${YEAR}".all_no_filter AS
  SELECT *
    FROM "${YEAR}".role_foncier
-  WHERE 
+  WHERE
   role_foncier.is_ignored IS NOT TRUE AND
   role_foncier.is_in_od_montreal IS TRUE AND
   role_foncier.code_utilisation <> ALL (ARRAY[4215, 4111]);

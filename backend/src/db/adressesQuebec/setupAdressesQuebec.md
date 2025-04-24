@@ -2,8 +2,8 @@ _Note: This process is for importing AQ (Adresse Québec) data in MapInfo (.tab)
 
 ## Where to find information
 
-* [officiel website](https://mrnf.gouv.qc.ca/repertoire-geographique/adresses-quebec-reseau-routier/)
-* [official guide](backend/src/db/adressesQuebec/guideAdressesQuebec2023.pdf)
+- [officiel website](https://mrnf.gouv.qc.ca/repertoire-geographique/adresses-quebec-reseau-routier/)
+- [official guide](backend/src/db/adressesQuebec/guideAdressesQuebec2023.pdf)
 
 ### Pre-requisites
 
