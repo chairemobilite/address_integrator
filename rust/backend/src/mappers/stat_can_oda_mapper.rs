@@ -150,7 +150,10 @@ pub fn csv_to_db_as_text(
     // Create point from coordinates if available
     let point = match (csv_record.longitude, csv_record.latitude) {
         (Some(longitude), Some(latitude)) => {
+            // Create a geo-types Point
             let point = Point::new(longitude, latitude);
+
+            // Convert to WKB using our standard function
             let wkb = point_to_wkb(&point);
             Some(hex::encode(wkb))
         }
@@ -160,7 +163,6 @@ pub fn csv_to_db_as_text(
     let base = DbStatCanOdaRecord {
         id: id,
         original_id: csv_record.id.clone(),
-
         // Data source tracking
         group_id: csv_record.group_id,
         source_id: csv_record.source_id,
