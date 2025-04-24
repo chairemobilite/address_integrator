@@ -10,7 +10,7 @@ import {
 export function fromDbAsPoint(dbRecord: DbStatCanOdaRecordGeogAsPoint): StatCanOdaRecord {
     return {
         id: dbRecord.id,
-
+        originalId: dbRecord.original_id,
         // Data source tracking
         groupId: dbRecord.group_id,
         sourceId: dbRecord.source_id,
@@ -46,7 +46,7 @@ export function fromDbAsPoint(dbRecord: DbStatCanOdaRecordGeogAsPoint): StatCanO
 export function toDbAsPoint(record: StatCanOdaRecord): DbStatCanOdaRecordGeogAsPoint {
     return {
         id: record.id,
-
+        original_id: record.originalId,
         // Data source tracking
         group_id: record.groupId,
         source_id: record.sourceId,
@@ -99,15 +99,18 @@ export const toDbAsText = (record: StatCanOdaRecord): DbStatCanOdaRecordGeogAsTe
  * @param csvRecord The raw CSV data
  * @returns A database record ready to be inserted
  */
-export function csvToDbAsText(csvRecord: StatCanOdaCsvRecord): DbStatCanOdaRecordGeogAsText {
+export function csvToDbAsText(
+    csvRecord: StatCanOdaCsvRecord,
+    id?: number
+): DbStatCanOdaRecordGeogAsText {
     const geojson =
         csvRecord.longitude && csvRecord.latitude
             ? turfPoint([csvRecord.longitude, csvRecord.latitude]).geometry
             : undefined;
 
     return {
-        id: csvRecord.id,
-
+        id,
+        original_id: csvRecord.id,
         // Data source tracking
         group_id: csvRecord.group_id,
         source_id: csvRecord.source_id ? csvRecord.source_id : undefined,

@@ -10,7 +10,8 @@ describe('StatCanOda Types', () => {
     // Test the type definitions by creating valid objects
     test('StatCanOdaRecord can be created with valid data', () => {
         const record: StatCanOdaRecord = {
-            id: '123',
+            id: 123,
+            originalId: 'test-original-id',
             groupId: 1,
             sourceId: 2,
             providerId: 3,
@@ -39,13 +40,51 @@ describe('StatCanOda Types', () => {
         };
 
         expect(record).toBeDefined();
-        expect(record.id).toBe('123');
+        expect(record.id).toBe(123);
+        expect(record.originalId).toBe('test-original-id');
+        expect(record.geog?.coordinates).toEqual([-123.456, 45.678]);
+    });
+
+    test('StatCanOdaRecord can be created with optional id', () => {
+        const record: StatCanOdaRecord = {
+            id: undefined,
+            originalId: 'test-original-id',
+            groupId: 1,
+            sourceId: 2,
+            providerId: 3,
+            provider: 'Test Provider',
+            csdId: 4,
+            csdName: 'Test CSD',
+            unitNumberWithSuffix: '101',
+            civicNumberWithSuffix: '123A',
+            fullStreetName: 'Main Street',
+            streetName: 'Main',
+            streetType: 'Street',
+            streetDirection: 'N',
+            fullAddress: '123A Main Street N',
+            city: 'Test City',
+            cityImputed: 'Test City Imputed',
+            streetNameImputed: 'Main Imputed',
+            streetTypeImputed: 'Street Imputed',
+            streetDirectionImputed: 'N Imputed',
+            postalCode: 'A1B 2C3',
+            geog: {
+                type: 'Point',
+                coordinates: [-123.456, 45.678],
+            },
+            createdAt: new Date('2023-01-01'),
+            updatedAt: new Date('2023-01-02'),
+        };
+
+        expect(record).toBeDefined();
+        expect(record.id).toBeUndefined();
+        expect(record.originalId).toBe('test-original-id');
         expect(record.geog?.coordinates).toEqual([-123.456, 45.678]);
     });
 
     test('StatCanOdaCsvRecord can be created with valid data', () => {
         const csvRecord: StatCanOdaCsvRecord = {
-            id: '123',
+            id: 'test-original-id',
             group_id: 1,
             source_id: 2,
             pruid: 3,
@@ -70,14 +109,15 @@ describe('StatCanOda Types', () => {
         };
 
         expect(csvRecord).toBeDefined();
-        expect(csvRecord.id).toBe('123');
+        expect(csvRecord.id).toBe('test-original-id');
         expect(csvRecord.latitude).toBe(45.678);
         expect(csvRecord.longitude).toBe(-123.456);
     });
 
     test('DbStatCanOdaRecordGeogAsPoint can be created with valid data', () => {
         const dbRecord: DbStatCanOdaRecordGeogAsPoint = {
-            id: '123',
+            id: 123,
+            original_id: 'test-original-id',
             group_id: 1,
             source_id: 2,
             provider_id: 3,
@@ -106,7 +146,8 @@ describe('StatCanOda Types', () => {
         };
 
         expect(dbRecord).toBeDefined();
-        expect(dbRecord.id).toBe('123');
+        expect(dbRecord.id).toBe(123);
+        expect(dbRecord.original_id).toBe('test-original-id');
         expect(dbRecord.geog?.coordinates).toEqual([-123.456, 45.678]);
     });
 });

@@ -44,7 +44,8 @@ describe('statCanOdaMapper', () => {
     };
 
     const testRecord: StatCanOdaRecord = {
-        id: '123',
+        id: 123,
+        originalId: 'test-original-id',
         groupId: 1,
         sourceId: 2,
         providerId: 3,
@@ -70,7 +71,8 @@ describe('statCanOdaMapper', () => {
     };
 
     const dbRecord: DbStatCanOdaRecordGeogAsPoint = {
-        id: '123',
+        id: 123,
+        original_id: 'test-original-id',
         group_id: 1,
         source_id: 2,
         provider_id: 3,
@@ -195,7 +197,8 @@ describe('statCanOdaMapper', () => {
     test('csvToDbAsText converts CSV record to DB record with WKB geog', () => {
         const result = csvToDbAsText(csvRecord) as DbStatCanOdaRecordGeogAsText;
 
-        expect(result.id).toBe(csvRecord.id);
+        expect(result.id).toBe(undefined);
+        expect(result.original_id).toBe(csvRecord.id);
         expect(result.group_id).toBe(csvRecord.group_id);
         expect(result.source_id).toBe(csvRecord.source_id);
         expect(result.provider_id).toBe(csvRecord.pruid);
@@ -229,7 +232,8 @@ describe('statCanOdaMapper', () => {
 
         const result = csvToDbAsText(csvRecordWithoutCoordinates);
 
-        expect(result.id).toBe(csvRecordWithoutCoordinates.id);
+        expect(result.id).toBe(undefined);
+        expect(result.original_id).toBe(csvRecordWithoutCoordinates.id);
         expect(result.postal_code).toBe(csvRecordWithoutCoordinates.postal_code);
         expect(result.geog).toBeUndefined();
         expect(turfPoint).not.toHaveBeenCalled();
@@ -254,19 +258,16 @@ describe('statCanOdaMapper', () => {
     // Test handling of optional fields
     test('Mappers handle optional fields correctly', () => {
         const minimalRecord: StatCanOdaRecord = {
-            id: '123',
-            postalCode: 'A1B 2C3',
+            originalId: 'test-original-id',
         };
 
         const dbResult = toDbAsPoint(minimalRecord);
-        expect(dbResult.id).toBe(minimalRecord.id);
-        expect(dbResult.postal_code).toBe(minimalRecord.postalCode);
+        expect(dbResult.id).toBeUndefined();
         expect(dbResult.group_id).toBeUndefined();
         expect(dbResult.geog).toBeUndefined();
 
         const recordResult = fromDbAsPoint(dbResult);
-        expect(recordResult.id).toBe(minimalRecord.id);
-        expect(recordResult.postalCode).toBe(minimalRecord.postalCode);
+        expect(recordResult.id).toBeUndefined();
         expect(recordResult.groupId).toBeUndefined();
         expect(recordResult.geog).toBeUndefined();
     });

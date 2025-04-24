@@ -3,186 +3,117 @@
 use geo::Geometry;
 use geo_types::LineString;
 use serde::{Deserialize, Serialize};
-
+use serde_with::{serde_as, skip_serializing_none};
 /// Represents a route record from Adresses Quebec
+#[serde_as]
+#[skip_serializing_none]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdressesQuebecRouteRecord {
     pub id: i32,
     pub id_route: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_update: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub road_ref: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub road_class: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub road_class_mtq: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub road_caracteristic: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub municipality_name_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub municipality_name_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub borough_name_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub borough_name_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_type_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_link_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_specific_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_orientation_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_composed_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_discriminant_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_officialized_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_type_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_link_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_specific_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_orientation_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_composed_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_discriminant_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_officialized_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_odd_even_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_odd_even_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_min_left: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_suffix_min_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_max_left: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_suffix_max_left: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_min_right: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_suffix_min_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_max_right: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub street_name_civic_number_suffix_max_right: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub product_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub quality: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub geog: Option<Geometry<f64>>,
 }
 
 /// Database representation of a route record from Adresses Quebec
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
 pub struct DbAdressesQuebecRouteRecord {
     pub ogc_fid: i32,
     pub idrte: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub norte: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub clsrte: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub clsfnction: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub caractrte: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gamunnom: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drmunnom: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaarrnom: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drarrnom: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaodogener: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaodoparti: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaodospeci: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaodoorien: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaodoreclg: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaododiscr: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaodotopos: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drodogener: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drodoparti: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drodospeci: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drodoorien: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drodoreclg: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drododiscr: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drodotopos: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaparite: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drparite: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaminadr: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gaminsuf: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gamaxadr: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gamaxsuf: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drminadr: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drminsuf: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drmaxadr: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub drmaxsuf: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gestion: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub producteur: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub idproduct: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub qualif: Option<String>,
 }
 
 /// Database record with geography field as LineString
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
 pub struct DbAdressesQuebecRouteRecordGeogAsPoint {
     #[serde(flatten)]
     pub base: DbAdressesQuebecRouteRecord,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub geog: Option<Geometry<f64>>,
 }
 
 /// Database record with geography field as text
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
 pub struct DbAdressesQuebecRouteRecordGeogAsText {
     #[serde(flatten)]
     pub base: DbAdressesQuebecRouteRecord,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub geog: Option<String>,
 }
 

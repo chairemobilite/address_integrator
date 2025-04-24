@@ -1,5 +1,6 @@
 export type StatCanOdaRecord = {
-    id: string;
+    id?: number;
+    originalId: string;
 
     // Data source tracking
     groupId?: number;
@@ -33,7 +34,8 @@ export type StatCanOdaRecord = {
 };
 
 type DbStatCanOdaRecord = {
-    id: string;
+    id?: number;
+    original_id: string;
 
     // Data source tracking
     group_id?: number;
