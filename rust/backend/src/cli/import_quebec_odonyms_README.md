@@ -48,8 +48,8 @@ The tool looks for the following environment variables:
     - `DB_QUEBEC_ODONYMS_PASSWORD`: Database password
     - `DB_QUEBEC_ODONYMS_NAME`: Database name
     - `DB_QUEBEC_ODONYMS_SCHEMA`: Database schema
-    - `DB_QUEBEC_ODONYMS_OFFICIAL_TABLE`: Default table name for official odonyms
-    - `DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE`: Default table name for desofficialized odonyms
+    - `DB_QUEBEC_ODONYMS_TABLE_OFFICIAL`: Default table name for official odonyms
+    - `DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED`: Default table name for desofficialized odonyms
 
 ## Examples
 

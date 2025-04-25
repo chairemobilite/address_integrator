@@ -96,7 +96,7 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
 pub fn get_official_table() -> &'static str {
     OFFICIAL_TABLE_NAME.get_or_init(|| {
         get_env_value(
-            "DB_QUEBEC_ODONYMS_OFFICIAL_TABLE",
+            "DB_QUEBEC_ODONYMS_TABLE_OFFICIAL",
             "quebec_official_odonyms",
         )
     })
@@ -105,7 +105,7 @@ pub fn get_official_table() -> &'static str {
 pub fn get_desofficialized_table() -> &'static str {
     DESOFFICIALIZED_TABLE_NAME.get_or_init(|| {
         get_env_value(
-            "DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE",
+            "DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED",
             "quebec_desofficialized_odonyms",
         )
     })
@@ -178,34 +178,34 @@ mod tests {
     #[test]
     fn test_get_table_names() {
         // Backup existing env vars
-        let original_official = env::var("DB_QUEBEC_ODONYMS_OFFICIAL_TABLE").ok();
-        let original_desofficialized = env::var("DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE").ok();
+        let original_official = env::var("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL").ok();
+        let original_desofficialized = env::var("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED").ok();
 
         // Set test env vars
-        env::set_var("DB_QUEBEC_ODONYMS_OFFICIAL_TABLE", "test_official");
+        env::set_var("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL", "test_official");
         env::set_var(
-            "DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE",
+            "DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED",
             "test_desofficialized",
         );
 
         // Test getting the table names directly from env_utils to avoid caching
         assert_eq!(
-            get_env_value("DB_QUEBEC_ODONYMS_OFFICIAL_TABLE", "default"),
+            get_env_value("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL", "default"),
             "test_official"
         );
         assert_eq!(
-            get_env_value("DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE", "default"),
+            get_env_value("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED", "default"),
             "test_desofficialized"
         );
 
         // Restore original env vars
         match original_official {
-            Some(val) => env::set_var("DB_QUEBEC_ODONYMS_OFFICIAL_TABLE", val),
-            None => env::remove_var("DB_QUEBEC_ODONYMS_OFFICIAL_TABLE"),
+            Some(val) => env::set_var("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL", val),
+            None => env::remove_var("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL"),
         }
         match original_desofficialized {
-            Some(val) => env::set_var("DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE", val),
-            None => env::remove_var("DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE"),
+            Some(val) => env::set_var("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED", val),
+            None => env::remove_var("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED"),
         }
     }
 

@@ -25,9 +25,9 @@ program
 
 const options = {
     ...program.opts(),
-    officialTable: process.env.DB_QUEBEC_ODONYMS_OFFICIAL_TABLE || 'quebec_official_odonyms',
+    officialTable: process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL || 'quebec_official_odonyms',
     desofficializedTable:
-        process.env.DB_QUEBEC_ODONYMS_DESOFFICIALIZED_TABLE || 'quebec_desofficialized_odonyms',
+        process.env.DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED || 'quebec_desofficialized_odonyms',
 } as ImportQuebecOdonymsOptions;
 
 main(options)
