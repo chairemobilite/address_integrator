@@ -37,9 +37,6 @@ struct Cli {
 
 #[tokio::main]
 async fn main() {
-    // Load environment variables
-    dotenv::dotenv().ok();
-
     // Parse command line arguments
     let cli = Cli::parse();
 
