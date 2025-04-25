@@ -147,3 +147,7 @@ backend/rScripts/tmp
 # Build output
 /rust/**/dist/
 /rust/**/build/
+
+// ignore data file
+*.data.csv
+*.data
