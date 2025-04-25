@@ -1,4 +1,6 @@
 use crate::db::stat_can_oda::connection::get_pool;
+use crate::db::stat_can_oda::connection::get_schema;
+use crate::db::stat_can_oda::connection::get_table_name;
 use crate::mappers::stat_can_oda_mapper::csv_to_db_as_text;
 use anyhow::{Context, Result};
 use chrono;
@@ -17,7 +19,6 @@ use std::time::{Duration, Instant};
 pub struct ImportStatCanOdaOptions {
     pub file: String,
     pub batch_size: usize,
-    pub table: String,
     pub dry_run: bool,
     pub truncate: bool,
     pub skip_db: bool,
@@ -29,7 +30,6 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
     let batch_size = options.batch_size;
 
     // Use provided table name or get the default from env config
-    let mut table_name = options.table;
     let dry_run = options.dry_run;
     let truncate = options.truncate;
     let skip_db = options.skip_db;
@@ -37,18 +37,12 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
     // Validate file exists
     let path = Path::new(file_path);
 
-    // Print full table path information
-    println!("Using table: {}", table_name);
+    // Get schema and table from environment
+    let schema = get_schema().to_string();
+    let table_name = get_table_name().to_string();
 
-    // Check if table_name already includes schema
-    if !table_name.contains('.') {
-        println!("WARNING: Table name does not include schema. You may need to use fully qualified name.");
-        println!("Current table reference: {}", table_name);
-        println!("Suggesting: \"2024\".\"{}\"", table_name);
-        println!("Attempting to prepend schema '2024' to table name");
-        table_name = format!("\"2024\".\"{}\"", table_name);
-        println!("Using fully qualified table name: {}", table_name);
-    }
+    // Print full table path information
+    println!("Using table: {}.{}", schema, table_name);
 
     // Get database connection info even if we don't have a file, just to verify the settings
     if !skip_db {
@@ -100,31 +94,13 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                     }
 
                     // Test table exists using more sophisticated approach
-                    println!("Testing if table {} exists...", table_name);
-
-                    // Split the table name if it contains a schema
-                    let (schema_name, table_only_name) = if table_name.contains('.') {
-                        let parts: Vec<&str> = table_name.split('.').collect();
-                        (parts[0].to_string(), parts[1].to_string())
-                    } else {
-                        ("current_schema()".to_string(), table_name.clone())
-                    };
+                    println!("Testing if table {}.{} exists...", schema, table_name);
 
                     // Show complete query for finding the table
-                    let query = if schema_name == "current_schema()" {
-                        format!(
-                            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = '{}'",
-                            table_only_name.trim_matches('"')
-                        )
-                    } else {
-                        // Remove any quotes for the information_schema query
-                        let schema_for_query = schema_name.trim_matches('"');
-                        let table_for_query = table_only_name.trim_matches('"');
-                        format!(
-                            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '{}' AND table_name = '{}'",
-                            schema_for_query, table_for_query
-                        )
-                    };
+                    let query = format!(
+                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '{}' AND table_name = '{}'",
+                        schema, table_name
+                    );
 
                     println!("Table existence query: {}", query);
 
@@ -138,15 +114,19 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                         Ok(result) => match result {
                             Ok(count) => {
                                 if count > 0 {
-                                    println!("Table {} exists", table_name);
+                                    println!("Table {}.{} exists", schema, table_name);
                                 } else {
-                                    let err = format!("Table {} does not exist", table_name);
+                                    let err =
+                                        format!("Table {}.{} does not exist", schema, table_name);
                                     println!("{}", err.red());
                                     return Err(anyhow::anyhow!(err));
                                 }
                             }
                             Err(e) => {
-                                let err = format!("Failed to check if table exists: {}", e);
+                                let err = format!(
+                                    "Failed to check if table {}.{} exists: {}",
+                                    schema, table_name, e
+                                );
                                 println!("{}", err.red());
                                 return Err(anyhow::anyhow!(err));
                             }
@@ -162,12 +142,17 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                     if truncate && !dry_run {
                         println!(
                             "{}",
-                            format!("Truncating table {} as requested", table_name).red()
+                            format!("Truncating table {}.{} as requested", schema, table_name)
+                                .red()
                         );
 
                         match tokio::time::timeout(
                             Duration::from_secs(10),
-                            sqlx::query(&format!("TRUNCATE TABLE {}", table_name)).execute(pool),
+                            sqlx::query(&format!(
+                                "TRUNCATE TABLE \"{}\".\"{}\" CASCADE",
+                                schema, table_name
+                            ))
+                            .execute(pool),
                         )
                         .await
                         {
@@ -208,7 +193,11 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
 
     println!(
         "{}",
-        format!("Importing data from {} to table {}", file_path, table_name).blue()
+        format!(
+            "Importing data from {} to table {}.{}",
+            file_path, schema, table_name
+        )
+        .blue()
     );
 
     if dry_run {
@@ -234,6 +223,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         Some(progress_bar.clone()), // Wrap in Some() since the function expects Option<ProgressBar>
         dry_run || skip_db,         // Treat skip_db the same as dry_run
         &table_name,
+        &schema,
         db_pool.map(|p| p.clone()), // Clone the pool reference to pass ownership
     )
     .await?;
@@ -279,6 +269,7 @@ async fn process_csv_file(
     progress_bar: Option<ProgressBar>,
     dry_run: bool,
     table_name: &str,
+    schema: &str,
     pool: Option<Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
     println!("Opening CSV file...");
@@ -424,7 +415,8 @@ async fn process_csv_file(
                     if let Some(ref db_pool) = pool {
                         match db_pool.begin().await {
                             Ok(mut tx) => {
-                                match insert_batch(&mut records, table_name, &mut tx).await {
+                                match insert_batch(&mut records, table_name, schema, &mut tx).await
+                                {
                                     Ok(count) => match tx.commit().await {
                                         Ok(_) => {
                                             total_inserted += count;
@@ -481,7 +473,7 @@ async fn process_csv_file(
                         records.len()
                     );
 
-                    match insert_batch(&mut records, table_name, &mut tx).await {
+                    match insert_batch(&mut records, table_name, schema, &mut tx).await {
                         Ok(count) => match tx.commit().await {
                             Ok(_) => {
                                 total_inserted += count;
@@ -517,6 +509,7 @@ async fn process_csv_file(
 async fn insert_batch(
     records: &mut Vec<DbStatCanOdaRecordGeogAsText>,
     table_name: &str,
+    schema: &str,
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     if records.is_empty() {
@@ -524,7 +517,7 @@ async fn insert_batch(
     }
 
     // Build the insert query with ON CONFLICT DO UPDATE
-    let mut query = format!("INSERT INTO {} (", table_name);
+    let mut query = format!("INSERT INTO \"{}\".\"{}\" (", schema, table_name);
 
     // Add all columns except id
     query.push_str(
@@ -811,6 +804,7 @@ mod tests {
             None,
             true, // dry_run
             "test_table",
+            "test_schema",
             None, // no pool needed for dry run
         )
         .await

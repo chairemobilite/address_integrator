@@ -76,7 +76,6 @@ async fn test_import_workflow() {
     let options = ImportStatCanOdaOptions {
         file: csv_file.path().to_str().unwrap().to_string(),
         batch_size: 10,
-        table: "\"2024\".\"test_table\"".to_string(),
         dry_run: false,
         truncate: false,
         skip_db: false,

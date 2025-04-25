@@ -6,6 +6,7 @@ use std::env;
 
 static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static TABLE_NAME: OnceCell<String> = OnceCell::new();
+static SCHEMA: OnceCell<String> = OnceCell::new();
 
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {
@@ -86,8 +87,12 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
     })
 }
 
-pub fn get_default_table() -> &'static str {
+pub fn get_table_name() -> &'static str {
     TABLE_NAME.get_or_init(|| get_env_value("DB_STAT_CAN_ODA_TABLE", "stat_can_oda"))
+}
+
+pub fn get_schema() -> &'static str {
+    SCHEMA.get_or_init(|| get_env_value("DB_STAT_CAN_ODA_SCHEMA", "public"))
 }
 
 #[cfg(test)]
@@ -249,6 +254,27 @@ mod tests {
         match original_table_env {
             Some(val) => env::set_var("DB_STAT_CAN_ODA_TABLE", val),
             None => {}
+        }
+    }
+
+    #[test]
+    fn test_get_schema() {
+        // Backup existing env vars
+        let original_schema = env::var("DB_STAT_CAN_ODA_SCHEMA").ok();
+
+        // Set test env var
+        env::set_var("DB_STAT_CAN_ODA_SCHEMA", "testschema");
+
+        // Test getting the schema directly from env_utils to avoid caching
+        assert_eq!(
+            get_env_value("DB_STAT_CAN_ODA_SCHEMA", "default"),
+            "testschema"
+        );
+
+        // Restore original env var
+        match original_schema {
+            Some(val) => env::set_var("DB_STAT_CAN_ODA_SCHEMA", val),
+            None => env::remove_var("DB_STAT_CAN_ODA_SCHEMA"),
         }
     }
 }
