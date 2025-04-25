@@ -17,13 +17,13 @@ export default [
             parser: tsParser,
             parserOptions: {
                 ecmaVersion: 'latest',
-                sourceType: 'module'
+                sourceType: 'module',
             },
             globals: {
                 ...globals.node,
                 ...globals.browser,
-                GeoJSON: 'readonly'
-            }
+                GeoJSON: 'readonly',
+            },
         },
         plugins: {
             '@typescript-eslint': tseslint,
@@ -31,15 +31,15 @@ export default [
         rules: {
             // Include recommended TypeScript rules first
             ...tseslint.configs.recommended.rules,
-            
+
             // Then override with our custom rules
             // Basic formatting rules
-            'indent': ['error', 4],
-            'quotes': ['error', 'single'],
-            'semi': ['error', 'always'],
+            indent: ['error', 4],
+            quotes: ['error', 'single'],
+            semi: ['error', 'always'],
             'no-console': 'warn',
             'no-undef': 'warn',
-            
+
             // TypeScript specific rules - these will override the recommended rules
             '@typescript-eslint/no-explicit-any': 'warn',
             '@typescript-eslint/explicit-module-boundary-types': 'warn',
@@ -55,15 +55,15 @@ export default [
             globals: {
                 ...globals.node,
                 ...globals.browser,
-                GeoJSON: 'readonly'
-            }
+                GeoJSON: 'readonly',
+            },
         },
         rules: {
-            'indent': ['error', 4],
-            'quotes': ['error', 'single'],
-            'semi': ['error', 'always'],
+            indent: ['error', 4],
+            quotes: ['error', 'single'],
+            semi: ['error', 'always'],
             'no-console': 'off',
             'no-undef': 'off',
         },
     },
-]; 
+];

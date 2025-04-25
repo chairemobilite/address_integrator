@@ -14,10 +14,9 @@
         "build:dev": "yarn workspace frontend build:dev",
         "build:prod": "yarn workspace frontend build:prod",
         "compile": "yarn workspace shared compile && yarn workspace frontend compile && yarn workspace backend compile",
-        "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
         "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
         "lint": "eslint \"**/*.{ts,tsx}\" --fix",
-        "lint:check": "eslint \"**/*.{ts,tsx}\"",
+        "lint:check": "eslint \"**/*.{ts,tsx,json,md}\"",
         "test": "yarn workspaces run vitest run",
         "test:watch": "yarn workspaces run vitest",
         "setup:db": "yarn run setup:statCanOda && yarn run setup:quebecOdonyms",
@@ -30,7 +29,10 @@
         "migrate": "yarn run setup:db && yarn run migrate:statCanOda && yarn run migrate:quebecOdonyms",
         "clean": "rm -rf frontend/dist/* backend/dist/* shared/dist/*",
         "import:statcanoda": "yarn workspace backend import:statcanoda",
-        "import:quebecodonyms": "yarn workspace backend import:quebecodonyms"
+        "import:quebecodonyms": "yarn workspace backend import:quebecodonyms",
+        "format:rust": "cd rust && cargo fmt --all",
+        "format:ts": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+        "format": "yarn run format:rust && yarn run format:ts"
     },
     "devDependencies": {
         "concurrently": "^9.1.2",
