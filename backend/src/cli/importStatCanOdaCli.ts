@@ -16,15 +16,13 @@ program
     .requiredOption('-f, --file <path>', 'Path to the CSV file')
     .option('-b, --batch-size <number>', 'Number of records to insert in a batch', '1000')
     .option('-d, --truncate', 'Truncate the table before inserting data', false)
-    .option(
-        '-t, --table <name>',
-        'Table name to insert data into',
-        process.env.DB_STAT_CAN_ODA_TABLE || 'statistics_canada_oda'
-    )
     .option('--dry-run', 'Run without inserting data into the database', false)
     .parse(process.argv);
 
-const options = program.opts() as ImportStatCanOdaOptions;
+const options = {
+    ...program.opts(),
+    table: process.env.DB_STAT_CAN_ODA_TABLE || 'statistics_canada_oda',
+} as ImportStatCanOdaOptions;
 
 main(options)
     .then(() => {

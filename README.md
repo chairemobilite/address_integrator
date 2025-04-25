@@ -110,10 +110,15 @@ Postal address data including postal codes and delivery points.
     ```
 
 7. Import data sources
+
+    See these README:
+
+    - [Import Statistics Canada Open Database of Addresses](backend/src/cli/importStatCanOdaREADME.md)
+    - [Import Odonymes officiels et désofficialisés (Québec)](backend/src/cli/importQuebecOdonymsREADME.md)
+
     ```
     yarn import:statcanoda
     yarn import:quebecodonyms
-    # Additional import commands for other data sources
     ```
 
 ## Usage

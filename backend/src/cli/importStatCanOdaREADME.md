@@ -36,7 +36,6 @@ node backend/dist/cli/importStatCanOda.js -f <path-to-csv-file>
 
 - `-f, --file <path>`: Path to the CSV file (required)
 - `-b, --batch-size <number>`: Number of records to insert in a batch (default: 1000)
-- `-t, --table <name>`: Table name to insert data into (default: from environment variable or 'statistics_canada_oda')
 - `--dry-run`: Run without inserting data into the database
 
 ### Examples
@@ -51,12 +50,6 @@ Import with a custom batch size:
 
 ```bash
 yarn import:statcanoda -f ./data/statcan_oda_quebec_2023.csv -b 500
-```
-
-Import to a specific table:
-
-```bash
-yarn import:statcanoda -f ./data/statcan_oda_quebec_2023.csv -t quebec_2023
 ```
 
 Dry run (validate without inserting):
