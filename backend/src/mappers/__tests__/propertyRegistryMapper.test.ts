@@ -109,6 +109,8 @@ describe('propertyRegistryMapper', () => {
         count_locals_in_building: 3,
         count_flats_in_building: 2,
         geog_approximate: false,
+        geog_approximate_max_error_distance_m: 100,
+        geog_approximate_note: 'Note',
         addresses_count: 2,
         is_in_od_montreal: true,
         is_ignored: false,
@@ -155,6 +157,10 @@ describe('propertyRegistryMapper', () => {
         expect(result.count_locals_in_building).toBe(testRecord.countLocalsInBuilding);
         expect(result.count_flats_in_building).toBe(testRecord.countFlatsInBuilding);
         expect(result.geog_approximate).toBe(testRecord.geogApproximate);
+        expect(result.geog_approximate_max_error_distance_m).toBe(
+            testRecord.geogApproximateMaxErrorDistanceM
+        );
+        expect(result.geog_approximate_note).toBe(testRecord.geogApproximateNote);
         expect(result.addresses_count).toBe(testRecord.addressesCount);
         expect(result.is_in_od_montreal).toBe(testRecord.isInOdMontreal);
         expect(result.is_ignored).toBe(testRecord.isIgnored);
@@ -199,6 +205,10 @@ describe('propertyRegistryMapper', () => {
         expect(result.countLocalsInBuilding).toBe(dbRecord.count_locals_in_building);
         expect(result.countFlatsInBuilding).toBe(dbRecord.count_flats_in_building);
         expect(result.geogApproximate).toBe(dbRecord.geog_approximate);
+        expect(result.geogApproximateMaxErrorDistanceM).toBe(
+            dbRecord.geog_approximate_max_error_distance_m
+        );
+        expect(result.geogApproximateNote).toBe(dbRecord.geog_approximate_note);
         expect(result.addressesCount).toBe(dbRecord.addresses_count);
         expect(result.isInOdMontreal).toBe(dbRecord.is_in_od_montreal);
         expect(result.isIgnored).toBe(dbRecord.is_ignored);

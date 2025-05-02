@@ -153,6 +153,8 @@ CREATE TABLE "${YEAR}".role_foncier (
     count_locals_in_building integer,
     count_flats_in_building integer,
     geog_approximate boolean,
+    geog_approximate_max_error_distance_m integer,
+    geog_approximate_note character varying,
     addresses_count integer,
     is_in_od_montreal boolean,
     is_ignored boolean

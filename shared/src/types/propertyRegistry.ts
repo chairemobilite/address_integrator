@@ -33,6 +33,8 @@ export type PropertyRegistryRecord = {
     countLocalsInBuilding?: number;
     countFlatsInBuilding?: number;
     geogApproximate?: boolean;
+    geogApproximateMaxErrorDistanceM?: number;
+    geogApproximateNote?: string;
     addressesCount?: number;
     isInOdMontreal?: boolean;
     isIgnored?: boolean;
@@ -76,6 +78,8 @@ export type DbPropertyRegistryRecord = {
     count_locals_in_building?: number;
     count_flats_in_building?: number;
     geog_approximate?: boolean;
+    geog_approximate_max_error_distance_m?: number;
+    geog_approximate_note?: string;
     addresses_count?: number;
     is_in_od_montreal?: boolean;
     is_ignored?: boolean;
