@@ -1,7 +1,7 @@
 import { Knex } from 'knex';
 import { onUpdateTrigger } from '../../functions.js';
 
-const tableName = process.env.DB_STAT_CAN_ODA_TABLE || 'statistics_canada_oda';
+const tableName = process.env.DB_STAT_CAN_ODA_TABLE || 'stat_can_oda';
 
 /**
  * @param { import("knex").Knex } knex

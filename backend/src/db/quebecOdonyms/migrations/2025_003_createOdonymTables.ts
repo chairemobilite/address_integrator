@@ -1,9 +1,9 @@
 import { Knex } from 'knex';
 import { onUpdateTrigger } from '../../functions.js';
 
-const officialTableName = process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL || 'quebec_official_odonyms';
+const officialTableName = process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL || 'official_odonyms';
 const desofficializedTableName =
-    process.env.DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED || 'quebec_desofficialized_odonyms';
+    process.env.DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED || 'desofficialized_odonyms';
 
 export const up = async function (knex: Knex): Promise<void> {
     // Create official odonyms table

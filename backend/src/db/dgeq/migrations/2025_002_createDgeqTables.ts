@@ -2,18 +2,18 @@ import { Knex } from 'knex';
 import { onUpdateTrigger } from '../../functions.js';
 
 // Table names from environment variables with defaults
-const municipalitiesTableName = process.env.DB_DGEQ_TABLE_MUNICIPALITIES || 'dgeq_municipalities';
-const odonymsTableName = process.env.DB_DGEQ_TABLE_ODONYMS || 'dgeq_odonyms';
-const addressesTableName = process.env.DB_DGEQ_TABLE_ADDRESSES || 'dgeq_addresses';
-const elementCodesTableName = process.env.DB_DGEQ_TABLE_ELEMENT_CODES || 'dgeq_element_codes';
+const municipalitiesTableName = process.env.DB_DGEQ_TABLE_MUNICIPALITIES || 'municipalities';
+const odonymsTableName = process.env.DB_DGEQ_TABLE_ODONYMS || 'odonyms';
+const addressesTableName = process.env.DB_DGEQ_TABLE_ADDRESSES || 'addresses';
+const elementCodesTableName = process.env.DB_DGEQ_TABLE_ELEMENT_CODES || 'element_codes';
 const odonymComponentsTableName =
-    process.env.DB_DGEQ_TABLE_ODONYM_COMPONENTS || 'dgeq_odonym_components';
+    process.env.DB_DGEQ_TABLE_ODONYM_COMPONENTS || 'odonym_components';
 const elementCodeValuesTableName =
-    process.env.DB_DGEQ_TABLE_ELEMENT_CODE_VALUES || 'dgeq_element_code_values';
-const postalCodesTableName = process.env.DB_DGEQ_TABLE_POSTAL_CODES || 'dgeq_postal_codes';
-const mrcsTableName = process.env.DB_DGEQ_TABLE_MRCS || 'dgeq_mrcs';
+    process.env.DB_DGEQ_TABLE_ELEMENT_CODE_VALUES || 'element_code_values';
+const postalCodesTableName = process.env.DB_DGEQ_TABLE_POSTAL_CODES || 'postal_codes';
+const mrcsTableName = process.env.DB_DGEQ_TABLE_MRCS || 'mrcs';
 const administrativeRegionsTableName =
-    process.env.DB_DGEQ_TABLE_ADMINISTRATIVE_REGIONS || 'dgeq_administrative_regions';
+    process.env.DB_DGEQ_TABLE_ADMINISTRATIVE_REGIONS || 'administrative_regions';
 
 export const up = async function (knex: Knex): Promise<void> {
     // Create element codes table
