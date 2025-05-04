@@ -311,7 +311,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
     );
 
     // Create a summary file with information about the import
-    let summary_file_path = format!("{}.summary.log", official_file_path);
+    let summary_file_path = format!("quebec_odonyms.summary.log");
     if let Ok(mut file) = std::fs::File::create(&summary_file_path) {
         use std::io::Write;
         writeln!(file, "Import Summary").ok();

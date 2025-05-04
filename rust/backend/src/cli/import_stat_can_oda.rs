@@ -516,7 +516,7 @@ async fn insert_batch(
         return Ok(0);
     }
 
-    // Build the insert query with ON CONFLICT DO UPDATE
+    // Build the insert query
     let mut query = format!("INSERT INTO \"{}\".\"{}\" (", schema, table_name);
 
     // Add all columns except id
@@ -546,31 +546,6 @@ async fn insert_batch(
             query.push_str(", ");
         }
     }
-
-    // Add ON CONFLICT clause
-    query.push_str(" ON CONFLICT (original_id) DO UPDATE SET ");
-    query.push_str(
-        "group_id = EXCLUDED.group_id, \
-        source_id = EXCLUDED.source_id, \
-        provider_id = EXCLUDED.provider_id, \
-        provider = EXCLUDED.provider, \
-        csd_id = EXCLUDED.csd_id, \
-        csd_name = EXCLUDED.csd_name, \
-        unit_number_with_suffix = EXCLUDED.unit_number_with_suffix, \
-        civic_number_with_suffix = EXCLUDED.civic_number_with_suffix, \
-        full_street_name = EXCLUDED.full_street_name, \
-        street_name = EXCLUDED.street_name, \
-        street_type = EXCLUDED.street_type, \
-        street_direction = EXCLUDED.street_direction, \
-        full_address = EXCLUDED.full_address, \
-        city = EXCLUDED.city, \
-        city_imputed = EXCLUDED.city_imputed, \
-        street_name_imputed = EXCLUDED.street_name_imputed, \
-        street_type_imputed = EXCLUDED.street_type_imputed, \
-        street_direction_imputed = EXCLUDED.street_direction_imputed, \
-        postal_code = EXCLUDED.postal_code, \
-        geog = EXCLUDED.geog",
-    );
 
     // Helper function to create and bind the query
     fn create_query<'a>(

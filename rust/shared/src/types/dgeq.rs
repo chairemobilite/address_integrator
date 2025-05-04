@@ -135,11 +135,11 @@ pub struct OdonymDbRecord {
     #[serde(rename = "NM_TRI_ODONM")]
     pub sortable_name: String,
     #[serde(rename = "CO_GENRQ_ODONM")]
-    pub odonym_component_code: Option<String>,
+    pub component_code: Option<String>,
     #[serde(rename = "DH_MAJ")]
     pub last_update: Option<String>,
     #[serde(rename = "CO_FORMT_GENRQ")]
-    pub odonym_component_format: Option<String>,
+    pub component_format: Option<String>,
     #[serde(rename = "CO_INDIC_OFFCL")]
     pub is_officialized: Option<String>,
     #[serde(rename = "CO_TYPE_ODONM")]
@@ -213,9 +213,9 @@ pub struct PostalCodeDbRecord {
     #[serde(rename = "CO_GENRQ_ODONM")]
     pub odonym_component_code: Option<String>,
     #[serde(rename = "CO_PARTC_LIASN")]
-    pub code_liaison: Option<String>,
+    pub odonym_code_liaison: Option<String>,
     #[serde(rename = "CO_DIRCT")]
-    pub orientation: Option<String>,
+    pub odonym_orientation: Option<String>,
     #[serde(rename = "NM_MUNCP_POSTE_CAND")]
     pub municipality_name_postal: Option<String>,
 }

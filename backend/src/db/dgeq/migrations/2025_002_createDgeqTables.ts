@@ -29,6 +29,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('shortname');
         table.string('value');
         table.string('active');
+        table.date('start_date');
         table.string('description');
 
         // Add composite primary key
@@ -81,6 +82,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('code');
         table.string('code_designation');
         table.string('code_status');
+        table.date('last_update');
         table
             .string('code_region_administrative')
             .references('code')
@@ -107,8 +109,8 @@ export const up = async function (knex: Knex): Promise<void> {
 
     // Create odonym components table
     await knex.schema.createTable(odonymComponentsTableName, (table) => {
-        table.string('code_generique').primary();
-        table.string('format');
+        table.string('code_generique').notNullable();
+        table.string('format').notNullable();
         table.string('name');
         table.string('position');
         table.string('prefix_alone');
@@ -117,6 +119,9 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('is_street');
         table.string('postal_name');
         table.string('language');
+
+        // Use composite primary key of code_generique and format
+        table.primary(['code_generique', 'format']);
 
         // Add indexes
         table.index('code_generique');
@@ -136,9 +141,10 @@ export const up = async function (knex: Knex): Promise<void> {
             .inTable(municipalitiesTableName);
         table.string('name');
         table.string('sortable_name');
-        table.string('odonym_component_code');
-        table.string('odonym_component_format');
+        table.string('component_code'); // references odonym_components.code_generique, but the key is using both code and format, so not unique separately
+        table.string('component_format'); // references odonym_components.format
         table.string('is_officialized');
+        table.date('last_update');
         table.string('type_odonym');
         table.string('code_liaison');
         table.string('orientation');
@@ -153,7 +159,8 @@ export const up = async function (knex: Knex): Promise<void> {
         // Add indexes
         table.index('name');
         table.index('sortable_name');
-        table.index('odonym_component_code');
+        table.index('component_code');
+        table.index('component_format');
         table.index('no_sequence_municipality');
         table.index('full_name_normal');
         table.index('full_name_postal_abbreviated');
@@ -171,6 +178,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('unit_number_suffix');
         table.string('address_category');
         table.string('address_validity');
+        table.date('last_update');
 
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
@@ -197,9 +205,9 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('odonym_name');
         table.string('odonym_sortable_name');
         table.string('odonym_component_code');
-        table.string('odonym_component_format');
         table.string('odonym_code_liaison');
         table.string('odonym_orientation');
+        table.string('municipality_name_postal');
 
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
