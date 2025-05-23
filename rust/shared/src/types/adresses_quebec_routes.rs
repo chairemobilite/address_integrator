@@ -101,7 +101,7 @@ pub struct DbAdressesQuebecRouteRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde_as]
 #[skip_serializing_none]
-pub struct DbAdressesQuebecRouteRecordGeogAsPoint {
+pub struct DbAdressesQuebecRouteRecordGeogAsLineString {
     #[serde(flatten)]
     pub base: DbAdressesQuebecRouteRecord,
     pub geog: Option<Geometry<f64>>,
@@ -117,7 +117,7 @@ pub struct DbAdressesQuebecRouteRecordGeogAsText {
     pub geog: Option<String>,
 }
 
-impl DbAdressesQuebecRouteRecordGeogAsPoint {
+impl DbAdressesQuebecRouteRecordGeogAsLineString {
     pub fn new(base: DbAdressesQuebecRouteRecord, geog: Option<LineString<f64>>) -> Self {
         let geometry = geog.map(Geometry::LineString);
         Self {
@@ -308,7 +308,7 @@ mod tests {
         };
 
         let db_record_with_geog =
-            DbAdressesQuebecRouteRecordGeogAsPoint::new(db_record, Some(sample_line_string));
+            DbAdressesQuebecRouteRecordGeogAsLineString::new(db_record, Some(sample_line_string));
 
         assert_eq!(db_record_with_geog.base.ogc_fid, 123);
         assert_eq!(db_record_with_geog.base.idrte, "RTQ2500000123");

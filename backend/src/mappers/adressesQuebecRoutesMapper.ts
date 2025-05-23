@@ -2,7 +2,7 @@ import wkx from 'wkx';
 import {
     AdressesQuebecRouteRecord,
     DbAdressesQuebecRouteRecordGeogAsText,
-    DbAdressesQuebecRouteRecordGeogAsPoint,
+    DbAdressesQuebecRouteRecordGeogAsLineString,
 } from 'shared/src/types/adressesQuebecRoutes.js';
 
 /**
@@ -10,8 +10,8 @@ import {
  * @param dbRecord The database record from Adresses Quebec Routes
  * @returns The application record with more explicit field names
  */
-export function fromDbAsPoint(
-    dbRecord: DbAdressesQuebecRouteRecordGeogAsPoint
+export function fromDbAsLineString(
+    dbRecord: DbAdressesQuebecRouteRecordGeogAsLineString
 ): AdressesQuebecRouteRecord {
     return {
         id: dbRecord.ogc_fid,
@@ -53,7 +53,7 @@ export function fromDbAsPoint(
         source: dbRecord.producteur,
         productId: dbRecord.idproduct,
         quality: dbRecord.qualif,
-        geog: (dbRecord as DbAdressesQuebecRouteRecordGeogAsPoint).geog,
+        geog: (dbRecord as DbAdressesQuebecRouteRecordGeogAsLineString).geog,
     };
 }
 
@@ -62,9 +62,9 @@ export function fromDbAsPoint(
  * @param record The application record with explicit field names
  * @returns The database record for Adresses Quebec Routes
  */
-export function toDbAsPoint(
+export function toDbAsLineString(
     record: AdressesQuebecRouteRecord
-): DbAdressesQuebecRouteRecordGeogAsPoint {
+): DbAdressesQuebecRouteRecordGeogAsLineString {
     return {
         ogc_fid: record.id,
         idrte: record.idRoute,
@@ -117,7 +117,7 @@ export function toDbAsPoint(
 export const toDbAsText = (
     record: AdressesQuebecRouteRecord
 ): DbAdressesQuebecRouteRecordGeogAsText => {
-    const dbRecord: DbAdressesQuebecRouteRecordGeogAsPoint = toDbAsPoint(record);
+    const dbRecord: DbAdressesQuebecRouteRecordGeogAsLineString = toDbAsLineString(record);
     return {
         ...dbRecord,
         geog: record.geog

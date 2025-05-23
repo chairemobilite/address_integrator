@@ -1,9 +1,9 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import wkx from 'wkx';
-import { fromDbAsPoint, toDbAsPoint, toDbAsText } from '../adressesQuebecRoutesMapper.js';
+import { fromDbAsLineString, toDbAsLineString, toDbAsText } from '../adressesQuebecRoutesMapper.js';
 import {
     AdressesQuebecRouteRecord,
-    DbAdressesQuebecRouteRecordGeogAsPoint,
+    DbAdressesQuebecRouteRecordGeogAsLineString,
     DbAdressesQuebecRouteRecordGeogAsText,
 } from 'shared/src/types/adressesQuebecRoutes.js';
 
@@ -86,7 +86,7 @@ describe('adressesQuebecRoutesMapper', () => {
         geog: sampleLineString,
     };
 
-    const dbRecord: DbAdressesQuebecRouteRecordGeogAsPoint = {
+    const dbRecord: DbAdressesQuebecRouteRecordGeogAsLineString = {
         ogc_fid: 123,
         idrte: 'RTQ2500000123',
         version: '2023-01-15',
@@ -129,8 +129,8 @@ describe('adressesQuebecRoutesMapper', () => {
         geog: sampleLineString,
     };
 
-    test('toDbAsPoint converts camelCase to snake_case', () => {
-        const result = toDbAsPoint(testRecord);
+    test('toDbAsLineString converts camelCase to snake_case', () => {
+        const result = toDbAsLineString(testRecord);
 
         expect(result.ogc_fid).toBe(testRecord.id);
         expect(result.idrte).toBe(testRecord.idRoute);
@@ -174,8 +174,8 @@ describe('adressesQuebecRoutesMapper', () => {
         expect(result.geog).toEqual(testRecord.geog);
     });
 
-    test('fromDbAsPoint converts snake_case to camelCase', () => {
-        const result = fromDbAsPoint(dbRecord);
+    test('fromDbAsLineString converts snake_case to camelCase', () => {
+        const result = fromDbAsLineString(dbRecord);
 
         expect(result.id).toBe(dbRecord.ogc_fid);
         expect(result.idRoute).toBe(dbRecord.idrte);
@@ -239,8 +239,8 @@ describe('adressesQuebecRoutesMapper', () => {
     });
 
     test('Round trip conversion preserves data', () => {
-        const dbConverted = toDbAsPoint(testRecord);
-        const recordRoundTrip = fromDbAsPoint(dbConverted);
+        const dbConverted = toDbAsLineString(testRecord);
+        const recordRoundTrip = fromDbAsLineString(dbConverted);
 
         // Check a few key properties to ensure data is preserved
         expect(recordRoundTrip.id).toBe(testRecord.id);

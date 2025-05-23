@@ -3,7 +3,7 @@ import { describe, test, expect } from 'vitest';
 import {
     AdressesQuebecRouteRecord,
     DbAdressesQuebecRouteRecord,
-    DbAdressesQuebecRouteRecordGeogAsPoint,
+    DbAdressesQuebecRouteRecordGeogAsLineString,
     DbAdressesQuebecRouteRecordGeogAsText,
 } from '../adressesQuebecRoutes.js';
 
@@ -119,8 +119,8 @@ describe('AdressesQuebecRoutes Types', () => {
     });
 
     // Test the geog as point db record type
-    test('DbAdressesQuebecRouteRecordGeogAsPoint can be created with valid data', () => {
-        const dbRecord: DbAdressesQuebecRouteRecordGeogAsPoint = {
+    test('DbAdressesQuebecRouteRecordGeogAsLineString can be created with valid data', () => {
+        const dbRecord: DbAdressesQuebecRouteRecordGeogAsLineString = {
             ogc_fid: 123,
             idrte: 'RTQ2500000123',
             version: '2023-01-15',

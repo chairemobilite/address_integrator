@@ -48,7 +48,7 @@ export type AdressesQuebecRouteRecord = {
 };
 
 export type DbAdressesQuebecRouteRecord = {
-    // exported only for testing, you should use DbAdressesQuebecRouteRecordGeogAsPoint or DbAdressesQuebecRouteRecordGeogAsText
+    // exported only for testing, you should use DbAdressesQuebecRouteRecordGeogAsLineString or DbAdressesQuebecRouteRecordGeogAsText
     ogc_fid: number;
 
     idrte: string;
@@ -91,7 +91,7 @@ export type DbAdressesQuebecRouteRecord = {
     qualif?: string;
 };
 
-export type DbAdressesQuebecRouteRecordGeogAsPoint = DbAdressesQuebecRouteRecord & {
+export type DbAdressesQuebecRouteRecordGeogAsLineString = DbAdressesQuebecRouteRecord & {
     geog?: GeoJSON.LineString;
 };
 

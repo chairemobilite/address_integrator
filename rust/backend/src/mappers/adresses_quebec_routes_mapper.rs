@@ -3,8 +3,8 @@
 use geo::Geometry;
 use geo_types::LineString;
 use shared::types::adresses_quebec_routes::{
-    AdressesQuebecRouteRecord, DbAdressesQuebecRouteRecord, DbAdressesQuebecRouteRecordGeogAsPoint,
-    DbAdressesQuebecRouteRecordGeogAsText,
+    AdressesQuebecRouteRecord, DbAdressesQuebecRouteRecord,
+    DbAdressesQuebecRouteRecordGeogAsLineString, DbAdressesQuebecRouteRecordGeogAsText,
 };
 
 /// Maps a database record to an application record
@@ -16,8 +16,8 @@ use shared::types::adresses_quebec_routes::{
 /// # Returns
 ///
 /// The application record with more explicit field names
-pub fn from_db_as_point(
-    db_record: &DbAdressesQuebecRouteRecordGeogAsPoint,
+pub fn from_db_as_line_string(
+    db_record: &DbAdressesQuebecRouteRecordGeogAsLineString,
 ) -> AdressesQuebecRouteRecord {
     AdressesQuebecRouteRecord {
         id: db_record.base.ogc_fid,
@@ -72,9 +72,9 @@ pub fn from_db_as_point(
 /// # Returns
 ///
 /// The database record for Adresses Quebec Routes
-pub fn to_db_as_point(
+pub fn to_db_as_line_string(
     record: &AdressesQuebecRouteRecord,
-) -> DbAdressesQuebecRouteRecordGeogAsPoint {
+) -> DbAdressesQuebecRouteRecordGeogAsLineString {
     let base = DbAdressesQuebecRouteRecord {
         ogc_fid: record.id,
         idrte: record.id_route.clone(),
@@ -117,7 +117,7 @@ pub fn to_db_as_point(
         qualif: record.quality.clone(),
     };
 
-    DbAdressesQuebecRouteRecordGeogAsPoint {
+    DbAdressesQuebecRouteRecordGeogAsLineString {
         base,
         geog: record.geog.clone(),
     }
@@ -133,7 +133,7 @@ pub fn to_db_as_point(
 ///
 /// A DbAdressesQuebecRouteRecordGeogAsText object
 pub fn to_db_as_text(record: &AdressesQuebecRouteRecord) -> DbAdressesQuebecRouteRecordGeogAsText {
-    let db_record = to_db_as_point(record);
+    let db_record = to_db_as_line_string(record);
 
     // Convert Geometry to WKB hex string if present
     let geog_text = match &record.geog {
@@ -239,7 +239,7 @@ mod tests {
         }
     }
 
-    fn create_db_record() -> DbAdressesQuebecRouteRecordGeogAsPoint {
+    fn create_db_record() -> DbAdressesQuebecRouteRecordGeogAsLineString {
         let base = DbAdressesQuebecRouteRecord {
             ogc_fid: 123,
             idrte: "RTQ2500000123".to_string(),
@@ -282,16 +282,16 @@ mod tests {
             qualif: Some("1".to_string()),
         };
 
-        DbAdressesQuebecRouteRecordGeogAsPoint {
+        DbAdressesQuebecRouteRecordGeogAsLineString {
             base,
             geog: Some(sample_line_string()),
         }
     }
 
     #[test]
-    fn test_to_db_as_point() {
+    fn test_to_db_as_line_string() {
         let test_record = create_test_record();
-        let result = to_db_as_point(&test_record);
+        let result = to_db_as_line_string(&test_record);
 
         assert_eq!(result.base.ogc_fid, test_record.id);
         assert_eq!(result.base.idrte, test_record.id_route);
@@ -398,7 +398,7 @@ mod tests {
     #[test]
     fn test_from_db_as_point() {
         let db_record = create_db_record();
-        let result = from_db_as_point(&db_record);
+        let result = from_db_as_line_string(&db_record);
 
         assert_eq!(result.id, db_record.base.ogc_fid);
         assert_eq!(result.id_route, db_record.base.idrte);
@@ -511,8 +511,8 @@ mod tests {
     #[test]
     fn test_round_trip_conversion() {
         let test_record = create_test_record();
-        let db_converted = to_db_as_point(&test_record);
-        let record_round_trip = from_db_as_point(&db_converted);
+        let db_converted = to_db_as_line_string(&test_record);
+        let record_round_trip = from_db_as_line_string(&db_converted);
 
         // Check key properties to ensure data is preserved
         assert_eq!(record_round_trip.id, test_record.id);
