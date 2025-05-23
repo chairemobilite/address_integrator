@@ -7,6 +7,15 @@ use std::path::Path;
 /// Reads environment variables from .env.json file
 /// Searches in current directory, parent directory, and two levels up
 pub fn read_env_json() -> Result<Value, Box<dyn std::error::Error>> {
+    // For testing: If ENV_JSON_PATH is set, use that specific file path
+    if let Ok(test_path) = env::var("ENV_JSON_PATH") {
+        println!("Using test JSON file: {}", test_path);
+        let file = File::open(&test_path)?;
+        let reader = BufReader::new(file);
+        let json: Value = serde_json::from_reader(reader)?;
+        return Ok(json);
+    }
+
     // Try to find the .env.json file - first look in the current directory,
     // then check the parent directory (the root directory)
     let current_dir = env::current_dir()?;
