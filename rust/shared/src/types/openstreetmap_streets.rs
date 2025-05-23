@@ -1,0 +1,222 @@
+use crate::types::OsmId;
+use geo::Geometry;
+use geo_types::LineString;
+use serde::{Deserialize, Serialize};
+use serde_with::{serde_as, skip_serializing_none};
+use std::collections::HashMap;
+
+/// Represents a name in a specific language
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalizedName {
+    pub language: String,
+    pub name: String,
+}
+
+/// Represents a street record from OpenStreetMap
+#[serde_as]
+#[skip_serializing_none]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenStreetMapStreetRecord {
+    pub osm_id: OsmId,
+    pub geog: Option<Geometry<f64>>,
+
+    // Highway type
+    #[serde(rename = "highway")]
+    pub highway: Option<String>,
+
+    // Standard name
+    #[serde(rename = "name")]
+    pub name: Option<String>,
+
+    // Internationalized names
+    #[serde(rename = "name:left")]
+    pub name_left: Option<String>,
+    #[serde(rename = "name:right")]
+    pub name_right: Option<String>,
+    #[serde(rename = "int_name")]
+    pub int_name: Option<String>,
+    #[serde(rename = "loc_name")]
+    pub loc_name: Option<String>,
+    #[serde(rename = "nat_name")]
+    pub nat_name: Option<String>,
+    #[serde(rename = "official_name")]
+    pub official_name: Option<String>,
+    #[serde(rename = "old_name")]
+    pub old_name: Option<String>,
+    #[serde(rename = "ref_name")]
+    pub ref_name: Option<String>,
+    #[serde(rename = "reg_name")]
+    pub reg_name: Option<String>,
+    #[serde(rename = "short_name")]
+    pub short_name: Option<String>,
+    #[serde(rename = "sorting_name")]
+    pub sorting_name: Option<String>,
+    #[serde(rename = "alt_name")]
+    pub alt_name: Option<String>,
+    #[serde(rename = "nickname")]
+    pub nickname: Option<String>,
+    #[serde(rename = "proposed:name")]
+    pub proposed_name: Option<String>,
+
+    // Map of internationalized names by language code
+    #[serde(skip)]
+    pub localized_names: HashMap<String, String>,
+}
+
+/// Database representation of an OpenStreetMap street record
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
+pub struct DbOpenStreetMapStreetRecord {
+    pub osm_id: String,
+    pub element_type: String,
+    pub element_id: i64,
+
+    // Highway type
+    #[serde(rename = "highway")]
+    pub highway: Option<String>,
+
+    // Standard name
+    #[serde(rename = "name")]
+    pub name: Option<String>,
+
+    // Internationalized names
+    #[serde(rename = "name:left")]
+    pub name_left: Option<String>,
+    #[serde(rename = "name:right")]
+    pub name_right: Option<String>,
+    #[serde(rename = "int_name")]
+    pub int_name: Option<String>,
+    #[serde(rename = "loc_name")]
+    pub loc_name: Option<String>,
+    #[serde(rename = "nat_name")]
+    pub nat_name: Option<String>,
+    #[serde(rename = "official_name")]
+    pub official_name: Option<String>,
+    #[serde(rename = "old_name")]
+    pub old_name: Option<String>,
+    #[serde(rename = "ref_name")]
+    pub ref_name: Option<String>,
+    #[serde(rename = "reg_name")]
+    pub reg_name: Option<String>,
+    #[serde(rename = "short_name")]
+    pub short_name: Option<String>,
+    #[serde(rename = "sorting_name")]
+    pub sorting_name: Option<String>,
+    #[serde(rename = "alt_name")]
+    pub alt_name: Option<String>,
+    #[serde(rename = "nickname")]
+    pub nickname: Option<String>,
+    #[serde(rename = "proposed:name")]
+    pub proposed_name: Option<String>,
+}
+
+/// Database record with geography field as LineString
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
+pub struct DbOpenStreetMapStreetRecordGeogAsLineString {
+    #[serde(flatten)]
+    pub base: DbOpenStreetMapStreetRecord,
+    pub geog: Option<Geometry<f64>>,
+}
+
+/// Database record with geography field as text
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
+pub struct DbOpenStreetMapStreetRecordGeogAsText {
+    #[serde(flatten)]
+    pub base: DbOpenStreetMapStreetRecord,
+    pub geog: Option<String>,
+}
+
+impl DbOpenStreetMapStreetRecordGeogAsLineString {
+    pub fn new(base: DbOpenStreetMapStreetRecord, geog: Option<LineString<f64>>) -> Self {
+        let geometry = geog.map(Geometry::LineString);
+        Self {
+            base,
+            geog: geometry,
+        }
+    }
+
+    pub fn line_string(&self) -> Option<&LineString<f64>> {
+        if let Some(Geometry::LineString(line_string)) = &self.geog {
+            Some(line_string)
+        } else {
+            None
+        }
+    }
+}
+
+impl DbOpenStreetMapStreetRecordGeogAsText {
+    pub fn new(base: DbOpenStreetMapStreetRecord, geog: Option<String>) -> Self {
+        Self { base, geog }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{OsmElementType, OsmId};
+    use geo::point;
+    use std::collections::HashMap;
+
+    #[test]
+    fn test_openstreetmap_street_record() {
+        let sample_point = point!(x: -73.5456, y: 45.5088);
+        let sample_point_2 = point!(x: -73.5567, y: 45.5188);
+        let sample_line_string = LineString::from(vec![sample_point, sample_point_2]);
+        let geometry = Geometry::LineString(sample_line_string);
+
+        let mut localized_names = HashMap::new();
+        localized_names.insert("fr".to_string(), "Rue Sainte-Catherine".to_string());
+        localized_names.insert("en".to_string(), "Saint Catherine Street".to_string());
+
+        let record = OpenStreetMapStreetRecord {
+            osm_id: OsmId::new(OsmElementType::Way, 12345),
+            geog: Some(geometry),
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
+            name_right: Some("Rue Sainte-Catherine Est".to_string()),
+            int_name: Some("Saint Catherine Street".to_string()),
+            loc_name: Some("Ste-Cath".to_string()),
+            nat_name: None,
+            official_name: Some("Rue Sainte-Catherine".to_string()),
+            old_name: Some("Rue Sainte-Catherine Ouest".to_string()),
+            ref_name: None,
+            reg_name: None,
+            short_name: Some("Ste-Cath".to_string()),
+            sorting_name: None,
+            alt_name: Some("Sainte-Catherine".to_string()),
+            nickname: None,
+            proposed_name: None,
+            localized_names,
+        };
+
+        assert_eq!(record.osm_id.to_string(), "way/12345");
+        assert_eq!(record.highway, Some("residential".to_string()));
+        assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
+        assert_eq!(record.localized_names.len(), 2);
+        assert_eq!(
+            record.localized_names.get("fr"),
+            Some(&"Rue Sainte-Catherine".to_string())
+        );
+        assert_eq!(
+            record.localized_names.get("en"),
+            Some(&"Saint Catherine Street".to_string())
+        );
+
+        if let Some(Geometry::LineString(line_string)) = &record.geog {
+            let points: Vec<_> = line_string.points().collect();
+            assert_eq!(points.len(), 2);
+            assert_eq!(points[0].x(), sample_point.x());
+            assert_eq!(points[0].y(), sample_point.y());
+            assert_eq!(points[1].x(), sample_point_2.x());
+            assert_eq!(points[1].y(), sample_point_2.y());
+        } else {
+            panic!("Expected a LineString geometry");
+        }
+    }
+}

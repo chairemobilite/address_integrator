@@ -1,9 +1,12 @@
 pub mod cli {
     pub mod dgeq;
     pub mod import_dgeq;
+    pub mod import_osm;
     pub mod import_quebec_odonyms;
     pub mod import_stat_can_oda;
 }
+
+pub mod config;
 
 pub mod db {
     pub mod stat_can_oda {
@@ -15,6 +18,9 @@ pub mod db {
     pub mod dgeq {
         pub mod connection;
     }
+    pub mod openstreetmap {
+        pub mod connection;
+    }
 }
 
 pub mod mappers;
@@ -22,5 +28,7 @@ pub mod mappers;
 // Re-export types for convenience
 pub use mappers::*;
 
-// Add the new utils module
-pub mod utils;
+pub fn init() {
+    // Initialize configuration from .env.json
+    config::init();
+}

@@ -7,7 +7,7 @@ use colored::Colorize;
     name = "import-quebec-odonyms",
     author = "Your Name",
     version,
-    about = "Import Quebec odonyms data from CSV files into the database"
+    about = "Import Quebec odonyms into the database"
 )]
 struct Cli {
     /// Path to the official odonyms CSV file
@@ -15,11 +15,11 @@ struct Cli {
     official_file: String,
 
     /// Path to the desofficialized odonyms CSV file
-    #[arg(short = 'f', long, value_name = "FILE")]
+    #[arg(short = 'd', long, value_name = "FILE")]
     desofficialized_file: String,
 
-    /// Number of records to insert in a batch
-    #[arg(short, long, default_value = "1000")]
+    /// Batch size for database operations
+    #[arg(short = 'b', long, default_value = "1000")]
     batch_size: usize,
 
     /// Run without inserting data into the database
@@ -27,7 +27,7 @@ struct Cli {
     dry_run: bool,
 
     /// Truncate the tables before inserting data
-    #[arg(short = 'd', long)]
+    #[arg(short = 't', long)]
     truncate: bool,
 
     /// Skip all database operations - useful for testing file processing
@@ -36,30 +36,41 @@ struct Cli {
 }
 
 #[tokio::main]
-async fn main() {
-    // Parse command line arguments
-    let cli = Cli::parse();
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Config is automatically initialized when used
+    let args = Cli::parse();
+
+    // Validate that both files are provided
+    if args.official_file.is_empty() || args.desofficialized_file.is_empty() {
+        eprintln!(
+            "{}",
+            "Error: Both --official-file and --desofficialized-file must be provided.".red()
+        );
+        std::process::exit(1);
+    }
 
     // Create options struct
     let options = ImportQuebecOdonymsOptions {
-        official_file: cli.official_file,
-        desofficialized_file: cli.desofficialized_file,
-        batch_size: cli.batch_size,
-        dry_run: cli.dry_run,
-        truncate: cli.truncate,
-        skip_db: cli.skip_db,
+        official_file: args.official_file,
+        desofficialized_file: args.desofficialized_file,
+        batch_size: args.batch_size,
+        dry_run: args.dry_run,
+        truncate: args.truncate,
+        skip_db: args.skip_db,
     };
 
     // Run the import process
     match import_quebec_odonyms(options).await {
         Ok(_) => {
-            println!("{}", "Import completed successfully.".green());
+            println!("{}", "Import completed successfully".green());
         }
         Err(e) => {
-            eprintln!("{} {}", "Error during import:".red(), e);
+            eprintln!("{} {}", "Error:".red(), e);
             std::process::exit(1);
         }
     }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -109,6 +120,6 @@ mod tests {
     #[test]
     fn test_cli_help() {
         let about = Cli::command().get_about().unwrap().to_string();
-        assert!(about.contains("Import Quebec odonyms data"));
+        assert!(about.contains("Import Quebec odonyms into the database"));
     }
 }

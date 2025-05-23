@@ -15,6 +15,6 @@
             "@root/*": ["./*"]
         }
     },
-    "include": ["src/**/*"],
+    "include": ["src/**/*", "../dotenv.config.ts"],
     "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.spec.ts", "src/**/__tests__/*"]
 }

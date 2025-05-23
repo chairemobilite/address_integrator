@@ -1,8 +1,6 @@
-use crate::utils::env_utils::{get_env_value, read_env_json};
-use dotenv::dotenv;
+use crate::config;
 use once_cell::sync::OnceCell;
 use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
-use std::env;
 
 static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static OFFICIAL_TABLE_NAME: OnceCell<String> = OnceCell::new();
@@ -11,79 +9,18 @@ static SCHEMA: OnceCell<String> = OnceCell::new();
 
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {
-        dotenv().ok(); // Still try standard .env as fallback
+        // Build connection string directly from individual parts
+        let host = config::get_env_value("DB_QUEBEC_ODONYMS_HOST", "localhost");
+        let port = config::get_env_value("DB_QUEBEC_ODONYMS_PORT", "5432");
+        let user = config::get_env_value("DB_QUEBEC_ODONYMS_USER", "postgres");
+        let password = config::get_env_value("DB_QUEBEC_ODONYMS_PASSWORD", "postgres");
+        let db_name = config::get_env_value("DB_QUEBEC_ODONYMS_NAME", "postgres");
+        let schema = config::get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "public");
 
-        // First try to get DATABASE_URL from environment
-        let database_url = env::var("DATABASE_URL")
-            .ok()
-            .or_else(|| {
-                // If not in environment, try to read from .env.json
-                match read_env_json() {
-                    Ok(json) => {
-                        // Extract database connection parameters from JSON
-                        let host = json["DB_QUEBEC_ODONYMS_HOST"]
-                            .as_str()
-                            .unwrap_or("localhost");
-
-                        // Handle port as either string or number
-                        let port = if let Some(p_str) = json["DB_QUEBEC_ODONYMS_PORT"].as_str() {
-                            p_str.to_string()
-                        } else if let Some(p_num) = json["DB_QUEBEC_ODONYMS_PORT"].as_u64() {
-                            p_num.to_string()
-                        } else {
-                            "5432".to_string()
-                        };
-
-                        let user = json["DB_QUEBEC_ODONYMS_USER"]
-                            .as_str()
-                            .unwrap_or("postgres");
-                        let password = json["DB_QUEBEC_ODONYMS_PASSWORD"]
-                            .as_str()
-                            .unwrap_or("postgres");
-                        let db_name = json["DB_QUEBEC_ODONYMS_NAME"]
-                            .as_str()
-                            .unwrap_or("postgres");
-                        let schema = json["DB_QUEBEC_ODONYMS_SCHEMA"]
-                            .as_str()
-                            .unwrap_or("public");
-
-                        println!(
-                            "Using database connection parameters: {} {} {} {} {} with schema {}",
-                            user, password, host, port, db_name, schema
-                        );
-
-                        Some(format!(
-                            "postgres://{}:{}@{}:{}/{}?search_path={}",
-                            user, password, host, port, db_name, schema
-                        ))
-                    }
-                    Err(err) => {
-                        eprintln!("Warning: Couldn't read .env.json: {}", err);
-
-                        // Fall back to environment variables
-                        let host = env::var("DB_QUEBEC_ODONYMS_HOST").unwrap_or_else(|_| {
-                            eprintln!("Warning: DB_QUEBEC_ODONYMS_HOST not set, using default");
-                            "localhost".to_string()
-                        });
-                        let port = env::var("DB_QUEBEC_ODONYMS_PORT")
-                            .unwrap_or_else(|_| "5432".to_string());
-                        let user = env::var("DB_QUEBEC_ODONYMS_USER")
-                            .unwrap_or_else(|_| "postgres".to_string());
-                        let password = env::var("DB_QUEBEC_ODONYMS_PASSWORD")
-                            .unwrap_or_else(|_| "postgres".to_string());
-                        let db_name = env::var("DB_QUEBEC_ODONYMS_NAME")
-                            .unwrap_or_else(|_| "postgres".to_string());
-                        let schema = env::var("DB_QUEBEC_ODONYMS_SCHEMA")
-                            .unwrap_or_else(|_| "public".to_string());
-
-                        Some(format!(
-                            "postgres://{}:{}@{}:{}/{}?search_path={}",
-                            user, password, host, port, db_name, schema
-                        ))
-                    }
-                }
-            })
-            .expect("No database connection details found in environment or .env.json");
+        let database_url = format!(
+            "postgres://{}:{}@{}:{}/{}?search_path={}",
+            user, password, host, port, db_name, schema
+        );
 
         // Connect to the database
         PgPoolOptions::new()
@@ -95,7 +32,7 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
 
 pub fn get_official_table() -> &'static str {
     OFFICIAL_TABLE_NAME.get_or_init(|| {
-        get_env_value(
+        config::get_env_value(
             "DB_QUEBEC_ODONYMS_TABLE_OFFICIAL",
             "quebec_official_odonyms",
         )
@@ -104,7 +41,7 @@ pub fn get_official_table() -> &'static str {
 
 pub fn get_desofficialized_table() -> &'static str {
     DESOFFICIALIZED_TABLE_NAME.get_or_init(|| {
-        get_env_value(
+        config::get_env_value(
             "DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED",
             "quebec_desofficialized_odonyms",
         )
@@ -112,7 +49,7 @@ pub fn get_desofficialized_table() -> &'static str {
 }
 
 pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "public"))
+    SCHEMA.get_or_init(|| config::get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "public"))
 }
 
 #[cfg(test)]
@@ -188,13 +125,13 @@ mod tests {
             "test_desofficialized",
         );
 
-        // Test getting the table names directly from env_utils to avoid caching
+        // Test getting the table names
         assert_eq!(
-            get_env_value("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL", "default"),
+            config::get_env_value("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL", "default"),
             "test_official"
         );
         assert_eq!(
-            get_env_value("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED", "default"),
+            config::get_env_value("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED", "default"),
             "test_desofficialized"
         );
 
@@ -217,9 +154,9 @@ mod tests {
         // Set test env var
         env::set_var("DB_QUEBEC_ODONYMS_SCHEMA", "testschema");
 
-        // Test getting the schema directly from env_utils to avoid caching
+        // Test getting the schema
         assert_eq!(
-            get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "default"),
+            config::get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "default"),
             "testschema"
         );
 

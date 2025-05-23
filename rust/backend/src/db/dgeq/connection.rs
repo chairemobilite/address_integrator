@@ -1,8 +1,6 @@
-use crate::utils::env_utils::{get_env_value, read_env_json};
-use dotenv::dotenv;
+use crate::config;
 use once_cell::sync::OnceCell;
 use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
-use std::env;
 
 static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static MUNICIPALITIES_TABLE_NAME: OnceCell<String> = OnceCell::new();
@@ -18,68 +16,18 @@ static SCHEMA: OnceCell<String> = OnceCell::new();
 
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {
-        dotenv().ok(); // Still try standard .env as fallback
+        // Build connection string directly from individual parts
+        let host = config::get_env_value("DB_DGEQ_HOST", "localhost");
+        let port = config::get_env_value("DB_DGEQ_PORT", "5432");
+        let user = config::get_env_value("DB_DGEQ_USER", "postgres");
+        let password = config::get_env_value("DB_DGEQ_PASSWORD", "postgres");
+        let db_name = config::get_env_value("DB_DGEQ_NAME", "postgres");
+        let schema = config::get_env_value("DB_DGEQ_SCHEMA", "public");
 
-        // First try to get DATABASE_URL from environment
-        let database_url = env::var("DATABASE_URL")
-            .ok()
-            .or_else(|| {
-                // If not in environment, try to read from .env.json
-                match read_env_json() {
-                    Ok(json) => {
-                        // Extract database connection parameters from JSON
-                        let host = json["DB_DGEQ_HOST"].as_str().unwrap_or("localhost");
-
-                        // Handle port as either string or number
-                        let port = if let Some(p_str) = json["DB_DGEQ_PORT"].as_str() {
-                            p_str.to_string()
-                        } else if let Some(p_num) = json["DB_DGEQ_PORT"].as_u64() {
-                            p_num.to_string()
-                        } else {
-                            "5432".to_string()
-                        };
-
-                        let user = json["DB_DGEQ_USER"].as_str().unwrap_or("postgres");
-                        let password = json["DB_DGEQ_PASSWORD"].as_str().unwrap_or("postgres");
-                        let db_name = json["DB_DGEQ_NAME"].as_str().unwrap_or("postgres");
-                        let schema = json["DB_DGEQ_SCHEMA"].as_str().unwrap_or("public");
-
-                        println!(
-                            "Using database connection parameters: {} {} {} {} {} with schema {}",
-                            user, password, host, port, db_name, schema
-                        );
-
-                        Some(format!(
-                            "postgres://{}:{}@{}:{}/{}?search_path={}",
-                            user, password, host, port, db_name, schema
-                        ))
-                    }
-                    Err(err) => {
-                        eprintln!("Warning: Couldn't read .env.json: {}", err);
-
-                        // Fall back to environment variables
-                        let host = env::var("DB_DGEQ_HOST").unwrap_or_else(|_| {
-                            eprintln!("Warning: DB_DGEQ_HOST not set, using default");
-                            "localhost".to_string()
-                        });
-                        let port = env::var("DB_DGEQ_PORT").unwrap_or_else(|_| "5432".to_string());
-                        let user =
-                            env::var("DB_DGEQ_USER").unwrap_or_else(|_| "postgres".to_string());
-                        let password =
-                            env::var("DB_DGEQ_PASSWORD").unwrap_or_else(|_| "postgres".to_string());
-                        let db_name =
-                            env::var("DB_DGEQ_NAME").unwrap_or_else(|_| "postgres".to_string());
-                        let schema =
-                            env::var("DB_DGEQ_SCHEMA").unwrap_or_else(|_| "public".to_string());
-
-                        Some(format!(
-                            "postgres://{}:{}@{}:{}/{}?search_path={}",
-                            user, password, host, port, db_name, schema
-                        ))
-                    }
-                }
-            })
-            .expect("No database connection details found in environment or .env.json");
+        let database_url = format!(
+            "postgres://{}:{}@{}:{}/{}?search_path={}",
+            user, password, host, port, db_name, schema
+        );
 
         // Connect to the database
         PgPoolOptions::new()
@@ -91,44 +39,47 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
 
 pub fn get_municipalities_table() -> &'static str {
     MUNICIPALITIES_TABLE_NAME
-        .get_or_init(|| get_env_value("DB_DGEQ_TABLE_MUNICIPALITIES", "municipalities"))
+        .get_or_init(|| config::get_env_value("DB_DGEQ_TABLE_MUNICIPALITIES", "municipalities"))
 }
 
 pub fn get_odonyms_table() -> &'static str {
-    ODONYMS_TABLE_NAME.get_or_init(|| get_env_value("DB_DGEQ_TABLE_ODONYMS", "odonyms"))
+    ODONYMS_TABLE_NAME.get_or_init(|| config::get_env_value("DB_DGEQ_TABLE_ODONYMS", "odonyms"))
 }
 
 pub fn get_odonym_components_table() -> &'static str {
-    ODONYM_COMPONENTS_TABLE_NAME
-        .get_or_init(|| get_env_value("DB_DGEQ_TABLE_ODONYM_COMPONENTS", "odonym_components"))
+    ODONYM_COMPONENTS_TABLE_NAME.get_or_init(|| {
+        config::get_env_value("DB_DGEQ_TABLE_ODONYM_COMPONENTS", "odonym_components")
+    })
 }
 
 pub fn get_addresses_table() -> &'static str {
-    ADDRESSES_TABLE_NAME.get_or_init(|| get_env_value("DB_DGEQ_TABLE_ADDRESSES", "addresses"))
+    ADDRESSES_TABLE_NAME
+        .get_or_init(|| config::get_env_value("DB_DGEQ_TABLE_ADDRESSES", "addresses"))
 }
 
 pub fn get_element_codes_table() -> &'static str {
     ELEMENT_CODES_TABLE_NAME
-        .get_or_init(|| get_env_value("DB_DGEQ_TABLE_ELEMENT_CODES", "element_codes"))
+        .get_or_init(|| config::get_env_value("DB_DGEQ_TABLE_ELEMENT_CODES", "element_codes"))
 }
 
 pub fn get_element_code_values_table() -> &'static str {
-    ELEMENT_CODE_VALUES_TABLE_NAME
-        .get_or_init(|| get_env_value("DB_DGEQ_TABLE_ELEMENT_CODE_VALUES", "element_code_values"))
+    ELEMENT_CODE_VALUES_TABLE_NAME.get_or_init(|| {
+        config::get_env_value("DB_DGEQ_TABLE_ELEMENT_CODE_VALUES", "element_code_values")
+    })
 }
 
 pub fn get_postal_codes_table() -> &'static str {
     POSTAL_CODES_TABLE_NAME
-        .get_or_init(|| get_env_value("DB_DGEQ_TABLE_POSTAL_CODES", "postal_codes"))
+        .get_or_init(|| config::get_env_value("DB_DGEQ_TABLE_POSTAL_CODES", "postal_codes"))
 }
 
 pub fn get_mrcs_table() -> &'static str {
-    MRC_TABLE_NAME.get_or_init(|| get_env_value("DB_DGEQ_TABLE_MRCS", "mrcs"))
+    MRC_TABLE_NAME.get_or_init(|| config::get_env_value("DB_DGEQ_TABLE_MRCS", "mrcs"))
 }
 
 pub fn get_administrative_regions_table() -> &'static str {
     ADMINISTRATIVE_REGIONS_TABLE_NAME.get_or_init(|| {
-        get_env_value(
+        config::get_env_value(
             "DB_DGEQ_TABLE_ADMINISTRATIVE_REGIONS",
             "administrative_regions",
         )
@@ -136,7 +87,7 @@ pub fn get_administrative_regions_table() -> &'static str {
 }
 
 pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| get_env_value("DB_DGEQ_SCHEMA", "public"))
+    SCHEMA.get_or_init(|| config::get_env_value("DB_DGEQ_SCHEMA", "public"))
 }
 
 #[cfg(test)]
@@ -229,38 +180,41 @@ mod tests {
             "test_administrative_regions",
         );
 
-        // Test getting the table names directly from env_utils to avoid caching
+        // Test getting the table names
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_MUNICIPALITIES", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_MUNICIPALITIES", "default"),
             "test_municipalities"
         );
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_ODONYMS", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_ODONYMS", "default"),
             "test_odonyms"
         );
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_ODONYM_COMPONENTS", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_ODONYM_COMPONENTS", "default"),
             "test_odonym_components"
         );
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_ADDRESSES", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_ADDRESSES", "default"),
             "test_addresses"
         );
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_ELEMENT_CODES", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_ELEMENT_CODES", "default"),
             "test_element_codes"
         );
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_ELEMENT_CODE_VALUES", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_ELEMENT_CODE_VALUES", "default"),
             "test_element_code_values"
         );
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_POSTAL_CODES", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_POSTAL_CODES", "default"),
             "test_postal_codes"
         );
-        assert_eq!(get_env_value("DB_DGEQ_TABLE_MRCS", "default"), "test_mrcs");
         assert_eq!(
-            get_env_value("DB_DGEQ_TABLE_ADMINISTRATIVE_REGIONS", "default"),
+            config::get_env_value("DB_DGEQ_TABLE_MRCS", "default"),
+            "test_mrcs"
+        );
+        assert_eq!(
+            config::get_env_value("DB_DGEQ_TABLE_ADMINISTRATIVE_REGIONS", "default"),
             "test_administrative_regions"
         );
 
@@ -311,8 +265,11 @@ mod tests {
         // Set test env var
         env::set_var("DB_DGEQ_SCHEMA", "testschema");
 
-        // Test getting the schema directly from env_utils to avoid caching
-        assert_eq!(get_env_value("DB_DGEQ_SCHEMA", "default"), "testschema");
+        // Test getting the schema
+        assert_eq!(
+            config::get_env_value("DB_DGEQ_SCHEMA", "default"),
+            "testschema"
+        );
 
         // Restore original env var
         match original_schema {

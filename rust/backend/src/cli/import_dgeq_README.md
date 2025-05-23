@@ -155,6 +155,7 @@ cargo run --bin import-dgeq -- \
 The tool expects CSV files with specific column structures for each data type:
 
 ### Municipalities CSV Format
+
 - `id`: Unique identifier
 - `code`: Municipality code
 - `name`: Municipality name
@@ -163,6 +164,7 @@ The tool expects CSV files with specific column structures for each data type:
 - `administrative_region_id`: Reference to administrative region
 
 ### Odonyms CSV Format
+
 - `id`: Unique identifier
 - `name`: Odonym name
 - `mtq_number`: MTQ number
@@ -181,12 +183,14 @@ The tool expects CSV files with specific column structures for each data type:
 - `gender`: Gender
 
 ### Odonym Components CSV Format
+
 - `id`: Unique identifier
 - `name`: Component name
 - `type`: Component type
 - `sortable_name`: Sortable version of the name
 
 ### Addresses CSV Format
+
 - `id`: Unique identifier
 - `civic_number`: Civic number
 - `civic_number_suffix`: Civic number suffix
@@ -197,24 +201,28 @@ The tool expects CSV files with specific column structures for each data type:
 - `postal_code_id`: Reference to postal code
 
 ### Element Codes CSV Format
+
 - `id`: Unique identifier
 - `code`: Element code
 - `name`: Element name
 - `description`: Element description
 
 ### Element Code Values CSV Format
+
 - `id`: Unique identifier
 - `element_code_id`: Reference to element code
 - `value`: Value
 - `description`: Value description
 
 ### Postal Codes CSV Format
+
 - `id`: Unique identifier
 - `code`: Postal code
 - `municipality_id`: Reference to municipality
 - `odonym_id`: Reference to odonym
 
 ### MRCs CSV Format
+
 - `id`: Unique identifier
 - `code`: MRC code
 - `name`: MRC name
@@ -222,6 +230,7 @@ The tool expects CSV files with specific column structures for each data type:
 - `administrative_region_id`: Reference to administrative region
 
 ### Administrative Regions CSV Format
+
 - `id`: Unique identifier
 - `code`: Region code
 - `name`: Region name
@@ -244,6 +253,7 @@ The import process follows a specific order to maintain referential integrity:
 ## Error Handling
 
 The tool includes comprehensive error handling:
+
 - Validates all input files before processing
 - Checks database connection and table existence
 - Handles CSV parsing errors gracefully
@@ -253,6 +263,7 @@ The tool includes comprehensive error handling:
 ## Performance
 
 The tool is optimized for performance:
+
 - Uses batch processing for database inserts
 - Implements progress tracking
 - Provides performance metrics in the summary

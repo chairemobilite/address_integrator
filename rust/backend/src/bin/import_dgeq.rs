@@ -64,37 +64,39 @@ struct Cli {
 }
 
 #[tokio::main]
-async fn main() {
-    // Parse command line arguments
-    let cli = Cli::parse();
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Config is automatically initialized when used
+    let args = Cli::parse();
 
     // Create options struct
     let options = ImportDgeqOptions {
-        municipalities_file: cli.municipalities_file,
-        odonyms_file: cli.odonyms_file,
-        odonym_components_file: cli.odonym_components_file,
-        addresses_file: cli.addresses_file,
-        element_codes_file: cli.element_codes_file,
-        element_code_values_file: cli.element_code_values_file,
-        postal_codes_file: cli.postal_codes_file,
-        mrcs_file: cli.mrcs_file,
-        administrative_regions_file: cli.administrative_regions_file,
-        batch_size: cli.batch_size,
-        dry_run: cli.dry_run,
-        truncate: cli.truncate,
-        skip_db: cli.skip_db,
+        municipalities_file: args.municipalities_file,
+        odonyms_file: args.odonyms_file,
+        odonym_components_file: args.odonym_components_file,
+        addresses_file: args.addresses_file,
+        element_codes_file: args.element_codes_file,
+        element_code_values_file: args.element_code_values_file,
+        postal_codes_file: args.postal_codes_file,
+        mrcs_file: args.mrcs_file,
+        administrative_regions_file: args.administrative_regions_file,
+        batch_size: args.batch_size,
+        dry_run: args.dry_run,
+        truncate: args.truncate,
+        skip_db: args.skip_db,
     };
 
     // Run the import process
     match import_dgeq(options).await {
         Ok(_) => {
-            println!("{}", "Import completed successfully.".green());
+            println!("{}", "Import completed successfully".green());
         }
         Err(e) => {
-            eprintln!("{} {}", "Error during import:".red(), e);
+            eprintln!("{} {}", "Error:".red(), e);
             std::process::exit(1);
         }
     }
+
+    Ok(())
 }
 
 #[cfg(test)]

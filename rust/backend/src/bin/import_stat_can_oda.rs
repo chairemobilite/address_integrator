@@ -7,54 +7,56 @@ use colored::Colorize;
     name = "import-statcan-oda",
     author = "Your Name",
     version,
-    about = "Import Statistics Canada ODA data from CSV files into the database"
+    about = "Import Statistics Canada ODA data into the database"
 )]
 struct Cli {
-    /// Path to the CSV file
-    #[arg(short, long, value_name = "FILE")]
+    /// CSV file to import
+    #[arg(short, long, value_name = "FILE", required = true)]
     file: String,
 
-    /// Number of records to insert in a batch
-    #[arg(short, long, default_value = "1000")]
+    /// Batch size for database operations
+    #[arg(short = 'b', long, default_value = "1000")]
     batch_size: usize,
 
     /// Run without inserting data into the database
     #[arg(long)]
     dry_run: bool,
 
-    /// Truncate the table before inserting data
+    /// Truncate the tables before inserting data
     #[arg(short = 'd', long)]
     truncate: bool,
 
-    /// Skip all database operations - useful for testing file processing
+    /// Skip all database operations - useful for testing
     #[arg(long)]
     skip_db: bool,
 }
 
 #[tokio::main]
-async fn main() {
-    // Parse command line arguments
-    let cli = Cli::parse();
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Config is automatically initialized when used
+    let args = Cli::parse();
 
     // Create options struct
     let options = ImportStatCanOdaOptions {
-        file: cli.file,
-        batch_size: cli.batch_size,
-        dry_run: cli.dry_run,
-        truncate: cli.truncate,
-        skip_db: cli.skip_db,
+        file: args.file,
+        batch_size: args.batch_size,
+        dry_run: args.dry_run,
+        truncate: args.truncate,
+        skip_db: args.skip_db,
     };
 
-    // Run the import process
+    // Call the function to import data
     match import_stat_can_oda(options).await {
         Ok(_) => {
-            println!("{}", "Import completed successfully.".green());
+            println!("{}", "Import completed successfully".green());
         }
         Err(e) => {
-            eprintln!("{} {}", "Error during import:".red(), e);
+            eprintln!("{} {}", "Error:".red(), e);
             std::process::exit(1);
         }
     }
+
+    Ok(())
 }
 
 #[cfg(test)]

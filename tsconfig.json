@@ -18,6 +18,6 @@
             "frontend/*": ["frontend/*"]
         }
     },
-    "include": ["shared/**/*", "backend/**/*", "frontend/**/*"],
+    "include": ["shared/**/*", "backend/**/*", "frontend/**/*", "dotenv.config.ts"],
     "exclude": ["node_modules", "dist"]
 }
