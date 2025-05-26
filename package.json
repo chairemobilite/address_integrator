@@ -34,8 +34,6 @@
         "migrate:openStreetMap:rollback": "yarn workspace backend run knex migrate:rollback --knexfile dist/db/openStreetMap/knexfile.ts",
         "migrate": "yarn run setup:db && yarn run migrate:statCanOda && yarn run migrate:quebecOdonyms && yarn run migrate:dgeq && yarn run migrate:openStreetMap",
         "clean": "rm -rf frontend/dist/* backend/dist/* shared/dist/*",
-        "import:statcanoda": "yarn workspace backend import:statcanoda",
-        "import:quebecodonyms": "yarn workspace backend import:quebecodonyms",
         "format:rust": "cd rust && cargo fmt --all",
         "format:ts": "prettier --write \"**/*.{ts,tsx,json,md}\"",
         "format": "yarn run format:rust && yarn run format:ts"
