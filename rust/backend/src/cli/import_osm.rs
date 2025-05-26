@@ -1828,7 +1828,7 @@ mod tests {
         assert!(url.contains("custom-overpass.example.com"));
         assert!(!url.contains("overpass-api.de"));
 
-        // We'll skip the .env.json test as it requires more complex setup
+        // We'll skip the .env test as it requires more complex setup
         // and it's already tested in the env_utils module tests
 
         // Restore original env var

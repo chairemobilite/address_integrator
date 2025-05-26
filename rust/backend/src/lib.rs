@@ -29,6 +29,6 @@ pub mod mappers;
 pub use mappers::*;
 
 pub fn init() {
-    // Initialize configuration from .env.json
+    // Initialize configuration from .env
     config::init();
 }

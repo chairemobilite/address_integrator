@@ -5,7 +5,7 @@ A command-line tool to import OpenStreetMap (OSM) data for streets and addresses
 ## Prerequisites
 
 - Rust and Cargo installed
-- Database connection configured in `.env.json` in root directory (rust/../.env.json)
+- Database connection configured in `.env` in root directory (rust/../.env)
 - Internet connection to access the Overpass API
 
 ## Building the Tool
@@ -30,24 +30,26 @@ Or directly after installation:
 
 ## Options
 
-- `-r, --relation-id <id>`: OSM relation ID to import (e.g., municipality boundary relation)
-- `-n, --municipality-name <name>`: Municipality name to import
-- `-o, --municipality-osm-relation-id <id>`: Municipality OSM relation ID (used with municipality name)
-- `-c, --municipality-code <code>`: Municipality code to import
-- `-s, --streets`: Import streets (default: true if no import type specified)
-- `-a, --addresses`: Import addresses
-- `-b, --batch-size <number>`: Number of records to insert in a batch (default: 1000)
+- `--relation-id <id>`: OSM relation ID to import (e.g., municipality boundary relation)
+- `--municipality-name <name>`: Municipality name to import
+- `--municipality-osm-relation-id <id>`: Municipality OSM relation ID (used with municipality name)
+- `--municipality-code <code>`: Municipality code to import
+- `--geojson-polygon-file <file>`: Path to a GeoJSON file containing a polygon for the area to import
+- `--streets`: Import streets data
+- `--addresses`: Import addresses data
+- `--batch-size <number>`: Number of records to insert in a batch (default: 1000)
 - `--dry-run`: Run without inserting data into the database
-- `-d, --truncate`: Truncate the tables before inserting data
+- `--truncate`: Truncate the tables before inserting data
 - `--skip-db`: Skip all database operations (useful for testing API requests)
-- `-f, --output-file <path>`: Output file for downloaded OSM data (optional)
-- `-t, --timeout <seconds>`: Timeout in seconds for Overpass API requests (default: 120)
+- `--output-file <path>`: Output file for downloaded OSM data (optional)
+- `--timeout <seconds>`: Timeout in seconds for Overpass API requests (default: 120)
 
 ## Environment Variables
 
 The tool looks for the following environment variables:
 
 - `DATABASE_URL`: Full PostgreSQL connection string
+- `OVERPASS_API_URL`: Custom Overpass API endpoint (defaults to https://overpass-api.de/api/interpreter)
 - Or individual connection parameters:
     - `DB_OPENSTREETMAP_HOST`: Database host
     - `DB_OPENSTREETMAP_PORT`: Database port
@@ -83,6 +85,12 @@ Import streets for a municipality by code:
 
 ```bash
 cargo run --bin import-osm -- --municipality-code 66023 --streets
+```
+
+Import data for a custom area defined by a GeoJSON polygon:
+
+```bash
+cargo run --bin import-osm -- --geojson-polygon-file ./data/my_area.geojson --streets --addresses
 ```
 
 Dry run (validate without inserting):
@@ -143,6 +151,8 @@ The OpenStreetMap addresses table stores address information from OSM with the f
 - `osm_id`: Unique OSM identifier (typically node/\*)
 - `element_type`: Type of OSM element (usually node)
 - `element_id`: Numeric ID of the OSM element
+- `entrance`: Entrance tag value
+- `routing_entrance`: Routing entrance tag value
 - `housenumber`: House number
 - `unit`: Unit number
 - `flats`: Apartment or unit range
@@ -191,3 +201,4 @@ The localized tags table stores language-specific name variants for streets:
 - The tool handles database connection errors and provides useful diagnostics.
 - The default timeout for Overpass API requests is 120 seconds, which may need to be increased for large areas.
 - Geography data is stored in PostGIS format for efficient spatial queries.
+- Multiple housenumbers and units are handled intelligently to create appropriate address records.

@@ -5,7 +5,7 @@ A command-line tool to import Quebec odonyms data from CSV files into the databa
 ## Prerequisites
 
 - Rust and Cargo installed
-- Database connection configured in `.env.json`
+- Database connection configured in `.env`
 - CSV files with official and desofficialized odonym data
 
 ## Building the Tool
@@ -19,22 +19,23 @@ cargo build --release
 After building, you can run the tool using:
 
 ```bash
-cargo run --bin import-quebec-odonyms -- -o <path-to-official-csv> -d <path-to-desofficialized-csv>
+cargo run --bin import-quebec-odonyms -- -o <path-to-official-csv> -f <path-to-desofficialized-csv>
 ```
 
 Or directly after installation:
 
 ```bash
-./target/release/import-quebec-odonyms -o <path-to-official-csv> -d <path-to-desofficialized-csv>
+./target/release/import-quebec-odonyms -o <path-to-official-csv> -f <path-to-desofficialized-csv>
 ```
 
 ## Options
 
 - `-o, --official-file <path>`: Path to the official odonyms CSV file (required)
-- `-d, --desofficialized-file <path>`: Path to the desofficialized odonyms CSV file (required)
+- `-f, --desofficialized-file <path>`: Path to the desofficialized odonyms CSV file (required)
 - `-b, --batch-size <number>`: Number of records to insert in a batch (default: 1000)
 - `--dry-run`: Run without inserting data into the database
-- `-t, --truncate`: Truncate the tables before inserting data
+- `-d, --truncate`: Truncate the tables before inserting data
+- `--skip-db`: Skip all database operations (useful for testing file processing)
 
 ## Environment Variables
 
@@ -75,6 +76,12 @@ Truncate the tables before importing:
 
 ```bash
 cargo run --bin import-quebec-odonyms -- -o ./data/official_odonyms.csv -f ./data/desofficialized_odonyms.csv -d
+```
+
+Skip database operations (for file processing testing only):
+
+```bash
+cargo run --bin import-quebec-odonyms -- -o ./data/official_odonyms.csv -f ./data/desofficialized_odonyms.csv --skip-db
 ```
 
 ### CSV Format

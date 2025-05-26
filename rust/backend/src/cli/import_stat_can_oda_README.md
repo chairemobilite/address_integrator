@@ -7,7 +7,7 @@ A command-line tool to import Statistics Canada Open Database of Addresses (ODA)
 ### Prerequisites
 
 - Rust and Cargo installed
-- Database connection configured in `.env.json` in root directory (rust/../.env.json)
+- Database connection configured in `.env` in root directory (rust/../.env)
 - CSV file with StatCanOda data
 
 ### Building the Tool
@@ -36,6 +36,7 @@ Or directly after installation:
 - `-b, --batch-size <number>`: Number of records to insert in a batch (default: 1000)
 - `--dry-run`: Run without inserting data into the database
 - `-d, --truncate`: Truncate the table before inserting data
+- `--skip-db`: Skip all database operations (useful for testing file processing)
 
 ### Environment Variables
 
@@ -75,6 +76,12 @@ Truncate the table before importing:
 
 ```bash
 cargo run --bin import-statcan-oda -- -f ./data/statcan_oda_quebec_2024.csv -d
+```
+
+Skip database operations (for file processing testing only):
+
+```bash
+cargo run --bin import-statcan-oda -- -f ./data/statcan_oda_quebec_2024.csv --skip-db
 ```
 
 ### CSV Format

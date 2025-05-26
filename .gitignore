@@ -121,7 +121,6 @@ shared/dist/*
 frontend/dist/*
 frontend/www/*
 backend/dist/*
-.env.json
 .DS_Store
 **/.DS_Store
 .claudeignore

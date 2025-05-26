@@ -92,6 +92,7 @@ Postal address data including postal codes and delivery points.
 
     ```
     yarn compile
+    cd rust && cargo build --release
     ```
 
 5. Run database migrations (it will setup db too)
@@ -107,19 +108,17 @@ Postal address data including postal codes and delivery points.
 
     ```
     yarn test
+    cd rust && cargo test
     ```
 
 7. Import data sources
 
     See these README:
 
-    - [Import Statistics Canada Open Database of Addresses](backend/src/cli/importStatCanOdaREADME.md)
-    - [Import Odonymes officiels et désofficialisés (Québec)](backend/src/cli/importQuebecOdonymsREADME.md)
-
-    ```
-    yarn import:statcanoda
-    yarn import:quebecodonyms
-    ```
+    - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README)
+    - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README)
+    - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
+    - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
 
 ## Usage
 

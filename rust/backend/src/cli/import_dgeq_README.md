@@ -5,7 +5,7 @@ A command-line tool to import DGEQ (Direction générale des élections du Québ
 ## Prerequisites
 
 - Rust and Cargo installed
-- Database connection configured in `.env.json`
+- Database connection configured in `.env`
 - CSV files with DGEQ data for each required table
 - CSV separator must be ";" and you must convert all files from Windows-1252 CRLF to UTF-8 LF manually before import
 
