@@ -15,7 +15,7 @@ struct Cli {
     official_file: String,
 
     /// Path to the desofficialized odonyms CSV file
-    #[arg(short = 'd', long, value_name = "FILE")]
+    #[arg(short = 'f', long, value_name = "FILE")]
     desofficialized_file: String,
 
     /// Batch size for database operations
@@ -27,7 +27,7 @@ struct Cli {
     dry_run: bool,
 
     /// Truncate the tables before inserting data
-    #[arg(short = 't', long)]
+    #[arg(short = 'd', long)]
     truncate: bool,
 
     /// Skip all database operations - useful for testing file processing
