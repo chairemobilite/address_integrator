@@ -1,0 +1,96 @@
+use crate::config;
+use once_cell::sync::OnceCell;
+use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
+use std::time::Duration;
+
+static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
+static ROUTES_TABLE_NAME: OnceCell<String> = OnceCell::new();
+static SCHEMA: OnceCell<String> = OnceCell::new();
+
+/// Get the database connection string from environment variables
+pub fn get_connection_string() -> String {
+    let host = config::get_env_value("DB_ADRESSES_QUEBEC_HOST", "localhost");
+    let port = config::get_env_value("DB_ADRESSES_QUEBEC_PORT", "5432");
+    let user = config::get_env_value("DB_ADRESSES_QUEBEC_USER", "postgres");
+    let password = config::get_env_value("DB_ADRESSES_QUEBEC_PASSWORD", "");
+    let db_name = config::get_env_value("DB_ADRESSES_QUEBEC_NAME", "postgres");
+    let schema = config::get_env_value("DB_ADRESSES_QUEBEC_SCHEMA", "aq_2024");
+
+    format!(
+        "postgres://{}:{}@{}:{}/{}?search_path={}",
+        user, password, host, port, db_name, schema
+    )
+}
+
+/// Get the database schema from environment variables
+pub fn get_schema() -> &'static str {
+    SCHEMA.get_or_init(|| config::get_env_value("DB_ADRESSES_QUEBEC_SCHEMA", "aq_2024"))
+}
+
+/// Get the routes table name from environment variables
+pub fn get_routes_table() -> &'static str {
+    ROUTES_TABLE_NAME.get_or_init(|| {
+        config::get_env_value("DB_ADRESSES_QUEBEC_TABLE_ROUTES", "aq_geo_aq_routes")
+    })
+}
+
+/// Create a database connection pool
+pub async fn get_pool() -> &'static Pool<Postgres> {
+    DB_POOL.get_or_init(|| {
+        let connection_string = get_connection_string();
+
+        PgPoolOptions::new()
+            .max_connections(10)
+            .acquire_timeout(Duration::from_secs(10))
+            .connect_lazy(&connection_string)
+            .expect("Failed to create database connection pool")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::env;
+
+    #[test]
+    fn test_get_table_names() {
+        // Backup existing env vars
+        let original_routes = env::var("DB_ADRESSES_QUEBEC_TABLE_ROUTES").ok();
+
+        // Set test env vars
+        env::set_var("DB_ADRESSES_QUEBEC_TABLE_ROUTES", "test_routes");
+
+        // Test getting the table names
+        assert_eq!(
+            config::get_env_value("DB_ADRESSES_QUEBEC_TABLE_ROUTES", "default"),
+            "test_routes"
+        );
+
+        // Restore original env vars
+        match original_routes {
+            Some(val) => env::set_var("DB_ADRESSES_QUEBEC_TABLE_ROUTES", val),
+            None => env::remove_var("DB_ADRESSES_QUEBEC_TABLE_ROUTES"),
+        }
+    }
+
+    #[test]
+    fn test_get_schema() {
+        // Backup existing env vars
+        let original_schema = env::var("DB_ADRESSES_QUEBEC_SCHEMA").ok();
+
+        // Set test env var
+        env::set_var("DB_ADRESSES_QUEBEC_SCHEMA", "test_schema");
+
+        // Test getting the schema
+        assert_eq!(
+            config::get_env_value("DB_ADRESSES_QUEBEC_SCHEMA", "default"),
+            "test_schema"
+        );
+
+        // Restore original env var
+        match original_schema {
+            Some(val) => env::set_var("DB_ADRESSES_QUEBEC_SCHEMA", val),
+            None => env::remove_var("DB_ADRESSES_QUEBEC_SCHEMA"),
+        }
+    }
+}

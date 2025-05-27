@@ -1,5 +1,6 @@
 pub mod adresses_quebec_addresses;
 pub mod adresses_quebec_routes;
+pub mod combined_street;
 pub mod dgeq;
 pub mod openstreetmap_addresses;
 pub mod openstreetmap_ids;
@@ -11,6 +12,7 @@ pub mod stat_can_oda;
 // Re-export all types
 pub use adresses_quebec_addresses::*;
 pub use adresses_quebec_routes::*;
+pub use combined_street::*;
 pub use dgeq::*;
 pub use openstreetmap_addresses::*;
 pub use openstreetmap_ids::*;

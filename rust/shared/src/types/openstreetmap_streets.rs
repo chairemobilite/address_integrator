@@ -155,6 +155,26 @@ impl DbOpenStreetMapStreetRecordGeogAsText {
     }
 }
 
+/// Street data from OpenStreetMap with database ID
+/// This type includes the database primary key along with the street record
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OsmStreetWithId {
+    pub id: i32,
+    #[serde(flatten)]
+    pub street: DbOpenStreetMapStreetRecordGeogAsText,
+}
+
+/// Localized tags for OSM streets
+/// Represents additional language-specific tags stored separately from the main street record
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OsmLocalizedTag {
+    pub id: i32,
+    pub street_id: i32,
+    pub language: String,
+    pub tag: String,
+    pub value: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,5 +238,257 @@ mod tests {
         } else {
             panic!("Expected a LineString geometry");
         }
+    }
+
+    #[test]
+    fn test_db_openstreetmap_street_record() {
+        let record = DbOpenStreetMapStreetRecord {
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
+            name_right: Some("Rue Sainte-Catherine Est".to_string()),
+            int_name: Some("Saint Catherine Street".to_string()),
+            loc_name: Some("Ste-Cath".to_string()),
+            nat_name: None,
+            official_name: Some("Rue Sainte-Catherine".to_string()),
+            old_name: Some("Rue Sainte-Catherine Ouest".to_string()),
+            ref_name: None,
+            reg_name: None,
+            short_name: Some("Ste-Cath".to_string()),
+            sorting_name: None,
+            alt_name: Some("Sainte-Catherine".to_string()),
+            nickname: None,
+            proposed_name: None,
+        };
+
+        assert_eq!(record.osm_id, "way/12345");
+        assert_eq!(record.element_type, "way");
+        assert_eq!(record.element_id, 12345);
+        assert_eq!(record.highway, Some("residential".to_string()));
+        assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
+    }
+
+    #[test]
+    fn test_db_openstreetmap_street_record_geog_as_text() {
+        let base = DbOpenStreetMapStreetRecord {
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+        };
+
+        let geog_text = Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string());
+        let record = DbOpenStreetMapStreetRecordGeogAsText::new(base, geog_text.clone());
+
+        assert_eq!(record.base.osm_id, "way/12345");
+        assert_eq!(record.geog, geog_text);
+    }
+
+    #[test]
+    fn test_osm_street_with_id() {
+        let base = DbOpenStreetMapStreetRecord {
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: Some("Rue Sainte-Catherine".to_string()),
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+        };
+
+        let street_record = DbOpenStreetMapStreetRecordGeogAsText {
+            base,
+            geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
+        };
+
+        let street_with_id = OsmStreetWithId {
+            id: 1001,
+            street: street_record,
+        };
+
+        assert_eq!(street_with_id.id, 1001);
+        assert_eq!(street_with_id.street.base.osm_id, "way/12345");
+        assert_eq!(
+            street_with_id.street.base.name,
+            Some("Rue Sainte-Catherine".to_string())
+        );
+        assert_eq!(
+            street_with_id.street.base.highway,
+            Some("residential".to_string())
+        );
+        assert!(street_with_id.street.geog.is_some());
+    }
+
+    #[test]
+    fn test_osm_street_with_id_serialization() {
+        let base = DbOpenStreetMapStreetRecord {
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+        };
+
+        let street_record = DbOpenStreetMapStreetRecordGeogAsText {
+            base,
+            geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
+        };
+
+        let street_with_id = OsmStreetWithId {
+            id: 1001,
+            street: street_record,
+        };
+
+        // Test serialization
+        let json = serde_json::to_string(&street_with_id).expect("Should serialize");
+        assert!(json.contains("\"id\":1001"));
+        assert!(json.contains("\"osm_id\":\"way/12345\""));
+        assert!(json.contains("\"name\":\"Rue Sainte-Catherine\""));
+
+        // Test deserialization
+        let deserialized: OsmStreetWithId =
+            serde_json::from_str(&json).expect("Should deserialize");
+        assert_eq!(deserialized.id, street_with_id.id);
+        assert_eq!(
+            deserialized.street.base.osm_id,
+            street_with_id.street.base.osm_id
+        );
+        assert_eq!(
+            deserialized.street.base.name,
+            street_with_id.street.base.name
+        );
+    }
+
+    #[test]
+    fn test_osm_localized_tag() {
+        let tag = OsmLocalizedTag {
+            id: 1,
+            street_id: 1001,
+            language: "fr".to_string(),
+            tag: "name".to_string(),
+            value: "Rue Sainte-Catherine".to_string(),
+        };
+
+        assert_eq!(tag.id, 1);
+        assert_eq!(tag.street_id, 1001);
+        assert_eq!(tag.language, "fr");
+        assert_eq!(tag.tag, "name");
+        assert_eq!(tag.value, "Rue Sainte-Catherine");
+    }
+
+    #[test]
+    fn test_osm_localized_tag_serialization() {
+        let tag = OsmLocalizedTag {
+            id: 1,
+            street_id: 1001,
+            language: "fr".to_string(),
+            tag: "name".to_string(),
+            value: "Rue Sainte-Catherine".to_string(),
+        };
+
+        // Test serialization
+        let json = serde_json::to_string(&tag).expect("Should serialize");
+        assert!(json.contains("\"id\":1"));
+        assert!(json.contains("\"street_id\":1001"));
+        assert!(json.contains("\"language\":\"fr\""));
+        assert!(json.contains("\"tag\":\"name\""));
+        assert!(json.contains("\"value\":\"Rue Sainte-Catherine\""));
+
+        // Test deserialization
+        let deserialized: OsmLocalizedTag =
+            serde_json::from_str(&json).expect("Should deserialize");
+        assert_eq!(deserialized.id, tag.id);
+        assert_eq!(deserialized.street_id, tag.street_id);
+        assert_eq!(deserialized.language, tag.language);
+        assert_eq!(deserialized.tag, tag.tag);
+        assert_eq!(deserialized.value, tag.value);
+    }
+
+    #[test]
+    fn test_multiple_osm_localized_tags() {
+        let tags = vec![
+            OsmLocalizedTag {
+                id: 1,
+                street_id: 1001,
+                language: "fr".to_string(),
+                tag: "name".to_string(),
+                value: "Rue Sainte-Catherine".to_string(),
+            },
+            OsmLocalizedTag {
+                id: 2,
+                street_id: 1001,
+                language: "en".to_string(),
+                tag: "name".to_string(),
+                value: "Saint Catherine Street".to_string(),
+            },
+            OsmLocalizedTag {
+                id: 3,
+                street_id: 1001,
+                language: "fr".to_string(),
+                tag: "alt_name".to_string(),
+                value: "Ste-Catherine".to_string(),
+            },
+        ];
+
+        assert_eq!(tags.len(), 3);
+
+        // Test that all tags belong to the same street
+        assert!(tags.iter().all(|tag| tag.street_id == 1001));
+
+        // Test language distribution
+        let french_tags: Vec<_> = tags.iter().filter(|tag| tag.language == "fr").collect();
+        let english_tags: Vec<_> = tags.iter().filter(|tag| tag.language == "en").collect();
+        assert_eq!(french_tags.len(), 2);
+        assert_eq!(english_tags.len(), 1);
+
+        // Test tag types
+        let name_tags: Vec<_> = tags.iter().filter(|tag| tag.tag == "name").collect();
+        let alt_name_tags: Vec<_> = tags.iter().filter(|tag| tag.tag == "alt_name").collect();
+        assert_eq!(name_tags.len(), 2);
+        assert_eq!(alt_name_tags.len(), 1);
     }
 }
