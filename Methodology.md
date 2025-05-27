@@ -5,15 +5,16 @@
 ### Primary Sources
 
 1. **DGEQ (Directeur général des élections)**
-   Contains all residential and non-residential addresses no matter if there is an elector residing there or not, with unique unit/apartment numbers, civic number, street name, postal code, municipality code and postal municipality name (could differ from official municipality name).
+   Contains all residential and non-residential addresses no matter if there is an elector residing there or not, with unique unit/apartment numbers, civic number, street name, postal code, municipality code and postal municipality name (could differ from official municipality name). Not yet publicy available.
 
-2. **Rôle foncier (Property Assessment Role)**
+2. **Rôle foncier (Property Registry)**
    Sourced from Données ouvertes Québec, the enhanced version by Chaire Mobilité, Polytechnique Montréal provides property-level address data stored in PostGIS and is required.
 
 3. **Adresses Québec (GéoBâti)**
-   Official provincial address database stored in PostGIS by Chaire Mobilité, Polytechnique Montréal, containing building-level address information, with postal code (need the Pro version).
+   Official provincial roads and address database stored in PostGIS by Chaire Mobilité, Polytechnique Montréal, containing building-level address information, with postal code (need the GéoBâti version, which is not yet available publicy).
 
 4. **OpenStreetMap**
+   Streets and addresses are imported from OSM using overpass API.
    Only addresses added on entrances are imported. Any other address node/polygon is ignored for now. TODO: add other address nodes/polygons and aggregate POIs to nearest entrance (entrance=yes|home|shop|main)
 
 5. **Municipality Reference Data**
@@ -30,10 +31,11 @@
 
 7. **Toponymie Québec Odonyms**
 
-    - Official street name database including municipality codes stored in PostGIS by Chaire Mobilité, Polytechnique Montréal (some municipalities can choose different street names though, like Boulevard Céline Dion in Charlemagne, which Quebec government does not recognize because Céline Dion is still alive, so the official name would be Route 344)
+    - Official street name database (official odonyms) including municipality codes (some municipalities can choose different street names though, like Boulevard Céline Dion in Charlemagne, which Quebec government does not recognize because Céline Dion is still alive, so the official name would be Route 344). Desofficialized odonyms are also imported for validation.
     - Stored in PostGIS database
 
 8. **Statistics Canada addresses**
+
     - All addresses in Canada should be present, but no analysis of data quality/standards has been done with this data source. TODO: analyse and integrate this data
 
 ## Key Considerations
