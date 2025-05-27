@@ -1,5 +1,6 @@
 use anyhow::Result;
 use backend::db::streets::queries::{fetch_combined_street_data, search_streets_by_name};
+use backend::utils::select_municipality_interactive;
 use clap::{Arg, Command};
 use colored::*;
 use serde_json;
@@ -58,8 +59,8 @@ async fn main() -> Result<()> {
         )
         .get_matches();
 
-    let municipality_name = matches.get_one::<String>("municipality");
-    let municipality_code = matches
+    let municipality_name_arg = matches.get_one::<String>("municipality");
+    let municipality_code_arg = matches
         .get_one::<String>("municipality-code")
         .and_then(|s| s.parse::<i32>().ok());
     let search_term = matches.get_one::<String>("search");
@@ -68,6 +69,30 @@ async fn main() -> Result<()> {
         .and_then(|s| s.parse::<i64>().ok());
     let output_format = matches.get_one::<String>("output").unwrap();
 
+    // Determine municipality to use - either from args or interactive selection
+    let (municipality_name_owned, municipality_code) =
+        if municipality_name_arg.is_some() || municipality_code_arg.is_some() {
+            // Use command line arguments
+            (municipality_name_arg.cloned(), municipality_code_arg)
+        } else {
+            // Use interactive selection
+            match select_municipality_interactive().await? {
+                Some(selected_municipality) => {
+                    let name = selected_municipality.name.clone();
+                    let code = selected_municipality
+                        .code
+                        .and_then(|c| c.parse::<i32>().ok());
+                    (Some(name), code)
+                }
+                None => {
+                    println!("❌ No municipality selected. Exiting.");
+                    std::process::exit(0);
+                }
+            }
+        };
+
+    let municipality_name = municipality_name_owned.as_deref();
+
     println!(
         "{}",
         "🔍 Fetching street data from multiple sources..."
@@ -75,23 +100,19 @@ async fn main() -> Result<()> {
             .bold()
     );
 
+    if let Some(name) = municipality_name {
+        println!("🏘️  Municipality: {}", name.yellow());
+    }
+    if let Some(code) = municipality_code {
+        println!("🔢 Municipality Code: {}", code.to_string().yellow());
+    }
+
     let result = if let Some(search) = search_term {
         println!("🔎 Searching for streets containing: {}", search.yellow());
-        search_streets_by_name(
-            search,
-            municipality_name.map(|s| s.as_str()),
-            municipality_code,
-            limit,
-        )
-        .await
+        search_streets_by_name(search, municipality_name, municipality_code, limit).await
     } else {
         println!("📊 Fetching all street data...");
-        fetch_combined_street_data(
-            municipality_name.map(|s| s.as_str()),
-            municipality_code,
-            limit,
-        )
-        .await
+        fetch_combined_street_data(municipality_name, municipality_code, limit).await
     };
 
     match result {

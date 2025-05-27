@@ -15,11 +15,10 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
         let user = config::get_env_value("DB_QUEBEC_ODONYMS_USER", "postgres");
         let password = config::get_env_value("DB_QUEBEC_ODONYMS_PASSWORD", "postgres");
         let db_name = config::get_env_value("DB_QUEBEC_ODONYMS_NAME", "postgres");
-        let schema = config::get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "public");
 
         let database_url = format!(
-            "postgres://{}:{}@{}:{}/{}?search_path={}",
-            user, password, host, port, db_name, schema
+            "postgres://{}:{}@{}:{}/{}",
+            user, password, host, port, db_name
         );
 
         // Connect to the database
@@ -50,6 +49,16 @@ pub fn get_desofficialized_table() -> &'static str {
 
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "public"))
+}
+
+/// Get the full official table name with schema prefix
+pub fn get_full_official_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_official_table())
+}
+
+/// Get the full desofficialized table name with schema prefix
+pub fn get_full_desofficialized_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_desofficialized_table())
 }
 
 #[cfg(test)]

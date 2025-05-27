@@ -17,11 +17,10 @@ pub fn get_connection_string() -> String {
     let user = config::get_env_value("DB_OPENSTREETMAP_USER", "postgres");
     let password = config::get_env_value("DB_OPENSTREETMAP_PASSWORD", "");
     let db_name = config::get_env_value("DB_OPENSTREETMAP_NAME", "postgres");
-    let schema = config::get_env_value("DB_OPENSTREETMAP_SCHEMA", "public");
 
     format!(
-        "postgres://{}:{}@{}:{}/{}?search_path={}",
-        user, password, host, port, db_name, schema
+        "postgres://{}:{}@{}:{}/{}",
+        user, password, host, port, db_name
     )
 }
 
@@ -57,10 +56,24 @@ pub fn get_localized_tags_table() -> &'static str {
     })
 }
 
+/// Get the full streets table name with schema prefix
+pub fn get_full_streets_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_streets_table())
+}
+
+/// Get the full addresses table name with schema prefix
+pub fn get_full_addresses_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
+}
+
+/// Get the full localized tags table name with schema prefix
+pub fn get_full_localized_tags_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_localized_tags_table())
+}
+
 /// Create a database connection pool
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {
-        // Config is now initialized in get_connection_string
         let connection_string = get_connection_string();
 
         PgPoolOptions::new()

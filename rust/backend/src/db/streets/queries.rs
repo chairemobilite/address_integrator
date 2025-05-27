@@ -100,7 +100,7 @@ struct DbAdressesQuebecRouteRecordGeogAsTextDb {
     ogc_fid: i32,
     idrte: Option<String>,
     version: Option<String>,
-    norte: Option<String>,
+    norte: Option<i32>,
     clsrte: Option<String>,
     clsfnction: Option<String>,
     caractrte: Option<String>,
@@ -240,7 +240,7 @@ fn convert_adresses_quebec_route(
             ogc_fid: db.ogc_fid,
             idrte: db.idrte.unwrap_or_default(),
             version: db.version,
-            norte: db.norte.and_then(|s| s.parse().ok()),
+            norte: db.norte,
             clsrte: db.clsrte,
             clsfnction: db.clsfnction,
             caractrte: db.caractrte,
@@ -287,7 +287,7 @@ pub async fn fetch_osm_streets(
     limit: Option<i64>,
 ) -> Result<Vec<OsmStreetWithId>> {
     let pool = openstreetmap::connection::get_pool().await;
-    let streets_table = openstreetmap::connection::get_streets_table();
+    let streets_table = openstreetmap::connection::get_full_streets_table();
 
     let mut query = format!(
         r#"
@@ -339,7 +339,7 @@ pub async fn fetch_osm_localized_tags(
     }
 
     let pool = openstreetmap::connection::get_pool().await;
-    let localized_tags_table = openstreetmap::connection::get_localized_tags_table();
+    let localized_tags_table = openstreetmap::connection::get_full_localized_tags_table();
 
     let query = format!(
         r#"
@@ -373,7 +373,7 @@ pub async fn fetch_quebec_official_odonyms(
     limit: Option<i64>,
 ) -> Result<Vec<DbOfficialOdonymRecord>> {
     let pool = quebec_odonyms::connection::get_pool().await;
-    let official_table = quebec_odonyms::connection::get_official_table();
+    let official_table = quebec_odonyms::connection::get_full_official_table();
 
     let mut query = format!(
         r#"
@@ -381,8 +381,8 @@ pub async fn fetch_quebec_official_odonyms(
             id, name, mtq_number, entity_type, geographic_code,
             municipality, designation, geographic_code_before_merger,
             municipality_before_merger, designation_before_merger,
-            decision_date, publication_date, linguistic_origin,
-            specific_part, generic_part, gender, created_at, updated_at
+            decision_date::text, publication_date::text, linguistic_origin,
+            specific_part, generic_part, gender, created_at::text, updated_at::text
         FROM {}
         WHERE 1=1
         "#,
@@ -428,7 +428,7 @@ pub async fn fetch_quebec_desofficialized_odonyms(
     limit: Option<i64>,
 ) -> Result<Vec<DbDesofficializedOdonymRecord>> {
     let pool = quebec_odonyms::connection::get_pool().await;
-    let desofficialized_table = quebec_odonyms::connection::get_desofficialized_table();
+    let desofficialized_table = quebec_odonyms::connection::get_full_desofficialized_table();
 
     let mut query = format!(
         r#"
@@ -436,8 +436,8 @@ pub async fn fetch_quebec_desofficialized_odonyms(
             id, original_id, former_official_name, official_name_id,
             official_name, entity_type, geographic_code, municipality,
             designation, geographic_code_before_merger, municipality_before_merger,
-            designation_before_merger, decision_date, linguistic_origin,
-            specific_part, generic_part, gender, created_at, updated_at
+            designation_before_merger, decision_date::text, linguistic_origin,
+            specific_part, generic_part, gender, created_at::text, updated_at::text
         FROM {}
         WHERE 1=1
         "#,
@@ -482,7 +482,7 @@ pub async fn fetch_adresses_quebec_routes(
     limit: Option<i64>,
 ) -> Result<Vec<DbAdressesQuebecRouteRecordGeogAsText>> {
     let pool = adresses_quebec::connection::get_pool().await;
-    let routes_table = adresses_quebec::connection::get_routes_table();
+    let routes_table = adresses_quebec::connection::get_full_routes_table();
 
     let mut query = format!(
         r#"
@@ -563,7 +563,7 @@ pub async fn search_streets_by_name(
 
     // Build more specific queries for name search
     let pool_osm = openstreetmap::connection::get_pool().await;
-    let streets_table = openstreetmap::connection::get_streets_table();
+    let streets_table = openstreetmap::connection::get_full_streets_table();
 
     let mut osm_query = format!(
         r#"
@@ -606,10 +606,10 @@ pub async fn search_streets_by_name(
     let (quebec_official, quebec_desofficialized, aq_routes) = tokio::try_join!(
         async {
             let pool = quebec_odonyms::connection::get_pool().await;
-            let official_table = quebec_odonyms::connection::get_official_table();
+            let official_table = quebec_odonyms::connection::get_full_official_table();
 
             let mut query = format!(
-                "SELECT id, name, mtq_number, entity_type, geographic_code, municipality, designation, geographic_code_before_merger, municipality_before_merger, designation_before_merger, decision_date, publication_date, linguistic_origin, specific_part, generic_part, gender, created_at, updated_at FROM {} WHERE name ILIKE $1",
+                "SELECT id, name, mtq_number, entity_type, geographic_code, municipality, designation, geographic_code_before_merger, municipality_before_merger, designation_before_merger, decision_date::text, publication_date::text, linguistic_origin, specific_part, generic_part, gender, created_at::text, updated_at::text FROM {} WHERE name ILIKE $1",
                 official_table
             );
 
@@ -639,10 +639,11 @@ pub async fn search_streets_by_name(
         },
         async {
             let pool = quebec_odonyms::connection::get_pool().await;
-            let desofficialized_table = quebec_odonyms::connection::get_desofficialized_table();
+            let desofficialized_table =
+                quebec_odonyms::connection::get_full_desofficialized_table();
 
             let mut query = format!(
-                "SELECT id, original_id, former_official_name, official_name_id, official_name, entity_type, geographic_code, municipality, designation, geographic_code_before_merger, municipality_before_merger, designation_before_merger, decision_date, linguistic_origin, specific_part, generic_part, gender, created_at, updated_at FROM {} WHERE (former_official_name ILIKE $1 OR official_name ILIKE $1)",
+                "SELECT id, original_id, former_official_name, official_name_id, official_name, entity_type, geographic_code, municipality, designation, geographic_code_before_merger, municipality_before_merger, designation_before_merger, decision_date::text, linguistic_origin, specific_part, generic_part, gender, created_at::text, updated_at::text FROM {} WHERE (former_official_name ILIKE $1 OR official_name ILIKE $1)",
                 desofficialized_table
             );
 
@@ -672,7 +673,7 @@ pub async fn search_streets_by_name(
         },
         async {
             let pool = adresses_quebec::connection::get_pool().await;
-            let routes_table = adresses_quebec::connection::get_routes_table();
+            let routes_table = adresses_quebec::connection::get_full_routes_table();
 
             let mut query = format!(
                 "SELECT ogc_fid, idrte, version, norte, clsrte, clsfnction, caractrte, gamunnom, drmunnom, gaarrnom, drarrnom, gaodogener, gaodoparti, gaodospeci, gaodoorien, gaodoreclg, gaododiscr, gaodotopos, drodogener, drodoparti, drodospeci, drodoorien, drodoreclg, drododiscr, drodotopos, gaparite, drparite, gaminadr, gaminsuf, gamaxadr, gamaxsuf, drminadr, drminsuf, drmaxadr, drmaxsuf, gestion, producteur, idproduct, qualif, ST_AsText(geog::geometry) as geog FROM {} WHERE (gaodogener ILIKE $1 OR gaodospeci ILIKE $1 OR drodogener ILIKE $1 OR drodospeci ILIKE $1)",
@@ -1040,7 +1041,7 @@ mod tests {
             ogc_fid: 1,
             idrte: Some("RTQ2500000123".to_string()),
             version: Some("2023-01".to_string()),
-            norte: Some("132".to_string()), // String that should parse to i32
+            norte: Some(132),
             clsrte: Some("Autoroute".to_string()),
             clsfnction: Some("National".to_string()),
             caractrte: Some("Pavée".to_string()),
@@ -1084,7 +1085,7 @@ mod tests {
         assert_eq!(converted.base.ogc_fid, 1);
         assert_eq!(converted.base.idrte, "RTQ2500000123");
         assert_eq!(converted.base.version, Some("2023-01".to_string()));
-        assert_eq!(converted.base.norte, Some(132)); // Should be parsed from string
+        assert_eq!(converted.base.norte, Some(132));
         assert_eq!(converted.base.clsrte, Some("Autoroute".to_string()));
         assert_eq!(converted.base.clsfnction, Some("National".to_string()));
         assert_eq!(converted.base.caractrte, Some("Pavée".to_string()));
@@ -1124,7 +1125,7 @@ mod tests {
             ogc_fid: 2,
             idrte: Some("RTQ2500000124".to_string()),
             version: None,
-            norte: Some("invalid_number".to_string()), // Invalid string that won't parse
+            norte: None, // None value for integer field
             clsrte: None,
             clsfnction: None,
             caractrte: None,
@@ -1168,7 +1169,7 @@ mod tests {
         assert_eq!(converted.base.ogc_fid, 2);
         assert_eq!(converted.base.idrte, "RTQ2500000124");
         assert_eq!(converted.base.version, None);
-        assert_eq!(converted.base.norte, None); // Should be None because parsing failed
+        assert_eq!(converted.base.norte, None); // Should be None
         assert_eq!(converted.base.clsrte, None);
         assert_eq!(converted.geog, None);
     }

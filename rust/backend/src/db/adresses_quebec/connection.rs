@@ -14,11 +14,10 @@ pub fn get_connection_string() -> String {
     let user = config::get_env_value("DB_ADRESSES_QUEBEC_USER", "postgres");
     let password = config::get_env_value("DB_ADRESSES_QUEBEC_PASSWORD", "");
     let db_name = config::get_env_value("DB_ADRESSES_QUEBEC_NAME", "postgres");
-    let schema = config::get_env_value("DB_ADRESSES_QUEBEC_SCHEMA", "aq_2024");
 
     format!(
-        "postgres://{}:{}@{}:{}/{}?search_path={}",
-        user, password, host, port, db_name, schema
+        "postgres://{}:{}@{}:{}/{}",
+        user, password, host, port, db_name
     )
 }
 
@@ -32,6 +31,11 @@ pub fn get_routes_table() -> &'static str {
     ROUTES_TABLE_NAME.get_or_init(|| {
         config::get_env_value("DB_ADRESSES_QUEBEC_TABLE_ROUTES", "aq_geo_aq_routes")
     })
+}
+
+/// Get the full routes table name with schema prefix
+pub fn get_full_routes_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_routes_table())
 }
 
 /// Create a database connection pool

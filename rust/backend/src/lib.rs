@@ -20,6 +20,7 @@ pub mod db {
     }
     pub mod dgeq {
         pub mod connection;
+        pub mod queries;
     }
     pub mod openstreetmap {
         pub mod connection;
@@ -30,6 +31,7 @@ pub mod db {
 }
 
 pub mod mappers;
+pub mod utils;
 
 // Re-export types for convenience
 pub use mappers::*;

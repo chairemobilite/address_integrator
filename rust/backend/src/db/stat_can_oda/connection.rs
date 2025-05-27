@@ -14,11 +14,10 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
         let user = config::get_env_value("DB_STAT_CAN_ODA_USER", "postgres");
         let password = config::get_env_value("DB_STAT_CAN_ODA_PASSWORD", "postgres");
         let db_name = config::get_env_value("DB_STAT_CAN_ODA_NAME", "postgres");
-        let schema = config::get_env_value("DB_STAT_CAN_ODA_SCHEMA", "public");
 
         let database_url = format!(
-            "postgres://{}:{}@{}:{}/{}?search_path={}",
-            user, password, host, port, db_name, schema
+            "postgres://{}:{}@{}:{}/{}",
+            user, password, host, port, db_name
         );
 
         // Connect to the database
@@ -35,6 +34,11 @@ pub fn get_table_name() -> &'static str {
 
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_STAT_CAN_ODA_SCHEMA", "public"))
+}
+
+/// Get the full table name with schema prefix
+pub fn get_full_table_name() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_table_name())
 }
 
 #[cfg(test)]

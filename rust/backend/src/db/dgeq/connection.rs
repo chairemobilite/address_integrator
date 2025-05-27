@@ -22,11 +22,10 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
         let user = config::get_env_value("DB_DGEQ_USER", "postgres");
         let password = config::get_env_value("DB_DGEQ_PASSWORD", "postgres");
         let db_name = config::get_env_value("DB_DGEQ_NAME", "postgres");
-        let schema = config::get_env_value("DB_DGEQ_SCHEMA", "public");
 
         let database_url = format!(
-            "postgres://{}:{}@{}:{}/{}?search_path={}",
-            user, password, host, port, db_name, schema
+            "postgres://{}:{}@{}:{}/{}",
+            user, password, host, port, db_name
         );
 
         // Connect to the database
@@ -88,6 +87,59 @@ pub fn get_administrative_regions_table() -> &'static str {
 
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_DGEQ_SCHEMA", "public"))
+}
+
+/// Get the full municipalities table name with schema prefix
+pub fn get_full_municipalities_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_municipalities_table())
+}
+
+/// Get the full odonyms table name with schema prefix
+pub fn get_full_odonyms_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_odonyms_table())
+}
+
+/// Get the full odonym components table name with schema prefix
+pub fn get_full_odonym_components_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_odonym_components_table())
+}
+
+/// Get the full addresses table name with schema prefix
+pub fn get_full_addresses_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
+}
+
+/// Get the full element codes table name with schema prefix
+pub fn get_full_element_codes_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_element_codes_table())
+}
+
+/// Get the full element code values table name with schema prefix
+pub fn get_full_element_code_values_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        get_element_code_values_table()
+    )
+}
+
+/// Get the full postal codes table name with schema prefix
+pub fn get_full_postal_codes_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_postal_codes_table())
+}
+
+/// Get the full MRCs table name with schema prefix
+pub fn get_full_mrcs_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_mrcs_table())
+}
+
+/// Get the full administrative regions table name with schema prefix
+pub fn get_full_administrative_regions_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        get_administrative_regions_table()
+    )
 }
 
 #[cfg(test)]
