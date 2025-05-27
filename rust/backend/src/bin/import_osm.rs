@@ -1,6 +1,6 @@
 use backend::cli::import_osm::{import_osm, ImportOsmOptions};
 use clap::Parser;
-use colored::*;
+use colored::Colorize;
 
 #[derive(Parser, Debug)]
 #[clap(author, version, about = "Import OpenStreetMap data into the database", long_about = None)]
