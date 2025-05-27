@@ -9,14 +9,6 @@ struct Cli {
     #[clap(long, value_name = "RELATION_ID")]
     relation_id: Option<String>,
 
-    /// Municipality name
-    #[clap(long, value_name = "NAME")]
-    municipality_name: Option<String>,
-
-    /// Municipality OSM relation ID (used with municipality-name)
-    #[clap(long, value_name = "RELATION_ID")]
-    municipality_osm_relation_id: Option<String>,
-
     /// Municipality code (e.g., Quebec municipality code)
     #[clap(long, value_name = "CODE")]
     municipality_code: Option<String>,
@@ -72,25 +64,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         std::process::exit(1);
     }
 
-    // At least one of relation_id, municipality_name, municipality_code, or geojson_polygon_file must be specified
+    // At least one of relation_id, municipality_code, or geojson_polygon_file must be specified
     if args.relation_id.is_none()
-        && args.municipality_name.is_none()
         && args.municipality_code.is_none()
         && args.geojson_polygon_file.is_none()
     {
         eprintln!(
             "{}",
-            "Error: You must specify one of --relation-id, --municipality-name, --municipality-code, or --geojson-polygon-file"
-                .red()
-        );
-        std::process::exit(1);
-    }
-
-    // If municipality-osm-relation-id is specified, municipality-name must also be specified
-    if args.municipality_osm_relation_id.is_some() && args.municipality_name.is_none() {
-        eprintln!(
-            "{}",
-            "Error: --municipality-osm-relation-id requires --municipality-name to be specified"
+            "Error: You must specify one of --relation-id, --municipality-code, or --geojson-polygon-file"
                 .red()
         );
         std::process::exit(1);
@@ -98,8 +79,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let import_options = ImportOsmOptions {
         relation_id: args.relation_id,
-        municipality_name: args.municipality_name,
-        municipality_osm_relation_id: args.municipality_osm_relation_id,
         municipality_code: args.municipality_code,
         geojson_polygon_file: args.geojson_polygon_file,
         import_streets: args.streets,
@@ -143,24 +122,6 @@ mod tests {
     }
 
     #[test]
-    fn test_cli_parse_municipality_name() {
-        let cli = Cli::parse_from([
-            "import-osm",
-            "--municipality-name",
-            "Montréal",
-            "--municipality-osm-relation-id",
-            "12345",
-            "--addresses",
-        ]);
-
-        assert_eq!(cli.municipality_name, Some("Montréal".to_string()));
-        assert_eq!(cli.municipality_osm_relation_id, Some("12345".to_string()));
-        assert!(!cli.streets);
-        assert!(cli.addresses);
-        assert_eq!(cli.geojson_polygon_file, None);
-    }
-
-    #[test]
     fn test_cli_parse_municipality_code() {
         let cli = Cli::parse_from([
             "import-osm",
@@ -193,7 +154,6 @@ mod tests {
         assert!(cli.streets);
         assert!(cli.addresses);
         assert_eq!(cli.municipality_code, None);
-        assert_eq!(cli.municipality_name, None);
         assert_eq!(cli.relation_id, None);
     }
 

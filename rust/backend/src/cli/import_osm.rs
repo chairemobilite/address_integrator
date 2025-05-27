@@ -24,8 +24,6 @@ use crate::db::openstreetmap::connection::{
 /// Options for importing OpenStreetMap data
 pub struct ImportOsmOptions {
     pub relation_id: Option<String>,
-    pub municipality_name: Option<String>,
-    pub municipality_osm_relation_id: Option<String>,
     pub municipality_code: Option<String>,
     pub geojson_polygon_file: Option<String>, // Path to a GeoJSON file containing a polygon
     pub import_streets: bool,
@@ -107,19 +105,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             build_streets_query_by_relation_id(relation_id),
             build_addresses_query_by_relation_id(relation_id),
         )
-    } else if let Some(municipality_name) = &options.municipality_name {
-        // Use municipality name query
-        println!("Using municipality name query for {}", municipality_name);
-        (
-            build_streets_query_by_municipality_name(
-                municipality_name,
-                options.municipality_osm_relation_id.as_deref(),
-            ),
-            build_addresses_query_by_municipality_name(
-                municipality_name,
-                options.municipality_osm_relation_id.as_deref(),
-            ),
-        )
     } else if let Some(municipality_code) = &options.municipality_code {
         // Use municipality code query
         println!("Using municipality code query for {}", municipality_code);
@@ -144,7 +129,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         )
     } else {
         return Err(anyhow::anyhow!(
-            "No relation ID, municipality name, municipality code, or GeoJSON polygon file provided"
+            "No relation ID, municipality code, or GeoJSON polygon file provided"
         ));
     };
 
@@ -252,12 +237,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         if let Some(relation_id) = &options.relation_id {
             writeln!(file, "Relation ID: {}", relation_id).ok();
         }
-        if let Some(municipality_name) = &options.municipality_name {
-            writeln!(file, "Municipality Name: {}", municipality_name).ok();
-            if let Some(osm_rel_id) = &options.municipality_osm_relation_id {
-                writeln!(file, "Municipality OSM Relation ID: {}", osm_rel_id).ok();
-            }
-        }
+
         if let Some(municipality_code) = &options.municipality_code {
             writeln!(file, "Municipality Code: {}", municipality_code).ok();
         }
@@ -455,51 +435,6 @@ map_to_area->.municipality;
 );
 out body; >; out body;"#,
         relation_id
-    )
-}
-
-/// Build an Overpass query to get streets by municipality name
-fn build_streets_query_by_municipality_name(name: &str, osm_relation_id: Option<&str>) -> String {
-    format!(
-        r#"[out:json];
-{}
-map_to_area->.municipality;
-(way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
-out body; >; out body;"#,
-        if let Some(rel_id) = osm_relation_id {
-            format!("rel({});", rel_id)
-        } else {
-            format!(
-                r#"area['admin_level'='4']['name'="Québec"]['wikidata'='Q176'];
-(relation['admin_level'='8']['name'="{}"])(area););"#,
-                name
-            )
-        }
-    )
-}
-
-/// Build an Overpass query to get addresses by municipality name
-fn build_addresses_query_by_municipality_name(name: &str, osm_relation_id: Option<&str>) -> String {
-    format!(
-        r#"[out:json];
-{}
-map_to_area->.municipality;
-(
-  // Nodes with entrance tag
-  node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"];
-  // Nodes with routing:entrance tag
-  node(area.municipality)["routing:entrance"]["addr:housenumber"]["addr:street"];
-);
-out body; >; out body;"#,
-        if let Some(rel_id) = osm_relation_id {
-            format!("rel({});", rel_id)
-        } else {
-            format!(
-                r#"area['admin_level'='4']['name'="Québec"]['wikidata'='Q176'];
-(relation['admin_level'='8']['name'="{}"])(area););"#,
-                name
-            )
-        }
     )
 }
 
@@ -1856,32 +1791,6 @@ mod tests {
     }
 
     #[test]
-    fn test_build_streets_query_by_municipality_name() {
-        // Test with OSM relation ID
-        let query = build_streets_query_by_municipality_name("Test City", Some("12345"));
-        assert!(query.contains("rel(12345);"));
-        assert!(!query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
-
-        // Test without OSM relation ID
-        let query = build_streets_query_by_municipality_name("Test City", None);
-        assert!(query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
-        assert!(query.contains("relation['admin_level'='8']['name'=\"Test City\"]"));
-    }
-
-    #[test]
-    fn test_build_addresses_query_by_municipality_name() {
-        // Test with OSM relation ID
-        let query = build_addresses_query_by_municipality_name("Test City", Some("12345"));
-        assert!(query.contains("rel(12345);"));
-        assert!(!query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
-
-        // Test without OSM relation ID
-        let query = build_addresses_query_by_municipality_name("Test City", None);
-        assert!(query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
-        assert!(query.contains("relation['admin_level'='8']['name'=\"Test City\"]"));
-    }
-
-    #[test]
     fn test_build_streets_query_by_municipality_code() {
         let query = build_streets_query_by_municipality_code("12345");
         assert!(query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
@@ -1899,8 +1808,6 @@ mod tests {
     fn test_import_osm_options() {
         let options = ImportOsmOptions {
             relation_id: Some("12345".to_string()),
-            municipality_name: None,
-            municipality_osm_relation_id: None,
             municipality_code: None,
             geojson_polygon_file: None,
             import_streets: true,

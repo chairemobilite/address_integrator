@@ -31,8 +31,6 @@ Or directly after installation:
 ## Options
 
 - `--relation-id <id>`: OSM relation ID to import (e.g., municipality boundary relation)
-- `--municipality-name <name>`: Municipality name to import
-- `--municipality-osm-relation-id <id>`: Municipality OSM relation ID (used with municipality name)
 - `--municipality-code <code>`: Municipality code to import
 - `--geojson-polygon-file <file>`: Path to a GeoJSON file containing a polygon for the area to import
 - `--streets`: Import streets data
@@ -69,17 +67,7 @@ Import streets data for a specific OSM relation:
 cargo run --bin import-osm -- --relation-id 123456 --streets
 ```
 
-Import both streets and addresses for a municipality by name:
 
-```bash
-cargo run --bin import-osm -- --municipality-name "Montréal" --streets --addresses
-```
-
-Import addresses only for a municipality by name with a known OSM relation ID:
-
-```bash
-cargo run --bin import-osm -- --municipality-name "Montréal" --municipality-osm-relation-id 1852781 --addresses
-```
 
 Import streets for a municipality by code:
 
@@ -194,7 +182,7 @@ The localized tags table stores language-specific name variants for streets:
 
 - The tool uses the Overpass API to query OpenStreetMap data.
 - Language-specific street names (e.g., "name:fr", "name:en") are automatically extracted and stored in the localized tags table.
-- When querying by municipality name, the tool assumes Quebec municipalities by default.
+- When querying by municipality code, the tool assumes Quebec municipalities by default.
 - The importer is optimized for batch processing to reduce database load.
 - Progress tracking is provided during the import process.
 - A summary file is created after the import with statistics.
