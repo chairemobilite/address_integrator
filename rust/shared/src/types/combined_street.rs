@@ -70,6 +70,7 @@ mod tests {
             element_type: "way".to_string(),
             element_id: 12345,
             highway: Some("residential".to_string()),
+            municipality_code: Some("12345".to_string()),
             name: Some(name.to_string()),
             name_left: None,
             name_right: None,

@@ -3,6 +3,8 @@ use geo::Geometry;
 use geo_types::LineString;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
+#[cfg(feature = "database")]
+use sqlx::FromRow;
 use std::collections::HashMap;
 
 /// Represents a name in a specific language
@@ -71,6 +73,9 @@ pub struct DbOpenStreetMapStreetRecord {
     pub osm_id: String,
     pub element_type: String,
     pub element_id: i64,
+
+    // Municipality code
+    pub municipality_code: Option<String>,
 
     // Highway type
     #[serde(rename = "highway")]
@@ -246,6 +251,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
+            municipality_code: None,
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
@@ -277,6 +283,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
+            municipality_code: None,
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -308,6 +315,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
+            municipality_code: None,
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -355,6 +363,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
+            municipality_code: None,
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -490,5 +499,91 @@ mod tests {
         let alt_name_tags: Vec<_> = tags.iter().filter(|tag| tag.tag == "alt_name").collect();
         assert_eq!(name_tags.len(), 2);
         assert_eq!(alt_name_tags.len(), 1);
+    }
+}
+
+/// Database wrapper for OsmStreetWithId with FromRow derive for database queries
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "database", derive(FromRow))]
+pub struct OsmStreetWithIdDb {
+    pub id: i32,
+    pub osm_id: String,
+    pub element_type: String,
+    pub element_id: i64,
+    pub municipality_code: Option<String>,
+    pub highway: Option<String>,
+    pub name: Option<String>,
+    pub name_left: Option<String>,
+    pub name_right: Option<String>,
+    pub int_name: Option<String>,
+    pub loc_name: Option<String>,
+    pub nat_name: Option<String>,
+    pub official_name: Option<String>,
+    pub old_name: Option<String>,
+    pub ref_name: Option<String>,
+    pub reg_name: Option<String>,
+    pub short_name: Option<String>,
+    pub sorting_name: Option<String>,
+    pub alt_name: Option<String>,
+    pub nickname: Option<String>,
+    pub proposed_name: Option<String>,
+    pub geog: Option<String>,
+}
+
+/// Database wrapper for OsmLocalizedTag with FromRow derive for database queries
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "database", derive(FromRow))]
+pub struct OsmLocalizedTagDb {
+    pub id: i32,
+    pub street_id: i32,
+    pub language: String,
+    pub tag: String,
+    pub value: String,
+}
+
+// Conversion functions from database types to shared types
+
+impl From<OsmStreetWithIdDb> for OsmStreetWithId {
+    fn from(db: OsmStreetWithIdDb) -> Self {
+        OsmStreetWithId {
+            id: db.id,
+            street: DbOpenStreetMapStreetRecordGeogAsText {
+                base: DbOpenStreetMapStreetRecord {
+                    osm_id: db.osm_id,
+                    element_type: db.element_type,
+                    element_id: db.element_id,
+                    municipality_code: db.municipality_code,
+                    highway: db.highway,
+                    name: db.name,
+                    name_left: db.name_left,
+                    name_right: db.name_right,
+                    int_name: db.int_name,
+                    loc_name: db.loc_name,
+                    nat_name: db.nat_name,
+                    official_name: db.official_name,
+                    old_name: db.old_name,
+                    ref_name: db.ref_name,
+                    reg_name: db.reg_name,
+                    short_name: db.short_name,
+                    sorting_name: db.sorting_name,
+                    alt_name: db.alt_name,
+                    nickname: db.nickname,
+                    proposed_name: db.proposed_name,
+                },
+                geog: db.geog,
+            },
+        }
+    }
+}
+
+impl From<OsmLocalizedTagDb> for OsmLocalizedTag {
+    fn from(db: OsmLocalizedTagDb) -> Self {
+        OsmLocalizedTag {
+            id: db.id,
+            street_id: db.street_id,
+            language: db.language,
+            tag: db.tag,
+            value: db.value,
+        }
     }
 }

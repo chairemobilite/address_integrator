@@ -1,6 +1,7 @@
 pub mod adresses_quebec_addresses;
 pub mod adresses_quebec_routes;
 pub mod combined_street;
+pub mod database_types;
 pub mod dgeq;
 pub mod openstreetmap_addresses;
 pub mod openstreetmap_ids;

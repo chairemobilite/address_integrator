@@ -4,6 +4,8 @@ use geo::Geometry;
 use geo_types::LineString;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
+#[cfg(feature = "database")]
+use sqlx::FromRow;
 /// Represents a route record from Adresses Quebec
 #[serde_as]
 #[skip_serializing_none]
@@ -372,5 +374,102 @@ mod tests {
             .as_ref()
             .unwrap()
             .contains("LINESTRING"));
+    }
+}
+
+/// Database wrapper for DbAdressesQuebecRouteRecordGeogAsText with FromRow derive
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "database", derive(FromRow))]
+pub struct DbAdressesQuebecRouteRecordGeogAsTextDb {
+    pub ogc_fid: i32,
+    pub idrte: Option<String>,
+    pub version: Option<String>,
+    pub norte: Option<i32>,
+    pub clsrte: Option<String>,
+    pub clsfnction: Option<String>,
+    pub caractrte: Option<String>,
+    pub gamunnom: Option<String>,
+    pub drmunnom: Option<String>,
+    pub gaarrnom: Option<String>,
+    pub drarrnom: Option<String>,
+    pub gaodogener: Option<String>,
+    pub gaodoparti: Option<String>,
+    pub gaodospeci: Option<String>,
+    pub gaodoorien: Option<String>,
+    pub gaodoreclg: Option<String>,
+    pub gaododiscr: Option<String>,
+    pub gaodotopos: Option<String>,
+    pub drodogener: Option<String>,
+    pub drodoparti: Option<String>,
+    pub drodospeci: Option<String>,
+    pub drodoorien: Option<String>,
+    pub drodoreclg: Option<String>,
+    pub drododiscr: Option<String>,
+    pub drodotopos: Option<String>,
+    pub gaparite: Option<String>,
+    pub drparite: Option<String>,
+    pub gaminadr: Option<i32>,
+    pub gaminsuf: Option<String>,
+    pub gamaxadr: Option<i32>,
+    pub gamaxsuf: Option<String>,
+    pub drminadr: Option<i32>,
+    pub drminsuf: Option<String>,
+    pub drmaxadr: Option<i32>,
+    pub drmaxsuf: Option<String>,
+    pub gestion: Option<String>,
+    pub producteur: Option<String>,
+    pub idproduct: Option<String>,
+    pub qualif: Option<String>,
+    pub geog: Option<String>,
+}
+
+// Conversion functions from database types to shared types
+
+impl From<DbAdressesQuebecRouteRecordGeogAsTextDb> for DbAdressesQuebecRouteRecordGeogAsText {
+    fn from(db: DbAdressesQuebecRouteRecordGeogAsTextDb) -> Self {
+        DbAdressesQuebecRouteRecordGeogAsText {
+            base: DbAdressesQuebecRouteRecord {
+                ogc_fid: db.ogc_fid,
+                idrte: db.idrte.unwrap_or_default(),
+                version: db.version,
+                norte: db.norte,
+                clsrte: db.clsrte,
+                clsfnction: db.clsfnction,
+                caractrte: db.caractrte,
+                gamunnom: db.gamunnom,
+                drmunnom: db.drmunnom,
+                gaarrnom: db.gaarrnom,
+                drarrnom: db.drarrnom,
+                gaodogener: db.gaodogener,
+                gaodoparti: db.gaodoparti,
+                gaodospeci: db.gaodospeci,
+                gaodoorien: db.gaodoorien,
+                gaodoreclg: db.gaodoreclg,
+                gaododiscr: db.gaododiscr,
+                gaodotopos: db.gaodotopos,
+                drodogener: db.drodogener,
+                drodoparti: db.drodoparti,
+                drodospeci: db.drodospeci,
+                drodoorien: db.drodoorien,
+                drodoreclg: db.drodoreclg,
+                drododiscr: db.drododiscr,
+                drodotopos: db.drodotopos,
+                gaparite: db.gaparite,
+                drparite: db.drparite,
+                gaminadr: db.gaminadr,
+                gaminsuf: db.gaminsuf,
+                gamaxadr: db.gamaxadr,
+                gamaxsuf: db.gamaxsuf,
+                drminadr: db.drminadr,
+                drminsuf: db.drminsuf,
+                drmaxadr: db.drmaxadr,
+                drmaxsuf: db.drmaxsuf,
+                gestion: db.gestion,
+                producteur: db.producteur,
+                idproduct: db.idproduct,
+                qualif: db.qualif,
+            },
+            geog: db.geog,
+        }
     }
 }

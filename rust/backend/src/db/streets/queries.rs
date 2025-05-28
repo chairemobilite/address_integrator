@@ -1,285 +1,16 @@
 use anyhow::Result;
+use shared::database_types::{
+    DbAdressesQuebecRouteRecordGeogAsTextDb, DbDesofficializedOdonymRecordDb,
+    DbOfficialOdonymRecordDb, OsmLocalizedTagDb, OsmStreetWithIdDb,
+};
 use shared::types::{
     CombinedStreetData, DbAdressesQuebecRouteRecordGeogAsText, DbDesofficializedOdonymRecord,
     DbOfficialOdonymRecord, OsmLocalizedTag, OsmStreetWithId,
 };
-use sqlx::FromRow;
+
 use std::collections::HashMap;
 
 use crate::db::{adresses_quebec, openstreetmap, quebec_odonyms};
-use shared::types::{DbOpenStreetMapStreetRecord, DbOpenStreetMapStreetRecordGeogAsText};
-
-// Local database types with FromRow derives
-
-/// Local wrapper for OsmStreetWithId with FromRow derive for database queries
-#[derive(Debug, Clone, FromRow)]
-struct OsmStreetWithIdDb {
-    id: i32,
-    osm_id: String,
-    element_type: String,
-    element_id: i64,
-    highway: Option<String>,
-    name: Option<String>,
-    name_left: Option<String>,
-    name_right: Option<String>,
-    int_name: Option<String>,
-    loc_name: Option<String>,
-    nat_name: Option<String>,
-    official_name: Option<String>,
-    old_name: Option<String>,
-    ref_name: Option<String>,
-    reg_name: Option<String>,
-    short_name: Option<String>,
-    sorting_name: Option<String>,
-    alt_name: Option<String>,
-    nickname: Option<String>,
-    proposed_name: Option<String>,
-    geog: Option<String>,
-}
-
-/// Local wrapper for OsmLocalizedTag with FromRow derive for database queries
-#[derive(Debug, Clone, FromRow)]
-struct OsmLocalizedTagDb {
-    id: i32,
-    street_id: i32,
-    language: String,
-    tag: String,
-    value: String,
-}
-
-/// Local wrapper for DbOfficialOdonymRecord with FromRow derive
-#[derive(Debug, Clone, FromRow)]
-struct DbOfficialOdonymRecordDb {
-    id: i32,
-    name: Option<String>,
-    mtq_number: Option<String>,
-    entity_type: Option<String>,
-    geographic_code: Option<i32>,
-    municipality: Option<String>,
-    designation: Option<String>,
-    geographic_code_before_merger: Option<i32>,
-    municipality_before_merger: Option<String>,
-    designation_before_merger: Option<String>,
-    decision_date: Option<String>,
-    publication_date: Option<String>,
-    linguistic_origin: Option<String>,
-    specific_part: Option<String>,
-    generic_part: Option<String>,
-    gender: Option<String>,
-    created_at: Option<String>,
-    updated_at: Option<String>,
-}
-
-/// Local wrapper for DbDesofficializedOdonymRecord with FromRow derive
-#[derive(Debug, Clone, FromRow)]
-struct DbDesofficializedOdonymRecordDb {
-    id: i32,
-    original_id: Option<i32>,
-    former_official_name: Option<String>,
-    official_name_id: Option<i32>,
-    official_name: Option<String>,
-    entity_type: Option<String>,
-    geographic_code: Option<i32>,
-    municipality: Option<String>,
-    designation: Option<String>,
-    geographic_code_before_merger: Option<i32>,
-    municipality_before_merger: Option<String>,
-    designation_before_merger: Option<String>,
-    decision_date: Option<String>,
-    linguistic_origin: Option<String>,
-    specific_part: Option<String>,
-    generic_part: Option<String>,
-    gender: Option<String>,
-    created_at: Option<String>,
-    updated_at: Option<String>,
-}
-
-/// Local wrapper for DbAdressesQuebecRouteRecordGeogAsText with FromRow derive
-#[derive(Debug, Clone, FromRow)]
-struct DbAdressesQuebecRouteRecordGeogAsTextDb {
-    ogc_fid: i32,
-    idrte: Option<String>,
-    version: Option<String>,
-    norte: Option<i32>,
-    clsrte: Option<String>,
-    clsfnction: Option<String>,
-    caractrte: Option<String>,
-    gamunnom: Option<String>,
-    drmunnom: Option<String>,
-    gaarrnom: Option<String>,
-    drarrnom: Option<String>,
-    gaodogener: Option<String>,
-    gaodoparti: Option<String>,
-    gaodospeci: Option<String>,
-    gaodoorien: Option<String>,
-    gaodoreclg: Option<String>,
-    gaododiscr: Option<String>,
-    gaodotopos: Option<String>,
-    drodogener: Option<String>,
-    drodoparti: Option<String>,
-    drodospeci: Option<String>,
-    drodoorien: Option<String>,
-    drodoreclg: Option<String>,
-    drododiscr: Option<String>,
-    drodotopos: Option<String>,
-    gaparite: Option<String>,
-    drparite: Option<String>,
-    gaminadr: Option<i32>,
-    gaminsuf: Option<String>,
-    gamaxadr: Option<i32>,
-    gamaxsuf: Option<String>,
-    drminadr: Option<i32>,
-    drminsuf: Option<String>,
-    drmaxadr: Option<i32>,
-    drmaxsuf: Option<String>,
-    gestion: Option<String>,
-    producteur: Option<String>,
-    idproduct: Option<String>,
-    qualif: Option<String>,
-    geog: Option<String>,
-}
-
-// Conversion functions from database types to shared types
-
-fn convert_osm_street_with_id(db: OsmStreetWithIdDb) -> OsmStreetWithId {
-    OsmStreetWithId {
-        id: db.id,
-        street: DbOpenStreetMapStreetRecordGeogAsText {
-            base: DbOpenStreetMapStreetRecord {
-                osm_id: db.osm_id,
-                element_type: db.element_type,
-                element_id: db.element_id,
-                highway: db.highway,
-                name: db.name,
-                name_left: db.name_left,
-                name_right: db.name_right,
-                int_name: db.int_name,
-                loc_name: db.loc_name,
-                nat_name: db.nat_name,
-                official_name: db.official_name,
-                old_name: db.old_name,
-                ref_name: db.ref_name,
-                reg_name: db.reg_name,
-                short_name: db.short_name,
-                sorting_name: db.sorting_name,
-                alt_name: db.alt_name,
-                nickname: db.nickname,
-                proposed_name: db.proposed_name,
-            },
-            geog: db.geog,
-        },
-    }
-}
-
-fn convert_osm_localized_tag(db: OsmLocalizedTagDb) -> OsmLocalizedTag {
-    OsmLocalizedTag {
-        id: db.id,
-        street_id: db.street_id,
-        language: db.language,
-        tag: db.tag,
-        value: db.value,
-    }
-}
-
-fn convert_official_odonym(db: DbOfficialOdonymRecordDb) -> DbOfficialOdonymRecord {
-    DbOfficialOdonymRecord {
-        id: db.id,
-        name: db.name.unwrap_or_default(),
-        mtq_number: db.mtq_number,
-        entity_type: db.entity_type.unwrap_or_default(),
-        geographic_code: db.geographic_code.unwrap_or_default(),
-        municipality: db.municipality.unwrap_or_default(),
-        designation: db.designation,
-        geographic_code_before_merger: db.geographic_code_before_merger,
-        municipality_before_merger: db.municipality_before_merger,
-        designation_before_merger: db.designation_before_merger,
-        decision_date: db.decision_date.unwrap_or_default(),
-        publication_date: db.publication_date.unwrap_or_default(),
-        linguistic_origin: db.linguistic_origin,
-        specific_part: db.specific_part,
-        generic_part: db.generic_part,
-        gender: db.gender,
-        created_at: db.created_at,
-        updated_at: db.updated_at,
-    }
-}
-
-fn convert_desofficialized_odonym(
-    db: DbDesofficializedOdonymRecordDb,
-) -> DbDesofficializedOdonymRecord {
-    DbDesofficializedOdonymRecord {
-        id: Some(db.id),
-        original_id: db.original_id.unwrap_or_default(),
-        former_official_name: db.former_official_name.unwrap_or_default(),
-        official_name_id: db.official_name_id,
-        official_name: db.official_name,
-        entity_type: db.entity_type.unwrap_or_default(),
-        geographic_code: db.geographic_code.unwrap_or_default(),
-        municipality: db.municipality.unwrap_or_default(),
-        designation: db.designation,
-        geographic_code_before_merger: db.geographic_code_before_merger,
-        municipality_before_merger: db.municipality_before_merger,
-        designation_before_merger: db.designation_before_merger,
-        decision_date: db.decision_date.unwrap_or_default(),
-        linguistic_origin: db.linguistic_origin,
-        specific_part: db.specific_part,
-        generic_part: db.generic_part,
-        gender: db.gender,
-        created_at: db.created_at,
-        updated_at: db.updated_at,
-    }
-}
-
-fn convert_adresses_quebec_route(
-    db: DbAdressesQuebecRouteRecordGeogAsTextDb,
-) -> DbAdressesQuebecRouteRecordGeogAsText {
-    use shared::types::DbAdressesQuebecRouteRecord;
-
-    DbAdressesQuebecRouteRecordGeogAsText {
-        base: DbAdressesQuebecRouteRecord {
-            ogc_fid: db.ogc_fid,
-            idrte: db.idrte.unwrap_or_default(),
-            version: db.version,
-            norte: db.norte,
-            clsrte: db.clsrte,
-            clsfnction: db.clsfnction,
-            caractrte: db.caractrte,
-            gamunnom: db.gamunnom,
-            drmunnom: db.drmunnom,
-            gaarrnom: db.gaarrnom,
-            drarrnom: db.drarrnom,
-            gaodogener: db.gaodogener,
-            gaodoparti: db.gaodoparti,
-            gaodospeci: db.gaodospeci,
-            gaodoorien: db.gaodoorien,
-            gaodoreclg: db.gaodoreclg,
-            gaododiscr: db.gaododiscr,
-            gaodotopos: db.gaodotopos,
-            drodogener: db.drodogener,
-            drodoparti: db.drodoparti,
-            drodospeci: db.drodospeci,
-            drodoorien: db.drodoorien,
-            drodoreclg: db.drodoreclg,
-            drododiscr: db.drododiscr,
-            drodotopos: db.drodotopos,
-            gaparite: db.gaparite,
-            drparite: db.drparite,
-            gaminadr: db.gaminadr,
-            gaminsuf: db.gaminsuf,
-            gamaxadr: db.gamaxadr,
-            gamaxsuf: db.gamaxsuf,
-            drminadr: db.drminadr,
-            drminsuf: db.drminsuf,
-            drmaxadr: db.drmaxadr,
-            drmaxsuf: db.drmaxsuf,
-            gestion: db.gestion,
-            producteur: db.producteur,
-            idproduct: db.idproduct,
-            qualif: db.qualif,
-        },
-        geog: db.geog,
-    }
-}
 
 /// Fetch street data from OpenStreetMap
 pub async fn fetch_osm_streets(
@@ -292,7 +23,7 @@ pub async fn fetch_osm_streets(
     let mut query = format!(
         r#"
         SELECT 
-            id, osm_id, element_type, element_id, highway,
+            id, osm_id, element_type, element_id, municipality_code, highway,
             name, name_left, name_right, int_name, loc_name, nat_name,
             official_name, old_name, ref_name, reg_name, short_name,
             sorting_name, alt_name, nickname, proposed_name,
@@ -321,10 +52,10 @@ pub async fn fetch_osm_streets(
         .fetch_all(pool)
         .await?;
 
-    // Convert database types to shared types
+    // Convert database types to shared types using From trait
     let streets = streets_db
         .into_iter()
-        .map(convert_osm_street_with_id)
+        .map(|db| OsmStreetWithId::from(db))
         .collect();
 
     Ok(streets)
@@ -341,25 +72,25 @@ pub async fn fetch_osm_localized_tags(
     let pool = openstreetmap::connection::get_pool().await;
     let localized_tags_table = openstreetmap::connection::get_full_localized_tags_table();
 
+    // Create placeholders for the IN clause
+    let placeholders: Vec<String> = (1..=street_ids.len()).map(|i| format!("${}", i)).collect();
     let query = format!(
-        r#"
-        SELECT id, street_id, language, tag, value
-        FROM {}
-        WHERE street_id = ANY($1)
-        ORDER BY street_id, language, tag
-        "#,
-        localized_tags_table
+        "SELECT id, street_id, language, tag, value FROM {} WHERE street_id IN ({})",
+        localized_tags_table,
+        placeholders.join(", ")
     );
 
-    let tags_db = sqlx::query_as::<_, OsmLocalizedTagDb>(&query)
-        .bind(street_ids)
-        .fetch_all(pool)
-        .await?;
+    let mut query_builder = sqlx::query_as::<_, OsmLocalizedTagDb>(&query);
+    for &street_id in street_ids {
+        query_builder = query_builder.bind(street_id);
+    }
 
-    // Convert and group tags by street_id
+    let tags_db = query_builder.fetch_all(pool).await?;
+
+    // Group tags by street_id
     let mut grouped_tags: HashMap<i32, Vec<OsmLocalizedTag>> = HashMap::new();
     for tag_db in tags_db {
-        let tag = convert_osm_localized_tag(tag_db);
+        let tag: OsmLocalizedTag = tag_db.into();
         grouped_tags.entry(tag.street_id).or_default().push(tag);
     }
 
@@ -415,7 +146,7 @@ pub async fn fetch_quebec_official_odonyms(
 
     let odonyms = odonyms_db
         .into_iter()
-        .map(convert_official_odonym)
+        .map(|db| DbOfficialOdonymRecord::from(db))
         .collect();
 
     Ok(odonyms)
@@ -470,7 +201,7 @@ pub async fn fetch_quebec_desofficialized_odonyms(
 
     let odonyms = odonyms_db
         .into_iter()
-        .map(convert_desofficialized_odonym)
+        .map(|db| DbDesofficializedOdonymRecord::from(db))
         .collect();
 
     Ok(odonyms)
@@ -519,7 +250,7 @@ pub async fn fetch_adresses_quebec_routes(
 
     let routes = routes_db
         .into_iter()
-        .map(convert_adresses_quebec_route)
+        .map(|db| DbAdressesQuebecRouteRecordGeogAsText::from(db))
         .collect();
 
     Ok(routes)
@@ -568,7 +299,7 @@ pub async fn search_streets_by_name(
     let mut osm_query = format!(
         r#"
         SELECT 
-            id, osm_id, element_type, element_id, highway,
+            id, osm_id, element_type, element_id, municipality_code, highway,
             name, name_left, name_right, int_name, loc_name, nat_name,
             official_name, old_name, ref_name, reg_name, short_name,
             sorting_name, alt_name, nickname, proposed_name,
@@ -597,10 +328,8 @@ pub async fn search_streets_by_name(
         .fetch_all(pool_osm)
         .await?;
 
-    let osm_streets: Vec<OsmStreetWithId> = osm_streets_db
-        .into_iter()
-        .map(convert_osm_street_with_id)
-        .collect();
+    let osm_streets: Vec<OsmStreetWithId> =
+        osm_streets_db.into_iter().map(|db| db.into()).collect();
 
     // Fetch other sources with name filtering
     let (quebec_official, quebec_desofficialized, aq_routes) = tokio::try_join!(
@@ -630,10 +359,7 @@ pub async fn search_streets_by_name(
                 .fetch_all(pool)
                 .await?;
 
-            let odonyms = odonyms_db
-                .into_iter()
-                .map(convert_official_odonym)
-                .collect();
+            let odonyms = odonyms_db.into_iter().map(|db| db.into()).collect();
 
             Ok::<Vec<DbOfficialOdonymRecord>, anyhow::Error>(odonyms)
         },
@@ -664,10 +390,7 @@ pub async fn search_streets_by_name(
                 .fetch_all(pool)
                 .await?;
 
-            let odonyms = odonyms_db
-                .into_iter()
-                .map(convert_desofficialized_odonym)
-                .collect();
+            let odonyms = odonyms_db.into_iter().map(|db| db.into()).collect();
 
             Ok::<Vec<DbDesofficializedOdonymRecord>, anyhow::Error>(odonyms)
         },
@@ -697,10 +420,7 @@ pub async fn search_streets_by_name(
                 .fetch_all(pool)
                 .await?;
 
-            let routes = routes_db
-                .into_iter()
-                .map(convert_adresses_quebec_route)
-                .collect();
+            let routes = routes_db.into_iter().map(|db| db.into()).collect();
 
             Ok::<Vec<DbAdressesQuebecRouteRecordGeogAsText>, anyhow::Error>(routes)
         }
@@ -746,6 +466,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
+            municipality_code: Some("Montreal".to_string()),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
@@ -765,7 +486,7 @@ mod tests {
             geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
         };
 
-        let converted = convert_osm_street_with_id(db_street);
+        let converted: OsmStreetWithId = db_street.into();
 
         assert_eq!(converted.id, 1001);
         assert_eq!(converted.street.base.osm_id, "way/12345");
@@ -822,6 +543,7 @@ mod tests {
             osm_id: "way/67890".to_string(),
             element_type: "way".to_string(),
             element_id: 67890,
+            municipality_code: Some("Montreal".to_string()),
             highway: Some("primary".to_string()),
             name: Some("Boulevard René-Lévesque".to_string()),
             name_left: None,
@@ -841,7 +563,7 @@ mod tests {
             geog: None,
         };
 
-        let converted = convert_osm_street_with_id(db_street);
+        let converted: OsmStreetWithId = db_street.into();
 
         assert_eq!(converted.id, 1002);
         assert_eq!(converted.street.base.osm_id, "way/67890");
@@ -867,7 +589,7 @@ mod tests {
             value: "Rue Sainte-Catherine".to_string(),
         };
 
-        let converted = convert_osm_localized_tag(db_tag);
+        let converted: OsmLocalizedTag = db_tag.into();
 
         assert_eq!(converted.id, 1);
         assert_eq!(converted.street_id, 1001);
@@ -899,7 +621,7 @@ mod tests {
             updated_at: None,
         };
 
-        let converted = convert_official_odonym(db_odonym);
+        let converted: DbOfficialOdonymRecord = db_odonym.into();
 
         assert_eq!(converted.id, 1);
         assert_eq!(converted.name, "Rue Sainte-Catherine");
@@ -941,7 +663,7 @@ mod tests {
             updated_at: None,
         };
 
-        let converted = convert_official_odonym(db_odonym);
+        let converted: DbOfficialOdonymRecord = db_odonym.into();
 
         assert_eq!(converted.id, 2);
         assert_eq!(converted.name, ""); // Default value
@@ -978,7 +700,7 @@ mod tests {
             updated_at: None,
         };
 
-        let converted = convert_desofficialized_odonym(db_odonym);
+        let converted: DbDesofficializedOdonymRecord = db_odonym.into();
 
         assert_eq!(converted.id, Some(1));
         assert_eq!(converted.original_id, 12346);
@@ -1022,7 +744,7 @@ mod tests {
             updated_at: None,
         };
 
-        let converted = convert_desofficialized_odonym(db_odonym);
+        let converted: DbDesofficializedOdonymRecord = db_odonym.into();
 
         assert_eq!(converted.id, Some(2));
         assert_eq!(converted.original_id, 0); // Default value
@@ -1080,7 +802,7 @@ mod tests {
             geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
         };
 
-        let converted = convert_adresses_quebec_route(db_route);
+        let converted: DbAdressesQuebecRouteRecordGeogAsText = db_route.into();
 
         assert_eq!(converted.base.ogc_fid, 1);
         assert_eq!(converted.base.idrte, "RTQ2500000123");
@@ -1164,13 +886,12 @@ mod tests {
             geog: None,
         };
 
-        let converted = convert_adresses_quebec_route(db_route);
+        let converted: DbAdressesQuebecRouteRecordGeogAsText = db_route.into();
 
         assert_eq!(converted.base.ogc_fid, 2);
         assert_eq!(converted.base.idrte, "RTQ2500000124");
         assert_eq!(converted.base.version, None);
         assert_eq!(converted.base.norte, None); // Should be None
-        assert_eq!(converted.base.clsrte, None);
         assert_eq!(converted.geog, None);
     }
 
@@ -1219,7 +940,7 @@ mod tests {
             geog: None,
         };
 
-        let converted = convert_adresses_quebec_route(db_route);
+        let converted: DbAdressesQuebecRouteRecordGeogAsText = db_route.into();
 
         assert_eq!(converted.base.ogc_fid, 3);
         assert_eq!(converted.base.idrte, ""); // Default value

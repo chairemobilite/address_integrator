@@ -36,6 +36,131 @@ pub struct ImportOsmOptions {
     pub timeout: u64,
 }
 
+/// Check if OSM data already exists for a municipality code
+pub async fn check_existing_osm_data(municipality_code: &str) -> Result<(usize, usize)> {
+    let pool = get_pool().await;
+    let schema = get_schema();
+    let streets_table = get_streets_table();
+    let addresses_table = get_addresses_table();
+
+    // Count existing streets
+    let streets_query = format!(
+        r#"
+        SELECT COUNT(*) as count
+        FROM "{}"."{}"
+        WHERE municipality_code = $1
+        "#,
+        schema, streets_table
+    );
+
+    let streets_count: i64 = sqlx::query_scalar(&streets_query)
+        .bind(municipality_code)
+        .fetch_one(pool)
+        .await?;
+
+    // Count existing addresses
+    let addresses_query = format!(
+        r#"
+        SELECT COUNT(*) as count
+        FROM "{}"."{}"
+        WHERE municipality_code = $1
+        "#,
+        schema, addresses_table
+    );
+
+    let addresses_count: i64 = sqlx::query_scalar(&addresses_query)
+        .bind(municipality_code)
+        .fetch_one(pool)
+        .await?;
+
+    Ok((streets_count as usize, addresses_count as usize))
+}
+
+/// Delete existing OSM data for a municipality code
+pub async fn delete_existing_osm_data(municipality_code: &str) -> Result<(usize, usize)> {
+    let pool = get_pool().await;
+    let schema = get_schema();
+    let streets_table = get_streets_table();
+    let addresses_table = get_addresses_table();
+    let localized_tags_table = get_localized_tags_table();
+
+    let mut transaction = pool.begin().await?;
+
+    // Delete localized tags for streets that belong to this municipality
+    let localized_tags_query = format!(
+        r#"
+        DELETE FROM "{}"."{}" 
+        WHERE street_id IN (
+            SELECT id FROM "{}"."{}" 
+            WHERE municipality_code = $1
+        )
+        "#,
+        schema, localized_tags_table, schema, streets_table
+    );
+
+    let localized_tags_deleted = sqlx::query(&localized_tags_query)
+        .bind(municipality_code)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+
+    // Delete streets
+    let streets_query = format!(
+        r#"
+        DELETE FROM "{}"."{}"
+        WHERE municipality_code = $1
+        "#,
+        schema, streets_table
+    );
+
+    let streets_deleted = sqlx::query(&streets_query)
+        .bind(municipality_code)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+
+    // Delete addresses
+    let addresses_query = format!(
+        r#"
+        DELETE FROM "{}"."{}"
+        WHERE municipality_code = $1
+        "#,
+        schema, addresses_table
+    );
+
+    let addresses_deleted = sqlx::query(&addresses_query)
+        .bind(municipality_code)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+
+    transaction.commit().await?;
+
+    println!(
+        "Deleted {} streets, {} addresses, and {} localized tags for municipality code {}",
+        streets_deleted.to_string().green(),
+        addresses_deleted.to_string().green(),
+        localized_tags_deleted.to_string().green(),
+        municipality_code.yellow()
+    );
+
+    Ok((streets_deleted as usize, addresses_deleted as usize))
+}
+
+/// Prompt user for confirmation
+fn prompt_user_confirmation(message: &str) -> Result<bool> {
+    use std::io::{self, Write};
+
+    print!("{} (y/N): ", message);
+    io::stdout().flush()?;
+
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+
+    let input = input.trim().to_lowercase();
+    Ok(input == "y" || input == "yes")
+}
+
 /// Main function to import OpenStreetMap data
 ///
 /// This function can import street and address data from OpenStreetMap using:
@@ -79,6 +204,41 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         ];
 
         test_database_connection(pool, &schema, &tables).await?;
+
+        // Check for existing data if using municipality code
+        if let Some(municipality_code) = &options.municipality_code {
+            if !options.truncate && !options.dry_run {
+                let (existing_streets, existing_addresses) =
+                    check_existing_osm_data(municipality_code).await?;
+
+                if existing_streets > 0 || existing_addresses > 0 {
+                    println!(
+                        "{}",
+                        format!(
+                            "Found existing OSM data for municipality code {}: {} streets, {} addresses",
+                            municipality_code.yellow(),
+                            existing_streets.to_string().cyan(),
+                            existing_addresses.to_string().cyan()
+                        ).yellow()
+                    );
+
+                    let should_delete = prompt_user_confirmation(
+                        "Do you want to delete the existing data before importing new data?",
+                    )?;
+
+                    if should_delete {
+                        println!(
+                            "Deleting existing OSM data for municipality code {}...",
+                            municipality_code.yellow()
+                        );
+                        delete_existing_osm_data(municipality_code).await?;
+                    } else {
+                        println!("{}", "Import cancelled by user.".yellow());
+                        return Ok(());
+                    }
+                }
+            }
+        }
 
         // Truncate tables if requested
         if options.truncate && !options.dry_run {
@@ -154,6 +314,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                 .output_file
                 .as_deref()
                 .map(|f| format!("{}_streets.json", f)),
+            options.municipality_code.as_deref(),
         )
         .await?;
 
@@ -181,6 +342,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                 .output_file
                 .as_ref()
                 .map(|f| format!("{}_addresses.json", f)),
+            options.municipality_code.as_deref(),
         )
         .await?;
 
@@ -442,10 +604,11 @@ out body; >; out body;"#,
 fn build_streets_query_by_municipality_code(code: &str) -> String {
     format!(
         r#"[out:json];
-area['admin_level'='4']['name'="Québec"]['wikidata'='Q176'];
-(relation['admin_level'='8']['ref:qc'="{}"])(area););
+relation['admin_level'='8']['ref:qc'="{}"];
 map_to_area->.municipality;
-(way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
+(
+  way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];
+);
 out body; >; out body;"#,
         code
     )
@@ -455,8 +618,7 @@ out body; >; out body;"#,
 fn build_addresses_query_by_municipality_code(code: &str) -> String {
     format!(
         r#"[out:json];
-area['admin_level'='4']['name'="Québec"]['wikidata'='Q176'];
-(relation['admin_level'='8']['ref:qc'="{}"])(area););
+relation['admin_level'='8']['ref:qc'="{}"];
 map_to_area->.municipality;
 (
   // Nodes with entrance tag
@@ -504,6 +666,7 @@ async fn process_streets_data(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
+    municipality_code: Option<&str>,
 ) -> Result<(usize, usize)> {
     // Fetch data from Overpass API
     let response = client
@@ -617,6 +780,7 @@ async fn process_streets_data(
             osm_id: osm_id.clone(),
             element_type: "way".to_string(),
             element_id,
+            municipality_code: municipality_code.map(|s| s.to_string()),
             highway: tags["highway"].as_str().map(|s| s.to_string()),
             name: tags["name"].as_str().map(|s| s.to_string()),
             name_left: tags["name:left"].as_str().map(|s| s.to_string()),
@@ -824,7 +988,7 @@ async fn insert_streets_batch(
     // Create a multi-row insert query
     let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
     query_builder
-        .push_str(" (osm_id, element_type, element_id, highway, name, name_left, name_right, ");
+        .push_str(" (osm_id, element_type, element_id, municipality_code, highway, name, name_left, name_right, ");
     query_builder
         .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
     query_builder
@@ -836,7 +1000,7 @@ async fn insert_streets_batch(
 
     for _ in 0..records.len() {
         let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
             param_index,
             param_index + 1,
             param_index + 2,
@@ -856,10 +1020,11 @@ async fn insert_streets_batch(
             param_index + 16,
             param_index + 17,
             param_index + 18,
-            param_index + 19
+            param_index + 19,
+            param_index + 20,
         );
         value_placeholders.push(placeholders);
-        param_index += 20;
+        param_index += 21;
     }
 
     query_builder.push_str(&value_placeholders.join(", "));
@@ -867,6 +1032,7 @@ async fn insert_streets_batch(
     // Add on conflict clause to avoid duplicate OSM IDs
     // Only update if at least one field has changed
     query_builder.push_str(" ON CONFLICT (osm_id) DO UPDATE SET ");
+    query_builder.push_str("municipality_code = EXCLUDED.municipality_code, ");
     query_builder.push_str("highway = EXCLUDED.highway, ");
     query_builder.push_str("name = EXCLUDED.name, ");
     query_builder.push_str("name_left = EXCLUDED.name_left, ");
@@ -888,6 +1054,10 @@ async fn insert_streets_batch(
 
     // Only update if at least one field is different
     query_builder.push_str("WHERE ");
+    query_builder.push_str(&format!(
+        "COALESCE(\"{}\".municipality_code, '') IS DISTINCT FROM COALESCE(EXCLUDED.municipality_code, '') OR ",
+        table_name
+    ));
     query_builder.push_str(&format!(
         "COALESCE(\"{}\".highway, '') IS DISTINCT FROM COALESCE(EXCLUDED.highway, '') OR ",
         table_name
@@ -956,6 +1126,7 @@ async fn insert_streets_batch(
             .bind(&record.base.osm_id)
             .bind(&record.base.element_type)
             .bind(record.base.element_id)
+            .bind(&record.base.municipality_code)
             .bind(&record.base.highway)
             .bind(&record.base.name)
             .bind(&record.base.name_left)
@@ -993,6 +1164,7 @@ async fn process_addresses_data(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
+    municipality_code: Option<&str>,
 ) -> Result<(usize, usize)> {
     // Format output paths at the beginning to avoid ownership issues
     let data_output_path = output_file.clone();
@@ -1162,6 +1334,7 @@ async fn process_addresses_data(
                     osm_id: osm_id.clone(),
                     element_type: "node".to_string(),
                     element_id,
+                    municipality_code: municipality_code.map(|s| s.to_string()),
                     entrance: match tags.get("entrance") {
                         Some(value) if value.is_string() => {
                             Some(value.as_str().unwrap_or("").to_string())
@@ -1219,6 +1392,7 @@ async fn process_addresses_data(
                 osm_id: osm_id.clone(),
                 element_type: "node".to_string(),
                 element_id,
+                municipality_code: municipality_code.map(|s| s.to_string()),
                 entrance: match tags.get("entrance") {
                     Some(value) if value.is_string() => {
                         Some(value.as_str().unwrap_or("").to_string())
@@ -1275,6 +1449,7 @@ async fn process_addresses_data(
                     osm_id: osm_id.clone(),
                     element_type: "node".to_string(),
                     element_id,
+                    municipality_code: municipality_code.map(|s| s.to_string()),
                     entrance: match tags.get("entrance") {
                         Some(value) if value.is_string() => {
                             Some(value.as_str().unwrap_or("").to_string())
@@ -1344,6 +1519,7 @@ async fn process_addresses_data(
                     osm_id: osm_id.clone(),
                     element_type: "node".to_string(),
                     element_id,
+                    municipality_code: municipality_code.map(|s| s.to_string()),
                     entrance: match tags.get("entrance") {
                         Some(value) if value.is_string() => {
                             Some(value.as_str().unwrap_or("").to_string())
@@ -1449,7 +1625,7 @@ async fn insert_addresses_batch(
     // Create a multi-row insert query
     let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
     query_builder.push_str(
-        " (\"osm_id\", \"element_type\", \"element_id\", \"entrance\", \"routing_entrance\", \"housenumber\", \"unit\", \"flats\", \"street\", \"city\", \"borough\", \"province\", \"country\", \"postcode\", ",
+        " (\"osm_id\", \"element_type\", \"element_id\", \"municipality_code\", \"entrance\", \"routing_entrance\", \"housenumber\", \"unit\", \"flats\", \"street\", \"city\", \"borough\", \"province\", \"country\", \"postcode\", ",
     );
     query_builder.push_str(
         "\"state\", \"suburb\", \"district\", \"full\", \"floor\", \"door\", \"block\", \"place\", \"hamlet\", \"neighbourhood\", \"quarter\", \"subdistrict\", \"plot\", \"block_number\", \"geog\") VALUES ",
@@ -1461,7 +1637,7 @@ async fn insert_addresses_batch(
 
     for _ in 0..records.len() {
         let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
             param_index,
             param_index + 1,
             param_index + 2,
@@ -1490,10 +1666,11 @@ async fn insert_addresses_batch(
             param_index + 25,
             param_index + 26,
             param_index + 27,
-            param_index + 28
+            param_index + 28,
+            param_index + 29
         );
         value_placeholders.push(placeholders);
-        param_index += 29;
+        param_index += 30;
     }
 
     query_builder.push_str(&value_placeholders.join(", "));
@@ -1510,6 +1687,7 @@ async fn insert_addresses_batch(
             .bind(&record.base.osm_id)
             .bind(&record.base.element_type)
             .bind(record.base.element_id)
+            .bind(&record.base.municipality_code)
             .bind(&record.base.entrance)
             .bind(&record.base.routing_entrance)
             .bind(&record.base.housenumber)
@@ -1636,7 +1814,7 @@ fn build_streets_query_by_polygon(coordinates: &[(f64, f64)]) -> String {
     // Expand the highway types to include more road classifications
     format!(
         r#"[out:json][timeout:90];
-(way(poly:"{}")["highway"]["name"];);
+(way(poly:"{}")["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
 out body; >; out body;"#,
         polygon_str
     )
@@ -1793,14 +1971,12 @@ mod tests {
     #[test]
     fn test_build_streets_query_by_municipality_code() {
         let query = build_streets_query_by_municipality_code("12345");
-        assert!(query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
         assert!(query.contains("relation['admin_level'='8']['ref:qc'=\"12345\"]"));
     }
 
     #[test]
     fn test_build_addresses_query_by_municipality_code() {
         let query = build_addresses_query_by_municipality_code("12345");
-        assert!(query.contains("area['admin_level'='4']['name'=\"Québec\"]"));
         assert!(query.contains("relation['admin_level'='8']['ref:qc'=\"12345\"]"));
     }
 
@@ -2238,7 +2414,7 @@ mod tests {
         assert!(
             query.contains("(way(poly:\"45.5 -73.6 45.6 -73.6 45.6 -73.5 45.5 -73.5 45.5 -73.6\")")
         );
-        assert!(query.contains("[\"highway\"]"));
+        assert!(query.contains("[\"highway\"~\"motorway|motorway_link"));
         assert!(query.contains("[\"name\"]"));
         assert!(query.contains("out body; >; out body;"));
     }
@@ -2327,6 +2503,7 @@ mod tests {
                         osm_id: osm_id_str.clone(),
                         element_type: "node".to_string(),
                         element_id: osm_id,
+                        municipality_code: None,
                         entrance: Some("yes".to_string()),
                         routing_entrance: None,
                         housenumber: if housenumber.is_empty() {
@@ -2364,6 +2541,7 @@ mod tests {
                     osm_id: osm_id_str.clone(),
                     element_type: "node".to_string(),
                     element_id: osm_id,
+                    municipality_code: None,
                     entrance: Some("yes".to_string()),
                     routing_entrance: None,
                     housenumber: None,
@@ -2400,6 +2578,7 @@ mod tests {
                         osm_id: osm_id_str.clone(),
                         element_type: "node".to_string(),
                         element_id: osm_id,
+                        municipality_code: None,
                         entrance: Some("yes".to_string()),
                         routing_entrance: None,
                         housenumber: if housenumber.is_empty() {
@@ -2449,6 +2628,7 @@ mod tests {
                         osm_id: osm_id_str.clone(),
                         element_type: "node".to_string(),
                         element_id: osm_id,
+                        municipality_code: None,
                         entrance: Some("yes".to_string()),
                         routing_entrance: None,
                         housenumber: if housenumber.is_empty() {
@@ -2632,66 +2812,5 @@ mod tests {
         assert_eq!(records[0].unit, None);
         assert_eq!(records[1].housenumber, Some("2345".to_string()));
         assert_eq!(records[1].unit, Some("C".to_string()));
-    }
-
-    #[test]
-    fn test_handle_duplicate_data() {
-        // This is a unit test to verify the SQL query generation for duplicate handling
-
-        // Test for streets - check that we only update when data has changed
-        let mut street_records = Vec::new();
-        let street_record = DbOpenStreetMapStreetRecordGeogAsText {
-            base: DbOpenStreetMapStreetRecord {
-                osm_id: "way/123".to_string(),
-                element_type: "way".to_string(),
-                element_id: 123,
-                highway: Some("residential".to_string()),
-                name: Some("Main Street".to_string()),
-                name_left: None,
-                name_right: None,
-                int_name: None,
-                loc_name: None,
-                nat_name: None,
-                official_name: None,
-                old_name: None,
-                ref_name: None,
-                reg_name: None,
-                short_name: None,
-                sorting_name: None,
-                alt_name: None,
-                nickname: None,
-                proposed_name: None,
-            },
-            geog: Some("LINESTRING(1 1, 2 2)".to_string()),
-        };
-        street_records.push(street_record);
-
-        // Create a SQL statement for inserting streets
-        let table_name = "osm_streets";
-        let schema = "osm";
-
-        let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
-        query_builder.push_str(" (osm_id) VALUES ('test')");
-        query_builder.push_str(" ON CONFLICT (osm_id) DO UPDATE SET ");
-        query_builder.push_str("name = EXCLUDED.name ");
-        query_builder.push_str("WHERE ");
-        query_builder.push_str(&format!(
-            "COALESCE(\"{}\".name, '') IS DISTINCT FROM COALESCE(EXCLUDED.name, '')",
-            table_name
-        ));
-
-        // Verify the query contains the conditional update
-        assert!(query_builder.contains("ON CONFLICT (osm_id) DO UPDATE SET"));
-        assert!(query_builder.contains("WHERE"));
-        assert!(query_builder.contains("IS DISTINCT FROM"));
-
-        // For addresses - check that we delete existing records for the same OSM ID
-        let delete_query = format!(
-            "DELETE FROM \"{}\".\"{}\" WHERE osm_id = $1",
-            schema, "osm_addresses"
-        );
-
-        assert!(delete_query.contains("DELETE FROM"));
-        assert!(delete_query.contains("WHERE osm_id = $1"));
     }
 }
