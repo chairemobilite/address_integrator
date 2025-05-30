@@ -9,11 +9,11 @@ static SCHEMA: OnceCell<String> = OnceCell::new();
 
 /// Get the database connection string from environment variables
 pub fn get_connection_string() -> String {
-    let host = config::get_env_value("DB_ADRESSES_QUEBEC_HOST", "localhost");
-    let port = config::get_env_value("DB_ADRESSES_QUEBEC_PORT", "5432");
-    let user = config::get_env_value("DB_ADRESSES_QUEBEC_USER", "postgres");
-    let password = config::get_env_value("DB_ADRESSES_QUEBEC_PASSWORD", "");
-    let db_name = config::get_env_value("DB_ADRESSES_QUEBEC_NAME", "postgres");
+    let host = config::get_env_value("DB_HOST", "localhost");
+    let port = config::get_env_value("DB_PORT", "5432");
+    let user = config::get_env_value("DB_USER", "postgres");
+    let password = config::get_env_value("DB_PASSWORD", "");
+    let db_name = config::get_env_value("DB_NAME", "postgres");
 
     format!(
         "postgres://{}:{}@{}:{}/{}",

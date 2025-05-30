@@ -43,11 +43,6 @@ The tool looks for the following environment variables:
 
 - `DATABASE_URL`: Full PostgreSQL connection string
 - Or individual connection parameters:
-    - `DB_QUEBEC_ODONYMS_HOST`: Database host
-    - `DB_QUEBEC_ODONYMS_PORT`: Database port
-    - `DB_QUEBEC_ODONYMS_USER`: Database user
-    - `DB_QUEBEC_ODONYMS_PASSWORD`: Database password
-    - `DB_QUEBEC_ODONYMS_NAME`: Database name
     - `DB_QUEBEC_ODONYMS_SCHEMA`: Database schema
     - `DB_QUEBEC_ODONYMS_TABLE_OFFICIAL`: Default table name for official odonyms
     - `DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED`: Default table name for desofficialized odonyms

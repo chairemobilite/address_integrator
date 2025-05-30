@@ -44,11 +44,6 @@ The tool looks for the following environment variables:
 
 - `DATABASE_URL`: Full PostgreSQL connection string
 - Or individual connection parameters:
-    - `DB_STAT_CAN_ODA_HOST`: Database host
-    - `DB_STAT_CAN_ODA_PORT`: Database port
-    - `DB_STAT_CAN_ODA_USER`: Database user
-    - `DB_STAT_CAN_ODA_PASSWORD`: Database password
-    - `DB_STAT_CAN_ODA_NAME`: Database name
     - `DB_STAT_CAN_ODA_SCHEMA`: Database schema
     - `DB_STAT_CAN_ODA_TABLE`: Default table name
 

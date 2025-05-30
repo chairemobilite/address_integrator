@@ -38,4 +38,4 @@ export const down = async function (knex: Knex): Promise<void> {
         table.dropIndex('municipality_code');
         table.dropColumn('municipality_code');
     });
-}; 
+};

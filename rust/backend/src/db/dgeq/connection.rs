@@ -17,11 +17,11 @@ static SCHEMA: OnceCell<String> = OnceCell::new();
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {
         // Build connection string directly from individual parts
-        let host = config::get_env_value("DB_DGEQ_HOST", "localhost");
-        let port = config::get_env_value("DB_DGEQ_PORT", "5432");
-        let user = config::get_env_value("DB_DGEQ_USER", "postgres");
-        let password = config::get_env_value("DB_DGEQ_PASSWORD", "postgres");
-        let db_name = config::get_env_value("DB_DGEQ_NAME", "postgres");
+        let host = config::get_env_value("DB_HOST", "localhost");
+        let port = config::get_env_value("DB_PORT", "5432");
+        let user = config::get_env_value("DB_USER", "postgres");
+        let password = config::get_env_value("DB_PASSWORD", "postgres");
+        let db_name = config::get_env_value("DB_NAME", "postgres");
 
         let database_url = format!(
             "postgres://{}:{}@{}:{}/{}",
@@ -150,20 +150,20 @@ mod tests {
     #[tokio::test]
     async fn test_get_pool_from_env_vars() {
         // Backup existing env vars
-        let original_host = env::var("DB_DGEQ_HOST").ok();
-        let original_port = env::var("DB_DGEQ_PORT").ok();
-        let original_user = env::var("DB_DGEQ_USER").ok();
-        let original_password = env::var("DB_DGEQ_PASSWORD").ok();
-        let original_name = env::var("DB_DGEQ_NAME").ok();
+        let original_host = env::var("DB_HOST").ok();
+        let original_port = env::var("DB_PORT").ok();
+        let original_user = env::var("DB_USER").ok();
+        let original_password = env::var("DB_PASSWORD").ok();
+        let original_name = env::var("DB_NAME").ok();
         let original_schema = env::var("DB_DGEQ_SCHEMA").ok();
         let original_url = env::var("DATABASE_URL").ok();
 
         // Set test env vars
-        env::set_var("DB_DGEQ_HOST", "testhost");
-        env::set_var("DB_DGEQ_PORT", "5433");
-        env::set_var("DB_DGEQ_USER", "testuser");
-        env::set_var("DB_DGEQ_PASSWORD", "testpass");
-        env::set_var("DB_DGEQ_NAME", "testdb");
+        env::set_var("DB_HOST", "testhost");
+        env::set_var("DB_PORT", "5433");
+        env::set_var("DB_USER", "testuser");
+        env::set_var("DB_PASSWORD", "testpass");
+        env::set_var("DB_NAME", "testdb");
         env::set_var("DB_DGEQ_SCHEMA", "testschema");
         env::remove_var("DATABASE_URL"); // Make sure we don't use this
 
@@ -173,24 +173,24 @@ mod tests {
 
         // Restore original env vars
         match original_host {
-            Some(val) => env::set_var("DB_DGEQ_HOST", val),
-            None => env::remove_var("DB_DGEQ_HOST"),
+            Some(val) => env::set_var("DB_HOST", val),
+            None => env::remove_var("DB_HOST"),
         }
         match original_port {
-            Some(val) => env::set_var("DB_DGEQ_PORT", val),
-            None => env::remove_var("DB_DGEQ_PORT"),
+            Some(val) => env::set_var("DB_PORT", val),
+            None => env::remove_var("DB_PORT"),
         }
         match original_user {
-            Some(val) => env::set_var("DB_DGEQ_USER", val),
-            None => env::remove_var("DB_DGEQ_USER"),
+            Some(val) => env::set_var("DB_USER", val),
+            None => env::remove_var("DB_USER"),
         }
         match original_password {
-            Some(val) => env::set_var("DB_DGEQ_PASSWORD", val),
-            None => env::remove_var("DB_DGEQ_PASSWORD"),
+            Some(val) => env::set_var("DB_PASSWORD", val),
+            None => env::remove_var("DB_PASSWORD"),
         }
         match original_name {
-            Some(val) => env::set_var("DB_DGEQ_NAME", val),
-            None => env::remove_var("DB_DGEQ_NAME"),
+            Some(val) => env::set_var("DB_NAME", val),
+            None => env::remove_var("DB_NAME"),
         }
         match original_schema {
             Some(val) => env::set_var("DB_DGEQ_SCHEMA", val),

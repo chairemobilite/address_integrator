@@ -13,42 +13,46 @@ The street queries module (`rust/backend/src/db/streets/queries.rs`) provides co
 ## Data Sources
 
 ### OpenStreetMap Streets
+
 - **Table**: `openstreetmap_streets`
 - **Type**: `OsmStreetWithId` (wraps `DbOpenStreetMapStreetRecordGeogAsText`)
-- **Key Fields**: 
-  - `name`, `official_name`, `alt_name` - Various name variants
-  - `highway` - Road classification (residential, primary, etc.)
-  - `geog` - Geographic geometry as WKT text
-  - Localized names in multiple languages
+- **Key Fields**:
+    - `name`, `official_name`, `alt_name` - Various name variants
+    - `highway` - Road classification (residential, primary, etc.)
+    - `geog` - Geographic geometry as WKT text
+    - Localized names in multiple languages
 
 ### Quebec Official Odonyms
+
 - **Table**: `quebec_official_odonyms`
 - **Type**: `DbOfficialOdonymRecord`
 - **Key Fields**:
-  - `name` - Official street name
-  - `municipality` - Municipality name
-  - `geographic_code` - Municipality code
-  - `generic_part`, `specific_part` - Street name components
-  - `decision_date`, `publication_date` - Official dates
+    - `name` - Official street name
+    - `municipality` - Municipality name
+    - `geographic_code` - Municipality code
+    - `generic_part`, `specific_part` - Street name components
+    - `decision_date`, `publication_date` - Official dates
 
 ### Quebec Desofficialized Odonyms
+
 - **Table**: `quebec_desofficialized_odonyms`
 - **Type**: `DbDesofficializedOdonymRecord`
 - **Key Fields**:
-  - `former_official_name` - Previous official name
-  - `official_name` - Current official name
-  - `municipality` - Municipality name
-  - `geographic_code` - Municipality code
+    - `former_official_name` - Previous official name
+    - `official_name` - Current official name
+    - `municipality` - Municipality name
+    - `geographic_code` - Municipality code
 
 ### Adresses Quebec Routes
+
 - **Table**: `aq_geo_aq_routes`
 - **Type**: `DbAdressesQuebecRouteRecordGeogAsText`
 - **Key Fields**:
-  - `gaodogener`, `gaodospeci` - Left side street name components
-  - `drodogener`, `drodospeci` - Right side street name components
-  - `gamunnom`, `drmunnom` - Municipality names (left/right)
-  - `clsrte` - Road classification
-  - `geog` - Geographic geometry as WKT text
+    - `gaodogener`, `gaodospeci` - Left side street name components
+    - `drodogener`, `drodospeci` - Right side street name components
+    - `gamunnom`, `drmunnom` - Municipality names (left/right)
+    - `clsrte` - Road classification
+    - `geog` - Geographic geometry as WKT text
 
 ## Available Functions
 
@@ -147,36 +151,24 @@ cargo build --bin fetch-streets
 Configure database connections using these environment variables:
 
 ### OpenStreetMap Database
+
 ```bash
-DB_OPENSTREETMAP_HOST=localhost
-DB_OPENSTREETMAP_PORT=5432
-DB_OPENSTREETMAP_USER=postgres
-DB_OPENSTREETMAP_PASSWORD=password
-DB_OPENSTREETMAP_NAME=osm_db
 DB_OPENSTREETMAP_SCHEMA=public
 DB_OPENSTREETMAP_TABLE_STREETS=openstreetmap_streets
 DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS=openstreetmap_localized_tags
 ```
 
 ### Quebec Odonyms Database
+
 ```bash
-DB_QUEBEC_ODONYMS_HOST=localhost
-DB_QUEBEC_ODONYMS_PORT=5432
-DB_QUEBEC_ODONYMS_USER=postgres
-DB_QUEBEC_ODONYMS_PASSWORD=password
-DB_QUEBEC_ODONYMS_NAME=quebec_db
 DB_QUEBEC_ODONYMS_SCHEMA=public
 DB_QUEBEC_ODONYMS_TABLE_OFFICIAL=quebec_official_odonyms
 DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED=quebec_desofficialized_odonyms
 ```
 
 ### Adresses Quebec Database
+
 ```bash
-DB_ADRESSES_QUEBEC_HOST=localhost
-DB_ADRESSES_QUEBEC_PORT=5432
-DB_ADRESSES_QUEBEC_USER=postgres
-DB_ADRESSES_QUEBEC_PASSWORD=password
-DB_ADRESSES_QUEBEC_NAME=aq_db
 DB_ADRESSES_QUEBEC_SCHEMA=aq_2024
 DB_ADRESSES_QUEBEC_TABLE_ROUTES=aq_geo_aq_routes
 ```
@@ -202,14 +194,14 @@ async fn main() -> anyhow::Result<()> {
 
     // Access street data
     for street in &results.osm_streets {
-        println!("OSM Street: {} ({})", 
+        println!("OSM Street: {} ({})",
             street.street.base.name.as_deref().unwrap_or("Unnamed"),
             street.street.base.highway.as_deref().unwrap_or("unknown")
         );
     }
 
     for odonym in &results.quebec_official_odonyms {
-        println!("Official: {} in {}", 
+        println!("Official: {} in {}",
             odonym.name,
             odonym.municipality
         );
@@ -224,23 +216,25 @@ async fn main() -> anyhow::Result<()> {
 The functions generate SQL queries like these:
 
 ### OSM Streets Query
+
 ```sql
-SELECT 
+SELECT
     id, osm_id, element_type, element_id, highway,
     name, name_left, name_right, int_name, loc_name, nat_name,
     official_name, old_name, ref_name, reg_name, short_name,
     sorting_name, alt_name, nickname, proposed_name,
     ST_AsText(geog::geometry) as geog
 FROM openstreetmap_streets
-WHERE highway IS NOT NULL 
+WHERE highway IS NOT NULL
   AND (name ILIKE '%Montreal%' OR official_name ILIKE '%Montreal%')
 ORDER BY name
 LIMIT 100;
 ```
 
 ### Quebec Official Odonyms Query
+
 ```sql
-SELECT 
+SELECT
     id, name, mtq_number, entity_type, geographic_code,
     municipality, designation, geographic_code_before_merger,
     municipality_before_merger, designation_before_merger,
@@ -254,8 +248,9 @@ LIMIT 100;
 ```
 
 ### Adresses Quebec Routes Query
+
 ```sql
-SELECT 
+SELECT
     ogc_fid, idrte, version, norte, clsrte, clsfnction, caractrte,
     gamunnom, drmunnom, gaarrnom, drarrnom, gaodogener, gaodoparti,
     gaodospeci, gaodoorien, gaodoreclg, gaododiscr, gaodotopos,
@@ -286,4 +281,4 @@ Run the tests with:
 cargo test --lib db::streets::queries
 ```
 
-Note: Tests require proper database setup and configuration. 
+Note: Tests require proper database setup and configuration.

@@ -5,11 +5,11 @@ const config: { [key: string]: Knex.Config } = {
     development: {
         client: 'postgresql',
         connection: {
-            database: process.env.DB_QUEBEC_ODONYMS_NAME,
-            host: process.env.DB_QUEBEC_ODONYMS_HOST,
-            port: Number(process.env.DB_QUEBEC_ODONYMS_PORT),
-            user: process.env.DB_QUEBEC_ODONYMS_USER,
-            password: process.env.DB_QUEBEC_ODONYMS_PASSWORD,
+            database: process.env.DB_NAME,
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD,
         },
         pool: {
             min: 2,

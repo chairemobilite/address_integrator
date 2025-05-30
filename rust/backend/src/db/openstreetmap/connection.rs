@@ -12,11 +12,11 @@ static SCHEMA: OnceCell<String> = OnceCell::new();
 /// Get the database connection string from environment variables
 pub fn get_connection_string() -> String {
     // Build connection string directly from individual parts
-    let host = config::get_env_value("DB_OPENSTREETMAP_HOST", "localhost");
-    let port = config::get_env_value("DB_OPENSTREETMAP_PORT", "5432");
-    let user = config::get_env_value("DB_OPENSTREETMAP_USER", "postgres");
-    let password = config::get_env_value("DB_OPENSTREETMAP_PASSWORD", "");
-    let db_name = config::get_env_value("DB_OPENSTREETMAP_NAME", "postgres");
+    let host = config::get_env_value("DB_HOST", "localhost");
+    let port = config::get_env_value("DB_PORT", "5432");
+    let user = config::get_env_value("DB_USER", "postgres");
+    let password = config::get_env_value("DB_PASSWORD", "");
+    let db_name = config::get_env_value("DB_NAME", "postgres");
 
     format!(
         "postgres://{}:{}@{}:{}/{}",
@@ -92,51 +92,51 @@ mod tests {
     #[tokio::test]
     async fn test_get_pool_from_env_vars() {
         // Backup existing env vars
-        let original_host = env::var("DB_OPENSTREETMAP_HOST").ok();
-        let original_port = env::var("DB_OPENSTREETMAP_PORT").ok();
-        let original_user = env::var("DB_OPENSTREETMAP_USER").ok();
-        let original_password = env::var("DB_OPENSTREETMAP_PASSWORD").ok();
-        let original_name = env::var("DB_OPENSTREETMAP_NAME").ok();
+        let original_host = env::var("DB_HOST").ok();
+        let original_port = env::var("DB_PORT").ok();
+        let original_user = env::var("DB_USER").ok();
+        let original_password = env::var("DB_PASSWORD").ok();
+        let original_name = env::var("DB_NAME").ok();
         let original_schema = env::var("DB_OPENSTREETMAP_SCHEMA").ok();
 
         // Set test env vars
-        env::set_var("DB_OPENSTREETMAP_HOST", "testhost");
-        env::set_var("DB_OPENSTREETMAP_PORT", "5433");
-        env::set_var("DB_OPENSTREETMAP_USER", "testuser");
-        env::set_var("DB_OPENSTREETMAP_PASSWORD", "testpass");
-        env::set_var("DB_OPENSTREETMAP_NAME", "testdb");
+        env::set_var("DB_HOST", "testhost");
+        env::set_var("DB_PORT", "5433");
+        env::set_var("DB_USER", "testuser");
+        env::set_var("DB_PASSWORD", "testpass");
+        env::set_var("DB_NAME", "testdb");
         env::set_var("DB_OPENSTREETMAP_SCHEMA", "testschema");
         env::remove_var("DATABASE_URL"); // Make sure we don't use this
 
         // We don't actually want to connect to a DB in tests
         // We'll verify our test setup was applied correctly
-        assert_eq!(env::var("DB_OPENSTREETMAP_HOST").unwrap(), "testhost");
-        assert_eq!(env::var("DB_OPENSTREETMAP_PORT").unwrap(), "5433");
-        assert_eq!(env::var("DB_OPENSTREETMAP_USER").unwrap(), "testuser");
-        assert_eq!(env::var("DB_OPENSTREETMAP_PASSWORD").unwrap(), "testpass");
-        assert_eq!(env::var("DB_OPENSTREETMAP_NAME").unwrap(), "testdb");
+        assert_eq!(env::var("DB_HOST").unwrap(), "testhost");
+        assert_eq!(env::var("DB_PORT").unwrap(), "5433");
+        assert_eq!(env::var("DB_USER").unwrap(), "testuser");
+        assert_eq!(env::var("DB_PASSWORD").unwrap(), "testpass");
+        assert_eq!(env::var("DB_NAME").unwrap(), "testdb");
         assert_eq!(env::var("DB_OPENSTREETMAP_SCHEMA").unwrap(), "testschema");
 
         // Restore original env vars
         match original_host {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_HOST", val),
-            None => env::remove_var("DB_OPENSTREETMAP_HOST"),
+            Some(val) => env::set_var("DB_HOST", val),
+            None => env::remove_var("DB_HOST"),
         }
         match original_port {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_PORT", val),
-            None => env::remove_var("DB_OPENSTREETMAP_PORT"),
+            Some(val) => env::set_var("DB_PORT", val),
+            None => env::remove_var("DB_PORT"),
         }
         match original_user {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_USER", val),
-            None => env::remove_var("DB_OPENSTREETMAP_USER"),
+            Some(val) => env::set_var("DB_USER", val),
+            None => env::remove_var("DB_USER"),
         }
         match original_password {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_PASSWORD", val),
-            None => env::remove_var("DB_OPENSTREETMAP_PASSWORD"),
+            Some(val) => env::set_var("DB_PASSWORD", val),
+            None => env::remove_var("DB_PASSWORD"),
         }
         match original_name {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_NAME", val),
-            None => env::remove_var("DB_OPENSTREETMAP_NAME"),
+            Some(val) => env::set_var("DB_NAME", val),
+            None => env::remove_var("DB_NAME"),
         }
         match original_schema {
             Some(val) => env::set_var("DB_OPENSTREETMAP_SCHEMA", val),

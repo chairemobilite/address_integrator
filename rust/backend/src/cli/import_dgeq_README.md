@@ -69,11 +69,6 @@ The tool looks for the following environment variables:
 
 - `DATABASE_URL`: Full PostgreSQL connection string
 - Or individual connection parameters:
-    - `DB_DGEQ_HOST`: Database host
-    - `DB_DGEQ_PORT`: Database port
-    - `DB_DGEQ_USER`: Database user
-    - `DB_DGEQ_PASSWORD`: Database password
-    - `DB_DGEQ_NAME`: Database name
     - `DB_DGEQ_SCHEMA`: Database schema
     - `DB_DGEQ_TABLE_MUNICIPALITIES`: Table name for municipalities
     - `DB_DGEQ_TABLE_ODONYMS`: Table name for odonyms

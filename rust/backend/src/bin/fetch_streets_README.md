@@ -5,14 +5,17 @@ A command-line tool to fetch street data from multiple sources (OpenStreetMap, Q
 ## Features
 
 ### Interactive Municipality Selection
+
 When no municipality is specified via command-line arguments, the tool provides an interactive autocomplete search with multiple search modes:
 
 **Search Options:**
+
 - 🏙️ **Search by municipality name**: Search using municipality names (e.g., "Montréal", "Québec")
 - 🔢 **Search by municipality code**: Search using municipality codes (e.g., "66023", "23027")
 - 🔍 **Search both**: Search across both names and codes simultaneously
 
 **Features:**
+
 - Type at least 2 characters to trigger autocomplete search
 - Shows up to 10 matching results from the DGEQ municipalities database
 - Smart ordering: exact matches first, then partial matches
@@ -31,6 +34,7 @@ When no municipality is specified via command-line arguments, the tool provides 
 ## Usage Examples
 
 ### Interactive Mode
+
 ```bash
 # Start interactive municipality selection
 cargo run --bin fetch-streets
@@ -40,6 +44,7 @@ cargo run --bin fetch-streets -- --search "rue Saint"
 ```
 
 ### Non-Interactive Mode
+
 ```bash
 # Fetch streets for a specific municipality
 cargo run --bin fetch-streets -- --municipality "Montréal" --limit 50
@@ -67,7 +72,7 @@ cargo run --bin fetch-streets -- --municipality "Québec" --output json
 Search for municipalities by name or code.
 Press Ctrl+C to cancel.
 
-? How would you like to search? › 
+? How would you like to search? ›
 ❯ 🏙️  Search by municipality name
   🔢 Search by municipality code
   🔍 Search both (name and code)
@@ -76,7 +81,7 @@ Press Ctrl+C to cancel.
 ? Search by name (min 2 characters) › mont
 🔍 Searching...
 
-? Found 5 municipalities: › 
+? Found 5 municipalities: ›
 ❯ Montréal (66023)
   Montmagny (18050)
   Montpellier (81065)
@@ -98,6 +103,7 @@ Press Ctrl+C to cancel.
 ## Data Sources
 
 The tool aggregates data from:
+
 - 🗺️ **OpenStreetMap Streets**: Street geometries and metadata
 - 🏷️ **OSM Localized Tags**: Multi-language street names
 - 🏛️ **Quebec Official Odonyms**: Official street name registry
@@ -108,4 +114,4 @@ The tool aggregates data from:
 
 - DGEQ municipalities database must be populated
 - Database connections configured for all data sources
-- Rust environment with required dependencies 
+- Rust environment with required dependencies

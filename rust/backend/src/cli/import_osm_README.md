@@ -49,11 +49,6 @@ The tool looks for the following environment variables:
 - `DATABASE_URL`: Full PostgreSQL connection string
 - `OVERPASS_API_URL`: Custom Overpass API endpoint (defaults to https://overpass-api.de/api/interpreter)
 - Or individual connection parameters:
-    - `DB_OPENSTREETMAP_HOST`: Database host
-    - `DB_OPENSTREETMAP_PORT`: Database port
-    - `DB_OPENSTREETMAP_USER`: Database user
-    - `DB_OPENSTREETMAP_PASSWORD`: Database password
-    - `DB_OPENSTREETMAP_NAME`: Database name
     - `DB_OPENSTREETMAP_SCHEMA`: Database schema
     - `DB_OPENSTREETMAP_TABLE_STREETS`: Default table name for streets
     - `DB_OPENSTREETMAP_TABLE_ADDRESSES`: Default table name for addresses
@@ -66,8 +61,6 @@ Import streets data for a specific OSM relation:
 ```bash
 cargo run --bin import-osm -- --relation-id 123456 --streets
 ```
-
-
 
 Import streets for a municipality by code:
 
