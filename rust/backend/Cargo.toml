@@ -51,7 +51,3 @@ path = "src/bin/import_dgeq.rs"
 [[bin]]
 name = "import-osm"
 path = "src/bin/import_osm.rs"
-
-[[bin]]
-name = "fetch-streets"
-path = "src/bin/fetch_streets.rs"

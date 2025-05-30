@@ -24,8 +24,6 @@ pub mod db {
     }
     pub mod openstreetmap {
         pub mod connection;
-    }
-    pub mod streets {
         pub mod queries;
     }
 }

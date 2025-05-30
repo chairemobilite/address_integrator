@@ -1,0 +1,178 @@
+use anyhow::Result;
+use shared::database_types::OsmStreetWithIdAndTagsDb;
+use shared::types::OsmStreetWithIdAndTags;
+
+use crate::db::openstreetmap;
+
+/// Fetch street data from OpenStreetMap with localized tags in a single query
+pub async fn fetch_osm_streets_by_municipality_code(
+    municipality_code: i32,
+) -> Result<Vec<OsmStreetWithIdAndTags>> {
+    let pool = openstreetmap::connection::get_pool().await;
+    let streets_table = openstreetmap::connection::get_full_streets_table();
+    let localized_tags_table = openstreetmap::connection::get_full_localized_tags_table();
+
+    let query = format!(
+        r#"
+        SELECT 
+            s.id, s.osm_id, s.element_type, s.element_id, s.municipality_code, s.highway,
+            s.name, s.name_left, s.name_right, s.int_name, s.loc_name, s.nat_name,
+            s.official_name, s.old_name, s.ref_name, s.reg_name, s.short_name,
+            s.sorting_name, s.alt_name, s.nickname, s.proposed_name,
+            ST_AsText(s.geog::geometry) as geog,
+            COALESCE(
+                JSON_AGG(
+                    JSON_BUILD_OBJECT(
+                        'id', lt.id,
+                        'street_id', lt.street_id,
+                        'language', lt.language,
+                        'tag', lt.tag,
+                        'value', lt.value
+                    ) ORDER BY lt.language, lt.tag
+                ) FILTER (WHERE lt.id IS NOT NULL),
+                '[]'::json
+            )::text as localized_tags_json
+        FROM {} s
+        LEFT JOIN {} lt ON s.id = lt.street_id
+        WHERE s.municipality_code = $1
+        GROUP BY s.id, s.osm_id, s.element_type, s.element_id, s.municipality_code, s.highway,
+                 s.name, s.name_left, s.name_right, s.int_name, s.loc_name, s.nat_name,
+                 s.official_name, s.old_name, s.ref_name, s.reg_name, s.short_name,
+                 s.sorting_name, s.alt_name, s.nickname, s.proposed_name, s.geog
+        ORDER BY s.id
+        "#,
+        streets_table, localized_tags_table
+    );
+
+    let streets_db = sqlx::query_as::<_, OsmStreetWithIdAndTagsDb>(&query)
+        .bind(municipality_code)
+        .fetch_all(pool)
+        .await?;
+
+    // Convert database types to shared types using From trait
+    let streets = streets_db
+        .into_iter()
+        .map(|db| OsmStreetWithIdAndTags::from(db))
+        .collect();
+
+    Ok(streets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_fetch_osm_streets_by_municipality_code() {
+        // This test would require a test database setup
+        // For now, we'll just test that the function compiles
+        let result = fetch_osm_streets_by_municipality_code(66023).await;
+        // In a real test environment, you would assert the result
+        println!("OSM streets with tags query test: {:?}", result.is_ok());
+    }
+
+    #[test]
+    fn test_convert_osm_street_with_id_and_tags() {
+        use shared::database_types::OsmStreetWithIdAndTagsDb;
+        use shared::types::OsmStreetWithIdAndTags;
+
+        let db_street = OsmStreetWithIdAndTagsDb {
+            id: 1001,
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            municipality_code: Some("66023".to_string()),
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
+            name_right: Some("Rue Sainte-Catherine Est".to_string()),
+            int_name: Some("Saint Catherine Street".to_string()),
+            loc_name: Some("Ste-Cath".to_string()),
+            nat_name: None,
+            official_name: Some("Rue Sainte-Catherine".to_string()),
+            old_name: Some("Rue Sainte-Catherine Ouest".to_string()),
+            ref_name: None,
+            reg_name: None,
+            short_name: Some("Ste-Cath".to_string()),
+            sorting_name: None,
+            alt_name: Some("Sainte-Catherine".to_string()),
+            nickname: None,
+            proposed_name: None,
+            geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
+            localized_tags_json: Some(r#"[
+                {"id": 1, "street_id": 1001, "language": "fr", "tag": "name", "value": "Rue Sainte-Catherine"},
+                {"id": 2, "street_id": 1001, "language": "en", "tag": "name", "value": "Saint Catherine Street"},
+                {"id": 3, "street_id": 1001, "language": "fr", "tag": "alt_name", "value": "Ste-Catherine"}
+            ]"#.to_string()),
+        };
+
+        let converted: OsmStreetWithIdAndTags = db_street.into();
+
+        assert_eq!(converted.id, 1001);
+        assert_eq!(converted.osm_id, "way/12345");
+        assert_eq!(converted.element_type, "way");
+        assert_eq!(converted.element_id, 12345);
+        assert_eq!(converted.highway, Some("residential".to_string()));
+        assert_eq!(converted.name, Some("Rue Sainte-Catherine".to_string()));
+
+        // Test localized tags structure
+        assert_eq!(converted.localized_tags.len(), 2); // fr and en
+
+        // Test French tags
+        let fr_tags = converted.localized_tags.get("fr").unwrap();
+        assert_eq!(fr_tags.get("name").unwrap(), "Rue Sainte-Catherine");
+        assert_eq!(fr_tags.get("alt_name").unwrap(), "Ste-Catherine");
+
+        // Test English tags
+        let en_tags = converted.localized_tags.get("en").unwrap();
+        assert_eq!(en_tags.get("name").unwrap(), "Saint Catherine Street");
+
+        assert_eq!(
+            converted.geog,
+            Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string())
+        );
+    }
+
+    #[test]
+    fn test_convert_osm_street_with_id_and_tags_no_localized_tags() {
+        use shared::database_types::OsmStreetWithIdAndTagsDb;
+        use shared::types::OsmStreetWithIdAndTags;
+
+        let db_street = OsmStreetWithIdAndTagsDb {
+            id: 1002,
+            osm_id: "way/67890".to_string(),
+            element_type: "way".to_string(),
+            element_id: 67890,
+            municipality_code: Some("66023".to_string()),
+            highway: Some("primary".to_string()),
+            name: Some("Boulevard René-Lévesque".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+            geog: None,
+            localized_tags_json: None, // No localized tags
+        };
+
+        let converted: OsmStreetWithIdAndTags = db_street.into();
+
+        assert_eq!(converted.id, 1002);
+        assert_eq!(converted.osm_id, "way/67890");
+        assert_eq!(converted.element_type, "way");
+        assert_eq!(converted.element_id, 67890);
+        assert_eq!(converted.highway, Some("primary".to_string()));
+        assert_eq!(converted.name, Some("Boulevard René-Lévesque".to_string()));
+        assert_eq!(converted.localized_tags.len(), 0); // No localized tags
+        assert_eq!(converted.geog, None);
+    }
+}
