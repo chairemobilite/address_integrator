@@ -184,6 +184,32 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         schema, streets_table, addresses_table, localized_tags_table
     );
 
+    // Print environment variable debug info
+    println!("=== ENVIRONMENT VARIABLES DEBUG ===");
+    println!(
+        "DB_OPENSTREETMAP_SCHEMA: {}",
+        config::get_env_value("DB_OPENSTREETMAP_SCHEMA", "public")
+    );
+    println!(
+        "DB_OPENSTREETMAP_TABLE_STREETS: {}",
+        config::get_env_value("DB_OPENSTREETMAP_TABLE_STREETS", "openstreetmap_streets")
+    );
+    println!(
+        "DB_OPENSTREETMAP_TABLE_ADDRESSES: {}",
+        config::get_env_value(
+            "DB_OPENSTREETMAP_TABLE_ADDRESSES",
+            "openstreetmap_addresses"
+        )
+    );
+    println!(
+        "DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS: {}",
+        config::get_env_value(
+            "DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS",
+            "openstreetmap_localized_tags"
+        )
+    );
+    println!("====================================");
+
     // Skip DB operations if requested
     if options.skip_db {
         println!("{}", "SKIP_DB: Skipping all database operations".yellow());
@@ -431,6 +457,7 @@ async fn test_database_connection(
     tables: &[&str],
 ) -> Result<()> {
     println!("Testing database connection...");
+
     match tokio::time::timeout(
         Duration::from_secs(5),
         sqlx::query("SELECT 1").execute(pool),
@@ -443,16 +470,25 @@ async fn test_database_connection(
 
                 // Get database and schema information
                 println!("Getting database connection details...");
-                let db_info = sqlx::query_scalar::<_, String>(
-                    "SELECT current_database() || '.' || current_schema()",
-                )
-                .fetch_optional(pool)
-                .await;
+                let db_info = sqlx::query_scalar::<_, String>("SELECT current_database()")
+                    .fetch_optional(pool)
+                    .await;
 
                 match db_info {
-                    Ok(Some(info)) => println!("Connected to database.schema: {}", info),
-                    Ok(None) => println!("Connected but couldn't determine database and schema"),
+                    Ok(Some(info)) => println!("Connected to database: {}", info),
+                    Ok(None) => println!("Connected but couldn't determine database name"),
                     Err(e) => println!("Error getting database info: {}", e),
+                }
+
+                // Get current schema
+                let schema_info = sqlx::query_scalar::<_, String>("SELECT current_schema()")
+                    .fetch_optional(pool)
+                    .await;
+
+                match schema_info {
+                    Ok(Some(info)) => println!("Current schema: {}", info),
+                    Ok(None) => println!("Could not determine current schema"),
+                    Err(e) => println!("Error getting schema info: {}", e),
                 }
 
                 // Test all tables exist
@@ -472,8 +508,37 @@ async fn test_database_connection(
                         Ok(result) => match result {
                             Ok(count) => {
                                 if count > 0 {
-                                    println!("Table {}.{} exists", schema, table_name);
+                                    println!("✓ Table {}.{} exists", schema, table_name);
                                 } else {
+                                    println!("✗ Table {}.{} does not exist", schema, table_name);
+
+                                    // Let's see what tables do exist in this schema
+                                    println!(
+                                        "Checking what tables exist in schema '{}'...",
+                                        schema
+                                    );
+                                    let existing_tables_query = format!(
+                                        "SELECT table_name FROM information_schema.tables WHERE table_schema = '{}' ORDER BY table_name",
+                                        schema
+                                    );
+
+                                    match sqlx::query_scalar::<_, String>(&existing_tables_query)
+                                        .fetch_all(pool)
+                                        .await
+                                    {
+                                        Ok(existing_tables) => {
+                                            if existing_tables.is_empty() {
+                                                println!("No tables found in schema '{}'", schema);
+                                            } else {
+                                                println!(
+                                                    "Tables found in schema '{}': {:?}",
+                                                    schema, existing_tables
+                                                );
+                                            }
+                                        }
+                                        Err(e) => println!("Error checking existing tables: {}", e),
+                                    }
+
                                     let err =
                                         format!("Table {}.{} does not exist", schema, table_name);
                                     println!("{}", err.red());

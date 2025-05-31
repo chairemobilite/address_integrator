@@ -16,7 +16,7 @@ pub fn get_connection_string() -> String {
     let port = config::get_env_value("DB_PORT", "5432");
     let user = config::get_env_value("DB_USER", "postgres");
     let password = config::get_env_value("DB_PASSWORD", "");
-    let db_name = config::get_env_value("DB_OPENSTREETMAP_NAME", "postgres");
+    let db_name = config::get_env_value("DB_NAME", "address_integrator");
 
     format!(
         "postgres://{}:{}@{}:{}/{}",
@@ -96,7 +96,7 @@ mod tests {
         let original_port = env::var("DB_PORT").ok();
         let original_user = env::var("DB_USER").ok();
         let original_password = env::var("DB_PASSWORD").ok();
-        let original_name = env::var("DB_OPENSTREETMAP_NAME").ok();
+        let original_name = env::var("DB_NAME").ok();
         let original_schema = env::var("DB_OPENSTREETMAP_SCHEMA").ok();
 
         // Set test env vars
@@ -104,7 +104,7 @@ mod tests {
         env::set_var("DB_PORT", "5433");
         env::set_var("DB_USER", "testuser");
         env::set_var("DB_PASSWORD", "testpass");
-        env::set_var("DB_OPENSTREETMAP_NAME", "testdb");
+        env::set_var("DB_NAME", "testdb");
         env::set_var("DB_OPENSTREETMAP_SCHEMA", "testschema");
         env::remove_var("DATABASE_URL"); // Make sure we don't use this
 
@@ -114,7 +114,7 @@ mod tests {
         assert_eq!(env::var("DB_PORT").unwrap(), "5433");
         assert_eq!(env::var("DB_USER").unwrap(), "testuser");
         assert_eq!(env::var("DB_PASSWORD").unwrap(), "testpass");
-        assert_eq!(env::var("DB_OPENSTREETMAP_NAME").unwrap(), "testdb");
+        assert_eq!(env::var("DB_NAME").unwrap(), "testdb");
         assert_eq!(env::var("DB_OPENSTREETMAP_SCHEMA").unwrap(), "testschema");
 
         // Restore original env vars
@@ -135,8 +135,8 @@ mod tests {
             None => env::remove_var("DB_PASSWORD"),
         }
         match original_name {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_NAME", val),
-            None => env::remove_var("DB_OPENSTREETMAP_NAME"),
+            Some(val) => env::set_var("DB_NAME", val),
+            None => env::remove_var("DB_NAME"),
         }
         match original_schema {
             Some(val) => env::set_var("DB_OPENSTREETMAP_SCHEMA", val),

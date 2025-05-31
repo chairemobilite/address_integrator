@@ -7,7 +7,7 @@ use crate::db::openstreetmap;
 
 /// Fetch street data from OpenStreetMap with localized tags in a single query
 pub async fn fetch_osm_streets_by_municipality_code(
-    municipality_code: &str,
+    municipality_code: i32,
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
     fetch_osm_streets_by_municipality_code_with_pool(municipality_code, None).await
 }
@@ -15,7 +15,7 @@ pub async fn fetch_osm_streets_by_municipality_code(
 /// Fetch street data from OpenStreetMap with localized tags in a single query
 /// Optionally accepts a custom pool for testing
 pub async fn fetch_osm_streets_by_municipality_code_with_pool(
-    municipality_code: &str,
+    municipality_code: i32,
     custom_pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
     let pool = match custom_pool {

@@ -79,7 +79,7 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
         .expect("Failed to insert test street");
 
     // Test the query function
-    let result = fetch_osm_streets_by_municipality_code_with_pool("98765", Some(&pool)).await;
+    let result = fetch_osm_streets_by_municipality_code_with_pool(98765, Some(&pool)).await;
 
     // Cleanup test data
     cleanup_test_data(&pool)
@@ -134,8 +134,7 @@ async fn test_fetch_osm_streets_by_municipality_code_no_results() {
 
     // Test with a municipality code that doesn't exist
     let result =
-        fetch_osm_streets_by_municipality_code_with_pool("99999", Some(&get_test_pool().await))
-            .await;
+        fetch_osm_streets_by_municipality_code_with_pool(99999, Some(&get_test_pool().await)).await;
 
     assert!(result.is_ok(), "Query should succeed even with no results");
     let streets = result.unwrap();
@@ -174,7 +173,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     tx.commit().await.expect("Failed to commit transaction");
 
     // Test the query function
-    let result = fetch_osm_streets_by_municipality_code_with_pool("98765", Some(&pool)).await;
+    let result = fetch_osm_streets_by_municipality_code_with_pool(98765, Some(&pool)).await;
 
     // Cleanup
     sqlx::query(&format!(
