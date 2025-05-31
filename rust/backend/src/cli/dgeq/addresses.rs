@@ -33,7 +33,7 @@ pub async fn process_addresses_file(
     let header_line = lines.next().context("File is empty")??;
 
     // Expected headers for addresses CSV
-    let expected_headers = [
+    let expected_header_columns = [
         "NO_SEQNC_NO_CIVQ",
         "NO_SEQNC_ODONM",
         "DH_MAJ",
@@ -47,9 +47,12 @@ pub async fn process_addresses_file(
     ];
 
     // Check all expected headers are present
-    for header in &expected_headers {
-        if !header_line.contains(header) {
-            println!("WARNING: Missing header in addresses file: {}", header);
+    for header_column in &expected_header_columns {
+        if !header_line.contains(header_column) {
+            println!(
+                "WARNING: Missing header in addresses file: {}",
+                header_column
+            );
         }
     }
 
