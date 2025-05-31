@@ -60,7 +60,7 @@ pub async fn process_addresses_file(
     let mut records_processed = 0;
     let mut records_inserted = 0;
     let mut batch = Vec::with_capacity(batch_size);
-    let mut transaction = None;
+    let mut transaction: Option<Transaction<'_, Postgres>> = None;
 
     // Process each line
     for (i, line_result) in lines.enumerate() {
