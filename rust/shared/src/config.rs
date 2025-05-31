@@ -27,10 +27,45 @@ fn get_env_path() -> PathBuf {
         return PathBuf::from(test_path);
     }
 
-    // Get the parent directory of the current directory
+    // Walk up the directory tree to find the .env file or workspace root
     match env::current_dir() {
-        Ok(dir) => {
-            let parent_dir = dir.parent().unwrap_or(&dir);
+        Ok(mut dir) => {
+            // Look for .env file in current directory and parent directories
+            loop {
+                let env_path = dir.join(".env");
+
+                if env_path.exists() {
+                    return env_path;
+                }
+
+                // Also check for workspace indicators (package.json, Cargo.toml at root)
+                let workspace_indicators = [dir.join("package.json"), dir.join("Cargo.toml")];
+
+                for indicator in &workspace_indicators {
+                    if indicator.exists() {
+                        let potential_env = dir.join(".env");
+                        if potential_env.exists() {
+                            return potential_env;
+                        }
+                    }
+                }
+
+                // Try to go up one level
+                match dir.parent() {
+                    Some(parent) => {
+                        dir = parent.to_path_buf();
+                    }
+                    None => {
+                        break;
+                    }
+                }
+            }
+
+            // Fallback: try the original logic
+            let original_current_dir = env::current_dir().unwrap();
+            let parent_dir = original_current_dir
+                .parent()
+                .unwrap_or(&original_current_dir);
             parent_dir.join(".env")
         }
         Err(_) => PathBuf::from("../.env"),

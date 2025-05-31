@@ -1,0 +1,140 @@
+# Database Integration Tests
+
+This directory contains integration tests that require a real database connection. These tests are designed to verify that the database queries work correctly with actual PostgreSQL databases.
+
+## Setup
+
+### 1. Test Database
+
+You'll need a PostgreSQL database for testing. It's recommended to use a separate database from your development database.
+
+### 2. Environment Variables
+
+Set the following environment variables to configure the test database connection:
+
+```bash
+# Required to enable integration tests
+export RUN_INTEGRATION_TESTS=true
+
+# Database connection
+export TEST_DB_HOST="localhost"
+export TEST_DB_PORT="5432"
+export TEST_DB_USER="postgres"
+export TEST_DB_PASSWORD="your_password"
+export TEST_DB_NAME="address_integrator_test"
+```
+
+**Note**: The test environment uses the same table and schema naming pattern as production (`DB_OPENSTREETMAP_*`) but with a `TEST_` prefix. This ensures the test database structure matches production exactly, just in a separate database instance.
+
+### 3. Database Schema
+
+Make sure your test database has the required tables. You can run the migrations on your test database:
+
+```bash
+# Run migrations on test database
+cd backend/src/db/openStreetMap/migrations/
+# Apply migrations to your test database
+```
+
+## Running Tests
+
+### Run All Integration Tests
+
+```bash
+# From the rust/backend directory
+RUN_INTEGRATION_TESTS=true cargo test --tests
+
+# Or with environment file
+source .env.test
+cargo test --tests
+```
+
+### Run Specific Test Files
+
+```bash
+# Run only OpenStreetMap integration tests
+RUN_INTEGRATION_TESTS=true cargo test --test openstreetmap_integration_tests
+
+# Run with output
+RUN_INTEGRATION_TESTS=true cargo test --test openstreetmap_integration_tests -- --nocapture
+```
+
+### Skip Integration Tests
+
+If you don't set `RUN_INTEGRATION_TESTS=true`, the integration tests will be skipped automatically:
+
+```bash
+# This will skip integration tests
+cargo test --tests
+```
+
+## Test Structure
+
+### Common Utilities (`common/mod.rs`)
+
+- `get_test_pool()`: Creates a database connection pool for tests
+- `get_test_schema()`: Returns the test schema name
+- `should_run_integration_tests()`: Checks if integration tests should run
+- `skip_if_no_integration_tests!()`: Macro to skip tests when disabled
+- `test_data` module: Utilities for inserting and cleaning up test data
+
+### Test Files
+
+- `openstreetmap_integration_tests.rs`: Tests for OpenStreetMap queries
+- More test files can be added for other modules (quebec_odonyms, etc.)
+
+## Best Practices
+
+1. **Isolation**: Each test should clean up its own data
+2. **Transactions**: Use transactions for test data when possible
+3. **Unique IDs**: Use unique identifiers in test data to avoid conflicts
+4. **Environment Separation**: Always use a separate test database
+5. **Documentation**: Document any special setup requirements for new tests
+
+## Example .env.test File
+
+Create a `.env.test` file in the `rust/backend` directory:
+
+```bash
+RUN_INTEGRATION_TESTS=true
+
+# Database connection
+TEST_DB_HOST=localhost
+TEST_DB_PORT=5432
+TEST_DB_USER=postgres
+TEST_DB_PASSWORD=your_password
+TEST_DB_NAME=address_integrator_test
+
+# Schema and table names
+TEST_DB_OPENSTREETMAP_SCHEMA=test_openstreetmap
+TEST_DB_OPENSTREETMAP_TABLE_STREETS=openstreetmap_streets
+TEST_DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS=openstreetmap_localized_tags
+```
+
+Then source it before running tests:
+
+```bash
+source .env.test
+cargo test --tests
+```
+
+## Troubleshooting
+
+### Connection Errors
+
+- Verify your database is running
+- Check connection parameters
+- Ensure the test database exists
+- Verify user permissions
+
+### Schema Errors
+
+- Make sure migrations have been applied to the test database
+- Check that the schema name matches your configuration
+- Verify table names match the expected names
+
+### Test Failures
+
+- Check that test data is being properly cleaned up
+- Verify that tests aren't interfering with each other
+- Look for unique constraint violations from previous test runs 

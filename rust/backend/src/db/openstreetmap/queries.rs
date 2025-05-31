@@ -1,14 +1,28 @@
 use anyhow::Result;
 use shared::database_types::OsmStreetWithIdAndTagsDb;
 use shared::types::OsmStreetWithIdAndTags;
+use sqlx::{Pool, Postgres};
 
 use crate::db::openstreetmap;
 
 /// Fetch street data from OpenStreetMap with localized tags in a single query
 pub async fn fetch_osm_streets_by_municipality_code(
-    municipality_code: i32,
+    municipality_code: &str,
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
-    let pool = openstreetmap::connection::get_pool().await;
+    fetch_osm_streets_by_municipality_code_with_pool(municipality_code, None).await
+}
+
+/// Fetch street data from OpenStreetMap with localized tags in a single query
+/// Optionally accepts a custom pool for testing
+pub async fn fetch_osm_streets_by_municipality_code_with_pool(
+    municipality_code: &str,
+    custom_pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<OsmStreetWithIdAndTags>> {
+    let pool = match custom_pool {
+        Some(pool) => pool,
+        None => openstreetmap::connection::get_pool().await,
+    };
+
     let streets_table = openstreetmap::connection::get_full_streets_table();
     let localized_tags_table = openstreetmap::connection::get_full_localized_tags_table();
 
@@ -60,16 +74,9 @@ pub async fn fetch_osm_streets_by_municipality_code(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
-    #[tokio::test]
-    async fn test_fetch_osm_streets_by_municipality_code() {
-        // This test would require a test database setup
-        // For now, we'll just test that the function compiles
-        let result = fetch_osm_streets_by_municipality_code(66023).await;
-        // In a real test environment, you would assert the result
-        println!("OSM streets with tags query test: {:?}", result.is_ok());
-    }
+    // Note: Database integration tests are located in rust/backend/tests/
+    // Run with: RUN_INTEGRATION_TESTS=true cargo test --test openstreetmap_integration_tests
 
     #[test]
     fn test_convert_osm_street_with_id_and_tags() {
@@ -174,5 +181,108 @@ mod tests {
         assert_eq!(converted.name, Some("Boulevard René-Lévesque".to_string()));
         assert_eq!(converted.localized_tags.len(), 0); // No localized tags
         assert_eq!(converted.geog, None);
+    }
+
+    #[test]
+    fn test_convert_malformed_localized_tags_json() {
+        use shared::database_types::OsmStreetWithIdAndTagsDb;
+        use shared::types::OsmStreetWithIdAndTags;
+
+        let db_street = OsmStreetWithIdAndTagsDb {
+            id: 1003,
+            osm_id: "way/99999".to_string(),
+            element_type: "way".to_string(),
+            element_id: 99999,
+            municipality_code: Some("66023".to_string()),
+            highway: Some("residential".to_string()),
+            name: Some("Test Street".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+            geog: None,
+            localized_tags_json: Some("invalid json".to_string()), // Malformed JSON
+        };
+
+        let converted: OsmStreetWithIdAndTags = db_street.into();
+
+        // Should handle malformed JSON gracefully
+        assert_eq!(converted.localized_tags.len(), 0);
+        assert_eq!(converted.name, Some("Test Street".to_string()));
+    }
+
+    #[test]
+    fn test_localized_tags_organization() {
+        use shared::database_types::OsmStreetWithIdAndTagsDb;
+        use shared::types::OsmStreetWithIdAndTags;
+
+        let db_street = OsmStreetWithIdAndTagsDb {
+            id: 1004,
+            osm_id: "way/11111".to_string(),
+            element_type: "way".to_string(),
+            element_id: 11111,
+            municipality_code: Some("66023".to_string()),
+            highway: Some("residential".to_string()),
+            name: Some("Multi Language Street".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+            geog: None,
+            localized_tags_json: Some(r#"[
+                {"id": 1, "street_id": 1004, "language": "fr", "tag": "name", "value": "Rue Multilingue"},
+                {"id": 2, "street_id": 1004, "language": "fr", "tag": "alt_name", "value": "Rue Multi"},
+                {"id": 3, "street_id": 1004, "language": "fr", "tag": "old_name", "value": "Ancienne Rue"},
+                {"id": 4, "street_id": 1004, "language": "en", "tag": "name", "value": "Multilingual Street"},
+                {"id": 5, "street_id": 1004, "language": "en", "tag": "alt_name", "value": "Multi Street"},
+                {"id": 6, "street_id": 1004, "language": "es", "tag": "name", "value": "Calle Multilingüe"}
+            ]"#.to_string()),
+        };
+
+        let converted: OsmStreetWithIdAndTags = db_street.into();
+
+        // Should have 3 languages
+        assert_eq!(converted.localized_tags.len(), 3);
+        assert!(converted.localized_tags.contains_key("fr"));
+        assert!(converted.localized_tags.contains_key("en"));
+        assert!(converted.localized_tags.contains_key("es"));
+
+        // Test French tags (3 different tag types)
+        let fr_tags = converted.localized_tags.get("fr").unwrap();
+        assert_eq!(fr_tags.len(), 3);
+        assert_eq!(fr_tags.get("name").unwrap(), "Rue Multilingue");
+        assert_eq!(fr_tags.get("alt_name").unwrap(), "Rue Multi");
+        assert_eq!(fr_tags.get("old_name").unwrap(), "Ancienne Rue");
+
+        // Test English tags (2 tag types)
+        let en_tags = converted.localized_tags.get("en").unwrap();
+        assert_eq!(en_tags.len(), 2);
+        assert_eq!(en_tags.get("name").unwrap(), "Multilingual Street");
+        assert_eq!(en_tags.get("alt_name").unwrap(), "Multi Street");
+
+        // Test Spanish tags (1 tag type)
+        let es_tags = converted.localized_tags.get("es").unwrap();
+        assert_eq!(es_tags.len(), 1);
+        assert_eq!(es_tags.get("name").unwrap(), "Calle Multilingüe");
     }
 }

@@ -6,8 +6,6 @@ pub mod cli {
     pub mod import_stat_can_oda;
 }
 
-pub mod config;
-
 pub mod db {
     pub mod adresses_quebec {
         pub mod connection;
@@ -36,5 +34,5 @@ pub use mappers::*;
 
 pub fn init() {
     // Initialize configuration from .env
-    config::init();
+    shared::config::init();
 }

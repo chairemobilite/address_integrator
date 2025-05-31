@@ -1,5 +1,5 @@
-use crate::config;
 use once_cell::sync::OnceCell;
+use shared::config;
 use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
 use std::time::Duration;
 

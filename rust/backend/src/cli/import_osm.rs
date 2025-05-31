@@ -16,10 +16,10 @@ use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 use url;
 
-use crate::config;
 use crate::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_pool, get_schema, get_streets_table,
 };
+use shared::config;
 
 /// Options for importing OpenStreetMap data
 pub struct ImportOsmOptions {

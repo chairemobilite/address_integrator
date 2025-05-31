@@ -1,5 +1,5 @@
-use crate::config;
 use once_cell::sync::OnceCell;
+use shared::config;
 use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
 
 static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
