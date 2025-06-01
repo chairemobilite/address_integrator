@@ -64,7 +64,7 @@ pub async fn process_addresses_file(
 
     // Process each line
     for (i, line_result) in lines.enumerate() {
-        let line = line_result.context(format!("Error reading line {}", i + 2))?;
+        let line = line_result.context(format!("Error reading line {}", i + 2))?; // line 1 was consumed to check headers
         let record =
             parse_address_line(&line).context(format!("Error parsing line {}: {}", i + 2, line))?;
 
@@ -148,7 +148,6 @@ pub async fn process_addresses_file(
 fn parse_address_line(line: &str) -> Result<AddressDbRecord> {
     let parts: Vec<&str> = line.split(';').collect();
 
-    // The data appears to have 10 fields, not 14
     if parts.len() < 10 {
         return Err(anyhow::anyhow!(
             "Invalid address line, expected at least 10 fields, got {}",
