@@ -1,0 +1,321 @@
+# Rust Patterns & Best Practices Guide
+
+A comprehensive guide to common Rust patterns and idioms discussed related to this project.
+
+## Table of Contents
+- [Option Handling: `unwrap` variants](#option-handling-unwrap-variants)
+- [Pattern Matching: `if let Some()`](#pattern-matching-if-let-some)
+- [Async/Await: Rust vs JavaScript](#asyncawait-rust-vs-javascript)
+- [Error Handling: `.context()` with `anyhow`](#error-handling-context-with-anyhow)
+- [File I/O: `.lines()` and Memory Management](#file-io-lines-and-memory-management)
+
+---
+
+## Option Handling: `unwrap` variants
+
+### 🚨 `unwrap()` - Dangerous but Simple
+
+```rust
+let some_value = Some(42);
+let none_value: Option<i32> = None;
+
+let x = some_value.unwrap();  // ✅ Returns 42
+let y = none_value.unwrap();  // 💥 PANIC! Program crashes
+```
+
+**Use when**: You're 100% certain it contains a value (usually bad practice in production!)
+
+### 🛡️ `unwrap_or(default)` - Safe with Default
+
+```rust
+let some_value = Some(42);
+let none_value: Option<i32> = None;
+
+let x = some_value.unwrap_or(0);   // ✅ Returns 42
+let y = none_value.unwrap_or(0);   // ✅ Returns 0 (default)
+```
+
+**Use when**: You have a simple, cheap default value
+
+### ⚡ `unwrap_or_else(closure)` - Safe with Computed Default
+
+```rust
+let some_value = Some(42);
+let none_value: Option<i32> = None;
+
+let x = some_value.unwrap_or_else(|| expensive_computation());  // ✅ Returns 42, closure NOT called
+let y = none_value.unwrap_or_else(|| expensive_computation());  // ✅ Calls closure, returns result
+```
+
+**Use when**: Default value is expensive to compute or needs context
+
+### Real-World Examples
+
+```rust
+// Configuration loading
+let port = config.get("port").unwrap_or(8080);
+
+let db_url = config.get("database_url")
+    .unwrap_or_else(|| format!("postgresql://localhost/{}", app_name));
+
+// File operations
+let content = fs::read_to_string("config.txt")
+    .unwrap_or_else(|_| generate_default_config());
+```
+
+### Quick Reference
+
+| Method | Safety | When Default Computed | Use Case |
+|---------|--------|----------------------|----------|
+| `unwrap()` | ❌ Panics | N/A | Never in production |
+| `unwrap_or(val)` | ✅ Safe | Always | Cheap defaults |
+| `unwrap_or_else(fn)` | ✅ Safe | Only when needed | Expensive defaults |
+
+---
+
+## Pattern Matching: `if let Some()`
+
+### When to Use `if let Some()` vs `.is_some()`
+
+#### ✅ Use `if let Some(value)` when extracting and using the value:
+
+```rust
+let pool: Option<&Pool<Postgres>> = get_pool();
+
+if let Some(pool) = pool {
+    // pool is now the unwrapped value, ready to use
+    insert_batch(&records, pool).await?;
+}
+```
+
+#### ✅ Use `.is_some()` / `.is_none()` when just checking:
+
+```rust
+let transaction: Option<Transaction> = None;
+
+if transaction.is_none() {
+    // Just checking if empty, assigning new value
+    transaction = Some(pool.begin().await?);
+}
+```
+
+### Comparison with Alternatives
+
+#### Preferred (Clean & Safe):
+```rust
+if let Some(pool) = pool {
+    insert_batch(&records, pool).await?;
+}
+```
+
+#### Alternative (Works but not idiomatic):
+```rust
+if pool.is_some() {
+    let pool = pool.unwrap();
+    insert_batch(&records, pool).await?;
+}
+```
+
+### Rule of Thumb
+- **Extracting** → `if let Some(x)`
+- **Checking** → `.is_some()` / `.is_none()`
+
+---
+
+## Async/Await: Rust vs JavaScript
+
+### 🔥 Execution Model (Biggest Difference!)
+
+#### JavaScript - **Eager Execution**:
+```javascript
+const promise = fetch('/api/data'); // ⚡ Starts executing IMMEDIATELY
+console.log('Request already started!');
+const result = await promise; // Just waits for completion
+```
+
+#### Rust - **Lazy Execution**:
+```rust
+let future = fetch_data(); // 💤 Does NOTHING yet
+println!("Nothing happened yet!");
+let result = future.await; // ⚡ NOW it actually executes
+```
+
+### What Happens Without `.await`
+
+#### With `.await` (Correct):
+```rust
+let inserted = insert_addresses_batch(
+    transaction,
+    &batch,
+    schema,
+    table_name,
+)
+.await?;  // Actually executes and waits for result
+
+println!("Inserted {} records", inserted);
+```
+
+#### Without `.await` (Wrong):
+```rust
+let inserted = insert_addresses_batch(
+    transaction,
+    &batch,
+    schema,
+    table_name,
+);  // Returns a Future, doesn't execute!
+
+// The database insert NEVER HAPPENED! 😱
+```
+
+### Key Differences Summary
+
+| Feature | JavaScript Promise | Rust Future |
+|---------|-------------------|-------------|
+| **Execution** | Eager (starts immediately) | Lazy (only when awaited) |
+| **Cancellation** | ❌ Can't cancel | ✅ Easy to cancel |
+| **Memory** | Heap allocated | Often stack/zero-cost |
+| **Runtime** | Built-in event loop | Choose your runtime |
+| **Errors** | try/catch | Result<T, E> |
+| **Performance** | Runtime overhead | Compile-time optimized |
+
+---
+
+## Error Handling: `.context()` with `anyhow`
+
+The `.context()` method adds descriptive error messages to make debugging much easier.
+
+### Basic Usage
+
+```rust
+use anyhow::{Context, Result};
+
+let header_line = lines.next().context("File is empty")??;
+```
+
+### How it Works
+
+```rust
+lines.next()                    // Returns: Option<Result<String, io::Error>>
+    .context("File is empty")   // Converts None to Error with message
+    ??                          // First ? handles Option, second ? handles Result
+```
+
+### Without Context (Bad):
+```rust
+let header_line = lines.next()??; 
+// Error: "No such file or directory" (cryptic!)
+```
+
+### With Context (Good):
+```rust
+let header_line = lines.next().context("File is empty")??;
+// Error: "File is empty" 
+//   Caused by: No such file or directory (clear!)
+```
+
+### Real-World Example
+
+```rust
+for (i, line_result) in lines.enumerate() {
+    let line = line_result.context(format!("Error reading line {}", i + 2))?;
+    let record = parse_address_line(&line)
+        .context(format!("Error parsing line {}: {}", i + 2, line))?;
+}
+```
+
+**Note**: `i + 2` accounts for:
+- `i` = 0-based index in data lines
+- `+1` = convert to 1-based numbering  
+- `+1` = account for header line consumed earlier
+
+This gives you the **true line number in the original file**!
+
+---
+
+## File I/O: `.lines()` and Memory Management
+
+### Memory-Efficient Reading
+
+```rust
+use std::io::{BufRead, BufReader};
+
+let file = File::open("large_file.csv")?;
+let reader = BufReader::new(file);
+let mut lines = reader.lines(); // ✅ Lazy iterator, no memory allocation for file content
+```
+
+### How `.lines()` Works:
+
+1. **Buffered Reading**: Uses internal buffer (typically 8KB) for efficient chunks
+2. **Lazy Iteration**: Only reads next line when you call `.next()` 
+3. **Memory Usage**: Only holds ~1 line + buffer in memory at any time
+
+### Large File Handling:
+
+#### ✅ Memory-Efficient (Good):
+```rust
+let mut lines = reader.lines(); // Just creates iterator
+for line in lines {
+    // Only ONE line is in memory at this point
+    process_line(line?);
+}
+```
+
+#### ❌ Memory-Inefficient (Bad):
+```rust
+let all_lines: Vec<String> = reader.lines().collect(); // Loads everything into RAM
+```
+
+### File Size Capabilities:
+- ✅ **File size**: Can handle gigabyte+ files without memory issues
+- ⚠️ **Line length**: Could fail if individual lines are extremely long (hundreds of MB per line)
+- ✅ **Performance**: Efficient due to buffered I/O
+
+### Example: CSV Processing with Error Context
+
+```rust
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use anyhow::{Context, Result};
+
+fn process_csv(filename: &str) -> Result<()> {
+    let file = File::open(filename)
+        .context(format!("Failed to open file: {}", filename))?;
+    
+    let reader = BufReader::new(file);
+    let mut lines = reader.lines();
+    
+    // Read header
+    let header_line = lines.next().context("File is empty")??;
+    println!("Header: {}", header_line);
+    
+    // Process data lines
+    for (i, line_result) in lines.enumerate() {
+        let line = line_result
+            .context(format!("Error reading line {}", i + 2))?;
+        
+        let record = parse_csv_line(&line)
+            .context(format!("Error parsing line {}: {}", i + 2, line))?;
+        
+        process_record(record)?;
+    }
+    
+    Ok(())
+}
+```
+
+---
+
+## Best Practices Summary
+
+1. **Error Handling**: Always use `.context()` for better debugging
+2. **Option Handling**: Use `if let Some()` for extraction, `.is_none()` for checking
+3. **Async**: Remember Rust futures are lazy - nothing happens without `.await`
+4. **File I/O**: Use `.lines()` for memory-efficient processing of large files
+5. **Defaults**: Prefer `unwrap_or_else()` over `unwrap_or()` for expensive computations
+
+---
+
+*This guide covers the essential Rust patterns for safe, efficient, and maintainable code. Happy coding! 🦀*
+
+*This guide has been generated by Anthropic Claude 4 Sonnet*
