@@ -3,11 +3,129 @@
 A comprehensive guide to common Rust patterns and idioms discussed related to this project.
 
 ## Table of Contents
+- [Lazy Static Initialization: `once_cell`](#lazy-static-initialization-once_cell)
 - [Option Handling: `unwrap` variants](#option-handling-unwrap-variants)
 - [Pattern Matching: `if let Some()`](#pattern-matching-if-let-some)
 - [Async/Await: Rust vs JavaScript](#asyncawait-rust-vs-javascript)
 - [Error Handling: `.context()` with `anyhow`](#error-handling-context-with-anyhow)
 - [File I/O: `.lines()` and Memory Management](#file-io-lines-and-memory-management)
+
+---
+
+## Lazy Static Initialization: `once_cell`
+
+The `once_cell` crate provides thread-safe, lazy initialization of static values. It's essential for efficiently managing shared resources like database connection pools and configuration.
+
+### 🏗️ **Global Static Values with Lazy Initialization**
+
+```rust
+use once_cell::sync::OnceCell;
+
+static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
+static STREETS_TABLE_NAME: OnceCell<String> = OnceCell::new();
+static ADDRESSES_TABLE_NAME: OnceCell<String> = OnceCell::new();
+static SCHEMA: OnceCell<String> = OnceCell::new();
+```
+
+### 🎯 **Key Benefits in Database Applications**
+
+#### 1. **Database Connection Pool Reuse**
+```rust
+pub async fn get_pool() -> &'static Pool<Postgres> {
+    DB_POOL.get_or_init(|| {
+        let connection_string = get_connection_string();
+        PgPoolOptions::new()
+            .max_connections(10)
+            .acquire_timeout(Duration::from_secs(10))
+            .connect_lazy(&connection_string)
+            .expect("Failed to create database connection pool")
+    })
+}
+```
+- ✅ Pool initialized once and reused across the entire application
+- ✅ Expensive database connections are shared, not recreated
+- ✅ Thread-safe: multiple threads can safely access the same pool
+
+#### 2. **Configuration Loading**
+```rust
+pub fn get_schema() -> &'static str {
+    SCHEMA.get_or_init(|| config::get_env_value("DB_OPENSTREETMAP_SCHEMA", "public"))
+}
+```
+- ✅ Environment variables are read **once**
+- ✅ Subsequent calls return the cached value instantly
+- ✅ No repeated environment variable lookups
+
+#### 3. **Thread Safety**
+- `OnceCell::sync` ensures thread-safe initialization
+- Multiple threads can call `get_or_init()` simultaneously without data races
+- Only one thread actually performs the initialization
+
+### 💡 **How It Works**
+
+```rust
+pub fn get_schema() -> &'static str {
+    SCHEMA.get_or_init(|| config::get_env_value("DB_OPENSTREETMAP_SCHEMA", "public"))
+}
+```
+
+- **First call**: Executes the closure, reads environment variable, stores result
+- **Subsequent calls**: Returns the cached value immediately
+- **Thread-safe**: If multiple threads call simultaneously, only one initializes
+
+### 🚀 **Performance Benefits**
+
+1. **Lazy Initialization**: Values are only computed when first needed
+2. **Caching**: Environment variables are read once, not on every database operation  
+3. **Memory Efficiency**: Static lifetime means no heap allocations for these values
+4. **Connection Pooling**: Database pool is shared across the entire application
+
+### 🆚 **Alternative Approaches Comparison**
+
+#### ❌ **Without `once_cell` (Bad):**
+```rust
+// Creates new pool every time - EXPENSIVE!
+pub fn get_pool() -> Pool<Postgres> {
+    PgPoolOptions::new()
+        .connect_lazy(&get_connection_string())
+        .expect("Failed to create pool")
+}
+
+// Reads env var every time - SLOW!
+pub fn get_schema() -> String {
+    std::env::var("DB_OPENSTREETMAP_SCHEMA").unwrap_or("public".to_string())
+}
+```
+
+#### ✅ **With `once_cell` (Good):**
+```rust
+// Pool created once, reused forever
+pub async fn get_pool() -> &'static Pool<Postgres> {
+    DB_POOL.get_or_init(|| /* create pool once */)
+}
+
+// Env var read once, cached forever
+pub fn get_schema() -> &'static str {
+    SCHEMA.get_or_init(|| /* read env once */)
+}
+```
+
+### 🏢 **Real-World Benefits for Address Integration**
+
+In address normalization systems:
+- **Multiple data sources** (DGEQ, OSM, Quebec Odonyms, etc.) all need database access
+- **High-volume processing** benefits from connection pooling
+- **Configuration consistency** ensures all modules use the same table/schema names
+- **Thread safety** allows parallel processing of different municipalities
+
+### Quick Reference
+
+| Feature | Benefit | Use Case |
+|---------|---------|----------|
+| `OnceCell<T>` | Thread-safe lazy static | Global resources |
+| `.get_or_init()` | Initialize only once | Database pools, config |
+| `&'static` | Zero allocation after init | Long-lived references |
+| Thread-safe | No data races | Multi-threaded apps |
 
 ---
 
