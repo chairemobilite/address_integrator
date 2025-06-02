@@ -3,8 +3,9 @@ use shared::types::dgeq::OdonymComponentDbRecord;
 use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::time::Instant;
 
-use crate::cli::import_dgeq::{count_lines, create_progress_bar};
+use crate::cli::import_dgeq::{count_lines, create_progress_bar, format_time};
 
 /// Process odonym components file
 pub async fn process_odonym_components_file(
@@ -15,318 +16,241 @@ pub async fn process_odonym_components_file(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
-    println!("Processing odonym components file: {}", file_path);
+    let start_time = Instant::now();
+    let mut total_processed = 0;
+    let mut total_inserted = 0;
 
-    // Count lines in file for progress bar
-    let total_lines =
-        count_lines(file_path).context(format!("Failed to count lines in {}", file_path))?;
+    // Get total lines for progress bar
+    let total_lines = count_lines(file_path)?;
+    let progress_bar = create_progress_bar(total_lines, "Odonym components");
 
-    // Create progress bar
-    let pb = create_progress_bar(total_lines, "Odonym components");
+    // Print header info to diagnose any issues
+    println!("Opening odonym components file: {}", file_path);
 
-    // Open file
-    let file = File::open(file_path).context(format!("Failed to open {}", file_path))?;
+    // Read the first line to check headers
+    let file = File::open(file_path).context("Failed to open file")?;
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
+    if let Some(header_line) = lines.next() {
+        let header = header_line.context("Failed to read header line")?;
+        println!("CSV Headers: {}", header);
 
-    // Check headers
-    let header_line = lines.next().context("File is empty")??;
-
-    // Expected headers for odonym components CSV
-    let expected_headers = [
-        "CO_GENRQ_ODONM",
-        "CO_FORMT_GENRQ",
-        "NM_GENRQ",
-        "CO_INDIC_IMPRS_ODONM",
-        "DE_COMPS_DESGN",
-        "DE_COMPS_DE",
-        "DE_COMPS_A",
-        "CO_INDIC_VOIE",
-        "NM_ABRVT_POSTL",
-        "CO_LANG",
-    ];
-
-    // Check all expected headers are present
-    for header in &expected_headers {
-        if !header_line.contains(header) {
-            return Err(anyhow::anyhow!(
-                "Missing header in odonym components file: {}",
-                header
-            ));
+        // Check if headers match expected format
+        let expected_headers = "CO_GENRQ_ODONM;CO_FORMT_GENRQ;NM_GENRQ;CO_INDIC_IMPRS_ODONM;DE_COMPS_DESGN;DE_COMPS_DE;DE_COMPS_A;CO_INDIC_VOIE;NM_ABRVT_POSTL;CO_LANG";
+        if header.trim() != expected_headers {
+            println!("Warning: CSV headers don't match expected format");
+            println!("Expected: {}", expected_headers);
+            println!("Actual:   {}", header.trim());
         }
     }
 
-    // Set up counters
-    let mut records_processed = 0;
-    let mut records_inserted = 0;
-    let mut batch = Vec::with_capacity(batch_size);
-    let mut transaction = None;
+    // Create CSV reader with more flexible settings
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b';')
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)
+        .context("Failed to create CSV reader")?;
 
-    // Process each line
-    for (i, line_result) in lines.enumerate() {
-        let line = line_result.context(format!("Error reading line {}", i + 2))?;
-        let record = parse_odonym_component_line(&line).context(format!(
-            "Error parsing line {}: {}",
-            i + 2,
-            line
-        ))?;
+    // Begin transaction if not in dry run mode
+    let mut transaction = if !dry_run && pool.is_some() {
+        if let Some(p) = pool {
+            // Set session to ignore constraints before starting transaction
+            sqlx::query("SET session_replication_role = 'replica'")
+                .execute(p)
+                .await
+                .context("Failed to set session to replica mode (disables constraints)")?;
 
-        // Update progress
-        records_processed += 1;
-        pb.set_position(records_processed as u64);
-
-        // Add to batch
-        batch.push(record);
-
-        // Process batch if it's full or if this is the last record
-        if batch.len() >= batch_size || i == total_lines as usize - 2 {
-            // Update progress message
-            pb.set_message(format!("Batch size: {}", batch.len()));
-
-            // Insert batch if not dry run
-            if !dry_run {
-                if let Some(pool) = pool {
-                    // Get or start a transaction
-                    if transaction.is_none() {
-                        transaction = Some(
-                            pool.begin()
-                                .await
-                                .context("Failed to start transaction for odonym components")?,
-                        );
-                    }
-
-                    // Insert batch
-                    let inserted = insert_odonym_components_batch(
-                        transaction.as_mut().unwrap(),
-                        &batch,
-                        schema,
-                        table_name,
-                    )
-                    .await
-                    .context("Failed to insert odonym components batch")?;
-
-                    // Update inserted count
-                    records_inserted += inserted;
-                }
-            } else {
-                // In dry run mode, just count all records as inserted
-                records_inserted += batch.len();
-            }
-
-            // Clear batch
-            batch.clear();
+            // Start transaction normally
+            let tx = p.begin().await.context("Failed to start transaction")?;
+            Some(tx)
+        } else {
+            None
         }
-    }
-
-    // Commit transaction if exists
-    if let Some(mut tx) = transaction {
-        // Print commit message
-        println!("Committing transaction for odonym components...");
-
-        // Reset session to normal mode to re-enable constraints
-        let reset_query = "SET session_replication_role = 'origin'";
-        sqlx::query(reset_query)
-            .execute(&mut *tx)
-            .await
-            .context("Failed to reset session replication role")?;
-
-        // Commit the transaction
-        tx.commit()
-            .await
-            .context("Failed to commit transaction for odonym components")?;
-
-        println!("Constraints re-enabled and transaction committed successfully");
-    }
-
-    // Finish progress bar
-    pb.finish_with_message(format!(
-        "Processed {} records, inserted {}",
-        records_processed, records_inserted
-    ));
-
-    Ok((records_processed, records_inserted))
-}
-
-/// Parse a line from the odonym components CSV file
-fn parse_odonym_component_line(line: &str) -> Result<OdonymComponentDbRecord> {
-    let parts: Vec<&str> = line.split(';').collect();
-
-    if parts.len() < 10 {
-        return Err(anyhow::anyhow!(
-            "Invalid odonym component line, expected at least 10 fields, got {}",
-            parts.len()
-        ));
-    }
-
-    let record = OdonymComponentDbRecord {
-        code: parts[0].to_string(),
-        format: parts[1].to_string(),
-        name: if parts[2].is_empty() {
-            None
-        } else {
-            Some(parts[2].to_string())
-        },
-        position: if parts[3].is_empty() {
-            None
-        } else {
-            Some(parts[3].to_string())
-        },
-        prefix_alone: if parts[4].is_empty() {
-            None
-        } else {
-            Some(parts[4].to_string())
-        },
-        prefix_first: if parts[5].is_empty() {
-            None
-        } else {
-            Some(parts[5].to_string())
-        },
-        prefix_second: if parts[6].is_empty() {
-            None
-        } else {
-            Some(parts[6].to_string())
-        },
-        is_street: if parts[7].is_empty() {
-            None
-        } else {
-            Some(parts[7].to_string())
-        },
-        postal_name: if parts[8].is_empty() {
-            None
-        } else {
-            Some(parts[8].to_string())
-        },
-        language: parts[9].to_string(),
+    } else {
+        None
     };
 
-    Ok(record)
+    let mut records: Vec<OdonymComponentDbRecord> = Vec::with_capacity(batch_size);
+
+    // Process the CSV file row by row
+    for (_row_index, result) in reader.deserialize::<OdonymComponentDbRecord>().enumerate() {
+        match result {
+            Ok(record) => {
+                records.push(record);
+                total_processed += 1;
+            }
+            Err(e) => {
+                // Attempt to get the raw record to provide better diagnostics
+                let position = reader.position();
+                let line_number = position.line();
+
+                // Print more detailed error info
+                let error_context = format!(
+                    "Failed to deserialize CSV record at line {}: {}",
+                    line_number, e
+                );
+                return Err(anyhow::anyhow!(error_context));
+            }
+        }
+
+        progress_bar.inc(1);
+
+        // Insert batch when it reaches the batch size
+        if records.len() >= batch_size {
+            if let Some(tx) = transaction.as_mut() {
+                if !dry_run {
+                    total_inserted +=
+                        insert_odonym_components_batch(&mut records, table_name, schema, tx)
+                            .await?;
+                }
+            }
+            records.clear();
+        }
+    }
+
+    // Insert any remaining records
+    if !records.is_empty() && !dry_run {
+        if let Some(tx) = transaction.as_mut() {
+            total_inserted +=
+                insert_odonym_components_batch(&mut records, table_name, schema, tx).await?;
+        }
+    }
+
+    // Commit transaction
+    if let Some(tx) = transaction {
+        if !dry_run {
+            println!("Committing transaction for odonym components...");
+        }
+
+        tx.commit().await.context("Failed to commit transaction")?;
+
+        // Reset constraints if needed
+        if !dry_run && pool.is_some() {
+            if let Some(p) = pool {
+                // First verify the transaction was committed successfully
+                println!("Validating all data was successfully committed...");
+                let count: i64 = sqlx::query_scalar(&format!(
+                    "SELECT COUNT(*) FROM \"{}\".\"{}\"",
+                    schema, table_name
+                ))
+                .fetch_one(p)
+                .await
+                .context("Failed to count odonym components")?;
+                println!("Successfully committed {} odonym component records", count);
+
+                // Reset session to normal mode to restore constraints
+                sqlx::query("SET session_replication_role = 'origin'")
+                    .execute(p)
+                    .await
+                    .context(
+                        "Failed to reset session to normal mode (which enables constraints)",
+                    )?;
+                println!("Constraints re-enabled after successful import.");
+            }
+        }
+    }
+
+    // Finalize progress bar
+    let elapsed = start_time.elapsed();
+    let records_per_sec = if elapsed.as_secs() > 0 {
+        total_processed as f64 / elapsed.as_secs_f64()
+    } else {
+        total_processed as f64
+    };
+
+    progress_bar.finish_with_message(format!(
+        "Processed {} records in {} ({:.1} records/sec)",
+        total_processed,
+        format_time(elapsed.as_secs_f64()),
+        records_per_sec
+    ));
+
+    Ok((total_processed, total_inserted))
 }
 
 /// Insert a batch of odonym components
 pub async fn insert_odonym_components_batch(
-    transaction: &mut Transaction<'_, Postgres>,
-    records: &[OdonymComponentDbRecord],
-    schema: &str,
+    records: &mut Vec<OdonymComponentDbRecord>,
     table_name: &str,
+    schema: &str,
+    transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     if records.is_empty() {
         return Ok(0);
     }
 
-    // Disable triggers temporarily to bypass foreign key constraints
-    let disable_triggers_query = format!(
+    // Temporarily disable constraints on this table
+    let disable_trigger_query = format!(
         "ALTER TABLE \"{}\".\"{}\" DISABLE TRIGGER ALL",
         schema, table_name
     );
-
-    sqlx::query(&disable_triggers_query)
+    sqlx::query(&disable_trigger_query)
         .execute(&mut **transaction)
         .await
         .context("Failed to disable triggers on odonym components table")?;
 
-    // Construct multi-row insert query
-    let mut query = format!(
-        "INSERT INTO \"{}\".\"{}\" (code_generique, format, name, position, prefix_alone, prefix_first, prefix_second, is_street, postal_name, language) VALUES ",
-        schema, table_name
-    );
+    // Create a multi-row insert query
+    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
+    query_builder.push_str(" (code_generique, format, name, position, prefix_alone, prefix_first, prefix_second, is_street, postal_name, language) VALUES ");
 
-    let mut params = Vec::new();
-    let mut param_idx = 1;
+    // Build placeholders for each row
+    let mut param_index = 1;
+    let mut value_placeholders = Vec::new();
 
-    for (i, record) in records.iter().enumerate() {
-        if i > 0 {
-            query.push_str(", ");
-        }
-
-        query.push_str(&format!(
-            "(${},${},${},${},${},${},${},${},${},${})",
-            param_idx,
-            param_idx + 1,
-            param_idx + 2,
-            param_idx + 3,
-            param_idx + 4,
-            param_idx + 5,
-            param_idx + 6,
-            param_idx + 7,
-            param_idx + 8,
-            param_idx + 9
-        ));
-
-        param_idx += 10;
-
-        params.push(record.code.to_string());
-        params.push(record.format.to_string());
-        params.push(record.name.as_ref().map_or(String::new(), |s| s.clone()));
-        params.push(
-            record
-                .position
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
+    for _ in 0..records.len() {
+        let placeholders = format!(
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${})",
+            param_index,
+            param_index + 1,
+            param_index + 2,
+            param_index + 3,
+            param_index + 4,
+            param_index + 5,
+            param_index + 6,
+            param_index + 7,
+            param_index + 8,
+            param_index + 9
         );
-        params.push(
-            record
-                .prefix_alone
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .prefix_first
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .prefix_second
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .is_street
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .postal_name
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(record.language.to_string());
+        value_placeholders.push(placeholders);
+        param_index += 10;
     }
 
-    // Prepare and execute query
-    let mut query_builder = sqlx::query(&query);
+    query_builder.push_str(&value_placeholders.join(", "));
 
-    // Add parameters
-    for param in params {
-        query_builder = query_builder.bind(param);
+    // Build query and bind parameters
+    let mut query = sqlx::query(&query_builder);
+
+    for record in records.iter() {
+        query = query
+            .bind(&record.code)
+            .bind(&record.format)
+            .bind(&record.name)
+            .bind(&record.position)
+            .bind(&record.prefix_alone)
+            .bind(&record.prefix_first)
+            .bind(&record.prefix_second)
+            .bind(&record.is_street)
+            .bind(&record.postal_name)
+            .bind(&record.language);
     }
 
-    // Execute query with better error handling
-    let result = match query_builder.execute(&mut **transaction).await {
-        Ok(result) => result,
-        Err(e) => {
-            println!("SQL Error: {}", e);
-            println!("Table schema: {}.{}", schema, table_name);
-            return Err(anyhow::anyhow!(
-                "Failed to insert odonym components batch: {}",
-                e
-            ));
-        }
-    };
+    // Execute the query
+    let result = query.execute(&mut **transaction).await?;
+    let inserted = result.rows_affected() as usize;
 
-    // Re-enable triggers
-    let enable_triggers_query = format!(
+    // Re-enable constraints
+    let enable_trigger_query = format!(
         "ALTER TABLE \"{}\".\"{}\" ENABLE TRIGGER ALL",
         schema, table_name
     );
-
-    sqlx::query(&enable_triggers_query)
+    sqlx::query(&enable_trigger_query)
         .execute(&mut **transaction)
         .await
         .context("Failed to re-enable triggers on odonym components table")?;
 
-    Ok(result.rows_affected() as usize)
+    records.clear(); // Clear the vector after insertion
+
+    Ok(inserted)
 }

@@ -3,8 +3,9 @@ use shared::types::dgeq::ElementCodeDbRecord;
 use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::time::Instant;
 
-use crate::cli::import_dgeq::{count_lines, create_progress_bar};
+use crate::cli::import_dgeq::{count_lines, create_progress_bar, format_time};
 
 /// Process element codes file
 pub async fn process_element_codes_file(
@@ -15,238 +16,232 @@ pub async fn process_element_codes_file(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
-    println!("Processing element codes file: {}", file_path);
+    let start_time = Instant::now();
+    let mut total_processed = 0;
+    let mut total_inserted = 0;
 
-    // Count lines in file for progress bar
-    let total_lines =
-        count_lines(file_path).context(format!("Failed to count lines in {}", file_path))?;
+    // Get total lines for progress bar
+    let total_lines = count_lines(file_path)?;
+    let progress_bar = create_progress_bar(total_lines, "Element codes");
 
-    // Create progress bar
-    let pb = create_progress_bar(total_lines, "Element codes");
+    // Print header info to diagnose any issues
+    println!("Opening element codes file: {}", file_path);
 
-    // Open file
-    let file = File::open(file_path).context(format!("Failed to open {}", file_path))?;
+    // Read the first line to check headers
+    let file = File::open(file_path).context("Failed to open file")?;
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
+    if let Some(header_line) = lines.next() {
+        let header = header_line.context("Failed to read header line")?;
+        println!("CSV Headers: {}", header);
 
-    // Check headers
-    let header_line = lines.next().context("File is empty")??;
-
-    // Expected headers for element codes CSV
-    let expected_headers = [
-        "NM_ORGAN_ELEMN_CODE",
-        "DE_ELEMN_CODE",
-        "LG_MAXMM_ELEMN_CODE",
-        "LG_MAXMM_DESCR",
-    ];
-
-    // Check all expected headers are present
-    for header in &expected_headers {
-        if !header_line.contains(header) {
-            return Err(anyhow::anyhow!(
-                "Missing header in element codes file: {}",
-                header
-            ));
+        // Check if headers match expected format
+        let expected_headers =
+            "NM_ORGAN_ELEMN_CODE;DE_ELEMN_CODE;LG_MAXMM_ELEMN_CODE;LG_MAXMM_DESCR";
+        if header.trim() != expected_headers {
+            println!("Warning: CSV headers don't match expected format");
+            println!("Expected: {}", expected_headers);
+            println!("Actual:   {}", header.trim());
         }
     }
 
-    // Set up counters
-    let mut records_processed = 0;
-    let mut records_inserted = 0;
-    let mut batch = Vec::with_capacity(batch_size);
-    let mut transaction = None;
+    // Create CSV reader with more flexible settings
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b';')
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)
+        .context("Failed to create CSV reader")?;
 
-    // Process each line
-    for (i, line_result) in lines.enumerate() {
-        let line = line_result.context(format!("Error reading line {}", i + 2))?;
-        let record = parse_element_code_line(&line).context(format!(
-            "Error parsing line {}: {}",
-            i + 2,
-            line
-        ))?;
+    // Begin transaction if not in dry run mode
+    let mut transaction = if !dry_run && pool.is_some() {
+        if let Some(p) = pool {
+            // Set session to ignore constraints before starting transaction
+            sqlx::query("SET session_replication_role = 'replica'")
+                .execute(p)
+                .await
+                .context("Failed to set session to replica mode (disables constraints)")?;
 
-        // Update progress
-        records_processed += 1;
-        pb.set_position(records_processed as u64);
+            // Start transaction normally
+            let tx = p.begin().await.context("Failed to start transaction")?;
+            Some(tx)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
-        // Add to batch
-        batch.push(record);
+    let mut records: Vec<ElementCodeDbRecord> = Vec::with_capacity(batch_size);
 
-        // Process batch if it's full or if this is the last record
-        if batch.len() >= batch_size || i == total_lines as usize - 2 {
-            // Update progress message
-            pb.set_message(format!("Batch size: {}", batch.len()));
-
-            // Insert batch if not dry run
-            if !dry_run {
-                if let Some(pool) = pool {
-                    // Get or start a transaction
-                    if transaction.is_none() {
-                        transaction = Some(
-                            pool.begin()
-                                .await
-                                .context("Failed to start transaction for element codes")?,
-                        );
-                    }
-
-                    // Insert batch
-                    let inserted = insert_element_codes_batch(
-                        transaction.as_mut().unwrap(),
-                        &batch,
-                        schema,
-                        table_name,
-                    )
-                    .await
-                    .context("Failed to insert element codes batch")?;
-
-                    // Update inserted count
-                    records_inserted += inserted;
-                }
-            } else {
-                // In dry run mode, just count all records as inserted
-                records_inserted += batch.len();
+    // Process the CSV file row by row
+    for (_row_index, result) in reader.deserialize::<ElementCodeDbRecord>().enumerate() {
+        match result {
+            Ok(record) => {
+                records.push(record);
+                total_processed += 1;
             }
+            Err(e) => {
+                // Attempt to get the raw record to provide better diagnostics
+                let position = reader.position();
+                let line_number = position.line();
 
-            // Clear batch
-            batch.clear();
+                // Print more detailed error info
+                let error_context = format!(
+                    "Failed to deserialize CSV record at line {}: {}",
+                    line_number, e
+                );
+                return Err(anyhow::anyhow!(error_context));
+            }
+        }
+
+        progress_bar.inc(1);
+
+        // Insert batch when it reaches the batch size
+        if records.len() >= batch_size {
+            if let Some(tx) = transaction.as_mut() {
+                if !dry_run {
+                    total_inserted +=
+                        insert_element_codes_batch(&mut records, table_name, schema, tx).await?;
+                }
+            }
+            records.clear();
         }
     }
 
-    // Commit transaction if exists
-    if let Some(mut tx) = transaction {
-        // Print commit message
-        println!("Committing transaction for element codes...");
-
-        // Reset session to normal mode to re-enable constraints
-        let reset_query = "SET session_replication_role = 'origin'";
-        sqlx::query(reset_query)
-            .execute(&mut *tx)
-            .await
-            .context("Failed to reset session replication role")?;
-
-        // Commit the transaction
-        tx.commit()
-            .await
-            .context("Failed to commit transaction for element codes")?;
-
-        println!("Constraints re-enabled and transaction committed successfully");
+    // Insert any remaining records
+    if !records.is_empty() && !dry_run {
+        if let Some(tx) = transaction.as_mut() {
+            total_inserted +=
+                insert_element_codes_batch(&mut records, table_name, schema, tx).await?;
+        }
     }
 
-    // Finish progress bar
-    pb.finish_with_message(format!(
-        "Processed {} records, inserted {}",
-        records_processed, records_inserted
+    // Commit transaction
+    if let Some(tx) = transaction {
+        if !dry_run {
+            println!("Committing transaction for element codes...");
+        }
+
+        tx.commit().await.context("Failed to commit transaction")?;
+
+        // Reset constraints if needed
+        if !dry_run && pool.is_some() {
+            if let Some(p) = pool {
+                // First verify the transaction was committed successfully
+                println!("Validating all data was successfully committed...");
+                let count: i64 = sqlx::query_scalar(&format!(
+                    "SELECT COUNT(*) FROM \"{}\".\"{}\"",
+                    schema, table_name
+                ))
+                .fetch_one(p)
+                .await
+                .context("Failed to count element codes")?;
+                println!("Successfully committed {} element code records", count);
+
+                // Reset session to normal mode to restore constraints
+                sqlx::query("SET session_replication_role = 'origin'")
+                    .execute(p)
+                    .await
+                    .context(
+                        "Failed to reset session to normal mode (which enables constraints)",
+                    )?;
+                println!("Constraints re-enabled after successful import.");
+            }
+        }
+    }
+
+    // Finalize progress bar
+    let elapsed = start_time.elapsed();
+    let records_per_sec = if elapsed.as_secs() > 0 {
+        total_processed as f64 / elapsed.as_secs_f64()
+    } else {
+        total_processed as f64
+    };
+
+    progress_bar.finish_with_message(format!(
+        "Processed {} records in {} ({:.1} records/sec)",
+        total_processed,
+        format_time(elapsed.as_secs_f64()),
+        records_per_sec
     ));
 
-    Ok((records_processed, records_inserted))
-}
-
-/// Parse a line from the element codes CSV file
-fn parse_element_code_line(line: &str) -> Result<ElementCodeDbRecord> {
-    let parts: Vec<&str> = line.split(';').collect();
-    if parts.len() < 4 {
-        return Err(anyhow::anyhow!(
-            "Invalid element code line, expected at least 4 fields, got {}",
-            parts.len()
-        ));
-    }
-
-    Ok(ElementCodeDbRecord {
-        shortname: parts[0].to_string(),
-        description: parts[1].to_string(),
-        max_length: parts[2].parse()?,
-        max_length_description: parts[3].parse()?,
-    })
+    Ok((total_processed, total_inserted))
 }
 
 /// Insert a batch of element codes
 pub async fn insert_element_codes_batch(
-    transaction: &mut Transaction<'_, Postgres>,
-    records: &[ElementCodeDbRecord],
-    schema: &str,
+    records: &mut Vec<ElementCodeDbRecord>,
     table_name: &str,
+    schema: &str,
+    transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     if records.is_empty() {
         return Ok(0);
     }
 
-    // Disable triggers temporarily to bypass foreign key constraints
-    let disable_triggers_query = format!(
+    // Temporarily disable constraints on this table
+    let disable_trigger_query = format!(
         "ALTER TABLE \"{}\".\"{}\" DISABLE TRIGGER ALL",
         schema, table_name
     );
-
-    sqlx::query(&disable_triggers_query)
+    sqlx::query(&disable_trigger_query)
         .execute(&mut **transaction)
         .await
         .context("Failed to disable triggers on element codes table")?;
 
-    // Construct multi-row insert query
-    let mut query = format!(
-        "INSERT INTO \"{}\".\"{}\" (shortname, description, max_length, max_length_description) VALUES ",
-        schema, table_name
-    );
+    // Create a multi-row insert query
+    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
+    query_builder.push_str(" (shortname, description, max_length, max_length_description) VALUES ");
 
-    // Build placeholders for values
+    // Build placeholders for each row
+    let mut param_index = 1;
     let mut value_placeholders = Vec::new();
-    let mut param_idx = 1;
-    let mut params = Vec::new();
+
+    for _ in 0..records.len() {
+        let placeholders = format!(
+            "(${}, ${}, ${}, ${})",
+            param_index,
+            param_index + 1,
+            param_index + 2,
+            param_index + 3
+        );
+        value_placeholders.push(placeholders);
+        param_index += 4;
+    }
+
+    query_builder.push_str(&value_placeholders.join(", "));
+
+    // Build query and bind parameters
+    let mut query = sqlx::query(&query_builder);
 
     for record in records.iter() {
-        let placeholder = format!(
-            "(${},${},${}::integer,${}::integer)",
-            param_idx,
-            param_idx + 1,
-            param_idx + 2,
-            param_idx + 3,
-        );
-        value_placeholders.push(placeholder);
-        param_idx += 4;
-
-        params.push(record.shortname.to_string());
-        params.push(record.description.to_string());
-        params.push(record.max_length.to_string());
-        params.push(record.max_length_description.to_string());
+        query = query
+            .bind(&record.shortname)
+            .bind(&record.description)
+            .bind(record.max_length)
+            .bind(record.max_length_description);
     }
 
-    // Join placeholders with commas
-    query.push_str(&value_placeholders.join(", "));
+    // Execute the query
+    let result = query
+        .execute(&mut **transaction)
+        .await
+        .context("Failed to insert element codes batch")?;
+    let inserted = result.rows_affected() as usize;
 
-    // DEBUG: Print the query
-    println!("Query: {}", query);
-    println!("Parameter count: {}", params.len());
-
-    // Prepare and execute query
-    let mut query_builder = sqlx::query(&query);
-
-    // Add parameters
-    for param in params {
-        query_builder = query_builder.bind(param);
-    }
-
-    // Execute query
-    let result = match query_builder.execute(&mut **transaction).await {
-        Ok(result) => result,
-        Err(e) => {
-            println!("SQL Error: {}", e);
-            println!("Query was: {}", query);
-            return Err(anyhow::anyhow!(
-                "Failed to insert element codes batch: {}",
-                e
-            ));
-        }
-    };
-
-    // Re-enable triggers
-    let enable_triggers_query = format!(
+    // Re-enable constraints
+    let enable_trigger_query = format!(
         "ALTER TABLE \"{}\".\"{}\" ENABLE TRIGGER ALL",
         schema, table_name
     );
-
-    sqlx::query(&enable_triggers_query)
+    sqlx::query(&enable_trigger_query)
         .execute(&mut **transaction)
         .await
         .context("Failed to re-enable triggers on element codes table")?;
 
-    Ok(result.rows_affected() as usize)
+    records.clear(); // Clear the vector after insertion
+
+    Ok(inserted)
 }

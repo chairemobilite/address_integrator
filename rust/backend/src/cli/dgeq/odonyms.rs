@@ -3,9 +3,10 @@ use shared::types::dgeq::OdonymDbRecord;
 use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::time::Instant;
 
 use crate::cli::dgeq::process_date_field;
-use crate::cli::import_dgeq::{count_lines, create_progress_bar};
+use crate::cli::import_dgeq::{count_lines, create_progress_bar, format_time};
 
 /// Process odonyms file
 pub async fn process_odonyms_file(
@@ -16,356 +17,262 @@ pub async fn process_odonyms_file(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
-    println!("Processing odonyms file: {}", file_path);
+    let start_time = Instant::now();
+    let mut total_processed = 0;
+    let mut total_inserted = 0;
 
-    // Count lines in file for progress bar
-    let total_lines =
-        count_lines(file_path).context(format!("Failed to count lines in {}", file_path))?;
+    // Get total lines for progress bar
+    let total_lines = count_lines(file_path)?;
+    let progress_bar = create_progress_bar(total_lines, "Odonyms");
 
-    // Create progress bar
-    let pb = create_progress_bar(total_lines, "Odonyms");
+    // Print header info to diagnose any issues
+    println!("Opening odonyms file: {}", file_path);
 
-    // Open file
-    let file = File::open(file_path).context(format!("Failed to open {}", file_path))?;
+    // Read the first line to check headers
+    let file = File::open(file_path).context("Failed to open file")?;
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
+    if let Some(header_line) = lines.next() {
+        let header = header_line.context("Failed to read header line")?;
+        println!("CSV Headers: {}", header);
 
-    // Check headers
-    let header_line = lines.next().context("File is empty")??;
-
-    // Expected headers for odonyms CSV
-    let expected_headers = [
-        "NO_SEQNC_ODONM",
-        "NO_SEQNC_MUNCP",
-        "NM_SPECF_ODONM",
-        "NM_TRI_ODONM",
-        "CO_GENRQ_ODONM",
-        "DH_MAJ",
-        "CO_FORMT_GENRQ",
-        "CO_INDIC_OFFCL",
-        "CO_TYPE_ODONM",
-    ];
-
-    // Check all expected headers are present
-    for header in &expected_headers {
-        if !header_line.contains(header) {
-            return Err(anyhow::anyhow!(
-                "Missing header in odonyms file: {}",
-                header
-            ));
+        // Check if headers match expected format
+        let expected_headers = "NO_SEQNC_ODONM;NO_SEQNC_MUNCP;NM_SPECF_ODONM;NM_TRI_ODONM;CO_GENRQ_ODONM;DH_MAJ;CO_FORMT_GENRQ;CO_INDIC_OFFCL;CO_TYPE_ODONM";
+        if header.trim() != expected_headers {
+            println!("Warning: CSV headers don't match expected format");
+            println!("Expected: {}", expected_headers);
+            println!("Actual:   {}", header.trim());
         }
     }
 
-    // Set up counters
-    let mut records_processed = 0;
-    let mut records_inserted = 0;
-    let mut batch = Vec::with_capacity(batch_size);
-    let mut transaction = None;
+    // Create CSV reader with more flexible settings
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b';')
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)
+        .context("Failed to create CSV reader")?;
 
-    // Process each line
-    for (i, line_result) in lines.enumerate() {
-        let line = line_result.context(format!("Error reading line {}", i + 2))?;
-        let record =
-            parse_odonym_line(&line).context(format!("Error parsing line {}: {}", i + 2, line))?;
+    // Begin transaction if not in dry run mode
+    let mut transaction = if !dry_run && pool.is_some() {
+        if let Some(p) = pool {
+            // Set session to ignore constraints before starting transaction
+            sqlx::query("SET session_replication_role = 'replica'")
+                .execute(p)
+                .await
+                .context("Failed to set session to replica mode (disables constraints)")?;
 
-        // Update progress
-        records_processed += 1;
-        pb.set_position(records_processed as u64);
+            // Start transaction normally
+            let tx = p.begin().await.context("Failed to start transaction")?;
+            Some(tx)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
-        // Add to batch
-        batch.push(record);
+    let mut records: Vec<OdonymDbRecord> = Vec::with_capacity(batch_size);
 
-        // Process batch if it's full or if this is the last record
-        if batch.len() >= batch_size || i == total_lines as usize - 2 {
-            // Update progress message
-            pb.set_message(format!("Batch size: {}", batch.len()));
-
-            // Insert batch if not dry run
-            if !dry_run {
-                if let Some(pool) = pool {
-                    // Get or start a transaction
-                    if transaction.is_none() {
-                        // Set session to ignore constraints before starting transaction
-                        sqlx::query("SET session_replication_role = 'replica'")
-                            .execute(pool)
-                            .await
-                            .context(
-                                "Failed to set session to replica mode (disables constraints)",
-                            )?;
-
-                        transaction = Some(
-                            pool.begin()
-                                .await
-                                .context("Failed to start transaction for odonyms")?,
-                        );
-                    }
-
-                    // Insert batch
-                    let inserted = insert_odonyms_batch(
-                        transaction.as_mut().unwrap(),
-                        &batch,
-                        schema,
-                        table_name,
-                    )
-                    .await
-                    .context("Failed to insert odonyms batch")?;
-
-                    // Update inserted count
-                    records_inserted += inserted;
-                }
-            } else {
-                // In dry run mode, just count all records as inserted
-                records_inserted += batch.len();
+    // Process the CSV file row by row
+    for (_row_index, result) in reader.deserialize::<OdonymDbRecord>().enumerate() {
+        match result {
+            Ok(record) => {
+                records.push(record);
+                total_processed += 1;
             }
+            Err(e) => {
+                // Attempt to get the raw record to provide better diagnostics
+                let position = reader.position();
+                let line_number = position.line();
 
-            // Clear batch
-            batch.clear();
+                // Print more detailed error info
+                let error_context = format!(
+                    "Failed to deserialize CSV record at line {}: {}",
+                    line_number, e
+                );
+                return Err(anyhow::anyhow!(error_context));
+            }
+        }
+
+        progress_bar.inc(1);
+
+        // Insert batch when it reaches the batch size
+        if records.len() >= batch_size {
+            if let Some(tx) = transaction.as_mut() {
+                if !dry_run {
+                    total_inserted +=
+                        insert_odonyms_batch(&mut records, table_name, schema, tx).await?;
+                }
+            }
+            records.clear();
         }
     }
 
-    // Commit transaction if exists
-    if let Some(mut tx) = transaction {
-        // Print commit message
-        println!("Committing transaction for odonyms...");
-
-        // Reset session to normal mode to re-enable constraints
-        let reset_query = "SET session_replication_role = 'origin'";
-        sqlx::query(reset_query)
-            .execute(&mut *tx)
-            .await
-            .context("Failed to reset session replication role")?;
-
-        // Commit the transaction
-        tx.commit()
-            .await
-            .context("Failed to commit transaction for odonyms")?;
-
-        println!("Constraints re-enabled and transaction committed successfully");
+    // Insert any remaining records
+    if !records.is_empty() && !dry_run {
+        if let Some(tx) = transaction.as_mut() {
+            total_inserted += insert_odonyms_batch(&mut records, table_name, schema, tx).await?;
+        }
     }
 
-    // Finish progress bar
-    pb.finish_with_message(format!(
-        "Processed {} records, inserted {}",
-        records_processed, records_inserted
+    // Commit transaction
+    if let Some(tx) = transaction {
+        if !dry_run {
+            println!("Committing transaction for odonyms...");
+        }
+
+        tx.commit().await.context("Failed to commit transaction")?;
+
+        // Reset constraints if needed
+        if !dry_run && pool.is_some() {
+            if let Some(p) = pool {
+                // First verify the transaction was committed successfully
+                println!("Validating all data was successfully committed...");
+                let count: i64 = sqlx::query_scalar(&format!(
+                    "SELECT COUNT(*) FROM \"{}\".\"{}\"",
+                    schema, table_name
+                ))
+                .fetch_one(p)
+                .await
+                .context("Failed to count odonyms")?;
+                println!("Successfully committed {} odonym records", count);
+
+                // Reset session to normal mode to restore constraints
+                sqlx::query("SET session_replication_role = 'origin'")
+                    .execute(p)
+                    .await
+                    .context(
+                        "Failed to reset session to normal mode (which enables constraints)",
+                    )?;
+                println!("Constraints re-enabled after successful import.");
+            }
+        }
+    }
+
+    // Finalize progress bar
+    let elapsed = start_time.elapsed();
+    let records_per_sec = if elapsed.as_secs() > 0 {
+        total_processed as f64 / elapsed.as_secs_f64()
+    } else {
+        total_processed as f64
+    };
+
+    progress_bar.finish_with_message(format!(
+        "Processed {} records in {} ({:.1} records/sec)",
+        total_processed,
+        format_time(elapsed.as_secs_f64()),
+        records_per_sec
     ));
 
-    Ok((records_processed, records_inserted))
-}
-
-/// Parse a line from the odonyms CSV file
-fn parse_odonym_line(line: &str) -> Result<OdonymDbRecord> {
-    let parts: Vec<&str> = line.split(';').collect();
-
-    if parts.len() < 9 {
-        return Err(anyhow::anyhow!(
-            "Invalid odonym line, expected at least 9 fields, got {}",
-            parts.len()
-        ));
-    }
-
-    // Parse integer values
-    let no_sequence = parts[0]
-        .parse::<i32>()
-        .context(format!("Failed to parse no_sequence: {}", parts[0]))?;
-
-    let no_sequence_municipality = parts[1].parse::<i32>().context(format!(
-        "Failed to parse no_sequence_municipality: {}",
-        parts[1]
-    ))?;
-
-    // Parse date
-    let last_update = if parts[5].is_empty() {
-        None
-    } else {
-        Some(parts[5].to_string())
-    };
-
-    // Parse optional integer
-    let official_no_sequence = if parts.len() > 11 && !parts[11].is_empty() {
-        Some(parts[11].parse::<i32>().context(format!(
-            "Failed to parse official_no_sequence: {}",
-            parts[11]
-        ))?)
-    } else {
-        None
-    };
-
-    let record = OdonymDbRecord {
-        no_sequence,
-        no_sequence_municipality,
-        name: parts[2].to_string(),
-        sortable_name: parts[3].to_string(),
-        component_code: if parts[4].is_empty() {
-            None
-        } else {
-            Some(parts[4].to_string())
-        },
-        last_update,
-        component_format: if parts.len() > 6 && !parts[6].is_empty() {
-            Some(parts[6].to_string())
-        } else {
-            None
-        },
-        is_officialized: if parts.len() > 7 && !parts[7].is_empty() {
-            Some(parts[7].to_string())
-        } else {
-            None
-        },
-        type_odonym: if parts.len() > 8 && !parts[8].is_empty() {
-            Some(parts[8].to_string())
-        } else {
-            None
-        },
-        code_liaison: if parts.len() > 9 && !parts[9].is_empty() {
-            Some(parts[9].to_string())
-        } else {
-            None
-        },
-        orientation: if parts.len() > 10 && !parts[10].is_empty() {
-            Some(parts[10].to_string())
-        } else {
-            None
-        },
-        official_no_sequence,
-        full_name_indexing: if parts.len() > 12 {
-            parts[12].to_string()
-        } else {
-            String::new()
-        },
-        full_name_normal: if parts.len() > 13 && !parts[13].is_empty() {
-            Some(parts[13].to_string())
-        } else {
-            None
-        },
-        full_name_postal_abbreviated: if parts.len() > 14 && !parts[14].is_empty() {
-            Some(parts[14].to_string())
-        } else {
-            None
-        },
-    };
-
-    Ok(record)
+    Ok((total_processed, total_inserted))
 }
 
 /// Insert a batch of odonyms
 pub async fn insert_odonyms_batch(
-    transaction: &mut Transaction<'_, Postgres>,
-    records: &[OdonymDbRecord],
-    schema: &str,
+    records: &mut Vec<OdonymDbRecord>,
     table_name: &str,
+    schema: &str,
+    transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     if records.is_empty() {
         return Ok(0);
     }
 
-    // Disable triggers temporarily to bypass foreign key constraints
-    let disable_triggers_query = format!(
+    // Temporarily disable constraints on this table
+    let disable_trigger_query = format!(
         "ALTER TABLE \"{}\".\"{}\" DISABLE TRIGGER ALL",
         schema, table_name
     );
-
-    sqlx::query(&disable_triggers_query)
+    sqlx::query(&disable_trigger_query)
         .execute(&mut **transaction)
         .await
         .context("Failed to disable triggers on odonyms table")?;
 
-    // Construct multi-row insert query
-    let mut query = format!(
-        "INSERT INTO \"{}\".\"{}\" (no_sequence, no_sequence_municipality, name, sortable_name, component_code, last_update, component_format, is_officialized, type_odonym, code_liaison, orientation, official_no_sequence, full_name_indexing, full_name_normal, full_name_postal_abbreviated) VALUES ",
-        schema, table_name
-    );
+    // Create a multi-row insert query
+    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
+    query_builder.push_str(" (no_sequence, no_sequence_municipality, name, sortable_name, component_code, last_update, component_format, is_officialized, type_odonym, code_liaison, orientation, official_no_sequence, full_name_indexing, full_name_normal, full_name_postal_abbreviated) VALUES ");
 
-    let mut params = Vec::new();
-    let mut param_idx = 1;
+    // Build placeholders for each row
+    let mut param_index = 1;
+    let mut value_placeholders = Vec::new();
 
-    for (i, record) in records.iter().enumerate() {
-        if i > 0 {
-            query.push_str(", ");
-        }
+    for _ in 0..records.len() {
+        let placeholders = format!(
+            "(${}, ${}, ${}, ${}, ${}, ${}::date, ${}, ${}, ${}, ${}, ${}, (CASE WHEN ${} = '' THEN NULL ELSE ${}::integer END), ${}, ${}, ${})",
+            param_index,     // no_sequence
+            param_index + 1, // no_sequence_municipality
+            param_index + 2, // name
+            param_index + 3, // sortable_name
+            param_index + 4, // component_code
+            param_index + 5, // last_update
+            param_index + 6, // component_format
+            param_index + 7, // is_officialized
+            param_index + 8, // type_odonym
+            param_index + 9, // code_liaison
+            param_index + 10, // orientation
+            param_index + 11, // Check if empty string for official_no_sequence
+            param_index + 11, // Cast to integer if not empty
+            param_index + 12, // full_name_indexing
+            param_index + 13, // full_name_normal
+            param_index + 14, // full_name_postal_abbreviated
+        );
+        value_placeholders.push(placeholders);
+        param_index += 15;
+    }
 
-        query.push_str(&format!(
-            "(${}::integer,${}::integer,${},${},${},${}::date,${},${},${},${},${},(CASE WHEN ${} = '' THEN NULL ELSE ${}::integer END),${},${},${})",
-            param_idx,
-            param_idx + 1,
-            param_idx + 2,
-            param_idx + 3,
-            param_idx + 4,
-            param_idx + 5,
-            param_idx + 6,
-            param_idx + 7,
-            param_idx + 8,
-            param_idx + 9,
-            param_idx + 10,
-            param_idx + 11,  // Check if empty string
-            param_idx + 11,  // Cast to integer if not empty
-            param_idx + 12,
-            param_idx + 13,
-            param_idx + 14
-        ));
+    query_builder.push_str(&value_placeholders.join(", "));
 
-        param_idx += 15;
+    // Build query and bind parameters
+    let mut query = sqlx::query(&query_builder);
 
+    for record in records.iter() {
         // Format the date field
         let formatted_last_update = process_date_field(&record.last_update);
 
-        params.push(record.no_sequence.to_string());
-        params.push(record.no_sequence_municipality.to_string());
-        params.push(record.name.to_string());
-        params.push(record.sortable_name.to_string());
-        params.push(record.component_code.clone().unwrap_or_default());
-        params.push(formatted_last_update.unwrap_or_default());
-        params.push(record.component_format.clone().unwrap_or_default());
-        params.push(record.is_officialized.clone().unwrap_or_default());
-        params.push(record.type_odonym.clone().unwrap_or_default());
-        params.push(record.code_liaison.clone().unwrap_or_default());
-        params.push(record.orientation.clone().unwrap_or_default());
-
-        // Pass empty string for None values, the CASE WHEN in the SQL will handle it
-        params.push(
-            record
-                .official_no_sequence
-                .map(|n| n.to_string())
-                .unwrap_or_default(),
-        );
-
-        params.push(record.full_name_indexing.to_string());
-        params.push(record.full_name_normal.clone().unwrap_or_default());
-        params.push(
-            record
-                .full_name_postal_abbreviated
-                .clone()
-                .unwrap_or_default(),
-        );
+        query = query
+            .bind(record.no_sequence)
+            .bind(record.no_sequence_municipality)
+            .bind(&record.name)
+            .bind(&record.sortable_name)
+            .bind(&record.component_code)
+            .bind(formatted_last_update)
+            .bind(&record.component_format)
+            .bind(&record.is_officialized)
+            .bind(&record.type_odonym)
+            .bind(&record.code_liaison)
+            .bind(&record.orientation)
+            // Pass empty string for None values, the CASE WHEN in the SQL will handle it
+            .bind(
+                record
+                    .official_no_sequence
+                    .map(|n| n.to_string())
+                    .unwrap_or_default(),
+            )
+            .bind(&record.full_name_indexing)
+            .bind(&record.full_name_normal)
+            .bind(&record.full_name_postal_abbreviated);
     }
 
-    // Prepare and execute query
-    let mut query_builder = sqlx::query(&query);
+    // Execute the query
+    let result = query
+        .execute(&mut **transaction)
+        .await
+        .context("Failed to insert odonyms batch")?;
+    let inserted = result.rows_affected() as usize;
 
-    // Add parameters
-    for param in params {
-        query_builder = query_builder.bind(param);
-    }
-
-    // Execute query with better error handling
-    let result = match query_builder.execute(&mut **transaction).await {
-        Ok(result) => result,
-        Err(e) => {
-            println!("SQL Error: {}", e);
-            println!("Table schema: {}.{}", schema, table_name);
-            return Err(anyhow::anyhow!("Failed to insert odonyms batch: {}", e));
-        }
-    };
-
-    // Re-enable triggers
-    let enable_triggers_query = format!(
+    // Re-enable constraints
+    let enable_trigger_query = format!(
         "ALTER TABLE \"{}\".\"{}\" ENABLE TRIGGER ALL",
         schema, table_name
     );
-
-    sqlx::query(&enable_triggers_query)
+    sqlx::query(&enable_trigger_query)
         .execute(&mut **transaction)
         .await
         .context("Failed to re-enable triggers on odonyms table")?;
 
-    Ok(result.rows_affected() as usize)
+    records.clear(); // Clear the vector after insertion
+
+    Ok(inserted)
 }
