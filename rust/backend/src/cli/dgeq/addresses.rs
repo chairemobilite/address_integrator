@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use chrono::NaiveDate;
 use shared::types::dgeq::AddressDbRecord;
 use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
@@ -24,12 +25,10 @@ pub async fn process_addresses_file(
     // Create progress bar
     let pb = create_progress_bar(total_lines, "Addresses");
 
-    // Open file
+    // Check headers first
     let file = File::open(file_path).context(format!("Failed to open {}", file_path))?;
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
-
-    // Check headers
     let header_line = lines.next().context("File is empty")??;
 
     // Expected headers for addresses CSV
@@ -56,17 +55,24 @@ pub async fn process_addresses_file(
         }
     }
 
+    // Create CSV reader
+    let mut csv_reader = csv::ReaderBuilder::new()
+        .delimiter(b';')
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)
+        .context("Failed to create CSV reader")?;
+
     // Set up counters
     let mut records_processed = 0;
     let mut records_inserted = 0;
     let mut batch = Vec::with_capacity(batch_size);
     let mut transaction: Option<Transaction<'_, Postgres>> = None;
 
-    // Process each line
-    for (i, line_result) in lines.enumerate() {
-        let line = line_result.context(format!("Error reading line {}", i + 2))?; // line 1 was consumed to check headers
-        let record =
-            parse_address_line(&line).context(format!("Error parsing line {}: {}", i + 2, line))?;
+    // Process each CSV record directly to AddressDbRecord
+    for (i, result) in csv_reader.deserialize::<AddressDbRecord>().enumerate() {
+        let record = result.context(format!("Error reading CSV record at line {}", i + 2))?;
 
         // Update progress
         records_processed += 1;
@@ -144,80 +150,6 @@ pub async fn process_addresses_file(
     Ok((records_processed, records_inserted))
 }
 
-/// Parse a line from the addresses CSV file
-fn parse_address_line(line: &str) -> Result<AddressDbRecord> {
-    let parts: Vec<&str> = line.split(';').collect();
-
-    if parts.len() < 10 {
-        return Err(anyhow::anyhow!(
-            "Invalid address line, expected at least 10 fields, got {}",
-            parts.len()
-        ));
-    }
-
-    // Parse integer values with error reporting
-    let no_sequence = match parts[0].parse::<i32>() {
-        Ok(val) => val,
-        Err(e) => {
-            println!("Error parsing no_sequence '{}': {}", parts[0], e);
-            return Err(anyhow::anyhow!("Failed to parse no_sequence: {}", parts[0]));
-        }
-    };
-
-    let no_sequence_odonym = match parts[1].parse::<i32>() {
-        Ok(val) => val,
-        Err(e) => {
-            println!("Error parsing no_sequence_odonym '{}': {}", parts[1], e);
-            return Err(anyhow::anyhow!(
-                "Failed to parse no_sequence_odonym: {}",
-                parts[1]
-            ));
-        }
-    };
-
-    // Format date with our utility function
-    let last_update = parts[2].to_string();
-    let formatted_last_update =
-        crate::cli::dgeq::format_dgeq_date(&last_update).unwrap_or(last_update);
-
-    Ok(AddressDbRecord {
-        no_sequence,
-        no_sequence_odonym,
-        last_update: formatted_last_update,
-        postal_code: if parts[3].is_empty() {
-            None
-        } else {
-            Some(parts[3].to_string())
-        },
-        civic_number: parts[4].to_string(),
-        civic_number_suffix: if parts.len() > 5 && !parts[5].is_empty() {
-            Some(parts[5].to_string())
-        } else {
-            None
-        },
-        unit_number: if parts.len() > 6 && !parts[6].is_empty() {
-            Some(parts[6].to_string())
-        } else {
-            None
-        },
-        unit_number_suffix: if parts.len() > 7 && !parts[7].is_empty() {
-            Some(parts[7].to_string())
-        } else {
-            None
-        },
-        address_category: if parts.len() > 8 && !parts[8].is_empty() {
-            Some(parts[8].to_string())
-        } else {
-            None
-        },
-        address_validity: if parts.len() > 9 && !parts[9].is_empty() {
-            Some(parts[9].to_string())
-        } else {
-            None
-        },
-    })
-}
-
 /// Insert a batch of addresses
 pub async fn insert_addresses_batch(
     transaction: &mut Transaction<'_, Postgres>,
@@ -241,87 +173,49 @@ pub async fn insert_addresses_batch(
         .context("Failed to disable triggers on addresses table")?;
 
     // Construct multi-row insert query
-    let mut query = format!(
+    let query = format!(
         "INSERT INTO \"{}\".\"{}\" (no_sequence, no_sequence_odonym, last_update, postal_code, civic_number, civic_number_suffix, unit_number, unit_number_suffix, address_category, address_validity) VALUES ",
         schema, table_name
     );
 
-    let mut params = Vec::new();
-    let mut param_idx = 1;
+    let mut query_builder = sqlx::QueryBuilder::new(&query);
+    let mut first = true;
 
-    for (i, record) in records.iter().enumerate() {
-        if i > 0 {
-            query.push_str(", ");
+    for record in records.iter() {
+        if !first {
+            query_builder.push(", ");
         }
+        first = false;
 
-        query.push_str(&format!(
-            "(${}::integer,${}::integer,${}::date,${},${},${},${},${},${},${})",
-            param_idx,
-            param_idx + 1,
-            param_idx + 2,
-            param_idx + 3,
-            param_idx + 4,
-            param_idx + 5,
-            param_idx + 6,
-            param_idx + 7,
-            param_idx + 8,
-            param_idx + 9
-        ));
+        // Parse the date string into a NaiveDate
+        let date = NaiveDate::parse_from_str(&record.last_update, "%Y-%m-%d")
+            .context(format!("Failed to parse date: {}", record.last_update))?;
 
-        param_idx += 10;
-
-        params.push(record.no_sequence.to_string());
-        params.push(record.no_sequence_odonym.to_string());
-        params.push(record.last_update.to_string());
-        params.push(
-            record
-                .postal_code
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(record.civic_number.to_string());
-        params.push(
-            record
-                .civic_number_suffix
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .unit_number
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .unit_number_suffix
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .address_category
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-        params.push(
-            record
-                .address_validity
-                .as_ref()
-                .map_or(String::new(), |s| s.clone()),
-        );
-    }
-
-    // Prepare and execute query
-    let mut query_builder = sqlx::query(&query);
-
-    // Add parameters
-    for param in params {
-        query_builder = query_builder.bind(param);
+        query_builder.push("(");
+        query_builder.push_bind(record.no_sequence);
+        query_builder.push(", ");
+        query_builder.push_bind(record.no_sequence_odonym);
+        query_builder.push(", ");
+        query_builder.push_bind(date);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.postal_code);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.civic_number);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.civic_number_suffix);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.unit_number);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.unit_number_suffix);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.address_category);
+        query_builder.push(", ");
+        query_builder.push_bind(&record.address_validity);
+        query_builder.push(")");
     }
 
     // Execute query
-    let result = match query_builder.execute(&mut **transaction).await {
+    let result = match query_builder.build().execute(&mut **transaction).await {
         Ok(result) => result,
         Err(e) => {
             println!("SQL Error: {}", e);

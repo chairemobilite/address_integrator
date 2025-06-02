@@ -59,7 +59,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
     );
 
     let streets_db = sqlx::query_as::<_, OsmStreetWithIdAndTagsDb>(&query)
-        .bind(municipality_code)
+        .bind(municipality_code.to_string())
         .fetch_all(pool)
         .await?;
 

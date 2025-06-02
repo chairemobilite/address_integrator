@@ -21,7 +21,7 @@ async fn insert_test_street(pool: &Pool<Postgres>) -> Result<i32, sqlx::Error> {
             osm_id, element_type, element_id, municipality_code, highway,
             name, official_name, geog
         ) VALUES (
-            'way/12345', 'way', 12345, 98765, 'residential',
+            'way/12345', 'way', 12345, '98765', 'residential',
             'Rue de Test', 'Rue de Test', 
             ST_GeomFromText('LINESTRING(-73.5456 45.5088,-73.5432 45.5076)', 4326)
         ) RETURNING id
@@ -67,6 +67,7 @@ async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
 /// Integration tests for OpenStreetMap queries
 /// These tests require a real database connection and should be run with:
 /// RUN_INTEGRATION_TESTS=true cargo test --test openstreetmap_integration_tests
+/// Or all tests: RUN_INTEGRATION_TESTS=true cargo test
 #[tokio::test]
 async fn test_fetch_osm_streets_by_municipality_code_integration() {
     skip_if_no_integration_tests!();
@@ -87,7 +88,7 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
         .expect("Failed to cleanup test data");
 
     // Assertions
-    assert!(result.is_ok(), "Query should succeed");
+    assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
     let streets = result.unwrap();
 
     // Find our test street
@@ -136,7 +137,11 @@ async fn test_fetch_osm_streets_by_municipality_code_no_results() {
     let result =
         fetch_osm_streets_by_municipality_code_with_pool(99999, Some(&get_test_pool().await)).await;
 
-    assert!(result.is_ok(), "Query should succeed even with no results");
+    assert!(
+        result.is_ok(),
+        "Query should succeed even with no results: {:?}",
+        result.err()
+    );
     let streets = result.unwrap();
     assert_eq!(
         streets.len(),
@@ -161,7 +166,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
         INSERT INTO "{}"."{}" (
             osm_id, element_type, element_id, municipality_code, highway, name
         ) VALUES (
-            'way/12346', 'way', 12346, 98765, 'primary', 'Test Boulevard'
+            'way/12346', 'way', 12346, '98765', 'primary', 'Test Boulevard'
         ) RETURNING id
         "#,
         schema, streets_table
@@ -185,7 +190,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     .expect("Failed to cleanup test data");
 
     // Assertions
-    assert!(result.is_ok(), "Query should succeed");
+    assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
     let streets = result.unwrap();
 
     let test_street = streets.iter().find(|s| s.id == street_id);

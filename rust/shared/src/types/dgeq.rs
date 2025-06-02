@@ -162,26 +162,39 @@ pub struct OdonymDbRecord {
 #[serde_as]
 #[skip_serializing_none]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "database", derive(sqlx::FromRow))]
 pub struct AddressDbRecord {
     #[serde(rename = "NO_SEQNC_NO_CIVQ")]
     pub no_sequence: i32,
     #[serde(rename = "NO_SEQNC_ODONM")]
     pub no_sequence_odonym: i32,
-    #[serde(rename = "DH_MAJ")]
+    #[serde(rename = "DH_MAJ", deserialize_with = "deserialize_dgeq_date")]
     pub last_update: String,
-    #[serde(rename = "CO_POSTL")]
+    #[serde(rename = "CO_POSTL", deserialize_with = "deserialize_optional_string")]
     pub postal_code: Option<String>,
     #[serde(rename = "NO_CIVQ")]
     pub civic_number: String,
-    #[serde(rename = "NO_CIVQ_SUFFX")]
+    #[serde(
+        rename = "NO_CIVQ_SUFFX",
+        deserialize_with = "deserialize_optional_string"
+    )]
     pub civic_number_suffix: Option<String>,
-    #[serde(rename = "NO_APPRT")]
+    #[serde(rename = "NO_APPRT", deserialize_with = "deserialize_optional_string")]
     pub unit_number: Option<String>,
-    #[serde(rename = "NO_APPRT_SUFFX")]
+    #[serde(
+        rename = "NO_APPRT_SUFFX",
+        deserialize_with = "deserialize_optional_string"
+    )]
     pub unit_number_suffix: Option<String>,
-    #[serde(rename = "CO_CATGR_ADRS")]
+    #[serde(
+        rename = "CO_CATGR_ADRS",
+        deserialize_with = "deserialize_optional_string"
+    )]
     pub address_category: Option<String>,
-    #[serde(rename = "CO_INDIC_ADRS_VALD")]
+    #[serde(
+        rename = "CO_INDIC_ADRS_VALD",
+        deserialize_with = "deserialize_optional_string"
+    )]
     pub address_validity: Option<String>,
 }
 
@@ -218,4 +231,128 @@ pub struct PostalCodeDbRecord {
     pub odonym_orientation: Option<String>,
     #[serde(rename = "NM_MUNCP_POSTE_CAND")]
     pub municipality_name_postal: Option<String>,
+}
+
+/// Custom deserializer that converts empty strings to None
+fn deserialize_optional_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    Ok(if s.is_empty() { None } else { Some(s) })
+}
+
+/// Custom deserializer for DGEQ date formatting
+fn deserialize_dgeq_date<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    Ok(format_dgeq_date_internal(&s).unwrap_or(s))
+}
+
+/// Internal function to format DGEQ dates (YY-M-D or YY-M-D HH:MM:SS) to PostgreSQL ISO format
+fn format_dgeq_date_internal(date_str: &str) -> Option<String> {
+    if date_str.is_empty() {
+        return None;
+    }
+
+    // Parse the DGEQ date format
+    let parts: Vec<&str> = date_str.trim().split(' ').collect();
+    if parts.is_empty() {
+        return Some(date_str.to_string()); // Return as-is if empty
+    }
+
+    let date_parts: Vec<&str> = parts[0].split('-').collect();
+    if date_parts.len() != 3 {
+        return Some(date_str.to_string()); // Return as-is if not in expected format
+    }
+
+    // Parse year, month, and day
+    let year = match date_parts[0].parse::<u32>() {
+        Ok(y) if y < 100 => {
+            // Assume 2-digit year: if less than 50, it's 2000+, otherwise 1900+
+            if y < 50 {
+                2000 + y
+            } else {
+                1900 + y
+            }
+        }
+        Ok(y) => y,                                  // Already 4-digit
+        Err(_) => return Some(date_str.to_string()), // Return as-is on parse error
+    };
+
+    let month = match date_parts[1].parse::<u32>() {
+        Ok(m) => m,
+        Err(_) => return Some(date_str.to_string()), // Return as-is on parse error
+    };
+
+    let day = match date_parts[2].parse::<u32>() {
+        Ok(d) => d,
+        Err(_) => return Some(date_str.to_string()), // Return as-is on parse error
+    };
+
+    // Format to ISO 8601
+    if parts.len() == 1 {
+        // Date only format
+        Some(format!("{:04}-{:02}-{:02}", year, month, day))
+    } else {
+        // Date and time format
+        Some(format!("{:04}-{:02}-{:02} {}", year, month, day, parts[1]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_format_dgeq_date_internal() {
+        // Test 2-digit year < 50 (assumed to be 2000+) - date only
+        assert_eq!(
+            format_dgeq_date_internal("23-1-15"),
+            Some("2023-01-15".to_string())
+        );
+        assert_eq!(
+            format_dgeq_date_internal("00-3-16"),
+            Some("2000-03-16".to_string())
+        );
+
+        // Test 2-digit year >= 50 (assumed to be 1900+) - date only
+        assert_eq!(
+            format_dgeq_date_internal("97-8-16"),
+            Some("1997-08-16".to_string())
+        );
+        assert_eq!(
+            format_dgeq_date_internal("50-1-1"),
+            Some("1950-01-01".to_string())
+        );
+
+        // Test edge case: year 49 vs 50
+        assert_eq!(
+            format_dgeq_date_internal("49-12-31"),
+            Some("2049-12-31".to_string())
+        );
+
+        // Test with time component
+        assert_eq!(
+            format_dgeq_date_internal("23-1-15 10:30:00"),
+            Some("2023-01-15 10:30:00".to_string())
+        );
+
+        // Test 4-digit year (should pass through)
+        assert_eq!(
+            format_dgeq_date_internal("2023-12-31"),
+            Some("2023-12-31".to_string())
+        );
+
+        // Test empty string
+        assert_eq!(format_dgeq_date_internal(""), None);
+
+        // Test malformed date
+        assert_eq!(
+            format_dgeq_date_internal("invalid-date"),
+            Some("invalid-date".to_string())
+        );
+    }
 }

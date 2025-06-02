@@ -21,7 +21,7 @@ pub use odonym_components::{insert_odonym_components_batch, process_odonym_compo
 pub use odonyms::{insert_odonyms_batch, process_odonyms_file};
 pub use postal_codes::{insert_postal_codes_batch, process_postal_codes_file};
 
-/// Convert DGEQ date format (YY-M-D HH:MM:SS) to PostgreSQL ISO format (YYYY-MM-DD HH:MM:SS)
+/// Convert DGEQ date format (YY-M-D or YY-M-D HH:MM:SS) to PostgreSQL ISO format (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)
 pub fn format_dgeq_date(date_str: &str) -> Option<String> {
     if date_str.is_empty() {
         return None;
@@ -29,8 +29,8 @@ pub fn format_dgeq_date(date_str: &str) -> Option<String> {
 
     // Parse the DGEQ date format
     let parts: Vec<&str> = date_str.trim().split(' ').collect();
-    if parts.len() != 2 {
-        return Some(date_str.to_string()); // Return as-is if not in expected format
+    if parts.is_empty() {
+        return Some(date_str.to_string()); // Return as-is if empty
     }
 
     let date_parts: Vec<&str> = parts[0].split('-').collect();
@@ -63,7 +63,13 @@ pub fn format_dgeq_date(date_str: &str) -> Option<String> {
     };
 
     // Format to ISO 8601
-    Some(format!("{:04}-{:02}-{:02} {}", year, month, day, parts[1]))
+    if parts.len() == 1 {
+        // Date only format
+        Some(format!("{:04}-{:02}-{:02}", year, month, day))
+    } else {
+        // Date and time format
+        Some(format!("{:04}-{:02}-{:02} {}", year, month, day, parts[1]))
+    }
 }
 
 /// Process an Option<String> date field from DGEQ format to PostgreSQL format
@@ -77,7 +83,15 @@ mod tests {
 
     #[test]
     fn test_format_dgeq_date() {
-        // Test 2-digit year < 50 (assumed to be 2000+)
+        // Test 2-digit year < 50 (assumed to be 2000+) - date only
+        assert_eq!(format_dgeq_date("23-1-15"), Some("2023-01-15".to_string()));
+        assert_eq!(format_dgeq_date("00-1-15"), Some("2000-01-15".to_string()));
+
+        // Test 2-digit year >= 50 (assumed to be 1900+) - date only
+        assert_eq!(format_dgeq_date("97-8-16"), Some("1997-08-16".to_string()));
+        assert_eq!(format_dgeq_date("50-1-1"), Some("1950-01-01".to_string()));
+
+        // Test 2-digit year < 50 (assumed to be 2000+) - with time
         assert_eq!(
             format_dgeq_date("23-1-15 10:30:00"),
             Some("2023-01-15 10:30:00".to_string())
@@ -87,17 +101,21 @@ mod tests {
             Some("2000-01-15 10:30:00".to_string())
         );
 
-        // Test 2-digit year >= 50 (assumed to be 1900+)
+        // Test 2-digit year >= 50 (assumed to be 1900+) - with time
         assert_eq!(
             format_dgeq_date("96-1-1 00:00:00"),
             Some("1996-01-01 00:00:00".to_string())
         );
 
-        // Test 4-digit year
+        // Test 4-digit year - with time
         assert_eq!(
             format_dgeq_date("2023-12-31 23:59:59"),
             Some("2023-12-31 23:59:59".to_string())
         );
+
+        // Test edge case: year 49 vs 50
+        assert_eq!(format_dgeq_date("49-12-31"), Some("2049-12-31".to_string()));
+        assert_eq!(format_dgeq_date("50-1-1"), Some("1950-01-01".to_string()));
 
         // Test empty string
         assert_eq!(format_dgeq_date(""), None);

@@ -574,6 +574,495 @@ fn process_csv(filename: &str) -> Result<()> {
 
 ---
 
+## CSV Processing Patterns
+
+This section covers different approaches to CSV parsing and when to use each one.
+
+### 🎯 **Choosing the Right CSV Approach**
+
+| Approach | Best For | Pros | Cons |
+|----------|----------|------|------|
+| **Manual parsing** | Simple, dirty data | Full control, zero deps | Verbose, no escaping |
+| **CSV crate + serde** | Clean, structured data | Auto-validation, RFC compliant | Less control |
+| **Custom serde deserializers** | Complex validation needs | Clean code, automatic parsing, custom logic | More complex setup |
+| **Two-stage processing** | Maximum flexibility | Full control + CSV benefits | Most verbose |
+
+### 📋 **Pattern 1: Direct Serde Deserialization**
+
+**Use when**: Data is clean and maps directly to your structs
+
+```rust
+use csv::ReaderBuilder;
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+struct CleanRecord {
+    #[serde(rename = "ID_RA")]
+    pub id: i32,
+    #[serde(rename = "CODE")]
+    pub code: String,
+    #[serde(rename = "NOM")]
+    pub name: String,
+}
+
+fn process_clean_csv(file_path: &str) -> Result<Vec<CleanRecord>> {
+    let mut reader = ReaderBuilder::new()
+        .delimiter(b';')
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)?;
+
+    let mut records = Vec::new();
+    for result in reader.deserialize::<CleanRecord>() {
+        records.push(result?);
+    }
+    Ok(records)
+}
+```
+
+### 🔧 **Pattern 2: Two-Stage Processing (Recommended)**
+
+**Use when**: You need custom validation or business logic
+
+```rust
+use serde::Deserialize;
+use anyhow::{Context, Result};
+
+// Stage 1: Raw CSV parsing (all strings)
+#[derive(Debug, Deserialize)]
+struct RawRecord {
+    #[serde(rename = "NO_SEQNC_NO_CIVQ")]
+    no_sequence: String,
+    #[serde(rename = "DH_MAJ")]
+    last_update: String,
+    #[serde(rename = "CO_POSTL")]
+    postal_code: String,
+}
+
+// Stage 2: Validated business object
+#[derive(Debug)]
+struct ValidatedRecord {
+    pub no_sequence: i32,
+    pub last_update: String,
+    pub postal_code: Option<String>,
+}
+
+// Custom conversion with business logic
+impl TryFrom<RawRecord> for ValidatedRecord {
+    type Error = anyhow::Error;
+    
+    fn try_from(raw: RawRecord) -> Result<Self> {
+        // Custom validation with detailed errors
+        let no_sequence = raw.no_sequence.parse::<i32>()
+            .context(format!("Invalid no_sequence: '{}'", raw.no_sequence))?;
+
+        // Custom date formatting
+        let formatted_date = format_dgeq_date(&raw.last_update)
+            .unwrap_or(raw.last_update);
+
+        // Business rule: empty strings become None
+        let postal_code = if raw.postal_code.is_empty() {
+            None 
+        } else { 
+            Some(raw.postal_code) 
+        };
+
+        Ok(ValidatedRecord {
+            no_sequence,
+            last_update: formatted_date,
+            postal_code,
+        })
+    }
+}
+
+fn process_complex_csv(file_path: &str) -> Result<Vec<ValidatedRecord>> {
+    let mut reader = ReaderBuilder::new()
+        .delimiter(b';')
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)?;
+
+    let mut records = Vec::new();
+    for (i, result) in reader.deserialize::<RawRecord>().enumerate() {
+        let raw_record = result
+            .context(format!("CSV error at line {}", i + 2))?;
+        
+        let validated_record = ValidatedRecord::try_from(raw_record)
+            .context(format!("Validation error at line {}", i + 2))?;
+        
+        records.push(validated_record);
+    }
+    Ok(records)
+}
+```
+
+### 🛠️ **Pattern 3: Custom Serde Deserializers (Recommended for Complex Logic)**
+
+**Use when**: You want serde automation but need custom logic
+
+```rust
+use serde::{Deserialize, Deserializer};
+
+#[derive(Debug, Deserialize)]
+struct AddressRecord {
+    #[serde(rename = "NO_SEQNC_NO_CIVQ")]
+    pub no_sequence: i32,
+    
+    #[serde(rename = "DH_MAJ", deserialize_with = "deserialize_dgeq_date")]
+    pub last_update: String,
+    
+    #[serde(rename = "CO_POSTL", deserialize_with = "deserialize_optional_string")]
+    pub postal_code: Option<String>,
+    
+    #[serde(rename = "NO_CIVQ")]
+    pub civic_number: String,
+    
+    #[serde(rename = "NO_CIVQ_SUFFX", deserialize_with = "deserialize_optional_string")]
+    pub civic_number_suffix: Option<String>,
+}
+
+// Convert empty strings to None
+fn deserialize_optional_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let s: String = String::deserialize(deserializer)?;
+    Ok(if s.is_empty() { None } else { Some(s) })
+}
+
+// Custom date formatting
+fn deserialize_dgeq_date<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let s: String = String::deserialize(deserializer)?;
+    // Apply custom formatting logic here
+    Ok(s)
+}
+
+// Clean, direct processing
+fn process_addresses(file_path: &str) -> Result<Vec<AddressRecord>> {
+    let mut reader = ReaderBuilder::new()
+        .delimiter(b';')
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .has_headers(true)
+        .from_path(file_path)?;
+
+    let mut records = Vec::new();
+    for (i, result) in reader.deserialize::<AddressRecord>().enumerate() {
+        let mut record = result
+            .context(format!("CSV error at line {}", i + 2))?;
+        
+        // Apply any post-processing needed
+        record.last_update = format_date(&record.last_update)
+            .unwrap_or(record.last_update);
+        
+        records.push(record);
+    }
+    Ok(records)
+}
+```
+
+### 📊 **Real-World Example: Address Processing**
+
+```rust
+// From your address integrator project
+use csv::ReaderBuilder;
+use anyhow::{Context, Result};
+
+pub async fn process_addresses_csv(
+    file_path: &str,
+    batch_size: usize,
+) -> Result<(usize, usize)> {
+    // Create CSV reader with flexible settings
+    let mut csv_reader = ReaderBuilder::new()
+        .delimiter(b';')           // Quebec government uses semicolons
+        .flexible(true)           // Handle varying column counts
+        .trim(csv::Trim::All)     // Clean whitespace
+        .has_headers(true)        // Skip header row
+        .from_path(file_path)?;
+
+    let mut batch = Vec::with_capacity(batch_size);
+    let mut processed = 0;
+
+    // Process records in batches for memory efficiency
+    for (i, result) in csv_reader.deserialize::<RawAddressRecord>().enumerate() {
+        let raw_record = result
+            .context(format!("CSV parsing error at line {}", i + 2))?;
+        
+        // Apply custom business logic
+        let validated_record = AddressDbRecord::try_from(raw_record)
+            .context(format!("Validation failed at line {}", i + 2))?;
+        
+        batch.push(validated_record);
+        processed += 1;
+
+        // Insert batch when full
+        if batch.len() >= batch_size {
+            insert_batch(&batch).await?;
+            batch.clear();
+        }
+    }
+
+    // Insert remaining records
+    if !batch.is_empty() {
+        insert_batch(&batch).await?;
+    }
+
+    Ok((processed, processed))
+}
+```
+
+### 🎛️ **CSV Reader Configuration**
+
+```rust
+use csv::{ReaderBuilder, Trim};
+
+let reader = ReaderBuilder::new()
+    .delimiter(b';')        // Common in European CSVs
+    .quote(b'"')           // Handle quoted fields
+    .escape(Some(b'\\'))   // Handle escaped characters
+    .flexible(true)        // Allow varying column counts
+    .trim(Trim::All)       // Remove whitespace
+    .has_headers(true)     // First row contains headers
+    .comment(Some(b'#'))   // Ignore comment lines
+    .from_path(file_path)?;
+```
+
+### Quick Reference
+
+| Setting | Use Case | Example |
+|---------|----------|---------|
+| `delimiter(b';')` | European CSV format | Quebec government data |
+| `flexible(true)` | Variable column counts | Dirty data sources |
+| `trim(Trim::All)` | Clean whitespace | User input data |
+| `has_headers(true)` | Skip header row | Standard CSV files |
+| `quote(b'"')` | Quoted fields with commas | Names like "Smith, John" |
+
+---
+
+## Integration Testing Patterns
+
+This section covers patterns for writing integration tests that work with real databases and external systems.
+
+### 🧪 **Test Environment Setup**
+
+#### **Conditional Test Execution**
+```rust
+// In tests/common/mod.rs
+macro_rules! skip_if_no_integration_tests {
+    () => {
+        if std::env::var("RUN_INTEGRATION_TESTS").is_err() {
+            println!("Skipping integration test - set RUN_INTEGRATION_TESTS=true to run");
+            return;
+        }
+    };
+}
+
+// Usage in test files
+#[tokio::test]
+async fn test_database_integration() {
+    skip_if_no_integration_tests!();
+    // Test code here...
+}
+```
+
+#### **Test Database Connection**
+```rust
+use shared::config;
+use sqlx::{Pool, Postgres};
+
+pub async fn get_test_pool() -> Pool<Postgres> {
+    let test_db_name = config::get_env_value("TEST_DB_NAME", "test_db");
+    let host = config::get_env_value("DB_HOST", "localhost");
+    let port = config::get_env_value("DB_PORT", "5432");
+    let user = config::get_env_value("DB_USER", "postgres");
+    let password = config::get_env_value("DB_PASSWORD", "postgres");
+
+    let database_url = format!(
+        "postgres://{}:{}@{}:{}/{}",
+        user, password, host, port, test_db_name
+    );
+
+    sqlx::PgPool::connect(&database_url)
+        .await
+        .expect("Failed to connect to test database")
+}
+```
+
+### 🗂️ **Test Data Management**
+
+#### **Temporary Test Files**
+```rust
+use tempfile::NamedTempFile;
+use std::fs;
+
+fn create_test_csv_file() -> Result<NamedTempFile, std::io::Error> {
+    let temp_file = NamedTempFile::new()?;
+    
+    let csv_content = r#"NO_SEQNC_NO_CIVQ;NO_SEQNC_ODONM;DH_MAJ;CO_POSTL;NO_CIVQ
+123456;789012;2023-01-15;H3A 1B2;1234
+123457;789012;2023-01-15;H3A 1B2;1236"#;
+    
+    fs::write(temp_file.path(), csv_content)?;
+    Ok(temp_file)
+}
+
+#[tokio::test]
+async fn test_csv_processing() {
+    skip_if_no_integration_tests!();
+    
+    let temp_file = create_test_csv_file().expect("Failed to create test CSV");
+    let file_path = temp_file.path().to_str().unwrap();
+    
+    // Process the file
+    let result = process_csv_file(file_path).await;
+    assert!(result.is_ok());
+    
+    // temp_file is automatically cleaned up when dropped
+}
+```
+
+#### **Database Test Data Cleanup**
+```rust
+async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
+    let schema = get_schema();
+    let table_name = get_addresses_table();
+    
+    // Clean up test data using specific ID ranges
+    sqlx::query(&format!(
+        r#"DELETE FROM "{}"."{}" WHERE no_sequence >= 999000"#,
+        schema, table_name
+    ))
+    .execute(pool)
+    .await?;
+    
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_with_cleanup() {
+    skip_if_no_integration_tests!();
+    
+    let pool = get_test_pool().await;
+    
+    // Insert test data
+    insert_test_data(&pool).await.expect("Failed to insert test data");
+    
+    // Run test logic
+    let result = test_function(&pool).await;
+    
+    // Always cleanup, even if test fails
+    cleanup_test_data(&pool).await.expect("Failed to cleanup");
+    
+    // Assert results
+    assert!(result.is_ok());
+}
+```
+
+### 🔍 **Testing Custom Serde Deserializers**
+
+```rust
+#[tokio::test]
+async fn test_custom_deserializers() {
+    skip_if_no_integration_tests!();
+    
+    // Create CSV with edge cases
+    let csv_content = r#"NO_SEQNC_NO_CIVQ;CO_POSTL;NO_CIVQ_SUFFX
+123460;H3D 1E2;A
+123461;;
+123462;H3D 1E3;"#;
+    
+    let temp_file = NamedTempFile::new().expect("Failed to create temp file");
+    fs::write(temp_file.path(), csv_content).expect("Failed to write CSV");
+    
+    let pool = get_test_pool().await;
+    
+    // Process CSV
+    let result = process_addresses_file(
+        temp_file.path().to_str().unwrap(),
+        10,
+        false,
+        "addresses",
+        "public",
+        Some(&pool),
+    ).await;
+    
+    // Query inserted data to verify deserializers
+    let records: Vec<AddressDbRecord> = sqlx::query_as(&format!(
+        "SELECT * FROM addresses WHERE no_sequence BETWEEN 123460 AND 123462 ORDER BY no_sequence"
+    ))
+    .fetch_all(&pool)
+    .await
+    .expect("Failed to query records");
+    
+    // Cleanup
+    cleanup_test_data(&pool).await.expect("Failed to cleanup");
+    
+    // Verify custom deserializer behavior
+    assert_eq!(records[0].postal_code, Some("H3D 1E2".to_string()));
+    assert_eq!(records[1].postal_code, None); // Empty string → None
+    assert_eq!(records[2].civic_number_suffix, None); // Empty string → None
+}
+```
+
+### 🎯 **Testing Error Conditions**
+
+```rust
+#[tokio::test]
+async fn test_duplicate_key_error() {
+    skip_if_no_integration_tests!();
+    
+    let pool = get_test_pool().await;
+    
+    // Insert initial data
+    let test_record = AddressDbRecord { /* ... */ };
+    let mut tx = pool.begin().await.expect("Failed to start transaction");
+    insert_addresses_batch(&mut tx, &[test_record.clone()], "public", "addresses")
+        .await
+        .expect("First insert should succeed");
+    tx.commit().await.expect("Failed to commit");
+    
+    // Try to insert duplicate (should fail)
+    let mut tx = pool.begin().await.expect("Failed to start transaction");
+    let result = insert_addresses_batch(&mut tx, &[test_record], "public", "addresses").await;
+    
+    // Cleanup
+    cleanup_test_data(&pool).await.expect("Failed to cleanup");
+    
+    // Verify error handling
+    assert!(result.is_err(), "Duplicate insertion should fail");
+}
+```
+
+### 🚀 **Running Integration Tests**
+
+```bash
+# Run all integration tests
+RUN_INTEGRATION_TESTS=true cargo test --test dgeq_integration_tests
+
+# Run specific integration test
+RUN_INTEGRATION_TESTS=true cargo test --test dgeq_integration_tests test_custom_deserializers
+
+# Run without actually executing (compile only)
+RUN_INTEGRATION_TESTS=true cargo test --test dgeq_integration_tests --no-run
+```
+
+### 📋 **Integration Test Checklist**
+
+- ✅ **Conditional execution** with environment variable
+- ✅ **Separate test database** configuration
+- ✅ **Automatic cleanup** of test data
+- ✅ **Temporary files** for test inputs
+- ✅ **Error condition testing**
+- ✅ **Custom deserializer validation**
+- ✅ **Dry run testing**
+- ✅ **Batch processing verification**
+
+---
+
 ## Best Practices Summary
 
 1. **Error Handling**: Always use `.context()` for better debugging
