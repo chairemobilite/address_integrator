@@ -24,7 +24,7 @@ const config: { [key: string]: Knex.Config } = {
         },
         searchPath:
             process.env.DB_STAT_CAN_ODA_SCHEMA !== 'public' &&
-                process.env.DB_STAT_CAN_ODA_SCHEMA !== undefined
+            process.env.DB_STAT_CAN_ODA_SCHEMA !== undefined
                 ? [process.env.DB_STAT_CAN_ODA_SCHEMA, 'public']
                 : ['public'],
     },

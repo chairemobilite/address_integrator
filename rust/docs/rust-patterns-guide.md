@@ -3,6 +3,7 @@
 A comprehensive guide to common Rust patterns and idioms discussed related to this project.
 
 ## Table of Contents
+
 - [Lazy Static Initialization: `once_cell`](#lazy-static-initialization-once_cell)
 - [Option Handling: `unwrap` variants](#option-handling-unwrap-variants)
 - [Pattern Matching: `if let Some()`](#pattern-matching-if-let-some)
@@ -31,6 +32,7 @@ static SCHEMA: OnceCell<String> = OnceCell::new();
 ### 🎯 **Key Benefits in Database Applications**
 
 #### 1. **Database Connection Pool Reuse**
+
 ```rust
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {
@@ -43,21 +45,25 @@ pub async fn get_pool() -> &'static Pool<Postgres> {
     })
 }
 ```
+
 - ✅ Pool initialized once and reused across the entire application
 - ✅ Expensive database connections are shared, not recreated
 - ✅ Thread-safe: multiple threads can safely access the same pool
 
 #### 2. **Configuration Loading**
+
 ```rust
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_OPENSTREETMAP_SCHEMA", "public"))
 }
 ```
+
 - ✅ Environment variables are read **once**
 - ✅ Subsequent calls return the cached value instantly
 - ✅ No repeated environment variable lookups
 
 #### 3. **Thread Safety**
+
 - `OnceCell::sync` ensures thread-safe initialization
 - Multiple threads can call `get_or_init()` simultaneously without data races
 - Only one thread actually performs the initialization
@@ -77,13 +83,14 @@ pub fn get_schema() -> &'static str {
 ### 🚀 **Performance Benefits**
 
 1. **Lazy Initialization**: Values are only computed when first needed
-2. **Caching**: Environment variables are read once, not on every database operation  
+2. **Caching**: Environment variables are read once, not on every database operation
 3. **Memory Efficiency**: Static lifetime means no heap allocations for these values
 4. **Connection Pooling**: Database pool is shared across the entire application
 
 ### 🆚 **Alternative Approaches Comparison**
 
 #### ❌ **Without `once_cell` (Bad):**
+
 ```rust
 // Creates new pool every time - EXPENSIVE!
 pub fn get_pool() -> Pool<Postgres> {
@@ -99,6 +106,7 @@ pub fn get_schema() -> String {
 ```
 
 #### ✅ **With `once_cell` (Good):**
+
 ```rust
 // Pool created once, reused forever
 pub async fn get_pool() -> &'static Pool<Postgres> {
@@ -114,6 +122,7 @@ pub fn get_schema() -> &'static str {
 ### 🏢 **Real-World Benefits for Address Integration**
 
 In address normalization systems:
+
 - **Multiple data sources** (DGEQ, OSM, Quebec Odonyms, etc.) all need database access
 - **High-volume processing** benefits from connection pooling
 - **Configuration consistency** ensures all modules use the same table/schema names
@@ -121,12 +130,12 @@ In address normalization systems:
 
 ### Quick Reference
 
-| Feature | Benefit | Use Case |
-|---------|---------|----------|
-| `OnceCell<T>` | Thread-safe lazy static | Global resources |
-| `.get_or_init()` | Initialize only once | Database pools, config |
-| `&'static` | Zero allocation after init | Long-lived references |
-| Thread-safe | No data races | Multi-threaded apps |
+| Feature          | Benefit                    | Use Case               |
+| ---------------- | -------------------------- | ---------------------- |
+| `OnceCell<T>`    | Thread-safe lazy static    | Global resources       |
+| `.get_or_init()` | Initialize only once       | Database pools, config |
+| `&'static`       | Zero allocation after init | Long-lived references  |
+| Thread-safe      | No data races              | Multi-threaded apps    |
 
 ---
 
@@ -184,11 +193,11 @@ let content = fs::read_to_string("config.txt")
 
 ### Quick Reference
 
-| Method | Safety | When Default Computed | Use Case |
-|---------|--------|----------------------|----------|
-| `unwrap()` | ❌ Panics | N/A | Never in production |
-| `unwrap_or(val)` | ✅ Safe | Always | Cheap defaults |
-| `unwrap_or_else(fn)` | ✅ Safe | Only when needed | Expensive defaults |
+| Method               | Safety    | When Default Computed | Use Case            |
+| -------------------- | --------- | --------------------- | ------------------- |
+| `unwrap()`           | ❌ Panics | N/A                   | Never in production |
+| `unwrap_or(val)`     | ✅ Safe   | Always                | Cheap defaults      |
+| `unwrap_or_else(fn)` | ✅ Safe   | Only when needed      | Expensive defaults  |
 
 ---
 
@@ -221,6 +230,7 @@ if transaction.is_none() {
 ### Comparison with Alternatives
 
 #### Preferred (Clean & Safe):
+
 ```rust
 if let Some(pool) = pool {
     insert_batch(&records, pool).await?;
@@ -228,6 +238,7 @@ if let Some(pool) = pool {
 ```
 
 #### Alternative (Works but not idiomatic):
+
 ```rust
 if pool.is_some() {
     let pool = pool.unwrap();
@@ -236,6 +247,7 @@ if pool.is_some() {
 ```
 
 ### Rule of Thumb
+
 - **Extracting** → `if let Some(x)`
 - **Checking** → `.is_some()` / `.is_none()`
 
@@ -291,6 +303,7 @@ let borrowed_option: Option<&String> = option_ref.as_ref();
 ### 🎯 **Real-World Use Cases**
 
 #### **1. Multiple Uses After Pattern Matching**
+
 ```rust
 let osm_id = OsmId::from_string("node/12345");
 
@@ -308,6 +321,7 @@ if let Some(id) = osm_id.as_ref() {
 ```
 
 #### **2. Method Chaining with Borrowing**
+
 ```rust
 let result = osm_id
     .as_ref()                    // Option<OsmId> → Option<&OsmId>
@@ -316,6 +330,7 @@ let result = osm_id
 ```
 
 #### **3. Working with References in Closures**
+
 ```rust
 let osm_ids: Vec<Option<OsmId>> = get_osm_ids();
 
@@ -333,6 +348,7 @@ println!("Original count: {}", osm_ids.len());
 ### 🆚 **Comparison: With vs Without `as_ref()`**
 
 #### ❌ **Without `as_ref()` (Takes Ownership):**
+
 ```rust
 let osm_id = Some(OsmId::new(OsmElementType::Node, 12345));
 
@@ -343,6 +359,7 @@ if let Some(id) = osm_id {        // Moves value out
 ```
 
 #### ✅ **With `as_ref()` (Borrows):**
+
 ```rust
 let osm_id = Some(OsmId::new(OsmElementType::Node, 12345));
 
@@ -355,6 +372,7 @@ if let Some(id) = osm_id.as_ref() {  // Borrows value
 ### 🔧 **Common Patterns from Your Codebase**
 
 #### **Testing Pattern:**
+
 ```rust
 let osm_id = OsmId::from_string("node/12345");
 assert!(osm_id.is_some());
@@ -366,6 +384,7 @@ assert_eq!(osm_id.to_string_abbreviated(), "n12345");
 ```
 
 #### **Database Record Processing:**
+
 ```rust
 fn process_geometry(geog: &Option<Geometry<f64>>) -> Option<String> {
     geog.as_ref()                                    // &Option<T> → Option<&T>
@@ -382,11 +401,11 @@ Think of `as_ref()` as "I want to peek inside the Option without taking the valu
 
 ### Quick Reference
 
-| From | To | Use Case |
-|------|----|----|
-| `&Option<T>` | `Option<&T>` | Pattern match without moving |
-| `Option<T>` | `Option<&T>` | Multiple uses of same value |
-| Ownership | Borrowing | Preserve original for later use |
+| From         | To           | Use Case                        |
+| ------------ | ------------ | ------------------------------- |
+| `&Option<T>` | `Option<&T>` | Pattern match without moving    |
+| `Option<T>`  | `Option<&T>` | Multiple uses of same value     |
+| Ownership    | Borrowing    | Preserve original for later use |
 
 ---
 
@@ -395,6 +414,7 @@ Think of `as_ref()` as "I want to peek inside the Option without taking the valu
 ### 🔥 Execution Model (Biggest Difference!)
 
 #### JavaScript - **Eager Execution**:
+
 ```javascript
 const promise = fetch('/api/data'); // ⚡ Starts executing IMMEDIATELY
 console.log('Request already started!');
@@ -402,6 +422,7 @@ const result = await promise; // Just waits for completion
 ```
 
 #### Rust - **Lazy Execution**:
+
 ```rust
 let future = fetch_data(); // 💤 Does NOTHING yet
 println!("Nothing happened yet!");
@@ -411,6 +432,7 @@ let result = future.await; // ⚡ NOW it actually executes
 ### What Happens Without `.await`
 
 #### With `.await` (Correct):
+
 ```rust
 let inserted = insert_addresses_batch(
     transaction,
@@ -424,6 +446,7 @@ println!("Inserted {} records", inserted);
 ```
 
 #### Without `.await` (Wrong):
+
 ```rust
 let inserted = insert_addresses_batch(
     transaction,
@@ -437,14 +460,14 @@ let inserted = insert_addresses_batch(
 
 ### Key Differences Summary
 
-| Feature | JavaScript Promise | Rust Future |
-|---------|-------------------|-------------|
-| **Execution** | Eager (starts immediately) | Lazy (only when awaited) |
-| **Cancellation** | ❌ Can't cancel | ✅ Easy to cancel |
-| **Memory** | Heap allocated | Often stack/zero-cost |
-| **Runtime** | Built-in event loop | Choose your runtime |
-| **Errors** | try/catch | Result<T, E> |
-| **Performance** | Runtime overhead | Compile-time optimized |
+| Feature          | JavaScript Promise         | Rust Future              |
+| ---------------- | -------------------------- | ------------------------ |
+| **Execution**    | Eager (starts immediately) | Lazy (only when awaited) |
+| **Cancellation** | ❌ Can't cancel            | ✅ Easy to cancel        |
+| **Memory**       | Heap allocated             | Often stack/zero-cost    |
+| **Runtime**      | Built-in event loop        | Choose your runtime      |
+| **Errors**       | try/catch                  | Result<T, E>             |
+| **Performance**  | Runtime overhead           | Compile-time optimized   |
 
 ---
 
@@ -469,15 +492,17 @@ lines.next()                    // Returns: Option<Result<String, io::Error>>
 ```
 
 ### Without Context (Bad):
+
 ```rust
-let header_line = lines.next()??; 
+let header_line = lines.next()??;
 // Error: "No such file or directory" (cryptic!)
 ```
 
 ### With Context (Good):
+
 ```rust
 let header_line = lines.next().context("File is empty")??;
-// Error: "File is empty" 
+// Error: "File is empty"
 //   Caused by: No such file or directory (clear!)
 ```
 
@@ -492,8 +517,9 @@ for (i, line_result) in lines.enumerate() {
 ```
 
 **Note**: `i + 2` accounts for:
+
 - `i` = 0-based index in data lines
-- `+1` = convert to 1-based numbering  
+- `+1` = convert to 1-based numbering
 - `+1` = account for header line consumed earlier
 
 This gives you the **true line number in the original file**!
@@ -515,12 +541,13 @@ let mut lines = reader.lines(); // ✅ Lazy iterator, no memory allocation for f
 ### How `.lines()` Works:
 
 1. **Buffered Reading**: Uses internal buffer (typically 8KB) for efficient chunks
-2. **Lazy Iteration**: Only reads next line when you call `.next()` 
+2. **Lazy Iteration**: Only reads next line when you call `.next()`
 3. **Memory Usage**: Only holds ~1 line + buffer in memory at any time
 
 ### Large File Handling:
 
 #### ✅ Memory-Efficient (Good):
+
 ```rust
 let mut lines = reader.lines(); // Just creates iterator
 for line in lines {
@@ -530,11 +557,13 @@ for line in lines {
 ```
 
 #### ❌ Memory-Inefficient (Bad):
+
 ```rust
 let all_lines: Vec<String> = reader.lines().collect(); // Loads everything into RAM
 ```
 
 ### File Size Capabilities:
+
 - ✅ **File size**: Can handle gigabyte+ files without memory issues
 - ⚠️ **Line length**: Could fail if individual lines are extremely long (hundreds of MB per line)
 - ✅ **Performance**: Efficient due to buffered I/O
@@ -549,25 +578,25 @@ use anyhow::{Context, Result};
 fn process_csv(filename: &str) -> Result<()> {
     let file = File::open(filename)
         .context(format!("Failed to open file: {}", filename))?;
-    
+
     let reader = BufReader::new(file);
     let mut lines = reader.lines();
-    
+
     // Read header
     let header_line = lines.next().context("File is empty")??;
     println!("Header: {}", header_line);
-    
+
     // Process data lines
     for (i, line_result) in lines.enumerate() {
         let line = line_result
             .context(format!("Error reading line {}", i + 2))?;
-        
+
         let record = parse_csv_line(&line)
             .context(format!("Error parsing line {}: {}", i + 2, line))?;
-        
+
         process_record(record)?;
     }
-    
+
     Ok(())
 }
 ```
@@ -580,12 +609,12 @@ This section covers different approaches to CSV parsing and when to use each one
 
 ### 🎯 **Choosing the Right CSV Approach**
 
-| Approach | Best For | Pros | Cons |
-|----------|----------|------|------|
-| **Manual parsing** | Simple, dirty data | Full control, zero deps | Verbose, no escaping |
-| **CSV crate + serde** | Clean, structured data | Auto-validation, RFC compliant | Less control |
-| **Custom serde deserializers** | Complex validation needs | Clean code, automatic parsing, custom logic | More complex setup |
-| **Two-stage processing** | Maximum flexibility | Full control + CSV benefits | Most verbose |
+| Approach                       | Best For                 | Pros                                        | Cons                 |
+| ------------------------------ | ------------------------ | ------------------------------------------- | -------------------- |
+| **Manual parsing**             | Simple, dirty data       | Full control, zero deps                     | Verbose, no escaping |
+| **CSV crate + serde**          | Clean, structured data   | Auto-validation, RFC compliant              | Less control         |
+| **Custom serde deserializers** | Complex validation needs | Clean code, automatic parsing, custom logic | More complex setup   |
+| **Two-stage processing**       | Maximum flexibility      | Full control + CSV benefits                 | Most verbose         |
 
 ### 📋 **Pattern 1: Direct Serde Deserialization**
 
@@ -650,7 +679,7 @@ struct ValidatedRecord {
 // Custom conversion with business logic
 impl TryFrom<RawRecord> for ValidatedRecord {
     type Error = anyhow::Error;
-    
+
     fn try_from(raw: RawRecord) -> Result<Self> {
         // Custom validation with detailed errors
         let no_sequence = raw.no_sequence.parse::<i32>()
@@ -662,9 +691,9 @@ impl TryFrom<RawRecord> for ValidatedRecord {
 
         // Business rule: empty strings become None
         let postal_code = if raw.postal_code.is_empty() {
-            None 
-        } else { 
-            Some(raw.postal_code) 
+            None
+        } else {
+            Some(raw.postal_code)
         };
 
         Ok(ValidatedRecord {
@@ -687,10 +716,10 @@ fn process_complex_csv(file_path: &str) -> Result<Vec<ValidatedRecord>> {
     for (i, result) in reader.deserialize::<RawRecord>().enumerate() {
         let raw_record = result
             .context(format!("CSV error at line {}", i + 2))?;
-        
+
         let validated_record = ValidatedRecord::try_from(raw_record)
             .context(format!("Validation error at line {}", i + 2))?;
-        
+
         records.push(validated_record);
     }
     Ok(records)
@@ -708,16 +737,16 @@ use serde::{Deserialize, Deserializer};
 struct AddressRecord {
     #[serde(rename = "NO_SEQNC_NO_CIVQ")]
     pub no_sequence: i32,
-    
+
     #[serde(rename = "DH_MAJ", deserialize_with = "deserialize_dgeq_date")]
     pub last_update: String,
-    
+
     #[serde(rename = "CO_POSTL", deserialize_with = "deserialize_optional_string")]
     pub postal_code: Option<String>,
-    
+
     #[serde(rename = "NO_CIVQ")]
     pub civic_number: String,
-    
+
     #[serde(rename = "NO_CIVQ_SUFFX", deserialize_with = "deserialize_optional_string")]
     pub civic_number_suffix: Option<String>,
 }
@@ -754,11 +783,11 @@ fn process_addresses(file_path: &str) -> Result<Vec<AddressRecord>> {
     for (i, result) in reader.deserialize::<AddressRecord>().enumerate() {
         let mut record = result
             .context(format!("CSV error at line {}", i + 2))?;
-        
+
         // Apply any post-processing needed
         record.last_update = format_date(&record.last_update)
             .unwrap_or(record.last_update);
-        
+
         records.push(record);
     }
     Ok(records)
@@ -791,11 +820,11 @@ pub async fn process_addresses_csv(
     for (i, result) in csv_reader.deserialize::<RawAddressRecord>().enumerate() {
         let raw_record = result
             .context(format!("CSV parsing error at line {}", i + 2))?;
-        
+
         // Apply custom business logic
         let validated_record = AddressDbRecord::try_from(raw_record)
             .context(format!("Validation failed at line {}", i + 2))?;
-        
+
         batch.push(validated_record);
         processed += 1;
 
@@ -833,13 +862,13 @@ let reader = ReaderBuilder::new()
 
 ### Quick Reference
 
-| Setting | Use Case | Example |
-|---------|----------|---------|
-| `delimiter(b';')` | European CSV format | Quebec government data |
-| `flexible(true)` | Variable column counts | Dirty data sources |
-| `trim(Trim::All)` | Clean whitespace | User input data |
-| `has_headers(true)` | Skip header row | Standard CSV files |
-| `quote(b'"')` | Quoted fields with commas | Names like "Smith, John" |
+| Setting             | Use Case                  | Example                  |
+| ------------------- | ------------------------- | ------------------------ |
+| `delimiter(b';')`   | European CSV format       | Quebec government data   |
+| `flexible(true)`    | Variable column counts    | Dirty data sources       |
+| `trim(Trim::All)`   | Clean whitespace          | User input data          |
+| `has_headers(true)` | Skip header row           | Standard CSV files       |
+| `quote(b'"')`       | Quoted fields with commas | Names like "Smith, John" |
 
 ---
 
@@ -850,6 +879,7 @@ This section covers patterns for writing integration tests that work with real d
 ### 🧪 **Test Environment Setup**
 
 #### **Conditional Test Execution**
+
 ```rust
 // In tests/common/mod.rs
 macro_rules! skip_if_no_integration_tests {
@@ -870,6 +900,7 @@ async fn test_database_integration() {
 ```
 
 #### **Test Database Connection**
+
 ```rust
 use shared::config;
 use sqlx::{Pool, Postgres};
@@ -895,17 +926,18 @@ pub async fn get_test_pool() -> Pool<Postgres> {
 ### 🗂️ **Test Data Management**
 
 #### **Temporary Test Files**
+
 ```rust
 use tempfile::NamedTempFile;
 use std::fs;
 
 fn create_test_csv_file() -> Result<NamedTempFile, std::io::Error> {
     let temp_file = NamedTempFile::new()?;
-    
+
     let csv_content = r#"NO_SEQNC_NO_CIVQ;NO_SEQNC_ODONM;DH_MAJ;CO_POSTL;NO_CIVQ
 123456;789012;2023-01-15;H3A 1B2;1234
 123457;789012;2023-01-15;H3A 1B2;1236"#;
-    
+
     fs::write(temp_file.path(), csv_content)?;
     Ok(temp_file)
 }
@@ -913,24 +945,25 @@ fn create_test_csv_file() -> Result<NamedTempFile, std::io::Error> {
 #[tokio::test]
 async fn test_csv_processing() {
     skip_if_no_integration_tests!();
-    
+
     let temp_file = create_test_csv_file().expect("Failed to create test CSV");
     let file_path = temp_file.path().to_str().unwrap();
-    
+
     // Process the file
     let result = process_csv_file(file_path).await;
     assert!(result.is_ok());
-    
+
     // temp_file is automatically cleaned up when dropped
 }
 ```
 
 #### **Database Test Data Cleanup**
+
 ```rust
 async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
     let schema = get_schema();
     let table_name = get_addresses_table();
-    
+
     // Clean up test data using specific ID ranges
     sqlx::query(&format!(
         r#"DELETE FROM "{}"."{}" WHERE no_sequence >= 999000"#,
@@ -938,25 +971,25 @@ async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
     ))
     .execute(pool)
     .await?;
-    
+
     Ok(())
 }
 
 #[tokio::test]
 async fn test_with_cleanup() {
     skip_if_no_integration_tests!();
-    
+
     let pool = get_test_pool().await;
-    
+
     // Insert test data
     insert_test_data(&pool).await.expect("Failed to insert test data");
-    
+
     // Run test logic
     let result = test_function(&pool).await;
-    
+
     // Always cleanup, even if test fails
     cleanup_test_data(&pool).await.expect("Failed to cleanup");
-    
+
     // Assert results
     assert!(result.is_ok());
 }
@@ -968,18 +1001,18 @@ async fn test_with_cleanup() {
 #[tokio::test]
 async fn test_custom_deserializers() {
     skip_if_no_integration_tests!();
-    
+
     // Create CSV with edge cases
     let csv_content = r#"NO_SEQNC_NO_CIVQ;CO_POSTL;NO_CIVQ_SUFFX
 123460;H3D 1E2;A
 123461;;
 123462;H3D 1E3;"#;
-    
+
     let temp_file = NamedTempFile::new().expect("Failed to create temp file");
     fs::write(temp_file.path(), csv_content).expect("Failed to write CSV");
-    
+
     let pool = get_test_pool().await;
-    
+
     // Process CSV
     let result = process_addresses_file(
         temp_file.path().to_str().unwrap(),
@@ -989,7 +1022,7 @@ async fn test_custom_deserializers() {
         "public",
         Some(&pool),
     ).await;
-    
+
     // Query inserted data to verify deserializers
     let records: Vec<AddressDbRecord> = sqlx::query_as(&format!(
         "SELECT * FROM addresses WHERE no_sequence BETWEEN 123460 AND 123462 ORDER BY no_sequence"
@@ -997,10 +1030,10 @@ async fn test_custom_deserializers() {
     .fetch_all(&pool)
     .await
     .expect("Failed to query records");
-    
+
     // Cleanup
     cleanup_test_data(&pool).await.expect("Failed to cleanup");
-    
+
     // Verify custom deserializer behavior
     assert_eq!(records[0].postal_code, Some("H3D 1E2".to_string()));
     assert_eq!(records[1].postal_code, None); // Empty string → None
@@ -1014,9 +1047,9 @@ async fn test_custom_deserializers() {
 #[tokio::test]
 async fn test_duplicate_key_error() {
     skip_if_no_integration_tests!();
-    
+
     let pool = get_test_pool().await;
-    
+
     // Insert initial data
     let test_record = AddressDbRecord { /* ... */ };
     let mut tx = pool.begin().await.expect("Failed to start transaction");
@@ -1024,14 +1057,14 @@ async fn test_duplicate_key_error() {
         .await
         .expect("First insert should succeed");
     tx.commit().await.expect("Failed to commit");
-    
+
     // Try to insert duplicate (should fail)
     let mut tx = pool.begin().await.expect("Failed to start transaction");
     let result = insert_addresses_batch(&mut tx, &[test_record], "public", "addresses").await;
-    
+
     // Cleanup
     cleanup_test_data(&pool).await.expect("Failed to cleanup");
-    
+
     // Verify error handling
     assert!(result.is_err(), "Duplicate insertion should fail");
 }
@@ -1073,6 +1106,6 @@ RUN_INTEGRATION_TESTS=true cargo test --test dgeq_integration_tests --no-run
 
 ---
 
-*This guide covers the essential Rust patterns for safe, efficient, and maintainable code. Happy coding! 🦀*
+_This guide covers the essential Rust patterns for safe, efficient, and maintainable code. Happy coding! 🦀_
 
-*This guide has been generated by Anthropic Claude 4 Sonnet*
+_This guide has been generated by Anthropic Claude 4 Sonnet_

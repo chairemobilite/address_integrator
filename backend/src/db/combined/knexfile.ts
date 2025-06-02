@@ -24,7 +24,7 @@ const config: { [key: string]: Knex.Config } = {
         },
         searchPath:
             process.env.DB_COMBINED_SCHEMA !== 'public' &&
-                process.env.DB_COMBINED_SCHEMA !== undefined
+            process.env.DB_COMBINED_SCHEMA !== undefined
                 ? [process.env.DB_COMBINED_SCHEMA, 'public']
                 : ['public'],
     },

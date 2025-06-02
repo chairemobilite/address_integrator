@@ -24,11 +24,11 @@ export const generateDistanceHistogram = async (field: StatField): Promise<Stats
             WITH ranges AS (
                 SELECT * FROM (VALUES 
                     ${ranges
-                        .map(([min, max]) =>
-                            max === Infinity ? `('>${min}m', ${min})` : `('${min}-${max}m', ${min})`
-                        )
-                        .concat(["('No match', 999999)"])
-                        .join(',\n')}
+        .map(([min, max]) =>
+            max === Infinity ? `('>${min}m', ${min})` : `('${min}-${max}m', ${min})`
+        )
+        .concat(['(\'No match\', 999999)'])
+        .join(',\n')}
                 ) AS r(range, range_min)
             ),
             counts AS (
@@ -36,22 +36,22 @@ export const generateDistanceHistogram = async (field: StatField): Promise<Stats
                     CASE
                         WHEN ${field.fieldName} IS NULL THEN 'No match'
                         ${ranges
-                            .map(([min, max]) =>
-                                max === Infinity
-                                    ? `WHEN ${field.fieldName} > ${min} THEN '>${min}m'`
-                                    : `WHEN ${field.fieldName} BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
-                            )
-                            .join('\n')}
+        .map(([min, max]) =>
+            max === Infinity
+                ? `WHEN ${field.fieldName} > ${min} THEN '>${min}m'`
+                : `WHEN ${field.fieldName} BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
+        )
+        .join('\n')}
                     END as range,
                     CASE
                         WHEN ${field.fieldName} IS NULL THEN 999999
                         ${ranges
-                            .map(([min, max]) =>
-                                max === Infinity
-                                    ? `WHEN ${field.fieldName} > ${min} THEN ${min}`
-                                    : `WHEN ${field.fieldName} BETWEEN ${min} AND ${max} THEN ${min}`
-                            )
-                            .join('\n')}
+        .map(([min, max]) =>
+            max === Infinity
+                ? `WHEN ${field.fieldName} > ${min} THEN ${min}`
+                : `WHEN ${field.fieldName} BETWEEN ${min} AND ${max} THEN ${min}`
+        )
+        .join('\n')}
                     END as range_min,
                     count(*) as count
                 FROM ${process.env.DB_DECLARED_SCHEMA}.pois

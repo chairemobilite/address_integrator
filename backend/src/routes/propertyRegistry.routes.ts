@@ -44,20 +44,20 @@ const router = express.Router();
             }
             const results = idProvinc
                 ? await db('all_no_filter')
-                      .withSchema(process.env.DB_PROPERTY_REGISTRY_SCHEMA as string)
-                      .select('*', db.raw('ST_AsGeoJSON(geog)::json as geog'))
-                      .where('id_provinc', idProvinc)
-                      .orWhereRaw(
-                          'ST_DWithin(geog::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)',
-                          [longitude, latitude, radius]
-                      )
+                    .withSchema(process.env.DB_PROPERTY_REGISTRY_SCHEMA as string)
+                    .select('*', db.raw('ST_AsGeoJSON(geog)::json as geog'))
+                    .where('id_provinc', idProvinc)
+                    .orWhereRaw(
+                        'ST_DWithin(geog::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)',
+                        [longitude, latitude, radius]
+                    )
                 : await db('all_no_filter')
-                      .withSchema(process.env.DB_PROPERTY_REGISTRY_SCHEMA as string)
-                      .select('*', db.raw('ST_AsGeoJSON(geog)::json as geog'))
-                      .whereRaw(
-                          'ST_DWithin(geog::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)',
-                          [longitude, latitude, radius]
-                      );
+                    .withSchema(process.env.DB_PROPERTY_REGISTRY_SCHEMA as string)
+                    .select('*', db.raw('ST_AsGeoJSON(geog)::json as geog'))
+                    .whereRaw(
+                        'ST_DWithin(geog::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)',
+                        [longitude, latitude, radius]
+                    );
 
             const propertyRegistries = results.map((result: DbPropertyRegistryRecordGeogAsPoint) =>
                 fromDbAsPoint(result)
