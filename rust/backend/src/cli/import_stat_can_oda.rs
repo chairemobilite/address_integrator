@@ -1,6 +1,4 @@
-use crate::db::stat_can_oda::connection::get_pool;
-use crate::db::stat_can_oda::connection::get_schema;
-use crate::db::stat_can_oda::connection::get_table_name;
+use crate::db::stat_can_oda::connection::{get_pool, get_schema, get_table_name};
 use crate::mappers::stat_can_oda_mapper::csv_to_db_as_text;
 use anyhow::{Context, Result};
 use chrono;
