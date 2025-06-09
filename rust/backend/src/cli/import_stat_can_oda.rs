@@ -823,6 +823,37 @@ mod tests {
         assert_eq!(db_record.base.original_id, "test1");
         assert_eq!(db_record.base.group_id, Some(1));
         assert_eq!(db_record.base.postal_code, Some("K1A0A1".to_string()));
-        // ... check other field conversions as needed
+        assert_eq!(db_record.base.provider, Some("TestProvider".to_string()));
+        assert_eq!(db_record.base.csd_id, Some(4));
+        assert_eq!(db_record.base.csd_name, Some("TestCSD".to_string()));
+        assert_eq!(
+            db_record.base.unit_number_with_suffix,
+            Some("Unit1".to_string())
+        );
+        assert_eq!(
+            db_record.base.civic_number_with_suffix,
+            Some("123".to_string())
+        );
+        assert_eq!(
+            db_record.base.full_street_name,
+            Some("Street One".to_string())
+        );
+        assert_eq!(db_record.base.street_name, Some("One".to_string()));
+        assert_eq!(db_record.base.street_type, Some("Ave".to_string()));
+        assert_eq!(db_record.base.street_direction, Some("N".to_string()));
+        assert_eq!(
+            db_record.base.full_address,
+            Some("123 One Ave N".to_string())
+        );
+        assert_eq!(db_record.base.city, Some("Ottawa".to_string()));
+        assert_eq!(db_record.base.city_imputed, None);
+        assert_eq!(db_record.base.street_name_imputed, None);
+        assert_eq!(db_record.base.street_type_imputed, None);
+        assert_eq!(db_record.base.street_direction_imputed, None);
+        assert_eq!(db_record.base.postal_code, Some("K1A0A1".to_string()));
+        assert_eq!(
+            db_record.geog,
+            Some("01010000000000000000c052c00000000000c04640".to_string())
+        );
     }
 }
