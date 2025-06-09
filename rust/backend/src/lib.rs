@@ -2,6 +2,7 @@ pub mod cli {
     pub mod dgeq;
     pub mod import_dgeq;
     pub mod import_osm;
+    pub mod import_quebec_municipalities;
     pub mod import_quebec_odonyms;
     pub mod import_stat_can_oda;
 }
@@ -15,6 +16,10 @@ pub mod db {
     }
     pub mod quebec_odonyms {
         pub mod connection;
+    }
+    pub mod quebec_municipalities {
+        pub mod connection;
+        pub mod mappers;
     }
     pub mod dgeq {
         pub mod connection;

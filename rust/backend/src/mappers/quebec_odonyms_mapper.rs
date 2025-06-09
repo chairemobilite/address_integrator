@@ -218,12 +218,12 @@ mod tests {
             name: "Rue Sherbrooke".to_string(),
             mtq_number: Some("MTQ-123".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 66023,
+            geographic_code: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
             geographic_code_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
-            designation_before_merger: Some("Arrondissement".to_string()),
+            designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
             publication_date: "2023-01-15".to_string(),
             linguistic_origin: Some("Français".to_string()),
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(db_record.name, "Rue Sherbrooke");
         assert_eq!(db_record.mtq_number, Some("MTQ-123".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 66023);
+        assert_eq!(db_record.geographic_code, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
         assert_eq!(db_record.publication_date, "2023-01-15");
@@ -252,12 +252,12 @@ mod tests {
             official_name_id: Some(12345),
             official_name: Some("Rue Sherbrooke".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 66023,
+            geographic_code: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
             geographic_code_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
-            designation_before_merger: Some("Arrondissement".to_string()),
+            designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
             linguistic_origin: Some("Français".to_string()),
             specific_part: Some("Dorchester".to_string()),
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(db_record.official_name_id, Some(12345));
         assert_eq!(db_record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 66023);
+        assert_eq!(db_record.geographic_code, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
     }
@@ -285,12 +285,12 @@ mod tests {
             name: "Rue Sherbrooke".to_string(),
             mtq_number: Some("MTQ-123".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 66023,
+            geographic_code: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
             geographic_code_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
-            designation_before_merger: Some("Arrondissement".to_string()),
+            designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
             publication_date: "2023-01-15".to_string(),
             linguistic_origin: Some("Français".to_string()),
@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(record.mtq_number, Some("MTQ-123".to_string()));
         assert_eq!(record.publication_date, "2023-01-15");
         assert_eq!(record.base.entity_type, "Voie de communication");
-        assert_eq!(record.base.geographic_code, 66023);
+        assert_eq!(record.base.geographic_code, 12345);
         assert_eq!(record.base.municipality, "Montréal");
         assert_eq!(record.base.decision_date, "2022-12-01");
     }
@@ -322,12 +322,12 @@ mod tests {
             official_name_id: Some(12345),
             official_name: Some("Rue Sherbrooke".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 66023,
+            geographic_code: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
             geographic_code_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
-            designation_before_merger: Some("Arrondissement".to_string()),
+            designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
             linguistic_origin: Some("Français".to_string()),
             specific_part: Some("Dorchester".to_string()),
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(record.official_name_id, Some(12345));
         assert_eq!(record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(record.base.entity_type, "Voie de communication");
-        assert_eq!(record.base.geographic_code, 66023);
+        assert_eq!(record.base.geographic_code, 12345);
         assert_eq!(record.base.municipality, "Montréal");
         assert_eq!(record.base.decision_date, "2022-12-01");
     }
@@ -359,12 +359,12 @@ mod tests {
             publication_date: "2023-01-15".to_string(),
             base: BaseOdonymFields {
                 entity_type: "Voie de communication".to_string(),
-                geographic_code: 66023,
+                geographic_code: 12345,
                 municipality: "Montréal".to_string(),
                 designation: Some("Ville".to_string()),
                 geographic_code_before_merger: Some(65535),
                 municipality_before_merger: Some("Ville-Marie".to_string()),
-                designation_before_merger: Some("Arrondissement".to_string()),
+                designation_before_merger: Some("Borough".to_string()),
                 decision_date: "2022-12-01".to_string(),
                 linguistic_origin: Some("Français".to_string()),
                 specific_part: Some("Sherbrooke".to_string()),
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(db_record.name, "Rue Sherbrooke");
         assert_eq!(db_record.mtq_number, Some("MTQ-123".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 66023);
+        assert_eq!(db_record.geographic_code, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
         assert_eq!(db_record.publication_date, "2023-01-15");
@@ -395,12 +395,12 @@ mod tests {
             official_name: Some("Rue Sherbrooke".to_string()),
             base: BaseOdonymFields {
                 entity_type: "Voie de communication".to_string(),
-                geographic_code: 66023,
+                geographic_code: 12345,
                 municipality: "Montréal".to_string(),
                 designation: Some("Ville".to_string()),
                 geographic_code_before_merger: Some(65535),
                 municipality_before_merger: Some("Ville-Marie".to_string()),
-                designation_before_merger: Some("Arrondissement".to_string()),
+                designation_before_merger: Some("Borough".to_string()),
                 decision_date: "2022-12-01".to_string(),
                 linguistic_origin: Some("Français".to_string()),
                 specific_part: Some("Dorchester".to_string()),
@@ -417,7 +417,7 @@ mod tests {
         assert_eq!(db_record.official_name_id, Some(12345));
         assert_eq!(db_record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 66023);
+        assert_eq!(db_record.geographic_code, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
     }

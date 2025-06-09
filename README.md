@@ -7,6 +7,7 @@ Data sources include:
 - Property Assessment Roll (Rôle foncier du Québec)
 - Adresses Québec AQ Géo/AQ Routes (Streets/Roads) + AQ GéoBâti (Addresses)
 - Odonymes officiels et désofficialisés (Québec) (Streets/Roads)
+- Quebec Municipalities, MRCs, and Arrondissements (Répertoire des municipalités du Québec)
 - OpenStreetMap (OSM)
 - DGEQ addresses file (Directeur général des élections du Québec)
 - Canada Post (Postes Canada)
@@ -44,6 +45,16 @@ Contains address points across Quebec (postal code available in paid version). F
 ### Odonymes officiels et desofficialisés (Québec)
 
 Official and former street names in Quebec, maintained by the [Commission de toponymie du Québec](https://toponymie.gouv.qc.ca/ct/accueil.aspx).
+
+### Quebec Municipalities, MRCs, and Arrondissements (Répertoire des municipalités du Québec)
+
+Official directory of Quebec municipalities, regional county municipalities (MRCs), and arrondissements (boroughs), maintained by the [Ministère des Affaires municipales et de l'Habitation](https://www.quebec.ca/gouvernement/portrait-quebec/repertoire-municipalites). Available at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/repertoire-des-municipalites-du-quebec).
+
+The CSV files must be downloaded from the [Quebec government data portal](https://www.donneesquebec.ca/recherche/dataset/repertoire-des-municipalites-du-quebec):
+
+- **Liste des municipalités** - Complete municipality information including contact details, elected officials, and administrative data
+- **Liste des MRC_CM_Arg** - Regional county municipalities and metropolitan communities data
+- **Liste des arrondissements** - Borough information for cities with arrondissement structure
 
 ### [OpenStreetMap](https://www.openstreetmap.org/) (OSM)
 
@@ -117,6 +128,7 @@ Postal address data including postal codes and delivery points.
 
     - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README)
     - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README)
+    - [Import Quebec Municipalities, MRCs, and Arrondissements](rust/backend/src/cli/import_quebec_municipalities_README.md)
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
 

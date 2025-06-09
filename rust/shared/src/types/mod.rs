@@ -7,6 +7,7 @@ pub mod openstreetmap_addresses;
 pub mod openstreetmap_ids;
 pub mod openstreetmap_streets;
 pub mod property_registry;
+pub mod quebec_municipalities;
 pub mod quebec_odonyms;
 pub mod stat_can_oda;
 
@@ -19,5 +20,6 @@ pub use openstreetmap_addresses::*;
 pub use openstreetmap_ids::*;
 pub use openstreetmap_streets::*;
 pub use property_registry::*;
+pub use quebec_municipalities::*;
 pub use quebec_odonyms::*;
 pub use stat_can_oda::*;

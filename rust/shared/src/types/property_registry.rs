@@ -156,7 +156,7 @@ mod tests {
             date_entree: Some(20230101),
             anrole: Some(2023),
             code_utilisation: Some(1000),
-            code_mun: Some("66023".to_string()),
+            code_mun: Some("12345".to_string()),
             land_width_m: Some(25.5),
             land_area_sq_m: Some(450.75),
             building_levels: Some(3),
@@ -193,7 +193,7 @@ mod tests {
         };
 
         assert_eq!(record.id_provinc, "123456789");
-        assert_eq!(record.code_mun, Some("66023".to_string()));
+        assert_eq!(record.code_mun, Some("12345".to_string()));
         assert_eq!(record.postal_code, Some("H2X1Y2".to_string()));
 
         if let Some(Geometry::Point(point)) = &record.geog {
@@ -214,7 +214,7 @@ mod tests {
             date_entree: Some(20230101),
             anrole: Some(2023),
             code_utilisation: Some(1000),
-            code_mun: Some("66023".to_string()),
+            code_mun: Some("12345".to_string()),
             land_width_m: Some(25.5),
             land_area_sq_m: Some(450.75),
             building_levels: Some(3),
@@ -253,7 +253,7 @@ mod tests {
             DbPropertyRegistryRecordGeogAsPoint::new(db_record, Some(sample_point));
 
         assert_eq!(db_record_with_geog.base.id_provinc, "123456789");
-        assert_eq!(db_record_with_geog.base.code_mun, Some("66023".to_string()));
+        assert_eq!(db_record_with_geog.base.code_mun, Some("12345".to_string()));
         let point = db_record_with_geog.point();
         assert!(point.is_some());
         assert_eq!(point.unwrap().x(), -73.5456);
