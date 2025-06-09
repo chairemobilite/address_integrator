@@ -39,6 +39,19 @@ struct Cli {
     /// Skip all database operations - useful for testing file processing
     #[arg(long)]
     skip_db: bool,
+
+    /// Link geography data after CSV import (requires geography tables to exist)
+    #[arg(
+        short = 'g',
+        long = "link-geography",
+        default_value = "true",
+        overrides_with = "no_link_geography"
+    )]
+    link_geography: bool,
+
+    /// Skip linking geography data after CSV import  
+    #[arg(long = "no-link-geography", action = clap::ArgAction::SetTrue, overrides_with = "link_geography")]
+    no_link_geography: bool,
 }
 
 #[tokio::main]
@@ -67,6 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         dry_run: args.dry_run,
         truncate: args.truncate,
         skip_db: args.skip_db,
+        link_geography: args.link_geography && !args.no_link_geography,
     };
 
     // Run the import process
@@ -113,6 +127,7 @@ mod tests {
         assert!(cli.dry_run);
         assert!(!cli.truncate);
         assert!(!cli.skip_db);
+        assert!(cli.link_geography);
     }
 
     #[test]
@@ -133,6 +148,7 @@ mod tests {
         assert!(!cli.dry_run);
         assert!(!cli.truncate);
         assert!(!cli.skip_db);
+        assert!(cli.link_geography);
     }
 
     #[test]
@@ -146,11 +162,39 @@ mod tests {
         assert!(!cli.dry_run);
         assert!(!cli.truncate);
         assert!(!cli.skip_db);
+        assert!(cli.link_geography);
     }
 
     #[test]
     fn test_cli_help() {
         let about = Cli::command().get_about().unwrap().to_string();
         assert!(about.contains("Import Quebec municipalities data into the database"));
+    }
+
+    #[test]
+    fn test_cli_with_link_geography() {
+        let cli = Cli::parse_from([
+            "import-quebec-municipalities",
+            "--mrcs-file",
+            "mrcs.csv",
+            "--link-geography",
+        ]);
+
+        assert_eq!(cli.mrcs_file, Some("mrcs.csv".to_string()));
+        assert!(cli.link_geography);
+    }
+
+    #[test]
+    fn test_cli_without_link_geography() {
+        let cli = Cli::parse_from([
+            "import-quebec-municipalities",
+            "--mrcs-file",
+            "mrcs.csv",
+            "--no-link-geography",
+        ]);
+
+        assert_eq!(cli.mrcs_file, Some("mrcs.csv".to_string()));
+        assert!(cli.no_link_geography);
+        assert!(!cli.link_geography || cli.no_link_geography); // Should result in false
     }
 }

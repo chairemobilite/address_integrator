@@ -8,6 +8,7 @@ A command-line tool to import Quebec municipalities, MRCs (Municipalités régio
 - Database connection configured in `.env`
 - CSV files with Quebec administrative data (MRCs, municipalities, and/or boroughs) (REMOVE THE BOM from the UTF-8 files)
 - CSV separator must be ";" and files must be in UTF-8 format
+- IMPORT geographies using [this readme](rust/backend/src/cli/import_quebec_municipalities_quebec_README.md)
 
 ## Building the Tool
 
@@ -44,6 +45,7 @@ Or directly after installation:
 - `--dry-run`: Run without inserting data into the database
 - `-d, --truncate`: Truncate the tables before inserting data
 - `--skip-db`: Skip all database operations (useful for testing)
+- `-g, --link-geography`: Link geography data after CSV import (requires geography tables to exist)
 
 **Note**: At least one file must be provided. Files can be imported individually or in combination.
 
@@ -69,11 +71,29 @@ cargo run --bin import-quebec-municipalities -- \
     --boroughs-file BOROUGHS.csv
 ```
 
+Import all three entity types with geography linking:
+
+```bash
+cargo run --bin import-quebec-municipalities -- \
+    --mrcs-file MRCS.csv \
+    --municipalities-file MUNICIPALITIES.csv \
+    --boroughs-file BOROUGHS.csv \
+    --link-geography
+```
+
 Import only municipalities:
 
 ```bash
 cargo run --bin import-quebec-municipalities -- \
     --municipalities-file MUNICIPALITIES.csv
+```
+
+Import municipalities and link with geography data:
+
+```bash
+cargo run --bin import-quebec-municipalities -- \
+    --municipalities-file MUNICIPALITIES.csv \
+    --link-geography
 ```
 
 Import with a custom batch size:
@@ -111,6 +131,21 @@ cargo run --bin import-quebec-municipalities -- \
     --municipalities-file MUNICIPALITIES.csv \
     --skip-db
 ```
+
+## Geography Data Linking
+
+The `--link-geography` option automatically links imported administrative data with geography shapes after the CSV import completes. This feature:
+
+- Links municipalities with their geometry from the `munic_s` table
+- Links arrondissements with their geometry from the `arron_s` table  
+- Links MRCs with their geometry from the `mrc_s` table
+- Handles the special case of "Des Chenaux" MRC name mismatch automatically
+- Requires that geography tables (`munic_s`, `mrc_s`, `arron_s`) already exist in the database
+
+**Prerequisites for geography linking**:
+1. Import geography data first using [the geography import guide](import_quebec_municipalities_geography_README.md)
+2. Ensure the `munic_s`, `arron_s` and `mrc_s` tables exist in your schema
+3. Administrative tables must have a `geog` column of type `geometry(MultiPolygon, 4326)`
 
 ## CSV Format Requirements
 
@@ -399,12 +434,19 @@ Common issues and solutions:
 7. **MRC name parsing errors**: Verify MRC names follow "Name (123)" format in municipality files
 8. **Municipality lookup failures**: Ensure municipality names in borough files match exactly with municipality table entries
 
+### Known Data Issues
+
+**MRC Name Mismatch**: The MRC "Des Chenaux" in the administrative CSV data corresponds to "Les Chenaux" in the geography data (mrc_s table). This discrepancy is automatically handled by the import tool with a special case query, but may affect manual data operations or custom queries. There is a special query in the code to update this special case automatically but future updates may fix the issue.
+
 ## Import Order Requirements
 
-**CRITICAL**: Always import in this exact order to avoid foreign key constraint failures:
+**CRITICAL**: Follow this import order to ensure proper data relationships:
 
-1. **MRCs first** (no dependencies)
-2. **Municipalities second** (depend on MRCs via `mrc_id` foreign key)
-3. **Boroughs last** (depend on Municipalities via `municipality_id` foreign key)
+1. **Geography data first** - Import administrative boundaries using [the geography import guide](import_quebec_municipalities_geography_README.md)
+2. **Administrative CSV data** - Import CSV files in this order to avoid foreign key constraint failures:
+   - **MRCs first** (no dependencies)
+   - **Municipalities second** (depend on MRCs via `mrc_id` foreign key)
+   - **Boroughs last** (depend on Municipalities via `municipality_id` foreign key)
+3. **Geography linking** - Use `--link-geography` to automatically link administrative data with geography shapes
 
-The tool enforces this order automatically when multiple files are provided.
+The tool enforces the CSV import order automatically when multiple files are provided. Geography linking is optional and can be done during CSV import (`--link-geography`) or manually afterward.

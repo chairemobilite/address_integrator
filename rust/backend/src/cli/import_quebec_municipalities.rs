@@ -28,6 +28,7 @@ pub struct ImportQuebecMunicipalitiesOptions {
     pub dry_run: bool,
     pub truncate: bool,
     pub skip_db: bool,
+    pub link_geography: bool,
 }
 
 /// Main import function for Quebec municipalities with proper foreign key handling
@@ -38,6 +39,7 @@ pub async fn import_quebec_municipalities(
     let dry_run = options.dry_run;
     let truncate = options.truncate;
     let skip_db = options.skip_db;
+    let link_geography = options.link_geography;
 
     // Get schema and table names from environment
     let schema = get_schema().to_string();
@@ -132,6 +134,21 @@ pub async fn import_quebec_municipalities(
             db_pool.clone(),
         )
         .await?;
+    }
+
+    // 4. Link geography data if requested
+    if link_geography && !dry_run && !skip_db {
+        if let Some(pool) = db_pool {
+            println!("\n{}", "Step 4: Linking geography data...".blue().bold());
+            link_geography_data(
+                pool,
+                &schema,
+                &mrcs_table,
+                &municipalities_table,
+                &boroughs_table,
+            )
+            .await?;
+        }
     }
 
     println!(
@@ -899,6 +916,107 @@ async fn insert_boroughs_batch(
     records.clear(); // Clear the vector after insertion
 
     Ok(inserted)
+}
+
+async fn link_geography_data(
+    pool: &Pool<Postgres>,
+    schema: &str,
+    mrcs_table: &str,
+    municipalities_table: &str,
+    boroughs_table: &str,
+) -> Result<()> {
+    println!("Linking municipalities with geography data...");
+
+    // Link municipalities geometry
+    let municipalities_query = format!(
+        r#"UPDATE "{}"."{}" m
+        SET geog = g.geom
+        FROM "{}".munic_s g
+        WHERE m.code = g.mus_co_geo::text"#,
+        schema, municipalities_table, schema
+    );
+
+    let municipalities_result = sqlx::query(&municipalities_query)
+        .execute(pool)
+        .await
+        .context("Failed to link municipalities geography")?;
+
+    println!(
+        "✓ Linked {} municipalities with geography data",
+        municipalities_result.rows_affected()
+    );
+
+    println!("Linking arrondissements with geography data...");
+
+    // Link arrondissements geometry
+    let arrondissements_query = format!(
+        r#"UPDATE "{}"."{}" a
+        SET geog = g.geom
+        FROM "{}".arron_s g
+        WHERE a.code = g.ars_co_arr::text"#,
+        schema, boroughs_table, schema
+    );
+
+    let arrondissements_result = sqlx::query(&arrondissements_query)
+        .execute(pool)
+        .await
+        .context("Failed to link arrondissements geography")?;
+
+    println!(
+        "✓ Linked {} arrondissements with geography data",
+        arrondissements_result.rows_affected()
+    );
+
+    println!("Linking MRCs with geography data...");
+
+    // Link MRCs geometry
+    let mrcs_query = format!(
+        r#"UPDATE "{}"."{}" m
+        SET geog = g.geom
+        FROM "{}".mrc_s g
+        WHERE m.name = g.mrs_nm_mrc::text"#,
+        schema, mrcs_table, schema
+    );
+
+    let mrcs_result = sqlx::query(&mrcs_query)
+        .execute(pool)
+        .await
+        .context("Failed to link MRCs geography")?;
+
+    println!(
+        "✓ Linked {} MRCs with geography data",
+        mrcs_result.rows_affected()
+    );
+
+    // Special case: Handle MRC name mismatch "Des Chenaux" -> "Les Chenaux"
+    println!("Handling special case: Des Chenaux -> Les Chenaux...");
+
+    let special_case_query = format!(
+        r#"UPDATE "{}"."{}" m
+        SET geog = g.geom
+        FROM "{}".mrc_s g
+        WHERE m.name = 'Des Chenaux' AND g.mrs_nm_mrc = 'Les Chenaux'"#,
+        schema, mrcs_table, schema
+    );
+
+    let special_case_result = sqlx::query(&special_case_query)
+        .execute(pool)
+        .await
+        .context("Failed to link Des Chenaux MRC geography")?;
+
+    if special_case_result.rows_affected() > 0 {
+        println!(
+            "✓ Linked Des Chenaux MRC with Les Chenaux geography data ({} rows)",
+            special_case_result.rows_affected()
+        );
+    }
+
+    println!(
+        "{}",
+        "Geography linking completed successfully!".green().bold()
+    );
+
+    Ok(())
 }
 
 fn count_lines(file_path: &str) -> Result<u64> {

@@ -37,10 +37,15 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('secretary_treasurer');
         table.string('planning_manager');
         table.string('urban_planning_manager');
+
+        // Geographic data
+        table.geography('geog');
+
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
 
         // Add indexes
+        table.index('geog', undefined, 'GIST');
         table.index('code');
         table.index('name');
         table.index('region');
@@ -99,10 +104,15 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('communications_director');
         table.string('permits_manager');
         table.string('building_inspector');
+
+        // Geographic data
+        table.geography('geog');
+
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
 
         // Add indexes
+        table.index('geog', undefined, 'GIST');
         table.index('code');
         table.index('code_int');
         table.index('name');
@@ -138,10 +148,15 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('president');
         table.string('director');
         table.specificType('councillors', 'character varying[]'); // Array of councillor names
+
+        // Geographic data
+        table.geography('geog');
+
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
 
         // Add indexes
+        table.index('geog', undefined, 'GIST');
         table.index('code');
         table.index('name');
         table.index('municipality_code');

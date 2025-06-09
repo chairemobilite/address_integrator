@@ -149,4 +149,5 @@ backend/rScripts/tmp
 
 // ignore data file
 *.data.csv
+*.data.gdb
 *.data
