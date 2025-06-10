@@ -1,6 +1,6 @@
 use crate::types::{
     DbAdressesQuebecRouteRecordGeogAsText, DbDesofficializedOdonymRecord, DbOfficialOdonymRecord,
-    OsmLocalizedTag, OsmStreetWithId,
+    OdonymDbRecord, OsmLocalizedTag, OsmStreetWithId, PropertyRegistryRecord,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -19,6 +19,10 @@ pub struct CombinedStreetData {
     pub quebec_desofficialized_odonyms: Vec<DbDesofficializedOdonymRecord>,
     /// Routes from Adresses Quebec database
     pub adresses_quebec_routes: Vec<DbAdressesQuebecRouteRecordGeogAsText>,
+    /// DGEQ odonyms
+    pub dgeq_odonyms: Vec<OdonymDbRecord>,
+    /// Property registry addresses from Quebec government having this street
+    pub property_registry_addresses: Vec<PropertyRegistryRecord>,
 }
 
 impl CombinedStreetData {
@@ -30,6 +34,8 @@ impl CombinedStreetData {
             quebec_official_odonyms: Vec::new(),
             quebec_desofficialized_odonyms: Vec::new(),
             adresses_quebec_routes: Vec::new(),
+            dgeq_odonyms: Vec::new(),
+            property_registry_addresses: Vec::new(),
         }
     }
 
@@ -39,6 +45,8 @@ impl CombinedStreetData {
             + self.quebec_official_odonyms.len()
             + self.quebec_desofficialized_odonyms.len()
             + self.adresses_quebec_routes.len()
+            + self.dgeq_odonyms.len()
+            + self.property_registry_addresses.len()
     }
 
     /// Check if the combined data is empty
@@ -47,6 +55,8 @@ impl CombinedStreetData {
             && self.quebec_official_odonyms.is_empty()
             && self.quebec_desofficialized_odonyms.is_empty()
             && self.adresses_quebec_routes.is_empty()
+            && self.dgeq_odonyms.is_empty()
+            && self.property_registry_addresses.is_empty()
     }
 }
 

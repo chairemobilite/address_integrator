@@ -5,7 +5,7 @@ use chrono;
 use colored::Colorize;
 use csv::ReaderBuilder;
 use indicatif::{ProgressBar, ProgressStyle};
-use shared::types::stat_can_oda::{DbStatCanOdaRecordGeogAsText, StatCanOdaCsvRecord};
+use shared::types::stat_can_oda::{StatCanOdaCsvRecord, StatCanOdaRecord};
 use sqlx::{Pool, Postgres, Transaction};
 use std::collections::HashMap;
 use std::fs::File;
@@ -299,7 +299,7 @@ async fn process_csv_file(
         }
     };
 
-    let mut records: Vec<DbStatCanOdaRecordGeogAsText> = Vec::new();
+    let mut records: Vec<StatCanOdaRecord> = Vec::new();
     let mut total_processed = 0;
     let mut total_inserted = 0;
 
@@ -505,7 +505,7 @@ async fn process_csv_file(
 
 /// Insert a batch of records into the database
 async fn insert_batch(
-    records: &mut Vec<DbStatCanOdaRecordGeogAsText>,
+    records: &mut Vec<StatCanOdaRecord>,
     table_name: &str,
     schema: &str,
     transaction: &mut Transaction<'_, Postgres>,
@@ -537,8 +537,8 @@ async fn insert_batch(
             query.push_str(&format!("${}", offset + j));
             query.push_str(", ");
         }
-        // For geog column, use ST_GeogFromWKB to properly convert hex to geography
-        query.push_str(&format!("ST_GeogFromWKB(decode(${}, 'hex'))", offset + 21));
+        // For geog column, use ST_GeomFromGeoJSON to convert GeoJSON to geography
+        query.push_str(&format!("ST_GeomFromGeoJSON(${})", offset + 21));
         query.push(')');
         if i < batch_size - 1 {
             query.push_str(", ");
@@ -548,34 +548,47 @@ async fn insert_batch(
     // Helper function to create and bind the query
     fn create_query<'a>(
         query: &'a str,
-        records: &'a [DbStatCanOdaRecordGeogAsText],
+        records: &'a [StatCanOdaRecord],
     ) -> sqlx::query::Query<'a, sqlx::Postgres, sqlx::postgres::PgArguments> {
         let mut query_builder = sqlx::query(query);
 
         // Add parameters for each record
         for record in records.iter() {
+            // Convert Point to GeoJSON string for database insertion
+            let geog_json = match &record.geog {
+                Some(point) => {
+                    // Create GeoJSON Point manually using serde_json
+                    let geojson_obj = serde_json::json!({
+                        "type": "Point",
+                        "coordinates": [point.x(), point.y()]
+                    });
+                    Some(serde_json::to_string(&geojson_obj).unwrap_or_else(|_| "null".to_string()))
+                }
+                None => None,
+            };
+
             query_builder = query_builder
-                .bind(&record.base.original_id)
-                .bind(record.base.group_id)
-                .bind(record.base.source_id)
-                .bind(record.base.provider_id)
-                .bind(&record.base.provider)
-                .bind(record.base.csd_id)
-                .bind(&record.base.csd_name)
-                .bind(&record.base.unit_number_with_suffix)
-                .bind(&record.base.civic_number_with_suffix)
-                .bind(&record.base.full_street_name)
-                .bind(&record.base.street_name)
-                .bind(&record.base.street_type)
-                .bind(&record.base.street_direction)
-                .bind(&record.base.full_address)
-                .bind(&record.base.city)
-                .bind(&record.base.city_imputed)
-                .bind(&record.base.street_name_imputed)
-                .bind(&record.base.street_type_imputed)
-                .bind(&record.base.street_direction_imputed)
-                .bind(&record.base.postal_code)
-                .bind(&record.geog);
+                .bind(&record.original_id)
+                .bind(record.group_id)
+                .bind(record.source_id)
+                .bind(record.provider_id)
+                .bind(&record.provider)
+                .bind(record.csd_id)
+                .bind(&record.csd_name)
+                .bind(&record.unit_number_with_suffix)
+                .bind(&record.civic_number_with_suffix)
+                .bind(&record.full_street_name)
+                .bind(&record.street_name)
+                .bind(&record.street_type)
+                .bind(&record.street_direction)
+                .bind(&record.full_address)
+                .bind(&record.city)
+                .bind(&record.city_imputed)
+                .bind(&record.street_name_imputed)
+                .bind(&record.street_type_imputed)
+                .bind(&record.street_direction_imputed)
+                .bind(&record.postal_code)
+                .bind(geog_json);
         }
 
         query_builder
@@ -605,7 +618,7 @@ async fn insert_batch(
                     if !records.is_empty() {
                         println!(
                             "ERROR: First record in failed batch - ID: {}",
-                            records[0].base.original_id
+                            records[0].original_id
                         );
                     }
                     return Err(anyhow::anyhow!("Database insertion error: {}", e));
@@ -820,40 +833,31 @@ mod tests {
 
         let db_record = csv_to_db_as_text(&csv_record, None);
 
-        assert_eq!(db_record.base.original_id, "test1");
-        assert_eq!(db_record.base.group_id, Some(1));
-        assert_eq!(db_record.base.postal_code, Some("K1A0A1".to_string()));
-        assert_eq!(db_record.base.provider, Some("TestProvider".to_string()));
-        assert_eq!(db_record.base.csd_id, Some(4));
-        assert_eq!(db_record.base.csd_name, Some("TestCSD".to_string()));
-        assert_eq!(
-            db_record.base.unit_number_with_suffix,
-            Some("Unit1".to_string())
-        );
-        assert_eq!(
-            db_record.base.civic_number_with_suffix,
-            Some("123".to_string())
-        );
-        assert_eq!(
-            db_record.base.full_street_name,
-            Some("Street One".to_string())
-        );
-        assert_eq!(db_record.base.street_name, Some("One".to_string()));
-        assert_eq!(db_record.base.street_type, Some("Ave".to_string()));
-        assert_eq!(db_record.base.street_direction, Some("N".to_string()));
-        assert_eq!(
-            db_record.base.full_address,
-            Some("123 One Ave N".to_string())
-        );
-        assert_eq!(db_record.base.city, Some("Ottawa".to_string()));
-        assert_eq!(db_record.base.city_imputed, None);
-        assert_eq!(db_record.base.street_name_imputed, None);
-        assert_eq!(db_record.base.street_type_imputed, None);
-        assert_eq!(db_record.base.street_direction_imputed, None);
-        assert_eq!(db_record.base.postal_code, Some("K1A0A1".to_string()));
-        assert_eq!(
-            db_record.geog,
-            Some("01010000000000000000c052c00000000000c04640".to_string())
-        );
+        assert_eq!(db_record.original_id, "test1");
+        assert_eq!(db_record.group_id, Some(1));
+        assert_eq!(db_record.postal_code, Some("K1A0A1".to_string()));
+        assert_eq!(db_record.provider, Some("TestProvider".to_string()));
+        assert_eq!(db_record.csd_id, Some(4));
+        assert_eq!(db_record.csd_name, Some("TestCSD".to_string()));
+        assert_eq!(db_record.unit_number_with_suffix, Some("Unit1".to_string()));
+        assert_eq!(db_record.civic_number_with_suffix, Some("123".to_string()));
+        assert_eq!(db_record.full_street_name, Some("Street One".to_string()));
+        assert_eq!(db_record.street_name, Some("One".to_string()));
+        assert_eq!(db_record.street_type, Some("Ave".to_string()));
+        assert_eq!(db_record.street_direction, Some("N".to_string()));
+        assert_eq!(db_record.full_address, Some("123 One Ave N".to_string()));
+        assert_eq!(db_record.city, Some("Ottawa".to_string()));
+        assert_eq!(db_record.city_imputed, None);
+        assert_eq!(db_record.street_name_imputed, None);
+        assert_eq!(db_record.street_type_imputed, None);
+        assert_eq!(db_record.street_direction_imputed, None);
+        assert_eq!(db_record.postal_code, Some("K1A0A1".to_string()));
+
+        // Check that coordinates were converted to Point
+        assert!(db_record.geog.is_some());
+        if let Some(point) = &db_record.geog {
+            assert_eq!(point.x(), -75.0);
+            assert_eq!(point.y(), 45.5);
+        }
     }
 }
