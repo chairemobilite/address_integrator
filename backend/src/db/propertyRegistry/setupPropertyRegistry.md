@@ -16,7 +16,7 @@ _Note: This process is for importing Property Assessment Roll (Rôle foncier du 
     # export PREVIOUS_YEAR="2023"
     ```
 
-2. Ensure you have the GDB version 10.0/10_0 from Données Québec for the appropriate year.
+2. Ensure you have the GDB from Données Québec for the appropriate year.
 
 ---
 

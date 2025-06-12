@@ -1,10 +1,9 @@
 /* 
-This table should not be migrated or setup here, it should already exist outside this
 This schema does not fit the original official schema. 
 It has been modified by Chaire Mobilite and must be imported using a special command line file
 */
 
-CREATE TABLE "2024".role_foncier (
+CREATE TABLE "2024".property_registry (
     id_provinc character varying(23) NOT NULL,
     geog public.geography(Point,4326),
     is_new boolean,
@@ -46,22 +45,16 @@ CREATE TABLE "2024".role_foncier (
     is_ignored boolean
 );
 
+ALTER TABLE ONLY "2024".property_registry ADD CONSTRAINT property_registry_pkey PRIMARY KEY (id_provinc);
 
-ALTER TABLE "2024".role_foncier OWNER TO postgres;
+CREATE INDEX r_geog ON "2024".property_registry USING gist (geog);
+CREATE INDEX r_geog_changed_entrance_aligned ON "2024".property_registry USING btree (geog_changed_entrance_aligned);
+CREATE INDEX r_geog_original ON "2024".property_registry USING gist (geog);
+CREATE INDEX r_id_provinc ON "2024".property_registry USING btree (id_provinc);
+CREATE INDEX r_mat18_building_id ON "2024".property_registry USING btree (mat18_building_id);
+CREATE INDEX property_registry_code ON "2024".property_registry USING btree (code_utilisation);
+CREATE INDEX property_registry_code_mun_idx ON "2024".property_registry USING btree (code_mun);
+CREATE INDEX property_registry_is_ignored_idx ON "2024".property_registry USING btree (is_ignored);
+CREATE INDEX property_registry_is_in_od_montreal_idx ON "2024".property_registry USING btree (is_in_od_montreal);
 
-ALTER TABLE ONLY "2024".role_foncier
-    ADD CONSTRAINT role_foncier_pkey PRIMARY KEY (id_provinc);
-
-CREATE INDEX r_geog ON "2024".role_foncier USING gist (geog);
-CREATE INDEX r_geog_changed_entrance_aligned ON "2024".role_foncier USING btree (geog_changed_entrance_aligned);
-CREATE INDEX r_geog_original ON "2024".role_foncier USING gist (geog);
-CREATE INDEX r_id_provinc ON "2024".role_foncier USING btree (id_provinc);
-CREATE INDEX r_mat18_building_id ON "2024".role_foncier USING btree (mat18_building_id);
-CREATE INDEX role_foncier_code ON "2024".role_foncier USING btree (code_utilisation);
-CREATE INDEX role_foncier_code_mun_idx ON "2024".role_foncier USING btree (code_mun);
-CREATE INDEX role_foncier_is_ignored_idx ON "2024".role_foncier USING btree (is_ignored);
-CREATE INDEX role_foncier_is_in_od_montreal_idx ON "2024".role_foncier USING btree (is_in_od_montreal);
-
-ALTER TABLE ONLY "2024".role_foncier
-    ADD CONSTRAINT role_foncier_code_utilisation FOREIGN KEY (code_utilisation) REFERENCES "2024".code_utilisation(code);
-
+ALTER TABLE ONLY "2024".property_registry ADD CONSTRAINT property_registry_code_utilisation FOREIGN KEY (code_utilisation) REFERENCES "2024".code_utilisation(code);
