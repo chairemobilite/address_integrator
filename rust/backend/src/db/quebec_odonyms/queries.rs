@@ -1,7 +1,15 @@
 use anyhow::Result;
 use shared::database_types::{DbDesofficializedOdonymRecordDb, DbOfficialOdonymRecordDb};
 use shared::types::quebec_odonyms::{DbDesofficializedOdonymRecord, DbOfficialOdonymRecord};
-use sqlx::{Pool, Postgres};
+use sqlx::{Pool, Postgres, Row};
+
+/// Simple street name record from Quebec odonyms
+#[derive(Debug, Clone)]
+pub struct QuebecOdonymStreetName {
+    pub municipality_code: i32,
+    pub street_name: String,
+    //pub source: String, // "official" or "desofficialized"
+}
 
 use crate::db::quebec_odonyms::connection::{
     get_full_desofficialized_table, get_full_official_table, get_pool,
@@ -133,13 +141,66 @@ pub async fn fetch_all_odonyms_by_municipality_code_with_pool(
     Ok((official_result, desofficialized_result))
 }
 
+/// Fetch street names from both official and desofficialized odonyms by municipality code
+pub async fn fetch_street_names_by_municipality_code(
+    municipality_code: i32,
+) -> Result<Vec<QuebecOdonymStreetName>> {
+    fetch_street_names_by_municipality_code_with_pool(municipality_code, None).await
+}
+
+/// Fetch street names from both official and desofficialized odonyms by municipality code with optional custom pool
+pub async fn fetch_street_names_by_municipality_code_with_pool(
+    municipality_code: i32,
+    custom_pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<QuebecOdonymStreetName>> {
+    let pool = match custom_pool {
+        Some(pool) => pool,
+        None => get_pool().await,
+    };
+
+    let official_table = get_full_official_table();
+    //let desofficialized_table = get_full_desofficialized_table();
+
+    // Query to get street names from both tables
+    // Concatenate generic_part and specific_part in the correct order
+    let query = format!(
+        r#"
+        SELECT 
+            geographic_code, 
+            TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))) as street_name
+        FROM {}
+        WHERE geographic_code = $1
+        ORDER BY street_name
+        "#,
+        official_table //, desofficialized_table
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .fetch_all(pool)
+        .await?;
+
+    let mut street_names = Vec::new();
+    for row in rows {
+        let street_name = QuebecOdonymStreetName {
+            municipality_code: row.get("geographic_code"),
+            street_name: row.get("street_name"),
+        };
+        street_names.push(street_name);
+    }
+
+    Ok(street_names)
+}
+
 /// Search official odonyms by name pattern and municipality code
 pub async fn search_official_odonyms_by_name(
     name_pattern: &str,
     municipality_code: Option<i32>,
     limit: Option<i32>,
+    custom_pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<DbOfficialOdonymRecord>> {
-    search_official_odonyms_by_name_with_pool(name_pattern, municipality_code, limit, None).await
+    search_official_odonyms_by_name_with_pool(name_pattern, municipality_code, limit, custom_pool)
+        .await
 }
 
 /// Search official odonyms by name pattern and municipality code with optional custom pool
@@ -282,7 +343,6 @@ pub async fn search_desofficialized_odonyms_by_name_with_pool(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn test_query_construction() {
