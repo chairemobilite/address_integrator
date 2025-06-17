@@ -117,7 +117,6 @@ legacy/input/addressesElectors2022_WINDOWS-1252.csv
 legacy/input/DGEQ_complete_20220906/*
 legacy/input/DGEQ_complete_2023/*
 
-shared/dist/*
 frontend/dist/*
 frontend/www/*
 backend/dist/*

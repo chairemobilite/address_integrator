@@ -13,8 +13,7 @@
         "moduleResolution": "bundler",
         "resolveJsonModule": true,
         "paths": {
-            "@root/*": ["./*"],
-            "shared/*": ["./shared/src/*"]
+            "@root/*": ["./*"]
         }
     },
     "include": ["src/**/*"],

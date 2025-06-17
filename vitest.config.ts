@@ -8,7 +8,6 @@ export default defineConfig({
     },
     resolve: {
         alias: {
-            shared: resolve(__dirname, './shared/'),
             backend: resolve(__dirname, './backend/'),
             frontend: resolve(__dirname, './frontend/'),
         },

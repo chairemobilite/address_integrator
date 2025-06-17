@@ -13,11 +13,10 @@
         "allowJs": true,
         "baseUrl": ".",
         "paths": {
-            "shared/*": ["shared/*"],
             "backend/*": ["backend/*"],
             "frontend/*": ["frontend/*"]
         }
     },
-    "include": ["shared/**/*", "backend/**/*", "frontend/**/*", "dotenv.config.ts"],
+    "include": ["backend/**/*", "frontend/**/*", "dotenv.config.ts"],
     "exclude": ["node_modules", "dist"]
 }
