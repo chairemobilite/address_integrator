@@ -5,6 +5,7 @@ pub mod cli {
     pub mod import_quebec_municipalities;
     pub mod import_quebec_odonyms;
     pub mod import_stat_can_oda;
+    pub mod street_name_validation;
 }
 
 pub mod db {
@@ -21,6 +22,7 @@ pub mod db {
     pub mod quebec_municipalities {
         pub mod connection;
         pub mod mappers;
+        pub mod queries;
     }
     pub mod dgeq {
         pub mod connection;

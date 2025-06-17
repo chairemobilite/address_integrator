@@ -35,7 +35,18 @@ pub struct ImportOsmOptions {
 
 /// Check if OSM data already exists for a municipality code
 pub async fn check_existing_osm_data(municipality_code: &str) -> Result<(usize, usize)> {
-    let pool = get_pool().await;
+    check_existing_osm_data_with_pool(municipality_code, None).await
+}
+
+/// Check if OSM data already exists for a municipality code with optional custom pool
+pub async fn check_existing_osm_data_with_pool(
+    municipality_code: &str,
+    custom_pool: Option<&Pool<Postgres>>,
+) -> Result<(usize, usize)> {
+    let pool = match custom_pool {
+        Some(pool) => pool,
+        None => get_pool().await,
+    };
     let schema = get_schema();
     let streets_table = get_streets_table();
     let addresses_table = get_addresses_table();
@@ -75,7 +86,18 @@ pub async fn check_existing_osm_data(municipality_code: &str) -> Result<(usize, 
 
 /// Delete existing OSM data for a municipality code
 pub async fn delete_existing_osm_data(municipality_code: &str) -> Result<(usize, usize)> {
-    let pool = get_pool().await;
+    delete_existing_osm_data_with_pool(municipality_code, None).await
+}
+
+/// Delete existing OSM data for a municipality code with optional custom pool
+pub async fn delete_existing_osm_data_with_pool(
+    municipality_code: &str,
+    custom_pool: Option<&Pool<Postgres>>,
+) -> Result<(usize, usize)> {
+    let pool = match custom_pool {
+        Some(pool) => pool,
+        None => get_pool().await,
+    };
     let schema = get_schema();
     let streets_table = get_streets_table();
     let addresses_table = get_addresses_table();
@@ -663,7 +685,7 @@ out body; >; out body;"#,
 }
 
 /// Build an Overpass query to get streets by municipality code
-fn build_streets_query_by_municipality_code(code: &str) -> String {
+pub fn build_streets_query_by_municipality_code(code: &str) -> String {
     format!(
         r#"[out:json];
 relation['admin_level'='8']['ref:qc'="{}"];
@@ -677,7 +699,7 @@ out body; >; out body;"#,
 }
 
 /// Build an Overpass query to get addresses by municipality code
-fn build_addresses_query_by_municipality_code(code: &str) -> String {
+pub fn build_addresses_query_by_municipality_code(code: &str) -> String {
     format!(
         r#"[out:json];
 relation['admin_level'='8']['ref:qc'="{}"];
