@@ -1,9 +1,122 @@
 use dotenv::from_path;
+use once_cell::sync::Lazy;
+use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
 use std::sync::Once;
 
 static INIT: Once = Once::new();
+
+/// Configuration for database connections and other settings
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub database_url: String,
+    pub test_database_url: Option<String>,
+}
+
+/// Latin character to ASCII mappings for street name normalization
+/// This mapping handles French diacritics and other Latin characters commonly found in Quebec street names
+pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
+    let mut map = HashMap::new();
+
+    // French accented vowels - lowercase
+    map.insert("à".to_string(), "a".to_string());
+    map.insert("á".to_string(), "a".to_string());
+    map.insert("â".to_string(), "a".to_string());
+    map.insert("ã".to_string(), "a".to_string());
+    map.insert("ä".to_string(), "a".to_string());
+    map.insert("å".to_string(), "a".to_string());
+
+    map.insert("è".to_string(), "e".to_string());
+    map.insert("é".to_string(), "e".to_string());
+    map.insert("ê".to_string(), "e".to_string());
+    map.insert("ë".to_string(), "e".to_string());
+
+    map.insert("ì".to_string(), "i".to_string());
+    map.insert("í".to_string(), "i".to_string());
+    map.insert("î".to_string(), "i".to_string());
+    map.insert("ï".to_string(), "i".to_string());
+
+    map.insert("ò".to_string(), "o".to_string());
+    map.insert("ó".to_string(), "o".to_string());
+    map.insert("ô".to_string(), "o".to_string());
+    map.insert("õ".to_string(), "o".to_string());
+    map.insert("ö".to_string(), "o".to_string());
+
+    map.insert("ù".to_string(), "u".to_string());
+    map.insert("ú".to_string(), "u".to_string());
+    map.insert("û".to_string(), "u".to_string());
+    map.insert("ü".to_string(), "u".to_string());
+
+    map.insert("ý".to_string(), "y".to_string());
+    map.insert("ÿ".to_string(), "y".to_string());
+
+    // French accented vowels - uppercase
+    map.insert("À".to_string(), "A".to_string());
+    map.insert("Á".to_string(), "A".to_string());
+    map.insert("Â".to_string(), "A".to_string());
+    map.insert("Ã".to_string(), "A".to_string());
+    map.insert("Ä".to_string(), "A".to_string());
+    map.insert("Å".to_string(), "A".to_string());
+
+    map.insert("È".to_string(), "E".to_string());
+    map.insert("É".to_string(), "E".to_string());
+    map.insert("Ê".to_string(), "E".to_string());
+    map.insert("Ë".to_string(), "E".to_string());
+
+    map.insert("Ì".to_string(), "I".to_string());
+    map.insert("Í".to_string(), "I".to_string());
+    map.insert("Î".to_string(), "I".to_string());
+    map.insert("Ï".to_string(), "I".to_string());
+
+    map.insert("Ò".to_string(), "O".to_string());
+    map.insert("Ó".to_string(), "O".to_string());
+    map.insert("Ô".to_string(), "O".to_string());
+    map.insert("Õ".to_string(), "O".to_string());
+    map.insert("Ö".to_string(), "O".to_string());
+
+    map.insert("Ù".to_string(), "U".to_string());
+    map.insert("Ú".to_string(), "U".to_string());
+    map.insert("Û".to_string(), "U".to_string());
+    map.insert("Ü".to_string(), "U".to_string());
+
+    // French cedilla and other special characters
+    map.insert("ç".to_string(), "c".to_string());
+    map.insert("Ç".to_string(), "C".to_string());
+    map.insert("ñ".to_string(), "n".to_string());
+    map.insert("Ñ".to_string(), "N".to_string());
+
+    // Ligatures and other Latin characters
+    map.insert("æ".to_string(), "ae".to_string());
+    map.insert("Æ".to_string(), "Ae".to_string());
+    map.insert("œ".to_string(), "oe".to_string());
+    map.insert("Œ".to_string(), "Oe".to_string());
+
+    map
+});
+
+/// Normalize a character by converting Latin characters to ASCII equivalents
+/// Returns a String because some characters map to multiple ASCII characters (e.g., 'æ' -> 'ae')
+pub fn normalize_latin_char(c: char) -> String {
+    let char_str = c.to_string();
+    LATIN_TO_ASCII_MAP
+        .get(&char_str)
+        .cloned()
+        .unwrap_or(char_str)
+}
+
+/// Normalize text by converting all Latin characters to ASCII equivalents using replace-all approach
+/// This handles multi-character inputs and outputs properly (e.g., 'æ' -> 'ae')
+pub fn normalize_latin_text(text: &str) -> String {
+    let mut result = text.to_string();
+
+    // Apply all replacements from the map
+    for (latin, ascii) in LATIN_TO_ASCII_MAP.iter() {
+        result = result.replace(latin, ascii);
+    }
+
+    result
+}
 
 /// Loads configuration from ../.env into environment variables
 /// This is called automatically when using get_env_value()
@@ -18,6 +131,10 @@ pub fn init() {
             );
         }
     });
+
+    // This function can be used to initialize any global configuration
+    // For now, it just ensures the lazy static is initialized
+    Lazy::force(&LATIN_TO_ASCII_MAP);
 }
 
 /// Gets the path to the .env file
@@ -117,6 +234,20 @@ pub fn is_test_mode() -> bool {
     match env::var("TEST_MODE") {
         Ok(value) => value.to_lowercase() == "true",
         Err(_) => false,
+    }
+}
+
+impl Config {
+    pub fn from_env() -> Self {
+        let database_url = env::var("DATABASE_URL")
+            .unwrap_or_else(|_| "postgresql://localhost/address_integrator".to_string());
+
+        let test_database_url = env::var("TEST_DATABASE_URL").ok();
+
+        Config {
+            database_url,
+            test_database_url,
+        }
     }
 }
 
