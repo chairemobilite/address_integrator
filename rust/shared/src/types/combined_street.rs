@@ -6,6 +6,32 @@ use crate::types::quebec_odonyms::{DbDesofficializedOdonymRecord, DbOfficialOdon
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+/// Database record for combined streets table
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CombinedStreetRecord {
+    pub id: i32,
+    pub uuid: String,
+    pub municipality_code: Option<i32>,
+    pub full_name: Option<String>,
+    pub homogenized_name: Option<String>,
+    pub specific: Option<String>,
+    pub generic: Option<String>,
+    pub link: Option<String>,
+    pub number: Option<i32>,
+    pub direction: Option<String>,
+    pub generic_before: Option<bool>,
+    pub postal_full_name: Option<String>,
+    pub sign_name: Option<String>,
+    pub old_municipality_name: Option<String>,
+    pub dgeq_odonym_no_sequence: Option<i32>,
+    pub quebec_odonym_id: Option<i32>,
+    pub aq_routes_idrte: Option<String>,
+    pub alt_names: Option<Vec<String>>,
+    pub note: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
 /// Combined data for a street from multiple sources
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CombinedStreetData {
@@ -23,6 +49,8 @@ pub struct CombinedStreetData {
     pub dgeq_odonyms: Vec<OdonymDbRecord>,
     /// Property registry addresses from Quebec government having this street
     pub property_registry_addresses: Vec<PropertyRegistryRecord>,
+    /// Alternative names for this street
+    pub alt_names: Vec<String>,
 }
 
 impl CombinedStreetData {
@@ -36,16 +64,8 @@ impl CombinedStreetData {
             adresses_quebec_routes: Vec::new(),
             dgeq_odonyms: Vec::new(),
             property_registry_addresses: Vec::new(),
+            alt_names: Vec::new(),
         }
-    }
-
-    /// Get the total count of street data from all sources
-    pub fn total_count(&self) -> usize {
-        self.osm_streets.len()
-            + self.quebec_official_odonyms.len()
-            + self.quebec_desofficialized_odonyms.len()
-            + self.adresses_quebec_routes.len()
-            + self.dgeq_odonyms.len()
     }
 
     /// Check if the combined street data is empty
@@ -55,6 +75,7 @@ impl CombinedStreetData {
             && self.quebec_desofficialized_odonyms.is_empty()
             && self.adresses_quebec_routes.is_empty()
             && self.dgeq_odonyms.is_empty()
+            && self.alt_names.is_empty()
     }
 }
 
@@ -220,7 +241,6 @@ mod tests {
         assert!(combined.quebec_official_odonyms.is_empty());
         assert!(combined.quebec_desofficialized_odonyms.is_empty());
         assert!(combined.adresses_quebec_routes.is_empty());
-        assert_eq!(combined.total_count(), 0);
         assert!(combined.is_empty());
     }
 
@@ -233,7 +253,6 @@ mod tests {
         assert!(combined.quebec_official_odonyms.is_empty());
         assert!(combined.quebec_desofficialized_odonyms.is_empty());
         assert!(combined.adresses_quebec_routes.is_empty());
-        assert_eq!(combined.total_count(), 0);
         assert!(combined.is_empty());
     }
 
@@ -266,7 +285,6 @@ mod tests {
         assert_eq!(combined.osm_streets.len(), 1);
         assert_eq!(combined.osm_localized_tags.len(), 1);
         assert_eq!(combined.osm_localized_tags.get(&1).unwrap().len(), 2);
-        assert_eq!(combined.total_count(), 1);
         assert!(!combined.is_empty());
     }
 
@@ -286,7 +304,6 @@ mod tests {
 
         assert_eq!(combined.quebec_official_odonyms.len(), 1);
         assert_eq!(combined.quebec_desofficialized_odonyms.len(), 1);
-        assert_eq!(combined.total_count(), 2);
         assert!(!combined.is_empty());
     }
 
@@ -300,7 +317,6 @@ mod tests {
             .push(create_sample_adresses_quebec_route());
 
         assert_eq!(combined.adresses_quebec_routes.len(), 1);
-        assert_eq!(combined.total_count(), 1);
         assert!(!combined.is_empty());
     }
 
@@ -362,7 +378,6 @@ mod tests {
         assert_eq!(combined.quebec_official_odonyms.len(), 1);
         assert_eq!(combined.quebec_desofficialized_odonyms.len(), 1);
         assert_eq!(combined.adresses_quebec_routes.len(), 1);
-        assert_eq!(combined.total_count(), 5);
         assert!(!combined.is_empty());
     }
 
@@ -408,39 +423,6 @@ mod tests {
         assert_eq!(deserialized.quebec_official_odonyms.len(), 1);
         assert_eq!(deserialized.quebec_desofficialized_odonyms.len(), 1);
         assert_eq!(deserialized.adresses_quebec_routes.len(), 1);
-    }
-
-    #[test]
-    fn test_combined_street_data_total_count_edge_cases() {
-        // Test with only OSM streets
-        let mut combined = CombinedStreetData::new();
-        combined.osm_streets.push(create_sample_osm_street(
-            1,
-            "way/12345",
-            "Rue Sainte-Catherine",
-        ));
-        assert_eq!(combined.total_count(), 1);
-
-        // Test with only Quebec official odonyms
-        let mut combined = CombinedStreetData::new();
-        combined
-            .quebec_official_odonyms
-            .push(create_sample_official_odonym());
-        assert_eq!(combined.total_count(), 1);
-
-        // Test with only Quebec desofficialized odonyms
-        let mut combined = CombinedStreetData::new();
-        combined
-            .quebec_desofficialized_odonyms
-            .push(create_sample_desofficialized_odonym());
-        assert_eq!(combined.total_count(), 1);
-
-        // Test with only Adresses Quebec routes
-        let mut combined = CombinedStreetData::new();
-        combined
-            .adresses_quebec_routes
-            .push(create_sample_adresses_quebec_route());
-        assert_eq!(combined.total_count(), 1);
     }
 
     #[test]
@@ -541,5 +523,155 @@ mod tests {
         assert_eq!(street_1_tags[1].value, "Saint Catherine Street");
         assert_eq!(street_2_tags[0].value, "Boulevard René-Lévesque");
         assert_eq!(street_2_tags[1].value, "René-Lévesque Boulevard");
+    }
+
+    #[test]
+    fn test_combined_street_data_with_alt_names() {
+        let mut combined = CombinedStreetData::new();
+
+        // Add alternative names
+        combined.alt_names.push("Rue Ste-Catherine".to_string());
+        combined.alt_names.push("St Catherine Street".to_string());
+        combined.alt_names.push("Catherine Street".to_string());
+
+        assert_eq!(combined.alt_names.len(), 3);
+        assert!(!combined.is_empty());
+
+        // Check specific alt names
+        assert_eq!(combined.alt_names[0], "Rue Ste-Catherine");
+        assert_eq!(combined.alt_names[1], "St Catherine Street");
+        assert_eq!(combined.alt_names[2], "Catherine Street");
+    }
+
+    #[test]
+    fn test_combined_street_data_with_alt_names_and_other_sources() {
+        let mut combined = CombinedStreetData::new();
+
+        // Add one street from each source
+        combined.osm_streets.push(create_sample_osm_street(
+            1,
+            "way/12345",
+            "Rue Sainte-Catherine",
+        ));
+        combined
+            .quebec_official_odonyms
+            .push(create_sample_official_odonym());
+        combined
+            .adresses_quebec_routes
+            .push(create_sample_adresses_quebec_route());
+
+        // Add alt names
+        combined.alt_names.push("Rue Ste-Catherine".to_string());
+        combined.alt_names.push("St Catherine Street".to_string());
+
+        // Should not be empty with data from multiple sources
+        assert!(!combined.is_empty());
+        assert_eq!(combined.osm_streets.len(), 1);
+        assert_eq!(combined.quebec_official_odonyms.len(), 1);
+        assert_eq!(combined.adresses_quebec_routes.len(), 1);
+        assert_eq!(combined.alt_names.len(), 2);
+    }
+
+    #[test]
+    fn test_combined_street_data_empty_with_alt_names() {
+        let mut combined = CombinedStreetData::new();
+
+        // Empty combined data should be empty even with alt_names initialized
+        assert!(combined.alt_names.is_empty());
+        assert!(combined.is_empty());
+
+        // Add alt names - should no longer be empty
+        combined.alt_names.push("Alternative Name".to_string());
+        assert!(!combined.is_empty());
+        assert_eq!(combined.alt_names.len(), 1);
+    }
+
+    #[test]
+    fn test_combined_street_record_creation() {
+        let record = CombinedStreetRecord {
+            id: 1,
+            uuid: "550e8400-e29b-41d4-a716-446655440000".to_string(),
+            municipality_code: Some(66023),
+            full_name: Some("Rue Sainte-Catherine Ouest".to_string()),
+            homogenized_name: Some("SAINTE-CATHERINE OUEST RUE".to_string()),
+            specific: Some("Sainte-Catherine".to_string()),
+            generic: Some("Rue".to_string()),
+            link: Some("Ouest".to_string()),
+            number: None,
+            direction: Some("Ouest".to_string()),
+            generic_before: Some(true),
+            postal_full_name: Some("Rue Sainte-Catherine O".to_string()),
+            sign_name: Some("Ste-Catherine O".to_string()),
+            old_municipality_name: None,
+            dgeq_odonym_no_sequence: Some(12345),
+            quebec_odonym_id: Some(1),
+            aq_routes_idrte: Some("RTQ2500000123".to_string()),
+            alt_names: Some(vec![
+                "Rue Ste-Catherine Ouest".to_string(),
+                "St Catherine Street West".to_string(),
+            ]),
+            note: Some("Main commercial street".to_string()),
+            created_at: Some("2025-01-01T00:00:00Z".to_string()),
+            updated_at: None,
+        };
+
+        assert_eq!(record.id, 1);
+        assert_eq!(record.municipality_code, Some(66023));
+        assert_eq!(
+            record.full_name,
+            Some("Rue Sainte-Catherine Ouest".to_string())
+        );
+        assert_eq!(record.alt_names.as_ref().unwrap().len(), 2);
+        assert_eq!(
+            record.alt_names.as_ref().unwrap()[0],
+            "Rue Ste-Catherine Ouest"
+        );
+    }
+
+    #[test]
+    fn test_combined_street_record_serialization() {
+        let record = CombinedStreetRecord {
+            id: 1,
+            uuid: "550e8400-e29b-41d4-a716-446655440000".to_string(),
+            municipality_code: Some(66023),
+            full_name: Some("Rue Sainte-Catherine".to_string()),
+            homogenized_name: Some("SAINTE-CATHERINE RUE".to_string()),
+            specific: Some("Sainte-Catherine".to_string()),
+            generic: Some("Rue".to_string()),
+            link: None,
+            number: None,
+            direction: None,
+            generic_before: Some(true),
+            postal_full_name: None,
+            sign_name: None,
+            old_municipality_name: None,
+            dgeq_odonym_no_sequence: None,
+            quebec_odonym_id: None,
+            aq_routes_idrte: None,
+            alt_names: Some(vec![
+                "Rue Ste-Catherine".to_string(),
+                "St Catherine Street".to_string(),
+            ]),
+            note: None,
+            created_at: None,
+            updated_at: None,
+        };
+
+        // Test serialization
+        let json = serde_json::to_string(&record).unwrap();
+
+        // Test deserialization
+        let deserialized: CombinedStreetRecord = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(deserialized.id, 1);
+        assert_eq!(deserialized.alt_names.as_ref().unwrap().len(), 2);
+        assert_eq!(
+            deserialized.alt_names.as_ref().unwrap()[0],
+            "Rue Ste-Catherine"
+        );
+        assert_eq!(
+            deserialized.alt_names.as_ref().unwrap()[1],
+            "St Catherine Street"
+        );
     }
 }

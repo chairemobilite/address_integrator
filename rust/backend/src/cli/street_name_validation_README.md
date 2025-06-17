@@ -5,8 +5,8 @@ A command-line interface for validating street names (odonyms) in Quebec municip
 ## Features
 
 - **Municipality Selection**: Choose a municipality by:
-  - 5-digit municipality code (e.g., `12345`)
-  - Municipality name with fuzzy search (e.g., `Montreal`)
+    - 5-digit municipality code (e.g., `12345`)
+    - Municipality name with fuzzy search (e.g., `Montreal`)
 - **Interactive Search**: Autocomplete functionality for municipality names
 - **Database Integration**: Connects to the Quebec municipalities database
 - **Colorful Output**: User-friendly colored terminal output
@@ -23,23 +23,25 @@ cargo run --bin street-name-validation
 ### Input Options
 
 1. **Municipality Code**: Enter a 5-digit code directly
-   ```
-   Enter municipality code (5 digits) or municipality name: 66023
-   ✅ Found municipality: Montréal (66023)
-   ```
+
+    ```
+    Enter municipality code (5 digits) or municipality name: 66023
+    ✅ Found municipality: Montréal (66023)
+    ```
 
 2. **Municipality Name**: Enter a partial or full municipality name
-   ```
-   Enter municipality code (5 digits) or municipality name: montr
-   Select a municipality:
-   > Montréal (66023)
-     Montréal-Est (66032)
-     Montréal-Ouest (66087)
-   ```
+    ```
+    Enter municipality code (5 digits) or municipality name: montr
+    Select a municipality:
+    > Montréal (66023)
+      Montréal-Est (66032)
+      Montréal-Ouest (66087)
+    ```
 
 ### Output
 
 The CLI displays:
+
 - Selected municipality ID, code, and name
 - Confirmation of successful selection
 - Placeholder for future street name validation features
@@ -47,15 +49,16 @@ The CLI displays:
 ## Database Requirements
 
 The CLI requires:
+
 - PostgreSQL database with Quebec municipalities data
 - Environment variables configured for database connection:
-  - `DB_HOST`
-  - `DB_PORT`
-  - `DB_USER`
-  - `DB_PASSWORD`
-  - `DB_NAME`
-  - `DB_QUEBEC_MUNICIPALITIES_SCHEMA` (optional, defaults to "public")
-  - `DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES` (optional, defaults to "quebec_municipalities")
+    - `DB_HOST`
+    - `DB_PORT`
+    - `DB_USER`
+    - `DB_PASSWORD`
+    - `DB_NAME`
+    - `DB_QUEBEC_MUNICIPALITIES_SCHEMA` (optional, defaults to "public")
+    - `DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES` (optional, defaults to "quebec_municipalities")
 
 ## Development
 
@@ -76,8 +79,9 @@ cargo test street_name_validation
 ## Future Features
 
 This CLI is the foundation for street name validation functionality that will include:
+
 - Querying street names from multiple data sources
 - Comparing street names across OpenStreetMap and Adresses Québec
 - Validation and normalization of street names
 - Geometry display when available
-- Export capabilities for validation results 
+- Export capabilities for validation results
