@@ -11,3 +11,4 @@
 - [ ] Add integration tests for all tables/import clis (see stat_can_oda integration tests)
 - [ ] fix rust tests to be able to remove --tests -- --test-threads=1 from command line (make them parallelizable)
 - [ ] use a crate to convert automatically from geo types/geojson to wkt/postgis (postgis?, geo_postgis? wkt?)
+- [ ] Some street names in property registry has latin accents, others not. Street anme is usually in uppercase and the Avenue with numbers can be reversed (Avenue 3e instead or 3e Avenue). We need to be able to deal with these issues
