@@ -1,7 +1,7 @@
 use anyhow::Result;
 use shared::database_types::OsmStreetWithIdAndTagsDb;
 use shared::types::OsmStreetWithIdAndTags;
-use sqlx::{Pool, Postgres};
+use sqlx::{Pool, Postgres, Row};
 
 use crate::db::openstreetmap;
 
@@ -70,6 +70,66 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
         .collect();
 
     Ok(streets)
+}
+
+/// Simple street name record from OpenStreetMap
+#[derive(Debug, Clone)]
+pub struct OsmStreetName {
+    pub municipality_code: String,
+    pub street_name: String,
+}
+
+/// Fetch street names from OpenStreetMap by municipality code
+pub async fn fetch_street_names_by_municipality_code(
+    municipality_code: i32,
+) -> Result<Vec<OsmStreetName>> {
+    fetch_street_names_by_municipality_code_with_pool(municipality_code, None).await
+}
+
+/// Fetch street names from OpenStreetMap by municipality code with optional custom pool
+pub async fn fetch_street_names_by_municipality_code_with_pool(
+    municipality_code: i32,
+    custom_pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<OsmStreetName>> {
+    let pool = match custom_pool {
+        Some(pool) => pool,
+        None => openstreetmap::connection::get_pool().await,
+    };
+
+    let streets_table = openstreetmap::connection::get_full_streets_table();
+
+    // Query to get distinct street names from OSM
+    // We prioritize the 'name' field as the primary street name
+    let query = format!(
+        r#"
+        SELECT DISTINCT 
+            municipality_code,
+            name as street_name
+        FROM {}
+        WHERE municipality_code = $1 
+          AND name IS NOT NULL 
+          AND name != ''
+          AND highway IS NOT NULL
+        ORDER BY street_name
+        "#,
+        streets_table
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code.to_string())
+        .fetch_all(pool)
+        .await?;
+
+    let mut street_names = Vec::new();
+    for row in rows {
+        let street_name = OsmStreetName {
+            municipality_code: row.get("municipality_code"),
+            street_name: row.get("street_name"),
+        };
+        street_names.push(street_name);
+    }
+
+    Ok(street_names)
 }
 
 #[cfg(test)]
