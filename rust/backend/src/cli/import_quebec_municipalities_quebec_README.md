@@ -137,12 +137,13 @@ cargo run --bin import-quebec-municipalities -- \
 The `--link-geography` option automatically links imported administrative data with geography shapes after the CSV import completes. This feature:
 
 - Links municipalities with their geometry from the `munic_s` table
-- Links arrondissements with their geometry from the `arron_s` table  
+- Links arrondissements with their geometry from the `arron_s` table
 - Links MRCs with their geometry from the `mrc_s` table
 - Handles the special case of "Des Chenaux" MRC name mismatch automatically
 - Requires that geography tables (`munic_s`, `mrc_s`, `arron_s`) already exist in the database
 
 **Prerequisites for geography linking**:
+
 1. Import geography data first using [the geography import guide](import_quebec_municipalities_geography_README.md)
 2. Ensure the `munic_s`, `arron_s` and `mrc_s` tables exist in your schema
 3. Administrative tables must have a `geog` column of type `geometry(MultiPolygon, 4326)`
@@ -444,9 +445,9 @@ Common issues and solutions:
 
 1. **Geography data first** - Import administrative boundaries using [the geography import guide](import_quebec_municipalities_geography_README.md)
 2. **Administrative CSV data** - Import CSV files in this order to avoid foreign key constraint failures:
-   - **MRCs first** (no dependencies)
-   - **Municipalities second** (depend on MRCs via `mrc_id` foreign key)
-   - **Boroughs last** (depend on Municipalities via `municipality_id` foreign key)
+    - **MRCs first** (no dependencies)
+    - **Municipalities second** (depend on MRCs via `mrc_id` foreign key)
+    - **Boroughs last** (depend on Municipalities via `municipality_id` foreign key)
 3. **Geography linking** - Use `--link-geography` to automatically link administrative data with geography shapes
 
 The tool enforces the CSV import order automatically when multiple files are provided. Geography linking is optional and can be done during CSV import (`--link-geography`) or manually afterward.

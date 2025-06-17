@@ -9,4 +9,4 @@ export const up = function (knex: Knex): Promise<void> {
 
 export const down = function (knex: Knex): Promise<void> {
     return knex.schema.raw(dropOnUpdateTimestampFunction);
-}; 
+};

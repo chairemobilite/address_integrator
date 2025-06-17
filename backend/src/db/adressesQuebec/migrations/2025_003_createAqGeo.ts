@@ -97,4 +97,4 @@ export const up = async function (knex: Knex): Promise<void> {
 export const down = async function (knex: Knex): Promise<void> {
     await knex.schema.dropTableIfExists(postalCodePointsTableName);
     await knex.schema.dropTableIfExists(streetsTableName);
-}; 
+};

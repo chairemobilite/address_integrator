@@ -1,6 +1,7 @@
 # TODO
 
 ## Create migrations for AQ and property registry (needed for foreign keys and testing)
+
 - [x] Create migration for AQ Routes
 - [x] Create migrations for AQ Adresses
 - [x] Update AQ migrations to use cp and no lot adresses (need to get the original sql)

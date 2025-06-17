@@ -9,7 +9,6 @@ const boroughsTableName =
     process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS || 'arrondissements';
 
 export const up = async function (knex: Knex): Promise<void> {
-
     // Create Quebec MRCs table
     await knex.schema.createTable(mrcsTableName, (table) => {
         table.increments('id').primary();
@@ -175,5 +174,4 @@ export const down = async function (knex: Knex): Promise<void> {
     await knex.schema.dropTableIfExists(boroughsTableName);
     await knex.schema.dropTableIfExists(municipalitiesTableName);
     await knex.schema.dropTableIfExists(mrcsTableName);
-
 };

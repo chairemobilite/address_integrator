@@ -23,11 +23,11 @@ export const generateMultiSourceDistanceHistogram = async (): Promise<StatsResul
             WITH ranges AS (
                 SELECT * FROM (VALUES 
                     ${ranges
-        .map(([min, max]) =>
-            max === Infinity ? `('>${min}m', ${min})` : `('${min}-${max}m', ${min})`
-        )
-        .concat(['(\'No match\', 999999)'])
-        .join(',\n')}
+                        .map(([min, max]) =>
+                            max === Infinity ? `('>${min}m', ${min})` : `('${min}-${max}m', ${min})`
+                        )
+                        .concat(["('No match', 999999)"])
+                        .join(',\n')}
                 ) AS r(range, range_min)
             ),
             google_counts AS (
@@ -35,12 +35,12 @@ export const generateMultiSourceDistanceHistogram = async (): Promise<StatsResul
                     CASE
                         WHEN distance_gmaps_validated_meters IS NULL THEN 'No match'
                         ${ranges
-        .map(([min, max]) =>
-            max === Infinity
-                ? `WHEN distance_gmaps_validated_meters > ${min} THEN '>${min}m'`
-                : `WHEN distance_gmaps_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
-        )
-        .join('\n')}
+                            .map(([min, max]) =>
+                                max === Infinity
+                                    ? `WHEN distance_gmaps_validated_meters > ${min} THEN '>${min}m'`
+                                    : `WHEN distance_gmaps_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
+                            )
+                            .join('\n')}
                     END as range,
                     count(*) as count
                 FROM ${process.env.DB_DECLARED_SCHEMA}.pois
@@ -54,12 +54,12 @@ export const generateMultiSourceDistanceHistogram = async (): Promise<StatsResul
                     CASE
                         WHEN distance_PROPERTY_REGISTRY_validated_meters IS NULL THEN 'No match'
                         ${ranges
-        .map(([min, max]) =>
-            max === Infinity
-                ? `WHEN distance_PROPERTY_REGISTRY_validated_meters > ${min} THEN '>${min}m'`
-                : `WHEN distance_PROPERTY_REGISTRY_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
-        )
-        .join('\n')}
+                            .map(([min, max]) =>
+                                max === Infinity
+                                    ? `WHEN distance_PROPERTY_REGISTRY_validated_meters > ${min} THEN '>${min}m'`
+                                    : `WHEN distance_PROPERTY_REGISTRY_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
+                            )
+                            .join('\n')}
                     END as range,
                     count(*) as count
                 FROM ${process.env.DB_DECLARED_SCHEMA}.pois
@@ -73,12 +73,12 @@ export const generateMultiSourceDistanceHistogram = async (): Promise<StatsResul
                     CASE
                         WHEN distance_osm_validated_meters IS NULL THEN 'No match'
                         ${ranges
-        .map(([min, max]) =>
-            max === Infinity
-                ? `WHEN distance_osm_validated_meters > ${min} THEN '>${min}m'`
-                : `WHEN distance_osm_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
-        )
-        .join('\n')}
+                            .map(([min, max]) =>
+                                max === Infinity
+                                    ? `WHEN distance_osm_validated_meters > ${min} THEN '>${min}m'`
+                                    : `WHEN distance_osm_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
+                            )
+                            .join('\n')}
                     END as range,
                     count(*) as count
                 FROM ${process.env.DB_DECLARED_SCHEMA}.pois
@@ -92,12 +92,12 @@ export const generateMultiSourceDistanceHistogram = async (): Promise<StatsResul
                     CASE
                         WHEN distance_overture_validated_meters IS NULL THEN 'No match'
                         ${ranges
-        .map(([min, max]) =>
-            max === Infinity
-                ? `WHEN distance_overture_validated_meters > ${min} THEN '>${min}m'`
-                : `WHEN distance_overture_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
-        )
-        .join('\n')}
+                            .map(([min, max]) =>
+                                max === Infinity
+                                    ? `WHEN distance_overture_validated_meters > ${min} THEN '>${min}m'`
+                                    : `WHEN distance_overture_validated_meters BETWEEN ${min} AND ${max} THEN '${min}-${max}m'`
+                            )
+                            .join('\n')}
                     END as range,
                     count(*) as count
                 FROM ${process.env.DB_DECLARED_SCHEMA}.pois

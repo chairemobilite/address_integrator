@@ -50,7 +50,6 @@ PGCLIENTENCODING=LATIN1 ogr2ogr -f "PostgreSQL" PG:"host=DB_HOST user=DB_USER db
 PGCLIENTENCODING=LATIN1 ogr2ogr -f "PostgreSQL" PG:"host=DB_HOST user=DB_USER dbname=DB_NAME port=DB_PORT schemas=DB_ADRESSES_QUEBEC_SCHEMA" AQgeobati/AQ_CP_ADRESSES.tab -t_srs EPSG:4326 -nln aq_geobati_aq_cp_adresses -progress
 ```
 
-
 Convert geometries and add indexes/constraints for `AQgeobati` tables:
 
 ```sql

@@ -122,4 +122,4 @@ export const down = async function (knex: Knex): Promise<void> {
     await knex.schema.dropTableIfExists(noLotAddressesTableName);
     await knex.schema.dropTableIfExists(unitsTableName);
     await knex.schema.dropTableIfExists(addressesTableName);
-}; 
+};

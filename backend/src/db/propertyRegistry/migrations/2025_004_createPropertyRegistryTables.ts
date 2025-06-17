@@ -21,7 +21,6 @@ const onUpdateTrigger = function (table: string): string {
 };
 
 export const up = async function (knex: Knex): Promise<void> {
-
     // Create main property_registry table
     await knex.schema.createTable(tableName, (table) => {
         table.string('id_provinc', 23).primary().comment('rol_unite_p.ID_PROVINC');
@@ -35,7 +34,9 @@ export const up = async function (knex: Knex): Promise<void> {
         table.decimal('land_area_sq_m', 15, 2).comment('b05ex1_b05v_unite_evaln.RL0302A');
         table.smallint('building_levels').comment('b05ex1_b05v_unite_evaln.RL0306A');
         table.smallint('building_start_date').comment('b05ex1_b05v_unite_evaln.RL0307A');
-        table.boolean('building_start_date_is_estimated').comment('E ou R, b05ex1_b05v_unite_evaln.RL0307B');
+        table
+            .boolean('building_start_date_is_estimated')
+            .comment('E ou R, b05ex1_b05v_unite_evaln.RL0307B');
         table.decimal('building_levels_area_sq_m', 8, 1).comment('b05ex1_b05v_unite_evaln.RL0308A');
         table.string('code_lien_physique').comment('See lookup, b05ex1_b05v_unite_evaln.RL0309A');
         table.smallint('building_flats').comment('b05ex1_b05v_unite_evaln.RL0311A');
@@ -86,13 +87,23 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('address_civic_letter_start').comment('b05ex1_b05v_adr_unite_evaln.RL0101B');
         table.integer('address_civic_number_end').comment('b05ex1_b05v_adr_unite_evaln.RL0101C');
         table.string('address_civic_letter_end').comment('b05ex1_b05v_adr_unite_evaln.RL0101D');
-        table.string('code_generique_adresse').comment('See lookup, b05ex1_b05v_adr_unite_evaln.RL0101E');
-        table.string('code_lien_adresse').comment('See lookup, b05ex1_b05v_adr_unite_evaln.RL0101F');
+        table
+            .string('code_generique_adresse')
+            .comment('See lookup, b05ex1_b05v_adr_unite_evaln.RL0101E');
+        table
+            .string('code_lien_adresse')
+            .comment('See lookup, b05ex1_b05v_adr_unite_evaln.RL0101F');
         table.string('address_street_name').comment('b05ex1_b05v_adr_unite_evaln.RL0101G');
-        table.string('code_orientation_adresse').comment('See lookup, b05ex1_b05v_adr_unite_evaln.RL0101H');
+        table
+            .string('code_orientation_adresse')
+            .comment('See lookup, b05ex1_b05v_adr_unite_evaln.RL0101H');
         table.string('address_app_number').comment('b05ex1_b05v_adr_unite_evaln.RL0101I');
         table.string('address_complement').comment('b05ex1_b05v_adr_unite_evaln.RL0101J');
-        table.boolean('value_changed').comment('true means any other value than geog is different from previous landrole year');
+        table
+            .boolean('value_changed')
+            .comment(
+                'true means any other value than geog is different from previous landrole year'
+            );
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
 
@@ -108,4 +119,4 @@ export const up = async function (knex: Knex): Promise<void> {
 export const down = async function (knex: Knex): Promise<void> {
     await knex.schema.dropTableIfExists(addressesTableName);
     await knex.schema.dropTableIfExists(tableName);
-}; 
+};

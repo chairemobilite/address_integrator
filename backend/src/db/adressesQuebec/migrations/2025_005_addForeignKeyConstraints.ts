@@ -98,4 +98,4 @@ export const down = async function (knex: Knex): Promise<void> {
     await knex.schema.alterTable(addressesTableName, (table) => {
         table.dropForeign(['idrte']);
     });
-}; 
+};

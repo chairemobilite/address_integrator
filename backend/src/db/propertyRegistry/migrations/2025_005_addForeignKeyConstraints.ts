@@ -15,7 +15,7 @@ if (process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX === undefined) {
 const tableName = process.env.DB_PROPERTY_REGISTRY_TABLE;
 const addressesTableName = process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES;
 // some lookups are not used in the modified property registry, so we don't need to create foreign key constraints for them
-const tableNamePrefix = (process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX) + '_';
+const tableNamePrefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX + '_';
 //const domRejetTableName = tableNamePrefix + 'dom_rejet';
 //const codeClImmNResdTableName = tableNamePrefix + 'code_cl_imm_n_resd';
 //const codeClIndustrielleTableName = tableNamePrefix + 'code_cl_industrielle';
@@ -29,7 +29,6 @@ const codeOrientationAdresseTableName = tableNamePrefix + 'code_orientation_adre
 //const codeTerrainVagueTableName = tableNamePrefix + 'code_terrain_vague';
 //const codeZonageAgricoleTableName = tableNamePrefix + 'code_zonage_agricole';
 const codeUtilisationTableName = tableNamePrefix + 'code_utilisation';
-
 
 export const up = async function (knex: Knex): Promise<void> {
     // Add foreign key constraint from role_foncier to code_utilisation
@@ -45,8 +44,14 @@ export const up = async function (knex: Knex): Promise<void> {
     // Add foreign key constraints from role_foncier_adresses to lookup tables
     await knex.schema.alterTable(addressesTableName, (table) => {
         table.foreign('code_lien_adresse').references('code').inTable(codeLienAdresseTableName);
-        table.foreign('code_orientation_adresse').references('code').inTable(codeOrientationAdresseTableName);
-        table.foreign('code_generique_adresse').references('code').inTable(codeGeneriqueAdresseTableName);
+        table
+            .foreign('code_orientation_adresse')
+            .references('code')
+            .inTable(codeOrientationAdresseTableName);
+        table
+            .foreign('code_generique_adresse')
+            .references('code')
+            .inTable(codeGeneriqueAdresseTableName);
     });
 
     // Add foreign key constraint from role_foncier_adresses to role_foncier
@@ -93,4 +98,4 @@ export const down = async function (knex: Knex): Promise<void> {
         table.dropForeign(['code_utilisation']);
         table.dropForeign(['code_lien_physique']);
     });
-}; 
+};

@@ -68,7 +68,7 @@ impl Default for CombinedStreetData {
 mod tests {
     use super::*;
     use geo::{coord, line_string};
-    
+
     use serde_json;
 
     fn create_sample_osm_street(id: i32, osm_id: &str, name: &str) -> OsmStreetWithId {
