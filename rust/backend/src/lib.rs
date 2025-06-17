@@ -18,6 +18,7 @@ pub mod db {
     }
     pub mod quebec_odonyms {
         pub mod connection;
+        pub mod queries;
     }
     pub mod quebec_municipalities {
         pub mod connection;
