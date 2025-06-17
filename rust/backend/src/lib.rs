@@ -10,6 +10,7 @@ pub mod cli {
 pub mod db {
     pub mod adresses_quebec {
         pub mod connection;
+        pub mod queries;
     }
     pub mod stat_can_oda {
         pub mod connection;
@@ -26,6 +27,10 @@ pub mod db {
         pub mod queries;
     }
     pub mod openstreetmap {
+        pub mod connection;
+        pub mod queries;
+    }
+    pub mod property_registry {
         pub mod connection;
         pub mod queries;
     }

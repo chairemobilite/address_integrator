@@ -210,6 +210,7 @@ pub fn map_municipality_csv_to_db(
         communications_director: csv_record.communications_director,
         permits_manager: csv_record.permits_manager,
         building_inspector: csv_record.building_inspector,
+        geog: None, // Geographic data is imported separately from spatial files (e.g., shapefiles)
         created_at: None, // Set by database
         updated_at: None, // Set by database
     }
@@ -242,6 +243,7 @@ pub fn map_mrc_csv_to_db(csv_record: MrcCsvRecord) -> DbMrcRecord {
         secretary_treasurer: csv_record.secretary_treasurer,
         planning_manager: csv_record.planning_manager,
         urban_planning_manager: csv_record.urban_planning_manager,
+        geog: None, // Geographic data is imported separately from spatial files (e.g., shapefiles)
         created_at: None, // Set by database
         updated_at: None, // Set by database
     }
@@ -317,6 +319,7 @@ pub fn map_borough_csv_to_db(
         president: csv_record.president,
         director: csv_record.director,
         councillors: councillors_option,
+        geog: None, // Geographic data is imported separately from spatial files (e.g., shapefiles)
         created_at: None, // Set by database
         updated_at: None, // Set by database
     }

@@ -1,14 +1,11 @@
 use anyhow::{Context, Result};
 use colored::Colorize;
+use geo_types::{Coord, LineString, Point};
 use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::Client;
 use serde_json::{self, Value};
-use shared::types::openstreetmap_addresses::{
-    DbOpenStreetMapAddressRecord, DbOpenStreetMapAddressRecordGeogAsText,
-};
-use shared::types::openstreetmap_streets::{
-    DbOpenStreetMapStreetRecord, DbOpenStreetMapStreetRecordGeogAsText,
-};
+use shared::types::openstreetmap_addresses::DbOpenStreetMapAddressRecord;
+use shared::types::openstreetmap_streets::DbOpenStreetMapStreetRecord;
 use sqlx::{Pool, Postgres, Row, Transaction};
 use std::collections::HashMap;
 use std::fs::File;
@@ -810,7 +807,7 @@ async fn process_streets_data(
     // Process streets
     let mut total_processed = 0;
     let mut total_inserted = 0;
-    let mut db_records: Vec<DbOpenStreetMapStreetRecordGeogAsText> = Vec::new();
+    let mut db_records: Vec<DbOpenStreetMapStreetRecord> = Vec::new();
     let mut localized_tags: Vec<(i32, String, String, String)> = Vec::new(); // (street_id, language, tag, value)
 
     // Begin database transaction if not in dry run mode
@@ -838,31 +835,8 @@ async fn process_streets_data(
         // Extract street data
         let osm_id = format!("way/{}", street["id"].as_i64().unwrap_or(0));
         let element_id = street["id"].as_i64().unwrap_or(0);
-        let tags = &street["tags"];
-
-        // Create DB record
-        let db_record = DbOpenStreetMapStreetRecord {
-            osm_id: osm_id.clone(),
-            element_type: "way".to_string(),
-            element_id,
-            municipality_code: municipality_code.map(|s| s.to_string()),
-            highway: tags["highway"].as_str().map(|s| s.to_string()),
-            name: tags["name"].as_str().map(|s| s.to_string()),
-            name_left: tags["name:left"].as_str().map(|s| s.to_string()),
-            name_right: tags["name:right"].as_str().map(|s| s.to_string()),
-            int_name: tags["int_name"].as_str().map(|s| s.to_string()),
-            loc_name: tags["loc_name"].as_str().map(|s| s.to_string()),
-            nat_name: tags["nat_name"].as_str().map(|s| s.to_string()),
-            official_name: tags["official_name"].as_str().map(|s| s.to_string()),
-            old_name: tags["old_name"].as_str().map(|s| s.to_string()),
-            ref_name: tags["ref"].as_str().map(|s| s.to_string()),
-            reg_name: tags["reg_name"].as_str().map(|s| s.to_string()),
-            short_name: tags["short_name"].as_str().map(|s| s.to_string()),
-            sorting_name: tags["sorting_name"].as_str().map(|s| s.to_string()),
-            alt_name: tags["alt_name"].as_str().map(|s| s.to_string()),
-            nickname: tags["nickname"].as_str().map(|s| s.to_string()),
-            proposed_name: tags["proposed:name"].as_str().map(|s| s.to_string()),
-        };
+        let empty_map = serde_json::Map::new();
+        let tags_obj = street["tags"].as_object().unwrap_or(&empty_map).clone();
 
         // Extract node references for geometry
         let node_refs = match street["nodes"].as_array() {
@@ -880,34 +854,23 @@ async fn process_streets_data(
             })
             .collect();
 
-        // Create geometry as WKT
-        let geog = if !points.is_empty() {
-            let wkt = format!(
-                "LINESTRING({})",
-                points
-                    .iter()
-                    .map(|(lon, lat)| format!("{} {}", lon, lat))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            );
-            Some(wkt)
-        } else {
-            None
-        };
-
-        // Create record with geography
-        let street_record = DbOpenStreetMapStreetRecordGeogAsText {
-            base: db_record,
-            geog,
-        };
+        // Create DB record
+        let db_record = create_street_record(
+            &osm_id,
+            "way",
+            element_id,
+            &tags_obj,
+            municipality_code,
+            &points,
+        );
 
         // Add to batch
-        db_records.push(street_record);
+        db_records.push(db_record);
         total_processed += 1;
 
         // Extract localized name tags - look for any tags with language codes like "name:fr", "old_name:en", etc.
         if !dry_run && transaction.is_some() {
-            for (key, value) in tags.as_object().unwrap_or(&serde_json::Map::new()) {
+            for (key, value) in tags_obj.iter() {
                 // Check if this is a localized tag (e.g., "name:fr", "old_name:en")
                 if let Some(tag_parts) = key.split_once(':') {
                     let tag_type = tag_parts.0;
@@ -1041,7 +1004,7 @@ async fn process_streets_data(
 
 /// Insert a batch of streets records
 async fn insert_streets_batch(
-    records: &mut Vec<DbOpenStreetMapStreetRecordGeogAsText>,
+    records: &mut Vec<DbOpenStreetMapStreetRecord>,
     table_name: &str,
     schema: &str,
     transaction: &mut Transaction<'_, Postgres>,
@@ -1187,28 +1150,39 @@ async fn insert_streets_batch(
     let mut query = sqlx::query(&query_builder);
 
     for record in records.iter() {
+        // Convert geo::LineString to WKT format for PostgreSQL
+        let wkt = record.geog.as_ref().map(|linestring| {
+            let coords = linestring
+                .0
+                .iter()
+                .map(|coord| format!("{} {}", coord.x, coord.y))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("LINESTRING({})", coords)
+        });
+
         query = query
-            .bind(&record.base.osm_id)
-            .bind(&record.base.element_type)
-            .bind(record.base.element_id)
-            .bind(&record.base.municipality_code)
-            .bind(&record.base.highway)
-            .bind(&record.base.name)
-            .bind(&record.base.name_left)
-            .bind(&record.base.name_right)
-            .bind(&record.base.int_name)
-            .bind(&record.base.loc_name)
-            .bind(&record.base.nat_name)
-            .bind(&record.base.official_name)
-            .bind(&record.base.old_name)
-            .bind(&record.base.ref_name)
-            .bind(&record.base.reg_name)
-            .bind(&record.base.short_name)
-            .bind(&record.base.sorting_name)
-            .bind(&record.base.alt_name)
-            .bind(&record.base.nickname)
-            .bind(&record.base.proposed_name)
-            .bind(&record.geog);
+            .bind(&record.osm_id)
+            .bind(&record.element_type)
+            .bind(record.element_id)
+            .bind(&record.municipality_code)
+            .bind(&record.highway)
+            .bind(&record.name)
+            .bind(&record.name_left)
+            .bind(&record.name_right)
+            .bind(&record.int_name)
+            .bind(&record.loc_name)
+            .bind(&record.nat_name)
+            .bind(&record.official_name)
+            .bind(&record.old_name)
+            .bind(&record.ref_name)
+            .bind(&record.reg_name)
+            .bind(&record.short_name)
+            .bind(&record.sorting_name)
+            .bind(&record.alt_name)
+            .bind(&record.nickname)
+            .bind(&record.proposed_name)
+            .bind(wkt);
     }
 
     let result = query.execute(&mut **transaction).await?;
@@ -1306,7 +1280,7 @@ async fn process_addresses_data(
     // Process addresses
     let mut total_processed = 0;
     let mut total_inserted = 0;
-    let mut db_records: Vec<DbOpenStreetMapAddressRecordGeogAsText> = Vec::new();
+    let mut db_records: Vec<DbOpenStreetMapAddressRecord> = Vec::new();
 
     // Begin database transaction if not in dry run mode
     let mut transaction = if !dry_run && pool.is_some() {
@@ -1333,7 +1307,8 @@ async fn process_addresses_data(
         // Extract address data
         let osm_id = format!("node/{}", address["id"].as_i64().unwrap_or(0));
         let element_id = address["id"].as_i64().unwrap_or(0);
-        let tags = &address["tags"];
+        let empty_map = serde_json::Map::new();
+        let tags_obj = address["tags"].as_object().unwrap_or(&empty_map);
         let lat = address["lat"].as_f64().unwrap_or(0.0);
         let lon = address["lon"].as_f64().unwrap_or(0.0);
 
@@ -1361,13 +1336,16 @@ async fn process_addresses_data(
         }
 
         // Parse housenumbers and units using shared utility function
-        let housenumber_str = tags["addr:housenumber"].as_str().unwrap_or("");
-        let unit_str = tags["addr:unit"].as_str().unwrap_or("");
+        let housenumber_str = tags_obj
+            .get("addr:housenumber")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let unit_str = tags_obj
+            .get("addr:unit")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         let (housenumbers, units, mismatch) =
             parse_housenumber_and_units(housenumber_str, unit_str);
-
-        // Create a geometry as WKT
-        let geog = format!("POINT({} {})", lon, lat);
 
         // Log warning for mismatched housenumbers and units
         if mismatch {
@@ -1393,59 +1371,19 @@ async fn process_addresses_data(
 
         // Handle housenumber/unit combinations
         if mismatch {
-            // In case of mismatch, only use housenumbers and ignore units
+            // If there's a mismatch, create one record per housenumber without units
             for housenumber in &housenumbers {
-                let db_record = DbOpenStreetMapAddressRecord {
-                    osm_id: osm_id.clone(),
-                    element_type: "node".to_string(),
+                let address_record = create_address_record(
+                    &osm_id,
+                    "node",
                     element_id,
-                    municipality_code: municipality_code.map(|s| s.to_string()),
-                    entrance: match tags.get("entrance") {
-                        Some(value) if value.is_string() => {
-                            Some(value.as_str().unwrap_or("").to_string())
-                        }
-                        _ => None,
-                    },
-                    routing_entrance: match tags.get("routing:entrance") {
-                        Some(value) if value.is_string() => {
-                            Some(value.as_str().unwrap_or("").to_string())
-                        }
-                        _ => None,
-                    },
-                    housenumber: if housenumber.is_empty() {
-                        None
-                    } else {
-                        Some(housenumber.clone())
-                    },
-                    unit: None, // No unit in case of mismatch
-                    flats: tags["addr:flats"].as_str().map(|s| s.to_string()),
-                    street: tags["addr:street"].as_str().map(|s| s.to_string()),
-                    city: tags["addr:city"].as_str().map(|s| s.to_string()),
-                    borough: tags["addr:borough"].as_str().map(|s| s.to_string()),
-                    province: tags["addr:province"].as_str().map(|s| s.to_string()),
-                    country: tags["addr:country"].as_str().map(|s| s.to_string()),
-                    postcode: tags["addr:postcode"].as_str().map(|s| s.to_string()),
-                    state: tags["addr:state"].as_str().map(|s| s.to_string()),
-                    suburb: tags["addr:suburb"].as_str().map(|s| s.to_string()),
-                    district: tags["addr:district"].as_str().map(|s| s.to_string()),
-                    full: tags["addr:full"].as_str().map(|s| s.to_string()),
-                    floor: tags["addr:floor"].as_str().map(|s| s.to_string()),
-                    door: tags["addr:door"].as_str().map(|s| s.to_string()),
-                    block: tags["addr:block"].as_str().map(|s| s.to_string()),
-                    place: tags["addr:place"].as_str().map(|s| s.to_string()),
-                    hamlet: tags["addr:hamlet"].as_str().map(|s| s.to_string()),
-                    neighbourhood: tags["addr:neighbourhood"].as_str().map(|s| s.to_string()),
-                    quarter: tags["addr:quarter"].as_str().map(|s| s.to_string()),
-                    subdistrict: tags["addr:subdistrict"].as_str().map(|s| s.to_string()),
-                    plot: tags["addr:plot"].as_str().map(|s| s.to_string()),
-                    block_number: tags["addr:block_number"].as_str().map(|s| s.to_string()),
-                };
-
-                // Create record with geography
-                let address_record = DbOpenStreetMapAddressRecordGeogAsText {
-                    base: db_record,
-                    geog: Some(geog.clone()),
-                };
+                    tags_obj,
+                    municipality_code,
+                    Some(housenumber),
+                    None, // No unit in case of mismatch
+                    lat,
+                    lon,
+                );
 
                 // Add to batch
                 db_records.push(address_record);
@@ -1453,53 +1391,17 @@ async fn process_addresses_data(
             }
         } else if housenumbers.is_empty() {
             // No housenumbers, create a record with NULL housenumber
-            let db_record = DbOpenStreetMapAddressRecord {
-                osm_id: osm_id.clone(),
-                element_type: "node".to_string(),
+            let address_record = create_address_record(
+                &osm_id,
+                "node",
                 element_id,
-                municipality_code: municipality_code.map(|s| s.to_string()),
-                entrance: match tags.get("entrance") {
-                    Some(value) if value.is_string() => {
-                        Some(value.as_str().unwrap_or("").to_string())
-                    }
-                    _ => None,
-                },
-                routing_entrance: match tags.get("routing:entrance") {
-                    Some(value) if value.is_string() => {
-                        Some(value.as_str().unwrap_or("").to_string())
-                    }
-                    _ => None,
-                },
-                housenumber: None,
-                unit: None,
-                flats: tags["addr:flats"].as_str().map(|s| s.to_string()),
-                street: tags["addr:street"].as_str().map(|s| s.to_string()),
-                city: tags["addr:city"].as_str().map(|s| s.to_string()),
-                borough: tags["addr:borough"].as_str().map(|s| s.to_string()),
-                province: tags["addr:province"].as_str().map(|s| s.to_string()),
-                country: tags["addr:country"].as_str().map(|s| s.to_string()),
-                postcode: tags["addr:postcode"].as_str().map(|s| s.to_string()),
-                state: tags["addr:state"].as_str().map(|s| s.to_string()),
-                suburb: tags["addr:suburb"].as_str().map(|s| s.to_string()),
-                district: tags["addr:district"].as_str().map(|s| s.to_string()),
-                full: tags["addr:full"].as_str().map(|s| s.to_string()),
-                floor: tags["addr:floor"].as_str().map(|s| s.to_string()),
-                door: tags["addr:door"].as_str().map(|s| s.to_string()),
-                block: tags["addr:block"].as_str().map(|s| s.to_string()),
-                place: tags["addr:place"].as_str().map(|s| s.to_string()),
-                hamlet: tags["addr:hamlet"].as_str().map(|s| s.to_string()),
-                neighbourhood: tags["addr:neighbourhood"].as_str().map(|s| s.to_string()),
-                quarter: tags["addr:quarter"].as_str().map(|s| s.to_string()),
-                subdistrict: tags["addr:subdistrict"].as_str().map(|s| s.to_string()),
-                plot: tags["addr:plot"].as_str().map(|s| s.to_string()),
-                block_number: tags["addr:block_number"].as_str().map(|s| s.to_string()),
-            };
-
-            // Create record with geography
-            let address_record = DbOpenStreetMapAddressRecordGeogAsText {
-                base: db_record,
-                geog: Some(geog.clone()),
-            };
+                tags_obj,
+                municipality_code,
+                None,
+                None,
+                lat,
+                lon,
+            );
 
             // Add to batch
             db_records.push(address_record);
@@ -1510,61 +1412,17 @@ async fn process_addresses_data(
 
             // Create one record for each unit
             for unit in &units {
-                let db_record = DbOpenStreetMapAddressRecord {
-                    osm_id: osm_id.clone(),
-                    element_type: "node".to_string(),
+                let address_record = create_address_record(
+                    &osm_id,
+                    "node",
                     element_id,
-                    municipality_code: municipality_code.map(|s| s.to_string()),
-                    entrance: match tags.get("entrance") {
-                        Some(value) if value.is_string() => {
-                            Some(value.as_str().unwrap_or("").to_string())
-                        }
-                        _ => None,
-                    },
-                    routing_entrance: match tags.get("routing:entrance") {
-                        Some(value) if value.is_string() => {
-                            Some(value.as_str().unwrap_or("").to_string())
-                        }
-                        _ => None,
-                    },
-                    housenumber: if housenumber.is_empty() {
-                        None
-                    } else {
-                        Some(housenumber.clone())
-                    },
-                    unit: if unit.is_empty() {
-                        None
-                    } else {
-                        Some(unit.clone())
-                    },
-                    flats: tags["addr:flats"].as_str().map(|s| s.to_string()),
-                    street: tags["addr:street"].as_str().map(|s| s.to_string()),
-                    city: tags["addr:city"].as_str().map(|s| s.to_string()),
-                    borough: tags["addr:borough"].as_str().map(|s| s.to_string()),
-                    province: tags["addr:province"].as_str().map(|s| s.to_string()),
-                    country: tags["addr:country"].as_str().map(|s| s.to_string()),
-                    postcode: tags["addr:postcode"].as_str().map(|s| s.to_string()),
-                    state: tags["addr:state"].as_str().map(|s| s.to_string()),
-                    suburb: tags["addr:suburb"].as_str().map(|s| s.to_string()),
-                    district: tags["addr:district"].as_str().map(|s| s.to_string()),
-                    full: tags["addr:full"].as_str().map(|s| s.to_string()),
-                    floor: tags["addr:floor"].as_str().map(|s| s.to_string()),
-                    door: tags["addr:door"].as_str().map(|s| s.to_string()),
-                    block: tags["addr:block"].as_str().map(|s| s.to_string()),
-                    place: tags["addr:place"].as_str().map(|s| s.to_string()),
-                    hamlet: tags["addr:hamlet"].as_str().map(|s| s.to_string()),
-                    neighbourhood: tags["addr:neighbourhood"].as_str().map(|s| s.to_string()),
-                    quarter: tags["addr:quarter"].as_str().map(|s| s.to_string()),
-                    subdistrict: tags["addr:subdistrict"].as_str().map(|s| s.to_string()),
-                    plot: tags["addr:plot"].as_str().map(|s| s.to_string()),
-                    block_number: tags["addr:block_number"].as_str().map(|s| s.to_string()),
-                };
-
-                // Create record with geography
-                let address_record = DbOpenStreetMapAddressRecordGeogAsText {
-                    base: db_record,
-                    geog: Some(geog.clone()),
-                };
+                    tags_obj,
+                    municipality_code,
+                    Some(housenumber),
+                    if unit.is_empty() { None } else { Some(unit) },
+                    lat,
+                    lon,
+                );
 
                 // Add to batch
                 db_records.push(address_record);
@@ -1580,61 +1438,17 @@ async fn process_addresses_data(
                     String::new()
                 };
 
-                let db_record = DbOpenStreetMapAddressRecord {
-                    osm_id: osm_id.clone(),
-                    element_type: "node".to_string(),
+                let address_record = create_address_record(
+                    &osm_id,
+                    "node",
                     element_id,
-                    municipality_code: municipality_code.map(|s| s.to_string()),
-                    entrance: match tags.get("entrance") {
-                        Some(value) if value.is_string() => {
-                            Some(value.as_str().unwrap_or("").to_string())
-                        }
-                        _ => None,
-                    },
-                    routing_entrance: match tags.get("routing:entrance") {
-                        Some(value) if value.is_string() => {
-                            Some(value.as_str().unwrap_or("").to_string())
-                        }
-                        _ => None,
-                    },
-                    housenumber: if housenumber.is_empty() {
-                        None
-                    } else {
-                        Some(housenumber.clone())
-                    },
-                    unit: if unit.is_empty() {
-                        None
-                    } else {
-                        Some(unit.clone())
-                    },
-                    flats: tags["addr:flats"].as_str().map(|s| s.to_string()),
-                    street: tags["addr:street"].as_str().map(|s| s.to_string()),
-                    city: tags["addr:city"].as_str().map(|s| s.to_string()),
-                    borough: tags["addr:borough"].as_str().map(|s| s.to_string()),
-                    province: tags["addr:province"].as_str().map(|s| s.to_string()),
-                    country: tags["addr:country"].as_str().map(|s| s.to_string()),
-                    postcode: tags["addr:postcode"].as_str().map(|s| s.to_string()),
-                    state: tags["addr:state"].as_str().map(|s| s.to_string()),
-                    suburb: tags["addr:suburb"].as_str().map(|s| s.to_string()),
-                    district: tags["addr:district"].as_str().map(|s| s.to_string()),
-                    full: tags["addr:full"].as_str().map(|s| s.to_string()),
-                    floor: tags["addr:floor"].as_str().map(|s| s.to_string()),
-                    door: tags["addr:door"].as_str().map(|s| s.to_string()),
-                    block: tags["addr:block"].as_str().map(|s| s.to_string()),
-                    place: tags["addr:place"].as_str().map(|s| s.to_string()),
-                    hamlet: tags["addr:hamlet"].as_str().map(|s| s.to_string()),
-                    neighbourhood: tags["addr:neighbourhood"].as_str().map(|s| s.to_string()),
-                    quarter: tags["addr:quarter"].as_str().map(|s| s.to_string()),
-                    subdistrict: tags["addr:subdistrict"].as_str().map(|s| s.to_string()),
-                    plot: tags["addr:plot"].as_str().map(|s| s.to_string()),
-                    block_number: tags["addr:block_number"].as_str().map(|s| s.to_string()),
-                };
-
-                // Create record with geography
-                let address_record = DbOpenStreetMapAddressRecordGeogAsText {
-                    base: db_record,
-                    geog: Some(geog.clone()),
-                };
+                    tags_obj,
+                    municipality_code,
+                    Some(housenumber),
+                    if unit.is_empty() { None } else { Some(&unit) },
+                    lat,
+                    lon,
+                );
 
                 // Add to batch
                 db_records.push(address_record);
@@ -1678,7 +1492,7 @@ async fn process_addresses_data(
 
 /// Insert a batch of addresses records
 async fn insert_addresses_batch(
-    records: &mut Vec<DbOpenStreetMapAddressRecordGeogAsText>,
+    records: &mut Vec<DbOpenStreetMapAddressRecord>,
     table_name: &str,
     schema: &str,
     transaction: &mut Transaction<'_, Postgres>,
@@ -1748,37 +1562,43 @@ async fn insert_addresses_batch(
     let mut query = sqlx::query(&query_builder);
 
     for record in records.iter() {
+        // Convert geo::Point to WKT format for PostgreSQL
+        let wkt = record
+            .geog
+            .as_ref()
+            .map(|point| format!("POINT({} {})", point.x(), point.y()));
+
         query = query
-            .bind(&record.base.osm_id)
-            .bind(&record.base.element_type)
-            .bind(record.base.element_id)
-            .bind(&record.base.municipality_code)
-            .bind(&record.base.entrance)
-            .bind(&record.base.routing_entrance)
-            .bind(&record.base.housenumber)
-            .bind(&record.base.unit)
-            .bind(&record.base.flats)
-            .bind(&record.base.street)
-            .bind(&record.base.city)
-            .bind(&record.base.borough)
-            .bind(&record.base.province)
-            .bind(&record.base.country)
-            .bind(&record.base.postcode)
-            .bind(&record.base.state)
-            .bind(&record.base.suburb)
-            .bind(&record.base.district)
-            .bind(&record.base.full)
-            .bind(&record.base.floor)
-            .bind(&record.base.door)
-            .bind(&record.base.block)
-            .bind(&record.base.place)
-            .bind(&record.base.hamlet)
-            .bind(&record.base.neighbourhood)
-            .bind(&record.base.quarter)
-            .bind(&record.base.subdistrict)
-            .bind(&record.base.plot)
-            .bind(&record.base.block_number)
-            .bind(&record.geog);
+            .bind(&record.osm_id)
+            .bind(&record.element_type)
+            .bind(record.element_id)
+            .bind(&record.municipality_code)
+            .bind(&record.entrance)
+            .bind(&record.routing_entrance)
+            .bind(&record.housenumber)
+            .bind(&record.unit)
+            .bind(&record.flats)
+            .bind(&record.street)
+            .bind(&record.city)
+            .bind(&record.borough)
+            .bind(&record.province)
+            .bind(&record.country)
+            .bind(&record.postcode)
+            .bind(&record.state)
+            .bind(&record.suburb)
+            .bind(&record.district)
+            .bind(&record.full)
+            .bind(&record.floor)
+            .bind(&record.door)
+            .bind(&record.block)
+            .bind(&record.place)
+            .bind(&record.hamlet)
+            .bind(&record.neighbourhood)
+            .bind(&record.quarter)
+            .bind(&record.subdistrict)
+            .bind(&record.plot)
+            .bind(&record.block_number)
+            .bind(wkt);
     }
 
     let result = query.execute(&mut **transaction).await?;
@@ -1970,6 +1790,217 @@ fn parse_housenumber_and_units(
     // For multiple housenumbers with matching units count, use as-is
     // For mismatches, the calling code will handle ignoring units
     (housenumbers, raw_units, mismatch)
+}
+
+/// Create a street record from OSM data
+fn create_street_record(
+    osm_id: &str,
+    element_type: &str,
+    element_id: i64,
+    tags: &serde_json::Map<String, Value>,
+    municipality_code: Option<&str>,
+    points: &[(f64, f64)],
+) -> DbOpenStreetMapStreetRecord {
+    // Create geometry as LineString
+    let geog = if !points.is_empty() {
+        let coords = points
+            .iter()
+            .map(|(lon, lat)| Coord { x: *lon, y: *lat })
+            .collect();
+        Some(LineString(coords))
+    } else {
+        None
+    };
+
+    DbOpenStreetMapStreetRecord {
+        osm_id: osm_id.to_string(),
+        element_type: element_type.to_string(),
+        element_id,
+        municipality_code: municipality_code.map(|s| s.to_string()),
+        highway: tags
+            .get("highway")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        name: tags
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        name_left: tags
+            .get("name:left")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        name_right: tags
+            .get("name:right")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        int_name: tags
+            .get("int_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        loc_name: tags
+            .get("loc_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        nat_name: tags
+            .get("nat_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        official_name: tags
+            .get("official_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        old_name: tags
+            .get("old_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        ref_name: tags
+            .get("ref")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        reg_name: tags
+            .get("reg_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        short_name: tags
+            .get("short_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        sorting_name: tags
+            .get("sorting_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        alt_name: tags
+            .get("alt_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        nickname: tags
+            .get("nickname")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        proposed_name: tags
+            .get("proposed:name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        geog,
+    }
+}
+
+/// Create an address record from OSM data
+fn create_address_record(
+    osm_id: &str,
+    element_type: &str,
+    element_id: i64,
+    tags: &serde_json::Map<String, Value>,
+    municipality_code: Option<&str>,
+    housenumber: Option<&str>,
+    unit: Option<&str>,
+    lat: f64,
+    lon: f64,
+) -> DbOpenStreetMapAddressRecord {
+    // Create a Point geometry
+    let geog = Some(Point::new(lon, lat));
+
+    DbOpenStreetMapAddressRecord {
+        osm_id: osm_id.to_string(),
+        element_type: element_type.to_string(),
+        element_id,
+        municipality_code: municipality_code.map(|s| s.to_string()),
+        entrance: tags
+            .get("entrance")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        routing_entrance: tags
+            .get("routing:entrance")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        housenumber: housenumber.map(|s| s.to_string()),
+        unit: unit.map(|s| s.to_string()),
+        flats: tags
+            .get("addr:flats")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        street: tags
+            .get("addr:street")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        city: tags
+            .get("addr:city")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        borough: tags
+            .get("addr:borough")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        province: tags
+            .get("addr:province")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        country: tags
+            .get("addr:country")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        postcode: tags
+            .get("addr:postcode")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        state: tags
+            .get("addr:state")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        suburb: tags
+            .get("addr:suburb")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        district: tags
+            .get("addr:district")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        full: tags
+            .get("addr:full")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        floor: tags
+            .get("addr:floor")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        door: tags
+            .get("addr:door")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        block: tags
+            .get("addr:block")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        place: tags
+            .get("addr:place")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        hamlet: tags
+            .get("addr:hamlet")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        neighbourhood: tags
+            .get("addr:neighbourhood")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        quarter: tags
+            .get("addr:quarter")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        subdistrict: tags
+            .get("addr:subdistrict")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        plot: tags
+            .get("addr:plot")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        block_number: tags
+            .get("addr:block_number")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        geog,
+    }
 }
 
 #[cfg(test)]
@@ -2598,6 +2629,7 @@ mod tests {
                         subdistrict: None,
                         plot: None,
                         block_number: None,
+                        geog: Some(Point::new(0.0, 0.0)),
                     });
                 }
             } else if housenumbers.is_empty() {
@@ -2632,6 +2664,7 @@ mod tests {
                     subdistrict: None,
                     plot: None,
                     block_number: None,
+                    geog: Some(Point::new(0.0, 0.0)),
                 });
             } else if housenumbers.len() == 1 && units.len() > 1 {
                 // Special case: One housenumber with multiple units
@@ -2677,6 +2710,7 @@ mod tests {
                         subdistrict: None,
                         plot: None,
                         block_number: None,
+                        geog: Some(Point::new(0.0, 0.0)),
                     });
                 }
             } else {
@@ -2727,6 +2761,7 @@ mod tests {
                         subdistrict: None,
                         plot: None,
                         block_number: None,
+                        geog: Some(Point::new(0.0, 0.0)),
                     });
                 }
             }

@@ -36,7 +36,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('postal_code').index(); // Postal code (original: postal_code)
 
         // Geographic data
-        table.geography('geog'); // Geography (original: latitude/longitude)
+        table.specificType('geog', 'geography(Point, 4326)'); // Geography (original: latitude/longitude)
         table.index('geog', undefined, 'GIST');
 
         // Timestamps

@@ -1,6 +1,5 @@
 //! Rust type definitions for Adresses Quebec addresses data
 
-use geo::Geometry;
 use geo_types::Point;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
@@ -48,59 +47,45 @@ pub struct DbAdressesQuebecAddressRecord {
     pub quality: Option<String>,
     #[serde(rename = "etat")]
     pub state: Option<String>,
+    pub geog: Option<Point<f64>>,
 }
 
-/// Database record with geography field as Point
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
-pub struct DbAdressesQuebecAddressRecordGeogAsPoint {
-    #[serde(flatten)]
-    pub base: DbAdressesQuebecAddressRecord,
-    pub geog: Option<Geometry<f64>>,
-}
-
-/// Database record with geography field as text
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
-pub struct DbAdressesQuebecAddressRecordGeogAsText {
-    #[serde(flatten)]
-    pub base: DbAdressesQuebecAddressRecord,
-    pub geog: Option<String>,
-}
-
-impl DbAdressesQuebecAddressRecordGeogAsPoint {
-    pub fn new(base: DbAdressesQuebecAddressRecord, geog: Option<Point<f64>>) -> Self {
-        let geometry = geog.map(Geometry::Point);
-        Self {
-            base,
-            geog: geometry,
-        }
+impl DbAdressesQuebecAddressRecord {
+    /// Get the WKT representation of the geometry
+    pub fn wkt(&self) -> Option<String> {
+        self.geog
+            .as_ref()
+            .map(|point| format!("POINT({} {})", point.x(), point.y()))
     }
 
-    pub fn point(&self) -> Option<&Point<f64>> {
-        if let Some(Geometry::Point(point)) = &self.geog {
-            Some(point)
-        } else {
-            None
+    /// Parse a WKT string into a Point
+    pub fn parse_wkt(wkt: &str) -> Option<Point<f64>> {
+        if wkt.starts_with("POINT(") && wkt.ends_with(")") {
+            let coords_str = &wkt[6..wkt.len() - 1];
+            let coords: Vec<&str> = coords_str.split_whitespace().collect();
+            if coords.len() == 2 {
+                if let (Ok(x), Ok(y)) = (coords[0].parse::<f64>(), coords[1].parse::<f64>()) {
+                    return Some(Point::new(x, y));
+                }
+            }
         }
+        None
     }
-}
 
-impl DbAdressesQuebecAddressRecordGeogAsText {
-    pub fn new(base: DbAdressesQuebecAddressRecord, geog: Option<String>) -> Self {
-        Self { base, geog }
+    /// Create a new record with the given geometry
+    pub fn with_geog(mut self, geog: Option<Point<f64>>) -> Self {
+        self.geog = geog;
+        self
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::point;
+    use geo_types::point;
 
     #[test]
-    fn test_db_adresses_quebec_address_record_geog_as_point() {
+    fn test_db_adresses_quebec_address_record() {
         let sample_point = point!(x: -73.5456, y: 45.5088);
 
         let db_record = DbAdressesQuebecAddressRecord {
@@ -123,25 +108,42 @@ mod tests {
             route_side: Some("G".to_string()),
             quality: Some("1".to_string()),
             state: Some("ACTIF".to_string()),
+            geog: Some(sample_point),
         };
 
-        let db_record_with_geog =
-            DbAdressesQuebecAddressRecordGeogAsPoint::new(db_record, Some(sample_point));
+        assert_eq!(db_record.id, 123);
+        assert_eq!(db_record.address_id, Some("AQ123456".to_string()));
+        assert!(db_record.geog.is_some());
+        let point = db_record.geog.as_ref().unwrap();
+        assert_eq!(point.x(), -73.5456);
+        assert_eq!(point.y(), 45.5088);
 
-        assert_eq!(db_record_with_geog.base.id, 123);
-        assert_eq!(
-            db_record_with_geog.base.address_id,
-            Some("AQ123456".to_string())
-        );
-        let point = db_record_with_geog.point();
-        assert!(point.is_some());
-        assert_eq!(point.unwrap().x(), -73.5456);
-        assert_eq!(point.unwrap().y(), 45.5088);
+        // Test WKT conversion
+        let wkt = db_record.wkt();
+        assert_eq!(wkt, Some("POINT(-73.5456 45.5088)".to_string()));
     }
 
     #[test]
-    fn test_db_adresses_quebec_address_record_geog_as_text() {
-        let db_record = DbAdressesQuebecAddressRecord {
+    fn test_wkt_parsing() {
+        // Test valid WKT
+        let wkt_str = "POINT(-73.5456 45.5088)";
+        let point = DbAdressesQuebecAddressRecord::parse_wkt(wkt_str);
+
+        assert!(point.is_some());
+        let point = point.unwrap();
+        assert_eq!(point.x(), -73.5456);
+        assert_eq!(point.y(), 45.5088);
+
+        // Test invalid WKT
+        let invalid_wkt = "INVALID(-73.5456 45.5088)";
+        let invalid_point = DbAdressesQuebecAddressRecord::parse_wkt(invalid_wkt);
+        assert!(invalid_point.is_none());
+    }
+
+    #[test]
+    fn test_with_geog() {
+        // Create a base record
+        let base_record = DbAdressesQuebecAddressRecord {
             id: 123,
             address_id: Some("AQ123456".to_string()),
             version: Some("2024.1".to_string()),
@@ -161,20 +163,23 @@ mod tests {
             route_side: Some("G".to_string()),
             quality: Some("1".to_string()),
             state: Some("ACTIF".to_string()),
+            geog: None,
         };
 
-        let geog_text = "POINT(-73.5456 45.5088)";
-        let db_record_with_geog =
-            DbAdressesQuebecAddressRecordGeogAsText::new(db_record, Some(geog_text.to_string()));
+        // Test adding geometry from WKT
+        let wkt_str = "POINT(-73.5456 45.5088)";
+        let point = DbAdressesQuebecAddressRecord::parse_wkt(wkt_str);
+        let record_with_geog = base_record.with_geog(point);
 
-        assert_eq!(db_record_with_geog.base.id, 123);
-        assert_eq!(
-            db_record_with_geog.base.address_id,
-            Some("AQ123456".to_string())
-        );
-        assert_eq!(
-            db_record_with_geog.geog,
-            Some("POINT(-73.5456 45.5088)".to_string())
-        );
+        assert_eq!(record_with_geog.id, 123);
+        assert_eq!(record_with_geog.address_id, Some("AQ123456".to_string()));
+        assert!(record_with_geog.geog.is_some());
+        let point = record_with_geog.geog.as_ref().unwrap();
+        assert_eq!(point.x(), -73.5456);
+        assert_eq!(point.y(), 45.5088);
+
+        // Test WKT output
+        let wkt = record_with_geog.wkt();
+        assert_eq!(wkt, Some("POINT(-73.5456 45.5088)".to_string()));
     }
 }

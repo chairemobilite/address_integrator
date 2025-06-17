@@ -43,7 +43,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('proposed_name');
 
         // Geographic data
-        table.geography('geog');
+        table.specificType('geog', 'geography(LineString, 4326)');
 
         // Indexes
         table.index('geog', undefined, 'GIST');
@@ -120,7 +120,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('block_number');
 
         // Geographic data
-        table.geography('geog');
+        table.specificType('geog', 'geography(Point, 4326)');
 
         // Indexes
         table.index('geog', undefined, 'GIST');

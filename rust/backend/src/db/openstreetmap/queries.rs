@@ -74,6 +74,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 
 #[cfg(test)]
 mod tests {
+    use geo_types::{Coord, LineString};
 
     // Note: Database integration tests are located in rust/backend/tests/
     // Run with: RUN_INTEGRATION_TESTS=true cargo test --test openstreetmap_integration_tests
@@ -136,7 +137,16 @@ mod tests {
 
         assert_eq!(
             converted.geog,
-            Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string())
+            Some(LineString::new(vec![
+                Coord {
+                    x: -73.5456,
+                    y: 45.5088
+                },
+                Coord {
+                    x: -73.5432,
+                    y: 45.5076
+                }
+            ]))
         );
     }
 

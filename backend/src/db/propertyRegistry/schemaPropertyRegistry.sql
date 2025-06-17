@@ -17,7 +17,7 @@ CREATE TABLE "2024".property_registry (
     building_start_date smallint,
     building_start_date_is_estimated boolean,
     building_levels_area_sq_m numeric(8,1),
-    code_lien_physique smallint,
+    code_lien_physique character varying,
     building_flats smallint,
     building_rental_rooms smallint,
     building_non_flats_spaces smallint,

@@ -1,6 +1,7 @@
 //! Rust type definitions for Quebec Municipalities, MRCs, and Boroughs data
 
-use serde::{Deserialize, Serialize};
+use geo_types::MultiPolygon;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::{serde_as, skip_serializing_none};
 #[cfg(feature = "database")]
 use sqlx::FromRow;
@@ -205,6 +206,14 @@ pub struct DbMunicipalityRecord {
     pub communications_director: Option<String>,
     pub permits_manager: Option<String>,
     pub building_inspector: Option<String>,
+    // Geographic data - automatically deserialized from GeoJSON
+    #[serde(
+        deserialize_with = "deserialize_optional_multipolygon",
+        serialize_with = "serialize_optional_multipolygon",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<MultiPolygon<f64>>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -295,6 +304,14 @@ pub struct DbMrcRecord {
     pub secretary_treasurer: Option<String>,
     pub planning_manager: Option<String>,
     pub urban_planning_manager: Option<String>,
+    // Geographic data - automatically serialized/deserialized from GeoJSON
+    #[serde(
+        deserialize_with = "deserialize_optional_multipolygon",
+        serialize_with = "serialize_optional_multipolygon",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<MultiPolygon<f64>>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -421,13 +438,85 @@ pub struct DbBoroughRecord {
     pub president: Option<String>,
     pub director: Option<String>,
     pub councillors: Option<Vec<String>>, // Array of councillor names
+    // Geographic data - automatically serialized/deserialized from GeoJSON
+    #[serde(
+        deserialize_with = "deserialize_optional_multipolygon",
+        serialize_with = "serialize_optional_multipolygon",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<MultiPolygon<f64>>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
+}
+
+/// Custom deserializer for MultiPolygon from GeoJSON
+fn deserialize_optional_multipolygon<'de, D>(
+    deserializer: D,
+) -> Result<Option<MultiPolygon<f64>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    use geo_types::Geometry;
+    use serde::de::Error as DeError;
+
+    let geom: Option<Geometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
+
+    match geom {
+        Some(Geometry::MultiPolygon(multipolygon)) => Ok(Some(multipolygon)),
+        Some(_) => Err(D::Error::custom(
+            "Expected MultiPolygon geometry, got other geometry type",
+        )),
+        None => Ok(None),
+    }
+}
+
+/// Custom serializer for MultiPolygon to GeoJSON
+fn serialize_optional_multipolygon<S>(
+    multipolygon: &Option<MultiPolygon<f64>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match multipolygon {
+        Some(mp) => {
+            let geom = geo_types::Geometry::MultiPolygon(mp.clone());
+            geojson::ser::serialize_geometry(&geom, serializer)
+        }
+        None => serializer.serialize_none(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geo_types::Polygon;
+
+    // Helper function to create a test MultiPolygon
+    fn create_test_multipolygon() -> MultiPolygon<f64> {
+        let exterior = vec![
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 10.0),
+            (0.0, 10.0),
+            (0.0, 0.0),
+        ];
+        let interior = vec![(2.0, 2.0), (8.0, 2.0), (8.0, 8.0), (2.0, 8.0), (2.0, 2.0)];
+
+        let polygon = Polygon::new(
+            exterior
+                .into_iter()
+                .map(|(x, y)| (x.into(), y.into()))
+                .collect(),
+            vec![interior
+                .into_iter()
+                .map(|(x, y)| (x.into(), y.into()))
+                .collect()],
+        );
+
+        MultiPolygon(vec![polygon])
+    }
 
     #[test]
     fn test_municipality_csv_record() {
@@ -654,5 +743,139 @@ mod tests {
         assert_eq!(record.councillor_18, Some("C18".to_string()));
         assert_eq!(record.councillor_19, Some("C19".to_string()));
         assert_eq!(record.councillor_20, Some("C20".to_string()));
+    }
+
+    #[test]
+    fn test_geojson_deserialization() {
+        // Test that we can deserialize GeoJSON directly into our record
+        let json_with_geojson = r#"{
+            "id": 123,
+            "code": "12345",
+            "name": "Test Municipality",
+            "geog": {
+                "type": "MultiPolygon",
+                "coordinates": [
+                    [
+                        [
+                            [0.0, 0.0],
+                            [10.0, 0.0],
+                            [10.0, 10.0],
+                            [0.0, 10.0],
+                            [0.0, 0.0]
+                        ],
+                        [
+                            [2.0, 2.0],
+                            [8.0, 2.0],
+                            [8.0, 8.0],
+                            [2.0, 8.0],
+                            [2.0, 2.0]
+                        ]
+                    ]
+                ]
+            }
+        }"#;
+
+        let record: DbMunicipalityRecord = serde_json::from_str(json_with_geojson).unwrap();
+
+        if let Some(multipolygon) = &record.geog {
+            assert_eq!(multipolygon.0.len(), 1);
+            assert_eq!(multipolygon.0[0].exterior().points().count(), 5);
+            assert_eq!(multipolygon.0[0].interiors().len(), 1);
+        } else {
+            panic!("Expected a MultiPolygon geometry from GeoJSON");
+        }
+    }
+
+    #[test]
+    fn test_null_geometry_deserialization() {
+        // Test that null geometry deserializes correctly
+        let json_with_null_geog = r#"{
+            "id": 456,
+            "code": "12345",
+            "name": "Test Municipality",
+            "geog": null
+        }"#;
+
+        let record: DbMunicipalityRecord = serde_json::from_str(json_with_null_geog).unwrap();
+        assert!(record.geog.is_none());
+    }
+
+    #[test]
+    fn test_geojson_serialization() {
+        // Create a record with a MultiPolygon
+        let multipolygon = create_test_multipolygon();
+
+        let record = DbMunicipalityRecord {
+            id: Some(123),
+            code: "12345".to_string(),
+            name: "Test Municipality".to_string(),
+            code_int: None,
+            physical_address_line1: None,
+            physical_address_line2: None,
+            postal_address_line1: None,
+            postal_address_line2: None,
+            postal_code: None,
+            email: None,
+            website: None,
+            phone: None,
+            fax: None,
+            designation_code: None,
+            designation: None,
+            demonym: None,
+            administrative_region: None,
+            census_division: None,
+            mrc: None,
+            mrc_id: None,
+            regional_administration: None,
+            outside_aboriginal_mrc: None,
+            constitution_date: None,
+            regime_change_date: None,
+            area_km2: None,
+            decreed_population: None,
+            next_election_date: None,
+            election_type: None,
+            election_type_description: None,
+            election_mode: None,
+            election_mode_description: None,
+            territorial_division: None,
+            metropolitan_community: None,
+            constituencies: None,
+            terrestrial_area: None,
+            mayor: None,
+            councillors: None,
+            director_general: None,
+            public_security_director: None,
+            treasurer: None,
+            clerk: None,
+            secretary_treasurer: None,
+            police_director: None,
+            fire_director: None,
+            recreation_director: None,
+            public_works_director: None,
+            emergency_coordinator: None,
+            urban_planning_manager: None,
+            communications_director: None,
+            permits_manager: None,
+            building_inspector: None,
+            geog: Some(multipolygon),
+            created_at: None,
+            updated_at: None,
+        };
+
+        // Serialize to JSON
+        let serialized = serde_json::to_string(&record).unwrap();
+
+        // Check if serialized string contains expected geometry
+        assert!(serialized.contains(r#""geog":"#));
+
+        // Deserialize back to verify roundtrip
+        let deserialized: DbMunicipalityRecord = serde_json::from_str(&serialized).unwrap();
+
+        // Verify the geometry was preserved
+        assert!(deserialized.geog.is_some());
+        let geom = deserialized.geog.unwrap();
+        assert_eq!(geom.0.len(), 1);
+        assert_eq!(geom.0[0].exterior().points().count(), 5);
+        assert_eq!(geom.0[0].interiors().len(), 1);
     }
 }

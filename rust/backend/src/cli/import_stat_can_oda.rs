@@ -1,5 +1,5 @@
 use crate::db::stat_can_oda::connection::{get_pool, get_schema, get_table_name};
-use crate::mappers::stat_can_oda_mapper::csv_to_db_as_text;
+use crate::mappers::stat_can_oda_mapper::csv_to_db;
 use anyhow::{Context, Result};
 use chrono;
 use colored::Colorize;
@@ -404,7 +404,7 @@ async fn process_csv_file(
                 };
 
                 // Convert to database record
-                let db_record = csv_to_db_as_text(&csv_record, None);
+                let db_record = csv_to_db(&csv_record, None);
                 records.push(db_record);
                 total_processed += 1;
 
@@ -803,7 +803,7 @@ mod tests {
     // Testing CSV record parsing
     #[test]
     fn test_csv_to_db_record_conversion() {
-        use crate::mappers::stat_can_oda_mapper::csv_to_db_as_text;
+        use crate::mappers::stat_can_oda_mapper::csv_to_db;
         use shared::types::stat_can_oda::StatCanOdaCsvRecord;
 
         let csv_record = StatCanOdaCsvRecord {
@@ -831,7 +831,7 @@ mod tests {
             postal_code: Some("K1A0A1".to_string()),
         };
 
-        let db_record = csv_to_db_as_text(&csv_record, None);
+        let db_record = csv_to_db(&csv_record, None);
 
         assert_eq!(db_record.original_id, "test1");
         assert_eq!(db_record.group_id, Some(1));

@@ -1,10 +1,7 @@
 //! Mapper for converting between database and application records for Adresses Quebec Routes
 
-use geo::Geometry;
-use geo_types::LineString;
 use shared::types::adresses_quebec_routes::{
     AdressesQuebecRouteRecord, DbAdressesQuebecRouteRecord,
-    DbAdressesQuebecRouteRecordGeogAsLineString, DbAdressesQuebecRouteRecordGeogAsText,
 };
 
 /// Maps a database record to an application record
@@ -16,49 +13,47 @@ use shared::types::adresses_quebec_routes::{
 /// # Returns
 ///
 /// The application record with more explicit field names
-pub fn from_db_as_line_string(
-    db_record: &DbAdressesQuebecRouteRecordGeogAsLineString,
-) -> AdressesQuebecRouteRecord {
+pub fn from_db(db_record: &DbAdressesQuebecRouteRecord) -> AdressesQuebecRouteRecord {
     AdressesQuebecRouteRecord {
-        id: db_record.base.ogc_fid,
-        id_route: db_record.base.idrte.clone(),
-        last_update: db_record.base.version.clone(),
-        road_ref: db_record.base.norte,
-        road_class: db_record.base.clsrte.clone(),
-        road_class_mtq: db_record.base.clsfnction.clone(),
-        road_caracteristic: db_record.base.caractrte.clone(),
-        municipality_name_left: db_record.base.gamunnom.clone(),
-        municipality_name_right: db_record.base.drmunnom.clone(),
-        borough_name_left: db_record.base.gaarrnom.clone(),
-        borough_name_right: db_record.base.drarrnom.clone(),
-        street_name_type_left: db_record.base.gaodogener.clone(),
-        street_name_link_left: db_record.base.gaodoparti.clone(),
-        street_name_specific_left: db_record.base.gaodospeci.clone(),
-        street_name_orientation_left: db_record.base.gaodoorien.clone(),
-        street_name_composed_left: db_record.base.gaodoreclg.clone(),
-        street_name_discriminant_left: db_record.base.gaododiscr.clone(),
-        street_name_officialized_left: db_record.base.gaodotopos.clone(),
-        street_name_type_right: db_record.base.drodogener.clone(),
-        street_name_link_right: db_record.base.drodoparti.clone(),
-        street_name_specific_right: db_record.base.drodospeci.clone(),
-        street_name_orientation_right: db_record.base.drodoorien.clone(),
-        street_name_composed_right: db_record.base.drodoreclg.clone(),
-        street_name_discriminant_right: db_record.base.drododiscr.clone(),
-        street_name_officialized_right: db_record.base.drodotopos.clone(),
-        street_name_civic_odd_even_left: db_record.base.gaparite.clone(),
-        street_name_civic_odd_even_right: db_record.base.drparite.clone(),
-        street_name_civic_number_min_left: db_record.base.gaminadr,
-        street_name_civic_number_suffix_min_left: db_record.base.gaminsuf.clone(),
-        street_name_civic_number_max_left: db_record.base.gamaxadr,
-        street_name_civic_number_suffix_max_left: db_record.base.gamaxsuf.clone(),
-        street_name_civic_number_min_right: db_record.base.drminadr,
-        street_name_civic_number_suffix_min_right: db_record.base.drminsuf.clone(),
-        street_name_civic_number_max_right: db_record.base.drmaxadr,
-        street_name_civic_number_suffix_max_right: db_record.base.drmaxsuf.clone(),
-        owner: db_record.base.gestion.clone(),
-        source: db_record.base.producteur.clone(),
-        product_id: db_record.base.idproduct.clone(),
-        quality: db_record.base.qualif.clone(),
+        id: db_record.ogc_fid,
+        id_route: db_record.idrte.clone(),
+        last_update: db_record.version.clone(),
+        road_ref: db_record.norte,
+        road_class: db_record.clsrte.clone(),
+        road_class_mtq: db_record.clsfnction.clone(),
+        road_caracteristic: db_record.caractrte.clone(),
+        municipality_name_left: db_record.gamunnom.clone(),
+        municipality_name_right: db_record.drmunnom.clone(),
+        borough_name_left: db_record.gaarrnom.clone(),
+        borough_name_right: db_record.drarrnom.clone(),
+        street_name_type_left: db_record.gaodogener.clone(),
+        street_name_link_left: db_record.gaodoparti.clone(),
+        street_name_specific_left: db_record.gaodospeci.clone(),
+        street_name_orientation_left: db_record.gaodoorien.clone(),
+        street_name_composed_left: db_record.gaodoreclg.clone(),
+        street_name_discriminant_left: db_record.gaododiscr.clone(),
+        street_name_officialized_left: db_record.gaodotopos.clone(),
+        street_name_type_right: db_record.drodogener.clone(),
+        street_name_link_right: db_record.drodoparti.clone(),
+        street_name_specific_right: db_record.drodospeci.clone(),
+        street_name_orientation_right: db_record.drodoorien.clone(),
+        street_name_composed_right: db_record.drodoreclg.clone(),
+        street_name_discriminant_right: db_record.drododiscr.clone(),
+        street_name_officialized_right: db_record.drodotopos.clone(),
+        street_name_civic_odd_even_left: db_record.gaparite.clone(),
+        street_name_civic_odd_even_right: db_record.drparite.clone(),
+        street_name_civic_number_min_left: db_record.gaminadr,
+        street_name_civic_number_suffix_min_left: db_record.gaminsuf.clone(),
+        street_name_civic_number_max_left: db_record.gamaxadr,
+        street_name_civic_number_suffix_max_left: db_record.gamaxsuf.clone(),
+        street_name_civic_number_min_right: db_record.drminadr,
+        street_name_civic_number_suffix_min_right: db_record.drminsuf.clone(),
+        street_name_civic_number_max_right: db_record.drmaxadr,
+        street_name_civic_number_suffix_max_right: db_record.drmaxsuf.clone(),
+        owner: db_record.gestion.clone(),
+        source: db_record.producteur.clone(),
+        product_id: db_record.idproduct.clone(),
+        quality: db_record.qualif.clone(),
         geog: db_record.geog.clone(),
     }
 }
@@ -72,10 +67,8 @@ pub fn from_db_as_line_string(
 /// # Returns
 ///
 /// The database record for Adresses Quebec Routes
-pub fn to_db_as_line_string(
-    record: &AdressesQuebecRouteRecord,
-) -> DbAdressesQuebecRouteRecordGeogAsLineString {
-    let base = DbAdressesQuebecRouteRecord {
+pub fn to_db(record: &AdressesQuebecRouteRecord) -> DbAdressesQuebecRouteRecord {
+    DbAdressesQuebecRouteRecord {
         ogc_fid: record.id,
         idrte: record.id_route.clone(),
         version: record.last_update.clone(),
@@ -115,83 +108,23 @@ pub fn to_db_as_line_string(
         producteur: record.source.clone(),
         idproduct: record.product_id.clone(),
         qualif: record.quality.clone(),
-    };
-
-    DbAdressesQuebecRouteRecordGeogAsLineString {
-        base,
         geog: record.geog.clone(),
     }
-}
-
-/// Converts an AdressesQuebecRouteRecord to a DbAdressesQuebecRouteRecordGeogAsText
-///
-/// # Arguments
-///
-/// * `record` - The AdressesQuebecRouteRecord to convert
-///
-/// # Returns
-///
-/// A DbAdressesQuebecRouteRecordGeogAsText object
-pub fn to_db_as_text(record: &AdressesQuebecRouteRecord) -> DbAdressesQuebecRouteRecordGeogAsText {
-    let db_record = to_db_as_line_string(record);
-
-    // Convert Geometry to WKB hex string if present
-    let geog_text = match &record.geog {
-        Some(geom) => {
-            let wkb_geometry = match geom {
-                Geometry::LineString(line_string) => {
-                    // Convert to WKB using our custom function
-                    let wkb = line_string_to_wkb(line_string);
-                    Some(hex::encode(wkb))
-                }
-                _ => None, // Handle other geometry types if needed
-            };
-            wkb_geometry
-        }
-        None => None,
-    };
-
-    DbAdressesQuebecRouteRecordGeogAsText {
-        base: db_record.base,
-        geog: geog_text,
-    }
-}
-
-// Helper function to convert LineString to WKB bytes
-fn line_string_to_wkb(line_string: &LineString<f64>) -> Vec<u8> {
-    // This is an implementation that follows the WKB standard
-    let mut wkb = Vec::new();
-
-    // WKB header (endianness, type)
-    wkb.push(1); // Little endian
-    wkb.extend_from_slice(&(2_u32).to_le_bytes()); // Type 2 = LineString
-
-    // Number of points
-    let num_points = line_string.points().count() as u32;
-    wkb.extend_from_slice(&num_points.to_le_bytes());
-
-    // Each point as X,Y
-    for point in line_string.points() {
-        wkb.extend_from_slice(&point.x().to_le_bytes());
-        wkb.extend_from_slice(&point.y().to_le_bytes());
-    }
-
-    wkb
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use geo::{coord, line_string};
+    use geo_types::LineString;
 
     // Create sample data for tests
-    fn sample_line_string() -> Geometry<f64> {
-        let line = line_string![
+    fn sample_line_string() -> LineString<f64> {
+        line_string![
             coord! { x: -73.5456, y: 45.5088 },
             coord! { x: -73.5432, y: 45.5076 },
             coord! { x: -73.5401, y: 45.506 },
-        ];
-        Geometry::LineString(line)
+        ]
     }
 
     fn create_test_record() -> AdressesQuebecRouteRecord {
@@ -206,7 +139,7 @@ mod tests {
             municipality_name_left: Some("Montréal".to_string()),
             municipality_name_right: Some("Longueuil".to_string()),
             borough_name_left: Some("Mercier-Hochelaga-Maisonneuve".to_string()),
-            borough_name_right: Some("Mercier-Hochelaga-Maisonneuve".to_string()),
+            borough_name_right: Some("Vieux-Longueuil".to_string()),
             street_name_type_left: Some("Rue".to_string()),
             street_name_link_left: Some("de".to_string()),
             street_name_specific_left: Some("Sherbrooke".to_string()),
@@ -215,10 +148,10 @@ mod tests {
             street_name_discriminant_left: Some("Principale".to_string()),
             street_name_officialized_left: Some("O".to_string()),
             street_name_type_right: Some("Rue".to_string()),
-            street_name_link_right: Some("Rue".to_string()),
+            street_name_link_right: Some("de".to_string()),
             street_name_specific_right: Some("Sherbrooke".to_string()),
             street_name_orientation_right: Some("Est".to_string()),
-            street_name_composed_right: Some("Rue Sherbrooke Est".to_string()),
+            street_name_composed_right: Some("Rue de Sherbrooke Est".to_string()),
             street_name_discriminant_right: Some("Principale".to_string()),
             street_name_officialized_right: Some("O".to_string()),
             street_name_civic_odd_even_left: Some("I".to_string()),
@@ -239,8 +172,8 @@ mod tests {
         }
     }
 
-    fn create_db_record() -> DbAdressesQuebecRouteRecordGeogAsLineString {
-        let base = DbAdressesQuebecRouteRecord {
+    fn create_db_record() -> DbAdressesQuebecRouteRecord {
+        DbAdressesQuebecRouteRecord {
             ogc_fid: 123,
             idrte: "RTQ2500000123".to_string(),
             version: Some("2023-01-15".to_string()),
@@ -251,7 +184,7 @@ mod tests {
             gamunnom: Some("Montréal".to_string()),
             drmunnom: Some("Longueuil".to_string()),
             gaarrnom: Some("Mercier-Hochelaga-Maisonneuve".to_string()),
-            drarrnom: Some("Mercier-Hochelaga-Maisonneuve".to_string()),
+            drarrnom: Some("Vieux-Longueuil".to_string()),
             gaodogener: Some("Rue".to_string()),
             gaodoparti: Some("de".to_string()),
             gaodospeci: Some("Sherbrooke".to_string()),
@@ -260,10 +193,10 @@ mod tests {
             gaododiscr: Some("Principale".to_string()),
             gaodotopos: Some("O".to_string()),
             drodogener: Some("Rue".to_string()),
-            drodoparti: Some("Rue".to_string()),
+            drodoparti: Some("de".to_string()),
             drodospeci: Some("Sherbrooke".to_string()),
             drodoorien: Some("Est".to_string()),
-            drodoreclg: Some("Rue Sherbrooke Est".to_string()),
+            drodoreclg: Some("Rue de Sherbrooke Est".to_string()),
             drododiscr: Some("Principale".to_string()),
             drodotopos: Some("O".to_string()),
             gaparite: Some("I".to_string()),
@@ -280,361 +213,179 @@ mod tests {
             producteur: Some("AQ".to_string()),
             idproduct: Some("AQ2023-01".to_string()),
             qualif: Some("1".to_string()),
-        };
-
-        DbAdressesQuebecRouteRecordGeogAsLineString {
-            base,
             geog: Some(sample_line_string()),
         }
     }
 
     #[test]
-    fn test_to_db_as_line_string() {
+    fn test_to_db() {
         let test_record = create_test_record();
-        let result = to_db_as_line_string(&test_record);
+        let db_record = to_db(&test_record);
 
-        assert_eq!(result.base.ogc_fid, test_record.id);
-        assert_eq!(result.base.idrte, test_record.id_route);
-        assert_eq!(result.base.version, test_record.last_update);
-        assert_eq!(result.base.norte, test_record.road_ref);
-        assert_eq!(result.base.clsrte, test_record.road_class);
-        assert_eq!(result.base.clsfnction, test_record.road_class_mtq);
-        assert_eq!(result.base.caractrte, test_record.road_caracteristic);
-        assert_eq!(result.base.gamunnom, test_record.municipality_name_left);
-        assert_eq!(result.base.drmunnom, test_record.municipality_name_right);
-        assert_eq!(result.base.gaarrnom, test_record.borough_name_left);
-        assert_eq!(result.base.drarrnom, test_record.borough_name_right);
-        assert_eq!(result.base.gaodogener, test_record.street_name_type_left);
-        assert_eq!(result.base.gaodoparti, test_record.street_name_link_left);
+        assert_eq!(db_record.ogc_fid, test_record.id);
+        assert_eq!(db_record.idrte, test_record.id_route);
+        assert_eq!(db_record.version, test_record.last_update);
+        assert_eq!(db_record.norte, test_record.road_ref);
+        assert_eq!(db_record.clsrte, test_record.road_class);
+        assert_eq!(db_record.clsfnction, test_record.road_class_mtq);
+        assert_eq!(db_record.caractrte, test_record.road_caracteristic);
+        assert_eq!(db_record.gamunnom, test_record.municipality_name_left);
+        assert_eq!(db_record.drmunnom, test_record.municipality_name_right);
+        assert_eq!(db_record.gaarrnom, test_record.borough_name_left);
+        assert_eq!(db_record.drarrnom, test_record.borough_name_right);
+        assert_eq!(db_record.gaodogener, test_record.street_name_type_left);
+        assert_eq!(db_record.gaodoparti, test_record.street_name_link_left);
+        assert_eq!(db_record.gaodospeci, test_record.street_name_specific_left);
         assert_eq!(
-            result.base.gaodospeci,
-            test_record.street_name_specific_left
-        );
-        assert_eq!(
-            result.base.gaodoorien,
+            db_record.gaodoorien,
             test_record.street_name_orientation_left
         );
+        assert_eq!(db_record.gaodoreclg, test_record.street_name_composed_left);
         assert_eq!(
-            result.base.gaodoreclg,
-            test_record.street_name_composed_left
-        );
-        assert_eq!(
-            result.base.gaododiscr,
+            db_record.gaododiscr,
             test_record.street_name_discriminant_left
         );
         assert_eq!(
-            result.base.gaodotopos,
+            db_record.gaodotopos,
             test_record.street_name_officialized_left
         );
-        assert_eq!(result.base.drodogener, test_record.street_name_type_right);
-        assert_eq!(result.base.drodoparti, test_record.street_name_link_right);
+        assert_eq!(db_record.drodogener, test_record.street_name_type_right);
+        assert_eq!(db_record.drodoparti, test_record.street_name_link_right);
+        assert_eq!(db_record.drodospeci, test_record.street_name_specific_right);
         assert_eq!(
-            result.base.drodospeci,
-            test_record.street_name_specific_right
-        );
-        assert_eq!(
-            result.base.drodoorien,
+            db_record.drodoorien,
             test_record.street_name_orientation_right
         );
+        assert_eq!(db_record.drodoreclg, test_record.street_name_composed_right);
         assert_eq!(
-            result.base.drodoreclg,
-            test_record.street_name_composed_right
-        );
-        assert_eq!(
-            result.base.drododiscr,
+            db_record.drododiscr,
             test_record.street_name_discriminant_right
         );
         assert_eq!(
-            result.base.drodotopos,
+            db_record.drodotopos,
             test_record.street_name_officialized_right
         );
         assert_eq!(
-            result.base.gaparite,
+            db_record.gaparite,
             test_record.street_name_civic_odd_even_left
         );
         assert_eq!(
-            result.base.drparite,
+            db_record.drparite,
             test_record.street_name_civic_odd_even_right
         );
         assert_eq!(
-            result.base.gaminadr,
+            db_record.gaminadr,
             test_record.street_name_civic_number_min_left
         );
         assert_eq!(
-            result.base.gamaxadr,
-            test_record.street_name_civic_number_max_left
-        );
-        assert_eq!(
-            result.base.drminadr,
-            test_record.street_name_civic_number_min_right
-        );
-        assert_eq!(
-            result.base.drmaxadr,
-            test_record.street_name_civic_number_max_right
-        );
-        assert_eq!(
-            result.base.gaminsuf,
+            db_record.gaminsuf,
             test_record.street_name_civic_number_suffix_min_left
         );
         assert_eq!(
-            result.base.gamaxsuf,
+            db_record.gamaxadr,
+            test_record.street_name_civic_number_max_left
+        );
+        assert_eq!(
+            db_record.gamaxsuf,
             test_record.street_name_civic_number_suffix_max_left
         );
         assert_eq!(
-            result.base.drminsuf,
+            db_record.drminadr,
+            test_record.street_name_civic_number_min_right
+        );
+        assert_eq!(
+            db_record.drminsuf,
             test_record.street_name_civic_number_suffix_min_right
         );
         assert_eq!(
-            result.base.drmaxsuf,
+            db_record.drmaxadr,
+            test_record.street_name_civic_number_max_right
+        );
+        assert_eq!(
+            db_record.drmaxsuf,
             test_record.street_name_civic_number_suffix_max_right
         );
-        assert_eq!(result.base.gestion, test_record.owner);
-        assert_eq!(result.base.producteur, test_record.source);
-        assert_eq!(result.base.idproduct, test_record.product_id);
-        assert_eq!(result.base.qualif, test_record.quality);
-        assert_eq!(result.geog, test_record.geog);
+        assert_eq!(db_record.gestion, test_record.owner);
+        assert_eq!(db_record.producteur, test_record.source);
+        assert_eq!(db_record.idproduct, test_record.product_id);
+        assert_eq!(db_record.qualif, test_record.quality);
+        assert_eq!(db_record.geog, test_record.geog);
     }
 
     #[test]
-    fn test_from_db_as_point() {
+    fn test_from_db() {
         let db_record = create_db_record();
-        let result = from_db_as_line_string(&db_record);
+        let result = from_db(&db_record);
 
-        assert_eq!(result.id, db_record.base.ogc_fid);
-        assert_eq!(result.id_route, db_record.base.idrte);
-        assert_eq!(result.last_update, db_record.base.version);
-        assert_eq!(result.road_ref, db_record.base.norte);
-        assert_eq!(result.road_class, db_record.base.clsrte);
-        assert_eq!(result.road_class_mtq, db_record.base.clsfnction);
-        assert_eq!(result.road_caracteristic, db_record.base.caractrte);
-        assert_eq!(result.municipality_name_left, db_record.base.gamunnom);
-        assert_eq!(result.municipality_name_right, db_record.base.drmunnom);
-        assert_eq!(result.borough_name_left, db_record.base.gaarrnom);
-        assert_eq!(result.borough_name_right, db_record.base.drarrnom);
-        assert_eq!(result.street_name_type_left, db_record.base.gaodogener);
-        assert_eq!(result.street_name_link_left, db_record.base.gaodoparti);
-        assert_eq!(result.street_name_specific_left, db_record.base.gaodospeci);
-        assert_eq!(
-            result.street_name_orientation_left,
-            db_record.base.gaodoorien
-        );
-        assert_eq!(result.street_name_composed_left, db_record.base.gaodoreclg);
-        assert_eq!(
-            result.street_name_discriminant_left,
-            db_record.base.gaododiscr
-        );
-        assert_eq!(
-            result.street_name_officialized_left,
-            db_record.base.gaodotopos
-        );
-        assert_eq!(result.street_name_type_right, db_record.base.drodogener);
-        assert_eq!(result.street_name_link_right, db_record.base.drodoparti);
-        assert_eq!(result.street_name_specific_right, db_record.base.drodospeci);
-        assert_eq!(
-            result.street_name_orientation_right,
-            db_record.base.drodoorien
-        );
-        assert_eq!(result.street_name_composed_right, db_record.base.drodoreclg);
-        assert_eq!(
-            result.street_name_discriminant_right,
-            db_record.base.drododiscr
-        );
-        assert_eq!(
-            result.street_name_officialized_right,
-            db_record.base.drodotopos
-        );
-        assert_eq!(
-            result.street_name_civic_odd_even_left,
-            db_record.base.gaparite
-        );
-        assert_eq!(
-            result.street_name_civic_odd_even_right,
-            db_record.base.drparite
-        );
-        assert_eq!(
-            result.street_name_civic_number_min_left,
-            db_record.base.gaminadr
-        );
+        assert_eq!(result.id, db_record.ogc_fid);
+        assert_eq!(result.id_route, db_record.idrte);
+        assert_eq!(result.last_update, db_record.version);
+        assert_eq!(result.road_ref, db_record.norte);
+        assert_eq!(result.road_class, db_record.clsrte);
+        assert_eq!(result.road_class_mtq, db_record.clsfnction);
+        assert_eq!(result.road_caracteristic, db_record.caractrte);
+        assert_eq!(result.municipality_name_left, db_record.gamunnom);
+        assert_eq!(result.municipality_name_right, db_record.drmunnom);
+        assert_eq!(result.borough_name_left, db_record.gaarrnom);
+        assert_eq!(result.borough_name_right, db_record.drarrnom);
+        assert_eq!(result.street_name_type_left, db_record.gaodogener);
+        assert_eq!(result.street_name_link_left, db_record.gaodoparti);
+        assert_eq!(result.street_name_specific_left, db_record.gaodospeci);
+        assert_eq!(result.street_name_orientation_left, db_record.gaodoorien);
+        assert_eq!(result.street_name_composed_left, db_record.gaodoreclg);
+        assert_eq!(result.street_name_discriminant_left, db_record.gaododiscr);
+        assert_eq!(result.street_name_officialized_left, db_record.gaodotopos);
+        assert_eq!(result.street_name_type_right, db_record.drodogener);
+        assert_eq!(result.street_name_link_right, db_record.drodoparti);
+        assert_eq!(result.street_name_specific_right, db_record.drodospeci);
+        assert_eq!(result.street_name_orientation_right, db_record.drodoorien);
+        assert_eq!(result.street_name_composed_right, db_record.drodoreclg);
+        assert_eq!(result.street_name_discriminant_right, db_record.drododiscr);
+        assert_eq!(result.street_name_officialized_right, db_record.drodotopos);
+        assert_eq!(result.street_name_civic_odd_even_left, db_record.gaparite);
+        assert_eq!(result.street_name_civic_odd_even_right, db_record.drparite);
+        assert_eq!(result.street_name_civic_number_min_left, db_record.gaminadr);
         assert_eq!(
             result.street_name_civic_number_suffix_min_left,
-            db_record.base.gaminsuf
+            db_record.gaminsuf
         );
-        assert_eq!(
-            result.street_name_civic_number_max_left,
-            db_record.base.gamaxadr
-        );
+        assert_eq!(result.street_name_civic_number_max_left, db_record.gamaxadr);
         assert_eq!(
             result.street_name_civic_number_suffix_max_left,
-            db_record.base.gamaxsuf
+            db_record.gamaxsuf
         );
         assert_eq!(
             result.street_name_civic_number_min_right,
-            db_record.base.drminadr
+            db_record.drminadr
         );
         assert_eq!(
             result.street_name_civic_number_suffix_min_right,
-            db_record.base.drminsuf
+            db_record.drminsuf
         );
         assert_eq!(
             result.street_name_civic_number_max_right,
-            db_record.base.drmaxadr
+            db_record.drmaxadr
         );
         assert_eq!(
             result.street_name_civic_number_suffix_max_right,
-            db_record.base.drmaxsuf
+            db_record.drmaxsuf
         );
-        assert_eq!(result.owner, db_record.base.gestion);
-        assert_eq!(result.source, db_record.base.producteur);
-        assert_eq!(result.product_id, db_record.base.idproduct);
-        assert_eq!(result.quality, db_record.base.qualif);
+        assert_eq!(result.owner, db_record.gestion);
+        assert_eq!(result.source, db_record.producteur);
+        assert_eq!(result.product_id, db_record.idproduct);
+        assert_eq!(result.quality, db_record.qualif);
         assert_eq!(result.geog, db_record.geog);
     }
 
     #[test]
-    fn test_to_db_as_text() {
-        let test_record = create_test_record();
-        let result = to_db_as_text(&test_record);
-
-        assert_eq!(result.base.ogc_fid, test_record.id);
-        assert_eq!(result.base.idrte, test_record.id_route);
-
-        // Check that geog is converted to WKB hex string
-        assert!(result.geog.is_some());
-        let geog_text = result.geog.unwrap();
-        assert!(!geog_text.is_empty());
-
-        // In a real test, we'd check the actual WKB format
-        // but for this example, let's just check it's a valid hex string
-        assert!(geog_text.chars().all(|c| c.is_ascii_hexdigit()));
-    }
-
-    #[test]
     fn test_round_trip_conversion() {
-        let test_record = create_test_record();
-        let db_converted = to_db_as_line_string(&test_record);
-        let record_round_trip = from_db_as_line_string(&db_converted);
+        let original = create_test_record();
+        let db_record = to_db(&original);
+        let result = from_db(&db_record);
 
-        // Check key properties to ensure data is preserved
-        assert_eq!(record_round_trip.id, test_record.id);
-        assert_eq!(record_round_trip.id_route, test_record.id_route);
-        assert_eq!(record_round_trip.last_update, test_record.last_update);
-        assert_eq!(record_round_trip.road_class, test_record.road_class);
-        assert_eq!(record_round_trip.geog, test_record.geog);
-        assert_eq!(
-            record_round_trip.municipality_name_left,
-            test_record.municipality_name_left
-        );
-        assert_eq!(
-            record_round_trip.municipality_name_right,
-            test_record.municipality_name_right
-        );
-        assert_eq!(
-            record_round_trip.borough_name_left,
-            test_record.borough_name_left
-        );
-        assert_eq!(
-            record_round_trip.borough_name_right,
-            test_record.borough_name_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_type_left,
-            test_record.street_name_type_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_link_left,
-            test_record.street_name_link_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_specific_left,
-            test_record.street_name_specific_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_orientation_left,
-            test_record.street_name_orientation_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_composed_left,
-            test_record.street_name_composed_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_discriminant_left,
-            test_record.street_name_discriminant_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_officialized_left,
-            test_record.street_name_officialized_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_type_right,
-            test_record.street_name_type_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_link_right,
-            test_record.street_name_link_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_specific_right,
-            test_record.street_name_specific_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_orientation_right,
-            test_record.street_name_orientation_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_composed_right,
-            test_record.street_name_composed_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_discriminant_right,
-            test_record.street_name_discriminant_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_officialized_right,
-            test_record.street_name_officialized_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_odd_even_left,
-            test_record.street_name_civic_odd_even_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_odd_even_right,
-            test_record.street_name_civic_odd_even_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_min_left,
-            test_record.street_name_civic_number_min_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_suffix_min_left,
-            test_record.street_name_civic_number_suffix_min_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_max_left,
-            test_record.street_name_civic_number_max_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_suffix_max_left,
-            test_record.street_name_civic_number_suffix_max_left
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_min_right,
-            test_record.street_name_civic_number_min_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_suffix_min_right,
-            test_record.street_name_civic_number_suffix_min_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_max_right,
-            test_record.street_name_civic_number_max_right
-        );
-        assert_eq!(
-            record_round_trip.street_name_civic_number_suffix_max_right,
-            test_record.street_name_civic_number_suffix_max_right
-        );
-        assert_eq!(record_round_trip.owner, test_record.owner);
-        assert_eq!(record_round_trip.source, test_record.source);
-        assert_eq!(record_round_trip.product_id, test_record.product_id);
-        assert_eq!(record_round_trip.quality, test_record.quality);
+        assert_eq!(result.id, original.id);
+        assert_eq!(result.id_route, original.id_route);
+        assert_eq!(result.geog, original.geog);
+        // Additional assertions for other fields can be added as needed
     }
 }

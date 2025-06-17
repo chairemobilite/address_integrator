@@ -188,8 +188,22 @@ pub async fn insert_addresses_batch(
         first = false;
 
         // Parse the date string into a NaiveDate
-        let date = NaiveDate::parse_from_str(&record.last_update, "%Y-%m-%d")
-            .context(format!("Failed to parse date: {}", record.last_update))?;
+        // The date might include time component, so extract just the date part
+        let date = if record.last_update.contains(' ') {
+            // Split on space and take the date part only
+            let date_part = record
+                .last_update
+                .split(' ')
+                .next()
+                .unwrap_or(&record.last_update);
+            NaiveDate::parse_from_str(date_part, "%Y-%m-%d").context(format!(
+                "Failed to parse date part from: {}",
+                record.last_update
+            ))?
+        } else {
+            NaiveDate::parse_from_str(&record.last_update, "%Y-%m-%d")
+                .context(format!("Failed to parse date: {}", record.last_update))?
+        };
 
         query_builder.push("(");
         query_builder.push_bind(record.no_sequence);

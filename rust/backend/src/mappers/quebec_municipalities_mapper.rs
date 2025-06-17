@@ -71,6 +71,7 @@ pub fn municipality_csv_to_db(csv_record: &MunicipalityCsvRecord) -> DbMunicipal
         communications_director: csv_record.communications_director.clone(),
         permits_manager: csv_record.permits_manager.clone(),
         building_inspector: csv_record.building_inspector.clone(),
+        geog: None, // Geographic data is imported separately from spatial files (e.g., shapefiles)
         created_at: None, // Set by database
         updated_at: None, // Set by database
     }
@@ -143,6 +144,7 @@ pub fn mrc_csv_to_db(csv_record: &MrcCsvRecord) -> DbMrcRecord {
         secretary_treasurer: csv_record.secretary_treasurer.clone(),
         planning_manager: csv_record.planning_manager.clone(),
         urban_planning_manager: csv_record.urban_planning_manager.clone(),
+        geog: None, // Geographic data is imported separately from spatial files (e.g., shapefiles)
         created_at: None, // Set by database
         updated_at: None, // Set by database
     }
@@ -185,6 +187,7 @@ pub fn borough_csv_to_db(csv_record: &BoroughCsvRecord) -> DbBoroughRecord {
         president: csv_record.president.clone(),
         director: csv_record.director.clone(),
         councillors: councillors_array,
+        geog: None, // Geographic data is imported separately from spatial files (e.g., shapefiles)
         created_at: None, // Set by database
         updated_at: None, // Set by database
     }

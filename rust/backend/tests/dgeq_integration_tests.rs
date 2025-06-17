@@ -597,3 +597,95 @@ async fn test_address_batch_insertion_error_handling() {
     // Assertions
     assert!(result.is_err(), "Duplicate insertion should fail");
 }
+
+#[tokio::test]
+async fn test_address_datetime_parsing_fix() {
+    skip_if_no_integration_tests!();
+
+    let pool = get_test_pool().await;
+    let schema = get_schema();
+    let table_name = get_addresses_table();
+
+    // Use unique ID range: 600000-600999
+    let base_id = 600001;
+    let municipality_id = 600001;
+
+    // First ensure we have the required odonyms
+    insert_test_odonyms(&pool, base_id, municipality_id)
+        .await
+        .expect("Failed to insert test odonyms");
+
+    // Create test CSV file with datetime format (the issue we fixed)
+    let temp_file = NamedTempFile::new().expect("Failed to create temp file");
+    let csv_content = format!(
+        r#"NO_SEQNC_NO_CIVQ;NO_SEQNC_ODONM;DH_MAJ;CO_POSTL;NO_CIVQ;NO_CIVQ_SUFFX;NO_APPRT;NO_APPRT_SUFFX;CO_CATGR_ADRS;CO_INDIC_ADRS_VALD
+{};{};07-6-7 23:24:06;H3J1Y9;415;;;;;
+{};{};2023-01-15 10:30:45;H3J2P8;417;A;;;RES;1
+{};{};97-8-16;H3J2P9;419;;;;;0"#,
+        base_id,
+        base_id,
+        base_id + 1,
+        base_id,
+        base_id + 2,
+        base_id
+    );
+    fs::write(temp_file.path(), csv_content).expect("Failed to write test CSV");
+
+    // Test CSV file processing with datetime formats
+    let result = process_addresses_file(
+        temp_file.path().to_str().unwrap(),
+        10,    // batch_size
+        false, // dry_run
+        table_name,
+        schema,
+        Some(&pool),
+    )
+    .await;
+
+    // Assertions
+    assert!(
+        result.is_ok(),
+        "CSV processing with datetime should succeed"
+    );
+    let (processed, inserted) = result.unwrap();
+    assert_eq!(processed, 3, "Should process 3 records from CSV");
+    assert_eq!(inserted, 3, "Should insert 3 records");
+
+    // Query the inserted data to verify datetime parsing worked correctly
+    let records: Vec<(i32, String)> = sqlx::query_as(&format!(
+        r#"
+        SELECT no_sequence, last_update::text
+        FROM "{}"."{}"
+        WHERE no_sequence BETWEEN {} AND {}
+        ORDER BY no_sequence
+        "#,
+        schema,
+        table_name,
+        base_id,
+        base_id + 2
+    ))
+    .fetch_all(&pool)
+    .await
+    .expect("Failed to query inserted records");
+
+    assert_eq!(records.len(), 3, "Should have 3 records");
+
+    // Verify the datetime parsing results
+    assert_eq!(
+        records[0].1, "2007-06-07",
+        "First record: '07-6-7 23:24:06' should parse to '2007-06-07'"
+    );
+    assert_eq!(
+        records[1].1, "2023-01-15",
+        "Second record: '2023-01-15 10:30:45' should parse to '2023-01-15'"
+    );
+    assert_eq!(
+        records[2].1, "1997-08-16",
+        "Third record: '97-8-16' should parse to '1997-08-16'"
+    );
+
+    // Cleanup
+    cleanup_test_data_range(&pool, base_id, base_id + 999, municipality_id)
+        .await
+        .expect("Failed to cleanup test data");
+}

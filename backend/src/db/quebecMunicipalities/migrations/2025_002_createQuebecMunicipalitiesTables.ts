@@ -39,7 +39,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('urban_planning_manager');
 
         // Geographic data
-        table.geography('geog');
+        table.specificType('geog', 'geography(MultiPolygon, 4326)');
 
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
@@ -106,7 +106,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('building_inspector');
 
         // Geographic data
-        table.geography('geog');
+        table.specificType('geog', 'geography(MultiPolygon, 4326)');
 
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
@@ -150,7 +150,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.specificType('councillors', 'character varying[]'); // Array of councillor names
 
         // Geographic data
-        table.geography('geog');
+        table.specificType('geog', 'geography(MultiPolygon, 4326)');
 
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');

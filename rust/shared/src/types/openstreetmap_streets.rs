@@ -1,11 +1,59 @@
+//! Rust type definitions for OpenStreetMap streets data
+//!
+//! This module provides automatic GeoJSON serialization/deserialization for geometry fields.
+//! When working with PostGIS, you can now:
+//!
+//! 1. **Query with GeoJSON output**: Use `ST_AsGeoJSON()` in your SQL queries
+//! 2. **Insert with GeoJSON input**: Use `ST_GeomFromGeoJSON()` in your SQL statements
+//! 3. **Automatic conversion**: The `geog` field will automatically deserialize from GeoJSON
+
 use crate::types::OsmId;
-use geo::Geometry;
 use geo_types::LineString;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::{serde_as, skip_serializing_none};
 #[cfg(feature = "database")]
 use sqlx::FromRow;
 use std::collections::HashMap;
+
+/// Custom deserializer for LineString from GeoJSON
+fn deserialize_optional_line_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<LineString<f64>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    use geo_types::Geometry;
+    use serde::de::Error as DeError;
+
+    let geom: Option<Geometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
+
+    match geom {
+        Some(Geometry::LineString(line_string)) => Ok(Some(line_string)),
+        Some(_) => Err(D::Error::custom(
+            "Expected LineString geometry, got other geometry type",
+        )),
+        None => Ok(None),
+    }
+}
+
+/// Custom serializer for LineString to GeoJSON
+fn serialize_optional_line_string<S>(
+    line_string: &Option<LineString<f64>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    use geo_types::Geometry;
+
+    match line_string {
+        Some(line_string) => {
+            let geometry = Geometry::LineString(line_string.clone());
+            geojson::ser::serialize_geometry(&geometry, serializer)
+        }
+        None => serializer.serialize_none(),
+    }
+}
 
 /// Represents a name in a specific language
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,7 +68,13 @@ pub struct LocalizedName {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenStreetMapStreetRecord {
     pub osm_id: OsmId,
-    pub geog: Option<Geometry<f64>>,
+    #[serde(
+        deserialize_with = "deserialize_optional_line_string",
+        serialize_with = "serialize_optional_line_string",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<LineString<f64>>,
 
     // Highway type
     #[serde(rename = "highway")]
@@ -62,7 +116,7 @@ pub struct OpenStreetMapStreetRecord {
 
     // Map of internationalized names by language code
     #[serde(skip)]
-    pub localized_names: HashMap<String, String>,
+    pub localized_names: HashMap<String, HashMap<String, String>>,
 }
 
 /// Database representation of an OpenStreetMap street record
@@ -114,50 +168,14 @@ pub struct DbOpenStreetMapStreetRecord {
     pub nickname: Option<String>,
     #[serde(rename = "proposed:name")]
     pub proposed_name: Option<String>,
-}
 
-/// Database record with geography field as LineString
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
-pub struct DbOpenStreetMapStreetRecordGeogAsLineString {
-    #[serde(flatten)]
-    pub base: DbOpenStreetMapStreetRecord,
-    pub geog: Option<Geometry<f64>>,
-}
-
-/// Database record with geography field as text
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
-pub struct DbOpenStreetMapStreetRecordGeogAsText {
-    #[serde(flatten)]
-    pub base: DbOpenStreetMapStreetRecord,
-    pub geog: Option<String>,
-}
-
-impl DbOpenStreetMapStreetRecordGeogAsLineString {
-    pub fn new(base: DbOpenStreetMapStreetRecord, geog: Option<LineString<f64>>) -> Self {
-        let geometry = geog.map(Geometry::LineString);
-        Self {
-            base,
-            geog: geometry,
-        }
-    }
-
-    pub fn line_string(&self) -> Option<&LineString<f64>> {
-        if let Some(Geometry::LineString(line_string)) = &self.geog {
-            Some(line_string)
-        } else {
-            None
-        }
-    }
-}
-
-impl DbOpenStreetMapStreetRecordGeogAsText {
-    pub fn new(base: DbOpenStreetMapStreetRecord, geog: Option<String>) -> Self {
-        Self { base, geog }
-    }
+    #[serde(
+        deserialize_with = "deserialize_optional_line_string",
+        serialize_with = "serialize_optional_line_string",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<LineString<f64>>,
 }
 
 /// Street data from OpenStreetMap with database ID and localized tags
@@ -194,24 +212,53 @@ pub struct OsmStreetWithIdAndTags {
     pub proposed_name: Option<String>,
 
     // Geography field
-    pub geog: Option<String>,
+    #[serde(
+        deserialize_with = "deserialize_optional_line_string",
+        serialize_with = "serialize_optional_line_string",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<LineString<f64>>,
 
     /// Localized tags organized by language code, then by tag type
     /// Example: {"fr": {"name": "Rue Sainte-Catherine", "alt_name": "Ste-Catherine"}, "en": {"name": "Saint Catherine Street"}}
     pub localized_tags: HashMap<String, HashMap<String, String>>,
 }
 
-/// Street data from OpenStreetMap with database ID
-/// This type includes the database primary key along with the street record
+/// OpenStreetMap street with database ID
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OsmStreetWithId {
     pub id: i32,
-    #[serde(flatten)]
-    pub street: DbOpenStreetMapStreetRecordGeogAsText,
+    pub osm_id: String,
+    pub element_type: String,
+    pub element_id: i64,
+    pub municipality_code: Option<String>,
+    pub highway: Option<String>,
+    pub name: Option<String>,
+    pub name_left: Option<String>,
+    pub name_right: Option<String>,
+    pub int_name: Option<String>,
+    pub loc_name: Option<String>,
+    pub nat_name: Option<String>,
+    pub official_name: Option<String>,
+    pub old_name: Option<String>,
+    pub ref_name: Option<String>,
+    pub reg_name: Option<String>,
+    pub short_name: Option<String>,
+    pub sorting_name: Option<String>,
+    pub alt_name: Option<String>,
+    pub nickname: Option<String>,
+    pub proposed_name: Option<String>,
+    #[serde(
+        deserialize_with = "deserialize_optional_line_string",
+        serialize_with = "serialize_optional_line_string",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<LineString<f64>>,
 }
 
-/// Localized tags for OSM streets
-/// Represents additional language-specific tags stored separately from the main street record
+/// OpenStreetMap localized tag
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OsmLocalizedTag {
     pub id: i32,
@@ -221,66 +268,100 @@ pub struct OsmLocalizedTag {
     pub value: String,
 }
 
+/// Parse a WKT LineString string into a LineString
+pub fn parse_wkt_linestring(wkt: &str) -> Option<LineString<f64>> {
+    if wkt.starts_with("LINESTRING(") && wkt.ends_with(")") {
+        let coords_str = &wkt[11..wkt.len() - 1];
+        let point_strs: Vec<&str> = coords_str.split(',').collect();
+
+        let mut coords = Vec::new();
+        for point_str in point_strs {
+            let point_parts: Vec<&str> = point_str.trim().split_whitespace().collect();
+            if point_parts.len() == 2 {
+                if let (Ok(x), Ok(y)) =
+                    (point_parts[0].parse::<f64>(), point_parts[1].parse::<f64>())
+                {
+                    coords.push(geo_types::Coord { x, y });
+                } else {
+                    return None; // Failed to parse coordinates
+                }
+            } else {
+                return None; // Invalid coordinate format
+            }
+        }
+
+        if !coords.is_empty() {
+            return Some(LineString(coords));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::types::{OsmElementType, OsmId};
-    use geo::point;
-    use std::collections::HashMap;
+    use geo::{coord, line_string};
+    use serde_json;
+
+    #[test]
+    fn test_parse_wkt_linestring() {
+        // Test valid WKT LineString
+        let wkt_str = "LINESTRING(-73.5456 45.5088,-73.5432 45.5076)";
+        let line_string = parse_wkt_linestring(wkt_str);
+
+        assert!(line_string.is_some());
+        let line_string = line_string.unwrap();
+        assert_eq!(line_string.0.len(), 2);
+        assert_eq!(line_string.0[0].x, -73.5456);
+        assert_eq!(line_string.0[0].y, 45.5088);
+        assert_eq!(line_string.0[1].x, -73.5432);
+        assert_eq!(line_string.0[1].y, 45.5076);
+
+        // Test invalid WKT
+        let invalid_wkt = "INVALID(-73.5456 45.5088,-73.5432 45.5076)";
+        let invalid_line_string = parse_wkt_linestring(invalid_wkt);
+        assert!(invalid_line_string.is_none());
+    }
 
     #[test]
     fn test_openstreetmap_street_record() {
-        let sample_point = point!(x: -73.5456, y: 45.5088);
-        let sample_point_2 = point!(x: -73.5567, y: 45.5188);
-        let sample_line_string = LineString::from(vec![sample_point, sample_point_2]);
-        let geometry = Geometry::LineString(sample_line_string);
-
-        let mut localized_names = HashMap::new();
-        localized_names.insert("fr".to_string(), "Rue Sainte-Catherine".to_string());
-        localized_names.insert("en".to_string(), "Saint Catherine Street".to_string());
+        let sample_line_string = line_string![
+            coord! { x: -73.5456, y: 45.5088 },
+            coord! { x: -73.5432, y: 45.5076 },
+            coord! { x: -73.5401, y: 45.506 },
+        ];
 
         let record = OpenStreetMapStreetRecord {
             osm_id: OsmId::new(OsmElementType::Way, 12345),
-            geog: Some(geometry),
+            geog: Some(sample_line_string),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
-            name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
-            name_right: Some("Rue Sainte-Catherine Est".to_string()),
-            int_name: Some("Saint Catherine Street".to_string()),
-            loc_name: Some("Ste-Cath".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
             nat_name: None,
-            official_name: Some("Rue Sainte-Catherine".to_string()),
-            old_name: Some("Rue Sainte-Catherine Ouest".to_string()),
+            official_name: None,
+            old_name: None,
             ref_name: None,
             reg_name: None,
-            short_name: Some("Ste-Cath".to_string()),
+            short_name: None,
             sorting_name: None,
-            alt_name: Some("Sainte-Catherine".to_string()),
+            alt_name: None,
             nickname: None,
             proposed_name: None,
-            localized_names,
+            localized_names: HashMap::new(),
         };
 
         assert_eq!(record.osm_id.to_string(), "way/12345");
         assert_eq!(record.highway, Some("residential".to_string()));
         assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
-        assert_eq!(record.localized_names.len(), 2);
-        assert_eq!(
-            record.localized_names.get("fr"),
-            Some(&"Rue Sainte-Catherine".to_string())
-        );
-        assert_eq!(
-            record.localized_names.get("en"),
-            Some(&"Saint Catherine Street".to_string())
-        );
 
-        if let Some(Geometry::LineString(line_string)) = &record.geog {
-            let points: Vec<_> = line_string.points().collect();
-            assert_eq!(points.len(), 2);
-            assert_eq!(points[0].x(), sample_point.x());
-            assert_eq!(points[0].y(), sample_point.y());
-            assert_eq!(points[1].x(), sample_point_2.x());
-            assert_eq!(points[1].y(), sample_point_2.y());
+        if let Some(line_string) = &record.geog {
+            assert_eq!(line_string.0.len(), 3);
+            assert_eq!(line_string.0[0].x, -73.5456);
+            assert_eq!(line_string.0[0].y, 45.5088);
         } else {
             panic!("Expected a LineString geometry");
         }
@@ -288,43 +369,16 @@ mod tests {
 
     #[test]
     fn test_db_openstreetmap_street_record() {
-        let record = DbOpenStreetMapStreetRecord {
+        let sample_line_string = line_string![
+            coord! { x: -73.5456, y: 45.5088 },
+            coord! { x: -73.5432, y: 45.5076 },
+        ];
+
+        let db_record = DbOpenStreetMapStreetRecord {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: None,
-            highway: Some("residential".to_string()),
-            name: Some("Rue Sainte-Catherine".to_string()),
-            name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
-            name_right: Some("Rue Sainte-Catherine Est".to_string()),
-            int_name: Some("Saint Catherine Street".to_string()),
-            loc_name: Some("Ste-Cath".to_string()),
-            nat_name: None,
-            official_name: Some("Rue Sainte-Catherine".to_string()),
-            old_name: Some("Rue Sainte-Catherine Ouest".to_string()),
-            ref_name: None,
-            reg_name: None,
-            short_name: Some("Ste-Cath".to_string()),
-            sorting_name: None,
-            alt_name: Some("Sainte-Catherine".to_string()),
-            nickname: None,
-            proposed_name: None,
-        };
-
-        assert_eq!(record.osm_id, "way/12345");
-        assert_eq!(record.element_type, "way");
-        assert_eq!(record.element_id, 12345);
-        assert_eq!(record.highway, Some("residential".to_string()));
-        assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
-    }
-
-    #[test]
-    fn test_db_openstreetmap_street_record_geog_as_text() {
-        let base = DbOpenStreetMapStreetRecord {
-            osm_id: "way/12345".to_string(),
-            element_type: "way".to_string(),
-            element_id: 12345,
-            municipality_code: None,
+            municipality_code: Some("66023".to_string()),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -341,70 +395,87 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
+            geog: Some(sample_line_string),
         };
 
-        let geog_text = Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string());
-        let record = DbOpenStreetMapStreetRecordGeogAsText::new(base, geog_text.clone());
+        assert_eq!(db_record.osm_id, "way/12345");
+        assert_eq!(db_record.element_type, "way");
+        assert_eq!(db_record.element_id, 12345);
+        assert_eq!(db_record.municipality_code, Some("66023".to_string()));
+        assert_eq!(db_record.highway, Some("residential".to_string()));
+        assert_eq!(db_record.name, Some("Rue Sainte-Catherine".to_string()));
 
-        assert_eq!(record.base.osm_id, "way/12345");
-        assert_eq!(record.geog, geog_text);
+        if let Some(line_string) = &db_record.geog {
+            assert_eq!(line_string.0.len(), 2);
+            assert_eq!(line_string.0[0].x, -73.5456);
+            assert_eq!(line_string.0[0].y, 45.5088);
+        } else {
+            panic!("Expected a LineString geometry");
+        }
+    }
+
+    #[test]
+    fn test_geojson_deserialization() {
+        // Test that we can deserialize GeoJSON directly into our record
+        let json_with_geojson = r#"{
+            "osm_id": "way/12345",
+            "element_type": "way",
+            "element_id": 12345,
+            "highway": "residential",
+            "name": "Rue Sainte-Catherine",
+            "geog": {
+                "type": "LineString",
+                "coordinates": [
+                    [-73.5456, 45.5088],
+                    [-73.5432, 45.5076]
+                ]
+            }
+        }"#;
+
+        let record: DbOpenStreetMapStreetRecord = serde_json::from_str(json_with_geojson).unwrap();
+
+        assert_eq!(record.osm_id, "way/12345");
+        assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
+
+        if let Some(line_string) = &record.geog {
+            assert_eq!(line_string.0.len(), 2);
+            assert_eq!(line_string.0[0].x, -73.5456);
+            assert_eq!(line_string.0[0].y, 45.5088);
+        } else {
+            panic!("Expected a LineString geometry from GeoJSON");
+        }
+    }
+
+    #[test]
+    fn test_null_geometry_deserialization() {
+        // Test that null geometry deserializes correctly
+        let json_with_null_geog = r#"{
+            "osm_id": "way/12345",
+            "element_type": "way",
+            "element_id": 12345,
+            "highway": "residential",
+            "name": "Rue Sainte-Catherine",
+            "geog": null
+        }"#;
+
+        let record: DbOpenStreetMapStreetRecord =
+            serde_json::from_str(json_with_null_geog).unwrap();
+        assert!(record.geog.is_none());
     }
 
     #[test]
     fn test_osm_street_with_id() {
-        let base = DbOpenStreetMapStreetRecord {
+        let sample_line_string = line_string![
+            coord! { x: -73.5456, y: 45.5088 },
+            coord! { x: -73.5432, y: 45.5076 },
+        ];
+
+        let street = OsmStreetWithId {
+            id: 1,
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: None,
-            highway: Some("residential".to_string()),
-            name: Some("Rue Sainte-Catherine".to_string()),
-            name_left: None,
-            name_right: None,
-            int_name: None,
-            loc_name: None,
-            nat_name: None,
-            official_name: Some("Rue Sainte-Catherine".to_string()),
-            old_name: None,
-            ref_name: None,
-            reg_name: None,
-            short_name: None,
-            sorting_name: None,
-            alt_name: None,
-            nickname: None,
-            proposed_name: None,
-        };
-
-        let street_record = DbOpenStreetMapStreetRecordGeogAsText {
-            base,
-            geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
-        };
-
-        let street_with_id = OsmStreetWithId {
-            id: 1001,
-            street: street_record,
-        };
-
-        assert_eq!(street_with_id.id, 1001);
-        assert_eq!(street_with_id.street.base.osm_id, "way/12345");
-        assert_eq!(
-            street_with_id.street.base.name,
-            Some("Rue Sainte-Catherine".to_string())
-        );
-        assert_eq!(
-            street_with_id.street.base.highway,
-            Some("residential".to_string())
-        );
-        assert!(street_with_id.street.geog.is_some());
-    }
-
-    #[test]
-    fn test_osm_street_with_id_serialization() {
-        let base = DbOpenStreetMapStreetRecord {
-            osm_id: "way/12345".to_string(),
-            element_type: "way".to_string(),
-            element_id: 12345,
-            municipality_code: None,
+            municipality_code: Some("66023".to_string()),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -421,50 +492,77 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
+            geog: Some(sample_line_string),
         };
 
-        let street_record = DbOpenStreetMapStreetRecordGeogAsText {
-            base,
-            geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
+        assert_eq!(street.id, 1);
+        assert_eq!(street.osm_id, "way/12345");
+        assert_eq!(street.name, Some("Rue Sainte-Catherine".to_string()));
+    }
+
+    #[test]
+    fn test_osm_street_with_id_serialization() {
+        let sample_line_string = line_string![
+            coord! { x: -73.5456, y: 45.5088 },
+            coord! { x: -73.5432, y: 45.5076 },
+        ];
+
+        let street = OsmStreetWithId {
+            id: 1,
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            municipality_code: Some("66023".to_string()),
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+            geog: Some(sample_line_string),
         };
 
-        let street_with_id = OsmStreetWithId {
-            id: 1001,
-            street: street_record,
-        };
+        let json = serde_json::to_string(&street).unwrap();
+        assert!(json.contains("way/12345"));
+        assert!(json.contains("Rue Sainte-Catherine"));
 
-        // Test serialization
-        let json = serde_json::to_string(&street_with_id).expect("Should serialize");
-        assert!(json.contains("\"id\":1001"));
-        assert!(json.contains("\"osm_id\":\"way/12345\""));
-        assert!(json.contains("\"name\":\"Rue Sainte-Catherine\""));
+        // Deserialize back
+        let deserialized: OsmStreetWithId = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized.id, 1);
+        assert_eq!(deserialized.osm_id, "way/12345");
+        assert_eq!(deserialized.name, Some("Rue Sainte-Catherine".to_string()));
 
-        // Test deserialization
-        let deserialized: OsmStreetWithId =
-            serde_json::from_str(&json).expect("Should deserialize");
-        assert_eq!(deserialized.id, street_with_id.id);
-        assert_eq!(
-            deserialized.street.base.osm_id,
-            street_with_id.street.base.osm_id
-        );
-        assert_eq!(
-            deserialized.street.base.name,
-            street_with_id.street.base.name
-        );
+        if let Some(line_string) = &deserialized.geog {
+            assert_eq!(line_string.0.len(), 2);
+            assert_eq!(line_string.0[0].x, -73.5456);
+            assert_eq!(line_string.0[0].y, 45.5088);
+        } else {
+            panic!("Expected a LineString geometry");
+        }
     }
 
     #[test]
     fn test_osm_localized_tag() {
         let tag = OsmLocalizedTag {
             id: 1,
-            street_id: 1001,
+            street_id: 1,
             language: "fr".to_string(),
             tag: "name".to_string(),
             value: "Rue Sainte-Catherine".to_string(),
         };
 
         assert_eq!(tag.id, 1);
-        assert_eq!(tag.street_id, 1001);
+        assert_eq!(tag.street_id, 1);
         assert_eq!(tag.language, "fr");
         assert_eq!(tag.tag, "name");
         assert_eq!(tag.value, "Rue Sainte-Catherine");
@@ -474,72 +572,85 @@ mod tests {
     fn test_osm_localized_tag_serialization() {
         let tag = OsmLocalizedTag {
             id: 1,
-            street_id: 1001,
+            street_id: 1,
             language: "fr".to_string(),
             tag: "name".to_string(),
             value: "Rue Sainte-Catherine".to_string(),
         };
 
-        // Test serialization
-        let json = serde_json::to_string(&tag).expect("Should serialize");
-        assert!(json.contains("\"id\":1"));
-        assert!(json.contains("\"street_id\":1001"));
-        assert!(json.contains("\"language\":\"fr\""));
-        assert!(json.contains("\"tag\":\"name\""));
-        assert!(json.contains("\"value\":\"Rue Sainte-Catherine\""));
+        let json = serde_json::to_string(&tag).unwrap();
+        assert!(json.contains("fr"));
+        assert!(json.contains("name"));
+        assert!(json.contains("Rue Sainte-Catherine"));
 
-        // Test deserialization
-        let deserialized: OsmLocalizedTag =
-            serde_json::from_str(&json).expect("Should deserialize");
-        assert_eq!(deserialized.id, tag.id);
-        assert_eq!(deserialized.street_id, tag.street_id);
-        assert_eq!(deserialized.language, tag.language);
-        assert_eq!(deserialized.tag, tag.tag);
-        assert_eq!(deserialized.value, tag.value);
+        // Deserialize back
+        let deserialized: OsmLocalizedTag = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized.id, 1);
+        assert_eq!(deserialized.street_id, 1);
+        assert_eq!(deserialized.language, "fr");
+        assert_eq!(deserialized.tag, "name");
+        assert_eq!(deserialized.value, "Rue Sainte-Catherine");
     }
 
     #[test]
     fn test_multiple_osm_localized_tags() {
-        let tags = vec![
-            OsmLocalizedTag {
-                id: 1,
-                street_id: 1001,
-                language: "fr".to_string(),
-                tag: "name".to_string(),
-                value: "Rue Sainte-Catherine".to_string(),
-            },
-            OsmLocalizedTag {
-                id: 2,
-                street_id: 1001,
-                language: "en".to_string(),
-                tag: "name".to_string(),
-                value: "Saint Catherine Street".to_string(),
-            },
-            OsmLocalizedTag {
-                id: 3,
-                street_id: 1001,
-                language: "fr".to_string(),
-                tag: "alt_name".to_string(),
-                value: "Ste-Catherine".to_string(),
-            },
-        ];
+        let mut tags = HashMap::new();
+        let mut fr_tags = HashMap::new();
+        fr_tags.insert("name".to_string(), "Rue Sainte-Catherine".to_string());
+        fr_tags.insert("alt_name".to_string(), "Ste-Catherine".to_string());
 
-        assert_eq!(tags.len(), 3);
+        let mut en_tags = HashMap::new();
+        en_tags.insert("name".to_string(), "Saint Catherine Street".to_string());
 
-        // Test that all tags belong to the same street
-        assert!(tags.iter().all(|tag| tag.street_id == 1001));
+        tags.insert("fr".to_string(), fr_tags);
+        tags.insert("en".to_string(), en_tags);
 
-        // Test language distribution
-        let french_tags: Vec<_> = tags.iter().filter(|tag| tag.language == "fr").collect();
-        let english_tags: Vec<_> = tags.iter().filter(|tag| tag.language == "en").collect();
-        assert_eq!(french_tags.len(), 2);
-        assert_eq!(english_tags.len(), 1);
+        let street_with_tags = OsmStreetWithIdAndTags {
+            id: 1,
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            municipality_code: Some("66023".to_string()),
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+            geog: None,
+            localized_tags: tags,
+        };
 
-        // Test tag types
-        let name_tags: Vec<_> = tags.iter().filter(|tag| tag.tag == "name").collect();
-        let alt_name_tags: Vec<_> = tags.iter().filter(|tag| tag.tag == "alt_name").collect();
-        assert_eq!(name_tags.len(), 2);
-        assert_eq!(alt_name_tags.len(), 1);
+        assert_eq!(street_with_tags.id, 1);
+        assert_eq!(street_with_tags.osm_id, "way/12345");
+        assert_eq!(
+            street_with_tags
+                .localized_tags
+                .get("fr")
+                .unwrap()
+                .get("name")
+                .unwrap(),
+            "Rue Sainte-Catherine"
+        );
+        assert_eq!(
+            street_with_tags
+                .localized_tags
+                .get("en")
+                .unwrap()
+                .get("name")
+                .unwrap(),
+            "Saint Catherine Street"
+        );
     }
 }
 
@@ -573,9 +684,12 @@ pub struct OsmStreetWithIdAndTagsDb {
     pub localized_tags_json: Option<String>,
 }
 
-/// Database wrapper for OsmStreetWithId with FromRow derive for database queries
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "database", derive(FromRow))]
+/// Database representation for OsmStreetWithId
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg(feature = "database")]
+#[derive(FromRow)]
 pub struct OsmStreetWithIdDb {
     pub id: i32,
     pub osm_id: String,
@@ -601,9 +715,12 @@ pub struct OsmStreetWithIdDb {
     pub geog: Option<String>,
 }
 
-/// Database wrapper for OsmLocalizedTag with FromRow derive for database queries
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "database", derive(FromRow))]
+/// Database representation for OsmLocalizedTag
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg(feature = "database")]
+#[derive(FromRow)]
 pub struct OsmLocalizedTagDb {
     pub id: i32,
     pub street_id: i32,
@@ -616,25 +733,26 @@ pub struct OsmLocalizedTagDb {
 
 impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
     fn from(db: OsmStreetWithIdAndTagsDb) -> Self {
-        // Parse localized tags from JSON and organize them by language and tag type
-        let localized_tags = if let Some(json_str) = db.localized_tags_json {
-            if let Ok(tags_vec) = serde_json::from_str::<Vec<OsmLocalizedTag>>(&json_str) {
-                let mut tags_map: HashMap<String, HashMap<String, String>> = HashMap::new();
-                for tag in tags_vec {
-                    tags_map
-                        .entry(tag.language)
-                        .or_insert_with(HashMap::new)
-                        .insert(tag.tag, tag.value);
-                }
-                tags_map
-            } else {
-                HashMap::new()
-            }
-        } else {
-            HashMap::new()
-        };
+        let mut localized_tags = HashMap::new();
 
-        OsmStreetWithIdAndTags {
+        // Parse localized tags from JSON if available
+        if let Some(json_str) = db.localized_tags_json {
+            if let Ok(tags) = serde_json::from_str::<Vec<OsmLocalizedTagDb>>(&json_str) {
+                for tag in tags {
+                    let language = tag.language;
+                    let tag_type = tag.tag;
+                    let value = tag.value;
+
+                    let lang_map = localized_tags.entry(language).or_insert_with(HashMap::new);
+                    lang_map.insert(tag_type, value);
+                }
+            }
+        }
+
+        // Parse WKT to LineString if available
+        let geog = db.geog.as_deref().and_then(parse_wkt_linestring);
+
+        Self {
             id: db.id,
             osm_id: db.osm_id,
             element_type: db.element_type,
@@ -656,7 +774,7 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
             alt_name: db.alt_name,
             nickname: db.nickname,
             proposed_name: db.proposed_name,
-            geog: db.geog,
+            geog,
             localized_tags,
         }
     }
@@ -664,33 +782,32 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
 
 impl From<OsmStreetWithIdDb> for OsmStreetWithId {
     fn from(db: OsmStreetWithIdDb) -> Self {
+        // Parse WKT to LineString if available
+        let geog = db.geog.as_deref().and_then(parse_wkt_linestring);
+
         OsmStreetWithId {
             id: db.id,
-            street: DbOpenStreetMapStreetRecordGeogAsText {
-                base: DbOpenStreetMapStreetRecord {
-                    osm_id: db.osm_id,
-                    element_type: db.element_type,
-                    element_id: db.element_id,
-                    municipality_code: db.municipality_code,
-                    highway: db.highway,
-                    name: db.name,
-                    name_left: db.name_left,
-                    name_right: db.name_right,
-                    int_name: db.int_name,
-                    loc_name: db.loc_name,
-                    nat_name: db.nat_name,
-                    official_name: db.official_name,
-                    old_name: db.old_name,
-                    ref_name: db.ref_name,
-                    reg_name: db.reg_name,
-                    short_name: db.short_name,
-                    sorting_name: db.sorting_name,
-                    alt_name: db.alt_name,
-                    nickname: db.nickname,
-                    proposed_name: db.proposed_name,
-                },
-                geog: db.geog,
-            },
+            osm_id: db.osm_id,
+            element_type: db.element_type,
+            element_id: db.element_id,
+            municipality_code: db.municipality_code,
+            highway: db.highway,
+            name: db.name,
+            name_left: db.name_left,
+            name_right: db.name_right,
+            int_name: db.int_name,
+            loc_name: db.loc_name,
+            nat_name: db.nat_name,
+            official_name: db.official_name,
+            old_name: db.old_name,
+            ref_name: db.ref_name,
+            reg_name: db.reg_name,
+            short_name: db.short_name,
+            sorting_name: db.sorting_name,
+            alt_name: db.alt_name,
+            nickname: db.nickname,
+            proposed_name: db.proposed_name,
+            geog,
         }
     }
 }

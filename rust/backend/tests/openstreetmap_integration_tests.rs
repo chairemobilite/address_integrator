@@ -120,12 +120,25 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     let en_tags = street.localized_tags.get("en").unwrap();
     assert_eq!(en_tags.get("name").unwrap(), "Test Street");
 
-    // Test geometry
+    // Test geometry - the geog field should be a LineString
     assert!(street.geog.is_some(), "Geometry should be present");
-    let geog = street.geog.as_ref().unwrap();
+    let line_string = street.geog.as_ref().unwrap();
+    assert_eq!(line_string.0.len(), 2, "LineString should have 2 points");
     assert!(
-        geog.contains("LINESTRING"),
-        "Should be a LINESTRING geometry"
+        (line_string.0[0].x - (-73.5456)).abs() < 0.0001,
+        "First point x coordinate should be -73.5456"
+    );
+    assert!(
+        (line_string.0[0].y - 45.5088).abs() < 0.0001,
+        "First point y coordinate should be 45.5088"
+    );
+    assert!(
+        (line_string.0[1].x - (-73.5432)).abs() < 0.0001,
+        "Second point x coordinate should be -73.5432"
+    );
+    assert!(
+        (line_string.0[1].y - 45.5076).abs() < 0.0001,
+        "Second point y coordinate should be 45.5076"
     );
 }
 

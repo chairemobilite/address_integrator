@@ -13,7 +13,7 @@ use shared::types::stat_can_oda::{StatCanOdaCsvRecord, StatCanOdaRecord};
 /// # Returns
 ///
 /// A StatCanOdaRecord ready to be inserted
-pub fn csv_to_db_as_text(csv_record: &StatCanOdaCsvRecord, id: Option<i32>) -> StatCanOdaRecord {
+pub fn csv_to_db(csv_record: &StatCanOdaCsvRecord, id: Option<i32>) -> StatCanOdaRecord {
     // Create point geometry from coordinates if available
     let geog = match (csv_record.longitude, csv_record.latitude) {
         (Some(longitude), Some(latitude)) => {
@@ -91,9 +91,9 @@ mod tests {
     }
 
     #[test]
-    fn test_csv_to_db_as_text() {
+    fn test_csv_to_db() {
         let csv_record = create_csv_record();
-        let result = csv_to_db_as_text(&csv_record, None);
+        let result = csv_to_db(&csv_record, None);
 
         assert_eq!(result.id, None);
         assert_eq!(result.group_id, csv_record.group_id);
@@ -125,12 +125,12 @@ mod tests {
     }
 
     #[test]
-    fn test_csv_to_db_as_text_without_coordinates() {
+    fn test_csv_to_db_without_coordinates() {
         let mut csv_record = create_csv_record();
         csv_record.latitude = None;
         csv_record.longitude = None;
 
-        let result = csv_to_db_as_text(&csv_record, None);
+        let result = csv_to_db(&csv_record, None);
 
         assert_eq!(result.id, None);
         assert_eq!(result.postal_code, csv_record.postal_code);
@@ -165,7 +165,7 @@ mod tests {
             longitude: None,
         };
 
-        let result = csv_to_db_as_text(&minimal_csv_record, Some(123));
+        let result = csv_to_db(&minimal_csv_record, Some(123));
         assert_eq!(result.id, Some(123));
         assert_eq!(result.original_id, "test-original-id");
         assert_eq!(result.postal_code, Some("A1B 2C3".to_string()));

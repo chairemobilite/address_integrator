@@ -1,7 +1,7 @@
 use crate::types::OsmId;
 use geo::Geometry;
 use geo_types::Point;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::{serde_as, skip_serializing_none};
 
 /// Represents an address record from OpenStreetMap
@@ -67,6 +67,41 @@ pub struct OpenStreetMapAddressRecord {
     pub plot: Option<String>,
     #[serde(rename = "addr:block_number")]
     pub block_number: Option<String>,
+}
+
+/// Custom deserializer for Point from GeoJSON
+fn deserialize_optional_point<'de, D>(deserializer: D) -> Result<Option<Point<f64>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    use geo_types::Geometry;
+    use serde::de::Error as DeError;
+
+    let geom: Option<Geometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
+
+    match geom {
+        Some(Geometry::Point(point)) => Ok(Some(point)),
+        Some(_) => Err(D::Error::custom(
+            "Expected Point geometry, got other geometry type",
+        )),
+        None => Ok(None),
+    }
+}
+
+/// Custom serializer for Point to GeoJSON
+fn serialize_optional_point<S>(point: &Option<Point<f64>>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    use geo_types::Geometry;
+
+    match point {
+        Some(point) => {
+            let geometry = Geometry::Point(point.clone());
+            geojson::ser::serialize_geometry(&geometry, serializer)
+        }
+        None => serializer.serialize_none(),
+    }
 }
 
 /// Database representation of an OpenStreetMap address record
@@ -136,6 +171,15 @@ pub struct DbOpenStreetMapAddressRecord {
     pub plot: Option<String>,
     #[serde(rename = "addr:block_number")]
     pub block_number: Option<String>,
+
+    // Add the geog field with proper serialization/deserialization
+    #[serde(
+        deserialize_with = "deserialize_optional_point",
+        serialize_with = "serialize_optional_point",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<Point<f64>>,
 }
 
 /// Database record with geography field as Point

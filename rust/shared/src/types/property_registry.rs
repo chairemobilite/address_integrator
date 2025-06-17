@@ -1,9 +1,41 @@
 //! Rust type definitions for Property Registry data
 
-use geo::Geometry;
 use geo_types::Point;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::{serde_as, skip_serializing_none};
+
+/// Custom deserializer for Point from GeoJSON
+fn deserialize_optional_point<'de, D>(deserializer: D) -> Result<Option<Point<f64>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    use geo_types::Geometry as GeoGeometry;
+    use serde::de::Error as DeError;
+
+    let geom: Option<GeoGeometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
+
+    match geom {
+        Some(GeoGeometry::Point(point)) => Ok(Some(point)),
+        Some(_) => Err(D::Error::custom(
+            "Expected Point geometry, got other geometry type",
+        )),
+        None => Ok(None),
+    }
+}
+
+/// Custom serializer for Point to GeoJSON
+fn serialize_optional_point<S>(point: &Option<Point<f64>>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match point {
+        Some(pt) => {
+            let geom = geo_types::Geometry::Point(pt.clone());
+            geojson::ser::serialize_geometry(&geom, serializer)
+        }
+        None => serializer.serialize_none(),
+    }
+}
 
 /// Represents a property registry record
 #[serde_as]
@@ -11,7 +43,13 @@ use serde_with::{serde_as, skip_serializing_none};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PropertyRegistryRecord {
     pub id_provinc: String,
-    pub geog: Option<Geometry<f64>>,
+    #[serde(
+        deserialize_with = "deserialize_optional_point",
+        serialize_with = "serialize_optional_point",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<Point<f64>>,
     pub is_new: Option<bool>,
     pub date_entree: Option<i32>,
     pub anrole: Option<i32>,
@@ -94,50 +132,13 @@ pub struct DbPropertyRegistryRecord {
     pub addresses_count: Option<i32>,
     pub is_in_od_montreal: Option<bool>,
     pub is_ignored: Option<bool>,
-}
-
-/// Database record with geography field as Point
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
-pub struct DbPropertyRegistryRecordGeogAsPoint {
-    #[serde(flatten)]
-    pub base: DbPropertyRegistryRecord,
-    pub geog: Option<Geometry<f64>>,
-}
-
-/// Database record with geography field as text
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
-pub struct DbPropertyRegistryRecordGeogAsText {
-    #[serde(flatten)]
-    pub base: DbPropertyRegistryRecord,
-    pub geog: Option<String>,
-}
-
-impl DbPropertyRegistryRecordGeogAsPoint {
-    pub fn new(base: DbPropertyRegistryRecord, geog: Option<Point<f64>>) -> Self {
-        let geometry = geog.map(Geometry::Point);
-        Self {
-            base,
-            geog: geometry,
-        }
-    }
-
-    pub fn point(&self) -> Option<&Point<f64>> {
-        if let Some(Geometry::Point(point)) = &self.geog {
-            Some(point)
-        } else {
-            None
-        }
-    }
-}
-
-impl DbPropertyRegistryRecordGeogAsText {
-    pub fn new(base: DbPropertyRegistryRecord, geog: Option<String>) -> Self {
-        Self { base, geog }
-    }
+    #[serde(
+        deserialize_with = "deserialize_optional_point",
+        serialize_with = "serialize_optional_point",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub geog: Option<Point<f64>>,
 }
 
 #[cfg(test)]
@@ -148,10 +149,10 @@ mod tests {
     #[test]
     fn test_property_registry_record() {
         let sample_point = point!(x: -73.5456, y: 45.5088);
-        let geometry = Geometry::Point(sample_point);
 
         let record = PropertyRegistryRecord {
             id_provinc: "123456789".to_string(),
+            geog: Some(sample_point),
             is_new: Some(true),
             date_entree: Some(20230101),
             anrole: Some(2023),
@@ -189,14 +190,13 @@ mod tests {
             addresses_count: Some(1),
             is_in_od_montreal: Some(true),
             is_ignored: Some(false),
-            geog: Some(geometry),
         };
 
         assert_eq!(record.id_provinc, "123456789");
         assert_eq!(record.code_mun, Some("12345".to_string()));
         assert_eq!(record.postal_code, Some("H2X1Y2".to_string()));
 
-        if let Some(Geometry::Point(point)) = &record.geog {
+        if let Some(point) = &record.geog {
             assert_eq!(point.x(), -73.5456);
             assert_eq!(point.y(), 45.5088);
         } else {
@@ -205,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn test_db_property_registry_record_geog_as_point() {
+    fn test_db_property_registry_record() {
         let sample_point = point!(x: -73.5456, y: 45.5088);
 
         let db_record = DbPropertyRegistryRecord {
@@ -247,70 +247,18 @@ mod tests {
             addresses_count: Some(1),
             is_in_od_montreal: Some(true),
             is_ignored: Some(false),
+            geog: Some(sample_point),
         };
 
-        let db_record_with_geog =
-            DbPropertyRegistryRecordGeogAsPoint::new(db_record, Some(sample_point));
+        assert_eq!(db_record.id_provinc, "123456789");
+        assert_eq!(db_record.code_mun, Some("12345".to_string()));
+        assert_eq!(db_record.postal_code, Some("H2X1Y2".to_string()));
 
-        assert_eq!(db_record_with_geog.base.id_provinc, "123456789");
-        assert_eq!(db_record_with_geog.base.code_mun, Some("12345".to_string()));
-        let point = db_record_with_geog.point();
-        assert!(point.is_some());
-        assert_eq!(point.unwrap().x(), -73.5456);
-        assert_eq!(point.unwrap().y(), 45.5088);
-    }
-
-    #[test]
-    fn test_db_property_registry_record_geog_as_text() {
-        let db_record = DbPropertyRegistryRecord {
-            id_provinc: "123456789".to_string(),
-            is_new: None,
-            date_entree: None,
-            anrole: None,
-            code_utilisation: None,
-            code_mun: None,
-            land_width_m: None,
-            land_area_sq_m: None,
-            building_levels: None,
-            building_start_date: None,
-            building_start_date_is_estimated: None,
-            building_levels_area_sq_m: None,
-            code_lien_physique: None,
-            building_flats: None,
-            building_rental_rooms: None,
-            building_non_flats_spaces: None,
-            value_land: None,
-            value_building: None,
-            value_total: None,
-            geog_changed_entrance_aligned: None,
-            geog_changed_entrance_aligned_distance_m: None,
-            value_changed: None,
-            postal_code: None,
-            non_contiguous_addresses: None,
-            addresses: None,
-            addresses_text: None,
-            code_utilisation_description: None,
-            count_addresses: None,
-            mat18_building_id: None,
-            mat18_local_id: None,
-            count_locals_in_building: None,
-            count_flats_in_building: None,
-            geog_approximate: None,
-            geog_approximate_max_error_distance_m: None,
-            geog_approximate_note: None,
-            addresses_count: None,
-            is_in_od_montreal: None,
-            is_ignored: None,
-        };
-
-        let geog_text = "POINT(-73.5456 45.5088)";
-        let db_record_with_geog =
-            DbPropertyRegistryRecordGeogAsText::new(db_record, Some(geog_text.to_string()));
-
-        assert_eq!(db_record_with_geog.base.id_provinc, "123456789");
-        assert_eq!(
-            db_record_with_geog.geog,
-            Some("POINT(-73.5456 45.5088)".to_string())
-        );
+        if let Some(point) = &db_record.geog {
+            assert_eq!(point.x(), -73.5456);
+            assert_eq!(point.y(), 45.5088);
+        } else {
+            panic!("Expected a Point geometry");
+        }
     }
 }

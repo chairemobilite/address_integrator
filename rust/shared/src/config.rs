@@ -74,14 +74,49 @@ fn get_env_path() -> PathBuf {
 
 /// Gets a value from environment variables with a default fallback
 /// Initializes config if not already done
+/// Automatically handles test mode: if TEST_MODE=true, tries TEST_<key> first, then <key>, then default
 pub fn get_env_value(key: &str, default: &str) -> String {
     // Initialize config if not already done
     init();
 
-    // Get from environment
-    match env::var(key) {
-        Ok(value) => value,
-        Err(_) => default.to_string(),
+    // Check if we're in test mode (avoid recursion by checking directly)
+    let test_mode = match env::var("TEST_MODE") {
+        Ok(value) => value.to_lowercase() == "true",
+        Err(_) => false,
+    };
+
+    if test_mode {
+        // Try TEST_<key> first
+        let test_key = format!("TEST_{}", key);
+        match env::var(&test_key) {
+            Ok(value) => return value,
+            Err(_) => {
+                // Fall back to regular key
+                match env::var(key) {
+                    Ok(value) => return value,
+                    Err(_) => return default.to_string(),
+                }
+            }
+        }
+    } else {
+        // Normal mode - use regular key
+        match env::var(key) {
+            Ok(value) => value,
+            Err(_) => default.to_string(),
+        }
+    }
+}
+
+/// Checks if the application is running in test mode
+/// Returns true if TEST_MODE environment variable is set to "true"
+pub fn is_test_mode() -> bool {
+    // Initialize config if not already done
+    init();
+
+    // Check directly to avoid recursion with get_env_value
+    match env::var("TEST_MODE") {
+        Ok(value) => value.to_lowercase() == "true",
+        Err(_) => false,
     }
 }
 
@@ -198,6 +233,87 @@ mod tests {
         match original_value {
             Some(val) => env::set_var("TEST_PRIORITY_VAR", val),
             None => env::remove_var("TEST_PRIORITY_VAR"),
+        }
+    }
+
+    #[test]
+    fn test_is_test_mode() {
+        // Backup existing value
+        let original_value = env::var("TEST_MODE").ok();
+
+        // Test default (false)
+        env::remove_var("TEST_MODE");
+        assert_eq!(is_test_mode(), false);
+
+        // Test true
+        env::set_var("TEST_MODE", "true");
+        assert_eq!(is_test_mode(), true);
+
+        // Test TRUE (case insensitive)
+        env::set_var("TEST_MODE", "TRUE");
+        assert_eq!(is_test_mode(), true);
+
+        // Test false
+        env::set_var("TEST_MODE", "false");
+        assert_eq!(is_test_mode(), false);
+
+        // Test other values (should be false)
+        env::set_var("TEST_MODE", "1");
+        assert_eq!(is_test_mode(), false);
+
+        // Restore original value
+        match original_value {
+            Some(val) => env::set_var("TEST_MODE", val),
+            None => env::remove_var("TEST_MODE"),
+        }
+    }
+
+    #[test]
+    fn test_get_env_value_with_test_mode() {
+        // Use unique variable names to avoid conflicts with .env file
+        let test_key = "TEST_CONFIG_UNIQUE_VAR";
+        let regular_key = "CONFIG_UNIQUE_VAR";
+
+        // Backup existing values
+        let original_test_mode = env::var("TEST_MODE").ok();
+        let original_regular = env::var(regular_key).ok();
+        let original_test = env::var(test_key).ok();
+
+        // Test normal mode (TEST_MODE not set)
+        env::remove_var("TEST_MODE");
+        env::set_var(regular_key, "production_value");
+        env::set_var(test_key, "test_value");
+
+        assert_eq!(get_env_value(regular_key, "default"), "production_value");
+
+        // Test test mode - should prefer TEST_ prefix
+        env::set_var("TEST_MODE", "true");
+        assert_eq!(get_env_value(regular_key, "default"), "test_value");
+
+        // Test test mode with no TEST_ prefix - should fall back to regular variable
+        env::remove_var(test_key);
+        assert_eq!(get_env_value(regular_key, "default"), "production_value");
+
+        // Test test mode with neither variable - should use default
+        env::remove_var(regular_key);
+        assert_eq!(get_env_value(regular_key, "default"), "default");
+
+        // Test normal mode with default
+        env::set_var("TEST_MODE", "false");
+        assert_eq!(get_env_value(regular_key, "default"), "default");
+
+        // Restore original values
+        match original_test_mode {
+            Some(val) => env::set_var("TEST_MODE", val),
+            None => env::remove_var("TEST_MODE"),
+        }
+        match original_regular {
+            Some(val) => env::set_var(regular_key, val),
+            None => env::remove_var(regular_key),
+        }
+        match original_test {
+            Some(val) => env::set_var(test_key, val),
+            None => env::remove_var(test_key),
         }
     }
 }
