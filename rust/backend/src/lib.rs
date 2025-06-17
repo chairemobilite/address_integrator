@@ -15,6 +15,7 @@ pub mod db {
     }
     pub mod stat_can_oda {
         pub mod connection;
+        pub mod queries;
     }
     pub mod quebec_odonyms {
         pub mod connection;
