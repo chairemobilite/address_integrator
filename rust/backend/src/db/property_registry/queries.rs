@@ -1,12 +1,19 @@
 //! Query functions for Property Registry database operations
 
 use crate::db::property_registry::connection::{
-    get_full_addresses_table, get_full_property_registry_table, get_pool,
+    get_full_addresses_table, get_full_property_registry_table, get_pool, get_schema,
 };
 use anyhow::Result;
 use geo::point;
 use shared::types::property_registry::DbPropertyRegistryRecord;
 use sqlx::{Pool, Postgres, Row};
+
+/// Street name record from property registry view
+#[derive(Debug, Clone)]
+pub struct PropertyRegistryStreetName {
+    pub municipality_code: String,
+    pub street_name: String,
+}
 
 /// Property Registry Address record from database
 #[derive(Debug, Clone)]
@@ -130,6 +137,106 @@ pub async fn fetch_pr_records_by_municipality_code(
     }
 
     Ok(records)
+}
+
+/// Fetch street names from property registry view by municipality code
+pub async fn fetch_street_names_by_municipality_code(
+    municipality_code: &str,
+    pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
+    let db_pool = match pool {
+        Some(p) => p,
+        None => get_pool().await,
+    };
+
+    let schema = get_schema();
+
+    let query = format!(
+        r#"
+        SELECT municipality_code, street_name
+        FROM {}.property_registry_street_names_by_municipality_code
+        WHERE municipality_code = $1
+        ORDER BY street_name
+    "#,
+        schema
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .fetch_all(db_pool)
+        .await?;
+
+    let mut street_names = Vec::new();
+    for row in rows {
+        let street_name = PropertyRegistryStreetName {
+            municipality_code: row.get("municipality_code"),
+            street_name: row.get("street_name"),
+        };
+        street_names.push(street_name);
+    }
+
+    Ok(street_names)
+}
+
+/// Search street names from property registry view by name pattern and municipality code
+pub async fn search_street_names_by_pattern(
+    name_pattern: &str,
+    municipality_code: Option<&str>,
+    limit: Option<i32>,
+    pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
+    let db_pool = match pool {
+        Some(p) => p,
+        None => get_pool().await,
+    };
+
+    let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
+
+    let (where_clause, bind_count) = if municipality_code.is_some() {
+        (
+            "WHERE LOWER(street_name) LIKE LOWER($1) AND municipality_code = $2",
+            2,
+        )
+    } else {
+        ("WHERE LOWER(street_name) LIKE LOWER($1)", 1)
+    };
+
+    let query = format!(
+        r#"
+        SELECT municipality_code, street_name
+        FROM property_registry_street_names_by_municipality_code
+        {}
+        ORDER BY street_name
+        {}
+        "#,
+        where_clause, limit_clause
+    );
+
+    let search_pattern = format!("%{}%", name_pattern);
+
+    let rows = if bind_count == 2 {
+        sqlx::query(&query)
+            .bind(&search_pattern)
+            .bind(municipality_code.unwrap())
+            .fetch_all(db_pool)
+            .await?
+    } else {
+        sqlx::query(&query)
+            .bind(&search_pattern)
+            .fetch_all(db_pool)
+            .await?
+    };
+
+    let mut street_names = Vec::new();
+    for row in rows {
+        let street_name = PropertyRegistryStreetName {
+            municipality_code: row.get("municipality_code"),
+            street_name: row.get("street_name"),
+        };
+        street_names.push(street_name);
+    }
+
+    Ok(street_names)
 }
 
 /// Search Property Registry records by address street name pattern

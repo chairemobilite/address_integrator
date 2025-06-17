@@ -24,7 +24,7 @@ pub fn get_connection_string() -> String {
 
 /// Get the database schema from environment variables
 pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| config::get_env_value("DB_PROPERTY_REGISTRY_SCHEMA", "2024"))
+    SCHEMA.get_or_init(|| config::get_env_value("DB_PROPERTY_REGISTRY_SCHEMA", "property_registry"))
 }
 
 /// Get the main property registry table name from environment variables
@@ -38,7 +38,7 @@ pub fn get_addresses_table() -> &'static str {
     ADDRESSES_TABLE_NAME.get_or_init(|| {
         config::get_env_value(
             "DB_PROPERTY_REGISTRY_TABLE_ADDRESSES",
-            "role_foncier_adresses",
+            "property_registry_addresses",
         )
     })
 }
