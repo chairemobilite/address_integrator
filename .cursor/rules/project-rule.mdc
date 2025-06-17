@@ -64,3 +64,7 @@ The backend code should be in rust inside the rust directory, but db migrations 
 - PostGIS implementation for spatial data management
 - Municipality-based processing approach
 - Separation of unit/apartment numbers for multi-unit buildings, though not all units are published, especially for non-residential/commercial/industrial buildings
+
+To get table content (columns and foregin keys), see the migrations files in backend/src/db/*/migrations where * is the object type/data source
+
+All backend code must be written in rust (in the /rust/ directory) except migrations which are in typescript in the /backend/src/db/*/migrations directory
