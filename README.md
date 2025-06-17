@@ -44,7 +44,7 @@ Contains address points across Quebec (postal code available in paid version). F
 
 ### Odonymes officiels et desofficialisés (Québec)
 
-Official and former street names in Quebec, maintained by the [Commission de toponymie du Québec](https://toponymie.gouv.qc.ca/ct/accueil.aspx).
+Official and former street names in Quebec, maintained by the [Commission de toponymie du Québec](https://toponymie.gouv.qc.ca/ct/accueil.aspx). For more information on how to use the uppercase or lowercase for prepositions inside street names (odonyms), see this [webpage](https://vitrinelinguistique.oqlf.gouv.qc.ca/21323/la-typographie/majuscules/emploi-de-la-majuscule-pour-des-types-de-denominations/majuscule-aux-noms-de-voies-de-communication)
 
 ### Quebec Municipalities, MRCs, and Arrondissements (Répertoire des municipalités du Québec)
 
