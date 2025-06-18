@@ -11,7 +11,7 @@ use sqlx::{Pool, Postgres, Row};
 /// Street name record from property registry view
 #[derive(Debug, Clone)]
 pub struct PropertyRegistryStreetName {
-    pub municipality_code: String,
+    pub municipality_code: i32,
     pub street_name: String,
 }
 
@@ -21,6 +21,7 @@ pub struct DbPropertyRegistryAddressRecord {
     pub id: i32,
     pub id_provinc: String,
     pub code_mun: Option<String>,
+    pub code_int: Option<i32>,
     pub postal_code: Option<String>,
     pub address_civic_number_start: Option<i32>,
     pub address_civic_letter_start: Option<String>,
@@ -37,7 +38,7 @@ pub struct DbPropertyRegistryAddressRecord {
 
 /// Fetch Property Registry records by municipality code
 pub async fn fetch_pr_records_by_municipality_code(
-    municipality_code: &str,
+    municipality_code: i32,
     limit: Option<i32>,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
@@ -50,7 +51,7 @@ pub async fn fetch_pr_records_by_municipality_code(
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let query = format!(
-        r#"SELECT id_provinc, is_new, date_entree, anrole, code_utilisation, code_mun,
+        r#"SELECT id_provinc, is_new, date_entree, anrole, code_utilisation, code_mun, code_int,
            land_width_m, land_area_sq_m, building_levels, building_start_date,
            building_start_date_is_estimated, building_levels_area_sq_m, code_lien_physique,
            building_flats, building_rental_rooms, building_non_flats_spaces,
@@ -62,7 +63,7 @@ pub async fn fetch_pr_records_by_municipality_code(
            geog_approximate_note, addresses_count, is_in_od_montreal, is_ignored,
            ST_AsGeoJSON(geog) as geog_json
            FROM {}
-           WHERE code_mun = $1
+           WHERE code_int = $1
            ORDER BY id_provinc
            {}"#,
         table_name, limit_clause
@@ -97,6 +98,7 @@ pub async fn fetch_pr_records_by_municipality_code(
             anrole: row.get("anrole"),
             code_utilisation: row.get("code_utilisation"),
             code_mun: row.get("code_mun"),
+            code_int: row.get("code_int"),
             land_width_m: row.get("land_width_m"),
             land_area_sq_m: row.get("land_area_sq_m"),
             building_levels: row.get("building_levels"),
@@ -141,7 +143,7 @@ pub async fn fetch_pr_records_by_municipality_code(
 
 /// Fetch street names from property registry view by municipality code
 pub async fn fetch_street_names_by_municipality_code(
-    municipality_code: &str,
+    municipality_code: i32,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
     let db_pool = match pool {
@@ -153,9 +155,9 @@ pub async fn fetch_street_names_by_municipality_code(
 
     let query = format!(
         r#"
-        SELECT municipality_code, street_name
+        SELECT code_int, street_name
         FROM {}.property_registry_street_names_by_municipality_code
-        WHERE municipality_code = $1
+        WHERE code_int = $1
         ORDER BY street_name
     "#,
         schema
@@ -169,7 +171,7 @@ pub async fn fetch_street_names_by_municipality_code(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = PropertyRegistryStreetName {
-            municipality_code: row.get("municipality_code"),
+            municipality_code: row.get("code_int"),
             street_name: row.get("street_name"),
         };
         street_names.push(street_name);
@@ -181,7 +183,7 @@ pub async fn fetch_street_names_by_municipality_code(
 /// Search street names from property registry view by name pattern and municipality code
 pub async fn search_street_names_by_pattern(
     name_pattern: &str,
-    municipality_code: Option<&str>,
+    municipality_code: Option<i32>,
     limit: Option<i32>,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
@@ -194,7 +196,7 @@ pub async fn search_street_names_by_pattern(
 
     let (where_clause, bind_count) = if municipality_code.is_some() {
         (
-            "WHERE LOWER(street_name) LIKE LOWER($1) AND municipality_code = $2",
+            "WHERE LOWER(street_name) LIKE LOWER($1) AND code_int = $2",
             2,
         )
     } else {
@@ -203,7 +205,7 @@ pub async fn search_street_names_by_pattern(
 
     let query = format!(
         r#"
-        SELECT municipality_code, street_name
+        SELECT code_int, street_name
         FROM property_registry_street_names_by_municipality_code
         {}
         ORDER BY street_name
@@ -217,7 +219,7 @@ pub async fn search_street_names_by_pattern(
     let rows = if bind_count == 2 {
         sqlx::query(&query)
             .bind(&search_pattern)
-            .bind(municipality_code.unwrap())
+            .bind(municipality_code.unwrap_or(0))
             .fetch_all(db_pool)
             .await?
     } else {
@@ -230,7 +232,7 @@ pub async fn search_street_names_by_pattern(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = PropertyRegistryStreetName {
-            municipality_code: row.get("municipality_code"),
+            municipality_code: row.get("code_int"),
             street_name: row.get("street_name"),
         };
         street_names.push(street_name);
@@ -254,7 +256,7 @@ pub async fn search_pr_records_by_address_street(
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let query = format!(
-        r#"SELECT id_provinc, is_new, date_entree, anrole, code_utilisation, code_mun,
+        r#"SELECT id_provinc, is_new, date_entree, anrole, code_utilisation, code_mun, code_int,
            land_width_m, land_area_sq_m, building_levels, building_start_date,
            building_start_date_is_estimated, building_levels_area_sq_m, code_lien_physique,
            building_flats, building_rental_rooms, building_non_flats_spaces,
@@ -303,6 +305,7 @@ pub async fn search_pr_records_by_address_street(
             anrole: row.get("anrole"),
             code_utilisation: row.get("code_utilisation"),
             code_mun: row.get("code_mun"),
+            code_int: row.get("code_int"),
             land_width_m: row.get("land_width_m"),
             land_area_sq_m: row.get("land_area_sq_m"),
             building_levels: row.get("building_levels"),
@@ -362,7 +365,7 @@ pub async fn find_pr_records_near_point(
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let query = format!(
-        r#"SELECT id_provinc, is_new, date_entree, anrole, code_utilisation, code_mun,
+        r#"SELECT id_provinc, is_new, date_entree, anrole, code_utilisation, code_mun, code_int,
            land_width_m, land_area_sq_m, building_levels, building_start_date,
            building_start_date_is_estimated, building_levels_area_sq_m, code_lien_physique,
            building_flats, building_rental_rooms, building_non_flats_spaces,
@@ -414,6 +417,7 @@ pub async fn find_pr_records_near_point(
             anrole: row.get("anrole"),
             code_utilisation: row.get("code_utilisation"),
             code_mun: row.get("code_mun"),
+            code_int: row.get("code_int"),
             land_width_m: row.get("land_width_m"),
             land_area_sq_m: row.get("land_area_sq_m"),
             building_levels: row.get("building_levels"),
@@ -469,7 +473,7 @@ pub async fn fetch_pr_addresses_by_property_id(
     let table_name = get_full_addresses_table();
 
     let query = format!(
-        r#"SELECT id, id_provinc, code_mun, postal_code, address_civic_number_start,
+        r#"SELECT id, id_provinc, code_mun, code_int, postal_code, address_civic_number_start,
            address_civic_letter_start, address_civic_number_end, address_civic_letter_end,
            code_generique_adresse, code_lien_adresse, address_street_name,
            code_orientation_adresse, address_app_number, address_complement, value_changed
@@ -490,6 +494,7 @@ pub async fn fetch_pr_addresses_by_property_id(
             id: row.get("id"),
             id_provinc: row.get("id_provinc"),
             code_mun: row.get("code_mun"),
+            code_int: row.get("code_int"),
             postal_code: row.get("postal_code"),
             address_civic_number_start: row.get("address_civic_number_start"),
             address_civic_letter_start: row.get("address_civic_letter_start"),

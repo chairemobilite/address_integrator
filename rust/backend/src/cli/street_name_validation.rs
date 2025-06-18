@@ -6,6 +6,11 @@ use shared::config::normalize_latin_text;
 use std::collections::HashSet;
 use std::fs;
 
+use crate::utils::municipality::parse_municipality_code;
+
+use crate::db::dgeq::queries::{
+    fetch_street_names_by_municipality_code as fetch_dgeq_street_names, DgeqStreetName,
+};
 use crate::db::openstreetmap::queries::{
     fetch_street_names_by_municipality_code as fetch_osm_street_names, OsmStreetName,
 };
@@ -43,13 +48,13 @@ pub async fn get_municipality_input() -> Result<Municipality> {
 
     if is_municipality_code(trimmed_input) {
         // User entered a code, try to find exact match
-        match get_municipality_by_code(trimmed_input).await? {
+        match get_municipality_by_code(parse_municipality_code(trimmed_input)?).await? {
             Some(municipality) => {
                 println!(
                     "{} Found municipality: {} ({})",
                     "✅".green(),
                     municipality.name.cyan(),
-                    municipality.code.yellow()
+                    municipality.code_int.unwrap_or(0).to_string().yellow()
                 );
                 Ok(municipality)
             }
@@ -76,7 +81,7 @@ pub async fn get_municipality_input() -> Result<Municipality> {
                 "{} Found municipality: {} ({})",
                 "✅".green(),
                 municipality.name.cyan(),
-                municipality.code.yellow()
+                municipality.code_int.unwrap_or(0).to_string().yellow()
             );
             Ok(municipality)
         } else {
@@ -119,6 +124,7 @@ fn export_to_csv(
     odonym_streets: &[QuebecOdonymStreetName],
     osm_streets: &[OsmStreetName],
     stat_can_oda_streets: &[StatCanOdaStreetName],
+    dgeq_streets: &[DgeqStreetName],
     municipality_code: i32,
 ) -> Result<()> {
     // Create tmp directory if it doesn't exist
@@ -188,6 +194,20 @@ fn export_to_csv(
     }
     stat_can_oda_writer.flush()?;
 
+    // Export DGEQ data
+    let dgeq_filename = format!("{}/{}_streets_dgeq.csv", tmp_dir, municipality_code);
+    let mut dgeq_writer = Writer::from_path(&dgeq_filename)?;
+
+    // Write header
+    dgeq_writer.write_record(&["original_name", "normalized_name"])?;
+
+    // Write data
+    for street in dgeq_streets {
+        let normalized = normalize_street_name(&street.street_name);
+        dgeq_writer.write_record(&[&street.street_name, &normalized])?;
+    }
+    dgeq_writer.flush()?;
+
     println!("   {} Exported data to CSV files:", "💾".green());
     println!("      • Property Registry: {}", pr_filename.cyan());
     println!("      • Quebec Odonyms: {}", odonym_filename.cyan());
@@ -196,6 +216,7 @@ fn export_to_csv(
         "      • Statistics Canada ODA: {}",
         stat_can_oda_filename.cyan()
     );
+    println!("      • DGEQ: {}", dgeq_filename.cyan());
 
     Ok(())
 }
@@ -208,13 +229,10 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         "🔍 Fetching street names from all sources...".bold().blue()
     );
 
-    // Convert municipality code to string for property registry query
-    let municipality_code_str = municipality_code.to_string();
-
     // Fetch from Property Registry
     println!("   {} Fetching from Property Registry...", "📋".yellow());
     let property_registry_streets =
-        match fetch_property_registry_street_names(&municipality_code_str, None).await {
+        match fetch_property_registry_street_names(municipality_code, None).await {
             Ok(streets) => {
                 println!(
                     "   {} Found {} street names from Property Registry",
@@ -299,6 +317,27 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         }
     };
 
+    // Fetch from DGEQ
+    println!("   {} Fetching from DGEQ...", "🏛️".yellow());
+    let dgeq_streets = match fetch_dgeq_street_names(municipality_code).await {
+        Ok(streets) => {
+            println!(
+                "   {} Found {} street names from DGEQ",
+                "✅".green(),
+                streets.len().to_string().cyan(),
+            );
+            streets
+        }
+        Err(e) => {
+            println!(
+                "   {} Error fetching from DGEQ: {}",
+                "❌".red(),
+                e.to_string().red()
+            );
+            Vec::new()
+        }
+    };
+
     // Generate detailed statistics
     println!();
     println!("{}", "📊 Street Name Analysis & Statistics".bold().blue());
@@ -308,6 +347,7 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         && odonym_streets.is_empty()
         && osm_streets.is_empty()
         && stat_can_oda_streets.is_empty()
+        && dgeq_streets.is_empty()
     {
         println!("   {} No street names found from any source", "⚠️".yellow());
         return Ok(());
@@ -444,6 +484,7 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         &odonym_streets,
         &osm_streets,
         &stat_can_oda_streets,
+        &dgeq_streets,
         municipality_code,
     ) {
         println!(
@@ -510,7 +551,6 @@ mod tests {
     fn test_municipality_display_name() {
         let municipality = Municipality {
             id: 1,
-            code: "12345".to_string(),
             code_int: Some(12345),
             name: "Montreal".to_string(),
         };

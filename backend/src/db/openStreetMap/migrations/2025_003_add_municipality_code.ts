@@ -11,13 +11,13 @@ const addressesTableName =
 export const up = async function (knex: Knex): Promise<void> {
     // Add municipality_code column to streets table
     await knex.schema.alterTable(streetsTableName, (table) => {
-        table.string('municipality_code').nullable();
+        table.integer('municipality_code').nullable();
         table.index('municipality_code');
     });
 
     // Add municipality_code column to addresses table
     await knex.schema.alterTable(addressesTableName, (table) => {
-        table.string('municipality_code').nullable();
+        table.integer('municipality_code').nullable();
         table.index('municipality_code');
     });
 };

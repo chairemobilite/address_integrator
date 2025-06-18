@@ -99,7 +99,7 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     assert_eq!(street.osm_id, "way/12345");
     assert_eq!(street.element_type, "way");
     assert_eq!(street.element_id, 12345);
-    assert_eq!(street.municipality_code, Some("98765".to_string()));
+    assert_eq!(street.municipality_code, Some(98765));
     assert_eq!(street.highway, Some("residential".to_string()));
     assert_eq!(street.name, Some("Rue de Test".to_string()));
     assert_eq!(street.official_name, Some("Rue de Test".to_string()));

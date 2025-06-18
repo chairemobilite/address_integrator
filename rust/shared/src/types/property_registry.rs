@@ -55,6 +55,7 @@ pub struct PropertyRegistryRecord {
     pub anrole: Option<i32>,
     pub code_utilisation: Option<i32>,
     pub code_mun: Option<String>,
+    pub code_int: Option<i32>,
     pub land_width_m: Option<f64>,
     pub land_area_sq_m: Option<f64>,
     pub building_levels: Option<i32>,
@@ -100,6 +101,7 @@ pub struct DbPropertyRegistryRecord {
     pub anrole: Option<i32>,
     pub code_utilisation: Option<i32>,
     pub code_mun: Option<String>,
+    pub code_int: Option<i32>,
     pub land_width_m: Option<f64>,
     pub land_area_sq_m: Option<f64>,
     pub building_levels: Option<i32>,
@@ -158,6 +160,7 @@ mod tests {
             anrole: Some(2023),
             code_utilisation: Some(1000),
             code_mun: Some("12345".to_string()),
+            code_int: Some(12345),
             land_width_m: Some(25.5),
             land_area_sq_m: Some(450.75),
             building_levels: Some(3),
@@ -194,6 +197,7 @@ mod tests {
 
         assert_eq!(record.id_provinc, "123456789");
         assert_eq!(record.code_mun, Some("12345".to_string()));
+        assert_eq!(record.code_int, Some(12345));
         assert_eq!(record.postal_code, Some("H2X1Y2".to_string()));
 
         if let Some(point) = &record.geog {
@@ -215,6 +219,7 @@ mod tests {
             anrole: Some(2023),
             code_utilisation: Some(1000),
             code_mun: Some("12345".to_string()),
+            code_int: Some(12345),
             land_width_m: Some(25.5),
             land_area_sq_m: Some(450.75),
             building_levels: Some(3),
@@ -252,6 +257,7 @@ mod tests {
 
         assert_eq!(db_record.id_provinc, "123456789");
         assert_eq!(db_record.code_mun, Some("12345".to_string()));
+        assert_eq!(db_record.code_int, Some(12345));
         assert_eq!(db_record.postal_code, Some("H2X1Y2".to_string()));
 
         if let Some(point) = &db_record.geog {

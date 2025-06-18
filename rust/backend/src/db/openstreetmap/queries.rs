@@ -59,7 +59,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
     );
 
     let streets_db = sqlx::query_as::<_, OsmStreetWithIdAndTagsDb>(&query)
-        .bind(municipality_code.to_string())
+        .bind(municipality_code)
         .fetch_all(pool)
         .await?;
 
@@ -75,7 +75,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 /// Simple street name record from OpenStreetMap
 #[derive(Debug, Clone)]
 pub struct OsmStreetName {
-    pub municipality_code: String,
+    pub municipality_code: i32,
     pub street_name: String,
 }
 
@@ -116,7 +116,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     );
 
     let rows = sqlx::query(&query)
-        .bind(municipality_code.to_string())
+        .bind(municipality_code)
         .fetch_all(pool)
         .await?;
 
@@ -149,7 +149,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: Some("Rue Sainte-Catherine Ouest".to_string()),
@@ -220,7 +220,7 @@ mod tests {
             osm_id: "way/67890".to_string(),
             element_type: "way".to_string(),
             element_id: 67890,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("primary".to_string()),
             name: Some("Boulevard René-Lévesque".to_string()),
             name_left: None,
@@ -263,7 +263,7 @@ mod tests {
             osm_id: "way/99999".to_string(),
             element_type: "way".to_string(),
             element_id: 99999,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Test Street".to_string()),
             name_left: None,
@@ -301,7 +301,7 @@ mod tests {
             osm_id: "way/11111".to_string(),
             element_type: "way".to_string(),
             element_id: 11111,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Multi Language Street".to_string()),
             name_left: None,

@@ -21,10 +21,10 @@ pub fn csv_official_to_db(csv_record: &OfficialOdonymCsvRecord) -> DbOfficialOdo
         name: csv_record.name.clone(),
         mtq_number: csv_record.mtq_number.clone(),
         entity_type: csv_record.entity_type.clone(),
-        geographic_code: csv_record.geographic_code,
+        code_int: csv_record.code_int,
         municipality: csv_record.municipality.clone(),
         designation: csv_record.designation.clone(),
-        geographic_code_before_merger: csv_record.geographic_code_before_merger,
+        code_int_before_merger: csv_record.code_int_before_merger,
         municipality_before_merger: csv_record.municipality_before_merger.clone(),
         designation_before_merger: csv_record.designation_before_merger.clone(),
         decision_date: csv_record.decision_date.clone(),
@@ -57,10 +57,10 @@ pub fn csv_desofficialized_to_db(
         official_name_id: csv_record.official_name_id,
         official_name: csv_record.official_name.clone(),
         entity_type: csv_record.entity_type.clone(),
-        geographic_code: csv_record.geographic_code,
+        code_int: csv_record.code_int,
         municipality: csv_record.municipality.clone(),
         designation: csv_record.designation.clone(),
-        geographic_code_before_merger: csv_record.geographic_code_before_merger,
+        code_int_before_merger: csv_record.code_int_before_merger,
         municipality_before_merger: csv_record.municipality_before_merger.clone(),
         designation_before_merger: csv_record.designation_before_merger.clone(),
         decision_date: csv_record.decision_date.clone(),
@@ -90,10 +90,10 @@ pub fn from_db_official(db_record: &DbOfficialOdonymRecord) -> OfficialOdonymRec
         publication_date: db_record.publication_date.clone(),
         base: BaseOdonymFields {
             entity_type: db_record.entity_type.clone(),
-            geographic_code: db_record.geographic_code,
+            code_int: db_record.code_int,
             municipality: db_record.municipality.clone(),
             designation: db_record.designation.clone(),
-            geographic_code_before_merger: db_record.geographic_code_before_merger,
+            code_int_before_merger: db_record.code_int_before_merger,
             municipality_before_merger: db_record.municipality_before_merger.clone(),
             designation_before_merger: db_record.designation_before_merger.clone(),
             decision_date: db_record.decision_date.clone(),
@@ -125,10 +125,10 @@ pub fn from_db_desofficialized(
         official_name: db_record.official_name.clone(),
         base: BaseOdonymFields {
             entity_type: db_record.entity_type.clone(),
-            geographic_code: db_record.geographic_code,
+            code_int: db_record.code_int,
             municipality: db_record.municipality.clone(),
             designation: db_record.designation.clone(),
-            geographic_code_before_merger: db_record.geographic_code_before_merger,
+            code_int_before_merger: db_record.code_int_before_merger,
             municipality_before_merger: db_record.municipality_before_merger.clone(),
             designation_before_merger: db_record.designation_before_merger.clone(),
             decision_date: db_record.decision_date.clone(),
@@ -155,10 +155,10 @@ pub fn official_to_db(record: &OfficialOdonymRecord) -> DbOfficialOdonymRecord {
         name: record.name.clone(),
         mtq_number: record.mtq_number.clone(),
         entity_type: record.base.entity_type.clone(),
-        geographic_code: record.base.geographic_code,
+        code_int: record.base.code_int,
         municipality: record.base.municipality.clone(),
         designation: record.base.designation.clone(),
-        geographic_code_before_merger: record.base.geographic_code_before_merger,
+        code_int_before_merger: record.base.code_int_before_merger,
         municipality_before_merger: record.base.municipality_before_merger.clone(),
         designation_before_merger: record.base.designation_before_merger.clone(),
         decision_date: record.base.decision_date.clone(),
@@ -191,10 +191,10 @@ pub fn desofficialized_to_db(
         official_name_id: record.official_name_id,
         official_name: record.official_name.clone(),
         entity_type: record.base.entity_type.clone(),
-        geographic_code: record.base.geographic_code,
+        code_int: record.base.code_int,
         municipality: record.base.municipality.clone(),
         designation: record.base.designation.clone(),
-        geographic_code_before_merger: record.base.geographic_code_before_merger,
+        code_int_before_merger: record.base.code_int_before_merger,
         municipality_before_merger: record.base.municipality_before_merger.clone(),
         designation_before_merger: record.base.designation_before_merger.clone(),
         decision_date: record.base.decision_date.clone(),
@@ -218,10 +218,10 @@ mod tests {
             name: "Rue Sherbrooke".to_string(),
             mtq_number: Some("MTQ-123".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 12345,
+            code_int: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
-            geographic_code_before_merger: Some(65535),
+            code_int_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
             designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(db_record.name, "Rue Sherbrooke");
         assert_eq!(db_record.mtq_number, Some("MTQ-123".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 12345);
+        assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
         assert_eq!(db_record.publication_date, "2023-01-15");
@@ -252,10 +252,10 @@ mod tests {
             official_name_id: Some(12345),
             official_name: Some("Rue Sherbrooke".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 12345,
+            code_int: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
-            geographic_code_before_merger: Some(65535),
+            code_int_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
             designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(db_record.official_name_id, Some(12345));
         assert_eq!(db_record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 12345);
+        assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
     }
@@ -285,10 +285,10 @@ mod tests {
             name: "Rue Sherbrooke".to_string(),
             mtq_number: Some("MTQ-123".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 12345,
+            code_int: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
-            geographic_code_before_merger: Some(65535),
+            code_int_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
             designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(record.mtq_number, Some("MTQ-123".to_string()));
         assert_eq!(record.publication_date, "2023-01-15");
         assert_eq!(record.base.entity_type, "Voie de communication");
-        assert_eq!(record.base.geographic_code, 12345);
+        assert_eq!(record.base.code_int, 12345);
         assert_eq!(record.base.municipality, "Montréal");
         assert_eq!(record.base.decision_date, "2022-12-01");
     }
@@ -322,10 +322,10 @@ mod tests {
             official_name_id: Some(12345),
             official_name: Some("Rue Sherbrooke".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 12345,
+            code_int: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
-            geographic_code_before_merger: Some(65535),
+            code_int_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
             designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(record.official_name_id, Some(12345));
         assert_eq!(record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(record.base.entity_type, "Voie de communication");
-        assert_eq!(record.base.geographic_code, 12345);
+        assert_eq!(record.base.code_int, 12345);
         assert_eq!(record.base.municipality, "Montréal");
         assert_eq!(record.base.decision_date, "2022-12-01");
     }
@@ -359,10 +359,10 @@ mod tests {
             publication_date: "2023-01-15".to_string(),
             base: BaseOdonymFields {
                 entity_type: "Voie de communication".to_string(),
-                geographic_code: 12345,
+                code_int: 12345,
                 municipality: "Montréal".to_string(),
                 designation: Some("Ville".to_string()),
-                geographic_code_before_merger: Some(65535),
+                code_int_before_merger: Some(65535),
                 municipality_before_merger: Some("Ville-Marie".to_string()),
                 designation_before_merger: Some("Borough".to_string()),
                 decision_date: "2022-12-01".to_string(),
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(db_record.name, "Rue Sherbrooke");
         assert_eq!(db_record.mtq_number, Some("MTQ-123".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 12345);
+        assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
         assert_eq!(db_record.publication_date, "2023-01-15");
@@ -395,10 +395,10 @@ mod tests {
             official_name: Some("Rue Sherbrooke".to_string()),
             base: BaseOdonymFields {
                 entity_type: "Voie de communication".to_string(),
-                geographic_code: 12345,
+                code_int: 12345,
                 municipality: "Montréal".to_string(),
                 designation: Some("Ville".to_string()),
-                geographic_code_before_merger: Some(65535),
+                code_int_before_merger: Some(65535),
                 municipality_before_merger: Some("Ville-Marie".to_string()),
                 designation_before_merger: Some("Borough".to_string()),
                 decision_date: "2022-12-01".to_string(),
@@ -417,7 +417,7 @@ mod tests {
         assert_eq!(db_record.official_name_id, Some(12345));
         assert_eq!(db_record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(db_record.entity_type, "Voie de communication");
-        assert_eq!(db_record.geographic_code, 12345);
+        assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
         assert_eq!(db_record.decision_date, "2022-12-01");
     }

@@ -37,13 +37,13 @@ pub async fn fetch_official_odonyms_by_municipality_code_with_pool(
     let query = format!(
         r#"
         SELECT 
-            id, name, mtq_number, entity_type, geographic_code, municipality,
-            designation, geographic_code_before_merger, municipality_before_merger,
+            id, name, mtq_number, entity_type, code_int, municipality,
+            designation, code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, publication_date,
             linguistic_origin, specific_part, generic_part, gender,
             created_at, updated_at
         FROM {}
-        WHERE geographic_code = $1
+        WHERE code_int = $1
         ORDER BY name, id
         "#,
         table_name
@@ -86,12 +86,12 @@ pub async fn fetch_desofficialized_odonyms_by_municipality_code_with_pool(
         r#"
         SELECT 
             id, original_id, former_official_name, official_name_id, official_name,
-            entity_type, geographic_code, municipality, designation,
-            geographic_code_before_merger, municipality_before_merger,
+            entity_type, code_int, municipality, designation,
+            code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, linguistic_origin,
             specific_part, generic_part, gender, created_at, updated_at
         FROM {}
-        WHERE geographic_code = $1
+        WHERE code_int = $1
         ORDER BY former_official_name, original_id
         "#,
         table_name
@@ -166,10 +166,10 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     let query = format!(
         r#"
         SELECT 
-            geographic_code, 
+            code_int, 
             TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))) as street_name
         FROM {}
-        WHERE geographic_code = $1
+        WHERE code_int = $1
         ORDER BY street_name
         "#,
         official_table //, desofficialized_table
@@ -183,7 +183,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = QuebecOdonymStreetName {
-            municipality_code: row.get("geographic_code"),
+            municipality_code: row.get("code_int"),
             street_name: row.get("street_name"),
         };
         street_names.push(street_name);
@@ -219,10 +219,7 @@ pub async fn search_official_odonyms_by_name_with_pool(
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let (where_clause, bind_count) = if municipality_code.is_some() {
-        (
-            "WHERE LOWER(name) LIKE LOWER($1) AND geographic_code = $2",
-            2,
-        )
+        ("WHERE LOWER(name) LIKE LOWER($1) AND code_int = $2", 2)
     } else {
         ("WHERE LOWER(name) LIKE LOWER($1)", 1)
     };
@@ -230,8 +227,8 @@ pub async fn search_official_odonyms_by_name_with_pool(
     let query = format!(
         r#"
         SELECT 
-            id, name, mtq_number, entity_type, geographic_code, municipality,
-            designation, geographic_code_before_merger, municipality_before_merger,
+            id, name, mtq_number, entity_type, code_int, municipality,
+            designation, code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, publication_date,
             linguistic_origin, specific_part, generic_part, gender,
             created_at, updated_at
@@ -294,7 +291,7 @@ pub async fn search_desofficialized_odonyms_by_name_with_pool(
 
     let (where_clause, bind_count) = if municipality_code.is_some() {
         (
-            "WHERE LOWER(former_official_name) LIKE LOWER($1) AND geographic_code = $2",
+            "WHERE LOWER(former_official_name) LIKE LOWER($1) AND code_int = $2",
             2,
         )
     } else {
@@ -305,8 +302,8 @@ pub async fn search_desofficialized_odonyms_by_name_with_pool(
         r#"
         SELECT 
             id, original_id, former_official_name, official_name_id, official_name,
-            entity_type, geographic_code, municipality, designation,
-            geographic_code_before_merger, municipality_before_merger,
+            entity_type, code_int, municipality, designation,
+            code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, linguistic_origin,
             specific_part, generic_part, gender, created_at, updated_at
         FROM {}
@@ -351,20 +348,20 @@ mod tests {
         let query = format!(
             r#"
         SELECT 
-            id, name, mtq_number, entity_type, geographic_code, municipality,
-            designation, geographic_code_before_merger, municipality_before_merger,
+            id, name, mtq_number, entity_type, code_int, municipality,
+            designation, code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, publication_date,
             linguistic_origin, specific_part, generic_part, gender,
             created_at, updated_at
         FROM {}
-        WHERE geographic_code = $1
+        WHERE code_int = $1
         ORDER BY name, id
         "#,
             table_name
         );
 
         assert!(query.contains("test_table"));
-        assert!(query.contains("WHERE geographic_code = $1"));
+        assert!(query.contains("WHERE code_int = $1"));
     }
 
     #[test]

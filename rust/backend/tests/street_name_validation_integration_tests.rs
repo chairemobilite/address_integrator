@@ -161,7 +161,11 @@ async fn test_get_municipality_by_code_integration() {
         .expect("Failed to insert test municipality");
 
     // Test getting municipality by zero-padded code
-    let result = get_municipality_by_code_with_pool(&code1, Some(&pool)).await;
+    let result = get_municipality_by_code_with_pool(
+        parse_municipality_code(code1.as_str()).unwrap(),
+        Some(&pool),
+    )
+    .await;
     assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
 
     let municipality = result.unwrap();
@@ -169,13 +173,14 @@ async fn test_get_municipality_by_code_integration() {
 
     let municipality = municipality.unwrap();
     assert_eq!(municipality.id, municipality_id);
-    assert_eq!(municipality.code, code1);
-    assert_eq!(municipality.name, "Test Municipality");
-
-    // Test getting the same municipality by non-zero-padded code (remove leading zeros)
+    assert_eq!(municipality.code_int, Some(code1.parse::<i32>().unwrap()));
     let unpadded_code = code1.trim_start_matches('0');
     if !unpadded_code.is_empty() && unpadded_code != "0" {
-        let result = get_municipality_by_code_with_pool(unpadded_code, Some(&pool)).await;
+        let result = get_municipality_by_code_with_pool(
+            parse_municipality_code(unpadded_code).unwrap(),
+            Some(&pool),
+        )
+        .await;
         assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
 
         let municipality = result.unwrap();
@@ -186,12 +191,12 @@ async fn test_get_municipality_by_code_integration() {
 
         let municipality = municipality.unwrap();
         assert_eq!(municipality.id, municipality_id);
-        assert_eq!(municipality.code, code1); // Database stores the original format
+        assert_eq!(municipality.code_int, Some(code1.parse::<i32>().unwrap())); // Database stores the original format
         assert_eq!(municipality.name, "Test Municipality");
     }
 
     // Test with non-existent code
-    let result = get_municipality_by_code_with_pool("99999", Some(&pool)).await;
+    let result = get_municipality_by_code_with_pool(99999, Some(&pool)).await;
     assert!(
         result.is_ok(),
         "Query should succeed even for non-existent code"
@@ -232,7 +237,7 @@ async fn test_get_municipality_by_id_integration() {
 
     let municipality = municipality.unwrap();
     assert_eq!(municipality.id, municipality_id);
-    assert_eq!(municipality.code, code1);
+    assert_eq!(municipality.code_int, Some(code1.parse::<i32>().unwrap()));
     assert_eq!(municipality.name, "Test Municipality");
 
     // Test with non-existent ID
@@ -373,12 +378,18 @@ async fn test_zero_padded_code_consistency() {
     // Use the generated code and its unpadded version
     let unpadded_code = code1.trim_start_matches('0');
     if !unpadded_code.is_empty() && unpadded_code != "0" {
-        let result1 = get_municipality_by_code_with_pool(&code1, Some(&pool))
-            .await
-            .unwrap();
-        let result2 = get_municipality_by_code_with_pool(unpadded_code, Some(&pool))
-            .await
-            .unwrap();
+        let result1 = get_municipality_by_code_with_pool(
+            parse_municipality_code(code1.as_str()).unwrap(),
+            Some(&pool),
+        )
+        .await
+        .unwrap();
+        let result2 = get_municipality_by_code_with_pool(
+            parse_municipality_code(unpadded_code).unwrap(),
+            Some(&pool),
+        )
+        .await
+        .unwrap();
 
         assert!(
             result1.is_some() && result2.is_some(),
@@ -390,7 +401,6 @@ async fn test_zero_padded_code_consistency() {
 
         // They should be the same municipality
         assert_eq!(municipality1.id, municipality2.id);
-        assert_eq!(municipality1.code, municipality2.code);
         assert_eq!(municipality1.code_int, municipality2.code_int);
         assert_eq!(municipality1.name, municipality2.name);
     }
@@ -406,10 +416,9 @@ async fn test_municipality_display_name() {
     // Test the display name functionality
     let municipality = Municipality {
         id: 1,
-        code: "01234".to_string(),
         code_int: Some(1234),
         name: "Test Municipality".to_string(),
     };
 
-    assert_eq!(municipality.display_name(), "Test Municipality (01234)");
+    assert_eq!(municipality.display_name(), "Test Municipality (1234)");
 }

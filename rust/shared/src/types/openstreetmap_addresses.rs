@@ -114,7 +114,7 @@ pub struct DbOpenStreetMapAddressRecord {
     pub element_id: i64,
 
     // Municipality code
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
 
     // Entrance tags
     #[serde(rename = "entrance")]

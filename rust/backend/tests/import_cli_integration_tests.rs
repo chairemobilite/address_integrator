@@ -14,7 +14,7 @@ use sqlx::{Pool, Postgres};
 /// Insert test OSM data for testing
 async fn insert_test_osm_data(
     pool: &Pool<Postgres>,
-    municipality_code: &str,
+    municipality_code: i32,
 ) -> Result<(i32, i32), sqlx::Error> {
     let schema = get_schema();
     let streets_table = get_streets_table();
@@ -144,7 +144,7 @@ async fn cleanup_all_test_osm_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Er
 /// Clean up test OSM data
 async fn cleanup_test_osm_data(
     pool: &Pool<Postgres>,
-    municipality_code: &str,
+    municipality_code: i32,
 ) -> Result<(), sqlx::Error> {
     let schema = get_schema();
     let streets_table = get_streets_table();
@@ -233,30 +233,21 @@ async fn test_osm_query_building_with_municipality_codes() {
     // Test that OSM query building functions work with different municipality code formats
 
     // Test streets query building
-    let streets_query_1 = build_streets_query_by_municipality_code("1234");
-    let streets_query_2 = build_streets_query_by_municipality_code("01234");
+    let streets_query_1 = build_streets_query_by_municipality_code(1234);
 
     // Both should contain the municipality code in the query
     assert!(streets_query_1.contains("\"1234\""));
-    assert!(streets_query_2.contains("\"01234\""));
     assert!(streets_query_1.contains("ref:qc"));
-    assert!(streets_query_2.contains("ref:qc"));
     assert!(streets_query_1.contains("highway"));
-    assert!(streets_query_2.contains("highway"));
 
     // Test addresses query building
-    let addresses_query_1 = build_addresses_query_by_municipality_code("1234");
-    let addresses_query_2 = build_addresses_query_by_municipality_code("01234");
+    let addresses_query_1 = build_addresses_query_by_municipality_code(1234);
 
     // Both should contain the municipality code in the query
     assert!(addresses_query_1.contains("\"1234\""));
-    assert!(addresses_query_2.contains("\"01234\""));
     assert!(addresses_query_1.contains("ref:qc"));
-    assert!(addresses_query_2.contains("ref:qc"));
     assert!(addresses_query_1.contains("entrance"));
-    assert!(addresses_query_2.contains("entrance"));
     assert!(addresses_query_1.contains("addr:housenumber"));
-    assert!(addresses_query_2.contains("addr:housenumber"));
 }
 
 #[tokio::test]
@@ -272,12 +263,17 @@ async fn test_check_existing_osm_data_integration() {
         .expect("Failed to cleanup existing test data");
 
     // Setup test data
-    let (_street_id, _address_id) = insert_test_osm_data(&pool, test_municipality_code)
-        .await
-        .expect("Failed to insert test OSM data");
+    let (_street_id, _address_id) =
+        insert_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
+            .await
+            .expect("Failed to insert test OSM data");
 
     // Test checking existing data
-    let result = check_existing_osm_data_with_pool(test_municipality_code, Some(&pool)).await;
+    let result = check_existing_osm_data_with_pool(
+        test_municipality_code.parse::<i32>().unwrap(),
+        Some(&pool),
+    )
+    .await;
     assert!(
         result.is_ok(),
         "Check existing data should succeed: {:?}",
@@ -289,7 +285,7 @@ async fn test_check_existing_osm_data_integration() {
     assert_eq!(addresses_count, 1, "Should find 1 test address");
 
     // Test with non-existent municipality code
-    let result = check_existing_osm_data_with_pool("99999", Some(&pool)).await;
+    let result = check_existing_osm_data_with_pool(99999, Some(&pool)).await;
     assert!(
         result.is_ok(),
         "Check should succeed for non-existent municipality"
@@ -306,7 +302,7 @@ async fn test_check_existing_osm_data_integration() {
     );
 
     // Cleanup test data
-    cleanup_test_osm_data(&pool, test_municipality_code)
+    cleanup_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
         .await
         .expect("Failed to cleanup test OSM data");
 }
@@ -324,15 +320,18 @@ async fn test_delete_existing_osm_data_integration() {
         .expect("Failed to cleanup existing test data");
 
     // Setup test data
-    let (_street_id, _address_id) = insert_test_osm_data(&pool, test_municipality_code)
-        .await
-        .expect("Failed to insert test OSM data");
+    let (_street_id, _address_id) =
+        insert_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
+            .await
+            .expect("Failed to insert test OSM data");
 
     // Verify data exists
-    let (streets_count, addresses_count) =
-        check_existing_osm_data_with_pool(test_municipality_code, Some(&pool))
-            .await
-            .expect("Failed to check existing data");
+    let (streets_count, addresses_count) = check_existing_osm_data_with_pool(
+        test_municipality_code.parse::<i32>().unwrap(),
+        Some(&pool),
+    )
+    .await
+    .expect("Failed to check existing data");
     assert_eq!(
         streets_count, 1,
         "Should have 1 test street before deletion"
@@ -343,7 +342,11 @@ async fn test_delete_existing_osm_data_integration() {
     );
 
     // Test deleting existing data
-    let result = delete_existing_osm_data_with_pool(test_municipality_code, Some(&pool)).await;
+    let result = delete_existing_osm_data_with_pool(
+        test_municipality_code.parse::<i32>().unwrap(),
+        Some(&pool),
+    )
+    .await;
     assert!(
         result.is_ok(),
         "Delete existing data should succeed: {:?}",
@@ -355,15 +358,17 @@ async fn test_delete_existing_osm_data_integration() {
     assert_eq!(deleted_addresses, 1, "Should delete 1 address");
 
     // Verify data is deleted
-    let (streets_count, addresses_count) =
-        check_existing_osm_data_with_pool(test_municipality_code, Some(&pool))
-            .await
-            .expect("Failed to check data after deletion");
+    let (streets_count, addresses_count) = check_existing_osm_data_with_pool(
+        test_municipality_code.parse::<i32>().unwrap(),
+        Some(&pool),
+    )
+    .await
+    .expect("Failed to check data after deletion");
     assert_eq!(streets_count, 0, "Should have 0 streets after deletion");
     assert_eq!(addresses_count, 0, "Should have 0 addresses after deletion");
 
     // Test deleting from non-existent municipality (should not error)
-    let result = delete_existing_osm_data_with_pool("99999", Some(&pool)).await;
+    let result = delete_existing_osm_data_with_pool(99999, Some(&pool)).await;
     assert!(
         result.is_ok(),
         "Delete should succeed for non-existent municipality"
@@ -385,17 +390,16 @@ async fn test_municipality_code_zero_padding_consistency() {
     skip_if_no_integration_tests!();
 
     let pool = get_test_pool().await;
-    let test_municipality_code_padded = "01234";
-    let test_municipality_code_unpadded = "1234";
+    let test_municipality_code = 1234;
 
     // Insert data with zero-padded code
-    let (_street_id, _address_id) = insert_test_osm_data(&pool, test_municipality_code_padded)
+    let (_street_id, _address_id) = insert_test_osm_data(&pool, test_municipality_code)
         .await
         .expect("Failed to insert test OSM data with padded code");
 
     // Check data with zero-padded code
     let (streets_count_padded, addresses_count_padded) =
-        check_existing_osm_data_with_pool(test_municipality_code_padded, Some(&pool))
+        check_existing_osm_data_with_pool(test_municipality_code, Some(&pool))
             .await
             .expect("Failed to check data with padded code");
 
@@ -408,23 +412,8 @@ async fn test_municipality_code_zero_padding_consistency() {
         "Should find 1 address with padded code"
     );
 
-    // Check data with non-padded code (should find nothing since we store exact strings)
-    let (streets_count_unpadded, addresses_count_unpadded) =
-        check_existing_osm_data_with_pool(test_municipality_code_unpadded, Some(&pool))
-            .await
-            .expect("Failed to check data with unpadded code");
-
-    assert_eq!(
-        streets_count_unpadded, 0,
-        "Should find 0 streets with unpadded code (different string)"
-    );
-    assert_eq!(
-        addresses_count_unpadded, 0,
-        "Should find 0 addresses with unpadded code (different string)"
-    );
-
     // Cleanup
-    cleanup_test_osm_data(&pool, test_municipality_code_padded)
+    cleanup_test_osm_data(&pool, test_municipality_code)
         .await
         .expect("Failed to cleanup test OSM data");
 }
@@ -436,7 +425,7 @@ async fn test_import_osm_options_validation() {
     // Test valid options
     let options = ImportOsmOptions {
         relation_id: None,
-        municipality_code: Some("12345".to_string()),
+        municipality_code: Some(12345),
         geojson_polygon_file: None,
         import_streets: true,
         import_addresses: false,
@@ -448,7 +437,7 @@ async fn test_import_osm_options_validation() {
         timeout: 120,
     };
 
-    assert_eq!(options.municipality_code, Some("12345".to_string()));
+    assert_eq!(options.municipality_code, Some(12345));
     assert!(options.import_streets);
     assert!(!options.import_addresses);
     assert!(options.dry_run);
@@ -456,7 +445,7 @@ async fn test_import_osm_options_validation() {
     // Test with zero-padded municipality code
     let options_padded = ImportOsmOptions {
         relation_id: None,
-        municipality_code: Some("01234".to_string()),
+        municipality_code: Some(1234),
         geojson_polygon_file: None,
         import_streets: true,
         import_addresses: true,
@@ -468,7 +457,7 @@ async fn test_import_osm_options_validation() {
         timeout: 60,
     };
 
-    assert_eq!(options_padded.municipality_code, Some("01234".to_string()));
+    assert_eq!(options_padded.municipality_code, Some(1234));
     assert!(options_padded.import_streets);
     assert!(options_padded.import_addresses);
     assert!(!options_padded.dry_run);
@@ -479,7 +468,7 @@ async fn test_import_osm_options_validation() {
 async fn test_overpass_query_structure() {
     // Test that the generated Overpass queries have the correct structure
 
-    let municipality_code = "12345";
+    let municipality_code = 12345;
 
     // Test streets query
     let streets_query = build_streets_query_by_municipality_code(municipality_code);
@@ -563,11 +552,6 @@ async fn test_error_handling_for_invalid_municipality_codes() {
                 );
             }
         }
-
-        // But the query building functions will still work (they don't validate)
-        // This is by design - validation should happen at the CLI level
-        let query = build_streets_query_by_municipality_code(invalid_code);
-        assert!(query.contains(invalid_code) || invalid_code.trim().is_empty());
     }
 }
 
@@ -581,12 +565,14 @@ async fn test_municipality_code_formats_in_queries() {
         ("123", "123"),
         ("1234", "1234"),
         ("12345", "12345"),
-        ("01234", "01234"), // Zero-padded should be preserved in query
+        ("01234", "1234"), // Zero-padded should be preserved in query
     ];
 
     for (input_code, expected_in_query) in test_cases {
-        let streets_query = build_streets_query_by_municipality_code(input_code);
-        let addresses_query = build_addresses_query_by_municipality_code(input_code);
+        let streets_query =
+            build_streets_query_by_municipality_code(input_code.parse::<i32>().unwrap());
+        let addresses_query =
+            build_addresses_query_by_municipality_code(input_code.parse::<i32>().unwrap());
 
         // The exact input should appear in the query (no normalization at query level)
         assert!(

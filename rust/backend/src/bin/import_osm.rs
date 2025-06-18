@@ -79,7 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let import_options = ImportOsmOptions {
         relation_id: args.relation_id,
-        municipality_code: args.municipality_code,
+        municipality_code: args.municipality_code.map(|s| s.parse::<i32>().unwrap()),
         geojson_polygon_file: args.geojson_polygon_file,
         import_streets: args.streets,
         import_addresses: args.addresses,

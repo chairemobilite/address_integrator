@@ -12,10 +12,10 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('name');
         table.string('mtq_number');
         table.string('entity_type');
-        table.integer('geographic_code'); // municipality code
+        table.integer('code_int'); // municipality code
         table.string('municipality');
         table.string('designation');
-        table.integer('geographic_code_before_merger');
+        table.integer('code_int_before_merger');
         table.string('municipality_before_merger');
         table.string('designation_before_merger');
         table.date('decision_date');
@@ -31,7 +31,7 @@ export const up = async function (knex: Knex): Promise<void> {
         // Add indexes
         table.index('name');
         table.index('mtq_number');
-        table.index('geographic_code');
+        table.index('code_int');
     });
 
     // Create desofficialized odonyms table
@@ -42,10 +42,10 @@ export const up = async function (knex: Knex): Promise<void> {
         table.integer('official_name_id'); // this is a foreign key to the official odonyms table, but some keys are not existing in the official table, so we disable foreign key checks
         table.string('official_name');
         table.string('entity_type');
-        table.integer('geographic_code');
+        table.integer('code_int');
         table.string('municipality');
         table.string('designation');
-        table.string('geographic_code_before_merger');
+        table.string('code_int_before_merger');
         table.string('municipality_before_merger');
         table.string('designation_before_merger');
         table.date('decision_date');
@@ -61,7 +61,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('former_official_name');
         table.index('official_name_id');
         table.index('official_name');
-        table.index('geographic_code');
+        table.index('code_int');
         table.index('original_id');
     });
 

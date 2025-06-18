@@ -80,6 +80,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('name');
         table.string('sortable_name');
         table.string('code');
+        table.integer('code_int');
         table.string('code_designation');
         table.string('code_status');
         table.date('last_update');
@@ -100,6 +101,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('name');
         table.index('sortable_name');
         table.index('code');
+        table.index('code_int');
         table.index('code_designation');
         table.index('code_status');
         table.index('code_region_administrative');

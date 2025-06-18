@@ -21,7 +21,7 @@ use shared::config;
 /// Options for importing OpenStreetMap data
 pub struct ImportOsmOptions {
     pub relation_id: Option<String>,
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
     pub geojson_polygon_file: Option<String>, // Path to a GeoJSON file containing a polygon
     pub import_streets: bool,
     pub import_addresses: bool,
@@ -34,13 +34,13 @@ pub struct ImportOsmOptions {
 }
 
 /// Check if OSM data already exists for a municipality code
-pub async fn check_existing_osm_data(municipality_code: &str) -> Result<(usize, usize)> {
+pub async fn check_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
     check_existing_osm_data_with_pool(municipality_code, None).await
 }
 
 /// Check if OSM data already exists for a municipality code with optional custom pool
 pub async fn check_existing_osm_data_with_pool(
-    municipality_code: &str,
+    municipality_code: i32,
     custom_pool: Option<&Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
     let pool = match custom_pool {
@@ -85,13 +85,13 @@ pub async fn check_existing_osm_data_with_pool(
 }
 
 /// Delete existing OSM data for a municipality code
-pub async fn delete_existing_osm_data(municipality_code: &str) -> Result<(usize, usize)> {
+pub async fn delete_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
     delete_existing_osm_data_with_pool(municipality_code, None).await
 }
 
 /// Delete existing OSM data for a municipality code with optional custom pool
 pub async fn delete_existing_osm_data_with_pool(
-    municipality_code: &str,
+    municipality_code: i32,
     custom_pool: Option<&Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
     let pool = match custom_pool {
@@ -160,7 +160,7 @@ pub async fn delete_existing_osm_data_with_pool(
         streets_deleted.to_string().green(),
         addresses_deleted.to_string().green(),
         localized_tags_deleted.to_string().green(),
-        municipality_code.yellow()
+        municipality_code.to_string().yellow()
     );
 
     Ok((streets_deleted as usize, addresses_deleted as usize))
@@ -251,7 +251,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         test_database_connection(pool, &schema, &tables).await?;
 
         // Check for existing data if using municipality code
-        if let Some(municipality_code) = &options.municipality_code {
+        if let Some(municipality_code) = options.municipality_code {
             if !options.truncate && !options.dry_run {
                 let (existing_streets, existing_addresses) =
                     check_existing_osm_data(municipality_code).await?;
@@ -261,7 +261,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                         "{}",
                         format!(
                             "Found existing OSM data for municipality code {}: {} streets, {} addresses",
-                            municipality_code.yellow(),
+                            municipality_code.to_string().yellow(),
                             existing_streets.to_string().cyan(),
                             existing_addresses.to_string().cyan()
                         ).yellow()
@@ -274,7 +274,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                     if should_delete {
                         println!(
                             "Deleting existing OSM data for municipality code {}...",
-                            municipality_code.yellow()
+                            municipality_code.to_string().yellow()
                         );
                         delete_existing_osm_data(municipality_code).await?;
                     } else {
@@ -310,7 +310,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             build_streets_query_by_relation_id(relation_id),
             build_addresses_query_by_relation_id(relation_id),
         )
-    } else if let Some(municipality_code) = &options.municipality_code {
+    } else if let Some(municipality_code) = options.municipality_code {
         // Use municipality code query
         println!("Using municipality code query for {}", municipality_code);
         (
@@ -359,7 +359,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                 .output_file
                 .as_deref()
                 .map(|f| format!("{}_streets.json", f)),
-            options.municipality_code.as_deref(),
+            options.municipality_code,
         )
         .await?;
 
@@ -387,7 +387,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                 .output_file
                 .as_ref()
                 .map(|f| format!("{}_addresses.json", f)),
-            options.municipality_code.as_deref(),
+            options.municipality_code,
         )
         .await?;
 
@@ -685,7 +685,7 @@ out body; >; out body;"#,
 }
 
 /// Build an Overpass query to get streets by municipality code
-pub fn build_streets_query_by_municipality_code(code: &str) -> String {
+pub fn build_streets_query_by_municipality_code(code: i32) -> String {
     format!(
         r#"[out:json];
 relation['admin_level'='8']['ref:qc'="{}"];
@@ -699,7 +699,7 @@ out body; >; out body;"#,
 }
 
 /// Build an Overpass query to get addresses by municipality code
-pub fn build_addresses_query_by_municipality_code(code: &str) -> String {
+pub fn build_addresses_query_by_municipality_code(code: i32) -> String {
     format!(
         r#"[out:json];
 relation['admin_level'='8']['ref:qc'="{}"];
@@ -750,7 +750,7 @@ async fn process_streets_data(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
-    municipality_code: Option<&str>,
+    municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
     // Fetch data from Overpass API
     let response = client
@@ -1105,7 +1105,7 @@ async fn insert_streets_batch(
     // Only update if at least one field is different
     query_builder.push_str("WHERE ");
     query_builder.push_str(&format!(
-        "COALESCE(\"{}\".municipality_code, '') IS DISTINCT FROM COALESCE(EXCLUDED.municipality_code, '') OR ",
+        "COALESCE(\"{}\".municipality_code, 0) IS DISTINCT FROM COALESCE(EXCLUDED.municipality_code, 0) OR ",
         table_name
     ));
     query_builder.push_str(&format!(
@@ -1225,7 +1225,7 @@ async fn process_addresses_data(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
-    municipality_code: Option<&str>,
+    municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
     // Format output paths at the beginning to avoid ownership issues
     let data_output_path = output_file.clone();
@@ -1820,7 +1820,7 @@ fn create_street_record(
     element_type: &str,
     element_id: i64,
     tags: &serde_json::Map<String, Value>,
-    municipality_code: Option<&str>,
+    municipality_code: Option<i32>,
     points: &[(f64, f64)],
 ) -> DbOpenStreetMapStreetRecord {
     // Create geometry as LineString
@@ -1838,7 +1838,7 @@ fn create_street_record(
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
         element_id,
-        municipality_code: municipality_code.map(|s| s.to_string()),
+        municipality_code,
         highway: tags
             .get("highway")
             .and_then(|v| v.as_str())
@@ -1913,7 +1913,7 @@ fn create_address_record(
     element_type: &str,
     element_id: i64,
     tags: &serde_json::Map<String, Value>,
-    municipality_code: Option<&str>,
+    municipality_code: Option<i32>,
     housenumber: Option<&str>,
     unit: Option<&str>,
     lat: f64,
@@ -1926,7 +1926,7 @@ fn create_address_record(
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
         element_id,
-        municipality_code: municipality_code.map(|s| s.to_string()),
+        municipality_code,
         entrance: tags
             .get("entrance")
             .and_then(|v| v.as_str())
@@ -2088,13 +2088,13 @@ mod tests {
 
     #[test]
     fn test_build_streets_query_by_municipality_code() {
-        let query = build_streets_query_by_municipality_code("12345");
+        let query = build_streets_query_by_municipality_code(12345);
         assert!(query.contains("relation['admin_level'='8']['ref:qc'=\"12345\"]"));
     }
 
     #[test]
     fn test_build_addresses_query_by_municipality_code() {
-        let query = build_addresses_query_by_municipality_code("12345");
+        let query = build_addresses_query_by_municipality_code(12345);
         assert!(query.contains("relation['admin_level'='8']['ref:qc'=\"12345\"]"));
     }
 

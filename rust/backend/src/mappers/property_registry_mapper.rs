@@ -20,6 +20,7 @@ pub fn from_db(db_record: &DbPropertyRegistryRecord) -> PropertyRegistryRecord {
         anrole: db_record.anrole,
         code_utilisation: db_record.code_utilisation,
         code_mun: db_record.code_mun.clone(),
+        code_int: db_record.code_int,
         land_width_m: db_record.land_width_m,
         land_area_sq_m: db_record.land_area_sq_m,
         building_levels: db_record.building_levels,
@@ -73,6 +74,7 @@ pub fn to_db(record: &PropertyRegistryRecord) -> DbPropertyRegistryRecord {
         anrole: record.anrole,
         code_utilisation: record.code_utilisation,
         code_mun: record.code_mun.clone(),
+        code_int: record.code_int,
         land_width_m: record.land_width_m,
         land_area_sq_m: record.land_area_sq_m,
         building_levels: record.building_levels,
@@ -125,6 +127,7 @@ mod tests {
             anrole: Some(2023),
             code_utilisation: Some(1000),
             code_mun: Some("66023".to_string()),
+            code_int: Some(66023),
             land_width_m: Some(25.5),
             land_area_sq_m: Some(450.75),
             building_levels: Some(3),
@@ -171,6 +174,7 @@ mod tests {
             anrole: Some(2023),
             code_utilisation: Some(1000),
             code_mun: Some("66023".to_string()),
+            code_int: Some(66023),
             land_width_m: Some(25.5),
             land_area_sq_m: Some(450.75),
             building_levels: Some(3),
@@ -214,6 +218,7 @@ mod tests {
 
         assert_eq!(result.id_provinc, "123456789");
         assert_eq!(result.code_mun, Some("66023".to_string()));
+        assert_eq!(result.code_int, Some(66023));
         assert_eq!(result.postal_code, Some("H2X1Y2".to_string()));
 
         if let Some(point) = &result.geog {
@@ -231,6 +236,7 @@ mod tests {
 
         assert_eq!(result.id_provinc, "123456789");
         assert_eq!(result.code_mun, Some("66023".to_string()));
+        assert_eq!(result.code_int, Some(66023));
         assert_eq!(result.postal_code, Some("H2X1Y2".to_string()));
 
         if let Some(point) = &result.geog {

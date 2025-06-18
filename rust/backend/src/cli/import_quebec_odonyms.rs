@@ -544,11 +544,10 @@ async fn insert_official_batch(
 
     // Create a multi-row insert query
     let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
+    query_builder
+        .push_str(" (id, name, mtq_number, entity_type, code_int, municipality, designation, ");
     query_builder.push_str(
-        " (id, name, mtq_number, entity_type, geographic_code, municipality, designation, ",
-    );
-    query_builder.push_str(
-        "geographic_code_before_merger, municipality_before_merger, designation_before_merger, ",
+        "code_int_before_merger, municipality_before_merger, designation_before_merger, ",
     );
     query_builder.push_str("decision_date, publication_date, linguistic_origin, specific_part, generic_part, gender) VALUES ");
 
@@ -591,10 +590,10 @@ async fn insert_official_batch(
             .bind(&record.name)
             .bind(&record.mtq_number)
             .bind(&record.entity_type)
-            .bind(record.geographic_code)
+            .bind(record.code_int)
             .bind(&record.municipality)
             .bind(&record.designation)
-            .bind(record.geographic_code_before_merger)
+            .bind(record.code_int_before_merger)
             .bind(&record.municipality_before_merger)
             .bind(&record.designation_before_merger)
             .bind(&record.decision_date)
@@ -629,8 +628,7 @@ async fn insert_desofficialized_batch(
     query_builder.push_str(
         " (original_id, former_official_name, official_name_id, official_name, entity_type, ",
     );
-    query_builder
-        .push_str("geographic_code, municipality, designation, geographic_code_before_merger, ");
+    query_builder.push_str("code_int, municipality, designation, code_int_before_merger, ");
     query_builder
         .push_str("municipality_before_merger, designation_before_merger, decision_date, ");
     query_builder.push_str("linguistic_origin, specific_part, generic_part, gender) VALUES ");
@@ -675,10 +673,10 @@ async fn insert_desofficialized_batch(
             .bind(record.official_name_id)
             .bind(&record.official_name)
             .bind(&record.entity_type)
-            .bind(record.geographic_code)
+            .bind(record.code_int)
             .bind(&record.municipality)
             .bind(&record.designation)
-            .bind(record.geographic_code_before_merger)
+            .bind(record.code_int_before_merger)
             .bind(&record.municipality_before_merger)
             .bind(&record.designation_before_merger)
             .bind(&record.decision_date)

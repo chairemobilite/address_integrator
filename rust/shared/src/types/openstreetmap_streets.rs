@@ -129,7 +129,7 @@ pub struct DbOpenStreetMapStreetRecord {
     pub element_id: i64,
 
     // Municipality code
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
 
     // Highway type
     #[serde(rename = "highway")]
@@ -189,7 +189,7 @@ pub struct OsmStreetWithIdAndTags {
     pub osm_id: String,
     pub element_type: String,
     pub element_id: i64,
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
 
     // Highway type
     pub highway: Option<String>,
@@ -232,7 +232,7 @@ pub struct OsmStreetWithId {
     pub osm_id: String,
     pub element_type: String,
     pub element_id: i64,
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
     pub highway: Option<String>,
     pub name: Option<String>,
     pub name_left: Option<String>,
@@ -378,7 +378,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -401,7 +401,7 @@ mod tests {
         assert_eq!(db_record.osm_id, "way/12345");
         assert_eq!(db_record.element_type, "way");
         assert_eq!(db_record.element_id, 12345);
-        assert_eq!(db_record.municipality_code, Some("66023".to_string()));
+        assert_eq!(db_record.municipality_code, Some(66023));
         assert_eq!(db_record.highway, Some("residential".to_string()));
         assert_eq!(db_record.name, Some("Rue Sainte-Catherine".to_string()));
 
@@ -475,7 +475,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -512,7 +512,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -610,7 +610,7 @@ mod tests {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
             element_id: 12345,
-            municipality_code: Some("66023".to_string()),
+            municipality_code: Some(66023),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -662,7 +662,7 @@ pub struct OsmStreetWithIdAndTagsDb {
     pub osm_id: String,
     pub element_type: String,
     pub element_id: i64,
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
     pub highway: Option<String>,
     pub name: Option<String>,
     pub name_left: Option<String>,
@@ -695,7 +695,7 @@ pub struct OsmStreetWithIdDb {
     pub osm_id: String,
     pub element_type: String,
     pub element_id: i64,
-    pub municipality_code: Option<String>,
+    pub municipality_code: Option<i32>,
     pub highway: Option<String>,
     pub name: Option<String>,
     pub name_left: Option<String>,

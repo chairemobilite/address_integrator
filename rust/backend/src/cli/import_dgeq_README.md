@@ -164,10 +164,10 @@ The tool expects CSV files with specific column structures for each data type:
 - `name`: Odonym name
 - `mtq_number`: MTQ number
 - `entity_type`: Entity type
-- `geographic_code`: Geographic code
+- `code_int`: Municipality code
 - `municipality_id`: Reference to municipality
 - `designation`: Designation
-- `geographic_code_before_merger`: Geographic code before merger
+- `code_int_before_merger`: Municipality code before merger
 - `municipality_before_merger_id`: Reference to municipality before merger
 - `designation_before_merger`: Designation before merger
 - `decision_date`: Decision date

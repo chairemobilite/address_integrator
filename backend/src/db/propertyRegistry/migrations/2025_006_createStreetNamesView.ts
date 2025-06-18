@@ -19,7 +19,7 @@ export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
         CREATE VIEW ${viewName} AS
         SELECT DISTINCT
-            addr.code_mun AS municipality_code,
+            addr.code_int,
             TRIM(
                 REGEXP_REPLACE(
                     CONCAT_WS(' ',
@@ -40,19 +40,10 @@ export const up = async function (knex: Knex): Promise<void> {
             ON addr.code_lien_adresse = cla.code
         LEFT JOIN ${codeOrientationAdresseTableName} coa 
             ON addr.code_orientation_adresse = coa.code
-        WHERE addr.code_mun IS NOT NULL
+        WHERE addr.code_int IS NOT NULL
           AND addr.address_street_name IS NOT NULL
           AND addr.address_street_name != ''
-        ORDER BY addr.code_mun, street_name;
-    `);
-
-    // Create index on the view for better performance
-    await knex.raw(`
-        CREATE INDEX idx_${viewName}_municipality_code 
-        ON ${addressesTableName} (code_mun) 
-        WHERE code_mun IS NOT NULL 
-          AND address_street_name IS NOT NULL 
-          AND address_street_name != '';
+        ORDER BY addr.code_int, street_name;
     `);
 
     await knex.raw(`
@@ -65,7 +56,6 @@ export const up = async function (knex: Knex): Promise<void> {
 
 export const down = async function (knex: Knex): Promise<void> {
     // Drop the indexes
-    await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_municipality_code;`);
     await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_street_name;`);
 
     // Drop the view

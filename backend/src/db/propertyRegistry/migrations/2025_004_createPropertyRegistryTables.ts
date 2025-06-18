@@ -30,6 +30,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.smallint('anrole').comment('b05ex1_b05v_unite_evaln.ANROLE');
         table.smallint('code_utilisation').comment('See lookup, b05ex1_b05v_unite_evaln.RL0105A');
         table.string('code_mun', 5).comment('rol_unite_p.CODE_MUN');
+        table.integer('code_int').comment('rol_unite_p.CODE_MUN as integer');
         table.decimal('land_width_m', 8, 2).comment('b05ex1_b05v_unite_evaln.RL0301A');
         table.decimal('land_area_sq_m', 15, 2).comment('b05ex1_b05v_unite_evaln.RL0302A');
         table.smallint('building_levels').comment('b05ex1_b05v_unite_evaln.RL0306A');
@@ -73,6 +74,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('mat18_building_id');
         table.index('code_utilisation');
         table.index('code_mun');
+        table.index('code_int');
         table.index('is_ignored');
         table.index('is_in_od_montreal');
     });
@@ -82,6 +84,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.increments('id').primary();
         table.string('id_provinc', 23).notNullable().comment('rol_unite_p.ID_PROVINC');
         table.string('code_mun').comment('rol_unite_p.CODE_MUN');
+        table.integer('code_int').comment('rol_unite_p.CODE_MUN as integer');
         table.string('postal_code');
         table.integer('address_civic_number_start').comment('b05ex1_b05v_adr_unite_evaln.RL0101A');
         table.string('address_civic_letter_start').comment('b05ex1_b05v_adr_unite_evaln.RL0101B');
@@ -109,6 +112,7 @@ export const up = async function (knex: Knex): Promise<void> {
 
         // Indexes
         table.index('id_provinc');
+        table.index('code_int');
     });
 
     // Add update triggers

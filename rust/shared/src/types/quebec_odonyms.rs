@@ -11,10 +11,10 @@ use sqlx::FromRow;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BaseOdonymFields {
     pub entity_type: String,
-    pub geographic_code: i32,
+    pub code_int: i32,
     pub municipality: String,
     pub designation: Option<String>,
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     pub municipality_before_merger: Option<String>,
     pub designation_before_merger: Option<String>,
     pub decision_date: String, // Date as ISO string
@@ -60,10 +60,10 @@ pub struct DbOfficialOdonymRecord {
     pub name: String,
     pub mtq_number: Option<String>,
     pub entity_type: String,
-    pub geographic_code: i32,
+    pub code_int: i32,
     pub municipality: String,
     pub designation: Option<String>,
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     pub municipality_before_merger: Option<String>,
     pub designation_before_merger: Option<String>,
     pub decision_date: String,    // Date as ISO string
@@ -87,10 +87,10 @@ pub struct DbDesofficializedOdonymRecord {
     pub official_name_id: Option<i32>,
     pub official_name: Option<String>,
     pub entity_type: String,
-    pub geographic_code: i32,
+    pub code_int: i32,
     pub municipality: String,
     pub designation: Option<String>,
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     pub municipality_before_merger: Option<String>,
     pub designation_before_merger: Option<String>,
     pub decision_date: String, // Date as ISO string
@@ -116,13 +116,13 @@ pub struct OfficialOdonymCsvRecord {
     #[serde(rename = "Type_entite")]
     pub entity_type: String,
     #[serde(rename = "Code_geographique")]
-    pub geographic_code: i32,
+    pub code_int: i32,
     #[serde(rename = "Municipalite")]
     pub municipality: String,
     #[serde(rename = "Designation")]
     pub designation: Option<String>,
     #[serde(rename = "Code_geographique_avant_fusion")]
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     #[serde(rename = "Municipalite_avant_fusion")]
     pub municipality_before_merger: Option<String>,
     #[serde(rename = "Designation_avant_fusion")]
@@ -157,13 +157,13 @@ pub struct DesofficializedOdonymCsvRecord {
     #[serde(rename = "Type_entite")]
     pub entity_type: String,
     #[serde(rename = "Code_geographique")]
-    pub geographic_code: i32,
+    pub code_int: i32,
     #[serde(rename = "Municipalite")]
     pub municipality: String,
     #[serde(rename = "Designation")]
     pub designation: Option<String>,
     #[serde(rename = "Code_geographique_avant_fusion")]
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     #[serde(rename = "Municipalite_avant_fusion")]
     pub municipality_before_merger: Option<String>,
     #[serde(rename = "Designation_avant_fusion")]
@@ -193,10 +193,10 @@ mod tests {
             publication_date: "2023-01-15".to_string(),
             base: BaseOdonymFields {
                 entity_type: "Voie de communication".to_string(),
-                geographic_code: 12345,
+                code_int: 12345,
                 municipality: "Montréal".to_string(),
                 designation: Some("Ville".to_string()),
-                geographic_code_before_merger: Some(65535),
+                code_int_before_merger: Some(65535),
                 municipality_before_merger: Some("Ville-Marie".to_string()),
                 designation_before_merger: Some("Borough".to_string()),
                 decision_date: "2022-12-01".to_string(),
@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(record.id, 12345);
         assert_eq!(record.name, "Rue Sherbrooke");
         assert_eq!(record.mtq_number, Some("MTQ-123".to_string()));
-        assert_eq!(record.base.geographic_code, 12345);
+        assert_eq!(record.base.code_int, 12345);
         assert_eq!(record.base.municipality, "Montréal");
     }
 
@@ -224,10 +224,10 @@ mod tests {
             official_name: Some("Rue Sherbrooke".to_string()),
             base: BaseOdonymFields {
                 entity_type: "Voie de communication".to_string(),
-                geographic_code: 12345,
+                code_int: 12345,
                 municipality: "Montréal".to_string(),
                 designation: Some("Ville".to_string()),
-                geographic_code_before_merger: Some(65535),
+                code_int_before_merger: Some(65535),
                 municipality_before_merger: Some("Ville-Marie".to_string()),
                 designation_before_merger: Some("Borough".to_string()),
                 decision_date: "2022-12-01".to_string(),
@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(record.former_official_name, "Rue Dorchester");
         assert_eq!(record.official_name_id, Some(12345));
         assert_eq!(record.official_name, Some("Rue Sherbrooke".to_string()));
-        assert_eq!(record.base.geographic_code, 12345);
+        assert_eq!(record.base.code_int, 12345);
         assert_eq!(record.base.municipality, "Montréal");
     }
 
@@ -254,10 +254,10 @@ mod tests {
             name: "Rue Sherbrooke".to_string(),
             mtq_number: Some("MTQ-123".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 12345,
+            code_int: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
-            geographic_code_before_merger: Some(65535),
+            code_int_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
             designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(db_record.id, 12345);
         assert_eq!(db_record.name, "Rue Sherbrooke");
         assert_eq!(db_record.mtq_number, Some("MTQ-123".to_string()));
-        assert_eq!(db_record.geographic_code, 12345);
+        assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
     }
 
@@ -286,10 +286,10 @@ mod tests {
             official_name_id: Some(12345),
             official_name: Some("Rue Sherbrooke".to_string()),
             entity_type: "Voie de communication".to_string(),
-            geographic_code: 12345,
+            code_int: 12345,
             municipality: "Montréal".to_string(),
             designation: Some("Ville".to_string()),
-            geographic_code_before_merger: Some(65535),
+            code_int_before_merger: Some(65535),
             municipality_before_merger: Some("Ville-Marie".to_string()),
             designation_before_merger: Some("Borough".to_string()),
             decision_date: "2022-12-01".to_string(),
@@ -306,7 +306,7 @@ mod tests {
         assert_eq!(db_record.former_official_name, "Rue Dorchester");
         assert_eq!(db_record.official_name_id, Some(12345));
         assert_eq!(db_record.official_name, Some("Rue Sherbrooke".to_string()));
-        assert_eq!(db_record.geographic_code, 12345);
+        assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
     }
 }
@@ -319,10 +319,10 @@ pub struct DbOfficialOdonymRecordDb {
     pub name: Option<String>,
     pub mtq_number: Option<String>,
     pub entity_type: Option<String>,
-    pub geographic_code: Option<i32>,
+    pub code_int: Option<i32>,
     pub municipality: Option<String>,
     pub designation: Option<String>,
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     pub municipality_before_merger: Option<String>,
     pub designation_before_merger: Option<String>,
     pub decision_date: Option<String>,
@@ -345,10 +345,10 @@ pub struct DbDesofficializedOdonymRecordDb {
     pub official_name_id: Option<i32>,
     pub official_name: Option<String>,
     pub entity_type: Option<String>,
-    pub geographic_code: Option<i32>,
+    pub code_int: Option<i32>,
     pub municipality: Option<String>,
     pub designation: Option<String>,
-    pub geographic_code_before_merger: Option<i32>,
+    pub code_int_before_merger: Option<i32>,
     pub municipality_before_merger: Option<String>,
     pub designation_before_merger: Option<String>,
     pub decision_date: Option<String>,
@@ -369,10 +369,10 @@ impl From<DbOfficialOdonymRecordDb> for DbOfficialOdonymRecord {
             name: db.name.unwrap_or_default(),
             mtq_number: db.mtq_number,
             entity_type: db.entity_type.unwrap_or_default(),
-            geographic_code: db.geographic_code.unwrap_or_default(),
+            code_int: db.code_int.unwrap_or_default(),
             municipality: db.municipality.unwrap_or_default(),
             designation: db.designation,
-            geographic_code_before_merger: db.geographic_code_before_merger,
+            code_int_before_merger: db.code_int_before_merger,
             municipality_before_merger: db.municipality_before_merger,
             designation_before_merger: db.designation_before_merger,
             decision_date: db.decision_date.unwrap_or_default(),
@@ -396,10 +396,10 @@ impl From<DbDesofficializedOdonymRecordDb> for DbDesofficializedOdonymRecord {
             official_name_id: db.official_name_id,
             official_name: db.official_name,
             entity_type: db.entity_type.unwrap_or_default(),
-            geographic_code: db.geographic_code.unwrap_or_default(),
+            code_int: db.code_int.unwrap_or_default(),
             municipality: db.municipality.unwrap_or_default(),
             designation: db.designation,
-            geographic_code_before_merger: db.geographic_code_before_merger,
+            code_int_before_merger: db.code_int_before_merger,
             municipality_before_merger: db.municipality_before_merger,
             designation_before_merger: db.designation_before_merger,
             decision_date: db.decision_date.unwrap_or_default(),

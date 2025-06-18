@@ -29,7 +29,7 @@ The street queries module (`rust/backend/src/db/streets/queries.rs`) provides co
 - **Key Fields**:
     - `name` - Official street name
     - `municipality` - Municipality name
-    - `geographic_code` - Municipality code
+    - `code_int` - Municipality code
     - `generic_part`, `specific_part` - Street name components
     - `decision_date`, `publication_date` - Official dates
 
@@ -41,7 +41,7 @@ The street queries module (`rust/backend/src/db/streets/queries.rs`) provides co
     - `former_official_name` - Previous official name
     - `official_name` - Current official name
     - `municipality` - Municipality name
-    - `geographic_code` - Municipality code
+    - `code_int` - Municipality code
 
 ### Adresses Quebec Routes
 
@@ -235,13 +235,13 @@ LIMIT 100;
 
 ```sql
 SELECT
-    id, name, mtq_number, entity_type, geographic_code,
-    municipality, designation, geographic_code_before_merger,
+    id, name, mtq_number, entity_type, code_int,
+    municipality, designation, code_int_before_merger,
     municipality_before_merger, designation_before_merger,
     decision_date, publication_date, linguistic_origin,
     specific_part, generic_part, gender, created_at, updated_at
 FROM quebec_official_odonyms
-WHERE geographic_code = 66023
+WHERE code_int = 66023
   AND municipality ILIKE '%Montreal%'
 ORDER BY name
 LIMIT 100;
