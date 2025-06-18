@@ -16,24 +16,25 @@ const codeOrientationAdresseTableName = tableNamePrefix + 'code_orientation_adre
 const viewName = 'property_registry_street_names_by_municipality_code';
 
 export const up = async function (knex: Knex): Promise<void> {
-    // Create the view for unique street names by municipality code
+    // Create the updated view with id_provinc array
     await knex.raw(`
         CREATE VIEW ${viewName} AS
-        SELECT DISTINCT
+        SELECT
             addr.code_int,
             TRIM(
                 REGEXP_REPLACE(
                     CONCAT_WS(' ',
-                        REPLACE(cga.descriptio, '’', ''''),
-                        REPLACE(cla.descriptio, '’', ''''),
-                        REPLACE(addr.address_street_name, '’', ''''),
-                        REPLACE(coa.descriptio, '’', '''')
+                        REPLACE(cga.descriptio, ''', ''''),
+                        REPLACE(cla.descriptio, ''', ''''),
+                        REPLACE(addr.address_street_name, ''', ''''),
+                        REPLACE(coa.descriptio, ''', '''')
                     ),
                     ''' ',
                     '''',
                     'g'
                 )
-            ) AS street_name
+            ) AS street_name,
+            array_agg(DISTINCT addr.id) AS address_ids
         FROM ${addressesTableName} addr
         LEFT JOIN ${codeGeneriqueAdresseTableName} cga 
             ON addr.code_generique_adresse = cga.code
@@ -44,21 +45,11 @@ export const up = async function (knex: Knex): Promise<void> {
         WHERE addr.code_int IS NOT NULL
           AND addr.address_street_name IS NOT NULL
           AND addr.address_street_name != ''
+        GROUP BY addr.code_int, street_name
         ORDER BY addr.code_int, street_name;
-    `);
-
-    await knex.raw(`
-        CREATE INDEX idx_${viewName}_street_name 
-        ON ${addressesTableName} (address_street_name) 
-        WHERE address_street_name IS NOT NULL 
-          AND address_street_name != '';
     `);
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    // Drop the indexes
-    await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_street_name;`);
-
-    // Drop the view
     await knex.raw(`DROP VIEW IF EXISTS ${viewName};`);
 };

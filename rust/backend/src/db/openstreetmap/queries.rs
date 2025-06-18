@@ -77,6 +77,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 pub struct OsmStreetName {
     pub municipality_code: i32,
     pub street_name: String,
+    pub alt_names: Vec<String>,
 }
 
 /// Fetch street names from OpenStreetMap by municipality code
@@ -96,23 +97,22 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         None => openstreetmap::connection::get_pool().await,
     };
 
-    let streets_table = openstreetmap::connection::get_full_streets_table();
+    // Use the new view for street names
+    let view_name = "openstreetmap_street_names_by_municipality_code";
 
-    // Query to get distinct street names from OSM
-    // We prioritize the 'name' field as the primary street name
+    // Query to get street names from the new view
     let query = format!(
         r#"
-        SELECT DISTINCT 
+        SELECT 
             municipality_code,
-            name as street_name
-        FROM {}
-        WHERE municipality_code = $1 
-          AND name IS NOT NULL 
-          AND name != ''
-          AND highway IS NOT NULL
+            street_name,
+            alt_names
+        FROM "{}"."{}"
+        WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        streets_table
+        openstreetmap::connection::get_schema(),
+        view_name
     );
 
     let rows = sqlx::query(&query)
@@ -125,6 +125,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         let street_name = OsmStreetName {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
+            alt_names: row.get("alt_names"),
         };
         street_names.push(street_name);
     }

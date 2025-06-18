@@ -1,8 +1,15 @@
 import { Knex } from 'knex';
 
-const streetsTableName = process.env.DB_OPENSTREETMAP_TABLE_STREETS || 'openstreetmap_streets';
-const addressesTableName =
-    process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES || 'openstreetmap_addresses';
+if (!process.env.DB_OPENSTREETMAP_TABLE_STREETS) {
+    throw new Error('DB_OPENSTREETMAP_TABLE_STREETS is not set');
+}
+
+if (!process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES) {
+    throw new Error('DB_OPENSTREETMAP_TABLE_ADDRESSES is not set');
+}
+
+const streetsTableName = process.env.DB_OPENSTREETMAP_TABLE_STREETS;
+const addressesTableName = process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES;
 
 /**
  * @param { import("knex").Knex } knex

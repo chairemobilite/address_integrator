@@ -1,7 +1,11 @@
 import { Knex } from 'knex';
 
 // Table names from environment variables with defaults
-const combinedStreetsTableName = process.env.DB_COMBINED_TABLE_STREETS || 'combined_streets';
+if (!process.env.DB_COMBINED_TABLE_STREETS) {
+    throw new Error('DB_COMBINED_TABLE_STREETS is not set');
+}
+
+const combinedStreetsTableName = process.env.DB_COMBINED_TABLE_STREETS;
 
 export const up = async function (knex: Knex): Promise<void> {
     // Add alt_names array column to combined_streets table

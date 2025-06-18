@@ -60,7 +60,7 @@ export const up = async function (knex: Knex): Promise<void> {
 
     // Create code_lien_physique table
     await knex.schema.createTable(codeLienPhysiqueTableName, (table) => {
-        table.string('code').primary();
+        table.smallint('code').primary();
         table.string('descriptio');
     });
 

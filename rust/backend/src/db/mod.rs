@@ -1,6 +1,7 @@
 use shared::config;
 
 pub mod adresses_quebec;
+pub mod combined;
 pub mod dgeq;
 pub mod openstreetmap;
 pub mod property_registry;

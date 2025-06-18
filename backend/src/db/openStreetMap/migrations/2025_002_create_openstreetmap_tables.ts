@@ -1,11 +1,21 @@
 import { Knex } from 'knex';
 import { onUpdateTrigger } from '../../functions.js';
 
-const streetsTableName = process.env.DB_OPENSTREETMAP_TABLE_STREETS || 'openstreetmap_streets';
-const addressesTableName =
-    process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES || 'openstreetmap_addresses';
-const localizedTagsTableName =
-    process.env.DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS || 'openstreetmap_localized_tags';
+if (!process.env.DB_OPENSTREETMAP_TABLE_STREETS) {
+    throw new Error('DB_OPENSTREETMAP_TABLE_STREETS is not set');
+}
+
+if (!process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES) {
+    throw new Error('DB_OPENSTREETMAP_TABLE_ADDRESSES is not set');
+}
+
+if (!process.env.DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS) {
+    throw new Error('DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS is not set');
+}
+
+const streetsTableName = process.env.DB_OPENSTREETMAP_TABLE_STREETS;
+const addressesTableName = process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES;
+const localizedTagsTableName = process.env.DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS;
 
 /**
  * @param { import("knex").Knex } knex

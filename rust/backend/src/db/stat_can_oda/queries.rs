@@ -2,23 +2,24 @@ use anyhow::Result;
 use sqlx::{Pool, Postgres, Row};
 
 use crate::db::quebec_municipalities::connection::get_full_municipalities_table;
-use crate::db::stat_can_oda::connection::{get_full_table_name, get_pool};
+use crate::db::stat_can_oda::connection::{get_full_table_name, get_pool, get_schema};
 
 /// Simple street name record from Statistics Canada ODA
 #[derive(Debug, Clone)]
 pub struct StatCanOdaStreetName {
-    pub municipality_code: String, // Quebec municipality code (from spatial join)
-    pub street_name: String,       // Using full_street_name
+    pub municipality_code: i32, // Quebec municipality code as integer
+    pub street_name: String,    // Using full_street_name
+    pub street_ids: Vec<i32>,   // IDs of streets with this name in the municipality
 }
 
-/// Fetch street names from Statistics Canada ODA by Quebec municipality code using spatial intersection
+/// Fetch street names from Statistics Canada ODA by Quebec municipality code
 pub async fn fetch_street_names_by_municipality_code(
     quebec_municipality_code: i32,
 ) -> Result<Vec<StatCanOdaStreetName>> {
     fetch_street_names_by_municipality_code_with_pool(quebec_municipality_code, None).await
 }
 
-/// Fetch street names from Statistics Canada ODA by Quebec municipality code with spatial intersection
+/// Fetch street names from Statistics Canada ODA by Quebec municipality code
 pub async fn fetch_street_names_by_municipality_code_with_pool(
     quebec_municipality_code: i32,
     custom_pool: Option<&Pool<Postgres>>,
@@ -28,25 +29,21 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         None => get_pool().await,
     };
 
-    let stat_can_oda_table = get_full_table_name();
-    let quebec_municipalities_table = get_full_municipalities_table();
+    let schema = get_schema();
+    let view_name = "stat_can_oda_street_names_by_municipality_code";
 
-    // Query to get distinct street names from StatCan ODA using spatial intersection
-    // We join with Quebec municipalities to find addresses within the municipality boundary
+    // Query to get street names from the new view
     let query = format!(
         r#"
-        SELECT DISTINCT 
-            qm.code_int::text as municipality_code,
-            sco.full_street_name as street_name
-        FROM {} sco
-        INNER JOIN {} qm 
-            ON ST_Within(sco.geog::geometry, qm.geog::geometry)
-        WHERE qm.code_int = $1 
-          AND sco.full_street_name IS NOT NULL 
-          AND sco.full_street_name != ''
+        SELECT 
+            municipality_code,
+            street_name,
+            street_ids
+        FROM {}.{}
+        WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        stat_can_oda_table, quebec_municipalities_table
+        schema, view_name
     );
 
     let rows = sqlx::query(&query)
@@ -59,6 +56,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         let street_name = StatCanOdaStreetName {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
+            street_ids: row.get("street_ids"),
         };
         street_names.push(street_name);
     }
@@ -78,39 +76,31 @@ pub async fn search_street_names_by_pattern(
         None => get_pool().await,
     };
 
-    let stat_can_oda_table = get_full_table_name();
-    let quebec_municipalities_table = get_full_municipalities_table();
+    let schema = get_schema();
+    let view_name = "stat_can_oda_street_names_by_municipality_code";
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
-    let (where_clause, join_clause, bind_count) = if quebec_municipality_code.is_some() {
+    let (where_clause, bind_count) = if quebec_municipality_code.is_some() {
         (
-            "WHERE LOWER(sco.full_street_name) LIKE LOWER($1) AND qm.code_int = $2".to_string(),
-            format!(
-                "INNER JOIN {} qm ON ST_Within(sco.geog::geometry, qm.geog::geometry)",
-                quebec_municipalities_table
-            ),
+            "WHERE LOWER(street_name) LIKE LOWER($1) AND municipality_code = $2".to_string(),
             2,
         )
     } else {
-        (
-            "WHERE LOWER(sco.full_street_name) LIKE LOWER($1)".to_string(),
-            "".to_string(),
-            1,
-        )
+        ("WHERE LOWER(street_name) LIKE LOWER($1)".to_string(), 1)
     };
 
     let query = format!(
         r#"
-        SELECT DISTINCT
-            COALESCE(qm.code_int::text, 'unknown') as municipality_code,
-            sco.full_street_name as street_name
-        FROM {} sco
-        {}
+        SELECT
+            municipality_code,
+            street_name,
+            street_ids
+        FROM {}.{}
         {}
         ORDER BY street_name
         {}
         "#,
-        stat_can_oda_table, &join_clause, &where_clause, limit_clause
+        schema, view_name, &where_clause, limit_clause
     );
 
     let search_pattern = format!("%{}%", name_pattern);
@@ -133,6 +123,7 @@ pub async fn search_street_names_by_pattern(
         let street_name = StatCanOdaStreetName {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
+            street_ids: row.get("street_ids"),
         };
         street_names.push(street_name);
     }
@@ -147,11 +138,13 @@ mod tests {
     #[test]
     fn test_stat_can_oda_street_name_struct() {
         let street_name = StatCanOdaStreetName {
-            municipality_code: "66023".to_string(),
+            municipality_code: 66023,
             street_name: "Rue Sainte-Catherine Est".to_string(),
+            street_ids: vec![1, 2, 3],
         };
 
-        assert_eq!(street_name.municipality_code, "66023");
+        assert_eq!(street_name.municipality_code, 66023);
         assert_eq!(street_name.street_name, "Rue Sainte-Catherine Est");
+        assert_eq!(street_name.street_ids, vec![1, 2, 3]);
     }
 }

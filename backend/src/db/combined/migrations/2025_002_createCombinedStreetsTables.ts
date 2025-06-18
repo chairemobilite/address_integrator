@@ -1,34 +1,72 @@
 import { Knex } from 'knex';
 import { onUpdateTrigger } from '../../functions.js';
 
-// Table names from environment variables with defaults
-const combinedStreetsTableName = process.env.DB_COMBINED_TABLE_STREETS || 'combined_streets';
+if (!process.env.DB_COMBINED_SCHEMA) {
+    throw new Error('DB_COMBINED_SCHEMA is not set');
+}
+
+if (!process.env.DB_COMBINED_TABLE_STREETS) {
+    throw new Error('DB_COMBINED_TABLE_STREETS is not set');
+}
+
+if (!process.env.DB_COMBINED_STREETS_OSM_STREETS_JOIN_TABLE) {
+    throw new Error('DB_COMBINED_STREETS_OSM_STREETS_JOIN_TABLE is not set');
+}
+
+if (!process.env.DB_COMBINED_STREETS_PROPERTY_REGISTRY_JOIN_TABLE) {
+    throw new Error('DB_COMBINED_STREETS_PROPERTY_REGISTRY_JOIN_TABLE is not set');
+}
+
+if (!process.env.DB_COMBINED_STREETS_ALT_NAMES_JOIN_TABLE) {
+    throw new Error('DB_COMBINED_STREETS_ALT_NAMES_JOIN_TABLE is not set');
+}
+
+if (!process.env.DB_COMBINED_STREETS_LOCALIZED_NAMES_JOIN_TABLE) {
+    throw new Error('DB_COMBINED_STREETS_LOCALIZED_NAMES_JOIN_TABLE is not set');
+}
+
+const combinedStreetsTableName = process.env.DB_COMBINED_TABLE_STREETS;
 const combinedStreetsTableNameWithSchema =
     process.env.DB_COMBINED_SCHEMA + '.' + combinedStreetsTableName;
-const osmStreetsJoinTableName =
-    process.env.DB_COMBINED_STREETS_OSM_STREETS_JOIN_TABLE || 'osm_streets_join';
-const propertyRegistryJoinTableName =
-    process.env.DB_COMBINED_STREETS_PROPERTY_REGISTRY_JOIN_TABLE || 'property_registry_join';
-const altNamesJoinTableName =
-    process.env.DB_COMBINED_STREETS_ALT_NAMES_JOIN_TABLE || 'alt_names_join';
-const localizedNamesJoinTableName =
-    process.env.DB_COMBINED_STREETS_LOCALIZED_NAMES_JOIN_TABLE || 'localized_names_join';
+const osmStreetsJoinTableName = process.env.DB_COMBINED_STREETS_OSM_STREETS_JOIN_TABLE;
+const propertyRegistryJoinTableName = process.env.DB_COMBINED_STREETS_PROPERTY_REGISTRY_JOIN_TABLE;
+const altNamesJoinTableName = process.env.DB_COMBINED_STREETS_ALT_NAMES_JOIN_TABLE;
+const localizedNamesJoinTableName = process.env.DB_COMBINED_STREETS_LOCALIZED_NAMES_JOIN_TABLE;
+
+if (!process.env.DB_DGEQ_SCHEMA) {
+    throw new Error('DB_DGEQ_SCHEMA is not set');
+}
+
+if (!process.env.DB_QUEBEC_ODONYMS_SCHEMA) {
+    throw new Error('DB_QUEBEC_ODONYMS_SCHEMA is not set');
+}
+
+if (!process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL) {
+    throw new Error('DB_QUEBEC_ODONYMS_TABLE_OFFICIAL is not set');
+}
+
+if (!process.env.DB_ADRESSES_QUEBEC_SCHEMA) {
+    throw new Error('DB_ADRESSES_QUEBEC_SCHEMA is not set');
+}
+
+if (!process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS) {
+    throw new Error('DB_ADRESSES_QUEBEC_TABLE_STREETS is not set');
+}
+
+if (!process.env.DB_DGEQ_TABLE_ODONYMS) {
+    throw new Error('DB_DGEQ_TABLE_ODONYMS is not set');
+}
 
 // Referenced table names
-const dgeqOdonymsTableName =
-    process.env.DB_DGEQ_SCHEMA + '.' + process.env.DB_DGEQ_TABLE_ODONYMS || 'odonyms';
+const dgeqOdonymsTableName = process.env.DB_DGEQ_SCHEMA + '.' + process.env.DB_DGEQ_TABLE_ODONYMS;
 const quebecOdonymsTableName =
-    process.env.DB_QUEBEC_ODONYMS_SCHEMA + '.' + process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL ||
-    'official_odonyms';
+    process.env.DB_QUEBEC_ODONYMS_SCHEMA + '.' + process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL;
 const aqRoutesTableName =
-    process.env.DB_ADRESSES_QUEBEC_SCHEMA + '.' + process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS ||
-    'aq_geo_aq_routes';
+    process.env.DB_ADRESSES_QUEBEC_SCHEMA + '.' + process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS;
 const osmStreetsTableName =
-    process.env.DB_OPENSTREETMAP_SCHEMA + '.' + process.env.DB_OPENSTREETMAP_TABLE_STREETS ||
-    'openstreetmap_streets';
+    process.env.DB_OPENSTREETMAP_SCHEMA + '.' + process.env.DB_OPENSTREETMAP_TABLE_STREETS;
 const propertyRegistryTableName =
-    process.env.DB_PROPERTY_REGISTRY_SCHEMA + '.' + process.env.DB_PROPERTY_REGISTRY_TABLE ||
-    'property_registry';
+    process.env.DB_PROPERTY_REGISTRY_SCHEMA + '.' + process.env.DB_PROPERTY_REGISTRY_TABLE;
 
 export const up = async function (knex: Knex): Promise<void> {
     // Create main combined_streets table

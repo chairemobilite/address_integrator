@@ -517,7 +517,8 @@ pub async fn fetch_pr_addresses_by_property_id(
 }
 
 fn get_lookup_table_full_name(base_name: &str) -> String {
-    let prefix = std::env::var("DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX").unwrap_or_default();
+    let prefix = std::env::var("DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX")
+        .unwrap_or_else(|_| "prop_reg_lookup".to_string());
     let schema = get_schema();
     if prefix.is_empty() {
         format!("{}.{}", schema, base_name)

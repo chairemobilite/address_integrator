@@ -39,7 +39,7 @@ export const up = async function (knex: Knex): Promise<void> {
             .boolean('building_start_date_is_estimated')
             .comment('E ou R, b05ex1_b05v_unite_evaln.RL0307B');
         table.decimal('building_levels_area_sq_m', 8, 1).comment('b05ex1_b05v_unite_evaln.RL0308A');
-        table.string('code_lien_physique').comment('See lookup, b05ex1_b05v_unite_evaln.RL0309A');
+        table.smallint('code_lien_physique').comment('See lookup, b05ex1_b05v_unite_evaln.RL0309A');
         table.smallint('building_flats').comment('b05ex1_b05v_unite_evaln.RL0311A');
         table.smallint('building_rental_rooms').comment('b05ex1_b05v_unite_evaln.RL0312A');
         table.smallint('building_non_flats_spaces').comment('b05ex1_b05v_unite_evaln.RL0313A');
@@ -69,14 +69,17 @@ export const up = async function (knex: Knex): Promise<void> {
         table.timestamp('updated_at');
 
         // Indexes
-        table.index('geog', undefined, 'GIST');
-        table.index('geog_changed_entrance_aligned');
-        table.index('mat18_building_id');
-        table.index('code_utilisation');
-        table.index('code_mun');
-        table.index('code_int');
-        table.index('is_ignored');
-        table.index('is_in_od_montreal');
+        table.index('geog', 'property_registry_geog_idx', 'GIST');
+        table.index(
+            'geog_changed_entrance_aligned',
+            'property_registry_geog_changed_entrance_aligned_idx'
+        );
+        table.index('mat18_building_id', 'property_registry_mat18_building_id_idx');
+        table.index('code_utilisation', 'property_registry_code_utilisation_idx');
+        table.index('code_mun', 'property_registry_code_mun_idx');
+        table.index('code_int', 'property_registry_code_int_idx');
+        table.index('is_ignored', 'property_registry_is_ignored_idx');
+        table.index('is_in_od_montreal', 'property_registry_is_in_od_montreal_idx');
     });
 
     // Create role_foncier_adresses table
@@ -111,8 +114,9 @@ export const up = async function (knex: Knex): Promise<void> {
         table.timestamp('updated_at');
 
         // Indexes
-        table.index('id_provinc');
-        table.index('code_int');
+        table.index('id_provinc', 'property_registry_addresses_id_provinc_idx');
+        table.index('code_mun', 'property_registry_addresses_code_mun_idx');
+        table.index('code_int', 'property_registry_addresses_code_int_idx');
     });
 
     // Add update triggers

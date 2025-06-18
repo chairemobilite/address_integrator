@@ -10,6 +10,7 @@ use strsim;
 use crate::db::adresses_quebec::queries::{
     fetch_street_names_by_municipality_code as fetch_aq_street_names, AdressesQuebecStreetName,
 };
+//use crate::db::combined::queries::{record_street_validation_action, StreetValidationAction};
 use crate::db::dgeq::queries::{
     fetch_street_names_by_municipality_code as fetch_dgeq_street_names, DgeqStreetName,
 };
@@ -44,6 +45,15 @@ const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "add to the investigate/validate later list (v)",
     "edit name (e)",
 ];
+
+// Define action constants that match the menu options
+const ACTION_KEEP: &str = "keep";
+const ACTION_REPLACE: &str = "replace";
+const ACTION_ADD_ALTERNATE: &str = "add_alternate";
+const ACTION_IGNORE_ALL: &str = "ignore_all";
+const ACTION_IGNORE_MUNICIPALITY: &str = "ignore_municipality";
+const ACTION_VALIDATE_LATER: &str = "validate_later";
+const ACTION_EDIT: &str = "edit";
 
 struct AllStreetNames {
     property_registry: Vec<PropertyRegistryStreetName>,
@@ -165,11 +175,12 @@ fn export_to_csv(street_data: &AllStreetNames, municipality_code: i32) -> Result
 
     let osm_filename = format!("{}/{}_streets_osm.csv", tmp_dir, municipality_code);
     let mut osm_writer = Writer::from_path(&osm_filename)?;
-    osm_writer.write_record(&["original_name", "normalized_name"])?;
+    osm_writer.write_record(&["original_name", "normalized_name", "alt_names"])?;
     for street in &street_data.openstreetmap {
         osm_writer.write_record(&[
             &street.street_name,
             &normalize_street_name(&street.street_name),
+            &street.alt_names.join("; "),
         ])?;
     }
     osm_writer.flush()?;
@@ -223,6 +234,20 @@ fn export_to_csv(street_data: &AllStreetNames, municipality_code: i32) -> Result
     println!("      • Adresses Quebec: {}", aq_filename.cyan());
 
     Ok(())
+}
+
+/// Helper function to find OSM streets with alt_names
+fn find_osm_alt_names<'a>(
+    street_name: &str,
+    osm_streets: &'a [OsmStreetName],
+) -> Option<&'a Vec<String>> {
+    for osm_street in osm_streets {
+        let normalized = normalize_street_name(&osm_street.street_name);
+        if normalized == street_name && !osm_street.alt_names.is_empty() {
+            return Some(&osm_street.alt_names);
+        }
+    }
+    None
 }
 
 async fn fetch_all_street_names_from_sources(municipality_code: i32) -> Result<AllStreetNames> {
@@ -684,15 +709,25 @@ async fn analyze_and_display_results(
                 .collect();
 
             // Format the header
+            let alt_names_text = match find_osm_alt_names(street1, &street_data.openstreetmap) {
+                Some(alt_names) if !alt_names.is_empty() => {
+                    format!(" (alt: {})", alt_names.join("|"))
+                        .yellow()
+                        .to_string()
+                }
+                _ => String::new(),
+            };
+
             let header_text = format!(
-                "\n--- Matches for '{}' [{}] {}---",
+                "\n--- Matches for '{}' [{}] {}---{}",
                 street1,
                 unique_streets_by_source_abbrev[(*street1).as_str()].join(", "),
                 if is_in_all_sources {
                     "(All Sources) "
                 } else {
                     ""
-                }
+                },
+                alt_names_text
             );
 
             // Use green for streets present in all sources
@@ -708,9 +743,20 @@ async fn analyze_and_display_results(
                 // Use dimmed style for matches with core similarity less than 50%
                 let is_strong_match = *core_similarity_percentage >= 50.0;
 
+                // Get alt names for this match if available
+                let match_alt_names_text =
+                    match find_osm_alt_names(match_street, &street_data.openstreetmap) {
+                        Some(alt_names) if !alt_names.is_empty() => {
+                            format!(" (alt: {})", alt_names.join("|"))
+                                .yellow()
+                                .to_string()
+                        }
+                        _ => String::new(),
+                    };
+
                 // Format the line differently based on match strength
                 let match_line = format!(
-                    " {}. {} (Core {}, Global {}) [{}]",
+                    " {}. {} (Core {}, Global {}) [{}]{}",
                     idx + 1,
                     if is_strong_match {
                         match_street.blue().bold()
@@ -735,7 +781,8 @@ async fn analyze_and_display_results(
                             .yellow()
                             .dimmed()
                     },
-                    unique_streets_by_source_abbrev[match_street].join(", ")
+                    unique_streets_by_source_abbrev[match_street].join(", "),
+                    match_alt_names_text
                 );
 
                 println!("{}", match_line);
@@ -771,6 +818,15 @@ async fn analyze_and_display_results(
                 );
             } else {
                 println!("\nStreet: '{}' [{}]", street1, sources_abbrev);
+            }
+
+            // Show alt_names if available for OpenStreetMap streets
+            if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {
+                println!(
+                    "   {} Alternative names: {}",
+                    "ℹ️".blue(),
+                    alt_names.join(", ").yellow()
+                );
             }
 
             println!("  -> No potential matches found");
