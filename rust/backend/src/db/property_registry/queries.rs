@@ -7,6 +7,7 @@ use anyhow::Result;
 use geo::point;
 use shared::types::property_registry::DbPropertyRegistryRecord;
 use sqlx::{Pool, Postgres, Row};
+use std::collections::HashSet;
 
 /// Street name record from property registry view
 #[derive(Debug, Clone)]
@@ -513,4 +514,42 @@ pub async fn fetch_pr_addresses_by_property_id(
     }
 
     Ok(addresses)
+}
+
+fn get_lookup_table_full_name(base_name: &str) -> String {
+    let prefix = std::env::var("DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX").unwrap_or_default();
+    let schema = get_schema();
+    if prefix.is_empty() {
+        format!("{}.{}", schema, base_name)
+    } else {
+        format!("{}.{}_{}", schema, prefix, base_name)
+    }
+}
+
+/// Fetch all 'descriptio' from a given lookup table and return them as a lowercase HashSet
+pub async fn fetch_lookup_descriptio_as_hashset(
+    table_base_name: &str,
+    pool: Option<&Pool<Postgres>>,
+) -> Result<HashSet<String>, sqlx::Error> {
+    let db_pool = match pool {
+        Some(p) => p,
+        None => get_pool().await,
+    };
+
+    let full_table_name = get_lookup_table_full_name(table_base_name);
+
+    let query = format!("SELECT descriptio FROM {}", full_table_name);
+    let rows = sqlx::query(&query).fetch_all(db_pool).await?;
+
+    let descriptions = rows
+        .iter()
+        .filter_map(|row| {
+            row.try_get::<Option<String>, _>("descriptio")
+                .ok()
+                .flatten()
+        })
+        .map(|s| s.trim().to_lowercase())
+        .collect();
+
+    Ok(descriptions)
 }

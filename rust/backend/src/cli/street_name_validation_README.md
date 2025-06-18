@@ -1,6 +1,6 @@
 # Street Name Validation CLI
 
-A command-line interface for validating street names (odonyms) in Quebec municipalities.
+A command-line interface for validating street names (odonyms) in Quebec municipalities across multiple data sources.
 
 ## Features
 
@@ -8,8 +8,18 @@ A command-line interface for validating street names (odonyms) in Quebec municip
     - 5-digit municipality code (e.g., `12345`)
     - Municipality name with fuzzy search (e.g., `Montreal`)
 - **Interactive Search**: Autocomplete functionality for municipality names
-- **Database Integration**: Connects to the Quebec municipalities database
+- **Multi-Source Analysis**: Compares street names from:
+    - Property Registry
+    - Quebec Odonyms
+    - OpenStreetMap
+    - Statistics Canada ODA
+    - DGEQ (Directeur général des élections du Québec)
+    - Adresses Québec
+- **Smart Similarity Detection**: Uses both full name and core name similarity metrics
+- **Interactive Decision Making**: Guides users through resolving street name discrepancies
+- **Database Integration**: Connects to multiple Quebec data sources
 - **Colorful Output**: User-friendly colored terminal output
+- **CSV Export**: Exports street names for further analysis
 
 ## Usage
 
@@ -17,25 +27,37 @@ A command-line interface for validating street names (odonyms) in Quebec municip
 
 ```bash
 # From the rust/backend directory
-cargo run --bin street-name-validation
+cargo run --bin street-name-validation [--show-all]
 ```
+
+### Command-line Options
+
+- `--show-all` or `-s`: Show all streets in prompts, including perfect matches and streets with high confidence
 
 ### Input Options
 
 1. **Municipality Code**: Enter a 5-digit code directly
 
     ```
-    Enter municipality code (5 digits) or municipality name: 66023
+    Enter municipality code (1-5 digits) or municipality name: 66023
     ✅ Found municipality: Montréal (66023)
     ```
 
 2. **Municipality Name**: Enter a partial or full municipality name
+
     ```
-    Enter municipality code (5 digits) or municipality name: montr
+    Enter municipality code (1-5 digits) or municipality name: montr
     Select a municipality:
     > Montréal (66023)
       Montréal-Est (66032)
       Montréal-Ouest (66087)
+    ```
+
+3. **Show All Streets Option**: If not provided as a command-line option, you'll be prompted:
+    ```
+    Show all streets in prompts (including perfect matches)?
+    > No (default)
+      Yes
     ```
 
 ### Output
@@ -43,22 +65,37 @@ cargo run --bin street-name-validation
 The CLI displays:
 
 - Selected municipality ID, code, and name
-- Confirmation of successful selection
-- Placeholder for future street name validation features
+- Street name counts from different data sources
+- Match groups with potential variants
+- Interactive prompts for resolving discrepancies
+- CSV exports of street names from each source
+
+### Interactive Prompts
+
+For streets with potential variants:
+
+```
+--- Match Group ---
+Likely Correct Street: 'avenue maple' (Sources: Property Registry, Quebec Odonyms, DGEQ, AQ Geo Routes)
+  -> Potential Variant: 'rue maple' (Core Similarity: 100.00%, Sources: OpenStreetMap, Statistics Canada ODA)
+
+(1 of 42) The street "rue maple" seems to be a variant of "avenue maple". What do you want to do?
+> keep as is as a separate street name (k)
+  replace by similar name found in other sources (r)
+  add as alternate name (a)
+  ignore for all municipalities (i)
+  ignore only for this municipality (m)
+  add to the investigate/validate later list (v)
+  edit name (e)
+```
 
 ## Database Requirements
 
 The CLI requires:
 
 - PostgreSQL database with Quebec municipalities data
-- Environment variables configured for database connection:
-    - `DB_HOST`
-    - `DB_PORT`
-    - `DB_USER`
-    - `DB_PASSWORD`
-    - `DB_NAME`
-    - `DB_QUEBEC_MUNICIPALITIES_SCHEMA` (optional, defaults to "public")
-    - `DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES` (optional, defaults to "quebec_municipalities")
+- Environment variables configured for database connections to multiple sources
+- Properly configured schemas for all data sources
 
 ## Development
 
@@ -71,9 +108,10 @@ cargo test street_name_validation
 ### Code Structure
 
 - `Municipality`: Simple struct for CLI display
-- `search_municipalities()`: Fuzzy search by name
-- `get_municipality_by_code()`: Exact lookup by code
-- `get_municipality_input()`: Interactive user input handling
+- `AllStreetNames`: Container for street names from all sources
+- `StreetNameComparer`: Advanced street name comparison logic
+- `normalize_street_name()`: Standardization for comparison
+- `analyze_and_display_results()`: Core analysis algorithm
 - `run_street_name_validation_cli()`: Main CLI entry point
 
 ## Future Features

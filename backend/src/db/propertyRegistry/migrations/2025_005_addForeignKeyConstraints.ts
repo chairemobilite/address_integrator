@@ -8,14 +8,15 @@ if (process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES === undefined) {
     throw new Error('env variable DB_PROPERTY_REGISTRY_TABLE_ADDRESSES is not set');
 }
 
-if (process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX === undefined) {
+const prefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX;
+if (prefix === undefined) {
     throw new Error('env variable DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX is not set');
 }
 
 const tableName = process.env.DB_PROPERTY_REGISTRY_TABLE;
 const addressesTableName = process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES;
 // some lookups are not used in the modified property registry, so we don't need to create foreign key constraints for them
-const tableNamePrefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX + '_';
+const tableNamePrefix = prefix ? `${prefix}_` : '';
 //const domRejetTableName = tableNamePrefix + 'dom_rejet';
 //const codeClImmNResdTableName = tableNamePrefix + 'code_cl_imm_n_resd';
 //const codeClIndustrielleTableName = tableNamePrefix + 'code_cl_industrielle';

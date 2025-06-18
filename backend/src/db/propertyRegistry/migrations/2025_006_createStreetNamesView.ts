@@ -3,12 +3,13 @@ import { Knex } from 'knex';
 if (process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES === undefined) {
     throw new Error('env variable DB_PROPERTY_REGISTRY_TABLE_ADDRESSES is not set');
 }
-if (process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX === undefined) {
+const prefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX;
+if (prefix === undefined) {
     throw new Error('env variable DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX is not set');
 }
 
 const addressesTableName = process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES;
-const tableNamePrefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX + '_';
+const tableNamePrefix = prefix ? `${prefix}_` : '';
 const codeGeneriqueAdresseTableName = tableNamePrefix + 'code_generique_adresse';
 const codeLienAdresseTableName = tableNamePrefix + 'code_lien_adresse';
 const codeOrientationAdresseTableName = tableNamePrefix + 'code_orientation_adresse';

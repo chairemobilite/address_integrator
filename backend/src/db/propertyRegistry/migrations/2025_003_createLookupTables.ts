@@ -1,10 +1,12 @@
 import { Knex } from 'knex';
 
-if (process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX === undefined) {
+const prefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX;
+
+if (prefix === undefined) {
     throw new Error('env variable DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX is not set');
 }
 
-const tableNamePrefix = process.env.DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX + '_';
+const tableNamePrefix = prefix ? `${prefix}_` : '';
 const domRejetTableName = tableNamePrefix + 'dom_rejet';
 const codeClImmNResdTableName = tableNamePrefix + 'code_cl_imm_n_resd';
 const codeClIndustrielleTableName = tableNamePrefix + 'code_cl_industrielle';

@@ -37,7 +37,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         r#"
         SELECT DISTINCT 
             qm.code_int::text as municipality_code,
-            REPLACE(REPLACE(sco.full_street_name, ''' ', ''''), '  ', ' ') as street_name
+            sco.full_street_name as street_name
         FROM {} sco
         INNER JOIN {} qm 
             ON ST_Within(sco.geog::geometry, qm.geog::geometry)
@@ -103,7 +103,7 @@ pub async fn search_street_names_by_pattern(
         r#"
         SELECT DISTINCT
             COALESCE(qm.code_int::text, 'unknown') as municipality_code,
-            REPLACE(sco.full_street_name, ''' ', ''') as street_name
+            sco.full_street_name as street_name
         FROM {} sco
         {}
         {}
