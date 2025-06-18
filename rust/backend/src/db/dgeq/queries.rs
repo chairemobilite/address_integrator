@@ -260,7 +260,7 @@ pub async fn search_street_names_by_pattern(
 
     let (where_clause, bind_count) = if municipality_code.is_some() {
         (
-            "WHERE LOWER(o.full_name_normal) LIKE LOWER($1) AND m.code = $2".to_string(),
+            "WHERE LOWER(o.full_name_normal) LIKE LOWER($1) AND m.code_int = $2".to_string(),
             2,
         )
     } else {

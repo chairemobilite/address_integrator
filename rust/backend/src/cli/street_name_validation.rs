@@ -8,6 +8,9 @@ use std::fs;
 
 use crate::utils::municipality::parse_municipality_code;
 
+use crate::db::adresses_quebec::queries::{
+    fetch_street_names_by_municipality_code as fetch_aq_street_names, AdressesQuebecStreetName,
+};
 use crate::db::dgeq::queries::{
     fetch_street_names_by_municipality_code as fetch_dgeq_street_names, DgeqStreetName,
 };
@@ -125,6 +128,7 @@ fn export_to_csv(
     osm_streets: &[OsmStreetName],
     stat_can_oda_streets: &[StatCanOdaStreetName],
     dgeq_streets: &[DgeqStreetName],
+    aq_streets: &[AdressesQuebecStreetName],
     municipality_code: i32,
 ) -> Result<()> {
     // Create tmp directory if it doesn't exist
@@ -208,6 +212,23 @@ fn export_to_csv(
     }
     dgeq_writer.flush()?;
 
+    // Export Adresses Quebec data
+    let aq_filename = format!(
+        "{}/{}_streets_adresses_quebec.csv",
+        tmp_dir, municipality_code
+    );
+    let mut aq_writer = Writer::from_path(&aq_filename)?;
+
+    // Write header
+    aq_writer.write_record(&["original_name", "normalized_name"])?;
+
+    // Write data
+    for street in aq_streets {
+        let normalized = normalize_street_name(&street.street_name);
+        aq_writer.write_record(&[&street.street_name, &normalized])?;
+    }
+    aq_writer.flush()?;
+
     println!("   {} Exported data to CSV files:", "💾".green());
     println!("      • Property Registry: {}", pr_filename.cyan());
     println!("      • Quebec Odonyms: {}", odonym_filename.cyan());
@@ -217,6 +238,7 @@ fn export_to_csv(
         stat_can_oda_filename.cyan()
     );
     println!("      • DGEQ: {}", dgeq_filename.cyan());
+    println!("      • Adresses Quebec: {}", aq_filename.cyan());
 
     Ok(())
 }
@@ -338,6 +360,27 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         }
     };
 
+    // Fetch from Adresses Quebec
+    println!("   {} Fetching from Adresses Quebec...", "🗺️".yellow());
+    let aq_streets = match fetch_aq_street_names(municipality_code, None).await {
+        Ok(streets) => {
+            println!(
+                "   {} Found {} street names from Adresses Quebec",
+                "✅".green(),
+                streets.len().to_string().cyan(),
+            );
+            streets
+        }
+        Err(e) => {
+            println!(
+                "   {} Error fetching from Adresses Quebec: {}",
+                "❌".red(),
+                e.to_string().red()
+            );
+            Vec::new()
+        }
+    };
+
     // Generate detailed statistics
     println!();
     println!("{}", "📊 Street Name Analysis & Statistics".bold().blue());
@@ -348,6 +391,7 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         && osm_streets.is_empty()
         && stat_can_oda_streets.is_empty()
         && dgeq_streets.is_empty()
+        && aq_streets.is_empty()
     {
         println!("   {} No street names found from any source", "⚠️".yellow());
         return Ok(());
@@ -374,103 +418,61 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         .map(|s| normalize_street_name(&s.street_name))
         .collect();
 
-    // Calculate statistics
-    let pr_count = pr_normalized.len();
-    let odonym_count = odonym_normalized.len();
-    let osm_count = osm_normalized.len();
-    let stat_can_oda_count = stat_can_oda_normalized.len();
-
-    // Calculate unique streets (present in only one source)
-    let pr_only: HashSet<String> = pr_normalized
-        .difference(&odonym_normalized)
-        .cloned()
-        .collect::<HashSet<String>>();
-    let pr_unique_from_osm: HashSet<String> =
-        pr_only.difference(&osm_normalized).cloned().collect();
-
-    let odonym_only: HashSet<String> = odonym_normalized
-        .difference(&pr_normalized)
-        .cloned()
-        .collect::<HashSet<String>>();
-    let odonym_unique_from_osm: HashSet<String> =
-        odonym_only.difference(&osm_normalized).cloned().collect();
-
-    let osm_only: HashSet<String> = osm_normalized
-        .difference(&pr_normalized)
-        .cloned()
-        .collect::<HashSet<String>>();
-    let osm_unique_from_odonym: HashSet<String> =
-        osm_only.difference(&odonym_normalized).cloned().collect();
-
-    // Calculate StatCan ODA unique streets (not in any other source)
-    let stat_can_oda_only: HashSet<String> = stat_can_oda_normalized
-        .difference(&pr_normalized)
-        .cloned()
-        .collect::<HashSet<String>>();
-    let stat_can_oda_unique_from_odonym: HashSet<String> = stat_can_oda_only
-        .difference(&odonym_normalized)
-        .cloned()
-        .collect();
-    let stat_can_oda_unique: HashSet<String> = stat_can_oda_unique_from_odonym
-        .difference(&osm_normalized)
-        .cloned()
+    let dgeq_normalized: HashSet<String> = dgeq_streets
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
         .collect();
 
-    let pr_unique = pr_unique_from_osm.len();
-    let odonym_unique = odonym_unique_from_osm.len();
-    let osm_unique = osm_unique_from_odonym.len();
-    let stat_can_oda_unique_count = stat_can_oda_unique.len();
+    let aq_normalized: HashSet<String> = aq_streets
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
 
-    // Display basic counts
+    // Calculate and display statistics
+    let sources = [
+        ("Property Registry", &pr_normalized),
+        ("Quebec Odonyms", &odonym_normalized),
+        ("OpenStreetMap", &osm_normalized),
+        ("Statistics Canada ODA", &stat_can_oda_normalized),
+        ("DGEQ", &dgeq_normalized),
+        ("AQ Geo Routes", &aq_normalized),
+    ];
+
+    // Basic counts
     println!("   {} Basic Counts:", "📈".blue());
-    println!(
-        "      • Property Registry: {} unique street names",
-        pr_count.to_string().cyan()
-    );
-    println!(
-        "      • Quebec Odonyms: {} unique street names",
-        odonym_count.to_string().cyan()
-    );
-    println!(
-        "      • OpenStreetMap: {} unique street names",
-        osm_count.to_string().cyan()
-    );
-    println!(
-        "      • Statistics Canada ODA: {} unique street names",
-        stat_can_oda_count.to_string().cyan()
-    );
-    // Display matching statistics
+    for (name, set) in &sources {
+        println!(
+            "      • {}: {} unique street names",
+            name,
+            set.len().to_string().cyan()
+        );
+    }
 
-    if pr_count > 0 || odonym_count > 0 || osm_count > 0 || stat_can_oda_count > 0 {
-        // Unique to each source
+    // Calculate and display unique-to-source statistics
+    if sources.iter().any(|(_, set)| !set.is_empty()) {
         println!();
         println!("      {} Unique to each source:", "🎯".cyan());
-        if pr_count > 0 {
+
+        for i in 0..sources.len() {
+            let (current_name, current_set) = sources[i];
+            if current_set.is_empty() {
+                continue;
+            }
+
+            let mut others_union = HashSet::new();
+            for j in 0..sources.len() {
+                if i != j {
+                    others_union.extend(sources[j].1.iter().cloned());
+                }
+            }
+
+            let unique_to_current_count = current_set.difference(&others_union).count();
+
             println!(
-                "         • Only in Property Registry: {} ({:.1}%)",
-                pr_unique.to_string().yellow(),
-                (pr_unique as f64 / pr_count as f64) * 100.0
-            );
-        }
-        if odonym_count > 0 {
-            println!(
-                "         • Only in Quebec Odonyms: {} ({:.1}%)",
-                odonym_unique.to_string().yellow(),
-                (odonym_unique as f64 / odonym_count as f64) * 100.0
-            );
-        }
-        if osm_count > 0 {
-            println!(
-                "         • Only in OpenStreetMap: {} ({:.1}%)",
-                osm_unique.to_string().yellow(),
-                (osm_unique as f64 / osm_count as f64) * 100.0
-            );
-        }
-        if stat_can_oda_count > 0 {
-            println!(
-                "         • Only in Statistics Canada ODA: {} ({:.1}%)",
-                stat_can_oda_unique_count.to_string().yellow(),
-                (stat_can_oda_unique_count as f64 / stat_can_oda_count as f64) * 100.0
+                "         • Only in {}: {} ({:.1}%)",
+                current_name,
+                unique_to_current_count.to_string().yellow(),
+                (unique_to_current_count as f64 / current_set.len() as f64) * 100.0
             );
         }
     } else {
@@ -485,6 +487,7 @@ async fn fetch_all_street_names(municipality_code: i32) -> Result<()> {
         &osm_streets,
         &stat_can_oda_streets,
         &dgeq_streets,
+        &aq_streets,
         municipality_code,
     ) {
         println!(

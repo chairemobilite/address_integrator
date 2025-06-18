@@ -1,9 +1,19 @@
 //! Query functions for Adresses Quebec database operations
 
-use crate::db::adresses_quebec::connection::{get_pool, get_schema};
+use crate::db::adresses_quebec::connection::{
+    get_full_addresses_table, get_full_routes_table, get_pool, get_schema,
+};
+use crate::db::quebec_municipalities::connection::get_full_municipalities_table;
 use shared::types::adresses_quebec_addresses::DbAdressesQuebecAddressRecord;
 use shared::types::adresses_quebec_routes::DbAdressesQuebecRouteRecordDb;
 use sqlx::{Pool, Postgres, Row};
+
+/// A simplified street name record from Adresses Quebec
+#[derive(Debug, Clone)]
+pub struct AdressesQuebecStreetName {
+    pub municipality_code: i32,
+    pub street_name: String,
+}
 
 /// Fetch Adresses Quebec routes by municipality code
 pub async fn fetch_aq_routes_by_municipality_code(
@@ -16,7 +26,7 @@ pub async fn fetch_aq_routes_by_municipality_code(
         None => get_pool().await,
     };
 
-    let schema = get_schema();
+    let full_routes_table = get_full_routes_table();
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let query = format!(
@@ -27,11 +37,11 @@ pub async fn fetch_aq_routes_by_municipality_code(
            drododiscr, drodotopos, gaparite, drparite, gaminadr, gaminsuf, 
            gamaxadr, gamaxsuf, drminadr, drminsuf, drmaxadr, drmaxsuf,
            gestion, producteur, idproduct, qualif, ST_AsText(geog) as geog
-           FROM "{}".aq_geo_aq_routes 
+           FROM {} 
            WHERE gamunnom ILIKE $1 OR drmunnom ILIKE $1
            ORDER BY gaodoreclg, drodoreclg
            {}"#,
-        schema, limit_clause
+        full_routes_table, limit_clause
     );
 
     let municipality_pattern = format!("%{}%", municipality_code);
@@ -102,7 +112,8 @@ pub async fn fetch_aq_addresses_by_civic_and_street(
         None => get_pool().await,
     };
 
-    let schema = get_schema();
+    let full_routes_table = get_full_routes_table();
+    let full_addresses_table = get_full_addresses_table();
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let query = format!(
@@ -110,13 +121,13 @@ pub async fn fetch_aq_addresses_by_civic_and_street(
            a.nocivq, a.nocivqsuf, a.seqodo, a.codemun, a.codearr, 
            a.categorie, a.nolot, a.nosqnocivq, a.caractadr, a.nbunite,
            a.idrte, a.coterte, a.qualif, a.etat, ST_AsText(a.geog) as geog
-           FROM "{}".aq_geobati_aq_adresses a
-           JOIN "{}".aq_geo_aq_routes r ON a.idrte = r.idrte
+           FROM {} a
+           JOIN {} r ON a.idrte = r.idrte
            WHERE a.nocivq = $1 
            AND (r.gaodoreclg ILIKE $2 OR r.drodoreclg ILIKE $2)
            ORDER BY a.nocivq, a.nocivqsuf
            {}"#,
-        schema, schema, limit_clause
+        full_addresses_table, full_routes_table, limit_clause
     );
 
     let street_pattern = format!("%{}%", street_name);
@@ -249,6 +260,55 @@ pub async fn search_aq_routes_by_name(
     }
 
     Ok(routes)
+}
+
+/// Fetch street names from Adresses Quebec by municipality code using a spatial query.
+/// This function is needed because Adresses Quebec doesn't have a reliable municipality code,
+/// so we must join spatially with the official municipalities table.
+pub async fn fetch_street_names_by_municipality_code(
+    municipality_code: i32,
+    pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<AdressesQuebecStreetName>, sqlx::Error> {
+    let db_pool = match pool {
+        Some(p) => p,
+        None => get_pool().await,
+    };
+
+    let full_routes_table = get_full_routes_table();
+    let full_municipalities_table = get_full_municipalities_table();
+
+    // This query unnests the left and right street names into separate rows
+    // and performs a spatial intersection to link them to the correct municipality.
+    let query = format!(
+        r#"
+        SELECT DISTINCT
+            qm.code_int as municipality_code,
+            street.name as street_name
+        FROM {} aq
+        JOIN {} qm ON ST_Intersects(aq.geog, qm.geog)
+        CROSS JOIN LATERAL UNNEST(ARRAY[aq.gaodoreclg, aq.drodoreclg]) as street(name)
+        WHERE qm.code_int = $1
+          AND street.name IS NOT NULL
+          AND street.name != ''
+        ORDER BY street_name
+        "#,
+        full_routes_table, full_municipalities_table
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .fetch_all(db_pool)
+        .await?;
+
+    let street_names = rows
+        .into_iter()
+        .map(|row| AdressesQuebecStreetName {
+            municipality_code: row.get("municipality_code"),
+            street_name: row.get("street_name"),
+        })
+        .collect();
+
+    Ok(street_names)
 }
 
 /// Find addresses within a given distance (meters) from a point

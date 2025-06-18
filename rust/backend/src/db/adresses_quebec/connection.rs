@@ -5,6 +5,7 @@ use std::time::Duration;
 
 static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static ROUTES_TABLE_NAME: OnceCell<String> = OnceCell::new();
+static ADDRESSES_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
 
 /// Get the database connection string from environment variables
@@ -36,6 +37,18 @@ pub fn get_routes_table() -> &'static str {
 /// Get the full routes table name with schema prefix
 pub fn get_full_routes_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_routes_table())
+}
+
+/// Get the addresses table name from environment variables
+pub fn get_addresses_table() -> &'static str {
+    ADDRESSES_TABLE_NAME.get_or_init(|| {
+        config::get_env_value("DB_ADRESSES_QUEBEC_TABLE_ADDRESSES", "aq_geo_aq_addresses")
+    })
+}
+
+/// Get the full addresses table name with schema prefix
+pub fn get_full_addresses_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
 }
 
 /// Create a database connection pool
