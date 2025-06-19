@@ -179,20 +179,20 @@ pub async fn analyze_and_display_results(
         .map(|(name, abbrev, _)| (name.to_string(), abbrev.to_string()))
         .collect();
 
-    // Only keep one HashMap for street sources with abbreviations
-    let mut unique_streets_by_source_abbrev: HashMap<String, Vec<String>> = HashMap::new();
+    // Map each street to the list of source abbreviations it appears in
+    let mut sources_abbrev_by_unique_street: HashMap<String, Vec<String>> = HashMap::new();
 
     for (source_name, _, name_set) in &sources_with_abbrev {
         let source_abbrev = source_abbrevs.get(*source_name).unwrap();
         for name in *name_set {
-            unique_streets_by_source_abbrev
+            sources_abbrev_by_unique_street
                 .entry(name.clone())
                 .or_default()
                 .push(source_abbrev.clone());
         }
     }
 
-    let mut unique_streets: Vec<_> = unique_streets_by_source_abbrev.keys().cloned().collect();
+    let mut unique_streets: Vec<_> = sources_abbrev_by_unique_street.keys().cloned().collect();
     unique_streets.sort();
 
     let mut streets_to_process = Vec::new();
@@ -200,7 +200,7 @@ pub async fn analyze_and_display_results(
     // First, identify all streets that will be processed
     for street1 in &unique_streets {
         // Check if this street is present in all sources
-        let sources = &unique_streets_by_source_abbrev[(*street1).as_str()];
+        let sources = &sources_abbrev_by_unique_street[(*street1).as_str()];
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
 
         // If not showing all, and street is in all sources, skip the prompt as it was automated.
@@ -272,12 +272,12 @@ pub async fn analyze_and_display_results(
         };
 
         println!(
-            "\nProcessing street {}/{}: '{}'",
+            "\n\n\n\n=== Processing street {}/{}: '{}' ===",
             prompt_counter, total_count, street1
         );
 
         // Check if this street is present in all sources
-        let sources = &unique_streets_by_source_abbrev[(*street1).as_str()];
+        let sources = &sources_abbrev_by_unique_street[(*street1).as_str()];
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
 
         // If not showing all, and street is in all sources, skip the prompt as it was automated.
@@ -288,7 +288,7 @@ pub async fn analyze_and_display_results(
         // Skip similarity calculations for streets present in all sources
         if is_in_all_sources {
             // Just display the street without calculating similarities
-            let sources_abbrev = unique_streets_by_source_abbrev[(*street1).as_str()].join(", ");
+            let sources_abbrev = sources_abbrev_by_unique_street[(*street1).as_str()].join(", ");
             println!(
                 "{}",
                 format!("\nStreet: '{}' [{}] (All Sources)", street1, sources_abbrev).green()
@@ -387,7 +387,7 @@ pub async fn analyze_and_display_results(
             let header_text = format!(
                 "\n--- Matches for '{}' [{}] {}---{}",
                 street1,
-                unique_streets_by_source_abbrev[(*street1).as_str()].join(", "),
+                sources_abbrev_by_unique_street[(*street1).as_str()].join(", "),
                 if is_in_all_sources {
                     "(All Sources) "
                 } else {
@@ -447,7 +447,7 @@ pub async fn analyze_and_display_results(
                             .yellow()
                             .dimmed()
                     },
-                    unique_streets_by_source_abbrev[match_street.as_str()].join(", "),
+                    sources_abbrev_by_unique_street[match_street.as_str()].join(", "),
                     match_alt_names_text
                 );
 
@@ -475,7 +475,7 @@ pub async fn analyze_and_display_results(
                 .interact_opt()?;
         } else {
             // It's a single street with no matches
-            let sources_abbrev = unique_streets_by_source_abbrev[(*street1).as_str()].join(", ");
+            let sources_abbrev = sources_abbrev_by_unique_street[(*street1).as_str()].join(", ");
 
             if is_in_all_sources {
                 println!(
