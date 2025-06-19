@@ -1,50 +1,46 @@
 use anyhow::Result;
 use colored::*;
-use std::collections::HashSet;
 
 use crate::cli::street_validation::models::AllStreetNames;
+use crate::cli::street_validation::persistence::{
+    save_perfect_match_street, MunicipalityStreetData,
+};
 use crate::utils::street_name_comparison::StreetNameComparer;
 
-/// Automatically process streets that are present in all sources
+/// Process streets that are present in all sources
 pub async fn process_perfect_matches(
-    streets_in_all_sources: &[String],
+    streets: &[String],
     _street_data: &AllStreetNames,
     _comparer: &StreetNameComparer,
-    _municipality_code: i32,
+    municipality_code: i32,
+    existing_data: &MunicipalityStreetData,
 ) -> Result<()> {
-    println!("\n{}", "🔄 Processing perfect matches...".bold().blue());
-    println!(
-        "   {} Found {} streets present in all sources",
-        "✅".green(),
-        streets_in_all_sources.len().to_string().cyan()
-    );
-
-    // Create a set for faster lookups
-    let perfect_matches: HashSet<_> = streets_in_all_sources.iter().collect();
-
-    // Count how many streets were automatically processed
-    let mut processed_count = 0;
+    println!("\n{}", "🔄 Processing perfect matches...".bold().green());
+    println!("   Found {} streets present in all sources", streets.len());
 
     // Process each perfect match
-    for street_name in streets_in_all_sources {
-        if perfect_matches.contains(street_name) {
-            // Here we would typically save the street as a validated match
-            // For now, we'll just print it
+    for (idx, street_name) in streets.iter().enumerate() {
+        println!(
+            "   [{}/{}] Processing perfect match: {}",
+            idx + 1,
+            streets.len(),
+            street_name.green()
+        );
+
+        // Save the perfect match to the database
+        if let Err(e) =
+            save_perfect_match_street(street_name, municipality_code, existing_data).await
+        {
             println!(
-                "   {} Auto-validated (dummy): {}",
-                "✓".green(),
-                street_name.green().bold()
+                "   {} Error saving perfect match {}: {}",
+                "❌".red(),
+                street_name,
+                e.to_string().red()
             );
-            processed_count += 1;
         }
     }
 
-    println!(
-        "\n   {} Automatically processed {} streets",
-        "✅".green(),
-        processed_count.to_string().cyan()
-    );
-
+    println!("   {} Perfect matches processed", "✓".green());
     Ok(())
 }
 

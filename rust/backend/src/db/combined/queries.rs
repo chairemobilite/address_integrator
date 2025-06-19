@@ -201,3 +201,154 @@ pub async fn get_combined_street_validation_by_id(
 
     Ok(validation)
 }
+
+/// Get all combined streets for a specific municipality
+pub async fn get_combined_streets_by_municipality(
+    municipality_code: i32,
+) -> Result<Vec<CombinedStreet>> {
+    let pool = get_shared_pool(None).await;
+    let table = get_full_combined_streets_table();
+
+    let query = format!(
+        r#"
+        SELECT 
+            id, uuid::TEXT as uuid, municipality_code, borough_code, street_name, 
+            normalized_street_name, generic, specific, determinant, orientation, 
+            postal_full_name, sign_name, postal_municipality_name, alt_names, 
+            is_number, "number", number_suffix, property_registry_street_name, 
+            openstreetmap_street_name, aq_route_street_name, stat_can_oda_street_name, 
+            quebec_odonym_name, dgeq_odonym_no_sequence, in_property_registry, 
+            in_quebec_odonyms, in_openstreetmap, in_stat_can_oda, in_dgeq, 
+            in_adresses_quebec, note
+        FROM {}
+        WHERE municipality_code = $1
+        ORDER BY normalized_street_name
+        "#,
+        table
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .fetch_all(pool)
+        .await?;
+
+    // Convert rows to CombinedStreet objects
+    let streets = rows
+        .into_iter()
+        .map(|row| CombinedStreet {
+            id: row.get("id"),
+            uuid: row.get("uuid"),
+            municipality_code: row.get("municipality_code"),
+            borough_code: row.get("borough_code"),
+            street_name: row.get("street_name"),
+            normalized_street_name: row.get("normalized_street_name"),
+            generic: row.get("generic"),
+            specific: row.get("specific"),
+            determinant: row.get("determinant"),
+            orientation: row.get("orientation"),
+            postal_full_name: row.get("postal_full_name"),
+            sign_name: row.get("sign_name"),
+            postal_municipality_name: row.get("postal_municipality_name"),
+            alt_names: row.get("alt_names"),
+            is_number: row.get("is_number"),
+            number: row.get("number"),
+            number_suffix: row.get("number_suffix"),
+            property_registry_street_name: row.get("property_registry_street_name"),
+            openstreetmap_street_name: row.get("openstreetmap_street_name"),
+            aq_route_street_name: row.get("aq_route_street_name"),
+            stat_can_oda_street_name: row.get("stat_can_oda_street_name"),
+            quebec_odonym_name: row.get("quebec_odonym_name"),
+            dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
+            in_property_registry: row.get("in_property_registry"),
+            in_quebec_odonyms: row.get("in_quebec_odonyms"),
+            in_openstreetmap: row.get("in_openstreetmap"),
+            in_stat_can_oda: row.get("in_stat_can_oda"),
+            in_dgeq: row.get("in_dgeq"),
+            in_adresses_quebec: row.get("in_adresses_quebec"),
+            note: row.get("note"),
+        })
+        .collect();
+
+    Ok(streets)
+}
+
+/// Insert or update a combined street record
+pub async fn insert_or_update_combined_street(street: &CombinedStreet) -> Result<i32> {
+    let pool = get_shared_pool(None).await;
+    let table = get_full_combined_streets_table();
+
+    // Check if street already exists for this municipality and normalized name
+    let check_query = format!(
+        r#"
+        SELECT id FROM {}
+        WHERE municipality_code = $1 AND normalized_street_name = $2
+        LIMIT 1
+        "#,
+        table
+    );
+
+    let maybe_existing = sqlx::query(&check_query)
+        .bind(street.municipality_code)
+        .bind(&street.normalized_street_name)
+        .fetch_optional(pool)
+        .await?;
+
+    if let Some(row) = maybe_existing {
+        // Street exists, update it
+        let id: i32 = row.get("id");
+        let update_query = format!(
+            r#"
+            UPDATE {} SET
+                borough_code = $1, street_name = $2, generic = $3,
+                specific = $4, determinant = $5, orientation = $6,
+                postal_full_name = $7, sign_name = $8, postal_municipality_name = $9,
+                alt_names = $10, is_number = $11, "number" = $12,
+                number_suffix = $13, property_registry_street_name = $14,
+                openstreetmap_street_name = $15, aq_route_street_name = $16,
+                stat_can_oda_street_name = $17, quebec_odonym_name = $18,
+                dgeq_odonym_no_sequence = $19, in_property_registry = $20,
+                in_quebec_odonyms = $21, in_openstreetmap = $22,
+                in_stat_can_oda = $23, in_dgeq = $24,
+                in_adresses_quebec = $25, note = $26
+            WHERE id = $27
+            "#,
+            table
+        );
+
+        sqlx::query(&update_query)
+            .bind(&street.borough_code)
+            .bind(&street.street_name)
+            .bind(&street.generic)
+            .bind(&street.specific)
+            .bind(&street.determinant)
+            .bind(&street.orientation)
+            .bind(&street.postal_full_name)
+            .bind(&street.sign_name)
+            .bind(&street.postal_municipality_name)
+            .bind(&street.alt_names)
+            .bind(street.is_number)
+            .bind(street.number)
+            .bind(&street.number_suffix)
+            .bind(&street.property_registry_street_name)
+            .bind(&street.openstreetmap_street_name)
+            .bind(&street.aq_route_street_name)
+            .bind(&street.stat_can_oda_street_name)
+            .bind(&street.quebec_odonym_name)
+            .bind(street.dgeq_odonym_no_sequence)
+            .bind(street.in_property_registry)
+            .bind(street.in_quebec_odonyms)
+            .bind(street.in_openstreetmap)
+            .bind(street.in_stat_can_oda)
+            .bind(street.in_dgeq)
+            .bind(street.in_adresses_quebec)
+            .bind(&street.note)
+            .bind(id)
+            .execute(pool)
+            .await?;
+
+        Ok(id)
+    } else {
+        // Street doesn't exist, insert new
+        insert_combined_street(street).await
+    }
+}

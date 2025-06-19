@@ -3,8 +3,9 @@
 use anyhow::Result;
 use regex::Regex;
 use shared::config::{
-    normalize_latin_text, unabbreviate_saint, STREET_DETERMINANTS_NORMALIZED,
-    STREET_GENERICS_NORMALIZED, STREET_NUMBER_SUFFIXES, STREET_ORIENTATIONS_NORMALIZED,
+    normalize_latin_text, unabbreviate_saint, REPLACE_NUMBER_SUFFIXES_MAP,
+    STREET_DETERMINANTS_NORMALIZED, STREET_GENERICS_NORMALIZED, STREET_NUMBER_SUFFIXES,
+    STREET_ORIENTATIONS_NORMALIZED,
 };
 use std::collections::HashSet;
 
@@ -14,7 +15,7 @@ pub struct ParsedStreetName {
     pub original: String,
     pub normalized: String,
     pub generic: Option<String>,
-    pub specific: String,
+    pub specific: Option<String>,
     pub determinant: Option<String>,
     pub orientation: Option<String>,
     pub is_number: bool,
@@ -27,6 +28,7 @@ pub struct ParsedStreetName {
 /// - Converting to lowercase
 /// - Normalizing whitespace
 /// - Normalizing saint/sainte abbreviations (only when followed by a dash)
+/// - Normalizing number suffixes (e.g., "ième" -> "e", "ère" -> "re") only when preceded by a number and followed by a space or end of string
 pub fn normalize_street_name(name: &str) -> String {
     // First normalize Latin characters
     let normalized = normalize_latin_text(name)
@@ -47,11 +49,27 @@ pub fn normalize_street_name(name: &str) -> String {
     let normalized_lowercase = normalized.to_lowercase();
     let result = unabbreviate_saint(&normalized_lowercase);
 
-    result
+    // Normalize number suffixes only when preceded by a number and followed by a space or end of string
+    let mut result_with_normalized_suffixes = result.clone();
+
+    // Use regex to find patterns like "123ième " or "123ième$" and replace only the suffix part
+    for (original, replacement) in REPLACE_NUMBER_SUFFIXES_MAP.iter() {
+        let pattern = format!(r"(\d+){}(\s|$)", regex::escape(original));
+        if let Ok(re) = regex::Regex::new(&pattern) {
+            result_with_normalized_suffixes = re
+                .replace_all(
+                    &result_with_normalized_suffixes,
+                    |caps: &regex::Captures| format!("{}{}{}", &caps[1], replacement, &caps[2]),
+                )
+                .to_string();
+        }
+    }
+
+    result_with_normalized_suffixes
 }
 
 pub struct StreetNameComparer {
-    street_types: HashSet<String>,
+    generics: HashSet<String>,
     determinants: HashSet<String>,
     orientations: HashSet<String>,
 }
@@ -59,7 +77,7 @@ pub struct StreetNameComparer {
 impl StreetNameComparer {
     pub async fn new() -> Result<Self> {
         // Convert the static arrays to HashSets for efficient lookups
-        let street_types: HashSet<String> = STREET_GENERICS_NORMALIZED
+        let generics: HashSet<String> = STREET_GENERICS_NORMALIZED
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -73,7 +91,7 @@ impl StreetNameComparer {
             .collect();
 
         Ok(Self {
-            street_types,
+            generics,
             determinants,
             orientations,
         })
@@ -99,7 +117,7 @@ impl StreetNameComparer {
 
         // 2. Extract generic type (can be prefix or suffix)
         if let Some(first_word) = words.first() {
-            if self.street_types.contains(*first_word) {
+            if self.generics.contains(*first_word) {
                 result.generic = Some(first_word.to_string());
                 words.remove(0);
             }
@@ -107,7 +125,7 @@ impl StreetNameComparer {
         // Check suffix only if a prefix was not found
         if result.generic.is_none() {
             if let Some(last_word) = words.last() {
-                if self.street_types.contains(*last_word) {
+                if self.generics.contains(*last_word) {
                     result.generic = Some(last_word.to_string());
                     words.pop();
                 }
@@ -133,24 +151,54 @@ impl StreetNameComparer {
                 }
             }
         }
-        result.specific = remaining_text;
+        result.specific = Some(remaining_text);
 
-        // 4. Check if the specific part is numeric
-        let re = Regex::new(r"^(\d+)(\D*)$").unwrap();
-        if let Some(caps) = re.captures(&result.specific) {
-            result.is_number = true;
-            if let Some(num_match) = caps.get(1) {
-                if let Ok(num) = num_match.as_str().parse::<i32>() {
-                    result.number = Some(num);
+        // 4. Check if the specific part is numeric with a valid suffix
+        // Since the name is already normalized, we can directly check for standard suffixes
+        let mut new_specific = result.specific.clone(); // Clone to avoid borrow issues
+
+        // Check for numbers with known suffixes (e.g., "100e", "1re")
+        if let Some(specific_text) = &result.specific {
+            for suffix in STREET_NUMBER_SUFFIXES.iter() {
+                let pattern = format!(r"^(\d+){}(.*)$", suffix);
+                if let Ok(regex) = Regex::new(&pattern) {
+                    if let Some(captures) = regex.captures(specific_text) {
+                        if let Some(num_match) = captures.get(1) {
+                            if let Ok(num) = num_match.as_str().parse::<i32>() {
+                                result.is_number = true;
+                                result.number = Some(num);
+
+                                // We don't need suffix_text since we're using the standard suffix directly
+                                if !suffix.is_empty() {
+                                    result.number_suffix = Some(suffix.to_string());
+                                }
+
+                                // For streets with number suffixes, clear specific
+                                new_specific = None;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
-            if let Some(suffix_match) = caps.get(2) {
-                let suffix = suffix_match.as_str().trim();
-                if !suffix.is_empty() {
-                    result.number_suffix = Some(suffix.to_string());
-                }
-            }
+
+            // If we haven't identified a numbered street yet with a suffix, we may have a purely numeric specific part
+            // (like "132" in "Route 132"). For these cases, we keep the number as part of the specific name
+            // and do not set number field or is_number flag. This handles cases like "Route 340" or "Autoroute 20".
+            // No action needed - we keep specific as is.
         }
+
+        // If there's a determinant, never treat it as a numbered street
+        // This handles cases like "Rang des 20"
+        if result.determinant.is_some() {
+            result.is_number = false;
+            result.number = None;
+            result.number_suffix = None;
+            // Don't modify specific here
+        }
+
+        // Update specific after all checks are done
+        result.specific = new_specific;
 
         result
     }
@@ -183,7 +231,7 @@ impl StreetNameComparer {
     fn strip_generic_prefix<'a>(&self, name: &'a str) -> (&'a str, bool) {
         if let Some(first_word_end) = name.find(' ') {
             let first_word = &name[..first_word_end];
-            if self.street_types.contains(first_word) {
+            if self.generics.contains(first_word) {
                 return (name[first_word_end..].trim_start(), true);
             }
         }
@@ -194,7 +242,7 @@ impl StreetNameComparer {
     fn strip_generic_suffix<'a>(&self, name: &'a str) -> (&'a str, bool) {
         if let Some(last_space) = name.rfind(' ') {
             let last_word = &name[last_space + 1..];
-            if self.street_types.contains(last_word) {
+            if self.generics.contains(last_word) {
                 return (name[..last_space].trim_end(), true);
             }
         }
@@ -248,133 +296,76 @@ impl StreetNameComparer {
 }
 
 /// Parse a street name into its components
+/// @deprecated Use StreetNameComparer.parse instead
+/// This function is kept for backward compatibility only
 pub fn parse_street_name(street_name: &str) -> ParsedStreetName {
-    let normalized = normalize_street_name(street_name);
+    // Use the new implementation via StreetNameComparer
+    let comparer = create_test_comparer();
+    comparer.parse(street_name)
+}
 
-    // Try to match known generic parts at the beginning
-    for generic in STREET_GENERICS_NORMALIZED.iter() {
-        if normalized.starts_with(generic)
-            && (normalized.len() == generic.len()
-                || normalized.chars().nth(generic.len()) == Some(' '))
-        {
-            // We found a generic part at the beginning, now parse the rest
-            let rest = normalized[generic.len()..].trim();
+/// Extract street components suitable for creating a CombinedStreet record
+pub fn extract_street_components(
+    street_name: &str,
+) -> (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<i32>,
+    Option<String>,
+) {
+    // Use the existing StreetNameComparer to parse the street name
+    let comparer = create_test_comparer();
+    let parsed = comparer.parse(street_name);
 
-            // Check if the rest starts with a determinant
-            for det in STREET_DETERMINANTS_NORMALIZED.iter() {
-                if rest.starts_with(det)
-                    && (rest.len() == det.len() || rest.chars().nth(det.len()) == Some(' '))
-                {
-                    // We found a determinant, the remainder is the specific part
-                    let specific = rest[det.len()..].trim();
+    // Return components in the format needed for CombinedStreet creation:
+    // (normalized_name, generic, specific, determinant, orientation, number, number_suffix)
+    (
+        parsed.normalized,
+        parsed.generic,
+        parsed.specific,
+        parsed.determinant,
+        parsed.orientation,
+        parsed.number,
+        parsed.number_suffix,
+    )
+}
 
-                    // Check if the specific part is a number with suffix
-                    let (is_number, number, number_suffix) = parse_numbered_street(specific);
+/// Create a test comparer for use in non-async contexts
+/// This is useful for extracting components without needing to use async
+pub fn create_test_comparer() -> StreetNameComparer {
+    use shared::config::{
+        STREET_DETERMINANTS_NORMALIZED, STREET_GENERICS_NORMALIZED, STREET_ORIENTATIONS_NORMALIZED,
+    };
 
-                    return ParsedStreetName {
-                        original: street_name.to_string(),
-                        normalized: normalized.clone(),
-                        generic: Some(generic.to_string()),
-                        determinant: Some(det.to_string()),
-                        specific: specific.to_string(),
-                        orientation: None,
-                        is_number,
-                        number,
-                        number_suffix,
-                    };
-                }
-            }
+    // Convert the static arrays to HashSets for efficient lookups
+    let generics: HashSet<String> = STREET_GENERICS_NORMALIZED
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let determinants: HashSet<String> = STREET_DETERMINANTS_NORMALIZED
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let orientations: HashSet<String> = STREET_ORIENTATIONS_NORMALIZED
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
 
-            // No determinant found, the rest is just the specific part
-            // Check if the specific part is a number with suffix
-            let (is_number, number, number_suffix) = parse_numbered_street(rest);
-
-            return ParsedStreetName {
-                original: street_name.to_string(),
-                normalized: normalized.clone(),
-                generic: Some(generic.to_string()),
-                determinant: None,
-                specific: rest.to_string(),
-                orientation: None,
-                is_number,
-                number,
-                number_suffix,
-            };
-        }
-    }
-
-    // If we get here, we couldn't identify a generic part at the beginning
-    // Let's check if it's a numbered street
-    let (is_number, number, number_suffix) = parse_numbered_street(&normalized);
-    if is_number {
-        return ParsedStreetName {
-            original: street_name.to_string(),
-            normalized: normalized.clone(),
-            generic: None,
-            determinant: None,
-            specific: normalized.clone(),
-            orientation: None,
-            is_number,
-            number,
-            number_suffix,
-        };
-    }
-
-    // Default case: just use the whole string as the specific part
-    ParsedStreetName {
-        original: street_name.to_string(),
-        normalized: normalized.clone(),
-        generic: None,
-        determinant: None,
-        specific: normalized,
-        orientation: None,
-        is_number: false,
-        number: None,
-        number_suffix: None,
+    StreetNameComparer {
+        generics,
+        determinants,
+        orientations,
     }
 }
 
-/// Helper function to parse a numbered street
-/// Returns a tuple of (is_number, number, number_suffix)
-fn parse_numbered_street(text: &str) -> (bool, Option<i32>, Option<String>) {
-    // First try to match a number followed by a known suffix
-    for suffix in STREET_NUMBER_SUFFIXES.iter() {
-        let pattern = format!(r"^(\d+){}(.*)$", suffix);
-        if let Ok(regex) = Regex::new(&pattern) {
-            if let Some(captures) = regex.captures(text) {
-                if let Some(num_match) = captures.get(1) {
-                    if let Ok(num) = num_match.as_str().parse::<i32>() {
-                        let full_suffix =
-                            format!("{}{}", suffix, captures.get(2).map_or("", |m| m.as_str()));
-                        return (true, Some(num), Some(full_suffix.trim().to_string()));
-                    }
-                }
-            }
-        }
+impl ParsedStreetName {
+    /// Normalize any number suffixes in the street name
+    pub fn normalize_suffixes(&mut self) {
+        // No need to do anything here since normalization is done in normalize_street_name
     }
-
-    // If no known suffix is found, try to match any number with remaining text
-    let numbered_regex = Regex::new(r"^(\d+)(\D*)$").unwrap();
-    if let Some(captures) = numbered_regex.captures(text) {
-        let number = captures
-            .get(1)
-            .map(|m| m.as_str().parse::<i32>().unwrap_or(0));
-        let suffix = captures
-            .get(2)
-            .map(|m| {
-                let s = m.as_str().trim();
-                if s.is_empty() {
-                    None
-                } else {
-                    Some(s.to_string())
-                }
-            })
-            .flatten();
-
-        return (true, number, suffix);
-    }
-
-    (false, None, None)
 }
 
 #[cfg(test)]
@@ -389,7 +380,7 @@ mod tests {
         };
 
         // Convert the static arrays to HashSets for efficient lookups
-        let street_types: HashSet<String> = STREET_GENERICS_NORMALIZED
+        let generics: HashSet<String> = STREET_GENERICS_NORMALIZED
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -403,7 +394,7 @@ mod tests {
             .collect();
 
         StreetNameComparer {
-            street_types,
+            generics,
             determinants,
             orientations,
         }
@@ -552,76 +543,172 @@ mod tests {
     fn test_parse_street_name() {
         let comparer = create_test_comparer();
 
-        assert_eq!(
-            comparer.parse("Rue de la Paix Ouest"),
-            ParsedStreetName {
-                original: "Rue de la Paix Ouest".to_string(),
-                normalized: "rue de la paix ouest".to_string(),
-                generic: Some("rue".to_string()),
-                specific: "paix".to_string(),
-                determinant: Some("de la".to_string()),
-                orientation: Some("ouest".to_string()),
-                ..Default::default()
-            }
-        );
+        // Test cases with short and long suffix forms
+        let test_cases = vec![
+            // Short suffix forms
+            (
+                "100e Avenue",
+                ParsedStreetName {
+                    original: "100e Avenue".to_string(),
+                    normalized: "100e avenue".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(100),
+                    number_suffix: Some("e".to_string()),
+                },
+            ),
+            (
+                "Avenue 100e",
+                ParsedStreetName {
+                    original: "Avenue 100e".to_string(),
+                    normalized: "avenue 100e".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(100),
+                    number_suffix: Some("e".to_string()),
+                },
+            ),
+            (
+                "1re Avenue",
+                ParsedStreetName {
+                    original: "1re Avenue".to_string(),
+                    normalized: "1re avenue".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(1),
+                    number_suffix: Some("re".to_string()),
+                },
+            ),
+            (
+                "Avenue 1ère",
+                ParsedStreetName {
+                    original: "Avenue 1ère".to_string(),
+                    normalized: "avenue 1re".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(1),
+                    number_suffix: Some("re".to_string()),
+                },
+            ),
+            // Long suffix forms that should be normalized
+            (
+                "100ième Avenue",
+                ParsedStreetName {
+                    original: "100ième Avenue".to_string(),
+                    normalized: "100e avenue".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(100),
+                    number_suffix: Some("e".to_string()),
+                },
+            ),
+            (
+                "1ère Avenue",
+                ParsedStreetName {
+                    original: "1ère Avenue".to_string(),
+                    normalized: "1re avenue".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(1),
+                    number_suffix: Some("re".to_string()),
+                },
+            ),
+            (
+                "1re Avenue",
+                ParsedStreetName {
+                    original: "1re Avenue".to_string(),
+                    normalized: "1re avenue".to_string(),
+                    generic: Some("avenue".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(1),
+                    number_suffix: Some("re".to_string()),
+                },
+            ),
+            // Highway numbers should remain in the specific field
+            (
+                "Route 132",
+                ParsedStreetName {
+                    original: "Route 132".to_string(),
+                    normalized: "route 132".to_string(),
+                    generic: Some("route".to_string()),
+                    specific: Some("132".to_string()),
+                    determinant: None,
+                    orientation: None,
+                    is_number: false,
+                    number: None,
+                    number_suffix: None,
+                },
+            ),
+            (
+                "Route 132e",
+                ParsedStreetName {
+                    original: "Route 132e".to_string(),
+                    normalized: "route 132e".to_string(),
+                    generic: Some("route".to_string()),
+                    specific: None,
+                    determinant: None,
+                    orientation: None,
+                    is_number: true,
+                    number: Some(132),
+                    number_suffix: Some("e".to_string()),
+                },
+            ),
+            // Numbers with determinants should remain in specific
+            (
+                "Rang des 21",
+                ParsedStreetName {
+                    original: "Rang des 21".to_string(),
+                    normalized: "rang des 21".to_string(),
+                    generic: Some("rang".to_string()),
+                    specific: Some("21".to_string()),
+                    determinant: Some("des".to_string()),
+                    orientation: None,
+                    is_number: false,
+                    number: None,
+                    number_suffix: None,
+                },
+            ),
+            (
+                "Rang des Deux-Cents",
+                ParsedStreetName {
+                    original: "Rang des Deux-Cents".to_string(),
+                    normalized: "rang des deux-cents".to_string(),
+                    generic: Some("rang".to_string()),
+                    specific: Some("deux-cents".to_string()),
+                    determinant: Some("des".to_string()),
+                    orientation: None,
+                    is_number: false,
+                    number: None,
+                    number_suffix: None,
+                },
+            ),
+        ];
 
-        assert_eq!(
-            comparer.parse("100e Avenue"),
-            ParsedStreetName {
-                original: "100e Avenue".to_string(),
-                normalized: "100e avenue".to_string(),
-                generic: Some("avenue".to_string()),
-                specific: "100e".to_string(),
-                determinant: None,
-                orientation: None,
-                is_number: true,
-                number: Some(100),
-                number_suffix: Some("e".to_string()),
-            }
-        );
-
-        assert_eq!(
-            comparer.parse("Boulevard des Forges"),
-            ParsedStreetName {
-                original: "Boulevard des Forges".to_string(),
-                normalized: "boulevard des forges".to_string(),
-                generic: Some("boulevard".to_string()),
-                specific: "forges".to_string(),
-                determinant: Some("des".to_string()),
-                orientation: None,
-                ..Default::default()
-            }
-        );
-
-        assert_eq!(
-            comparer.parse("Chemin du Lac"),
-            ParsedStreetName {
-                original: "Chemin du Lac".to_string(),
-                normalized: "chemin du lac".to_string(),
-                generic: Some("chemin".to_string()),
-                determinant: Some("du".to_string()),
-                specific: "lac".to_string(),
-                orientation: None,
-                is_number: false,
-                number: None,
-                number_suffix: None,
-            }
-        );
-
-        assert_eq!(
-            comparer.parse("1re Rue"),
-            ParsedStreetName {
-                original: "1re Rue".to_string(),
-                normalized: "1re rue".to_string(),
-                generic: Some("rue".to_string()),
-                specific: "1re".to_string(),
-                determinant: None,
-                orientation: None,
-                is_number: true,
-                number: Some(1),
-                number_suffix: Some("re".to_string()),
-            }
-        );
+        for (input, expected) in test_cases {
+            let result = comparer.parse(input);
+            assert_eq!(result, expected, "Failed for input: {}", input);
+        }
     }
 
     #[test]
@@ -655,5 +742,42 @@ mod tests {
             normalize_street_name("Boulevard St-Laurent Nord"),
             "boulevard saint-laurent nord"
         );
+
+        // Test number suffix normalization
+        assert_eq!(normalize_street_name("100ième Avenue"), "100e avenue");
+        assert_eq!(normalize_street_name("1ère Rue"), "1re rue");
+        assert_eq!(normalize_street_name("2ième"), "2e");
+
+        // Test that number suffixes are NOT normalized when not preceded by a number
+        assert_eq!(normalize_street_name("Thérèse"), "therese");
+        assert_eq!(normalize_street_name("Rivière"), "riviere");
+
+        // Test that number suffixes are NOT normalized when not followed by a space or end of string
+        assert_eq!(normalize_street_name("123ièmeAve"), "123iemeave");
+        assert_eq!(normalize_street_name("1èreAvenue"), "1ereavenue");
+    }
+
+    #[test]
+    fn test_normalize_number_suffix() {
+        // Test number suffix normalization with normalize_street_name
+        assert_eq!(normalize_street_name("1ème"), "1e");
+        assert_eq!(normalize_street_name("2ième"), "2e");
+        assert_eq!(normalize_street_name("1ère"), "1re");
+        assert_eq!(normalize_street_name("3ière"), "3re");
+        assert_eq!(normalize_street_name("1ier"), "1er");
+
+        // Test that standard suffixes are unchanged
+        assert_eq!(normalize_street_name("1e"), "1e");
+        assert_eq!(normalize_street_name("2er"), "2er");
+        assert_eq!(normalize_street_name("3re"), "3re");
+        assert_eq!(normalize_street_name("4th"), "4th");
+
+        // Test that number suffixes are NOT normalized when not preceded by a number
+        assert_eq!(normalize_street_name("Thérèse"), "therese");
+        assert_eq!(normalize_street_name("Rivière"), "riviere");
+
+        // Test that number suffixes are NOT normalized when not followed by a space or end of string
+        assert_eq!(normalize_street_name("123ièmeAve"), "123iemeave");
+        assert_eq!(normalize_street_name("1èreAvenue"), "1ereavenue");
     }
 }

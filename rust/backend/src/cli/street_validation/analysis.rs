@@ -9,17 +9,90 @@ use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_
 use crate::cli::street_validation::street_processing::process_perfect_matches;
 use crate::cli::street_validation::utils::normalization::normalize_street_name;
 use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
-use crate::utils::street_name_comparison::StreetNameComparer;
+use crate::utils::street_name_comparison::{extract_street_components, StreetNameComparer};
+
+/// Display street components with colored separators
+fn display_street_components(street_name: &str) {
+    // Extract components
+    let (_normalized, generic, specific, determinant, orientation, number, number_suffix) =
+        extract_street_components(street_name);
+
+    // Generic (street type)
+    if let Some(gen) = &generic {
+        print!("{}", gen.cyan());
+    } else {
+        print!("{}", "gen".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Determinant
+    if let Some(det) = &determinant {
+        print!("{}", det.magenta());
+    } else {
+        print!("{}", "det".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Specific (main part)
+    if let Some(spec) = &specific {
+        print!("{}", spec.green());
+    } else {
+        print!("{}", "spec".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Number
+    if let Some(num) = &number {
+        print!("{}", num.to_string().yellow());
+    } else {
+        print!("{}", "#".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Number suffix
+    if let Some(suffix) = &number_suffix {
+        print!("{}", suffix.red().italic());
+    } else {
+        print!("{}", "# suff".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Orientation
+    if let Some(orient) = &orientation {
+        print!("{}", orient.blue());
+    } else {
+        print!("{}", "orient".dimmed().italic());
+    }
+
+    println!();
+}
 
 /// Analyze street names and display results with interactive prompts
 pub async fn analyze_and_display_results(
     street_data: &AllStreetNames,
     municipality_code: i32,
     show_all: bool,
+    existing_data: &crate::cli::street_validation::persistence::MunicipalityStreetData,
 ) -> Result<()> {
     println!();
     println!("{}", "📊 Street Name Analysis & Statistics".bold().blue());
     println!("{}", "====================================".blue());
+
+    // Display existing data statistics
+    println!("{}", "🔄 Existing Data:".bold().blue());
+    println!(
+        "   • Combined Streets: {}",
+        existing_data.combined_streets.len()
+    );
+    println!(
+        "   • Street Validations: {}",
+        existing_data.street_validations.len()
+    );
 
     if street_data.property_registry.is_empty()
         && street_data.quebec_odonyms.is_empty()
@@ -87,6 +160,25 @@ pub async fn analyze_and_display_results(
     }
     println!();
 
+    // Display legend for street component format
+    println!("   {} Street Component Format:", "ℹ️".blue());
+    println!(
+        "      {}{}{}{}{}{}{}{}{}{}{}{}",
+        "GENERIC".cyan(),
+        " | ".dimmed(),
+        "DETERMINANT".magenta(),
+        " | ".dimmed(),
+        "SPECIFIC".green(),
+        " | ".dimmed(),
+        "NUMBER".yellow(),
+        " | ".dimmed(),
+        "NUMBER_SUFFIX".red().italic(),
+        " | ".dimmed(),
+        "ORIENTATION".blue(),
+        " (e.g., rue | de la | saint-laurent | # | # suff | nord)"
+    );
+    println!();
+
     println!("   {} Basic Counts:", "📈".blue());
     for (name, abbrev, set) in &sources_with_abbrev {
         println!(
@@ -133,6 +225,7 @@ pub async fn analyze_and_display_results(
             street_data,
             &comparer,
             municipality_code,
+            existing_data,
         )
         .await?;
     }
@@ -276,6 +369,9 @@ pub async fn analyze_and_display_results(
             prompt_counter, total_count, street1
         );
 
+        // Display street components
+        display_street_components(street1);
+
         // Check if this street is present in all sources
         let sources = &sources_abbrev_by_unique_street[(*street1).as_str()];
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
@@ -293,6 +389,9 @@ pub async fn analyze_and_display_results(
                 "{}",
                 format!("\nStreet: '{}' [{}] (All Sources)", street1, sources_abbrev).green()
             );
+
+            // Display street components
+            display_street_components(street1);
 
             // Show alt_names if available for OpenStreetMap streets
             if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {
@@ -452,6 +551,11 @@ pub async fn analyze_and_display_results(
                 );
 
                 println!("{}", match_line);
+
+                // Display components for match candidates
+                if is_strong_match {
+                    // We no longer display components for matches
+                }
             }
 
             let theme = ColorfulTheme::default();
@@ -485,6 +589,9 @@ pub async fn analyze_and_display_results(
             } else {
                 println!("\nStreet: '{}' [{}]", street1, sources_abbrev);
             }
+
+            // Display street components
+            display_street_components(street1);
 
             // Show alt_names if available for OpenStreetMap streets
             if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {

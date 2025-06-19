@@ -240,9 +240,13 @@ pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<String, String>> = Lazy::ne
 
     // French accented vowels - lowercase
     map.insert("ème".to_string(), "e".to_string());
+    map.insert("eme".to_string(), "e".to_string());
     map.insert("ième".to_string(), "e".to_string());
+    map.insert("ieme".to_string(), "e".to_string());
     map.insert("ère".to_string(), "re".to_string());
+    map.insert("ere".to_string(), "re".to_string());
     map.insert("ière".to_string(), "re".to_string());
+    map.insert("iere".to_string(), "re".to_string());
     map.insert("ier".to_string(), "er".to_string());
 
     map

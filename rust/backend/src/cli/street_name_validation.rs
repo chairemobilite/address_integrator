@@ -47,9 +47,29 @@ pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
         println!("   {}: {}", "Mode".bold(), "Showing ALL streets".magenta());
     }
 
+    // Load existing street data for this municipality
+    let municipality_code = selected_municipality.code_int.unwrap();
+    let existing_street_data =
+        match super::street_validation::persistence::load_municipality_street_data(
+            municipality_code,
+        )
+        .await
+        {
+            Ok(data) => data,
+            Err(e) => {
+                eprintln!(
+                    "{} Error loading existing street data: {}",
+                    "⚠️".yellow(),
+                    e.to_string().yellow()
+                );
+                println!("Continuing with empty street data...");
+                super::street_validation::persistence::MunicipalityStreetData::new()
+            }
+        };
+
     let street_data =
         match super::street_validation::data_fetcher::fetch_all_street_names_from_sources(
-            selected_municipality.code_int.unwrap(),
+            municipality_code,
         )
         .await
         {
@@ -62,8 +82,9 @@ pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
 
     if let Err(e) = super::street_validation::analysis::analyze_and_display_results(
         &street_data,
-        selected_municipality.code_int.unwrap(),
+        municipality_code,
         show_all,
+        &existing_street_data,
     )
     .await
     {

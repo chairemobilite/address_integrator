@@ -77,7 +77,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('street_name').notNullable(); // e.g. "Rue des Étoiles Ouest"
         table.string('normalized_street_name').notNullable(); // e.g. "rue des etoiles ouest"
         table.string('generic').nullable(); // e.g. "Rue"
-        table.string('specific').notNullable(); // e.g. "Étoiles" (Core)
+        table.string('specific').nullable(); // e.g. "Étoiles" (Core)
         table.string('determinant').nullable(); // e.g. "des"
         table.string('orientation').nullable(); // e.g. "Ouest"
 
