@@ -1,9 +1,8 @@
 use anyhow::Result;
 use sqlx::{Pool, Postgres, Row};
 
-use crate::db::dgeq::connection::{
-    get_full_municipalities_table, get_full_odonyms_table, get_pool,
-};
+use crate::db::dgeq::connection::{get_full_municipalities_table, get_full_odonyms_table};
+use crate::db::get_shared_pool;
 
 /// A simplified municipality record for autocomplete
 #[derive(Debug, Clone)]
@@ -23,7 +22,7 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
         return Ok(Vec::new());
     }
 
-    let pool = get_pool().await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     // Search name, sortable_name, and code fields, case-insensitive
@@ -85,7 +84,7 @@ pub async fn search_municipalities_by_code(
         return Ok(Vec::new());
     }
 
-    let pool = get_pool().await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -132,7 +131,7 @@ pub async fn search_municipalities_by_code(
 
 /// Get a municipality by its sequence number
 pub async fn get_municipality_by_sequence(no_sequence: i32) -> Result<Option<Municipality>> {
-    let pool = get_pool().await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -159,7 +158,7 @@ pub async fn get_municipality_by_sequence(no_sequence: i32) -> Result<Option<Mun
 
 /// Get a municipality by its exact code
 pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>> {
-    let pool = get_pool().await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -184,6 +183,7 @@ pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>
 /// Simple street name record from DGEQ
 #[derive(Debug, Clone)]
 pub struct DgeqStreetName {
+    pub no_sequence: i32,
     pub municipality_code: i32, // Municipality code from municipalities table
     pub street_name: String,    // Using full_name_normal from odonyms
 }
@@ -202,7 +202,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 ) -> Result<Vec<DgeqStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let odonyms_table = get_full_odonyms_table();
@@ -212,7 +212,8 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     // Join with municipalities to get the municipality code
     let query = format!(
         r#"
-        SELECT DISTINCT 
+        SELECT
+            o.no_sequence,
             m.code_int as municipality_code,
             o.full_name_normal as street_name
         FROM {} o
@@ -233,6 +234,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = DgeqStreetName {
+            no_sequence: row.get("no_sequence"),
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
         };
@@ -249,64 +251,50 @@ pub async fn search_street_names_by_pattern(
     limit: Option<i32>,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<DgeqStreetName>, sqlx::Error> {
-    let db_pool = match pool {
-        Some(p) => p,
-        None => get_pool().await,
+    let pool = match pool {
+        Some(pool) => pool,
+        None => get_shared_pool(None).await,
     };
-
     let odonyms_table = get_full_odonyms_table();
-    let municipalities_table = get_full_municipalities_table();
-    let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
-    let (where_clause, bind_count) = if municipality_code.is_some() {
-        (
-            "WHERE LOWER(o.full_name_normal) LIKE LOWER($1) AND m.code_int = $2".to_string(),
-            2,
-        )
-    } else {
-        (
-            "WHERE LOWER(o.full_name_normal) LIKE LOWER($1)".to_string(),
-            1,
-        )
-    };
+    let mut query_builder = sqlx::QueryBuilder::new(format!(
+        "SELECT o.no_sequence, m.code_int as municipality_code, o.full_name_normal as street_name
+         FROM {} o
+         INNER JOIN {} m ON o.no_sequence_municipality = m.no_sequence
+         WHERE o.full_name_normal ILIKE $1",
+        odonyms_table,
+        get_full_municipalities_table()
+    ));
 
-    let query = format!(
-        r#"
-        SELECT DISTINCT
-            m.code_int as municipality_code,
-            o.full_name_normal as street_name
-        FROM {} o
-        INNER JOIN {} m ON o.no_sequence_municipality = m.no_sequence
-        {}
-        ORDER BY street_name
-        {}
-        "#,
-        odonyms_table, municipalities_table, where_clause, limit_clause
-    );
-
-    let search_pattern = format!("%{}%", name_pattern);
-
-    let rows = if bind_count == 2 {
-        sqlx::query(&query)
-            .bind(&search_pattern)
-            .bind(municipality_code.unwrap())
-            .fetch_all(db_pool)
-            .await?
-    } else {
-        sqlx::query(&query)
-            .bind(&search_pattern)
-            .fetch_all(db_pool)
-            .await?
-    };
-
-    let mut street_names = Vec::new();
-    for row in rows {
-        let street_name = DgeqStreetName {
-            municipality_code: row.get("municipality_code"),
-            street_name: row.get("street_name"),
-        };
-        street_names.push(street_name);
+    if let Some(code) = municipality_code {
+        query_builder.push(" AND m.code_int = ");
+        query_builder.push_bind(code);
     }
+
+    query_builder.push(" ORDER BY o.full_name_normal");
+
+    if let Some(limit) = limit {
+        query_builder.push(" LIMIT ");
+        query_builder.push_bind(limit);
+    }
+
+    let query = query_builder.build();
+
+    let rows = query
+        .bind(format!("%{}%", name_pattern))
+        .fetch_all(pool)
+        .await?;
+
+    let street_names = rows
+        .into_iter()
+        .map(|row| {
+            Ok(DgeqStreetName {
+                no_sequence: row.try_get("no_sequence")?,
+                municipality_code: row.try_get("municipality_code")?,
+                street_name: row.try_get("street_name")?,
+            })
+        })
+        .collect::<Result<Vec<DgeqStreetName>, sqlx::Error>>()?;
 
     Ok(street_names)
 }
@@ -342,12 +330,13 @@ mod tests {
     #[test]
     fn test_dgeq_street_name_struct() {
         let street_name = DgeqStreetName {
-            municipality_code: 66023,
-            street_name: "Rue Sainte-Catherine".to_string(),
+            no_sequence: 123,
+            municipality_code: 12345,
+            street_name: "Rue Principale".to_string(),
         };
-
-        assert_eq!(street_name.municipality_code, 66023);
-        assert_eq!(street_name.street_name, "Rue Sainte-Catherine");
+        assert_eq!(street_name.no_sequence, 123);
+        assert_eq!(street_name.municipality_code, 12345);
+        assert_eq!(street_name.street_name, "Rue Principale");
     }
 
     // Note: These tests would require a test database with actual data

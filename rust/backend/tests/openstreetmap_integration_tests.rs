@@ -3,7 +3,6 @@ use backend::db::openstreetmap::connection::{
     get_localized_tags_table, get_schema, get_streets_table,
 };
 use backend::db::openstreetmap::queries::fetch_osm_streets_by_municipality_code_with_pool;
-use common::get_test_pool;
 use sqlx::{Pool, Postgres};
 
 /// Insert test street data for testing
@@ -72,7 +71,7 @@ async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
 async fn test_fetch_osm_streets_by_municipality_code_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Setup test data
     let street_id = insert_test_street(&pool)
@@ -86,6 +85,9 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     cleanup_test_data(&pool)
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 
     // Assertions
     assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
@@ -147,8 +149,11 @@ async fn test_fetch_osm_streets_by_municipality_code_no_results() {
     skip_if_no_integration_tests!();
 
     // Test with a municipality code that doesn't exist
-    let result =
-        fetch_osm_streets_by_municipality_code_with_pool(99999, Some(&get_test_pool().await)).await;
+    let pool = common::create_test_pool().await;
+    let result = fetch_osm_streets_by_municipality_code_with_pool(99999, Some(&pool)).await;
+
+    // Close the pool
+    pool.close().await;
 
     assert!(
         result.is_ok(),
@@ -167,7 +172,7 @@ async fn test_fetch_osm_streets_by_municipality_code_no_results() {
 async fn test_fetch_osm_streets_localized_tags_structure() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let streets_table = get_streets_table();
 
@@ -201,6 +206,9 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     .execute(&pool)
     .await
     .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 
     // Assertions
     assert!(result.is_ok(), "Query should succeed: {:?}", result.err());

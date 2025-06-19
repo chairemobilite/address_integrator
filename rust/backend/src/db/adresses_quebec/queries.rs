@@ -1,11 +1,14 @@
 //! Query functions for Adresses Quebec database operations
 
-use crate::db::adresses_quebec::connection::{
-    get_full_addresses_table, get_full_routes_table, get_pool, get_schema,
-};
+use anyhow::Result;
 use shared::types::adresses_quebec_addresses::DbAdressesQuebecAddressRecord;
 use shared::types::adresses_quebec_routes::DbAdressesQuebecRouteRecordDb;
 use sqlx::{Pool, Postgres, Row};
+
+use crate::db::adresses_quebec::connection::{
+    get_full_addresses_table, get_full_routes_table, get_schema,
+};
+use crate::db::get_shared_pool;
 
 /// A simplified street name record from Adresses Quebec
 #[derive(Debug, Clone)]
@@ -23,7 +26,7 @@ pub async fn fetch_aq_routes_by_municipality_code(
 ) -> Result<Vec<DbAdressesQuebecRouteRecordDb>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let full_routes_table = get_full_routes_table();
@@ -109,7 +112,7 @@ pub async fn fetch_aq_addresses_by_civic_and_street(
 ) -> Result<Vec<DbAdressesQuebecAddressRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let full_routes_table = get_full_routes_table();
@@ -185,7 +188,7 @@ pub async fn search_aq_routes_by_name(
 ) -> Result<Vec<DbAdressesQuebecRouteRecordDb>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let schema = get_schema();
@@ -270,7 +273,7 @@ pub async fn fetch_street_names_by_municipality_code(
 ) -> Result<Vec<AdressesQuebecStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let schema = get_schema();
@@ -317,7 +320,7 @@ pub async fn find_aq_addresses_near_point(
 ) -> Result<Vec<(DbAdressesQuebecAddressRecord, f64)>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let schema = get_schema();

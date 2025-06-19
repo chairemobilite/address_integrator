@@ -1,194 +1,203 @@
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use sqlx::{postgres::PgPool, Pool, Postgres};
+use shared::types::combined_street_validations::CombinedStreetValidation;
+use shared::types::CombinedStreet;
+use sqlx::postgres::PgRow;
+use sqlx::Row;
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct CombinedCombinedStreetValidation {
-    pub id: Option<i32>,
-    pub combined_street_id: Option<i32>,
+use crate::db::combined::connection::{
+    get_full_combined_street_validations_table, get_full_combined_streets_table,
+};
+use crate::db::get_shared_pool;
 
-    // Street name components
-    pub full_street_name: String,
-    pub normalized_street_name: String,
-    pub generic: Option<String>,
-    pub specific: String,
-    pub determinant: Option<String>,
-    pub orientation: Option<String>,
-    pub is_number: bool,
-    pub number: Option<i32>,
-    pub number_suffix: Option<String>,
+/// Insert a new combined street record into the database
+pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
+    let pool = get_shared_pool(None).await;
+    let table = get_full_combined_streets_table();
 
-    // Street names as foreign keys
-    pub property_registry_street_name: Option<String>,
-    pub openstreetmap_street_name: Option<String>,
-    pub openstreetmap_alt_names: Option<Vec<String>>,
-
-    // Other sources use IDs as foreign keys
-    pub quebec_odonym_id: Option<i32>,
-    pub stat_can_oda_id: Option<i32>,
-    pub dgeq_id: Option<i32>,
-    pub adresses_quebec_id: Option<i32>,
-
-    // Original street names from each source (for reference)
-    pub quebec_odonym_original_name: Option<String>,
-    pub stat_can_oda_original_name: Option<String>,
-    pub dgeq_original_name: Option<String>,
-    pub adresses_quebec_original_name: Option<String>,
-
-    // Source presence flags
-    pub in_property_registry: bool,
-    pub in_quebec_odonyms: bool,
-    pub in_openstreetmap: bool,
-    pub in_stat_can_oda: bool,
-    pub in_dgeq: bool,
-    pub in_adresses_quebec: bool,
-
-    // Action details
-    pub action: String,
-    pub action_details: Option<String>,
-    pub matched_with_street_id: Option<i32>,
-    pub core_similarity_percentage: Option<f32>,
-    pub global_similarity_percentage: Option<f32>,
-
-    // Municipality info
-    pub municipality_code: i32,
-
-    // User info
-    pub validated_by: Option<String>,
-}
-
-pub async fn record_combined_street_validation(
-    pool: &Pool<Postgres>,
-    action: CombinedStreetValidation,
-) -> Result<i32> {
-    let schema = crate::db::combined::connection::get_schema();
-    let table = format!("{}.combined_street_validations", schema);
-
-    let record = sqlx::query!(
+    let query = format!(
         r#"
-        INSERT INTO $1 (
-            combined_street_id,
-            full_street_name,
-            normalized_street_name,
-            generic,
-            specific,
-            determinant,
-            orientation,
-            is_number,
-            number,
-            number_suffix,
-            property_registry_street_name,
-            openstreetmap_street_name,
-            openstreetmap_alt_names,
-            quebec_odonym_id,
-            stat_can_oda_id,
-            dgeq_id,
-            adresses_quebec_id,
-            quebec_odonym_original_name,
-            stat_can_oda_original_name,
-            dgeq_original_name,
-            adresses_quebec_original_name,
-            in_property_registry,
-            in_quebec_odonyms,
-            in_openstreetmap,
-            in_stat_can_oda,
-            in_dgeq,
-            in_adresses_quebec,
-            action,
-            action_details,
-            matched_with_street_id,
-            core_similarity_percentage,
-            global_similarity_percentage,
-            municipality_code,
-            validated_by
-        ) VALUES ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)
+        INSERT INTO {} (
+            municipality_code, borough_code, street_name, normalized_street_name,
+            generic, specific, determinant, orientation, postal_full_name,
+            sign_name, postal_municipality_name, alt_names, is_number, "number",
+            number_suffix, property_registry_street_name, openstreetmap_street_name,
+            aq_route_street_name, stat_can_oda_street_name, quebec_odonym_name,
+            dgeq_odonym_no_sequence, in_property_registry, in_quebec_odonyms,
+            in_openstreetmap, in_stat_can_oda, in_dgeq, in_adresses_quebec, note
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+            $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
+        )
         RETURNING id
         "#,
-        table,
-        action.combined_street_id,
-        action.full_street_name,
-        action.normalized_street_name,
-        action.generic,
-        action.specific,
-        action.determinant,
-        action.orientation,
-        action.is_number,
-        action.number,
-        action.number_suffix,
-        action.property_registry_street_name,
-        action.openstreetmap_street_name,
-        action.openstreetmap_alt_names,
-        action.quebec_odonym_id,
-        action.stat_can_oda_id,
-        action.dgeq_id,
-        action.adresses_quebec_id,
-        action.quebec_odonym_original_name,
-        action.stat_can_oda_original_name,
-        action.dgeq_original_name,
-        action.adresses_quebec_original_name,
-        action.in_property_registry,
-        action.in_quebec_odonyms,
-        action.in_openstreetmap,
-        action.in_stat_can_oda,
-        action.in_dgeq,
-        action.in_adresses_quebec,
-        action.action,
-        action.action_details,
-        action.matched_with_street_id,
-        action.core_similarity_percentage,
-        action.global_similarity_percentage,
-        action.municipality_code,
-        action.validated_by
-    )
-    .fetch_one(pool)
-    .await?;
+        table
+    );
 
-    Ok(record.id)
+    let record = sqlx::query(&query)
+        .bind(street.municipality_code)
+        .bind(&street.borough_code)
+        .bind(&street.street_name)
+        .bind(&street.normalized_street_name)
+        .bind(&street.generic)
+        .bind(&street.specific)
+        .bind(&street.determinant)
+        .bind(&street.orientation)
+        .bind(&street.postal_full_name)
+        .bind(&street.sign_name)
+        .bind(&street.postal_municipality_name)
+        .bind(street.alt_names.as_deref())
+        .bind(street.is_number)
+        .bind(street.number)
+        .bind(&street.number_suffix)
+        .bind(&street.property_registry_street_name)
+        .bind(&street.openstreetmap_street_name)
+        .bind(&street.aq_route_street_name)
+        .bind(&street.stat_can_oda_street_name)
+        .bind(&street.quebec_odonym_name)
+        .bind(street.dgeq_odonym_no_sequence)
+        .bind(street.in_property_registry)
+        .bind(street.in_quebec_odonyms)
+        .bind(street.in_openstreetmap)
+        .bind(street.in_stat_can_oda)
+        .bind(street.in_dgeq)
+        .bind(street.in_adresses_quebec)
+        .bind(&street.note)
+        .fetch_one(pool)
+        .await?;
+
+    Ok(record.get("id"))
+}
+
+/// Record a street validation action in the database
+pub async fn record_combined_street_validation(action: &CombinedStreetValidation) -> Result<i32> {
+    let pool = get_shared_pool(None).await;
+    let table = get_full_combined_street_validations_table();
+
+    let query = format!(
+        r#"
+        INSERT INTO {} (
+            combined_street_id, action, action_details, core_similarity_percentage,
+            global_similarity_percentage, municipality_code, related_to_property_registry,
+            related_to_quebec_odonyms, related_to_openstreetmap, related_to_stat_can_oda,
+            related_to_dgeq, related_to_adresses_quebec, old_name, new_name
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        RETURNING id
+        "#,
+        table
+    );
+
+    let record = sqlx::query(&query)
+        .bind(action.combined_street_id)
+        .bind(&action.action)
+        .bind(&action.action_details)
+        .bind(action.core_similarity_percentage)
+        .bind(action.global_similarity_percentage)
+        .bind(action.municipality_code)
+        .bind(action.related_to_property_registry)
+        .bind(action.related_to_quebec_odonyms)
+        .bind(action.related_to_openstreetmap)
+        .bind(action.related_to_stat_can_oda)
+        .bind(action.related_to_dgeq)
+        .bind(action.related_to_adresses_quebec)
+        .bind(&action.old_name)
+        .bind(&action.new_name)
+        .fetch_one(pool)
+        .await?;
+
+    Ok(record.get("id"))
 }
 
 pub async fn get_combined_street_validations_by_municipality(
-    pool: &Pool<Postgres>,
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreetValidation>> {
-    let schema = crate::db::combined::connection::get_schema();
-    let table = format!("{}.combined_street_validations", schema);
+    let pool = get_shared_pool(None).await;
+    let table = get_full_combined_street_validations_table();
 
-    let actions = sqlx::query_as!(
-        CombinedStreetValidation,
+    let query = format!(
         r#"
-        SELECT *
-        FROM $1
-        WHERE municipality_code = $2
-        ORDER BY full_street_name
+        SELECT id, combined_street_id, action, action_details, 
+        core_similarity_percentage, global_similarity_percentage, 
+        municipality_code, related_to_property_registry,
+        related_to_quebec_odonyms, related_to_openstreetmap, 
+        related_to_stat_can_oda, related_to_dgeq, 
+        related_to_adresses_quebec, old_name, new_name
+        FROM {}
+        WHERE municipality_code = $1
+        ORDER BY old_name
         "#,
-        table,
-        municipality_code
-    )
-    .fetch_all(pool)
-    .await?;
+        table
+    );
 
-    Ok(actions)
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .fetch_all(pool)
+        .await?;
+
+    // Convert rows to CombinedStreetValidation objects
+    let validations = rows
+        .into_iter()
+        .map(|row: PgRow| CombinedStreetValidation {
+            id: row.get("id"),
+            combined_street_id: row.get("combined_street_id"),
+            action: row.get("action"),
+            action_details: row.get("action_details"),
+            core_similarity_percentage: row.get("core_similarity_percentage"),
+            global_similarity_percentage: row.get("global_similarity_percentage"),
+            municipality_code: row.get("municipality_code"),
+            related_to_property_registry: row.get("related_to_property_registry"),
+            related_to_quebec_odonyms: row.get("related_to_quebec_odonyms"),
+            related_to_openstreetmap: row.get("related_to_openstreetmap"),
+            related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
+            related_to_dgeq: row.get("related_to_dgeq"),
+            related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
+            old_name: row.get("old_name"),
+            new_name: row.get("new_name"),
+        })
+        .collect();
+
+    Ok(validations)
 }
 
 pub async fn get_combined_street_validation_by_id(
-    pool: &Pool<Postgres>,
     id: i32,
 ) -> Result<Option<CombinedStreetValidation>> {
-    let schema = crate::db::combined::connection::get_schema();
-    let table = format!("{}.combined_street_validations", schema);
+    let pool = get_shared_pool(None).await;
+    let table = get_full_combined_street_validations_table();
 
-    let action = sqlx::query_as!(
-        CombinedStreetValidation,
+    let query = format!(
         r#"
-        SELECT *
-        FROM $1
-        WHERE id = $2
+        SELECT id, combined_street_id, action, action_details, 
+        core_similarity_percentage, global_similarity_percentage, 
+        municipality_code, related_to_property_registry,
+        related_to_quebec_odonyms, related_to_openstreetmap, 
+        related_to_stat_can_oda, related_to_dgeq, 
+        related_to_adresses_quebec, old_name, new_name
+        FROM {}
+        WHERE id = $1
         "#,
-        table,
-        id
-    )
-    .fetch_optional(pool)
-    .await?;
+        table
+    );
 
-    Ok(action)
+    let maybe_row = sqlx::query(&query).bind(id).fetch_optional(pool).await?;
+
+    // Convert the optional row to an optional CombinedStreetValidation
+    let validation = maybe_row.map(|row: PgRow| CombinedStreetValidation {
+        id: row.get("id"),
+        combined_street_id: row.get("combined_street_id"),
+        action: row.get("action"),
+        action_details: row.get("action_details"),
+        core_similarity_percentage: row.get("core_similarity_percentage"),
+        global_similarity_percentage: row.get("global_similarity_percentage"),
+        municipality_code: row.get("municipality_code"),
+        related_to_property_registry: row.get("related_to_property_registry"),
+        related_to_quebec_odonyms: row.get("related_to_quebec_odonyms"),
+        related_to_openstreetmap: row.get("related_to_openstreetmap"),
+        related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
+        related_to_dgeq: row.get("related_to_dgeq"),
+        related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
+        old_name: row.get("old_name"),
+        new_name: row.get("new_name"),
+    });
+
+    Ok(validation)
 }

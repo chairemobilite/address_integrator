@@ -103,7 +103,7 @@ pub async fn import_quebec_municipalities(
             dry_run,
             &schema,
             &mrcs_table,
-            db_pool.clone(),
+            db_pool,
         )
         .await?;
     }
@@ -117,7 +117,7 @@ pub async fn import_quebec_municipalities(
             dry_run,
             &schema,
             &municipalities_table,
-            db_pool.clone(),
+            db_pool,
         )
         .await?;
     }
@@ -131,7 +131,7 @@ pub async fn import_quebec_municipalities(
             dry_run,
             &schema,
             &boroughs_table,
-            db_pool.clone(),
+            db_pool,
         )
         .await?;
     }

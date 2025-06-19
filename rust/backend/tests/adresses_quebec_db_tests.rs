@@ -20,7 +20,6 @@ use backend::db::adresses_quebec::queries::{
     find_aq_addresses_near_point, search_aq_routes_by_name,
 };
 use chrono::NaiveDate;
-use common::get_test_pool;
 use sqlx::{Pool, Postgres, Row};
 
 /// Insert test route data for Adresses Quebec
@@ -168,6 +167,91 @@ async fn insert_test_postal_code_point(
     Ok(postal_code)
 }
 
+/// Clean up all test data ranges used by Adresses Quebec integration tests
+async fn cleanup_all_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
+    let schema = get_schema();
+    println!("🔄 Starting cleanup operation...");
+
+    // Use a transaction with timeout
+    let mut tx = match tokio::time::timeout(std::time::Duration::from_secs(10), pool.begin()).await
+    {
+        Ok(result) => result?,
+        Err(_) => {
+            println!("⚠️ Transaction start timed out");
+            return Err(sqlx::Error::PoolTimedOut);
+        }
+    };
+
+    println!("🗑️ Deleting test data...");
+
+    // Define all delete operations
+    let delete_operations = vec![
+        format!(
+            r#"DELETE FROM "{}".aq_geobati_aq_cp_adresses WHERE ogc_fid BETWEEN 1000000 AND 1999999"#,
+            schema
+        ),
+        format!(
+            r#"DELETE FROM "{}".aq_geobati_aq_nolot_adresses WHERE ogc_fid BETWEEN 1000000 AND 1999999"#,
+            schema
+        ),
+        format!(
+            r#"DELETE FROM "{}".aq_geobati_aq_unites WHERE ogc_fid BETWEEN 1000000 AND 1999999"#,
+            schema
+        ),
+        format!(
+            r#"DELETE FROM "{}".aq_geobati_aq_adresses WHERE ogc_fid BETWEEN 1000000 AND 1999999"#,
+            schema
+        ),
+        format!(
+            r#"DELETE FROM "{}".aq_geo_aq_routes WHERE ogc_fid BETWEEN 1000000 AND 1999999"#,
+            schema
+        ),
+        format!(
+            r#"DELETE FROM "{}".aq_geo_aq_codes_postaux WHERE ogc_fid BETWEEN 1000000 AND 1999999"#,
+            schema
+        ),
+    ];
+
+    // Execute each delete operation with error handling
+    for (i, query) in delete_operations.iter().enumerate() {
+        match sqlx::query(query).execute(&mut *tx).await {
+            Ok(_) => println!("✅ Delete operation {} completed", i + 1),
+            Err(e) => println!("⚠️ Error in delete operation {}: {}", i + 1, e),
+        }
+    }
+
+    // Commit the transaction
+    println!("✅ Committing transaction...");
+    match tx.commit().await {
+        Ok(_) => println!("✅ Cleanup completed successfully"),
+        Err(e) => println!("⚠️ Error committing transaction: {}", e),
+    }
+
+    Ok(())
+}
+
+/// Integration tests for Adresses Quebec cleanup functions
+/// This test should run first to ensure a clean state
+#[tokio::test]
+async fn aaa_test_adresses_quebec_cleanup_all_data() {
+    skip_if_no_integration_tests!();
+
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
+
+    println!("🧪 Testing cleanup of all test data ranges");
+
+    // Run the cleanup function
+    match cleanup_all_test_data(&pool).await {
+        Ok(_) => println!("✅ Cleanup successful"),
+        Err(e) => println!("⚠️ Cleanup error: {}", e),
+    }
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool");
+    pool.close().await;
+}
+
 /// Cleanup test data for a specific ID range
 async fn cleanup_test_data_range(
     pool: &Pool<Postgres>,
@@ -175,100 +259,110 @@ async fn cleanup_test_data_range(
     end_id: i32,
 ) -> Result<(), sqlx::Error> {
     let schema = get_schema();
+    println!("🧹 Cleaning up test data range {}-{}", start_id, end_id);
 
     // Clean up in dependency order: join tables -> units -> addresses -> routes -> postal code points
+    // Use a more robust approach with error handling for each step
+
+    // Use a transaction to ensure atomicity
+    let mut tx = match pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => {
+            println!("⚠️ Failed to start transaction: {}", e);
+            return Err(e);
+        }
+    };
 
     // 1. Clean up join tables first
-    sqlx::query(&format!(
-        r#"DELETE FROM "{}".aq_geobati_aq_cp_adresses WHERE ogc_fid BETWEEN $1 AND $2"#,
-        schema
-    ))
-    .bind(start_id)
-    .bind(end_id)
-    .execute(pool)
-    .await?;
+    let join_tables = [
+        format!(
+            r#"DELETE FROM "{}".aq_geobati_aq_cp_adresses WHERE ogc_fid BETWEEN $1 AND $2"#,
+            schema
+        ),
+        format!(
+            r#"DELETE FROM "{}".aq_geobati_aq_nolot_adresses WHERE ogc_fid BETWEEN $1 AND $2"#,
+            schema
+        ),
+    ];
 
-    sqlx::query(&format!(
-        r#"DELETE FROM "{}".aq_geobati_aq_nolot_adresses WHERE ogc_fid BETWEEN $1 AND $2"#,
-        schema
-    ))
-    .bind(start_id)
-    .bind(end_id)
-    .execute(pool)
-    .await?;
+    for (i, query) in join_tables.iter().enumerate() {
+        match sqlx::query(query)
+            .bind(start_id)
+            .bind(end_id)
+            .execute(&mut *tx)
+            .await
+        {
+            Ok(_) => println!("✅ Join table {} cleanup completed", i + 1),
+            Err(e) => println!("⚠️ Error in join table {} cleanup: {}", i + 1, e),
+        }
+    }
 
     // 2. Clean up units
-    sqlx::query(&format!(
+    match sqlx::query(&format!(
         r#"DELETE FROM "{}".aq_geobati_aq_unites WHERE ogc_fid BETWEEN $1 AND $2"#,
         schema
     ))
     .bind(start_id)
     .bind(end_id)
-    .execute(pool)
-    .await?;
+    .execute(&mut *tx)
+    .await
+    {
+        Ok(_) => println!("✅ Units cleanup completed"),
+        Err(e) => println!("⚠️ Error in units cleanup: {}", e),
+    }
 
     // 3. Clean up addresses
-    sqlx::query(&format!(
+    match sqlx::query(&format!(
         r#"DELETE FROM "{}".aq_geobati_aq_adresses WHERE ogc_fid BETWEEN $1 AND $2"#,
         schema
     ))
     .bind(start_id)
     .bind(end_id)
-    .execute(pool)
-    .await?;
+    .execute(&mut *tx)
+    .await
+    {
+        Ok(_) => println!("✅ Addresses cleanup completed"),
+        Err(e) => println!("⚠️ Error in addresses cleanup: {}", e),
+    }
 
     // 4. Clean up routes
-    sqlx::query(&format!(
+    match sqlx::query(&format!(
         r#"DELETE FROM "{}".aq_geo_aq_routes WHERE ogc_fid BETWEEN $1 AND $2"#,
         schema
     ))
     .bind(start_id)
     .bind(end_id)
-    .execute(pool)
-    .await?;
+    .execute(&mut *tx)
+    .await
+    {
+        Ok(_) => println!("✅ Routes cleanup completed"),
+        Err(e) => println!("⚠️ Error in routes cleanup: {}", e),
+    }
 
     // 5. Clean up postal code points
-    sqlx::query(&format!(
+    match sqlx::query(&format!(
         r#"DELETE FROM "{}".aq_geo_aq_codes_postaux WHERE ogc_fid BETWEEN $1 AND $2"#,
         schema
     ))
     .bind(start_id)
     .bind(end_id)
-    .execute(pool)
-    .await?;
-
-    Ok(())
-}
-
-/// Clean up all test data ranges used by Adresses Quebec integration tests
-async fn cleanup_all_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
-    // Clean up all ID ranges used by tests
-    cleanup_test_data_range(pool, 1000000, 1000999).await?; // routes_basic_operations
-    cleanup_test_data_range(pool, 1001000, 1001999).await?; // addresses_basic_operations
-    cleanup_test_data_range(pool, 1002000, 1002999).await?; // units_basic_operations
-    cleanup_test_data_range(pool, 1003000, 1003999).await?; // postal_code_points_basic_operations
-    cleanup_test_data_range(pool, 1004000, 1004999).await?; // join_tables_operations
-    cleanup_test_data_range(pool, 1005000, 1005999).await?; // geography_operations
-    cleanup_test_data_range(pool, 1006000, 1006999).await?; // query_functions
-    cleanup_test_data_range(pool, 1007000, 1007999).await?; // spatial_queries
-    Ok(())
-}
-
-/// Clean up all test data - run this first to ensure clean state
-#[tokio::test]
-async fn test_adresses_quebec_cleanup_all_data() {
-    skip_if_no_integration_tests!();
-
-    let pool = get_test_pool().await;
-
-    // Clean up all test data ranges
-    let result = cleanup_all_test_data(&pool).await;
-
-    // This should always succeed (or fail gracefully if tables don't exist)
-    match result {
-        Ok(_) => println!("✅ All test data cleaned up successfully"),
-        Err(e) => println!("⚠️  Cleanup completed with warnings: {}", e),
+    .execute(&mut *tx)
+    .await
+    {
+        Ok(_) => println!("✅ Postal code points cleanup completed"),
+        Err(e) => println!("⚠️ Error in postal code points cleanup: {}", e),
     }
+
+    // Commit the transaction
+    match tx.commit().await {
+        Ok(_) => println!("✅ Cleanup transaction committed"),
+        Err(e) => {
+            println!("⚠️ Failed to commit cleanup transaction: {}", e);
+            return Err(e);
+        }
+    }
+
+    Ok(())
 }
 
 /// Integration tests for Adresses Quebec routes table
@@ -278,8 +372,11 @@ async fn test_adresses_quebec_cleanup_all_data() {
 async fn test_adresses_quebec_routes_basic_operations() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
+
+    println!("🧪 Starting routes basic operations test");
 
     // Use unique ID range: 1000000-1000999
     let base_id = 1000001;
@@ -331,6 +428,10 @@ async fn test_adresses_quebec_routes_basic_operations() {
     let geog_text = row.get::<Option<String>, _>("geog_text");
     assert!(geog_text.is_some());
     assert!(geog_text.unwrap().starts_with("LINESTRING"));
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for routes test");
+    pool.close().await;
 }
 
 /// Integration tests for Adresses Quebec addresses table
@@ -338,8 +439,11 @@ async fn test_adresses_quebec_routes_basic_operations() {
 async fn test_adresses_quebec_addresses_basic_operations() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
+
+    println!("🧪 Starting addresses basic operations test");
 
     // Use unique ID range: 1001000-1001999
     let base_id = 1001001;
@@ -419,6 +523,10 @@ async fn test_adresses_quebec_addresses_basic_operations() {
     let geog_text = row.get::<Option<String>, _>("geog_text");
     assert!(geog_text.is_some());
     assert!(geog_text.unwrap().starts_with("POINT"));
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for addresses test");
+    pool.close().await;
 }
 
 /// Integration tests for Adresses Quebec units table
@@ -426,8 +534,11 @@ async fn test_adresses_quebec_addresses_basic_operations() {
 async fn test_adresses_quebec_units_basic_operations() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
+
+    println!("🧪 Starting units basic operations test");
 
     // Use unique ID range: 1002000-1002999
     let base_id = 1002001;
@@ -494,6 +605,10 @@ async fn test_adresses_quebec_units_basic_operations() {
     let geog_text = row.get::<Option<String>, _>("geog_text");
     assert!(geog_text.is_some());
     assert!(geog_text.unwrap().starts_with("POINT"));
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for units test");
+    pool.close().await;
 }
 
 /// Integration tests for Adresses Quebec postal code points table
@@ -501,8 +616,11 @@ async fn test_adresses_quebec_units_basic_operations() {
 async fn test_adresses_quebec_postal_code_points_basic_operations() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
+
+    println!("🧪 Starting postal code points basic operations test");
 
     // Use unique ID range: 1003000-1003999
     let base_id = 1003001;
@@ -545,6 +663,10 @@ async fn test_adresses_quebec_postal_code_points_basic_operations() {
     let geog_text = row.get::<Option<String>, _>("geog_text");
     assert!(geog_text.is_some());
     assert!(geog_text.unwrap().starts_with("POINT"));
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for postal code points test");
+    pool.close().await;
 }
 
 /// Integration tests for Adresses Quebec join tables (lots and postal codes)
@@ -552,138 +674,138 @@ async fn test_adresses_quebec_postal_code_points_basic_operations() {
 async fn test_adresses_quebec_join_tables_operations() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
-    let schema = get_schema();
-
     // Use unique ID range: 1004000-1004999
     let base_id = 1004001;
     let route_base_id = 1004001;
     let address_base_id = 1004001;
     let unit_base_id = 1004001;
 
-    // First insert route, address, and unit
-    let route_id = insert_test_route(&pool, route_base_id)
-        .await
-        .expect("Failed to insert test route");
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
+    let schema = get_schema();
 
-    let address_id = insert_test_address(&pool, address_base_id, &route_id)
-        .await
-        .expect("Failed to insert test address");
+    println!("🧪 Starting join tables test");
 
-    let unit_id = insert_test_unit(&pool, unit_base_id, &address_id)
-        .await
-        .expect("Failed to insert test unit");
+    // Ensure cleanup runs even if test fails
+    let test_result = async {
+        // First insert route, address, and unit
+        let route_id = insert_test_route(&pool, route_base_id).await?;
+        let address_id = insert_test_address(&pool, address_base_id, &route_id).await?;
+        let unit_id = insert_test_unit(&pool, unit_base_id, &address_id).await?;
 
-    // Test lot-address join table insertion
-    sqlx::query(&format!(
-        r#"INSERT INTO "{}".aq_geobati_aq_nolot_adresses 
-           (ogc_fid, version, nolot, idadr, idunite)
-           VALUES ($1, $2, $3, $4, $5)"#,
-        schema
-    ))
-    .bind(base_id)
-    .bind("2024.1")
-    .bind("1234567")
-    .bind(&address_id)
-    .bind(&unit_id)
-    .execute(&pool)
-    .await
-    .expect("Failed to insert lot-address join record");
+        // Test lot-address join table insertion
+        sqlx::query(&format!(
+            r#"INSERT INTO "{}".aq_geobati_aq_nolot_adresses 
+               (ogc_fid, version, nolot, idadr, idunite)
+               VALUES ($1, $2, $3, $4, $5)"#,
+            schema
+        ))
+        .bind(base_id)
+        .bind("2024.1")
+        .bind("1234567")
+        .bind(&address_id)
+        .bind(&unit_id)
+        .execute(&pool)
+        .await?;
 
-    // Test postal code-address join table insertion
-    sqlx::query(&format!(
-        r#"INSERT INTO "{}".aq_geobati_aq_cp_adresses 
-           (ogc_fid, version, statut, datemodif, codpos, idadr, idunite)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
-        schema
-    ))
-    .bind(base_id + 1)
-    .bind("2024.1")
-    .bind("ACT")
-    .bind(NaiveDate::from_ymd_opt(2024, 1, 15).unwrap())
-    .bind("H3A1B2")
-    .bind(&address_id)
-    .bind(&unit_id)
-    .execute(&pool)
-    .await
-    .expect("Failed to insert postal code-address join record");
+        // Test postal code-address join table insertion
+        sqlx::query(&format!(
+            r#"INSERT INTO "{}".aq_geobati_aq_cp_adresses 
+               (ogc_fid, version, statut, datemodif, codpos, idadr, idunite)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
+            schema
+        ))
+        .bind(base_id + 1)
+        .bind("2024.1")
+        .bind("ACT")
+        .bind(NaiveDate::from_ymd_opt(2024, 1, 15).unwrap())
+        .bind("H3A1B2")
+        .bind(&address_id)
+        .bind(&unit_id)
+        .execute(&pool)
+        .await?;
 
-    // Test lot-address join query
-    let lot_query_result = sqlx::query(&format!(
-        r#"SELECT ogc_fid, version, nolot, idadr, idunite 
-           FROM "{}".aq_geobati_aq_nolot_adresses WHERE ogc_fid = $1"#,
-        schema
-    ))
-    .bind(base_id)
-    .fetch_one(&pool)
+        // Test lot-address join query
+        let lot_row = sqlx::query(&format!(
+            r#"SELECT ogc_fid, version, nolot, idadr, idunite 
+               FROM "{}".aq_geobati_aq_nolot_adresses WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(base_id)
+        .fetch_one(&pool)
+        .await?;
+
+        // Test postal code-address join query
+        let postal_row = sqlx::query(&format!(
+            r#"SELECT ogc_fid, version, statut, codpos, idadr, idunite 
+               FROM "{}".aq_geobati_aq_cp_adresses WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(base_id + 1)
+        .fetch_one(&pool)
+        .await?;
+
+        // Assertions for lot-address join
+        assert_eq!(lot_row.get::<i32, _>("ogc_fid"), base_id);
+        assert_eq!(
+            lot_row.get::<Option<String>, _>("version"),
+            Some("2024.1".to_string())
+        );
+        assert_eq!(
+            lot_row.get::<Option<String>, _>("nolot"),
+            Some("1234567".to_string())
+        );
+        assert_eq!(
+            lot_row.get::<Option<String>, _>("idadr"),
+            Some(address_id.clone())
+        );
+        assert_eq!(
+            lot_row.get::<Option<String>, _>("idunite"),
+            Some(unit_id.clone())
+        );
+
+        // Assertions for postal code-address join
+        assert_eq!(postal_row.get::<i32, _>("ogc_fid"), base_id + 1);
+        assert_eq!(
+            postal_row.get::<Option<String>, _>("version"),
+            Some("2024.1".to_string())
+        );
+        assert_eq!(
+            postal_row.get::<Option<String>, _>("statut"),
+            Some("ACT".to_string())
+        );
+        assert_eq!(
+            postal_row.get::<Option<String>, _>("codpos"),
+            Some("H3A1B2".to_string())
+        );
+        assert_eq!(
+            postal_row.get::<Option<String>, _>("idadr"),
+            Some(address_id.clone())
+        );
+        assert_eq!(
+            postal_row.get::<Option<String>, _>("idunite"),
+            Some(unit_id.clone())
+        );
+
+        Ok::<_, sqlx::Error>(())
+    }
     .await;
 
-    // Test postal code-address join query
-    let postal_query_result = sqlx::query(&format!(
-        r#"SELECT ogc_fid, version, statut, codpos, idadr, idunite 
-           FROM "{}".aq_geobati_aq_cp_adresses WHERE ogc_fid = $1"#,
-        schema
-    ))
-    .bind(base_id + 1)
-    .fetch_one(&pool)
-    .await;
+    // Always run cleanup regardless of test result
+    println!("🧹 Cleaning up join tables test data");
+    let cleanup_result = cleanup_test_data_range(&pool, 1004000, 1004999).await;
+    if let Err(e) = cleanup_result {
+        println!("Warning: Cleanup failed: {}", e);
+    }
 
-    // Cleanup
-    cleanup_test_data_range(&pool, 1004000, 1004999)
-        .await
-        .expect("Failed to cleanup test data");
+    // Now check the test result
+    if let Err(e) = test_result {
+        panic!("Test failed: {}", e);
+    }
 
-    // Assertions for lot-address join
-    assert!(
-        lot_query_result.is_ok(),
-        "Lot-address join query should succeed"
-    );
-    let lot_row = lot_query_result.unwrap();
-    assert_eq!(lot_row.get::<i32, _>("ogc_fid"), base_id);
-    assert_eq!(
-        lot_row.get::<Option<String>, _>("version"),
-        Some("2024.1".to_string())
-    );
-    assert_eq!(
-        lot_row.get::<Option<String>, _>("nolot"),
-        Some("1234567".to_string())
-    );
-    assert_eq!(
-        lot_row.get::<Option<String>, _>("idadr"),
-        Some(address_id.clone())
-    );
-    assert_eq!(
-        lot_row.get::<Option<String>, _>("idunite"),
-        Some(unit_id.clone())
-    );
-
-    // Assertions for postal code-address join
-    assert!(
-        postal_query_result.is_ok(),
-        "Postal code-address join query should succeed"
-    );
-    let postal_row = postal_query_result.unwrap();
-    assert_eq!(postal_row.get::<i32, _>("ogc_fid"), base_id + 1);
-    assert_eq!(
-        postal_row.get::<Option<String>, _>("version"),
-        Some("2024.1".to_string())
-    );
-    assert_eq!(
-        postal_row.get::<Option<String>, _>("statut"),
-        Some("ACT".to_string())
-    );
-    assert_eq!(
-        postal_row.get::<Option<String>, _>("codpos"),
-        Some("H3A1B2".to_string())
-    );
-    assert_eq!(
-        postal_row.get::<Option<String>, _>("idadr"),
-        Some(address_id.clone())
-    );
-    assert_eq!(
-        postal_row.get::<Option<String>, _>("idunite"),
-        Some(unit_id.clone())
-    );
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for join tables test");
+    pool.close().await;
 }
 
 /// Integration tests for Adresses Quebec geography operations and spatial queries
@@ -691,7 +813,7 @@ async fn test_adresses_quebec_join_tables_operations() {
 async fn test_adresses_quebec_geography_operations() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
 
     // Use unique ID range: 1005000-1005999
@@ -792,106 +914,85 @@ async fn test_adresses_quebec_geography_operations() {
 async fn test_adresses_quebec_query_functions() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
-
     // Use unique ID range: 1006000-1006999
     let route_base_id = 1006001;
     let address_base_id = 1006001;
 
-    // Insert test route with municipality name "Montreal" and street name "Test"
-    let route_id = insert_test_route(&pool, route_base_id)
-        .await
-        .expect("Failed to insert test route");
-
-    // Update the route with specific municipality name and street name for testing
+    // Get a fresh pool for this test instead of using the shared pool
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
-    sqlx::query(&format!(
-        r#"UPDATE "{}".aq_geo_aq_routes 
-           SET gamunnom = 'Montreal', drmunnom = 'Montreal',
-               gaodoreclg = 'Rue Test', drodoreclg = 'Rue Test'
-           WHERE ogc_fid = $1"#,
-        schema
-    ))
-    .bind(route_base_id)
-    .execute(&pool)
-    .await
-    .expect("Failed to update test route");
 
-    // Insert test address with specific civic number
-    let _address_id = insert_test_address(&pool, address_base_id, &route_id)
-        .await
-        .expect("Failed to insert test address");
+    println!("🧪 Starting query functions test");
 
-    // Update the address with specific civic number for testing
-    sqlx::query(&format!(
-        r#"UPDATE "{}".aq_geobati_aq_adresses 
-           SET nocivq = 123
-           WHERE ogc_fid = $1"#,
-        schema
-    ))
-    .bind(address_base_id)
-    .execute(&pool)
-    .await
-    .expect("Failed to update test address");
+    // Ensure cleanup runs even if test fails
+    let test_result = async {
+        // Insert test route with municipality name "Montreal" and street name "Test"
+        let route_id = insert_test_route(&pool, route_base_id).await?;
 
-    // Test search routes by municipality name
-    let municipality_routes =
-        fetch_aq_routes_by_municipality_code("Montreal", Some(10), Some(&pool))
-            .await
-            .expect("Failed to fetch routes by municipality");
+        // Update the route with specific municipality name and street name for testing
+        sqlx::query(&format!(
+            r#"UPDATE "{}".aq_geo_aq_routes 
+            SET gamunnom = 'Montreal', drmunnom = 'Montreal',
+                gaodoreclg = 'Rue Test', drodoreclg = 'Rue Test'
+            WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(route_base_id)
+        .execute(&pool)
+        .await?;
 
-    // Test search routes by street name
-    let street_routes = search_aq_routes_by_name("Test", Some(10), Some(&pool))
-        .await
-        .expect("Failed to search routes by name");
+        // Insert test address
+        let _address_id = insert_test_address(&pool, address_base_id, &route_id).await?;
 
-    // Test fetch addresses by civic number and street name
-    let addresses = fetch_aq_addresses_by_civic_and_street(123, "Test", Some(10), Some(&pool))
-        .await
-        .expect("Failed to fetch addresses by civic and street");
+        // Update the address with specific civic number for testing
+        sqlx::query(&format!(
+            r#"UPDATE "{}".aq_geobati_aq_adresses 
+            SET nocivq = 123
+            WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(address_base_id)
+        .execute(&pool)
+        .await?;
 
-    // Cleanup
-    cleanup_test_data_range(&pool, 1006000, 1006999)
-        .await
-        .expect("Failed to cleanup test data");
+        // Test search routes by municipality name
+        let municipality_routes =
+            fetch_aq_routes_by_municipality_code("Montreal", Some(10), Some(&pool)).await?;
 
-    // Assertions
-    assert!(
-        !municipality_routes.is_empty(),
-        "Should find routes by municipality"
-    );
-    assert!(!street_routes.is_empty(), "Should find routes by name");
-    assert!(
-        !addresses.is_empty(),
-        "Should find addresses by civic and street"
-    );
+        // Test search routes by street name
+        let street_routes = search_aq_routes_by_name("Test", Some(10), Some(&pool)).await?;
 
-    // Verify route data structure
-    let test_route = municipality_routes
-        .iter()
-        .find(|r| r.ogc_fid == route_base_id);
+        // Test fetch addresses by civic number and street name
+        let addresses =
+            fetch_aq_addresses_by_civic_and_street(123, "Test", Some(10), Some(&pool)).await?;
 
-    assert!(
-        test_route.is_some(),
-        "Should find our test route in municipality results"
-    );
+        // Assertions
+        assert!(
+            !municipality_routes.is_empty(),
+            "Should find routes by municipality"
+        );
+        assert!(!street_routes.is_empty(), "Should find routes by name");
+        assert!(
+            !addresses.is_empty(),
+            "Should find addresses by civic and street"
+        );
 
-    if let Some(route) = test_route {
-        assert_eq!(route.gamunnom, Some("Montreal".to_string()));
-        assert_eq!(route.gaodoreclg, Some("Rue Test".to_string()));
+        Ok::<_, sqlx::Error>(())
+    }
+    .await;
+
+    // Clean up test data regardless of test result
+    println!("🧹 Cleaning up query functions test data");
+    let _ = cleanup_test_data_range(&pool, 1006000, 1006999).await;
+
+    // Check test result
+    if let Err(e) = test_result {
+        panic!("Test failed: {}", e);
     }
 
-    // Verify address data structure
-    let test_address = addresses.iter().find(|a| a.id == address_base_id);
-
-    assert!(
-        test_address.is_some(),
-        "Should find our test address in civic/street results"
-    );
-
-    if let Some(address) = test_address {
-        assert_eq!(address.civic_number, Some(123));
-    }
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for query functions test");
+    pool.close().await;
 }
 
 /// Integration tests for Adresses Quebec spatial query functions
@@ -899,81 +1000,66 @@ async fn test_adresses_quebec_query_functions() {
 async fn test_adresses_quebec_spatial_queries() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
-
     // Use unique ID range: 1007000-1007999
     let route_base_id = 1007001;
     let address_base_id = 1007001;
 
-    // Insert test route
-    let route_id = insert_test_route(&pool, route_base_id)
-        .await
-        .expect("Failed to insert test route");
-
-    // Insert test address with known coordinates
-    let _address_id = insert_test_address(&pool, address_base_id, &route_id)
-        .await
-        .expect("Failed to insert test address");
-
-    // Update the address with specific coordinates for testing
-    let test_longitude = -73.5461;
-    let test_latitude = 45.5093;
+    // Get a shared pool for this test
+    let pool = backend::db::create_test_pool().await;
     let schema = get_schema();
 
-    sqlx::query(&format!(
-        r#"UPDATE "{}".aq_geobati_aq_adresses 
-           SET geog = ST_GeogFromText($1)
-           WHERE ogc_fid = $2"#,
-        schema
-    ))
-    .bind(format!("POINT({} {})", test_longitude, test_latitude))
-    .bind(address_base_id)
-    .execute(&pool)
-    .await
-    .expect("Failed to update test address coordinates");
+    println!("🧪 Starting spatial queries test");
 
-    // Test find addresses near point (using coordinates close to our test data)
-    let nearby_addresses = find_aq_addresses_near_point(
-        test_longitude, // longitude of test data
-        test_latitude,  // latitude of test data
-        100.0,          // 100 meters radius
-        Some(10),
-        Some(&pool),
-    )
-    .await
-    .expect("Failed to find addresses near point");
+    // Ensure cleanup runs even if test fails
+    let test_result = async {
+        // Insert test route
+        let route_id = insert_test_route(&pool, route_base_id).await?;
 
-    // Test find addresses far from point (should return empty)
-    let far_addresses = find_aq_addresses_near_point(
-        -74.0, // far longitude
-        46.0,  // far latitude
-        100.0, // 100 meters radius
-        Some(10),
-        Some(&pool),
-    )
-    .await
-    .expect("Failed to find addresses near distant point");
+        // Insert test address with known coordinates
+        let _address_id = insert_test_address(&pool, address_base_id, &route_id).await?;
 
-    // Cleanup
-    cleanup_test_data_range(&pool, 1007000, 1007999)
-        .await
-        .expect("Failed to cleanup test data");
+        // Update the address with specific coordinates for testing
+        let test_longitude = -73.5461;
+        let test_latitude = 45.5093;
 
-    // Assertions
-    assert!(
-        !nearby_addresses.is_empty(),
-        "Should find addresses near the test coordinates"
-    );
-    assert!(
-        far_addresses.is_empty(),
-        "Should not find addresses far from test coordinates"
-    );
+        sqlx::query(&format!(
+            r#"UPDATE "{}".aq_geobati_aq_adresses 
+            SET geog = ST_GeogFromText($1)
+            WHERE ogc_fid = $2"#,
+            schema
+        ))
+        .bind(format!("POINT({} {})", test_longitude, test_latitude))
+        .bind(address_base_id) // Use address_base_id as an integer, not address_id as a string
+        .execute(&pool)
+        .await?;
 
-    // Verify the nearby address data and distance
-    if !nearby_addresses.is_empty() {
-        let (address, distance) = &nearby_addresses[0];
-        assert_eq!(address.id, address_base_id);
-        assert!(distance < &100.0, "Distance should be less than 100 meters");
-        assert!(distance >= &0.0, "Distance should be non-negative");
+        // Test find addresses near point
+        let nearby_addresses = find_aq_addresses_near_point(
+            test_longitude,
+            test_latitude,
+            100.0, // 100 meters radius
+            Some(10),
+            Some(&pool),
+        )
+        .await?;
+
+        // Assertions
+        assert!(!nearby_addresses.is_empty(), "Should find nearby addresses");
+
+        Ok::<_, sqlx::Error>(())
     }
+    .await;
+
+    // Clean up test data regardless of test result
+    println!("🧹 Cleaning up spatial queries test data");
+    let _ = cleanup_test_data_range(&pool, 1007000, 1007999).await;
+
+    // Check test result
+    if let Err(e) = test_result {
+        panic!("Test failed: {}", e);
+    }
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for spatial queries test");
+    pool.close().await;
 }

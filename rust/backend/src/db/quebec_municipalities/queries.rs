@@ -1,7 +1,8 @@
 use anyhow::Result;
 use sqlx::Row;
 
-use super::connection::{get_full_municipalities_table, get_pool};
+use super::connection::get_full_municipalities_table;
+use crate::db::get_shared_pool;
 
 /// A municipality record for CLI display and operations
 #[derive(Debug, Clone)]
@@ -40,7 +41,7 @@ pub async fn search_municipalities_with_pool(
 
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
     let table_name = get_full_municipalities_table();
 
@@ -101,7 +102,7 @@ pub async fn get_municipality_by_code_with_pool(
 ) -> Result<Option<Municipality>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
     let table_name = get_full_municipalities_table();
 
@@ -136,7 +137,7 @@ pub async fn get_municipality_by_id_with_pool(
 ) -> Result<Option<Municipality>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
     let table_name = get_full_municipalities_table();
 
@@ -161,7 +162,7 @@ pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
         return Ok(0);
     }
 
-    let pool = get_pool().await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(

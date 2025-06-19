@@ -6,40 +6,11 @@ pub mod cli {
     pub mod import_quebec_odonyms;
     pub mod import_stat_can_oda;
     pub mod street_name_validation;
+    pub mod street_processing;
 }
 
-pub mod db {
-    pub mod adresses_quebec {
-        pub mod connection;
-        pub mod queries;
-    }
-    pub mod stat_can_oda {
-        pub mod connection;
-        pub mod queries;
-    }
-    pub mod quebec_odonyms {
-        pub mod connection;
-        pub mod queries;
-    }
-    pub mod quebec_municipalities {
-        pub mod connection;
-        pub mod mappers;
-        pub mod queries;
-    }
-    pub mod dgeq {
-        pub mod connection;
-        pub mod queries;
-    }
-    pub mod openstreetmap {
-        pub mod connection;
-        pub mod queries;
-    }
-    pub mod property_registry {
-        pub mod connection;
-        pub mod queries;
-    }
-}
-
+// Use the db module with its submodules defined in mod.rs
+pub mod db;
 pub mod mappers;
 pub mod utils;
 

@@ -1,13 +1,13 @@
 //! Query functions for Property Registry database operations
 
+use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
-    get_full_addresses_table, get_full_property_registry_table, get_pool, get_schema,
+    get_full_addresses_table, get_full_property_registry_table, get_schema,
 };
 use anyhow::Result;
 use geo::point;
 use shared::types::property_registry::DbPropertyRegistryRecord;
 use sqlx::{Pool, Postgres, Row};
-use std::collections::HashSet;
 
 /// Street name record from property registry view
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ pub async fn fetch_pr_records_by_municipality_code(
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let table_name = get_full_property_registry_table();
@@ -150,7 +150,7 @@ pub async fn fetch_street_names_by_municipality_code(
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let schema = get_schema();
@@ -195,7 +195,7 @@ pub async fn search_street_names_by_pattern(
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
@@ -256,7 +256,7 @@ pub async fn search_pr_records_by_address_street(
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let table_name = get_full_property_registry_table();
@@ -365,7 +365,7 @@ pub async fn find_pr_records_near_point(
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let table_name = get_full_property_registry_table();
@@ -474,7 +474,7 @@ pub async fn fetch_pr_addresses_by_property_id(
 ) -> Result<Vec<DbPropertyRegistryAddressRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let table_name = get_full_addresses_table();
@@ -522,6 +522,7 @@ pub async fn fetch_pr_addresses_by_property_id(
     Ok(addresses)
 }
 
+/*
 fn get_lookup_table_full_name(base_name: &str) -> String {
     let prefix = std::env::var("DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX")
         .unwrap_or_else(|_| "prop_reg_lookup".to_string());
@@ -532,31 +533,4 @@ fn get_lookup_table_full_name(base_name: &str) -> String {
         format!("{}.{}_{}", schema, prefix, base_name)
     }
 }
-
-/// Fetch all 'descriptio' from a given lookup table and return them as a lowercase HashSet
-pub async fn fetch_lookup_descriptio_as_hashset(
-    table_base_name: &str,
-    pool: Option<&Pool<Postgres>>,
-) -> Result<HashSet<String>, sqlx::Error> {
-    let db_pool = match pool {
-        Some(p) => p,
-        None => get_pool().await,
-    };
-
-    let full_table_name = get_lookup_table_full_name(table_base_name);
-
-    let query = format!("SELECT descriptio FROM {}", full_table_name);
-    let rows = sqlx::query(&query).fetch_all(db_pool).await?;
-
-    let descriptions = rows
-        .iter()
-        .filter_map(|row| {
-            row.try_get::<Option<String>, _>("descriptio")
-                .ok()
-                .flatten()
-        })
-        .map(|s| s.trim().to_lowercase())
-        .collect();
-
-    Ok(descriptions)
-}
+*/

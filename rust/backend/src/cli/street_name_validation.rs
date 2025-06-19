@@ -7,10 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use strsim;
 
+use crate::cli::street_processing::process_perfect_matches;
 use crate::db::adresses_quebec::queries::{
     fetch_street_names_by_municipality_code as fetch_aq_street_names, AdressesQuebecStreetName,
 };
-//use crate::db::combined::queries::{record_combined_street_validation, CombinedStreetValidation};
 use crate::db::dgeq::queries::{
     fetch_street_names_by_municipality_code as fetch_dgeq_street_names, DgeqStreetName,
 };
@@ -55,13 +55,13 @@ const ACTION_IGNORE_MUNICIPALITY: &str = "ignore_municipality";
 const ACTION_VALIDATE_LATER: &str = "validate_later";
 const ACTION_EDIT: &str = "edit";
 
-struct AllStreetNames {
-    property_registry: Vec<PropertyRegistryStreetName>,
-    quebec_odonyms: Vec<QuebecOdonymStreetName>,
-    openstreetmap: Vec<OsmStreetName>,
-    stat_can_oda: Vec<StatCanOdaStreetName>,
-    dgeq: Vec<DgeqStreetName>,
-    adresses_quebec: Vec<AdressesQuebecStreetName>,
+pub struct AllStreetNames {
+    pub property_registry: Vec<PropertyRegistryStreetName>,
+    pub quebec_odonyms: Vec<QuebecOdonymStreetName>,
+    pub openstreetmap: Vec<OsmStreetName>,
+    pub stat_can_oda: Vec<StatCanOdaStreetName>,
+    pub dgeq: Vec<DgeqStreetName>,
+    pub adresses_quebec: Vec<AdressesQuebecStreetName>,
     //municipality_code: i32,
 }
 
@@ -506,6 +506,17 @@ async fn analyze_and_display_results(
     streets_in_all_sources.sort();
     streets_missing_sources.sort();
 
+    // --- Automatic processing for streets present in all sources (if show_all is false) ---
+    if !show_all && !streets_in_all_sources.is_empty() {
+        process_perfect_matches(
+            &streets_in_all_sources,
+            street_data,
+            &comparer,
+            municipality_code,
+        )
+        .await?;
+    }
+
     println!("\n   {} Street Name Coverage:", "🔍".blue());
     println!(
         "      • Streets present in all sources: {}",
@@ -572,18 +583,24 @@ async fn analyze_and_display_results(
     // First, build a map of all potential matches
     let mut all_potential_matches: HashMap<String, Vec<(String, f64, f64)>> = HashMap::new();
 
-    for i in 0..unique_streets.len() {
-        let street1 = &unique_streets[i];
+    let streets_to_check_similarity = if show_all {
+        unique_streets.clone()
+    } else {
+        streets_missing_sources.clone()
+    };
+
+    for i in 0..streets_to_check_similarity.len() {
+        let street1 = &streets_to_check_similarity[i];
 
         let mut street_matches = Vec::new();
 
         // Find all matches with at least 25% similarity
-        for j in 0..unique_streets.len() {
+        for j in 0..streets_to_check_similarity.len() {
             if i == j {
                 continue; // Skip comparing with self
             }
 
-            let street2 = &unique_streets[j];
+            let street2 = &streets_to_check_similarity[j];
 
             // Calculate core similarity (based on processed core names)
             let core_name1 = comparer.get_processed_core_name(street1);
@@ -628,7 +645,6 @@ async fn analyze_and_display_results(
         }
     }
 
-    // Calculate total number of prompts and count streets not in all sources
     let mut streets_to_process = Vec::new();
 
     // First, identify all streets that will be processed
@@ -637,12 +653,15 @@ async fn analyze_and_display_results(
         let sources = &unique_streets_by_source_abbrev[(*street1).as_str()];
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
 
+        // If not showing all, and street is in all sources, skip the prompt as it was automated.
+        if !show_all && is_in_all_sources {
+            continue;
+        }
+
         // Count streets not in all sources
         if !is_in_all_sources {
             // If not showing all streets, only add streets not in all sources
-            if !show_all || (show_all && !is_in_all_sources) {
-                streets_to_process.push(street1.clone());
-            }
+            streets_to_process.push(street1.clone());
         } else if show_all {
             // If showing all streets, add streets in all sources too
             streets_to_process.push(street1.clone());
@@ -669,7 +688,7 @@ async fn analyze_and_display_results(
     // Choose which streets to process based on the show_all flag
     let streets_to_iterate = if show_all {
         // Process all streets when show_all is true
-        all_streets.iter().collect::<Vec<_>>()
+        unique_streets.iter().collect::<Vec<_>>()
     } else {
         // Process only streets missing from at least one source
         streets_missing_sources.iter().collect::<Vec<_>>()
@@ -686,7 +705,7 @@ async fn analyze_and_display_results(
 
         // Get total count based on which set we're using
         let total_count = if show_all {
-            all_streets.len()
+            unique_streets.len()
         } else {
             streets_missing_sources.len()
         };
@@ -699,6 +718,11 @@ async fn analyze_and_display_results(
         // Check if this street is present in all sources
         let sources = &unique_streets_by_source_abbrev[(*street1).as_str()];
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
+
+        // If not showing all, and street is in all sources, skip the prompt as it was automated.
+        if !show_all && is_in_all_sources {
+            continue;
+        }
 
         // If we have matches, display them
         if all_potential_matches.contains_key((*street1).as_str()) {

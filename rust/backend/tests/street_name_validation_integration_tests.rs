@@ -5,7 +5,6 @@ use backend::db::quebec_municipalities::queries::{
     search_municipalities_with_pool, Municipality,
 };
 use backend::utils::municipality::{is_municipality_code, parse_municipality_code};
-use common::get_test_pool;
 use sqlx::{Pool, Postgres};
 
 /// Insert test municipality data for testing with unique codes
@@ -148,7 +147,7 @@ async fn cleanup_test_data(pool: &Pool<Postgres>, codes: &[String]) -> Result<()
 async fn test_get_municipality_by_code_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Clean up any existing test data first
     cleanup_all_test_data(&pool)
@@ -210,13 +209,16 @@ async fn test_get_municipality_by_code_integration() {
     cleanup_test_data(&pool, &[code1, _code2, _code3])
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]
 async fn test_get_municipality_by_id_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Clean up any existing test data first
     cleanup_all_test_data(&pool)
@@ -255,13 +257,16 @@ async fn test_get_municipality_by_id_integration() {
     cleanup_test_data(&pool, &[code1, code2, code3])
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]
 async fn test_search_municipalities_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Setup test data
     let (_municipality_id, code1, code2, code3) = insert_test_municipality(&pool)
@@ -326,6 +331,9 @@ async fn test_search_municipalities_integration() {
     cleanup_test_data(&pool, &[code1, code2, code3])
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]
@@ -367,7 +375,7 @@ async fn test_municipality_code_validation_utils() {
 async fn test_zero_padded_code_consistency() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Setup test data
     let (_municipality_id, code1, code2, code3) = insert_test_municipality(&pool)
@@ -409,6 +417,9 @@ async fn test_zero_padded_code_consistency() {
     cleanup_test_data(&pool, &[code1, code2, code3])
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]

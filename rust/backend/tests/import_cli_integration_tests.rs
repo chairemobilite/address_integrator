@@ -8,7 +8,6 @@ use backend::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };
 use backend::utils::municipality::{is_municipality_code, parse_municipality_code};
-use common::get_test_pool;
 use sqlx::{Pool, Postgres};
 
 /// Insert test OSM data for testing
@@ -254,7 +253,7 @@ async fn test_osm_query_building_with_municipality_codes() {
 async fn test_check_existing_osm_data_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let test_municipality_code = "99901";
 
     // Clean up any existing test data first
@@ -305,13 +304,16 @@ async fn test_check_existing_osm_data_integration() {
     cleanup_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
         .await
         .expect("Failed to cleanup test OSM data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]
 async fn test_delete_existing_osm_data_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let test_municipality_code = "99902";
 
     // Clean up any existing test data first
@@ -383,13 +385,16 @@ async fn test_delete_existing_osm_data_integration() {
         deleted_addresses, 0,
         "Should delete 0 addresses for non-existent municipality"
     );
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]
 async fn test_municipality_code_zero_padding_consistency() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let test_municipality_code = 1234;
 
     // Insert data with zero-padded code
@@ -416,6 +421,9 @@ async fn test_municipality_code_zero_padding_consistency() {
     cleanup_test_osm_data(&pool, test_municipality_code)
         .await
         .expect("Failed to cleanup test OSM data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]

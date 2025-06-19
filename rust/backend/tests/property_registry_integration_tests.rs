@@ -19,12 +19,11 @@
 mod common;
 
 use backend::db::property_registry::connection::get_full_property_registry_table;
-use common::get_test_pool; // Use shared test pool instead of separate one
 use sqlx::{Pool, Postgres, Row};
 
 /// Fast minimal insert with only essential fields
 async fn insert_minimal_property_registry_record(
-    pool: Pool<Postgres>,
+    pool: &Pool<Postgres>,
     id_provinc: &str,
     addresses_text: &str,
     code_mun: Option<&str>,
@@ -46,14 +45,14 @@ async fn insert_minimal_property_registry_record(
         .bind(&point_wkt)
         .bind(addresses_text)
         .bind(code_mun)
-        .execute(&pool)
+        .execute(pool)
         .await?;
 
     Ok(())
 }
 
 /// Fast cleanup using simple DELETE
-async fn fast_cleanup_test_data(pool: Pool<Postgres>) -> Result<(), sqlx::Error> {
+async fn fast_cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
     let property_table = get_full_property_registry_table();
 
     // Use simple DELETE with LIKE pattern
@@ -61,7 +60,7 @@ async fn fast_cleanup_test_data(pool: Pool<Postgres>) -> Result<(), sqlx::Error>
         "DELETE FROM {} WHERE id_provinc LIKE 'TEST-%'",
         property_table
     ))
-    .execute(&pool)
+    .execute(pool)
     .await?;
 
     Ok(())
@@ -69,10 +68,12 @@ async fn fast_cleanup_test_data(pool: Pool<Postgres>) -> Result<(), sqlx::Error>
 
 #[tokio::test]
 async fn test_property_registry_fast_basic_operations() {
-    let pool = get_test_pool().await; // Use shared test pool
+    skip_if_no_integration_tests!();
+
+    let pool = common::create_test_pool().await; // Use test pool
 
     // Fast cleanup first
-    fast_cleanup_test_data(pool.clone()).await.ok(); // Ignore errors if tables are empty
+    fast_cleanup_test_data(&pool).await.ok(); // Ignore errors if tables are empty
 
     let id_provinc = "TEST-001";
     let addresses_text = "123 Test Street";
@@ -81,7 +82,7 @@ async fn test_property_registry_fast_basic_operations() {
 
     println!("🔄 Fast INSERT test...");
     insert_minimal_property_registry_record(
-        pool.clone(),
+        &pool,
         id_provinc,
         addresses_text,
         code_mun,
@@ -126,19 +127,24 @@ async fn test_property_registry_fast_basic_operations() {
         .expect("Failed to delete record");
     println!("✅ Fast DELETE successful");
 
+    // Close the pool
+    pool.close().await;
+
     println!("✅ Fast basic operations completed in minimal time!");
 }
 
 #[tokio::test]
 async fn test_property_registry_spatial_operations() {
-    let pool = get_test_pool().await;
+    skip_if_no_integration_tests!();
+
+    let pool = common::create_test_pool().await;
 
     let id_provinc = "TEST-002";
     let coords = (-73.5656, 45.5088);
 
     // Insert test record
     insert_minimal_property_registry_record(
-        pool.clone(),
+        &pool,
         id_provinc,
         "Spatial Test Address",
         Some("66023"),
@@ -173,16 +179,24 @@ async fn test_property_registry_spatial_operations() {
         .await
         .expect("Failed to cleanup spatial test");
 
+    // Close the pool
+    pool.close().await;
+
     println!("✅ Spatial operations test completed successfully!");
 }
 
 #[tokio::test]
 async fn test_property_registry_cleanup_all_data() {
-    let pool = get_test_pool().await;
+    skip_if_no_integration_tests!();
 
-    fast_cleanup_test_data(pool)
+    let pool = common::create_test_pool().await;
+
+    fast_cleanup_test_data(&pool)
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 
     println!("✅ Cleanup completed successfully!");
 }

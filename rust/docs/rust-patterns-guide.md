@@ -979,7 +979,7 @@ async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
 async fn test_with_cleanup() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = get_shared_pool(Some(true)).await;
 
     // Insert test data
     insert_test_data(&pool).await.expect("Failed to insert test data");
@@ -1011,7 +1011,7 @@ async fn test_custom_deserializers() {
     let temp_file = NamedTempFile::new().expect("Failed to create temp file");
     fs::write(temp_file.path(), csv_content).expect("Failed to write CSV");
 
-    let pool = get_test_pool().await;
+    let pool = get_shared_pool(Some(true)).await;
 
     // Process CSV
     let result = process_addresses_file(
@@ -1048,7 +1048,7 @@ async fn test_custom_deserializers() {
 async fn test_duplicate_key_error() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = get_shared_pool(Some(true)).await;
 
     // Insert initial data
     let test_record = AddressDbRecord { /* ... */ };

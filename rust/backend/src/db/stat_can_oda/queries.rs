@@ -1,8 +1,8 @@
 use anyhow::Result;
 use sqlx::{Pool, Postgres, Row};
 
-use crate::db::quebec_municipalities::connection::get_full_municipalities_table;
-use crate::db::stat_can_oda::connection::{get_full_table_name, get_pool, get_schema};
+use crate::db::get_shared_pool;
+use crate::db::stat_can_oda::connection::get_schema;
 
 /// Simple street name record from Statistics Canada ODA
 #[derive(Debug, Clone)]
@@ -26,7 +26,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 ) -> Result<Vec<StatCanOdaStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let schema = get_schema();
@@ -73,7 +73,7 @@ pub async fn search_street_names_by_pattern(
 ) -> Result<Vec<StatCanOdaStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let schema = get_schema();

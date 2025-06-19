@@ -3,6 +3,7 @@ use shared::database_types::OsmStreetWithIdAndTagsDb;
 use shared::types::OsmStreetWithIdAndTags;
 use sqlx::{Pool, Postgres, Row};
 
+use crate::db::get_shared_pool;
 use crate::db::openstreetmap;
 
 /// Fetch street data from OpenStreetMap with localized tags in a single query
@@ -20,7 +21,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => openstreetmap::connection::get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     let streets_table = openstreetmap::connection::get_full_streets_table();
@@ -95,7 +96,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 ) -> Result<Vec<OsmStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => openstreetmap::connection::get_pool().await,
+        None => get_shared_pool(None).await,
     };
 
     // Use the new view for street names

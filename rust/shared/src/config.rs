@@ -1,5 +1,6 @@
 use dotenv::from_path;
 use once_cell::sync::Lazy;
+use regex::Regex;
 use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
@@ -48,9 +49,6 @@ pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
     map.insert("û".to_string(), "u".to_string());
     map.insert("ü".to_string(), "u".to_string());
 
-    map.insert("ý".to_string(), "y".to_string());
-    map.insert("ÿ".to_string(), "y".to_string());
-
     // French accented vowels - uppercase
     map.insert("À".to_string(), "A".to_string());
     map.insert("Á".to_string(), "A".to_string());
@@ -85,6 +83,10 @@ pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
     map.insert("Ç".to_string(), "C".to_string());
     map.insert("ñ".to_string(), "n".to_string());
     map.insert("Ñ".to_string(), "N".to_string());
+    map.insert("ý".to_string(), "y".to_string());
+    map.insert("ÿ".to_string(), "y".to_string());
+    map.insert("Ý".to_string(), "Y".to_string());
+    map.insert("Ÿ".to_string(), "Y".to_string());
 
     // Ligatures and other Latin characters
     map.insert("æ".to_string(), "ae".to_string());
@@ -92,18 +94,159 @@ pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
     map.insert("œ".to_string(), "oe".to_string());
     map.insert("Œ".to_string(), "Oe".to_string());
 
+    map.insert("'".to_string(), "'".to_string()); // latin apostrophe to single quote
+
     map
 });
 
-/// Normalize a character by converting Latin characters to ASCII equivalents
-/// Returns a String because some characters map to multiple ASCII characters (e.g., 'æ' -> 'ae')
-pub fn normalize_latin_char(c: char) -> String {
-    let char_str = c.to_string();
-    LATIN_TO_ASCII_MAP
-        .get(&char_str)
-        .cloned()
-        .unwrap_or(char_str)
-}
+pub static STREET_GENERICS: [&str; 46] = [
+    "Allée",
+    "Ancienne route",
+    "Autoroute",
+    "Avenue",
+    "Boulevard",
+    "Carré",
+    "Cercle",
+    "Chemin",
+    "Circle",
+    "Cressent",
+    "Cours",
+    "Croissant",
+    "Concession",
+    "Côte",
+    "Desserte",
+    "Domaine",
+    "Drive",
+    "Descente",
+    "Échangeur",
+    "Esplanade",
+    "Garden",
+    "Impasse",
+    "Jardin",
+    "Court",
+    "Crescent",
+    "Lane",
+    "Montée",
+    "Place",
+    "Promenade",
+    "Passage",
+    "Plateau",
+    "Rang",
+    "Road",
+    "Ridge",
+    "Ruelle",
+    "Route",
+    "Rue",
+    "Sentier",
+    "Square",
+    "Street",
+    "Terrace",
+    "Trait-carré",
+    "Terrasse",
+    "Trail",
+    "Traverse",
+    "Voie",
+];
+
+pub static STREET_GENERICS_NORMALIZED: [&str; 46] = [
+    "allee",
+    "ancienne route",
+    "autoroute",
+    "avenue",
+    "boulevard",
+    "carre",
+    "cercle",
+    "chemin",
+    "circle",
+    "cressent",
+    "cours",
+    "croissant",
+    "concession",
+    "cote",
+    "desserte",
+    "domaine",
+    "drive",
+    "descente",
+    "echangeur",
+    "esplanade",
+    "garden",
+    "impasse",
+    "jardin",
+    "court",
+    "crescent",
+    "lane",
+    "montee",
+    "place",
+    "promenade",
+    "passage",
+    "plateau",
+    "rang",
+    "road",
+    "ridge",
+    "ruelle",
+    "route",
+    "rue",
+    "sentier",
+    "square",
+    "street",
+    "terrace",
+    "trait-carre",
+    "terrasse",
+    "trail",
+    "traverse",
+    "voie",
+];
+pub static STREET_DETERMINANTS: [&str; 24] = [
+    "à", "à l'", "à la", "au", "aux", "chez", "chez les", "d'", "d'en", "de", "de l'", "de la",
+    "des", "du", "en", "l'", "la", "le", "les", "sur", "sur l'", "sur la", "sur le", "sur les",
+];
+
+pub static STREET_DETERMINANTS_NORMALIZED: [&str; 24] = [
+    "a", "a l'", "a la", "au", "aux", "chez", "chez les", "d'", "d'en", "de", "de l'", "de la",
+    "des", "du", "en", "l'", "la", "le", "les", "sur", "sur l'", "sur la", "sur le", "sur les",
+];
+
+pub static STREET_ORIENTATIONS: [&str; 8] = [
+    "Nord",
+    "Sud",
+    "Est",
+    "Ouest",
+    "Nord-Est",
+    "Nord-Ouest",
+    "Sud-Est",
+    "Sud-Ouest",
+];
+
+pub static STREET_ORIENTATIONS_NORMALIZED: [&str; 8] = [
+    "nord",
+    "sud",
+    "est",
+    "ouest",
+    "nord-est",
+    "nord-ouest",
+    "sud-est",
+    "sud-ouest",
+];
+
+pub static ORIENTATIONS_ABBREVIATED: [&str; 8] = ["N", "S", "E", "O", "N-E", "N-O", "S-E", "S-O"];
+
+pub static ORIENTATIONS_ABBREVIATED_NORMALIZED: [&str; 8] =
+    ["n", "s", "e", "o", "n-e", "n-o", "s-e", "s-o"];
+
+pub static STREET_NUMBER_SUFFIXES: [&str; 7] = ["e", "er", "re", "th", "st", "nd", "rd"];
+
+pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
+    let mut map = HashMap::new();
+
+    // French accented vowels - lowercase
+    map.insert("ème".to_string(), "e".to_string());
+    map.insert("ième".to_string(), "e".to_string());
+    map.insert("ère".to_string(), "re".to_string());
+    map.insert("ière".to_string(), "re".to_string());
+    map.insert("ier".to_string(), "er".to_string());
+
+    map
+});
 
 /// Normalize text by converting all Latin characters to ASCII equivalents using replace-all approach
 /// This handles multi-character inputs and outputs properly (e.g., 'æ' -> 'ae')
@@ -114,6 +257,48 @@ pub fn normalize_latin_text(text: &str) -> String {
     for (latin, ascii) in LATIN_TO_ASCII_MAP.iter() {
         result = result.replace(latin, ascii);
     }
+
+    result
+}
+
+/// Unabbreviate saint/sainte in text
+/// This replaces abbreviated forms like "St-" with their full forms like "Saint-"
+/// using regex to ensure we only match at word boundaries or beginning of string
+pub fn unabbreviate_saint(text: &str) -> String {
+    // Create regex patterns for matching St/Ste abbreviations
+
+    // For beginning of string or after space/dash
+    let st_dash = Regex::new(r"(^|\s|-)St-").unwrap();
+    let ste_dash = Regex::new(r"(^|\s|-)Ste-").unwrap();
+    let st_period = Regex::new(r"(^|\s|-)St\.\s*").unwrap(); // Handle optional space after period
+    let ste_period = Regex::new(r"(^|\s|-)Ste\.\s*").unwrap(); // Handle optional space after period
+
+    // Lowercase variants
+    let st_dash_lower = Regex::new(r"(^|\s|-)st-").unwrap();
+    let ste_dash_lower = Regex::new(r"(^|\s|-)ste-").unwrap();
+    let st_period_lower = Regex::new(r"(^|\s|-)st\.\s*").unwrap(); // Handle optional space after period
+    let ste_period_lower = Regex::new(r"(^|\s|-)ste\.\s*").unwrap(); // Handle optional space after period
+
+    // Apply replacements
+    let mut result = text.to_string();
+
+    // Replace uppercase variants
+    result = st_dash.replace_all(&result, "${1}Saint-").to_string();
+    result = ste_dash.replace_all(&result, "${1}Sainte-").to_string();
+    result = st_period.replace_all(&result, "${1}Saint-").to_string();
+    result = ste_period.replace_all(&result, "${1}Sainte-").to_string();
+
+    // Replace lowercase variants
+    result = st_dash_lower.replace_all(&result, "${1}saint-").to_string();
+    result = ste_dash_lower
+        .replace_all(&result, "${1}sainte-")
+        .to_string();
+    result = st_period_lower
+        .replace_all(&result, "${1}saint-")
+        .to_string();
+    result = ste_period_lower
+        .replace_all(&result, "${1}sainte-")
+        .to_string();
 
     result
 }
@@ -446,5 +631,87 @@ mod tests {
             Some(val) => env::set_var(test_key, val),
             None => env::remove_var(test_key),
         }
+    }
+
+    #[test]
+    fn test_normalize_latin_text() {
+        assert_eq!(normalize_latin_text("éèêë"), "eeee");
+        assert_eq!(normalize_latin_text("àáâäãå"), "aaaaaa");
+        assert_eq!(normalize_latin_text("ìíîï"), "iiii");
+        assert_eq!(normalize_latin_text("òóôöõ"), "ooooo");
+        assert_eq!(normalize_latin_text("ùúûü"), "uuuu");
+        assert_eq!(normalize_latin_text("ç"), "c");
+        assert_eq!(normalize_latin_text("ñ"), "n");
+        assert_eq!(normalize_latin_text("ÿ"), "y");
+        assert_eq!(normalize_latin_text("ÉÈÊË"), "EEEE");
+        assert_eq!(normalize_latin_text("ÀÁÂÄÃÅ"), "AAAAAA");
+        assert_eq!(normalize_latin_text("ÌÍÎÏ"), "IIII");
+        assert_eq!(normalize_latin_text("ÒÓÔÖÕ"), "OOOOO");
+        assert_eq!(normalize_latin_text("ÙÚÛÜ"), "UUUU");
+        assert_eq!(normalize_latin_text("Ç"), "C");
+        assert_eq!(normalize_latin_text("Ñ"), "N");
+        assert_eq!(normalize_latin_text("Ÿ"), "Y");
+        assert_eq!(normalize_latin_text("Rue du Château"), "Rue du Chateau");
+        assert_eq!(normalize_latin_text("Voilà"), "Voila");
+    }
+
+    #[test]
+    fn test_unabbreviate_saint() {
+        // Test with dash at beginning of string
+        assert_eq!(unabbreviate_saint("St-Jean"), "Saint-Jean");
+        assert_eq!(unabbreviate_saint("Ste-Marie"), "Sainte-Marie");
+
+        // Test with dash after space
+        assert_eq!(unabbreviate_saint(" St-Jean"), " Saint-Jean");
+        assert_eq!(unabbreviate_saint(" Ste-Marie"), " Sainte-Marie");
+
+        // Test with dash after dash
+        assert_eq!(unabbreviate_saint("Gilles-St-Jean"), "Gilles-Saint-Jean");
+        assert_eq!(
+            unabbreviate_saint("Gilles-Ste-Marie"),
+            "Gilles-Sainte-Marie"
+        );
+
+        // Test with period
+        assert_eq!(unabbreviate_saint("St.Jean"), "Saint-Jean");
+        assert_eq!(unabbreviate_saint("Ste.Marie"), "Sainte-Marie");
+        assert_eq!(unabbreviate_saint(" St.Jean"), " Saint-Jean");
+        assert_eq!(unabbreviate_saint(" Ste.Marie"), " Sainte-Marie");
+        assert_eq!(unabbreviate_saint("Gilles-St.Jean"), "Gilles-Saint-Jean");
+        assert_eq!(
+            unabbreviate_saint("Gilles-Ste.Marie"),
+            "Gilles-Sainte-Marie"
+        );
+
+        // Test that it doesn't match when part of a word
+        assert_eq!(unabbreviate_saint("Abbst-Jean"), "Abbst-Jean");
+        assert_eq!(unabbreviate_saint("Abbste-Marie"), "Abbste-Marie");
+        assert_eq!(unabbreviate_saint("AbbSt-Jean"), "AbbSt-Jean");
+        assert_eq!(unabbreviate_saint("AbbSte-Marie"), "AbbSte-Marie");
+
+        // Test with spaces
+        assert_eq!(unabbreviate_saint("Rue St-Jean"), "Rue Saint-Jean");
+        assert_eq!(
+            unabbreviate_saint("Boulevard Ste-Marie"),
+            "Boulevard Sainte-Marie"
+        );
+
+        // Test mixed case
+        assert_eq!(unabbreviate_saint(" st-Jean"), " saint-Jean");
+        assert_eq!(unabbreviate_saint(" Ste-MARIE"), " Sainte-MARIE");
+        assert_eq!(unabbreviate_saint(" gilles-st-jean"), " gilles-saint-jean");
+        assert_eq!(
+            unabbreviate_saint(" gilles-ste-marie"),
+            " gilles-sainte-marie"
+        );
+
+        // Test that it doesn't change non-abbreviated forms
+        assert_eq!(unabbreviate_saint(" Saint-Laurent"), " Saint-Laurent");
+        assert_eq!(unabbreviate_saint(" Sainte-Foy"), " Sainte-Foy");
+        assert_eq!(unabbreviate_saint("Saint-Laurent"), "Saint-Laurent");
+        assert_eq!(unabbreviate_saint("Sainte-Foy"), "Sainte-Foy");
+
+        // Test that it doesn't change "st" without dash or period
+        assert_eq!(unabbreviate_saint("Rue st jean"), "Rue st jean");
     }
 }

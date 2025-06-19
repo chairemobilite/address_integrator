@@ -252,7 +252,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         dry_run || skip_db,
         &official_table,
         &schema,
-        db_pool.clone(),
+        db_pool,
     )
     .await?;
 
@@ -278,7 +278,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         dry_run || skip_db,
         &desofficialized_table,
         &schema,
-        db_pool.clone(),
+        db_pool,
     )
     .await?;
 

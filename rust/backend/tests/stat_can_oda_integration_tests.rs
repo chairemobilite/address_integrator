@@ -11,7 +11,6 @@ mod common;
 
 use backend::db::stat_can_oda::connection::{get_full_table_name, get_schema, get_table_name};
 use chrono;
-use common::get_test_pool;
 use shared::types::stat_can_oda::StatCanOdaRecord;
 use sqlx::{Pool, Postgres, Row};
 use tempfile;
@@ -97,7 +96,7 @@ async fn cleanup_test_data_range(
 async fn test_stat_can_oda_geojson_roundtrip_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Use unique ID range: 600000-600999
     let base_id = 600001 + (chrono::Utc::now().timestamp() % 1000) as i32; // Add timestamp for uniqueness
@@ -140,6 +139,9 @@ async fn test_stat_can_oda_geojson_roundtrip_integration() {
         .await
         .expect("Failed to cleanup test data");
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert_eq!(row.get::<i32, _>("id"), record_id);
     assert_eq!(
@@ -177,7 +179,7 @@ async fn test_stat_can_oda_geojson_roundtrip_integration() {
 async fn test_stat_can_oda_postgis_geojson_query_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_table_name();
 
@@ -229,6 +231,9 @@ async fn test_stat_can_oda_postgis_geojson_query_integration() {
             .expect("Failed to cleanup test data");
     }
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert!(
         rows.len() >= 3,
@@ -261,7 +266,7 @@ async fn test_stat_can_oda_postgis_geojson_query_integration() {
 async fn test_stat_can_oda_geometry_null_handling_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_table_name();
 
@@ -320,6 +325,9 @@ async fn test_stat_can_oda_geometry_null_handling_integration() {
         .await
         .expect("Failed to cleanup test data");
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert!(geog_value.is_none(), "NULL geometry should be None");
 
@@ -343,7 +351,7 @@ async fn test_stat_can_oda_geometry_null_handling_integration() {
 async fn test_stat_can_oda_comprehensive_geojson_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Test with different coordinate precision levels
     let test_cases = vec![
@@ -390,6 +398,9 @@ async fn test_stat_can_oda_comprehensive_geojson_integration() {
             .expect("Failed to cleanup test data");
     }
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert_eq!(rows.len(), test_cases.len());
 
@@ -427,7 +438,7 @@ async fn test_stat_can_oda_comprehensive_geojson_integration() {
 async fn test_stat_can_oda_import_cli_geojson_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
 
     // Use unique ID range: 1000000-1000999
     let base_timestamp = chrono::Utc::now().timestamp() % 100000;
@@ -629,6 +640,9 @@ test-import-{}-3,1,2,3,Test Provider,1003,Test CSD 3,,789,Pine Boulevard,Pine,Bo
             .await
             .ok();
     }
+
+    // Close the pool
+    pool.close().await;
 
     println!("✅ Import CLI GeoJSON integration test passed!");
     println!("   • Successfully imported 3 records from CSV");

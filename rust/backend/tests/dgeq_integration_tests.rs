@@ -1,3 +1,4 @@
+#[macro_use]
 mod common;
 
 // NOTE: These integration tests can now run in parallel!
@@ -13,7 +14,6 @@ mod common;
 
 use backend::cli::dgeq::addresses::{insert_addresses_batch, process_addresses_file};
 use backend::db::dgeq::connection::{get_addresses_table, get_schema};
-use common::get_test_pool;
 use shared::types::dgeq::AddressDbRecord;
 use sqlx::{Pool, Postgres};
 use std::fs;
@@ -242,7 +242,7 @@ async fn cleanup_test_data_range(
 async fn test_insert_addresses_batch_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_addresses_table();
 
@@ -293,6 +293,9 @@ async fn test_insert_addresses_batch_integration() {
         .await
         .expect("Failed to cleanup test data");
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert!(result.is_ok(), "Batch insertion should succeed");
     let inserted_count = result.unwrap();
@@ -303,7 +306,7 @@ async fn test_insert_addresses_batch_integration() {
 async fn test_process_addresses_file_integration() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_addresses_table();
 
@@ -351,6 +354,9 @@ async fn test_process_addresses_file_integration() {
         .await
         .expect("Failed to cleanup test data");
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert!(result.is_ok(), "CSV processing should succeed");
     let (processed, inserted) = result.unwrap();
@@ -362,7 +368,7 @@ async fn test_process_addresses_file_integration() {
 async fn test_address_csv_parsing_with_custom_deserializers() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_addresses_table();
 
@@ -466,13 +472,16 @@ async fn test_address_csv_parsing_with_custom_deserializers() {
     cleanup_test_data_range(&pool, base_id, base_id + 999, municipality_id)
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 }
 
 #[tokio::test]
 async fn test_process_addresses_file_dry_run() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_addresses_table();
 
@@ -544,6 +553,9 @@ async fn test_process_addresses_file_dry_run() {
         .await
         .expect("Failed to cleanup test data");
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert!(result.is_ok(), "Dry run should succeed");
     let (processed, inserted) = result.unwrap();
@@ -559,7 +571,7 @@ async fn test_process_addresses_file_dry_run() {
 async fn test_address_batch_insertion_error_handling() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_addresses_table();
 
@@ -594,6 +606,9 @@ async fn test_address_batch_insertion_error_handling() {
         .await
         .expect("Failed to cleanup test data");
 
+    // Close the pool
+    pool.close().await;
+
     // Assertions
     assert!(result.is_err(), "Duplicate insertion should fail");
 }
@@ -602,7 +617,7 @@ async fn test_address_batch_insertion_error_handling() {
 async fn test_address_datetime_parsing_fix() {
     skip_if_no_integration_tests!();
 
-    let pool = get_test_pool().await;
+    let pool = common::create_test_pool().await;
     let schema = get_schema();
     let table_name = get_addresses_table();
 
@@ -688,4 +703,7 @@ async fn test_address_datetime_parsing_fix() {
     cleanup_test_data_range(&pool, base_id, base_id + 999, municipality_id)
         .await
         .expect("Failed to cleanup test data");
+
+    // Close the pool
+    pool.close().await;
 }

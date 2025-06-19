@@ -2422,7 +2422,7 @@ mod tests {
         }"#;
 
         // 2. Mock database setup (this part would be skipped in actual run)
-        // let pool = get_test_pool().await;
+        // let pool = get_shared_pool(Some(true)).await;
         // let schema = "test_osm";
         // let streets_table = "test_streets";
         // let localized_tags_table = "test_localized_tags";
