@@ -78,6 +78,7 @@ pub struct OsmStreetName {
     pub municipality_code: i32,
     pub street_name: String,
     pub alt_names: Vec<String>,
+    pub osm_ids: Vec<String>,
 }
 
 /// Fetch street names from OpenStreetMap by municipality code
@@ -106,7 +107,8 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         SELECT 
             municipality_code,
             street_name,
-            alt_names
+            alt_names,
+            osm_ids
         FROM "{}"."{}"
         WHERE municipality_code = $1
         ORDER BY street_name
@@ -126,6 +128,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             alt_names: row.get("alt_names"),
+            osm_ids: row.get("osm_ids"),
         };
         street_names.push(street_name);
     }

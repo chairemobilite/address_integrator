@@ -20,7 +20,7 @@ export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
         CREATE VIEW ${viewName} AS
         SELECT
-            addr.code_int,
+            addr.code_int as municipality_code,
             TRIM(
                 REGEXP_REPLACE(
                     CONCAT_WS(' ',
@@ -34,7 +34,7 @@ export const up = async function (knex: Knex): Promise<void> {
                     'g'
                 )
             ) AS street_name,
-            array_agg(DISTINCT addr.id) AS address_ids
+            array_agg(DISTINCT addr.id_provinc) AS id_provincs
         FROM ${addressesTableName} addr
         LEFT JOIN ${codeGeneriqueAdresseTableName} cga 
             ON addr.code_generique_adresse = cga.code

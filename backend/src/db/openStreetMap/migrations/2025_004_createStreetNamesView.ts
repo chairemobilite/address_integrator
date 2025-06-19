@@ -18,6 +18,7 @@ export const up = async function (knex: Knex): Promise<void> {
         WITH street_alt_names AS (
             SELECT 
                 id,
+                osm_id,
                 municipality_code,
                 name,
                 CASE 
@@ -35,6 +36,7 @@ export const up = async function (knex: Knex): Promise<void> {
                 municipality_code,
                 name,
                 id,
+                osm_id,
                 unnest(split_alt_names) AS alt_name
             FROM street_alt_names
             WHERE array_length(split_alt_names, 1) > 0
@@ -51,7 +53,7 @@ export const up = async function (knex: Knex): Promise<void> {
         SELECT
             s.municipality_code,
             s.name AS street_name,
-            array_agg(s.id) AS street_ids,
+            array_agg(s.osm_id) AS osm_ids,
             COALESCE(a.alt_names, ARRAY[]::text[]) AS alt_names
         FROM street_alt_names s
         LEFT JOIN alt_names_filtered a ON s.municipality_code = a.municipality_code AND s.name = a.name

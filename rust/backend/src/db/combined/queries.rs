@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPool, Pool, Postgres};
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct StreetValidationAction {
+pub struct CombinedCombinedStreetValidation {
     pub id: Option<i32>,
     pub combined_street_id: Option<i32>,
 
@@ -57,12 +57,12 @@ pub struct StreetValidationAction {
     pub validated_by: Option<String>,
 }
 
-pub async fn record_street_validation_action(
+pub async fn record_combined_street_validation(
     pool: &Pool<Postgres>,
-    action: StreetValidationAction,
+    action: CombinedStreetValidation,
 ) -> Result<i32> {
     let schema = crate::db::combined::connection::get_schema();
-    let table = format!("{}street_validation_actions", schema);
+    let table = format!("{}.combined_street_validations", schema);
 
     let record = sqlx::query!(
         r#"
@@ -146,52 +146,17 @@ pub async fn record_street_validation_action(
     Ok(record.id)
 }
 
-pub async fn get_street_validation_actions_by_municipality(
+pub async fn get_combined_street_validations_by_municipality(
     pool: &Pool<Postgres>,
     municipality_code: i32,
-) -> Result<Vec<StreetValidationAction>> {
+) -> Result<Vec<CombinedStreetValidation>> {
     let schema = crate::db::combined::connection::get_schema();
-    let table = format!("{}street_validation_actions", schema);
+    let table = format!("{}.combined_street_validations", schema);
 
     let actions = sqlx::query_as!(
-        StreetValidationAction,
+        CombinedStreetValidation,
         r#"
-        SELECT 
-            id,
-            combined_street_id,
-            full_street_name,
-            normalized_street_name,
-            generic,
-            specific,
-            determinant,
-            orientation,
-            is_number,
-            number,
-            number_suffix,
-            property_registry_street_name,
-            openstreetmap_street_name,
-            openstreetmap_alt_names,
-            quebec_odonym_id,
-            stat_can_oda_id,
-            dgeq_id,
-            adresses_quebec_id,
-            quebec_odonym_original_name,
-            stat_can_oda_original_name,
-            dgeq_original_name,
-            adresses_quebec_original_name,
-            in_property_registry,
-            in_quebec_odonyms,
-            in_openstreetmap,
-            in_stat_can_oda,
-            in_dgeq,
-            in_adresses_quebec,
-            action,
-            action_details,
-            matched_with_street_id,
-            core_similarity_percentage,
-            global_similarity_percentage,
-            municipality_code,
-            validated_by
+        SELECT *
         FROM $1
         WHERE municipality_code = $2
         ORDER BY full_street_name
@@ -205,52 +170,17 @@ pub async fn get_street_validation_actions_by_municipality(
     Ok(actions)
 }
 
-pub async fn get_street_validation_action_by_id(
+pub async fn get_combined_street_validation_by_id(
     pool: &Pool<Postgres>,
     id: i32,
-) -> Result<Option<StreetValidationAction>> {
+) -> Result<Option<CombinedStreetValidation>> {
     let schema = crate::db::combined::connection::get_schema();
-    let table = format!("{}street_validation_actions", schema);
+    let table = format!("{}.combined_street_validations", schema);
 
     let action = sqlx::query_as!(
-        StreetValidationAction,
+        CombinedStreetValidation,
         r#"
-        SELECT 
-            id,
-            combined_street_id,
-            full_street_name,
-            normalized_street_name,
-            generic,
-            specific,
-            determinant,
-            orientation,
-            is_number,
-            number,
-            number_suffix,
-            property_registry_street_name,
-            openstreetmap_street_name,
-            openstreetmap_alt_names,
-            quebec_odonym_id,
-            stat_can_oda_id,
-            dgeq_id,
-            adresses_quebec_id,
-            quebec_odonym_original_name,
-            stat_can_oda_original_name,
-            dgeq_original_name,
-            adresses_quebec_original_name,
-            in_property_registry,
-            in_quebec_odonyms,
-            in_openstreetmap,
-            in_stat_can_oda,
-            in_dgeq,
-            in_adresses_quebec,
-            action,
-            action_details,
-            matched_with_street_id,
-            core_similarity_percentage,
-            global_similarity_percentage,
-            municipality_code,
-            validated_by
+        SELECT *
         FROM $1
         WHERE id = $2
         "#,

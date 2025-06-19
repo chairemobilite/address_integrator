@@ -10,7 +10,7 @@ use strsim;
 use crate::db::adresses_quebec::queries::{
     fetch_street_names_by_municipality_code as fetch_aq_street_names, AdressesQuebecStreetName,
 };
-//use crate::db::combined::queries::{record_street_validation_action, StreetValidationAction};
+//use crate::db::combined::queries::{record_combined_street_validation, CombinedStreetValidation};
 use crate::db::dgeq::queries::{
     fetch_street_names_by_municipality_code as fetch_dgeq_street_names, DgeqStreetName,
 };

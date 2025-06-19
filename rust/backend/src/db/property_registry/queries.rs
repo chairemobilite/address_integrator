@@ -14,6 +14,7 @@ use std::collections::HashSet;
 pub struct PropertyRegistryStreetName {
     pub municipality_code: i32,
     pub street_name: String,
+    pub id_provincs: Vec<String>,
 }
 
 /// Property Registry Address record from database
@@ -156,9 +157,12 @@ pub async fn fetch_street_names_by_municipality_code(
 
     let query = format!(
         r#"
-        SELECT code_int, street_name
+        SELECT
+            municipality_code,
+            street_name,
+            id_provincs
         FROM {}.property_registry_street_names_by_municipality_code
-        WHERE code_int = $1
+        WHERE municipality_code = $1
         ORDER BY street_name
     "#,
         schema
@@ -172,8 +176,9 @@ pub async fn fetch_street_names_by_municipality_code(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = PropertyRegistryStreetName {
-            municipality_code: row.get("code_int"),
+            municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
+            id_provincs: row.get("id_provincs"),
         };
         street_names.push(street_name);
     }
@@ -233,8 +238,9 @@ pub async fn search_street_names_by_pattern(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = PropertyRegistryStreetName {
-            municipality_code: row.get("code_int"),
+            municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
+            id_provincs: row.get("id_provincs"),
         };
         street_names.push(street_name);
     }

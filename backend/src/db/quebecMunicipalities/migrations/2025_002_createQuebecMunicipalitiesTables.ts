@@ -1,12 +1,22 @@
 import { Knex } from 'knex';
 import { onUpdateTrigger } from '../../functions.js';
 
+if (!process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES) {
+    throw new Error('DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES is not set');
+}
+
+if (!process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS) {
+    throw new Error('DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS is not set');
+}
+
+if (!process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS) {
+    throw new Error('DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS is not set');
+}
+
 // Table names from environment variables with defaults
-const municipalitiesTableName =
-    process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES || 'municipalites';
-const mrcsTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS || 'mrcs';
-const boroughsTableName =
-    process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS || 'arrondissements';
+const municipalitiesTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES;
+const mrcsTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS;
+const boroughsTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS;
 
 export const up = async function (knex: Knex): Promise<void> {
     // Create Quebec MRCs table

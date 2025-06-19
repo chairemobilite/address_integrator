@@ -33,6 +33,15 @@ pub fn get_combined_streets_table() -> &'static str {
         .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_STREETS", "combined_streets"))
 }
 
+pub fn get_combined_street_validations_table() -> &'static str {
+    COMBINED_STREET_VALIDATIONS_TABLE_NAME.get_or_init(|| {
+        config::get_env_value(
+            "DB_COMBINED_TABLE_VALIDATIONS",
+            "combined_street_validations",
+        )
+    })
+}
+
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_COMBINED_SCHEMA", "public"))
 }
@@ -40,6 +49,14 @@ pub fn get_schema() -> &'static str {
 /// Get the full combined streets table name with schema prefix
 pub fn get_full_combined_streets_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_combined_streets_table())
+}
+
+pub fn get_full_combined_street_validations_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        get_combined_street_validations_table()
+    )
 }
 
 #[cfg(test)]

@@ -3,7 +3,6 @@
 use crate::db::adresses_quebec::connection::{
     get_full_addresses_table, get_full_routes_table, get_pool, get_schema,
 };
-use crate::db::quebec_municipalities::connection::get_full_municipalities_table;
 use shared::types::adresses_quebec_addresses::DbAdressesQuebecAddressRecord;
 use shared::types::adresses_quebec_routes::DbAdressesQuebecRouteRecordDb;
 use sqlx::{Pool, Postgres, Row};
@@ -13,6 +12,7 @@ use sqlx::{Pool, Postgres, Row};
 pub struct AdressesQuebecStreetName {
     pub municipality_code: i32,
     pub street_name: String,
+    pub idrtes: Vec<String>,
 }
 
 /// Fetch Adresses Quebec routes by municipality code
@@ -263,8 +263,7 @@ pub async fn search_aq_routes_by_name(
 }
 
 /// Fetch street names from Adresses Quebec by municipality code using a spatial query.
-/// This function is needed because Adresses Quebec doesn't have a reliable municipality code,
-/// so we must join spatially with the official municipalities table.
+/// This function uses the adresses_quebec_street_names_by_municipality_code view.
 pub async fn fetch_street_names_by_municipality_code(
     municipality_code: i32,
     pool: Option<&Pool<Postgres>>,
@@ -274,25 +273,21 @@ pub async fn fetch_street_names_by_municipality_code(
         None => get_pool().await,
     };
 
-    let full_routes_table = get_full_routes_table();
-    let full_municipalities_table = get_full_municipalities_table();
+    let schema = get_schema();
+    let view_name = "adresses_quebec_street_names_by_municipality_code";
 
-    // This query unnests the left and right street names into separate rows
-    // and performs a spatial intersection to link them to the correct municipality.
+    // Use the new view to get street names with route IDs
     let query = format!(
         r#"
-        SELECT DISTINCT
-            qm.code_int as municipality_code,
-            street.name as street_name
-        FROM {} aq
-        JOIN {} qm ON ST_Intersects(aq.geog, qm.geog)
-        CROSS JOIN LATERAL UNNEST(ARRAY[aq.gaodoreclg, aq.drodoreclg]) as street(name)
-        WHERE qm.code_int = $1
-          AND street.name IS NOT NULL
-          AND street.name != ''
+        SELECT 
+            municipality_code,
+            street_name,
+            idrtes
+        FROM {}.{}
+        WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        full_routes_table, full_municipalities_table
+        schema, view_name
     );
 
     let rows = sqlx::query(&query)
@@ -305,6 +300,7 @@ pub async fn fetch_street_names_by_municipality_code(
         .map(|row| AdressesQuebecStreetName {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
+            idrtes: row.get("idrtes"),
         })
         .collect();
 
