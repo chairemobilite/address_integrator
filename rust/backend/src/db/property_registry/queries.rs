@@ -14,7 +14,7 @@ use sqlx::{Pool, Postgres, Row};
 pub struct PropertyRegistryStreetName {
     pub municipality_code: i32,
     pub street_name: String,
-    pub id_provincs: Vec<String>,
+    pub id_provincs: Option<Vec<String>>,
 }
 
 /// Property Registry Address record from database
@@ -146,6 +146,7 @@ pub async fn fetch_pr_records_by_municipality_code(
 /// Fetch street names from property registry view by municipality code
 pub async fn fetch_street_names_by_municipality_code(
     municipality_code: i32,
+    include_id_provincs: bool,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
     let db_pool = match pool {
@@ -155,17 +156,23 @@ pub async fn fetch_street_names_by_municipality_code(
 
     let schema = get_schema();
 
+    let id_provincs_clause = if include_id_provincs {
+        ", id_provincs"
+    } else {
+        ""
+    };
+
     let query = format!(
         r#"
         SELECT
             municipality_code,
-            street_name,
-            id_provincs
+            street_name
+            {}
         FROM {}.property_registry_street_names_by_municipality_code
         WHERE municipality_code = $1
         ORDER BY street_name
     "#,
-        schema
+        id_provincs_clause, schema
     );
 
     let rows = sqlx::query(&query)
@@ -178,7 +185,11 @@ pub async fn fetch_street_names_by_municipality_code(
         let street_name = PropertyRegistryStreetName {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
-            id_provincs: row.get("id_provincs"),
+            id_provincs: if include_id_provincs {
+                Some(row.get("id_provincs"))
+            } else {
+                None
+            },
         };
         street_names.push(street_name);
     }

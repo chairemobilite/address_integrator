@@ -1,0 +1,541 @@
+use anyhow::Result;
+use colored::*;
+use dialoguer::{theme::ColorfulTheme, Select};
+use std::collections::{HashMap, HashSet};
+use strsim;
+
+use crate::cli::street_validation::export::csv_export::export_to_csv;
+use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_ITEMS};
+use crate::cli::street_validation::street_processing::process_perfect_matches;
+use crate::cli::street_validation::utils::normalization::normalize_street_name;
+use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
+use crate::utils::street_name_comparison::StreetNameComparer;
+
+/// Analyze street names and display results with interactive prompts
+pub async fn analyze_and_display_results(
+    street_data: &AllStreetNames,
+    municipality_code: i32,
+    show_all: bool,
+) -> Result<()> {
+    println!();
+    println!("{}", "📊 Street Name Analysis & Statistics".bold().blue());
+    println!("{}", "====================================".blue());
+
+    if street_data.property_registry.is_empty()
+        && street_data.quebec_odonyms.is_empty()
+        && street_data.openstreetmap.is_empty()
+        && street_data.stat_can_oda.is_empty()
+        && street_data.dgeq.is_empty()
+        && street_data.adresses_quebec.is_empty()
+    {
+        println!("   {} No street names found from any source", "⚠️".yellow());
+        return Ok(());
+    }
+
+    let comparer = StreetNameComparer::new().await?;
+
+    let pr_normalized: HashSet<String> = street_data
+        .property_registry
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
+    let odonym_normalized: HashSet<String> = street_data
+        .quebec_odonyms
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
+    let osm_normalized: HashSet<String> = street_data
+        .openstreetmap
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
+    let stat_can_oda_normalized: HashSet<String> = street_data
+        .stat_can_oda
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
+    let dgeq_normalized: HashSet<String> = street_data
+        .dgeq
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
+    let aq_normalized: HashSet<String> = street_data
+        .adresses_quebec
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
+    // Define source abbreviations
+    let sources_with_abbrev = [
+        ("Property Registry", "PR", &pr_normalized),
+        ("Quebec Odonyms", "QO", &odonym_normalized),
+        ("OpenStreetMap", "OSM", &osm_normalized),
+        ("Statistics Canada ODA", "ODA", &stat_can_oda_normalized),
+        ("DGEQ", "DGEQ", &dgeq_normalized),
+        ("AQ Geo Routes", "AQ", &aq_normalized),
+    ];
+
+    // Display legend for abbreviations
+    println!("   {} Source Abbreviations:", "ℹ️".blue());
+    for (name, abbrev, _) in &sources_with_abbrev {
+        println!("      • {} = {}", abbrev.cyan(), name);
+    }
+    println!();
+
+    println!("   {} Basic Counts:", "📈".blue());
+    for (name, abbrev, set) in &sources_with_abbrev {
+        println!(
+            "      • {} ({}): {} unique street names",
+            name,
+            abbrev.cyan(),
+            set.len().to_string().cyan()
+        );
+    }
+
+    // Find streets present in all sources
+    let mut all_streets: HashSet<String> = HashSet::new();
+    for (_, _, set) in &sources_with_abbrev {
+        all_streets.extend(set.iter().cloned());
+    }
+
+    let mut streets_in_all_sources = Vec::new();
+    let mut streets_missing_sources = Vec::new();
+
+    for street in &all_streets {
+        let mut present_in_all = true;
+        for (_, _, set) in &sources_with_abbrev {
+            if !set.contains(street) {
+                present_in_all = false;
+                break;
+            }
+        }
+
+        if present_in_all {
+            streets_in_all_sources.push(street.clone());
+        } else {
+            streets_missing_sources.push(street.clone());
+        }
+    }
+
+    // Sort the lists alphabetically
+    streets_in_all_sources.sort();
+    streets_missing_sources.sort();
+
+    // --- Automatic processing for streets present in all sources (if show_all is false) ---
+    if !show_all && !streets_in_all_sources.is_empty() {
+        process_perfect_matches(
+            &streets_in_all_sources,
+            street_data,
+            &comparer,
+            municipality_code,
+        )
+        .await?;
+    }
+
+    println!("\n   {} Street Name Coverage:", "🔍".blue());
+    println!(
+        "      • Streets present in all sources: {}",
+        streets_in_all_sources.len().to_string().green()
+    );
+    println!(
+        "      • Streets missing from at least one source: {}",
+        streets_missing_sources.len().to_string().yellow()
+    );
+    println!(
+        "      • Total unique normalized street names: {}",
+        all_streets.len().to_string().cyan()
+    );
+
+    // Display streets present in all sources
+    if !streets_in_all_sources.is_empty() {
+        println!("\n   {} Streets present in all sources:", "✅".green());
+        for street in &streets_in_all_sources {
+            println!("      • {}", street.green());
+        }
+    }
+
+    // Display streets missing from at least one source
+    if !streets_missing_sources.is_empty() {
+        println!(
+            "\n   {} Streets missing from at least one source:",
+            "⚠️".yellow()
+        );
+        println!("      (These will be processed for validation)");
+        for street in &streets_missing_sources {
+            println!("      • {}", street.yellow());
+        }
+    }
+
+    println!("\n--- Street Name Similarity Analysis ---");
+
+    // Create a mapping from full source name to abbreviation
+    let source_abbrevs: HashMap<String, String> = sources_with_abbrev
+        .iter()
+        .map(|(name, abbrev, _)| (name.to_string(), abbrev.to_string()))
+        .collect();
+
+    // Only keep one HashMap for street sources with abbreviations
+    let mut unique_streets_by_source_abbrev: HashMap<String, Vec<String>> = HashMap::new();
+
+    for (source_name, _, name_set) in &sources_with_abbrev {
+        let source_abbrev = source_abbrevs.get(*source_name).unwrap();
+        for name in *name_set {
+            unique_streets_by_source_abbrev
+                .entry(name.clone())
+                .or_default()
+                .push(source_abbrev.clone());
+        }
+    }
+
+    let mut unique_streets: Vec<_> = unique_streets_by_source_abbrev.keys().cloned().collect();
+    unique_streets.sort();
+
+    let mut streets_to_process = Vec::new();
+
+    // First, identify all streets that will be processed
+    for street1 in &unique_streets {
+        // Check if this street is present in all sources
+        let sources = &unique_streets_by_source_abbrev[(*street1).as_str()];
+        let is_in_all_sources = sources.len() == sources_with_abbrev.len();
+
+        // If not showing all, and street is in all sources, skip the prompt as it was automated.
+        if !show_all && is_in_all_sources {
+            continue;
+        }
+
+        // Count streets not in all sources
+        if !is_in_all_sources {
+            // If not showing all streets, only add streets not in all sources
+            streets_to_process.push(street1.clone());
+        } else if show_all {
+            // If showing all streets, add streets in all sources too
+            streets_to_process.push(street1.clone());
+        }
+    }
+
+    // The total number of prompts is the number of streets we'll process
+    println!("\n{}", "🔍 Starting street processing...".bold().blue());
+    println!("Total streets to process: {}", streets_to_process.len());
+    println!(
+        "Streets missing from sources: {}",
+        streets_missing_sources.len()
+    );
+    println!("Streets in all sources: {}", streets_in_all_sources.len());
+    println!("Total unique normalized streets: {}", all_streets.len());
+    println!("Show all streets: {}", if show_all { "Yes" } else { "No" });
+
+    // Choose which streets to process based on the show_all flag
+    let streets_to_iterate = if show_all {
+        // Process all streets when show_all is true
+        unique_streets.iter().collect::<Vec<_>>()
+    } else {
+        // Process only streets missing from at least one source
+        streets_missing_sources.iter().collect::<Vec<_>>()
+    };
+
+    // Sort the streets alphabetically for consistent display
+    println!("Sorting streets alphabetically...");
+    let mut sorted_streets = streets_to_iterate.clone();
+    sorted_streets.sort();
+
+    // Precompute processed core names for all streets to avoid recalculating
+    println!("Precomputing processed core names...");
+    let mut processed_core_names: HashMap<&String, String> = HashMap::new();
+    for street in &sorted_streets {
+        let core_name = comparer.get_processed_core_name(street);
+        processed_core_names.insert(street, core_name);
+    }
+
+    // Also precompute normalized street names
+    println!("Precomputing normalized street names...");
+    let mut normalized_names: HashMap<&String, String> = HashMap::new();
+    for street in &sorted_streets {
+        let normalized = normalize_street_name(street);
+        normalized_names.insert(street, normalized);
+    }
+
+    // Loop through the selected streets
+    for (idx, street1) in sorted_streets.iter().enumerate() {
+        // Set the prompt counter
+        let prompt_counter = idx + 1;
+
+        // Get total count based on which set we're using
+        let total_count = if show_all {
+            unique_streets.len()
+        } else {
+            streets_missing_sources.len()
+        };
+
+        println!(
+            "\nProcessing street {}/{}: '{}'",
+            prompt_counter, total_count, street1
+        );
+
+        // Check if this street is present in all sources
+        let sources = &unique_streets_by_source_abbrev[(*street1).as_str()];
+        let is_in_all_sources = sources.len() == sources_with_abbrev.len();
+
+        // If not showing all, and street is in all sources, skip the prompt as it was automated.
+        if !show_all && is_in_all_sources {
+            continue;
+        }
+
+        // Skip similarity calculations for streets present in all sources
+        if is_in_all_sources {
+            // Just display the street without calculating similarities
+            let sources_abbrev = unique_streets_by_source_abbrev[(*street1).as_str()].join(", ");
+            println!(
+                "{}",
+                format!("\nStreet: '{}' [{}] (All Sources)", street1, sources_abbrev).green()
+            );
+
+            // Show alt_names if available for OpenStreetMap streets
+            if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {
+                println!(
+                    "   {} Alternative names: {}",
+                    "ℹ️".blue(),
+                    alt_names.join(", ").yellow()
+                );
+            }
+
+            let theme = ColorfulTheme::default();
+            let prompt_text = format!(
+                "({} of {}) The street \"{}\" (in all sources) was found. What do you want to do?",
+                prompt_counter, total_count, street1
+            );
+
+            let _selection = Select::with_theme(&theme)
+                .with_prompt(prompt_text)
+                .items(STREET_VARIANT_MENU_ITEMS)
+                .default(0)
+                .interact_opt()?;
+
+            continue; // Skip to the next street
+        }
+
+        // Find similar streets:
+        let mut potential_matches = Vec::new();
+
+        let all_streets_except_this_one: Vec<_> =
+            sorted_streets.iter().filter(|s| *s != street1).collect();
+
+        // Similarity calculation only on potential candidates
+        for street2 in all_streets_except_this_one {
+            // Calculate core similarity (based on processed core names)
+            let core_name1 = processed_core_names.get(street1).unwrap();
+            let core_name2 = processed_core_names.get(street2).unwrap();
+
+            let core_similarity = strsim::levenshtein(core_name1, core_name2);
+            let core_max_len = std::cmp::max(core_name1.len(), core_name2.len());
+            let core_similarity_percentage = if core_max_len > 0 {
+                (1.0 - (core_similarity as f64 / core_max_len as f64)) * 100.0
+            } else {
+                100.0
+            };
+
+            // Early optimization: if core similarity is below threshold, skip global calculation
+            if core_similarity_percentage < 25.0 {
+                continue;
+            }
+
+            // Calculate global similarity (based on full normalized names)
+            let normalized1 = normalized_names.get(street1).unwrap();
+            let normalized2 = normalized_names.get(street2).unwrap();
+
+            let global_similarity = strsim::levenshtein(normalized1, normalized2);
+            let global_max_len = std::cmp::max(normalized1.len(), normalized2.len());
+            let global_similarity_percentage = if global_max_len > 0 {
+                (1.0 - (global_similarity as f64 / global_max_len as f64)) * 100.0
+            } else {
+                100.0
+            };
+
+            // Add to potential matches
+            potential_matches.push((
+                street2,
+                core_similarity_percentage,
+                global_similarity_percentage,
+            ));
+
+            // Limit the number of matches to 10 for display
+            if potential_matches.len() >= 10 {
+                break;
+            }
+        }
+
+        // Sort matches by decreasing core similarity
+        potential_matches
+            .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+        // Display matches for this street
+        if !potential_matches.is_empty() {
+            // Format the header
+            let alt_names_text = match find_osm_alt_names(street1, &street_data.openstreetmap) {
+                Some(alt_names) if !alt_names.is_empty() => {
+                    format!(" (alt: {})", alt_names.join("|"))
+                        .yellow()
+                        .to_string()
+                }
+                _ => String::new(),
+            };
+
+            let header_text = format!(
+                "\n--- Matches for '{}' [{}] {}---{}",
+                street1,
+                unique_streets_by_source_abbrev[(*street1).as_str()].join(", "),
+                if is_in_all_sources {
+                    "(All Sources) "
+                } else {
+                    ""
+                },
+                alt_names_text
+            );
+
+            // Use green for streets present in all sources
+            if is_in_all_sources {
+                println!("{}", header_text.green());
+            } else {
+                println!("{}", header_text);
+            }
+
+            for (idx, (match_street, core_similarity_percentage, global_similarity_percentage)) in
+                potential_matches.iter().enumerate()
+            {
+                // Use dimmed style for matches with core similarity less than 50%
+                let is_strong_match = *core_similarity_percentage >= 50.0;
+
+                // Get alt names for this match if available
+                let match_alt_names_text =
+                    match find_osm_alt_names(match_street, &street_data.openstreetmap) {
+                        Some(alt_names) if !alt_names.is_empty() => {
+                            format!(" (alt: {})", alt_names.join("|"))
+                                .yellow()
+                                .to_string()
+                        }
+                        _ => String::new(),
+                    };
+
+                // Format the line differently based on match strength
+                let match_line = format!(
+                    " {}. {} (Core {}, Global {}) [{}]{}",
+                    idx + 1,
+                    if is_strong_match {
+                        match_street.blue().bold()
+                    } else {
+                        match_street.blue().dimmed()
+                    },
+                    if is_strong_match {
+                        format!("{}%", core_similarity_percentage.round() as i32)
+                            .green()
+                            .bold()
+                    } else {
+                        format!("{}%", core_similarity_percentage.round() as i32)
+                            .green()
+                            .dimmed()
+                    },
+                    if is_strong_match {
+                        format!("{}%", global_similarity_percentage.round() as i32)
+                            .yellow()
+                            .bold()
+                    } else {
+                        format!("{}%", global_similarity_percentage.round() as i32)
+                            .yellow()
+                            .dimmed()
+                    },
+                    unique_streets_by_source_abbrev[match_street.as_str()].join(", "),
+                    match_alt_names_text
+                );
+
+                println!("{}", match_line);
+            }
+
+            let theme = ColorfulTheme::default();
+            println!("");
+            let prompt_text = format!(
+                "({} of {}) What do you want to do with street \"{}\"{}?",
+                prompt_counter,
+                total_count,
+                street1,
+                if is_in_all_sources {
+                    " (in all sources)"
+                } else {
+                    ""
+                }
+            );
+
+            let _selection = Select::with_theme(&theme)
+                .with_prompt(prompt_text)
+                .items(STREET_VARIANT_MENU_ITEMS)
+                .default(0)
+                .interact_opt()?;
+        } else {
+            // It's a single street with no matches
+            let sources_abbrev = unique_streets_by_source_abbrev[(*street1).as_str()].join(", ");
+
+            if is_in_all_sources {
+                println!(
+                    "{}",
+                    format!("\nStreet: '{}' [{}] (All Sources)", street1, sources_abbrev).green()
+                );
+            } else {
+                println!("\nStreet: '{}' [{}]", street1, sources_abbrev);
+            }
+
+            // Show alt_names if available for OpenStreetMap streets
+            if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {
+                println!(
+                    "   {} Alternative names: {}",
+                    "ℹ️".blue(),
+                    alt_names.join(", ").yellow()
+                );
+            }
+
+            println!("  -> No potential matches found");
+
+            let theme = ColorfulTheme::default();
+            let prompt_text = format!(
+                "({} of {}) The street \"{}\"{}was found. What do you want to do?",
+                prompt_counter,
+                total_count,
+                street1,
+                if is_in_all_sources {
+                    " (in all sources) "
+                } else {
+                    " "
+                }
+            );
+
+            let _selection = Select::with_theme(&theme)
+                .with_prompt(prompt_text)
+                .items(STREET_VARIANT_MENU_ITEMS)
+                .default(0)
+                .interact_opt()?;
+        }
+
+        // Debug: Print progress after each street
+        println!(
+            "Progress: {} of {} streets processed{}",
+            prompt_counter,
+            total_count,
+            if show_all {
+                " (showing all streets)"
+            } else {
+                " (showing only streets missing from sources)"
+            }
+        );
+    }
+
+    if let Err(e) = export_to_csv(street_data, municipality_code) {
+        println!(
+            "   {} Error exporting CSV files: {}",
+            "❌".red(),
+            e.to_string().red()
+        );
+    }
+    Ok(())
+}

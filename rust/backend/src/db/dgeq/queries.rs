@@ -183,7 +183,6 @@ pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>
 /// Simple street name record from DGEQ
 #[derive(Debug, Clone)]
 pub struct DgeqStreetName {
-    pub no_sequence: i32,
     pub municipality_code: i32, // Municipality code from municipalities table
     pub street_name: String,    // Using full_name_normal from odonyms
 }
@@ -213,7 +212,6 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     let query = format!(
         r#"
         SELECT
-            o.no_sequence,
             m.code_int as municipality_code,
             o.full_name_normal as street_name
         FROM {} o
@@ -234,7 +232,6 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
     let mut street_names = Vec::new();
     for row in rows {
         let street_name = DgeqStreetName {
-            no_sequence: row.get("no_sequence"),
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
         };
@@ -289,7 +286,6 @@ pub async fn search_street_names_by_pattern(
         .into_iter()
         .map(|row| {
             Ok(DgeqStreetName {
-                no_sequence: row.try_get("no_sequence")?,
                 municipality_code: row.try_get("municipality_code")?,
                 street_name: row.try_get("street_name")?,
             })
@@ -330,11 +326,9 @@ mod tests {
     #[test]
     fn test_dgeq_street_name_struct() {
         let street_name = DgeqStreetName {
-            no_sequence: 123,
             municipality_code: 12345,
             street_name: "Rue Principale".to_string(),
         };
-        assert_eq!(street_name.no_sequence, 123);
         assert_eq!(street_name.municipality_code, 12345);
         assert_eq!(street_name.street_name, "Rue Principale");
     }

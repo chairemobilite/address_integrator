@@ -15,7 +15,7 @@ use crate::db::get_shared_pool;
 pub struct AdressesQuebecStreetName {
     pub municipality_code: i32,
     pub street_name: String,
-    pub idrtes: Vec<String>,
+    pub idrtes: Option<Vec<String>>,
 }
 
 /// Fetch Adresses Quebec routes by municipality code
@@ -269,12 +269,15 @@ pub async fn search_aq_routes_by_name(
 /// This function uses the adresses_quebec_street_names_by_municipality_code view.
 pub async fn fetch_street_names_by_municipality_code(
     municipality_code: i32,
+    include_idrtes: bool,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<AdressesQuebecStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
         None => get_shared_pool(None).await,
     };
+
+    let idrtes_clause = if include_idrtes { "idrtes" } else { "" };
 
     let schema = get_schema();
     let view_name = "adresses_quebec_street_names_by_municipality_code";
@@ -284,13 +287,13 @@ pub async fn fetch_street_names_by_municipality_code(
         r#"
         SELECT 
             municipality_code,
-            street_name,
-            idrtes
+            street_name
+            {}
         FROM {}.{}
         WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        schema, view_name
+        idrtes_clause, schema, view_name
     );
 
     let rows = sqlx::query(&query)
@@ -303,7 +306,11 @@ pub async fn fetch_street_names_by_municipality_code(
         .map(|row| AdressesQuebecStreetName {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
-            idrtes: row.get("idrtes"),
+            idrtes: if include_idrtes {
+                Some(row.get("idrtes"))
+            } else {
+                None
+            },
         })
         .collect();
 

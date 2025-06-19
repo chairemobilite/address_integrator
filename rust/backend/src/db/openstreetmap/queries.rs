@@ -79,25 +79,30 @@ pub struct OsmStreetName {
     pub municipality_code: i32,
     pub street_name: String,
     pub alt_names: Vec<String>,
-    pub osm_ids: Vec<String>,
+    pub osm_ids: Option<Vec<String>>,
 }
 
 /// Fetch street names from OpenStreetMap by municipality code
 pub async fn fetch_street_names_by_municipality_code(
     municipality_code: i32,
+    include_osm_ids: bool,
 ) -> Result<Vec<OsmStreetName>> {
-    fetch_street_names_by_municipality_code_with_pool(municipality_code, None).await
+    fetch_street_names_by_municipality_code_with_pool(municipality_code, include_osm_ids, None)
+        .await
 }
 
 /// Fetch street names from OpenStreetMap by municipality code with optional custom pool
 pub async fn fetch_street_names_by_municipality_code_with_pool(
     municipality_code: i32,
+    include_osm_ids: bool,
     custom_pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<OsmStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
         None => get_shared_pool(None).await,
     };
+
+    let osm_ids_clause = if include_osm_ids { ", osm_ids" } else { "" };
 
     // Use the new view for street names
     let view_name = "openstreetmap_street_names_by_municipality_code";
@@ -108,12 +113,13 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
         SELECT 
             municipality_code,
             street_name,
-            alt_names,
-            osm_ids
+            alt_names
+            {}
         FROM "{}"."{}"
         WHERE municipality_code = $1
         ORDER BY street_name
         "#,
+        osm_ids_clause,
         openstreetmap::connection::get_schema(),
         view_name
     );
@@ -129,7 +135,11 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             alt_names: row.get("alt_names"),
-            osm_ids: row.get("osm_ids"),
+            osm_ids: if include_osm_ids {
+                Some(row.get("osm_ids"))
+            } else {
+                None
+            },
         };
         street_names.push(street_name);
     }

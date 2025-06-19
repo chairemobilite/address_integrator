@@ -6,7 +6,7 @@ pub mod cli {
     pub mod import_quebec_odonyms;
     pub mod import_stat_can_oda;
     pub mod street_name_validation;
-    pub mod street_processing;
+    pub mod street_validation;
 }
 
 // Use the db module with its submodules defined in mod.rs
