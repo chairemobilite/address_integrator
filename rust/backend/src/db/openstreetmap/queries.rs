@@ -21,7 +21,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let streets_table = openstreetmap::connection::get_full_streets_table();
@@ -99,7 +99,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 ) -> Result<Vec<OsmStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let osm_ids_clause = if include_osm_ids { ", osm_ids" } else { "" };

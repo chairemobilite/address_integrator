@@ -31,11 +31,13 @@ pub async fn get_pool() -> Result<&'static Pool<Postgres>, sqlx::Error> {
     Ok(DB_POOL.get_or_init(|| pool))
 }
 
+/// Get the combined streets table name from environment variables
 pub fn get_combined_streets_table() -> &'static str {
     COMBINED_STREETS_TABLE_NAME
         .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_STREETS", "combined_streets"))
 }
 
+/// Get the combined street validations table name from environment variables
 pub fn get_combined_street_validations_table() -> &'static str {
     COMBINED_STREET_VALIDATIONS_TABLE_NAME.get_or_init(|| {
         config::get_env_value(

@@ -30,7 +30,7 @@ pub async fn fetch_official_odonyms_by_municipality_code_with_pool(
 ) -> Result<Vec<DbOfficialOdonymRecord>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_official_table();
@@ -78,7 +78,7 @@ pub async fn fetch_desofficialized_odonyms_by_municipality_code_with_pool(
 ) -> Result<Vec<DbDesofficializedOdonymRecord>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_desofficialized_table();
@@ -156,7 +156,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 ) -> Result<Vec<QuebecOdonymStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let official_table = get_full_official_table();
@@ -213,7 +213,7 @@ pub async fn search_official_odonyms_by_name_with_pool(
 ) -> Result<Vec<DbOfficialOdonymRecord>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_official_table();
@@ -284,7 +284,7 @@ pub async fn search_desofficialized_odonyms_by_name_with_pool(
 ) -> Result<Vec<DbDesofficializedOdonymRecord>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_desofficialized_table();

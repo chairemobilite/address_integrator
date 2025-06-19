@@ -11,7 +11,7 @@ use crate::db::get_shared_pool;
 
 /// Insert a new combined street record into the database
 pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -62,7 +62,7 @@ pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
         .bind(street.in_dgeq)
         .bind(street.in_adresses_quebec)
         .bind(&street.note)
-        .fetch_one(pool)
+        .fetch_one(&pool)
         .await?;
 
     Ok(record.get("id"))
@@ -70,7 +70,7 @@ pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
 
 /// Record a street validation action in the database
 pub async fn record_combined_street_validation(action: &CombinedStreetValidation) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(
@@ -101,7 +101,7 @@ pub async fn record_combined_street_validation(action: &CombinedStreetValidation
         .bind(action.related_to_adresses_quebec)
         .bind(&action.old_name)
         .bind(&action.new_name)
-        .fetch_one(pool)
+        .fetch_one(&pool)
         .await?;
 
     Ok(record.get("id"))
@@ -110,7 +110,7 @@ pub async fn record_combined_street_validation(action: &CombinedStreetValidation
 pub async fn get_combined_street_validations_by_municipality(
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreetValidation>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(
@@ -130,7 +130,7 @@ pub async fn get_combined_street_validations_by_municipality(
 
     let rows = sqlx::query(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     // Convert rows to CombinedStreetValidation objects
@@ -161,7 +161,7 @@ pub async fn get_combined_street_validations_by_municipality(
 pub async fn get_combined_street_validation_by_id(
     id: i32,
 ) -> Result<Option<CombinedStreetValidation>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(
@@ -178,7 +178,7 @@ pub async fn get_combined_street_validation_by_id(
         table
     );
 
-    let maybe_row = sqlx::query(&query).bind(id).fetch_optional(pool).await?;
+    let maybe_row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
 
     // Convert the optional row to an optional CombinedStreetValidation
     let validation = maybe_row.map(|row: PgRow| CombinedStreetValidation {
@@ -206,7 +206,7 @@ pub async fn get_combined_street_validation_by_id(
 pub async fn get_combined_streets_by_municipality(
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -229,7 +229,7 @@ pub async fn get_combined_streets_by_municipality(
 
     let rows = sqlx::query(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     // Convert rows to CombinedStreet objects
@@ -274,7 +274,7 @@ pub async fn get_combined_streets_by_municipality(
 
 /// Insert or update a combined street record
 pub async fn insert_or_update_combined_street(street: &CombinedStreet) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_streets_table();
 
     // Check if street already exists for this municipality and normalized name
@@ -290,7 +290,7 @@ pub async fn insert_or_update_combined_street(street: &CombinedStreet) -> Result
     let maybe_existing = sqlx::query(&check_query)
         .bind(street.municipality_code)
         .bind(&street.normalized_street_name)
-        .fetch_optional(pool)
+        .fetch_optional(&pool)
         .await?;
 
     if let Some(row) = maybe_existing {
@@ -343,7 +343,7 @@ pub async fn insert_or_update_combined_street(street: &CombinedStreet) -> Result
             .bind(street.in_adresses_quebec)
             .bind(&street.note)
             .bind(id)
-            .execute(pool)
+            .execute(&pool)
             .await?;
 
         Ok(id)
@@ -351,4 +351,136 @@ pub async fn insert_or_update_combined_street(street: &CombinedStreet) -> Result
         // Street doesn't exist, insert new
         insert_combined_street(street).await
     }
+}
+
+/// Insert multiple combined street records in a single batch operation
+pub async fn insert_combined_streets_batch(streets: &[CombinedStreet]) -> Result<Vec<i32>> {
+    if streets.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let pool = get_shared_pool(None, Some(false)).await;
+    let table = get_full_combined_streets_table();
+
+    // Start a transaction
+    let mut tx = pool.begin().await?;
+
+    let mut inserted_ids = Vec::with_capacity(streets.len());
+
+    for street in streets {
+        let query = format!(
+            r#"
+            INSERT INTO {} (
+                municipality_code, borough_code, street_name, normalized_street_name,
+                generic, specific, determinant, orientation, postal_full_name,
+                sign_name, postal_municipality_name, alt_names, is_number, "number",
+                number_suffix, property_registry_street_name, openstreetmap_street_name,
+                aq_route_street_name, stat_can_oda_street_name, quebec_odonym_name,
+                dgeq_odonym_no_sequence, in_property_registry, in_quebec_odonyms,
+                in_openstreetmap, in_stat_can_oda, in_dgeq, in_adresses_quebec, note
+            ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
+            )
+            RETURNING id
+            "#,
+            table
+        );
+
+        let record = sqlx::query(&query)
+            .bind(street.municipality_code)
+            .bind(&street.borough_code)
+            .bind(&street.street_name)
+            .bind(&street.normalized_street_name)
+            .bind(&street.generic)
+            .bind(&street.specific)
+            .bind(&street.determinant)
+            .bind(&street.orientation)
+            .bind(&street.postal_full_name)
+            .bind(&street.sign_name)
+            .bind(&street.postal_municipality_name)
+            .bind(street.alt_names.as_deref())
+            .bind(street.is_number)
+            .bind(street.number)
+            .bind(&street.number_suffix)
+            .bind(&street.property_registry_street_name)
+            .bind(&street.openstreetmap_street_name)
+            .bind(&street.aq_route_street_name)
+            .bind(&street.stat_can_oda_street_name)
+            .bind(&street.quebec_odonym_name)
+            .bind(street.dgeq_odonym_no_sequence)
+            .bind(street.in_property_registry)
+            .bind(street.in_quebec_odonyms)
+            .bind(street.in_openstreetmap)
+            .bind(street.in_stat_can_oda)
+            .bind(street.in_dgeq)
+            .bind(street.in_adresses_quebec)
+            .bind(&street.note)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        inserted_ids.push(record.get("id"));
+    }
+
+    // Commit the transaction
+    tx.commit().await?;
+
+    Ok(inserted_ids)
+}
+
+/// Insert multiple street validation records in a single batch operation
+pub async fn record_combined_street_validations_batch(
+    actions: &[CombinedStreetValidation],
+) -> Result<Vec<i32>> {
+    if actions.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let pool = get_shared_pool(None, Some(false)).await;
+    let table = get_full_combined_street_validations_table();
+
+    // Start a transaction
+    let mut tx = pool.begin().await?;
+
+    let mut inserted_ids = Vec::with_capacity(actions.len());
+
+    for action in actions {
+        let query = format!(
+            r#"
+            INSERT INTO {} (
+                combined_street_id, action, action_details, core_similarity_percentage,
+                global_similarity_percentage, municipality_code, related_to_property_registry,
+                related_to_quebec_odonyms, related_to_openstreetmap, related_to_stat_can_oda,
+                related_to_dgeq, related_to_adresses_quebec, old_name, new_name
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id
+            "#,
+            table
+        );
+
+        let record = sqlx::query(&query)
+            .bind(action.combined_street_id)
+            .bind(&action.action)
+            .bind(&action.action_details)
+            .bind(action.core_similarity_percentage)
+            .bind(action.global_similarity_percentage)
+            .bind(action.municipality_code)
+            .bind(action.related_to_property_registry)
+            .bind(action.related_to_quebec_odonyms)
+            .bind(action.related_to_openstreetmap)
+            .bind(action.related_to_stat_can_oda)
+            .bind(action.related_to_dgeq)
+            .bind(action.related_to_adresses_quebec)
+            .bind(&action.old_name)
+            .bind(&action.new_name)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        inserted_ids.push(record.get("id"));
+    }
+
+    // Commit the transaction
+    tx.commit().await?;
+
+    Ok(inserted_ids)
 }

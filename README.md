@@ -12,6 +12,62 @@ Data sources include:
 - DGEQ addresses file (Directeur général des élections du Québec)
 - Canada Post (Postes Canada)
 
+## Street Name Components
+
+Street names in Quebec are parsed into several components to enable proper normalization and comparison:
+
+### Components of a Street Name
+
+- **Generic**: The type of street (e.g., "Rue", "Avenue", "Boulevard", "Chemin")
+- **Specific**: The distinctive part of the street name (e.g., "Pins" for "Rue des Pins", "Laurier", "Saint-Laurent"). Some would include the determinant but we do not.
+- **Determinant**: Articles or prepositions that may precede the specific part (e.g., "de la", "du", "des") In french: "particule de liaison"
+- **Orientation**: Direction indicators that typically appear at the end (e.g., "Nord", "Sud", "Est", "Ouest", "Nord-Ouest" ...) also called direction
+- **Number**: For numbered streets (e.g., "1" in "1re Avenue", "100" in "100e Rue")
+- **Number Suffix**: The suffix following a number (e.g., "e" in "100e", "re" in "1re")
+
+### Examples
+
+1. "Boulevard Saint-Laurent Nord"
+
+    - Generic: "Boulevard"
+    - Specific: "Saint-Laurent"
+    - Determinant: none
+    - Orientation: "Nord"
+    - Number: none
+    - Number Suffix: none
+
+2. "Rue de la Montagne"
+
+    - Generic: "Rue"
+    - Specific: "Montagne"
+    - Determinant: "de la"
+    - Orientation: none
+    - Number: none
+    - Number Suffix: none
+
+3. "100e Avenue Ouest"
+
+    - Generic: "Avenue"
+    - Specific: none
+    - Determinant: none
+    - Orientation: "Ouest"
+    - Number: 100
+    - Number Suffix: "e"
+
+4. "Route 132"
+    - Generic: "Route"
+    - Specific: "132"
+    - Determinant: none
+    - Orientation: none
+    - Number: none (Note: "132" is treated as specific, not as a number)
+    - Number Suffix: none
+
+### Special Cases
+
+- **Numbered Streets**: Streets with numbers like "1re Avenue" or "100e Rue" are parsed with the number and suffix separated from the generic part.
+- **Highways**: Roads like "Route 132" or "Autoroute 20" keep the number as part of the specific name.
+- **Determinants with Numbers**: In cases like "Rang des 21", the number remains part of the specific name when preceded by a determinant.
+
 ## Overview
 
 The Address Integrator application collects, normalizes, and consolidates street/roads and address data from multiple authoritative sources to create a comprehensive and accurate address and street name database for Quebec. By integrating these diverse data sources, the application improves address validation, geocoding, and spatial analysis capabilities.

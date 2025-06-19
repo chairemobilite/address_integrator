@@ -33,7 +33,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 ) -> Result<Vec<StatCanOdaStreetName>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let street_ids_clause = if include_street_ids {
@@ -90,7 +90,7 @@ pub async fn search_street_names_by_pattern(
 ) -> Result<Vec<StatCanOdaStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let schema = get_schema();

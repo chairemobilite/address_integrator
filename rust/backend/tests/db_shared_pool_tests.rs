@@ -5,23 +5,30 @@ use sqlx::Executor;
 use std::env;
 
 #[tokio::test]
-async fn test_shared_pool_singleton() {
+async fn test_shared_pool_functionality() {
     skip_if_no_integration_tests!();
 
-    // Get the pool twice and ensure they're the same instance
-    // Use test_mode=true to avoid connecting to a real database
-    let pool1 = db::get_shared_pool(Some(true)).await;
-    let pool2 = db::get_shared_pool(Some(true)).await;
+    // Note: The function now creates a new pool each time rather than using a singleton
+    // So we're testing that the pools work correctly, not that they're the same instance
+    let pool1 = db::get_shared_pool(Some(true), Some(false)).await;
+    let pool2 = db::get_shared_pool(Some(true), Some(false)).await;
 
-    // Compare the memory addresses to verify it's the same instance
-    assert_eq!(
-        format!("{:p}", pool1),
-        format!("{:p}", pool2),
-        "Pool instances should be the same (singleton)"
-    );
+    // Test that both pools can execute a simple query
+    let result1 = sqlx::query("SELECT 1 as test").execute(&pool1).await;
+    let result2 = sqlx::query("SELECT 1 as test").execute(&pool2).await;
 
-    // Close the pool at the end of the test
+    // Close the pools at the end of the test
     pool1.close().await;
+    pool2.close().await;
+
+    assert!(
+        result1.is_ok(),
+        "First pool should be able to execute a query"
+    );
+    assert!(
+        result2.is_ok(),
+        "Second pool should be able to execute a query"
+    );
 }
 
 #[tokio::test]

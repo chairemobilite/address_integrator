@@ -94,24 +94,18 @@ pub async fn analyze_and_display_results(
         existing_data.street_validations.len()
     );
 
-    if street_data.property_registry.is_empty()
-        && street_data.quebec_odonyms.is_empty()
+    if street_data.quebec_odonyms.is_empty()
         && street_data.openstreetmap.is_empty()
         && street_data.stat_can_oda.is_empty()
         && street_data.dgeq.is_empty()
         && street_data.adresses_quebec.is_empty()
+        && street_data.property_registry.is_empty()
     {
         println!("   {} No street names found from any source", "⚠️".yellow());
         return Ok(());
     }
 
     let comparer = StreetNameComparer::new().await?;
-
-    let pr_normalized: HashSet<String> = street_data
-        .property_registry
-        .iter()
-        .map(|s| normalize_street_name(&s.street_name))
-        .collect();
 
     let odonym_normalized: HashSet<String> = street_data
         .quebec_odonyms
@@ -143,14 +137,20 @@ pub async fn analyze_and_display_results(
         .map(|s| normalize_street_name(&s.street_name))
         .collect();
 
+    let pr_normalized: HashSet<String> = street_data
+        .property_registry
+        .iter()
+        .map(|s| normalize_street_name(&s.street_name))
+        .collect();
+
     // Define source abbreviations
     let sources_with_abbrev = [
-        ("Property Registry", "PR", &pr_normalized),
         ("Quebec Odonyms", "QO", &odonym_normalized),
         ("OpenStreetMap", "OSM", &osm_normalized),
         ("Statistics Canada ODA", "ODA", &stat_can_oda_normalized),
         ("DGEQ", "DGEQ", &dgeq_normalized),
         ("AQ Geo Routes", "AQ", &aq_normalized),
+        ("Property Registry", "PR", &pr_normalized),
     ];
 
     // Display legend for abbreviations
@@ -220,6 +220,13 @@ pub async fn analyze_and_display_results(
 
     // --- Automatic processing for streets present in all sources (if show_all is false) ---
     if !show_all && !streets_in_all_sources.is_empty() {
+        // Always process perfect matches regardless of show_all setting
+        println!("\n{}", "🔄 Processing perfect matches...".bold().green());
+        println!(
+            "   Found {} streets present in all sources",
+            streets_in_all_sources.len()
+        );
+
         process_perfect_matches(
             &streets_in_all_sources,
             street_data,
@@ -425,6 +432,18 @@ pub async fn analyze_and_display_results(
 
         // Similarity calculation only on potential candidates
         for street2 in all_streets_except_this_one {
+            // Parse both street names to check if they are numbered streets
+            let parsed_street1 = comparer.parse(street1);
+            let parsed_street2 = comparer.parse(street2);
+
+            // If both streets have numbers, they must match exactly to be considered
+            if parsed_street1.is_number && parsed_street2.is_number {
+                // If the numbers don't match exactly, skip this comparison
+                if parsed_street1.number != parsed_street2.number {
+                    continue;
+                }
+            }
+
             // Calculate core similarity (based on processed core names)
             let core_name1 = processed_core_names.get(street1).unwrap();
             let core_name2 = processed_core_names.get(street2).unwrap();

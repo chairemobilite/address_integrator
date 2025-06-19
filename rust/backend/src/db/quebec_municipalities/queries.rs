@@ -41,7 +41,7 @@ pub async fn search_municipalities_with_pool(
 
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
     let table_name = get_full_municipalities_table();
 
@@ -102,7 +102,7 @@ pub async fn get_municipality_by_code_with_pool(
 ) -> Result<Option<Municipality>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
     let table_name = get_full_municipalities_table();
 
@@ -137,7 +137,7 @@ pub async fn get_municipality_by_id_with_pool(
 ) -> Result<Option<Municipality>> {
     let pool = match custom_pool {
         Some(pool) => pool,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
     let table_name = get_full_municipalities_table();
 
@@ -162,7 +162,7 @@ pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
         return Ok(0);
     }
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool(None, Some(false)).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -173,7 +173,7 @@ pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
     let search_pattern = format!("%{}%", search_term);
     let row = sqlx::query(&query)
         .bind(&search_pattern)
-        .fetch_one(pool)
+        .fetch_one(&pool)
         .await?;
 
     Ok(row.get("count"))

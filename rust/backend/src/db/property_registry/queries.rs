@@ -46,7 +46,7 @@ pub async fn fetch_pr_records_by_municipality_code(
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_property_registry_table();
@@ -151,7 +151,7 @@ pub async fn fetch_street_names_by_municipality_code(
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let schema = get_schema();
@@ -206,7 +206,7 @@ pub async fn search_street_names_by_pattern(
 ) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
@@ -267,7 +267,7 @@ pub async fn search_pr_records_by_address_street(
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_property_registry_table();
@@ -376,7 +376,7 @@ pub async fn find_pr_records_near_point(
 ) -> Result<Vec<DbPropertyRegistryRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_property_registry_table();
@@ -485,7 +485,7 @@ pub async fn fetch_pr_addresses_by_property_id(
 ) -> Result<Vec<DbPropertyRegistryAddressRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => get_shared_pool(None).await,
+        None => &get_shared_pool(None, Some(false)).await,
     };
 
     let table_name = get_full_addresses_table();
