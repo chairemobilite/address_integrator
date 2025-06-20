@@ -9,7 +9,9 @@ use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_
 use crate::cli::street_validation::street_processing::process_perfect_matches;
 use crate::cli::street_validation::utils::normalization::normalize_street_name;
 use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
-use crate::utils::street_name_comparison::{extract_street_components, StreetNameComparer};
+use crate::utils::street_name_comparison::{
+    extract_street_components, ParsedStreetName, StreetNameComparer,
+};
 
 /// Display street components with colored separators
 fn display_street_components(street_name: &str) {
@@ -351,12 +353,20 @@ pub async fn analyze_and_display_results(
         processed_core_names.insert(street, core_name);
     }
 
-    // Also precompute normalized street names
+    // Precompute normalized street names
     println!("Precomputing normalized street names...");
     let mut normalized_names: HashMap<&String, String> = HashMap::new();
     for street in &sorted_streets {
         let normalized = normalize_street_name(street);
         normalized_names.insert(street, normalized);
+    }
+
+    // Precompute parsed streets to avoid repeated parsing in the inner loop
+    println!("Precomputing parsed streets...");
+    let mut parsed_streets: HashMap<&String, ParsedStreetName> = HashMap::new();
+    for street in &sorted_streets {
+        let parsed = comparer.parse(street);
+        parsed_streets.insert(street, parsed);
     }
 
     // Loop through the selected streets
@@ -427,14 +437,13 @@ pub async fn analyze_and_display_results(
         // Find similar streets:
         let mut potential_matches = Vec::new();
 
-        let all_streets_except_this_one: Vec<_> =
-            sorted_streets.iter().filter(|s| *s != street1).collect();
+        // Get the precomputed parsed street for street1
+        let parsed_street1 = parsed_streets.get(street1).unwrap();
 
         // Similarity calculation only on potential candidates
-        for street2 in all_streets_except_this_one {
-            // Parse both street names to check if they are numbered streets
-            let parsed_street1 = comparer.parse(street1);
-            let parsed_street2 = comparer.parse(street2);
+        for street2 in sorted_streets.iter().filter(|s| *s != street1) {
+            // Get precomputed parsed street for street2
+            let parsed_street2 = parsed_streets.get(street2).unwrap();
 
             // If both streets have numbers, they must match exactly to be considered
             if parsed_street1.is_number && parsed_street2.is_number {
