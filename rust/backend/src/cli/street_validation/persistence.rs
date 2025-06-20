@@ -14,16 +14,16 @@ use crate::db::combined::queries::{
     get_combined_streets_by_municipality, insert_combined_street,
     record_combined_street_validation,
 };
-use crate::utils::street_name_comparison::extract_street_components;
+use crate::utils::street_names::parse_street_name;
 
 /// Struct to hold existing combined street data for a municipality
-pub struct MunicipalityStreetData {
+pub struct CombinedStreetData {
     pub combined_streets: HashMap<String, CombinedStreet>,
     pub street_validations: HashMap<String, Vec<CombinedStreetValidation>>,
     pub ignored_streets: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
 }
 
-impl MunicipalityStreetData {
+impl CombinedStreetData {
     /// Create a new empty instance
     pub fn new() -> Self {
         Self {
@@ -58,9 +58,7 @@ impl MunicipalityStreetData {
 }
 
 /// Load existing street data for a municipality
-pub async fn load_municipality_street_data(
-    municipality_code: i32,
-) -> Result<MunicipalityStreetData> {
+pub async fn load_municipality_street_data(municipality_code: i32) -> Result<CombinedStreetData> {
     println!(
         "Loading existing street data for municipality {}...",
         municipality_code
@@ -92,7 +90,7 @@ pub async fn load_municipality_street_data(
         .map(|(street_name, street)| (street_name, street))
         .collect();
 
-    Ok(MunicipalityStreetData {
+    Ok(CombinedStreetData {
         combined_streets: streets_map,
         street_validations: validations,
         ignored_streets: ignored_streets_map,
@@ -108,11 +106,11 @@ pub async fn save_street_validation(
     new_name: Option<&str>,
     action_details: Option<&str>,
     sources: (bool, bool, bool, bool, bool, bool),
-    existing_data: &MunicipalityStreetData,
+    existing_data: &CombinedStreetData,
 ) -> Result<()> {
     // Extract street components for proper storage
-    let (normalized, generic, specific, determinant, orientation, number, number_suffix) =
-        extract_street_components(street_name);
+
+    let parsed_street_name = parse_street_name(street_name, municipality_code)?;
 
     // Check if we have an existing street
     let combined_street_id =
@@ -121,18 +119,7 @@ pub async fn save_street_validation(
             existing_street.id
         } else {
             // Create a new combined street
-            let new_street = CombinedStreet::new(
-                street_name,
-                &normalized,
-                generic.as_deref(),
-                specific.as_deref(),
-                determinant.as_deref(),
-                orientation.as_deref(),
-                Some(municipality_code),
-                number,
-                number_suffix.as_deref(),
-            )
-            .with_sources(
+            let new_street = CombinedStreet::new(&parsed_street_name).with_sources(
                 sources.0, // property_registry
                 sources.1, // quebec_odonyms
                 sources.2, // openstreetmap
@@ -187,14 +174,13 @@ pub async fn save_street_validation(
 pub async fn save_perfect_match_street(
     street_name: &str,
     municipality_code: i32,
-    existing_data: &MunicipalityStreetData,
+    existing_data: &CombinedStreetData,
 ) -> Result<()> {
     // Extract street components for proper storage
-    let (normalized, generic, specific, determinant, orientation, number, number_suffix) =
-        extract_street_components(street_name);
+    let parsed_street_name = parse_street_name(street_name, municipality_code)?;
 
     // Check if we have an existing street
-    if !existing_data.has_street(&normalized) {
+    if !existing_data.has_street(&parsed_street_name.normalized) {
         println!(
             "  {} Creating new combined street for perfect match: {}",
             "✓".green(),
@@ -202,18 +188,7 @@ pub async fn save_perfect_match_street(
         );
 
         // Create a new combined street with all sources set to true
-        let new_street = CombinedStreet::new(
-            street_name,
-            &normalized,
-            generic.as_deref(),
-            specific.as_deref(),
-            determinant.as_deref(),
-            orientation.as_deref(),
-            Some(municipality_code),
-            number,
-            number_suffix.as_deref(),
-        )
-        .with_sources(
+        let new_street = CombinedStreet::new(&parsed_street_name).with_sources(
             true, // property_registry
             true, // quebec_odonyms
             true, // openstreetmap

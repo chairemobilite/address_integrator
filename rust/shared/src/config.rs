@@ -17,239 +17,254 @@ pub struct Config {
 
 /// Latin character to ASCII mappings for street name normalization
 /// This mapping handles French diacritics and other Latin characters commonly found in Quebec street names
-pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
-    let mut map = HashMap::new();
-
-    // French accented vowels - lowercase
-    map.insert("à".to_string(), "a".to_string());
-    map.insert("á".to_string(), "a".to_string());
-    map.insert("â".to_string(), "a".to_string());
-    map.insert("ã".to_string(), "a".to_string());
-    map.insert("ä".to_string(), "a".to_string());
-    map.insert("å".to_string(), "a".to_string());
-
-    map.insert("è".to_string(), "e".to_string());
-    map.insert("é".to_string(), "e".to_string());
-    map.insert("ê".to_string(), "e".to_string());
-    map.insert("ë".to_string(), "e".to_string());
-
-    map.insert("ì".to_string(), "i".to_string());
-    map.insert("í".to_string(), "i".to_string());
-    map.insert("î".to_string(), "i".to_string());
-    map.insert("ï".to_string(), "i".to_string());
-
-    map.insert("ò".to_string(), "o".to_string());
-    map.insert("ó".to_string(), "o".to_string());
-    map.insert("ô".to_string(), "o".to_string());
-    map.insert("õ".to_string(), "o".to_string());
-    map.insert("ö".to_string(), "o".to_string());
-
-    map.insert("ù".to_string(), "u".to_string());
-    map.insert("ú".to_string(), "u".to_string());
-    map.insert("û".to_string(), "u".to_string());
-    map.insert("ü".to_string(), "u".to_string());
-
-    // French accented vowels - uppercase
-    map.insert("À".to_string(), "A".to_string());
-    map.insert("Á".to_string(), "A".to_string());
-    map.insert("Â".to_string(), "A".to_string());
-    map.insert("Ã".to_string(), "A".to_string());
-    map.insert("Ä".to_string(), "A".to_string());
-    map.insert("Å".to_string(), "A".to_string());
-
-    map.insert("È".to_string(), "E".to_string());
-    map.insert("É".to_string(), "E".to_string());
-    map.insert("Ê".to_string(), "E".to_string());
-    map.insert("Ë".to_string(), "E".to_string());
-
-    map.insert("Ì".to_string(), "I".to_string());
-    map.insert("Í".to_string(), "I".to_string());
-    map.insert("Î".to_string(), "I".to_string());
-    map.insert("Ï".to_string(), "I".to_string());
-
-    map.insert("Ò".to_string(), "O".to_string());
-    map.insert("Ó".to_string(), "O".to_string());
-    map.insert("Ô".to_string(), "O".to_string());
-    map.insert("Õ".to_string(), "O".to_string());
-    map.insert("Ö".to_string(), "O".to_string());
-
-    map.insert("Ù".to_string(), "U".to_string());
-    map.insert("Ú".to_string(), "U".to_string());
-    map.insert("Û".to_string(), "U".to_string());
-    map.insert("Ü".to_string(), "U".to_string());
-
-    // French cedilla and other special characters
-    map.insert("ç".to_string(), "c".to_string());
-    map.insert("Ç".to_string(), "C".to_string());
-    map.insert("ñ".to_string(), "n".to_string());
-    map.insert("Ñ".to_string(), "N".to_string());
-    map.insert("ý".to_string(), "y".to_string());
-    map.insert("ÿ".to_string(), "y".to_string());
-    map.insert("Ý".to_string(), "Y".to_string());
-    map.insert("Ÿ".to_string(), "Y".to_string());
-
-    // Ligatures and other Latin characters
-    map.insert("æ".to_string(), "ae".to_string());
-    map.insert("Æ".to_string(), "Ae".to_string());
-    map.insert("œ".to_string(), "oe".to_string());
-    map.insert("Œ".to_string(), "Oe".to_string());
-
-    map.insert("'".to_string(), "'".to_string()); // latin apostrophe to single quote
-
-    map
+pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("à", "a"),
+        ("á", "a"),
+        ("â", "a"),
+        ("ã", "a"),
+        ("ä", "a"),
+        ("å", "a"),
+        ("è", "e"),
+        ("é", "e"),
+        ("ê", "e"),
+        ("ë", "e"),
+        ("ì", "i"),
+        ("í", "i"),
+        ("î", "i"),
+        ("ï", "i"),
+        ("ò", "o"),
+        ("ó", "o"),
+        ("ô", "o"),
+        ("õ", "o"),
+        ("ö", "o"),
+        ("ù", "u"),
+        ("ú", "u"),
+        ("û", "u"),
+        ("ü", "u"),
+        ("À", "A"),
+        ("Á", "A"),
+        ("Â", "A"),
+        ("Ã", "A"),
+        ("Ä", "A"),
+        ("Å", "A"),
+        ("È", "E"),
+        ("É", "E"),
+        ("Ê", "E"),
+        ("Ë", "E"),
+        ("Ì", "I"),
+        ("Í", "I"),
+        ("Î", "I"),
+        ("Ï", "I"),
+        ("Ò", "O"),
+        ("Ó", "O"),
+        ("Ô", "O"),
+        ("Õ", "O"),
+        ("Ö", "O"),
+        ("Ù", "U"),
+        ("Ú", "U"),
+        ("Û", "U"),
+        ("Ü", "U"),
+        ("ç", "c"),
+        ("Ç", "C"),
+        ("ñ", "n"),
+        ("Ñ", "N"),
+        ("ý", "y"),
+        ("ÿ", "y"),
+        ("Ý", "Y"),
+        ("Ÿ", "Y"),
+        ("æ", "ae"),
+        ("Æ", "Ae"),
+        ("œ", "oe"),
+        ("Œ", "Oe"),
+        ("'", "'"), // latin apostrophe to single quote
+    ])
 });
 
-pub static STREET_GENERICS: [&str; 46] = [
-    "Allée",
-    "Ancienne route",
-    "Autoroute",
-    "Avenue",
-    "Boulevard",
-    "Carré",
-    "Cercle",
-    "Chemin",
-    "Circle",
-    "Cressent",
-    "Cours",
-    "Croissant",
-    "Concession",
-    "Côte",
-    "Desserte",
-    "Domaine",
-    "Drive",
-    "Descente",
-    "Échangeur",
-    "Esplanade",
-    "Garden",
-    "Impasse",
-    "Jardin",
-    "Court",
-    "Crescent",
-    "Lane",
-    "Montée",
-    "Place",
-    "Promenade",
-    "Passage",
-    "Plateau",
-    "Rang",
-    "Road",
-    "Ridge",
-    "Ruelle",
-    "Route",
-    "Rue",
-    "Sentier",
-    "Square",
-    "Street",
-    "Terrace",
-    "Trait-carré",
-    "Terrasse",
-    "Trail",
-    "Traverse",
-    "Voie",
-];
+pub static STREET_GENERICS_PREFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("allee", "Allée"),
+        //("ancienne route", "Ancienne route"), -> we should use Route as Generic and Ancienne as specific
+        ("autoroute", "Autoroute"),
+        ("avenue", "Avenue"),
+        ("boulevard", "Boulevard"),
+        ("carre", "Carré"),
+        ("cercle", "Cercle"),
+        ("chemin", "Chemin"),
+        ("cours", "Cours"),
+        ("croissant", "Croissant"),
+        ("cote", "Côte"),
+        ("desserte", "Desserte"),
+        ("domaine", "Domaine"),
+        ("descente", "Descente"),
+        ("echangeur", "Échangeur"),
+        ("esplanade", "Esplanade"),
+        ("impasse", "Impasse"),
+        ("jardin", "Jardin"),
+        ("montee", "Montée"),
+        ("place", "Place"),
+        ("promenade", "Promenade"),
+        ("passage", "Passage"),
+        /* ("plateau", "Plateau"), -> not found in 2025 odonyms. Should it be as a prefix or suffix? */
+        ("rang", "Rang"),
+        ("ruelle", "Ruelle"),
+        ("route", "Route"),
+        ("rue", "Rue"),
+        ("sentier", "Sentier"),
+        ("trait-carre", "Trait-carré"),
+        ("terrasse", "Terrasse"),
+        ("traverse", "Traverse"),
+        ("voie", "Voie"),
+    ])
+});
 
-pub static STREET_GENERICS_NORMALIZED: [&str; 46] = [
-    "allee",
-    "ancienne route",
-    "autoroute",
-    "avenue",
-    "boulevard",
-    "carre",
-    "cercle",
-    "chemin",
-    "circle",
-    "cressent",
-    "cours",
-    "croissant",
-    "concession",
-    "cote",
-    "desserte",
-    "domaine",
-    "drive",
-    "descente",
-    "echangeur",
-    "esplanade",
-    "garden",
-    "impasse",
-    "jardin",
-    "court",
-    "crescent",
-    "lane",
-    "montee",
-    "place",
-    "promenade",
-    "passage",
-    "plateau",
-    "rang",
-    "road",
-    "ridge",
-    "ruelle",
-    "route",
-    "rue",
-    "sentier",
-    "square",
-    "street",
-    "terrace",
-    "trait-carre",
-    "terrasse",
-    "trail",
-    "traverse",
-    "voie",
-];
-pub static STREET_DETERMINANTS: [&str; 24] = [
-    "à", "à l'", "à la", "au", "aux", "chez", "chez les", "d'", "d'en", "de", "de l'", "de la",
-    "des", "du", "en", "l'", "la", "le", "les", "sur", "sur l'", "sur la", "sur le", "sur les",
-];
+pub static STREET_GENERICS_SUFFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("allee", "Allée"), // Grande Allée would return generic: Allée and specific: Grande
+        ("avenue", "Avenue"),
+        ("boulevard", "Boulevard"),
+        ("circle", "Circle"),
+        ("cressent", "Cressent"),
+        ("croissant", "Croissant"),
+        ("concession", "Concession"),
+        ("drive", "Drive"),
+        ("garden", "Garden"),
+        ("court", "Court"),
+        ("crescent", "Crescent"),
+        ("lane", "Lane"),
+        ("place", "Place"),
+        ("rang", "Rang"),
+        ("road", "Road"),
+        ("ridge", "Ridge"),
+        ("route", "Route"),
+        ("rue", "Rue"),
+        ("square", "Square"),
+        ("street", "Street"),
+        ("terrace", "Terrace"),
+        ("trail", "Trail"),
+        ("voie", "Voie"),
+    ])
+});
 
-pub static STREET_DETERMINANTS_NORMALIZED: [&str; 24] = [
-    "a", "a l'", "a la", "au", "aux", "chez", "chez les", "d'", "d'en", "de", "de l'", "de la",
-    "des", "du", "en", "l'", "la", "le", "les", "sur", "sur l'", "sur la", "sur le", "sur les",
-];
+// Normally, this should be tested in non-normalized/lowercased street names,
+// since De Maisonneuve (a person) should include the determinant "de" in the specific
+// while Rue de Gaspé (where "de" is not part of the name of the city of Gaspé) should not.
+pub static STREET_DETERMINANTS_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("a", "à"),
+        ("a l'", "à l'"),
+        ("a la", "à la"),
+        ("au", "au"),
+        ("aux", "aux"),
+        ("chez", "chez"),
+        ("chez les", "chez les"),
+        ("d'", "d'"),
+        ("d'en", "d'en"),
+        ("de", "de"),
+        ("de l'", "de l'"),
+        ("de la", "de la"),
+        ("des", "des"),
+        ("du", "du"),
+        ("en", "en"),
+        ("l'", "l'"),
+        ("la", "la"),
+        ("le", "le"),
+        ("les", "les"),
+        ("sur", "sur"),
+        ("sur l'", "sur l'"),
+        ("sur la", "sur la"),
+        ("sur le", "sur le"),
+        ("sur les", "sur les"),
+    ])
+});
 
-pub static STREET_ORIENTATIONS: [&str; 8] = [
-    "Nord",
-    "Sud",
-    "Est",
-    "Ouest",
-    "Nord-Est",
-    "Nord-Ouest",
-    "Sud-Est",
-    "Sud-Ouest",
-];
+/// Pre-sorted determinants by length (longest first)
+/// This is used for street name parsing to ensure longer determinants are matched first
+pub static SORTED_STREET_DETERMINANTS: Lazy<Vec<&str>> = Lazy::new(|| {
+    let mut sorted = STREET_DETERMINANTS_BY_NORMALIZED
+        .values()
+        .copied()
+        .collect::<Vec<&str>>();
+    sorted.sort_unstable_by_key(|s| std::cmp::Reverse(s.len()));
+    sorted
+});
 
-pub static STREET_ORIENTATIONS_NORMALIZED: [&str; 8] = [
+pub static SORTED_STREET_DETERMINANTS_NORMALIZED: Lazy<Vec<&str>> = Lazy::new(|| {
+    let mut sorted = STREET_DETERMINANTS_BY_NORMALIZED
+        .keys()
+        .copied()
+        .collect::<Vec<&str>>();
+    sorted.sort_unstable_by_key(|s| std::cmp::Reverse(s.len()));
+    sorted
+});
+
+pub static STREET_ORIENTATIONS_NORMALIZED: [&str; 16] = [
     "nord",
+    "north",
     "sud",
+    "south",
     "est",
+    "east",
     "ouest",
+    "west",
     "nord-est",
+    "northeast",
     "nord-ouest",
+    "northwest",
     "sud-est",
+    "southeast",
     "sud-ouest",
+    "southwest",
 ];
 
-pub static ORIENTATIONS_ABBREVIATED: [&str; 8] = ["N", "S", "E", "O", "N-E", "N-O", "S-E", "S-O"];
+pub static ORIENTATIONS_ABBREVIATED: [&str; 13] = [
+    "N", "S", "E", "O", "W", "N-E", "NE", "N-O", "NW", "S-E", "SE", "S-O", "SW",
+];
 
-pub static ORIENTATIONS_ABBREVIATED_NORMALIZED: [&str; 8] =
-    ["n", "s", "e", "o", "n-e", "n-o", "s-e", "s-o"];
+pub static ORIENTATIONS_ABBREVIATED_NORMALIZED: [&str; 13] = [
+    "n", "s", "e", "o", "w", "n-e", "ne", "n-o", "nw", "s-e", "se", "s-o", "sw",
+];
+
+pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("nord", "Nord"),
+        ("nord-est", "Nord-Est"),
+        ("nord-ouest", "Nord-Ouest"),
+        ("sud", "Sud"),
+        ("sud-est", "Sud-Est"),
+        ("sud-ouest", "Sud-Ouest"),
+        ("est", "Est"),
+        ("ouest", "Ouest"),
+        ("north", "North"),
+        ("south", "South"),
+        ("east", "East"),
+        ("west", "West"),
+        ("northeast", "Northeast"),
+        ("northwest", "Northwest"),
+        ("southeast", "Southeast"),
+        ("southwest", "Southwest"),
+        ("north-east", "Northeast"),
+        ("north-west", "Northwest"),
+        ("south-east", "Southeast"),
+        ("south-west", "Southwest"),
+        // TODO: here we should also detect abbreviated like NW or N-W, but for some like SE, NE, we cannot know if this should be in french or english
+    ])
+});
 
 pub static STREET_NUMBER_SUFFIXES: [&str; 7] = ["e", "er", "re", "th", "st", "nd", "rd"];
 
-pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<String, String>> = Lazy::new(|| {
-    let mut map = HashMap::new();
-
-    // French accented vowels - lowercase
-    map.insert("ème".to_string(), "e".to_string());
-    map.insert("eme".to_string(), "e".to_string());
-    map.insert("ième".to_string(), "e".to_string());
-    map.insert("ieme".to_string(), "e".to_string());
-    map.insert("ère".to_string(), "re".to_string());
-    map.insert("ere".to_string(), "re".to_string());
-    map.insert("ière".to_string(), "re".to_string());
-    map.insert("iere".to_string(), "re".to_string());
-    map.insert("ier".to_string(), "er".to_string());
-
-    map
+pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("ème", "e"),
+        ("eme", "e"),
+        ("ième", "e"),
+        ("ieme", "e"),
+        ("ère", "re"),
+        ("ere", "re"),
+        ("ière", "re"),
+        ("iere", "re"),
+        ("ier", "er"),
+    ])
 });
 
 /// Normalize text by converting all Latin characters to ASCII equivalents using replace-all approach
@@ -303,6 +318,48 @@ pub fn unabbreviate_saint(text: &str) -> String {
     result = ste_period_lower
         .replace_all(&result, "${1}sainte-")
         .to_string();
+
+    result
+}
+
+/// Normalize number suffixes in text
+/// This replaces longer forms like "ième" with their short forms like "e"
+/// Only applies to suffixes preceded by a number and followed by a space or end of string
+pub fn unabbreviate_number_suffixes(text: &str) -> String {
+    let mut result = text.to_string();
+
+    // Use regex to find patterns like "123ième " or "123ième$" and replace only the suffix part
+    for (original, replacement) in REPLACE_NUMBER_SUFFIXES_MAP.iter() {
+        let pattern = format!(
+            r"(\d+){}(\s|$)",
+            regex::escape(original.to_lowercase().as_str())
+        );
+        if let Ok(re) = regex::Regex::new(&pattern) {
+            result = re
+                .replace_all(&result, |caps: &regex::Captures| {
+                    format!("{}{}{}", &caps[1], replacement, &caps[2])
+                })
+                .to_string();
+        }
+    }
+
+    result
+}
+
+pub fn standardize_orientation(text: &str) -> String {
+    let mut result = text.to_string();
+
+    // Apply all replacements from the map
+    for (original, replacement) in REPLACE_ORIENTATIONS_MAP.iter() {
+        let pattern = format!(r"(\s){}$", regex::escape(original.to_lowercase().as_str()));
+        if let Ok(re) = regex::Regex::new(&pattern) {
+            result = re
+                .replace_all(&result, |caps: &regex::Captures| {
+                    format!("{}{}", &caps[1], replacement)
+                })
+                .to_string();
+        }
+    }
 
     result
 }
@@ -717,5 +774,26 @@ mod tests {
 
         // Test that it doesn't change "st" without dash or period
         assert_eq!(unabbreviate_saint("Rue st jean"), "Rue st jean");
+    }
+
+    #[test]
+    fn test_unabbreviate_number_suffixes() {
+        assert_eq!(unabbreviate_number_suffixes("Avenue 1ère"), "Avenue 1re");
+        assert_eq!(unabbreviate_number_suffixes("123ième "), "123e ");
+        assert_eq!(unabbreviate_number_suffixes("123ième"), "123e");
+        assert_eq!(unabbreviate_number_suffixes("123ère "), "123re ");
+        assert_eq!(unabbreviate_number_suffixes("123ère"), "123re");
+        assert_eq!(unabbreviate_number_suffixes("123ieme "), "123e ");
+        assert_eq!(unabbreviate_number_suffixes("123ieme"), "123e");
+        assert_eq!(unabbreviate_number_suffixes("123ème "), "123e ");
+        assert_eq!(unabbreviate_number_suffixes("123ème"), "123e");
+        assert_eq!(unabbreviate_number_suffixes("123eme "), "123e ");
+        assert_eq!(unabbreviate_number_suffixes("123eme"), "123e");
+        assert_eq!(unabbreviate_number_suffixes("123ière "), "123re ");
+        assert_eq!(unabbreviate_number_suffixes("123ière"), "123re");
+        assert_eq!(unabbreviate_number_suffixes("123iere "), "123re ");
+        assert_eq!(unabbreviate_number_suffixes("123iere"), "123re");
+        assert_eq!(unabbreviate_number_suffixes("123ier "), "123er ");
+        assert_eq!(unabbreviate_number_suffixes("123ier"), "123er");
     }
 }

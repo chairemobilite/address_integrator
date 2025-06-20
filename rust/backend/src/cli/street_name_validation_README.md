@@ -109,7 +109,7 @@ cargo test street_name_validation
 
 - `Municipality`: Simple struct for CLI display
 - `AllStreetNames`: Container for street names from all sources
-- `StreetNameComparer`: Advanced street name comparison logic
+- `StreetNameParser`: Advanced street name comparison logic
 - `normalize_street_name()`: Standardization for comparison
 - `analyze_and_display_results()`: Core analysis algorithm
 - `run_street_name_validation_cli()`: Main CLI entry point

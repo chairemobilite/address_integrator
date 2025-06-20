@@ -18,13 +18,7 @@ pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
     let query = format!(
         r#"
         INSERT INTO {} (
-            municipality_code, borough_code, street_name, normalized_street_name,
-            generic, specific, determinant, orientation, postal_full_name,
-            sign_name, postal_municipality_name, alt_names, is_number, "number",
-            number_suffix, property_registry_street_name, openstreetmap_street_name,
-            aq_route_street_name, stat_can_oda_street_name, quebec_odonym_name,
-            dgeq_odonym_no_sequence, in_property_registry, in_quebec_odonyms,
-            in_openstreetmap, in_stat_can_oda, in_dgeq, in_adresses_quebec, note
+            *
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
             $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
@@ -37,12 +31,16 @@ pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
     let record = sqlx::query(&query)
         .bind(street.municipality_code)
         .bind(&street.borough_code)
-        .bind(&street.street_name)
+        .bind(&street.corrected_street_name)
         .bind(&street.normalized_street_name)
         .bind(&street.generic)
+        .bind(&street.generic_normalized)
         .bind(&street.specific)
+        .bind(&street.specific_normalized)
         .bind(&street.determinant)
+        .bind(&street.determinant_normalized)
         .bind(&street.orientation)
+        .bind(&street.orientation_normalized)
         .bind(&street.postal_full_name)
         .bind(&street.sign_name)
         .bind(&street.postal_municipality_name)
@@ -267,12 +265,16 @@ pub async fn get_combined_streets_by_municipality(
             uuid: row.get("uuid"),
             municipality_code: row.get("municipality_code"),
             borough_code: row.get("borough_code"),
-            street_name: row.get("street_name"),
+            corrected_street_name: row.get("corrected_street_name"),
             normalized_street_name: row.get("normalized_street_name"),
             generic: row.get("generic"),
+            generic_normalized: row.get("generic_normalized"),
             specific: row.get("specific"),
+            specific_normalized: row.get("specific_normalized"),
             determinant: row.get("determinant"),
+            determinant_normalized: row.get("determinant_normalized"),
             orientation: row.get("orientation"),
+            orientation_normalized: row.get("orientation_normalized"),
             postal_full_name: row.get("postal_full_name"),
             sign_name: row.get("sign_name"),
             postal_municipality_name: row.get("postal_municipality_name"),
@@ -344,11 +346,15 @@ pub async fn insert_or_update_combined_street(street: &CombinedStreet) -> Result
 
         sqlx::query(&update_query)
             .bind(&street.borough_code)
-            .bind(&street.street_name)
+            .bind(&street.corrected_street_name)
             .bind(&street.generic)
+            .bind(&street.generic_normalized)
             .bind(&street.specific)
+            .bind(&street.specific_normalized)
             .bind(&street.determinant)
+            .bind(&street.determinant_normalized)
             .bind(&street.orientation)
+            .bind(&street.orientation_normalized)
             .bind(&street.postal_full_name)
             .bind(&street.sign_name)
             .bind(&street.postal_municipality_name)
@@ -417,12 +423,16 @@ pub async fn insert_combined_streets_batch(streets: &[CombinedStreet]) -> Result
         let record = sqlx::query(&query)
             .bind(street.municipality_code)
             .bind(&street.borough_code)
-            .bind(&street.street_name)
+            .bind(&street.corrected_street_name)
             .bind(&street.normalized_street_name)
             .bind(&street.generic)
+            .bind(&street.generic_normalized)
             .bind(&street.specific)
+            .bind(&street.specific_normalized)
             .bind(&street.determinant)
+            .bind(&street.determinant_normalized)
             .bind(&street.orientation)
+            .bind(&street.orientation_normalized)
             .bind(&street.postal_full_name)
             .bind(&street.sign_name)
             .bind(&street.postal_municipality_name)

@@ -4,327 +4,26 @@ use dialoguer::{theme::ColorfulTheme, Select};
 use std::collections::{HashMap, HashSet};
 use strsim;
 
+use crate::cli::street_validation::actions::menu::handle_menu_selection;
 use crate::cli::street_validation::export::csv_export::export_to_csv;
 use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_ITEMS};
-use crate::cli::street_validation::persistence::{
-    save_ignored_street, save_street_validation, MunicipalityStreetData,
-};
 use crate::cli::street_validation::street_processing::process_perfect_matches;
+use crate::cli::street_validation::utils::display::{
+    display_pre_validation_stats, display_street_components,
+};
 use crate::cli::street_validation::utils::normalization::normalize_street_name;
 use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
-use crate::utils::street_name_comparison::{
-    extract_street_components, ParsedStreetName, StreetNameComparer,
-};
-use shared::types::combined_street_validations::CombinedStreetValidationType;
-
-/// Display street components with colored separators
-fn display_street_components(street_name: &str) {
-    // Extract components
-    let (_normalized, generic, specific, determinant, orientation, number, number_suffix) =
-        extract_street_components(street_name);
-
-    // Generic (street type)
-    if let Some(gen) = &generic {
-        print!("{}", gen.cyan());
-    } else {
-        print!("{}", "gen".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Determinant
-    if let Some(det) = &determinant {
-        print!("{}", det.magenta());
-    } else {
-        print!("{}", "det".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Specific (main part)
-    if let Some(spec) = &specific {
-        print!("{}", spec.green());
-    } else {
-        print!("{}", "spec".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Number
-    if let Some(num) = &number {
-        print!("{}", num.to_string().yellow());
-    } else {
-        print!("{}", "#".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Number suffix
-    if let Some(suffix) = &number_suffix {
-        print!("{}", suffix.red().italic());
-    } else {
-        print!("{}", "# suff".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Orientation
-    if let Some(orient) = &orientation {
-        print!("{}", orient.blue());
-    } else {
-        print!("{}", "orient".dimmed().italic());
-    }
-
-    println!();
-}
-
-/// Process "keep" action for a street
-async fn process_keep_action(
-    street_name: &str,
-    normalized_name: &str,
-    sources: &Vec<String>,
-    municipality_code: i32,
-    existing_data: &MunicipalityStreetData,
-) -> Result<()> {
-    println!("  {} Keeping street name: {}", "✓".green(), street_name);
-
-    // Determine which sources this street appears in
-    let in_property_registry = sources.contains(&"PR".to_string());
-    let in_quebec_odonyms = sources.contains(&"QO".to_string());
-    let in_openstreetmap = sources.contains(&"OSM".to_string());
-    let in_stat_can_oda = sources.contains(&"ODA".to_string());
-    let in_dgeq = sources.contains(&"DGEQ".to_string());
-    let in_adresses_quebec = sources.contains(&"AQ".to_string());
-
-    // Create source tuple for the save function
-    let sources_tuple = (
-        in_property_registry,
-        in_quebec_odonyms,
-        in_openstreetmap,
-        in_stat_can_oda,
-        in_dgeq,
-        in_adresses_quebec,
-    );
-
-    // Save the street with "keep" action
-    if let Err(e) = save_street_validation(
-        street_name,
-        normalized_name,
-        CombinedStreetValidationType::Keep,
-        municipality_code,
-        None, // No new name for "keep" action
-        Some("User selected to keep this street name"),
-        sources_tuple,
-        existing_data,
-    )
-    .await
-    {
-        println!(
-            "  {} Error saving street validation: {}",
-            "❌".red(),
-            e.to_string().red()
-        );
-    } else {
-        println!("  {} Street saved successfully", "✓".green());
-    }
-
-    Ok(())
-}
-
-/// Process "replace" action for a street
-async fn process_replace_action(
-    _street_name: &str,
-    _normalized_name: &str,
-    _sources: &Vec<String>,
-    _municipality_code: i32,
-    _existing_data: &MunicipalityStreetData,
-) -> Result<()> {
-    // "replace by similar name found in other sources"
-    println!(
-        "  {} Replace functionality will be implemented soon",
-        "⚠️".yellow()
-    );
-    // TODO: Implement replace functionality
-
-    Ok(())
-}
-
-/// Process "ignore_all" action for a street
-async fn process_ignore_all_action(
-    street_name: &str,
-    normalized_name: &str,
-    _sources: &Vec<String>,
-    _municipality_code: i32,
-    _existing_data: &MunicipalityStreetData,
-) -> Result<()> {
-    println!(
-        "  {} Ignoring street name globally: {}",
-        "✓".green(),
-        street_name
-    );
-
-    // Save the street with "ignore_all" action - municipality_code is None for global ignore
-    if let Err(e) = save_ignored_street(
-        street_name,
-        normalized_name,
-        None, // No municipality code for global ignore
-        Some("User selected to ignore this street name globally"),
-    )
-    .await
-    {
-        println!(
-            "  {} Error saving ignored street: {}",
-            "❌".red(),
-            e.to_string().red()
-        );
-    } else {
-        println!(
-            "  {} Street added to global ignore list successfully",
-            "✓".green()
-        );
-    }
-
-    Ok(())
-}
-
-/// Process "ignore_municipality" action for a street
-async fn process_ignore_municipality_action(
-    street_name: &str,
-    normalized_name: &str,
-    _sources: &Vec<String>,
-    municipality_code: i32,
-    _existing_data: &MunicipalityStreetData,
-) -> Result<()> {
-    println!(
-        "  {} Ignoring street name for municipality {}: {}",
-        "✓".green(),
-        municipality_code,
-        street_name
-    );
-
-    // Save the street with "ignore_municipality" action
-    if let Err(e) = save_ignored_street(
-        street_name,
-        normalized_name,
-        Some(municipality_code), // Specific municipality code
-        Some(&format!(
-            "User selected to ignore this street name for municipality {}",
-            municipality_code
-        )),
-    )
-    .await
-    {
-        println!(
-            "  {} Error saving ignored street: {}",
-            "❌".red(),
-            e.to_string().red()
-        );
-    } else {
-        println!(
-            "  {} Street added to municipality ignore list successfully",
-            "✓".green()
-        );
-    }
-
-    Ok(())
-}
-
-/// Process user's menu selection
-async fn handle_menu_selection(
-    selection_index: usize,
-    street_name: &str,
-    normalized_name: &str,
-    sources: &Vec<String>,
-    municipality_code: i32,
-    existing_data: &MunicipalityStreetData,
-) -> Result<()> {
-    match selection_index {
-        0 => {
-            // "keep as is as a separate street name"
-            process_keep_action(
-                street_name,
-                normalized_name,
-                sources,
-                municipality_code,
-                existing_data,
-            )
-            .await
-        }
-        1 => {
-            // "replace by similar name found in other sources"
-            process_replace_action(
-                street_name,
-                normalized_name,
-                sources,
-                municipality_code,
-                existing_data,
-            )
-            .await
-        }
-        3 => {
-            // "ignore for all municipalities (i)"
-            process_ignore_all_action(
-                street_name,
-                normalized_name,
-                sources,
-                municipality_code,
-                existing_data,
-            )
-            .await
-        }
-        4 => {
-            // "ignore only for this municipality (m)"
-            process_ignore_municipality_action(
-                street_name,
-                normalized_name,
-                sources,
-                municipality_code,
-                existing_data,
-            )
-            .await
-        }
-        // Add other actions here as they are implemented
-        _ => {
-            println!("  {} Action not yet implemented", "⚠️".yellow());
-            Ok(())
-        }
-    }
-}
+use crate::utils::street_names::parse_street_name;
+use shared::types::combined_streets::ParsedStreetName;
 
 /// Analyze street names and display results with interactive prompts
 pub async fn analyze_and_display_results(
     street_data: &AllStreetNames,
     municipality_code: i32,
     stop_at_all_streets: bool,
-    existing_data: &crate::cli::street_validation::persistence::MunicipalityStreetData,
+    existing_combined_street_data: &crate::cli::street_validation::persistence::CombinedStreetData,
 ) -> Result<()> {
-    println!();
-    println!("{}", "📊 Street Name Analysis & Statistics".bold().blue());
-    println!("{}", "====================================".blue());
-
-    // Display existing data statistics
-    println!("{}", "🔄 Existing Data:".bold().blue());
-    println!(
-        "   • Combined Streets: {}",
-        existing_data.combined_streets.len()
-    );
-    println!(
-        "   • Street Validations: {}",
-        existing_data.street_validations.len()
-    );
-
-    if street_data.quebec_odonyms.is_empty()
-        && street_data.openstreetmap.is_empty()
-        && street_data.stat_can_oda.is_empty()
-        && street_data.dgeq.is_empty()
-        && street_data.adresses_quebec.is_empty()
-        && street_data.property_registry.is_empty()
-    {
-        println!("   {} No street names found from any source", "⚠️".yellow());
-        return Ok(());
-    }
-
-    let comparer = StreetNameComparer::new().await?;
+    display_pre_validation_stats(street_data, existing_combined_street_data)?;
 
     let odonym_normalized: HashSet<String> = street_data
         .quebec_odonyms
@@ -449,9 +148,8 @@ pub async fn analyze_and_display_results(
         process_perfect_matches(
             &streets_in_all_sources,
             street_data,
-            &comparer,
             municipality_code,
-            existing_data,
+            existing_combined_street_data,
         )
         .await?;
     }
@@ -475,9 +173,9 @@ pub async fn analyze_and_display_results(
         println!("\n   {} Streets present in all sources:", "✅".green());
         for street in &streets_in_all_sources {
             // Check if this street is already saved or ignored
-            if existing_data.is_ignored(street) {
+            if existing_combined_street_data.is_ignored(street) {
                 println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
-            } else if existing_data.has_street(street) {
+            } else if existing_combined_street_data.has_street(street) {
                 println!(
                     "      • {} {}",
                     "✓".green(),
@@ -498,9 +196,9 @@ pub async fn analyze_and_display_results(
         println!("      (These will be processed for validation)");
         for street in &streets_missing_sources {
             // Check if this street is already saved or ignored
-            if existing_data.is_ignored(street) {
+            if existing_combined_street_data.is_ignored(street) {
                 println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
-            } else if existing_data.has_street(street) {
+            } else if existing_combined_street_data.has_street(street) {
                 println!(
                     "      • {} {}",
                     "✓".green(),
@@ -541,7 +239,7 @@ pub async fn analyze_and_display_results(
     // First, identify all streets that will be processed
     for street1 in &unique_streets {
         // Skip streets that are already in the ignored list
-        if existing_data.is_ignored(street1) {
+        if existing_combined_street_data.is_ignored(street1) {
             println!(
                 "   {} {} {}",
                 "🚫".red(),
@@ -552,7 +250,7 @@ pub async fn analyze_and_display_results(
         }
 
         // Skip streets that are already in the combined streets
-        if existing_data.has_street(street1) {
+        if existing_combined_street_data.has_street(street1) {
             println!(
                 "   {} {} {}",
                 "✓".green(),
@@ -608,6 +306,14 @@ pub async fn analyze_and_display_results(
         streets_missing_sources.iter().collect::<Vec<_>>()
     };
 
+    // Pre-parse all streets and get street parts
+    println!("Pre-parsing all streets and getting street parts...");
+    let mut parsed_streets: HashMap<&String, ParsedStreetName> = HashMap::new();
+    for street in &streets_to_iterate {
+        let parsed = parse_street_name(street, municipality_code)?;
+        parsed_streets.insert(street, parsed);
+    }
+
     // Sort the streets alphabetically for consistent display
     println!("Sorting streets alphabetically...");
     let mut sorted_streets = streets_to_iterate.clone();
@@ -617,7 +323,12 @@ pub async fn analyze_and_display_results(
     println!("Precomputing processed core names...");
     let mut processed_core_names: HashMap<&String, String> = HashMap::new();
     for street in &sorted_streets {
-        let core_name = comparer.get_processed_core_name(street);
+        let core_name = parsed_streets
+            .get(street)
+            .unwrap()
+            .specific
+            .clone()
+            .unwrap_or_default();
         processed_core_names.insert(street, core_name);
     }
 
@@ -633,7 +344,7 @@ pub async fn analyze_and_display_results(
     println!("Precomputing parsed streets...");
     let mut parsed_streets: HashMap<&String, ParsedStreetName> = HashMap::new();
     for street in &sorted_streets {
-        let parsed = comparer.parse(street);
+        let parsed = parse_street_name(street, municipality_code)?;
         parsed_streets.insert(street, parsed);
     }
 
@@ -654,8 +365,10 @@ pub async fn analyze_and_display_results(
             prompt_counter, total_count, street1
         );
 
+        let parsed_street = parsed_streets.get(street1).unwrap();
+
         // Display street components
-        display_street_components(street1);
+        display_street_components(&parsed_street);
 
         // Check if this street is present in all sources
         let sources = &sources_abbrev_by_unique_street[(*street1).as_str()];
@@ -676,7 +389,7 @@ pub async fn analyze_and_display_results(
             );
 
             // Display street components
-            display_street_components(street1);
+            display_street_components(&parsed_street);
 
             // Show alt_names if available for OpenStreetMap streets
             if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {
@@ -707,7 +420,7 @@ pub async fn analyze_and_display_results(
                     &normalized_names.get(street1).unwrap(),
                     sources,
                     municipality_code,
-                    existing_data,
+                    existing_combined_street_data,
                 )
                 .await?;
             }
@@ -727,7 +440,7 @@ pub async fn analyze_and_display_results(
             let parsed_street2 = parsed_streets.get(street2).unwrap();
 
             // If both streets have numbers, they must match exactly to be considered
-            if parsed_street1.is_number && parsed_street2.is_number {
+            if parsed_street1.number.is_some() && parsed_street2.number.is_some() {
                 // If the numbers don't match exactly, skip this comparison
                 if parsed_street1.number != parsed_street2.number {
                     continue;
@@ -895,7 +608,7 @@ pub async fn analyze_and_display_results(
                     &normalized_names.get(street1).unwrap(),
                     sources,
                     municipality_code,
-                    existing_data,
+                    existing_combined_street_data,
                 )
                 .await?;
             }
@@ -913,7 +626,7 @@ pub async fn analyze_and_display_results(
             }
 
             // Display street components
-            display_street_components(street1);
+            display_street_components(&parsed_street);
 
             // Show alt_names if available for OpenStreetMap streets
             if let Some(alt_names) = find_osm_alt_names(street1, &street_data.openstreetmap) {
@@ -953,7 +666,7 @@ pub async fn analyze_and_display_results(
                     &normalized_names.get(street1).unwrap(),
                     sources,
                     municipality_code,
-                    existing_data,
+                    existing_combined_street_data,
                 )
                 .await?;
             }

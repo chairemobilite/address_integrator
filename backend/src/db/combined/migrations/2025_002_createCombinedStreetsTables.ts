@@ -70,16 +70,21 @@ export const up = async function (knex: Knex): Promise<void> {
         table.uuid('uuid').unique().notNullable().defaultTo(knex.raw('gen_random_uuid()'));
 
         // Basic street information
-        table.integer('municipality_code');
+        table.integer('municipality_code').notNullable();
         table.string('borough_code');
 
         // Original street information
-        table.string('street_name').notNullable(); // e.g. "Rue des Étoiles Ouest"
+        table.string('corrected_street_name').notNullable(); // e.g. "Rue des Étoiles Ouest"
         table.string('normalized_street_name').notNullable(); // e.g. "rue des etoiles ouest"
+
         table.string('generic').nullable(); // e.g. "Rue"
+        table.string('generic_normalized').nullable(); // e.g. "rue"
         table.string('specific').nullable(); // e.g. "Étoiles" (Core)
+        table.string('specific_normalized').nullable(); // e.g. "etoiles"
         table.string('determinant').nullable(); // e.g. "des"
+        table.string('determinant_normalized').nullable(); // e.g. "des"
         table.string('orientation').nullable(); // e.g. "Ouest"
+        table.string('orientation_normalized').nullable(); // e.g. "ouest"
 
         table.string('postal_full_name').nullable();
         table.string('sign_name').nullable();

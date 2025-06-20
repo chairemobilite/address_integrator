@@ -57,9 +57,10 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
         println!("   {}: {}", "Mode".bold(), "You will be prompted only for streets that are not yet validated/saved as combined street".magenta());
     }
 
-    // Load existing street data for this municipality
+    // Load existing combined street data for this municipality
+    // (combined streets, street validations and ignored streets)
     let municipality_code = selected_municipality.code_int.unwrap();
-    let existing_street_data =
+    let existing_combined_street_data =
         match super::street_validation::persistence::load_municipality_street_data(
             municipality_code,
         )
@@ -73,10 +74,11 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
                     e.to_string().yellow()
                 );
                 println!("Continuing with empty street data...");
-                super::street_validation::persistence::MunicipalityStreetData::new()
+                super::street_validation::persistence::CombinedStreetData::new()
             }
         };
 
+    // Fetch all street names from all sources
     let street_data =
         match super::street_validation::data_fetcher::fetch_all_street_names_from_sources(
             municipality_code,
@@ -90,11 +92,12 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
             }
         };
 
+    // Analyse/validate data and display results and stats
     if let Err(e) = super::street_validation::analysis::analyze_and_display_results(
         &street_data,
         municipality_code,
         stop_at_all_streets,
-        &existing_street_data,
+        &existing_combined_street_data,
     )
     .await
     {
@@ -103,7 +106,7 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
     }
 
     println!();
-    println!("🎉 Street name analysis completed!");
+    println!("Street name analysis completed!");
 
     Ok(())
 }

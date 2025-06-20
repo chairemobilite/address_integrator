@@ -8,14 +8,18 @@ pub struct CombinedStreet {
     pub uuid: Option<String>,
 
     // Regular fields
-    pub municipality_code: Option<i32>,
+    pub municipality_code: i32,
     pub borough_code: Option<String>,
-    pub street_name: String,
+    pub corrected_street_name: String, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e"
     pub normalized_street_name: String,
     pub generic: Option<String>,
+    pub generic_normalized: Option<String>,
     pub specific: Option<String>,
+    pub specific_normalized: Option<String>,
     pub determinant: Option<String>,
+    pub determinant_normalized: Option<String>,
     pub orientation: Option<String>,
+    pub orientation_normalized: Option<String>,
     pub postal_full_name: Option<String>,
     pub sign_name: Option<String>,
     pub postal_municipality_name: Option<String>,
@@ -38,37 +42,49 @@ pub struct CombinedStreet {
     pub note: Option<String>,
 }
 
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+pub struct ParsedStreetName {
+    pub municipality_code: i32,
+    pub original: String,
+    pub corrected: String, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e"
+    pub normalized: String,
+    pub generic: Option<String>,
+    pub generic_normalized: Option<String>,
+    pub specific: Option<String>,
+    pub specific_normalized: Option<String>,
+    pub determinant: Option<String>,
+    pub determinant_normalized: Option<String>,
+    pub orientation: Option<String>,
+    pub orientation_normalized: Option<String>,
+    pub number: Option<i32>,
+    pub number_suffix: Option<String>,
+}
+
 impl CombinedStreet {
     /// Create a new combined street record
-    pub fn new(
-        street_name: &str,
-        normalized_street_name: &str,
-        generic: Option<&str>,
-        specific: Option<&str>,
-        determinant: Option<&str>,
-        orientation: Option<&str>,
-        municipality_code: Option<i32>,
-        number: Option<i32>,
-        number_suffix: Option<&str>,
-    ) -> Self {
+    pub fn new(parsed_street_name: &ParsedStreetName) -> Self {
         Self {
             id: None,
             uuid: None,
-            municipality_code,
+            municipality_code: parsed_street_name.municipality_code,
             borough_code: None,
-            street_name: street_name.to_string(),
-            normalized_street_name: normalized_street_name.to_string(),
-            generic: generic.map(|s| s.to_string()),
-            specific: specific.map(|s| s.to_string()),
-            determinant: determinant.map(|s| s.to_string()),
-            orientation: orientation.map(|s| s.to_string()),
+            corrected_street_name: parsed_street_name.corrected.clone(),
+            normalized_street_name: parsed_street_name.normalized.clone(),
+            generic: parsed_street_name.generic.clone(),
+            generic_normalized: parsed_street_name.generic_normalized.clone(),
+            specific: parsed_street_name.specific.clone(),
+            specific_normalized: parsed_street_name.specific_normalized.clone(),
+            determinant: parsed_street_name.determinant.clone(),
+            determinant_normalized: parsed_street_name.determinant_normalized.clone(),
+            orientation: parsed_street_name.orientation.clone(),
+            orientation_normalized: parsed_street_name.orientation_normalized.clone(),
             postal_full_name: None,
             sign_name: None,
             postal_municipality_name: None,
             alt_names: None,
-            is_number: number.is_some(),
-            number: number,
-            number_suffix: number_suffix.map(|s| s.to_string()),
+            is_number: parsed_street_name.number.is_some(),
+            number: parsed_street_name.number,
+            number_suffix: parsed_street_name.number_suffix.clone(),
             property_registry_street_name: None,
             openstreetmap_street_name: None,
             aq_route_street_name: None,

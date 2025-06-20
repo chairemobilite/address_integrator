@@ -178,18 +178,9 @@ async fn test_process_perfect_matches() {
         .await
         .expect("Failed to load existing street data");
 
-    // Create a street name comparer - use the synchronous test version for unit tests
-    let comparer = backend::utils::street_name_comparison::create_test_comparer();
-
     // Process the perfect matches
-    let result = process_perfect_matches(
-        &streets,
-        &street_data,
-        &comparer,
-        municipality_code,
-        &existing_data,
-    )
-    .await;
+    let result =
+        process_perfect_matches(&streets, &street_data, municipality_code, &existing_data).await;
 
     assert!(result.is_ok(), "Failed to process perfect matches");
 

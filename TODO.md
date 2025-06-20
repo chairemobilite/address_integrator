@@ -14,3 +14,4 @@
 - [ ] Some street names in property registry has latin accents, others not (latin characters are correclty dealt with already). Street name is usually in uppercase and the Avenue with numbers can be reversed (Avenue 3e instead or 3e Avenue). We need to be able to deal with these issues
 - [ ] Deal with street names that are different left and right on municipal boundaries (AqGeoRoutes)
 - [ ] Remove created_at and updated_at from types and queries
+- [ ] Add more test for street parsing (Rue de la Rue, Rue du Lac de la Rue, Rue Grande Allée, Rue de la Grande Allée, Grande Allée, Grand Boulevard, etc.)
