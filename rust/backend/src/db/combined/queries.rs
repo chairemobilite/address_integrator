@@ -3,6 +3,7 @@ use shared::types::combined_street_validations::CombinedStreetValidation;
 use shared::types::CombinedStreet;
 use sqlx::postgres::PgRow;
 use sqlx::Row;
+use std::collections::HashMap;
 
 use crate::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
@@ -107,25 +108,28 @@ pub async fn record_combined_street_validation(action: &CombinedStreetValidation
     Ok(record.get("id"))
 }
 
-pub async fn get_combined_street_validations_by_municipality(
+pub async fn get_combined_street_validations_by_street_name_by_municipality(
     municipality_code: i32,
-) -> Result<Vec<CombinedStreetValidation>> {
+) -> Result<HashMap<String, Vec<CombinedStreetValidation>>> {
     let pool = get_shared_pool(None, Some(false)).await;
-    let table = get_full_combined_street_validations_table();
+    let validations_table = get_full_combined_street_validations_table();
+    let streets_table = get_full_combined_streets_table();
 
     let query = format!(
         r#"
-        SELECT id, combined_street_id, action, action_details, 
-        core_similarity_percentage, global_similarity_percentage, 
-        municipality_code, related_to_property_registry,
-        related_to_quebec_odonyms, related_to_openstreetmap, 
-        related_to_stat_can_oda, related_to_dgeq, 
-        related_to_adresses_quebec, old_name, new_name
-        FROM {}
-        WHERE municipality_code = $1
-        ORDER BY old_name
+        SELECT v.id, v.combined_street_id, v.action, v.action_details, 
+        v.core_similarity_percentage, v.global_similarity_percentage, 
+        v.municipality_code, v.related_to_property_registry,
+        v.related_to_quebec_odonyms, v.related_to_openstreetmap, 
+        v.related_to_stat_can_oda, v.related_to_dgeq, 
+        v.related_to_adresses_quebec, v.old_name, v.new_name,
+        s.normalized_street_name
+        FROM {} v
+        LEFT JOIN {} s ON v.combined_street_id = s.id
+        WHERE v.municipality_code = $1
+        ORDER BY s.normalized_street_name
         "#,
-        table
+        validations_table, streets_table
     );
 
     let rows = sqlx::query(&query)
@@ -133,10 +137,12 @@ pub async fn get_combined_street_validations_by_municipality(
         .fetch_all(&pool)
         .await?;
 
-    // Convert rows to CombinedStreetValidation objects
-    let validations = rows
-        .into_iter()
-        .map(|row: PgRow| CombinedStreetValidation {
+    // Create a HashMap to group validations by normalized street name
+    let mut validations_by_name: HashMap<String, Vec<CombinedStreetValidation>> = HashMap::new();
+
+    // Process each row and group by normalized street name
+    for row in rows {
+        let validation = CombinedStreetValidation {
             id: row.get("id"),
             combined_street_id: row.get("combined_street_id"),
             action: row.get("action"),
@@ -152,10 +158,31 @@ pub async fn get_combined_street_validations_by_municipality(
             related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
             old_name: row.get("old_name"),
             new_name: row.get("new_name"),
-        })
-        .collect();
+        };
 
-    Ok(validations)
+        // Get the normalized street name
+        let normalized_name: Option<String> = row.get("normalized_street_name");
+
+        // If we have a combined_street_id but no normalized_street_name, that's an error
+        let key = if validation.combined_street_id.is_some() {
+            normalized_name.ok_or_else(|| {
+                anyhow::anyhow!("Missing normalized_street_name for validation ID {} with combined_street_id {}", 
+                    validation.id.unwrap(),
+                    validation.combined_street_id.unwrap())
+            })?
+        } else {
+            // If there's no combined_street_id, that's an error - throw it
+            return Err(anyhow::anyhow!(
+                "Missing combined_street_id for validation ID {}",
+                validation.id.unwrap()
+            ));
+        };
+
+        // Add the validation to the appropriate group
+        validations_by_name.entry(key).or_default().push(validation);
+    }
+
+    Ok(validations_by_name)
 }
 
 pub async fn get_combined_street_validation_by_id(

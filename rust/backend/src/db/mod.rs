@@ -34,6 +34,7 @@ pub mod property_registry {
 }
 
 pub mod combined {
+    pub mod combined_streets_ignored;
     pub mod connection;
     pub mod queries;
 }
@@ -77,12 +78,6 @@ async fn create_pool(test_mode: bool) -> Pool<Postgres> {
     let database_url = format!(
         "postgres://{}:{}@{}:{}/{}",
         user, password, host, port, db_name
-    );
-
-    println!("🔌 Creating database pool");
-    println!(
-        "🔄 Using database URL: {}",
-        database_url.replace(&password, "********")
     );
 
     // Create pool with appropriate configuration based on test mode

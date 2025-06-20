@@ -13,3 +13,4 @@
 - [ ] use a crate to convert automatically from geo types/geojson to wkt/postgis (postgis?, geo_postgis? wkt?)
 - [ ] Some street names in property registry has latin accents, others not (latin characters are correclty dealt with already). Street name is usually in uppercase and the Avenue with numbers can be reversed (Avenue 3e instead or 3e Avenue). We need to be able to deal with these issues
 - [ ] Deal with street names that are different left and right on municipal boundaries (AqGeoRoutes)
+- [ ] Remove created_at and updated_at from types and queries

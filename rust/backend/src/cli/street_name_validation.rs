@@ -1,13 +1,14 @@
 use anyhow::Result;
 use colored::*;
-use dialoguer::{theme::ColorfulTheme, Select};
+// use dialoguer::{theme::ColorfulTheme, Select};
 
 /// Main CLI function for street name validation
-pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
-    println!("{}", "🏘️  Street Name Validation CLI".bold().cyan());
-    println!("{}", "================================".cyan());
+pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result<()> {
+    println!("{}", "\n\n\nStreet Name Validation CLI".bold().cyan());
+    println!("{}", "==========================".cyan());
     println!();
 
+    // Get the municipality to validate
     let selected_municipality =
         match super::street_validation::input::municipality::get_municipality_input().await {
             Ok(municipality) => municipality,
@@ -17,8 +18,11 @@ pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
             }
         };
 
-    // If show_all wasn't provided via command line, ask the user interactively
-    let show_all = if show_all {
+    // If stop_at_all_streets wasn't provided via command line, ask the user interactively
+    // Uncomment if you want to ask the user for stop_at_all_streets flag at launch
+    // instead of using the default value from the command line
+    // Also uncomment "use dialoguer::{theme::ColorfulTheme, Select};" above
+    /* let stop_at_all_streets = if stop_at_all_streets {
         true
     } else {
         let theme = ColorfulTheme::default();
@@ -28,10 +32,10 @@ pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
             .default(0)
             .interact()?
             == 1
-    };
+    };*/
 
     println!();
-    println!("{}", "🎯 Selected Municipality:".bold().green());
+    println!("{}", "Selected Municipality:".bold().green());
     println!("   {}: {}", "ID".bold(), selected_municipality.id);
     println!(
         "   {}: {}",
@@ -43,8 +47,14 @@ pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
         "Name".bold(),
         selected_municipality.name.cyan()
     );
-    if show_all {
-        println!("   {}: {}", "Mode".bold(), "Showing ALL streets".magenta());
+    if stop_at_all_streets {
+        println!(
+            "   {}: {}",
+            "Mode".bold(),
+            "You will be prompted for each street, including already saved streets, perfect matches and ignored streets".magenta()
+        );
+    } else {
+        println!("   {}: {}", "Mode".bold(), "You will be prompted only for streets that are not yet validated/saved as combined street".magenta());
     }
 
     // Load existing street data for this municipality
@@ -83,7 +93,7 @@ pub async fn run_street_name_validation_cli(show_all: bool) -> Result<()> {
     if let Err(e) = super::street_validation::analysis::analyze_and_display_results(
         &street_data,
         municipality_code,
-        show_all,
+        stop_at_all_streets,
         &existing_street_data,
     )
     .await

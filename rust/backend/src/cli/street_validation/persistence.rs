@@ -3,19 +3,24 @@ use colored::*;
 use shared::types::combined_street_validations::{
     CombinedStreetValidation, CombinedStreetValidationType,
 };
-use shared::types::CombinedStreet;
+use shared::types::{CombinedStreet, CombinedStreetIgnored};
 use std::collections::HashMap;
 
+use crate::db::combined::combined_streets_ignored::queries::{
+    get_ignored_street_names_by_street_name_by_municipality, insert_ignored_street_name,
+};
 use crate::db::combined::queries::{
-    get_combined_street_validations_by_municipality, get_combined_streets_by_municipality,
-    insert_combined_street, record_combined_street_validation,
+    get_combined_street_validations_by_street_name_by_municipality,
+    get_combined_streets_by_municipality, insert_combined_street,
+    record_combined_street_validation,
 };
 use crate::utils::street_name_comparison::extract_street_components;
 
 /// Struct to hold existing combined street data for a municipality
 pub struct MunicipalityStreetData {
     pub combined_streets: HashMap<String, CombinedStreet>,
-    pub street_validations: Vec<CombinedStreetValidation>,
+    pub street_validations: HashMap<String, Vec<CombinedStreetValidation>>,
+    pub ignored_streets: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
 }
 
 impl MunicipalityStreetData {
@@ -23,7 +28,8 @@ impl MunicipalityStreetData {
     pub fn new() -> Self {
         Self {
             combined_streets: HashMap::new(),
-            street_validations: Vec::new(),
+            street_validations: HashMap::new(),
+            ignored_streets: HashMap::new(),
         }
     }
 
@@ -32,17 +38,22 @@ impl MunicipalityStreetData {
         self.combined_streets.contains_key(normalized_name)
     }
 
+    /// Check if a street is in the ignored list
+    pub fn is_ignored(&self, normalized_name: &str) -> bool {
+        self.ignored_streets.contains_key(normalized_name)
+    }
+
     /// Get a street by its normalized name
     pub fn get_street(&self, normalized_name: &str) -> Option<&CombinedStreet> {
         self.combined_streets.get(normalized_name)
     }
 
     /// Get validations for a street
-    pub fn get_validations_for_street(&self, street_name: &str) -> Vec<&CombinedStreetValidation> {
-        self.street_validations
-            .iter()
-            .filter(|v| v.old_name.as_deref() == Some(street_name))
-            .collect()
+    pub fn get_validations_for_street(
+        &self,
+        street_name: &str,
+    ) -> Option<&Vec<CombinedStreetValidation>> {
+        self.street_validations.get(street_name)
     }
 }
 
@@ -66,12 +77,25 @@ pub async fn load_municipality_street_data(
         .collect();
 
     // Fetch street validations
-    let validations = get_combined_street_validations_by_municipality(municipality_code).await?;
+    let validations =
+        get_combined_street_validations_by_street_name_by_municipality(municipality_code).await?;
     println!("  {} existing street validations loaded", validations.len());
+
+    // Fetch ignored street names (both global and municipality-specific)
+    let ignored_streets =
+        get_ignored_street_names_by_street_name_by_municipality(Some(municipality_code)).await?;
+    println!("  {} ignored street names loaded", ignored_streets.len());
+
+    // Create a HashMap of normalized ignored street names
+    let ignored_streets_map: HashMap<String, CombinedStreetIgnored> = ignored_streets
+        .into_iter()
+        .map(|(street_name, street)| (street_name, street))
+        .collect();
 
     Ok(MunicipalityStreetData {
         combined_streets: streets_map,
         street_validations: validations,
+        ignored_streets: ignored_streets_map,
     })
 }
 
@@ -224,6 +248,44 @@ pub async fn save_perfect_match_street(
             "  {} Street already exists in database: {}",
             "ℹ️".blue(),
             street_name
+        );
+    }
+
+    Ok(())
+}
+
+/// Save a street as ignored (either globally or for a specific municipality)
+pub async fn save_ignored_street(
+    street_name: &str,
+    normalized_name: &str,
+    municipality_code: Option<i32>,
+    reason: Option<&str>,
+) -> Result<()> {
+    // Create a new ignored street record
+    let ignored_street = if let Some(code) = municipality_code {
+        CombinedStreetIgnored::for_municipality(normalized_name, code, reason)
+    } else {
+        CombinedStreetIgnored::global(normalized_name, reason)
+    };
+
+    // Insert the ignored street
+    let id = insert_ignored_street_name(&ignored_street).await?;
+
+    // Log the action
+    if let Some(code) = municipality_code {
+        println!(
+            "  {} Street '{}' added to ignored list for municipality {} with ID: {}",
+            "✓".green(),
+            street_name,
+            code,
+            id
+        );
+    } else {
+        println!(
+            "  {} Street '{}' added to global ignored list with ID: {}",
+            "✓".green(),
+            street_name,
+            id
         );
     }
 

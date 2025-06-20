@@ -13,9 +13,9 @@ use dotenv::dotenv;
     about = "Validate and analyze street names across different data sources"
 )]
 struct Cli {
-    /// Show all streets in prompts (including perfect matches)
-    #[arg(short, long)]
-    show_all: bool,
+    /// Wait for user input for each street in prompts (including already saved streets, perfect matches and ignored streets)
+    #[arg(short, long, default_value = "false")]
+    stop_at_all_streets: bool,
 }
 
 #[tokio::main]
@@ -27,7 +27,7 @@ async fn main() -> Result<()> {
     let args = Cli::parse();
 
     // Run the street name validation CLI
-    match run_street_name_validation_cli(args.show_all).await {
+    match run_street_name_validation_cli(args.stop_at_all_streets).await {
         Ok(_) => {
             println!(
                 "{}",

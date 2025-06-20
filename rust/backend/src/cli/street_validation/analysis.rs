@@ -6,7 +6,9 @@ use strsim;
 
 use crate::cli::street_validation::export::csv_export::export_to_csv;
 use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_ITEMS};
-use crate::cli::street_validation::persistence::{save_street_validation, MunicipalityStreetData};
+use crate::cli::street_validation::persistence::{
+    save_ignored_street, save_street_validation, MunicipalityStreetData,
+};
 use crate::cli::street_validation::street_processing::process_perfect_matches;
 use crate::cli::street_validation::utils::normalization::normalize_street_name;
 use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
@@ -147,6 +149,86 @@ async fn process_replace_action(
     Ok(())
 }
 
+/// Process "ignore_all" action for a street
+async fn process_ignore_all_action(
+    street_name: &str,
+    normalized_name: &str,
+    _sources: &Vec<String>,
+    _municipality_code: i32,
+    _existing_data: &MunicipalityStreetData,
+) -> Result<()> {
+    println!(
+        "  {} Ignoring street name globally: {}",
+        "✓".green(),
+        street_name
+    );
+
+    // Save the street with "ignore_all" action - municipality_code is None for global ignore
+    if let Err(e) = save_ignored_street(
+        street_name,
+        normalized_name,
+        None, // No municipality code for global ignore
+        Some("User selected to ignore this street name globally"),
+    )
+    .await
+    {
+        println!(
+            "  {} Error saving ignored street: {}",
+            "❌".red(),
+            e.to_string().red()
+        );
+    } else {
+        println!(
+            "  {} Street added to global ignore list successfully",
+            "✓".green()
+        );
+    }
+
+    Ok(())
+}
+
+/// Process "ignore_municipality" action for a street
+async fn process_ignore_municipality_action(
+    street_name: &str,
+    normalized_name: &str,
+    _sources: &Vec<String>,
+    municipality_code: i32,
+    _existing_data: &MunicipalityStreetData,
+) -> Result<()> {
+    println!(
+        "  {} Ignoring street name for municipality {}: {}",
+        "✓".green(),
+        municipality_code,
+        street_name
+    );
+
+    // Save the street with "ignore_municipality" action
+    if let Err(e) = save_ignored_street(
+        street_name,
+        normalized_name,
+        Some(municipality_code), // Specific municipality code
+        Some(&format!(
+            "User selected to ignore this street name for municipality {}",
+            municipality_code
+        )),
+    )
+    .await
+    {
+        println!(
+            "  {} Error saving ignored street: {}",
+            "❌".red(),
+            e.to_string().red()
+        );
+    } else {
+        println!(
+            "  {} Street added to municipality ignore list successfully",
+            "✓".green()
+        );
+    }
+
+    Ok(())
+}
+
 /// Process user's menu selection
 async fn handle_menu_selection(
     selection_index: usize,
@@ -179,6 +261,28 @@ async fn handle_menu_selection(
             )
             .await
         }
+        3 => {
+            // "ignore for all municipalities (i)"
+            process_ignore_all_action(
+                street_name,
+                normalized_name,
+                sources,
+                municipality_code,
+                existing_data,
+            )
+            .await
+        }
+        4 => {
+            // "ignore only for this municipality (m)"
+            process_ignore_municipality_action(
+                street_name,
+                normalized_name,
+                sources,
+                municipality_code,
+                existing_data,
+            )
+            .await
+        }
         // Add other actions here as they are implemented
         _ => {
             println!("  {} Action not yet implemented", "⚠️".yellow());
@@ -191,7 +295,7 @@ async fn handle_menu_selection(
 pub async fn analyze_and_display_results(
     street_data: &AllStreetNames,
     municipality_code: i32,
-    show_all: bool,
+    stop_at_all_streets: bool,
     existing_data: &crate::cli::street_validation::persistence::MunicipalityStreetData,
 ) -> Result<()> {
     println!();
@@ -333,9 +437,9 @@ pub async fn analyze_and_display_results(
     streets_in_all_sources.sort();
     streets_missing_sources.sort();
 
-    // --- Automatic processing for streets present in all sources (if show_all is false) ---
-    if !show_all && !streets_in_all_sources.is_empty() {
-        // Always process perfect matches regardless of show_all setting
+    // --- Automatic processing for streets present in all sources (if stop_at_all_streets is false) ---
+    if !stop_at_all_streets && !streets_in_all_sources.is_empty() {
+        // Always process perfect matches regardless of stop_at_all_streets setting
         println!("\n{}", "🔄 Processing perfect matches...".bold().green());
         println!(
             "   Found {} streets present in all sources",
@@ -370,7 +474,18 @@ pub async fn analyze_and_display_results(
     if !streets_in_all_sources.is_empty() {
         println!("\n   {} Streets present in all sources:", "✅".green());
         for street in &streets_in_all_sources {
-            println!("      • {}", street.green());
+            // Check if this street is already saved or ignored
+            if existing_data.is_ignored(street) {
+                println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
+            } else if existing_data.has_street(street) {
+                println!(
+                    "      • {} {}",
+                    "✓".green(),
+                    street.green().italic().dimmed()
+                );
+            } else {
+                println!("      • {}", street.green());
+            }
         }
     }
 
@@ -382,7 +497,18 @@ pub async fn analyze_and_display_results(
         );
         println!("      (These will be processed for validation)");
         for street in &streets_missing_sources {
-            println!("      • {}", street.yellow());
+            // Check if this street is already saved or ignored
+            if existing_data.is_ignored(street) {
+                println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
+            } else if existing_data.has_street(street) {
+                println!(
+                    "      • {} {}",
+                    "✓".green(),
+                    street.green().italic().dimmed()
+                );
+            } else {
+                println!("      • {}", street.yellow());
+            }
         }
     }
 
@@ -414,12 +540,38 @@ pub async fn analyze_and_display_results(
 
     // First, identify all streets that will be processed
     for street1 in &unique_streets {
+        // Skip streets that are already in the ignored list
+        if existing_data.is_ignored(street1) {
+            println!(
+                "   {} {} {}",
+                "🚫".red(),
+                "Ignored:".red().italic().dimmed(),
+                street1.red().italic().dimmed()
+            );
+            continue;
+        }
+
+        // Skip streets that are already in the combined streets
+        if existing_data.has_street(street1) {
+            println!(
+                "   {} {} {}",
+                "✓".green(),
+                "Already saved in combined streets:"
+                    .green()
+                    .italic()
+                    .dimmed(),
+                street1.green().italic().dimmed()
+            );
+            // Don't continue here, as we might still want to process these streets
+            // depending on the stop_at_all_streets flag
+        }
+
         // Check if this street is present in all sources
         let sources = &sources_abbrev_by_unique_street[(*street1).as_str()];
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
 
         // If not showing all, and street is in all sources, skip the prompt as it was automated.
-        if !show_all && is_in_all_sources {
+        if !stop_at_all_streets && is_in_all_sources {
             continue;
         }
 
@@ -427,7 +579,7 @@ pub async fn analyze_and_display_results(
         if !is_in_all_sources {
             // If not showing all streets, only add streets not in all sources
             streets_to_process.push(street1.clone());
-        } else if show_all {
+        } else if stop_at_all_streets {
             // If showing all streets, add streets in all sources too
             streets_to_process.push(street1.clone());
         }
@@ -442,11 +594,14 @@ pub async fn analyze_and_display_results(
     );
     println!("Streets in all sources: {}", streets_in_all_sources.len());
     println!("Total unique normalized streets: {}", all_streets.len());
-    println!("Show all streets: {}", if show_all { "Yes" } else { "No" });
+    println!(
+        "Show all streets: {}",
+        if stop_at_all_streets { "Yes" } else { "No" }
+    );
 
-    // Choose which streets to process based on the show_all flag
-    let streets_to_iterate = if show_all {
-        // Process all streets when show_all is true
+    // Choose which streets to process based on the stop_at_all_streets flag
+    let streets_to_iterate = if stop_at_all_streets {
+        // Process all streets when stop_at_all_streets is true
         unique_streets.iter().collect::<Vec<_>>()
     } else {
         // Process only streets missing from at least one source
@@ -488,7 +643,7 @@ pub async fn analyze_and_display_results(
         let prompt_counter = idx + 1;
 
         // Get total count based on which set we're using
-        let total_count = if show_all {
+        let total_count = if stop_at_all_streets {
             unique_streets.len()
         } else {
             streets_missing_sources.len()
@@ -507,7 +662,7 @@ pub async fn analyze_and_display_results(
         let is_in_all_sources = sources.len() == sources_with_abbrev.len();
 
         // If not showing all, and street is in all sources, skip the prompt as it was automated.
-        if !show_all && is_in_all_sources {
+        if !stop_at_all_streets && is_in_all_sources {
             continue;
         }
 
@@ -809,7 +964,7 @@ pub async fn analyze_and_display_results(
             "Progress: {} of {} streets processed{}",
             prompt_counter,
             total_count,
-            if show_all {
+            if stop_at_all_streets {
                 " (showing all streets)"
             } else {
                 " (showing only streets missing from sources)"

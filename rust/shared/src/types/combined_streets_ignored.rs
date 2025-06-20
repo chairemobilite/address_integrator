@@ -10,8 +10,6 @@ pub struct CombinedStreetIgnored {
     pub homogenized_street_name: String,
     pub municipality_code: Option<i32>,
     pub reason: Option<String>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
 }
 
 impl CombinedStreetIgnored {
@@ -26,8 +24,6 @@ impl CombinedStreetIgnored {
             homogenized_street_name: homogenized_street_name.to_string(),
             municipality_code,
             reason: reason.map(|s| s.to_string()),
-            created_at: None,
-            updated_at: None,
         }
     }
 
@@ -53,8 +49,6 @@ pub struct DbCombinedStreetIgnored {
     pub homogenized_street_name: String,
     pub municipality_code: Option<i32>,
     pub reason: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
 }
 
 #[cfg(test)]
@@ -97,8 +91,6 @@ mod tests {
             homogenized_street_name: "RUE PRIVEE".to_string(),
             municipality_code: None,
             reason: Some("Common private road designation".to_string()),
-            created_at: "2025-01-01T00:00:00Z".to_string(),
-            updated_at: "2025-01-01T00:00:00Z".to_string(),
         };
 
         assert_eq!(db_record.id, 1);

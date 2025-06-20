@@ -41,8 +41,7 @@ pub async fn fetch_official_odonyms_by_municipality_code_with_pool(
             id, name, mtq_number, entity_type, code_int, municipality,
             designation, code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, publication_date,
-            linguistic_origin, specific_part, generic_part, gender,
-            created_at, updated_at
+            linguistic_origin, specific_part, generic_part, gender
         FROM {}
         WHERE code_int = $1
         ORDER BY name, id
@@ -90,7 +89,7 @@ pub async fn fetch_desofficialized_odonyms_by_municipality_code_with_pool(
             entity_type, code_int, municipality, designation,
             code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, linguistic_origin,
-            specific_part, generic_part, gender, created_at, updated_at
+            specific_part, generic_part, gender
         FROM {}
         WHERE code_int = $1
         ORDER BY former_official_name, original_id
@@ -231,8 +230,7 @@ pub async fn search_official_odonyms_by_name_with_pool(
             id, name, mtq_number, entity_type, code_int, municipality,
             designation, code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, publication_date,
-            linguistic_origin, specific_part, generic_part, gender,
-            created_at, updated_at
+            linguistic_origin, specific_part, generic_part, gender
         FROM {}
         {}
         ORDER BY name, id
@@ -306,7 +304,7 @@ pub async fn search_desofficialized_odonyms_by_name_with_pool(
             entity_type, code_int, municipality, designation,
             code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, linguistic_origin,
-            specific_part, generic_part, gender, created_at, updated_at
+            specific_part, generic_part, gender
         FROM {}
         {}
         ORDER BY former_official_name, original_id
@@ -352,8 +350,7 @@ mod tests {
             id, name, mtq_number, entity_type, code_int, municipality,
             designation, code_int_before_merger, municipality_before_merger,
             designation_before_merger, decision_date, publication_date,
-            linguistic_origin, specific_part, generic_part, gender,
-            created_at, updated_at
+            linguistic_origin, specific_part, generic_part, gender
         FROM {}
         WHERE code_int = $1
         ORDER BY name, id

@@ -9,26 +9,36 @@ const combinedStreetsIgnoredNamesTableName = process.env.DB_COMBINED_TABLE_STREE
 
 export async function up(knex: Knex): Promise<void> {
     await knex.schema.createTable(combinedStreetsIgnoredNamesTableName, (table) => {
-        // Primary columns
+        // Add a serial ID as the primary key
+        table.increments('id').primary();
+
+        // Main columns
         table.string('homogenized_street_name').notNullable();
         table.integer('municipality_code').nullable();
-
-        // Reason for ignoring
         table.string('reason').nullable();
 
         // Timestamps
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
 
-        // Primary key on both columns, allowing municipality_code to be null
-        // This means we can have a global ignore (null municipality_code) and
-        // municipality-specific ignores for the same street name
-        table.primary(['homogenized_street_name', 'municipality_code']);
-
         // Indexes
         table.index('homogenized_street_name');
         table.index('municipality_code');
     });
+
+    // Add a unique constraint for municipality-specific ignores
+    await knex.raw(`
+        CREATE UNIQUE INDEX unique_street_municipality 
+        ON "${combinedStreetsIgnoredNamesTableName}" (homogenized_street_name, municipality_code) 
+        WHERE municipality_code IS NOT NULL;
+    `);
+
+    // Add another unique constraint for global ignores
+    await knex.raw(`
+        CREATE UNIQUE INDEX unique_global_street 
+        ON "${combinedStreetsIgnoredNamesTableName}" (homogenized_street_name) 
+        WHERE municipality_code IS NULL;
+    `);
 
     return knex.raw(onUpdateTrigger(combinedStreetsIgnoredNamesTableName));
 }

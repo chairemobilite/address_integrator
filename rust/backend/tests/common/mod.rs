@@ -35,12 +35,6 @@ pub async fn create_test_pool() -> sqlx::Pool<sqlx::Postgres> {
         user, password, host, port, db_name
     );
 
-    println!("🔌 Creating test database pool");
-    println!(
-        "🔄 Using database URL: {}",
-        database_url.replace(&password, "********")
-    );
-
     // Connect to the test database with increased limits for tests
     sqlx::postgres::PgPoolOptions::new()
         .max_connections(5)
@@ -65,12 +59,6 @@ pub async fn create_production_pool() -> sqlx::Pool<sqlx::Postgres> {
     let database_url = format!(
         "postgres://{}:{}@{}:{}/{}",
         user, password, host, port, db_name
-    );
-
-    println!("🔌 Creating production database pool");
-    println!(
-        "🔄 Using database URL: {}",
-        database_url.replace(&password, "********")
     );
 
     // Connect to the production database
