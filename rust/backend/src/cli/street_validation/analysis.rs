@@ -6,12 +6,14 @@ use strsim;
 
 use crate::cli::street_validation::export::csv_export::export_to_csv;
 use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_ITEMS};
+use crate::cli::street_validation::persistence::{save_street_validation, MunicipalityStreetData};
 use crate::cli::street_validation::street_processing::process_perfect_matches;
 use crate::cli::street_validation::utils::normalization::normalize_street_name;
 use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
 use crate::utils::street_name_comparison::{
     extract_street_components, ParsedStreetName, StreetNameComparer,
 };
+use shared::types::combined_street_validations::CombinedStreetValidationType;
 
 /// Display street components with colored separators
 fn display_street_components(street_name: &str) {
@@ -72,6 +74,117 @@ fn display_street_components(street_name: &str) {
     }
 
     println!();
+}
+
+/// Process "keep" action for a street
+async fn process_keep_action(
+    street_name: &str,
+    normalized_name: &str,
+    sources: &Vec<String>,
+    municipality_code: i32,
+    existing_data: &MunicipalityStreetData,
+) -> Result<()> {
+    println!("  {} Keeping street name: {}", "✓".green(), street_name);
+
+    // Determine which sources this street appears in
+    let in_property_registry = sources.contains(&"PR".to_string());
+    let in_quebec_odonyms = sources.contains(&"QO".to_string());
+    let in_openstreetmap = sources.contains(&"OSM".to_string());
+    let in_stat_can_oda = sources.contains(&"ODA".to_string());
+    let in_dgeq = sources.contains(&"DGEQ".to_string());
+    let in_adresses_quebec = sources.contains(&"AQ".to_string());
+
+    // Create source tuple for the save function
+    let sources_tuple = (
+        in_property_registry,
+        in_quebec_odonyms,
+        in_openstreetmap,
+        in_stat_can_oda,
+        in_dgeq,
+        in_adresses_quebec,
+    );
+
+    // Save the street with "keep" action
+    if let Err(e) = save_street_validation(
+        street_name,
+        normalized_name,
+        CombinedStreetValidationType::Keep,
+        municipality_code,
+        None, // No new name for "keep" action
+        Some("User selected to keep this street name"),
+        sources_tuple,
+        existing_data,
+    )
+    .await
+    {
+        println!(
+            "  {} Error saving street validation: {}",
+            "❌".red(),
+            e.to_string().red()
+        );
+    } else {
+        println!("  {} Street saved successfully", "✓".green());
+    }
+
+    Ok(())
+}
+
+/// Process "replace" action for a street
+async fn process_replace_action(
+    _street_name: &str,
+    _normalized_name: &str,
+    _sources: &Vec<String>,
+    _municipality_code: i32,
+    _existing_data: &MunicipalityStreetData,
+) -> Result<()> {
+    // "replace by similar name found in other sources"
+    println!(
+        "  {} Replace functionality will be implemented soon",
+        "⚠️".yellow()
+    );
+    // TODO: Implement replace functionality
+
+    Ok(())
+}
+
+/// Process user's menu selection
+async fn handle_menu_selection(
+    selection_index: usize,
+    street_name: &str,
+    normalized_name: &str,
+    sources: &Vec<String>,
+    municipality_code: i32,
+    existing_data: &MunicipalityStreetData,
+) -> Result<()> {
+    match selection_index {
+        0 => {
+            // "keep as is as a separate street name"
+            process_keep_action(
+                street_name,
+                normalized_name,
+                sources,
+                municipality_code,
+                existing_data,
+            )
+            .await
+        }
+        1 => {
+            // "replace by similar name found in other sources"
+            process_replace_action(
+                street_name,
+                normalized_name,
+                sources,
+                municipality_code,
+                existing_data,
+            )
+            .await
+        }
+        // Add other actions here as they are implemented
+        _ => {
+            println!("  {} Action not yet implemented", "⚠️".yellow());
+            Ok(())
+        }
+    }
 }
 
 /// Analyze street names and display results with interactive prompts
@@ -353,7 +466,7 @@ pub async fn analyze_and_display_results(
         processed_core_names.insert(street, core_name);
     }
 
-    // Precompute normalized street names
+    // Also precompute normalized street names
     println!("Precomputing normalized street names...");
     let mut normalized_names: HashMap<&String, String> = HashMap::new();
     for street in &sorted_streets {
@@ -425,11 +538,24 @@ pub async fn analyze_and_display_results(
                 prompt_counter, total_count, street1
             );
 
-            let _selection = Select::with_theme(&theme)
+            let selection = Select::with_theme(&theme)
                 .with_prompt(prompt_text)
                 .items(STREET_VARIANT_MENU_ITEMS)
                 .default(0)
                 .interact_opt()?;
+
+            // Handle user selection
+            if let Some(selection_index) = selection {
+                handle_menu_selection(
+                    selection_index,
+                    street1,
+                    &normalized_names.get(street1).unwrap(),
+                    sources,
+                    municipality_code,
+                    existing_data,
+                )
+                .await?;
+            }
 
             continue; // Skip to the next street
         }
@@ -600,11 +726,24 @@ pub async fn analyze_and_display_results(
                 }
             );
 
-            let _selection = Select::with_theme(&theme)
+            let selection = Select::with_theme(&theme)
                 .with_prompt(prompt_text)
                 .items(STREET_VARIANT_MENU_ITEMS)
                 .default(0)
                 .interact_opt()?;
+
+            // Handle user selection for streets with matches
+            if let Some(selection_index) = selection {
+                handle_menu_selection(
+                    selection_index,
+                    street1,
+                    &normalized_names.get(street1).unwrap(),
+                    sources,
+                    municipality_code,
+                    existing_data,
+                )
+                .await?;
+            }
         } else {
             // It's a single street with no matches
             let sources_abbrev = sources_abbrev_by_unique_street[(*street1).as_str()].join(", ");
@@ -645,11 +784,24 @@ pub async fn analyze_and_display_results(
                 }
             );
 
-            let _selection = Select::with_theme(&theme)
+            let selection = Select::with_theme(&theme)
                 .with_prompt(prompt_text)
                 .items(STREET_VARIANT_MENU_ITEMS)
                 .default(0)
                 .interact_opt()?;
+
+            // Handle user selection for streets with no matches
+            if let Some(selection_index) = selection {
+                handle_menu_selection(
+                    selection_index,
+                    street1,
+                    &normalized_names.get(street1).unwrap(),
+                    sources,
+                    municipality_code,
+                    existing_data,
+                )
+                .await?;
+            }
         }
 
         // Debug: Print progress after each street

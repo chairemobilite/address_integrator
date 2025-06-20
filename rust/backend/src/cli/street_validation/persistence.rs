@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use crate::db::combined::queries::{
     get_combined_street_validations_by_municipality, get_combined_streets_by_municipality,
-    insert_combined_street, insert_or_update_combined_street, record_combined_street_validation,
+    insert_combined_street, record_combined_street_validation,
 };
 use crate::utils::street_name_comparison::extract_street_components;
 

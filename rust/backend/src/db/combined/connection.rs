@@ -3,8 +3,9 @@ use shared::config;
 use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
 
 static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
-static COMBINED_STREETS_TABLE_NAME: OnceCell<String> = OnceCell::new();
-static COMBINED_STREET_VALIDATIONS_TABLE_NAME: OnceCell<String> = OnceCell::new();
+static DB_COMBINED_TABLE_STREETS: OnceCell<String> = OnceCell::new();
+static DB_COMBINED_TABLE_STREET_VALIDATIONS: OnceCell<String> = OnceCell::new();
+static DB_COMBINED_TABLE_STREETS_IGNORED: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
 
 pub async fn get_pool() -> Result<&'static Pool<Postgres>, sqlx::Error> {
@@ -33,19 +34,31 @@ pub async fn get_pool() -> Result<&'static Pool<Postgres>, sqlx::Error> {
 
 /// Get the combined streets table name from environment variables
 pub fn get_combined_streets_table() -> &'static str {
-    COMBINED_STREETS_TABLE_NAME
+    DB_COMBINED_TABLE_STREETS
         .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_STREETS", "combined_streets"))
 }
 
 /// Get the combined street validations table name from environment variables
 pub fn get_combined_street_validations_table() -> &'static str {
-    COMBINED_STREET_VALIDATIONS_TABLE_NAME.get_or_init(|| {
+    DB_COMBINED_TABLE_STREET_VALIDATIONS.get_or_init(|| {
         config::get_env_value(
-            "DB_COMBINED_TABLE_VALIDATIONS",
+            "DB_COMBINED_TABLE_STREET_VALIDATIONS",
             "combined_street_validations",
         )
     })
 }
+
+/// Get the ignored streets table name from environment variables
+pub fn get_combined_streets_ignored_table() -> &'static str {
+    DB_COMBINED_TABLE_STREETS_IGNORED.get_or_init(|| {
+        config::get_env_value(
+            "DB_COMBINED_TABLE_STREETS_IGNORED",
+            "combined_streets_ignored",
+        )
+    })
+}
+
+/// Get the ignored streets table name from environment variables
 
 /// Get the database schema from environment variables
 pub fn get_schema() -> &'static str {
@@ -65,6 +78,14 @@ pub fn get_full_combined_street_validations_table() -> String {
     )
 }
 
+pub fn get_full_combined_streets_ignored_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        get_combined_streets_ignored_table()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,20 +95,47 @@ mod tests {
     fn test_get_table_names() {
         // Backup existing env vars
         let original_combined_streets = env::var("DB_COMBINED_TABLE_STREETS").ok();
+        let original_combined_street_validations =
+            env::var("DB_COMBINED_TABLE_STREET_VALIDATIONS").ok();
+        let original_combined_streets_ignored = env::var("DB_COMBINED_TABLE_STREETS_IGNORED").ok();
 
         // Set test env vars
         env::set_var("DB_COMBINED_TABLE_STREETS", "test_combined_streets");
+        env::set_var(
+            "DB_COMBINED_TABLE_STREET_VALIDATIONS",
+            "test_combined_street_validations",
+        );
+        env::set_var(
+            "DB_COMBINED_TABLE_STREETS_IGNORED",
+            "test_combined_streets_ignored",
+        );
 
         // Test getting the table names
         assert_eq!(
             config::get_env_value("DB_COMBINED_TABLE_STREETS", "default"),
             "test_combined_streets"
         );
+        assert_eq!(
+            config::get_env_value("DB_COMBINED_TABLE_STREET_VALIDATIONS", "default"),
+            "test_combined_street_validations"
+        );
+        assert_eq!(
+            config::get_env_value("DB_COMBINED_TABLE_STREETS_IGNORED", "default"),
+            "test_combined_streets_ignored"
+        );
 
         // Restore original env vars
         match original_combined_streets {
             Some(val) => env::set_var("DB_COMBINED_TABLE_STREETS", val),
             None => env::remove_var("DB_COMBINED_TABLE_STREETS"),
+        }
+        match original_combined_street_validations {
+            Some(val) => env::set_var("DB_COMBINED_TABLE_STREET_VALIDATIONS", val),
+            None => env::remove_var("DB_COMBINED_TABLE_STREET_VALIDATIONS"),
+        }
+        match original_combined_streets_ignored {
+            Some(val) => env::set_var("DB_COMBINED_TABLE_STREETS_IGNORED", val),
+            None => env::remove_var("DB_COMBINED_TABLE_STREETS_IGNORED"),
         }
     }
 

@@ -2,6 +2,7 @@ pub mod adresses_quebec_addresses;
 pub mod adresses_quebec_routes;
 pub mod combined_street_validations;
 pub mod combined_streets;
+pub mod combined_streets_ignored;
 pub mod database_types;
 pub mod dgeq;
 pub mod openstreetmap_addresses;
@@ -17,11 +18,14 @@ pub use adresses_quebec_addresses::*;
 pub use adresses_quebec_routes::*;
 pub use combined_street_validations::*;
 pub use combined_streets::*;
+pub use combined_streets_ignored::*;
 pub use dgeq::*;
 pub use openstreetmap_addresses::*;
-pub use openstreetmap_ids::*;
 pub use openstreetmap_streets::*;
 pub use property_registry::*;
 pub use quebec_municipalities::*;
 pub use quebec_odonyms::*;
 pub use stat_can_oda::*;
+
+// Re-export types from openstreetmap_ids
+pub use openstreetmap_ids::{OsmElementType, OsmId};
