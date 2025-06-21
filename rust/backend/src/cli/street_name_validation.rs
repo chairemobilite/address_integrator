@@ -110,33 +110,3 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
 
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-
-    use crate::cli::street_validation::utils::normalization::normalize_street_name;
-    use crate::db::quebec_municipalities::queries::Municipality;
-
-    #[test]
-    fn test_municipality_display_name() {
-        let municipality = Municipality {
-            id: 1,
-            code_int: Some(12345),
-            name: "Montreal".to_string(),
-        };
-        assert_eq!(municipality.display_name(), "Montreal (12345)");
-    }
-
-    #[test]
-    fn test_normalize_street_name() {
-        assert_eq!(normalize_street_name("Rue  de  la  Paix"), "rue de la paix");
-        assert_eq!(
-            normalize_street_name("  AVENUE PRINCIPALE  "),
-            "avenue principale"
-        );
-        assert_eq!(
-            normalize_street_name("Boulevard Saint-Laurent"),
-            "boulevard saint-laurent"
-        );
-    }
-}

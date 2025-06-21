@@ -65,3 +65,77 @@ pub async fn get_municipality_input() -> Result<Municipality> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::db::quebec_municipalities::queries::Municipality;
+    use crate::utils::municipality::{is_municipality_code, parse_municipality_code};
+
+    #[tokio::test]
+    async fn test_is_municipality_code() {
+        // Valid codes
+        assert!(is_municipality_code("12345"));
+        assert!(is_municipality_code("1234"));
+        assert!(is_municipality_code("123"));
+        assert!(is_municipality_code("12"));
+        assert!(is_municipality_code("1"));
+        assert!(is_municipality_code("00001"));
+        assert!(is_municipality_code("00012"));
+        assert!(is_municipality_code("00123"));
+        assert!(is_municipality_code("01234"));
+        assert!(is_municipality_code("12345"));
+
+        // Invalid codes
+        assert!(!is_municipality_code("00000")); // Zero is not a valid code
+        assert!(!is_municipality_code("-123")); // Negative number
+        assert!(!is_municipality_code("123456")); // Too long
+        assert!(!is_municipality_code("")); // Empty
+        assert!(!is_municipality_code("abc")); // Not numeric
+        assert!(!is_municipality_code("12a34")); // Mixed
+    }
+
+    #[tokio::test]
+    async fn test_parse_municipality_code() {
+        // Valid codes
+        assert_eq!(parse_municipality_code("12345").unwrap(), 12345);
+        assert_eq!(parse_municipality_code("1234").unwrap(), 1234);
+        assert_eq!(parse_municipality_code("123").unwrap(), 123);
+        assert_eq!(parse_municipality_code("12").unwrap(), 12);
+        assert_eq!(parse_municipality_code("1").unwrap(), 1);
+        assert_eq!(parse_municipality_code("01234").unwrap(), 1234);
+        assert_eq!(parse_municipality_code("00123").unwrap(), 123);
+        assert_eq!(parse_municipality_code("00012").unwrap(), 12);
+        assert_eq!(parse_municipality_code("00001").unwrap(), 1);
+
+        // Invalid codes
+        assert!(parse_municipality_code("0").is_err());
+        assert!(parse_municipality_code("00000").is_err());
+        assert!(parse_municipality_code("-123").is_err());
+        assert!(parse_municipality_code("123456").is_err()); // Too long
+        assert!(parse_municipality_code("").is_err()); // Empty
+        assert!(parse_municipality_code("abc").is_err()); // Not numeric
+        assert!(parse_municipality_code("12a34").is_err()); // Mixed
+    }
+
+    #[tokio::test]
+    async fn test_municipality_display_name() {
+        let municipality = Municipality {
+            id: 1,
+            code_int: Some(12345),
+            name: "Test Municipality".to_string(),
+        };
+
+        assert_eq!(municipality.display_name(), "Test Municipality (12345)");
+
+        let municipality_no_code = Municipality {
+            id: 2,
+            code_int: None,
+            name: "No Code Municipality".to_string(),
+        };
+
+        assert_eq!(
+            municipality_no_code.display_name(),
+            "No Code Municipality (0)"
+        );
+    }
+}

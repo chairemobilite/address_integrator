@@ -3,7 +3,11 @@ use anyhow::Result;
 /// Validate if input is a municipality code (format: 1-5 digits, possibly with leading zeros)
 pub fn is_municipality_code(input: &str) -> bool {
     let trimmed = input.trim();
-    !trimmed.is_empty() && trimmed.len() <= 5 && trimmed.chars().all(|c| c.is_ascii_digit())
+    if !trimmed.is_empty() && trimmed.len() <= 5 && trimmed.chars().all(|c| c.is_ascii_digit()) {
+        let code = trimmed.parse::<i32>().unwrap_or(0);
+        return code > 0;
+    }
+    false
 }
 
 /// Parse municipality code from string input, removing leading zeros
@@ -28,17 +32,7 @@ pub fn parse_municipality_code(input: &str) -> Result<i32> {
         )));
     }
 
-    // Parse as integer to remove leading zeros
-    let code = trimmed.parse::<i32>()?;
-
-    if code <= 0 {
-        return Err(anyhow::Error::msg(format!(
-            "Municipality code must be positive: {}",
-            code
-        )));
-    }
-
-    Ok(code)
+    Ok(trimmed.parse::<i32>()?)
 }
 
 /// Convert integer municipality code to string with optional zero padding

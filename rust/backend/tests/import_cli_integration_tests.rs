@@ -10,6 +10,9 @@ use backend::db::openstreetmap::connection::{
 use backend::utils::municipality::{is_municipality_code, parse_municipality_code};
 use sqlx::{Pool, Postgres};
 
+/// Integration tests for import CLI municipality code handling
+/// These tests require a real database connection and should be run with:
+/// RUN_INTEGRATION_TESTS=true cargo test --test import_cli_integration_tests
 /// Insert test OSM data for testing
 async fn insert_test_osm_data(
     pool: &Pool<Postgres>,
@@ -189,9 +192,6 @@ async fn cleanup_test_osm_data(
     Ok(())
 }
 
-/// Integration tests for import CLI municipality code handling
-/// These tests require a real database connection and should be run with:
-/// RUN_INTEGRATION_TESTS=true cargo test --test import_cli_integration_tests
 #[tokio::test]
 async fn test_municipality_code_validation_in_import_cli() {
     // Test municipality code validation utility functions
@@ -527,8 +527,8 @@ async fn test_error_handling_for_invalid_municipality_codes() {
             "0" | "00000" => {
                 // These pass format validation but fail parsing (zero values)
                 assert!(
-                    is_municipality_code(invalid_code),
-                    "Code '{}' should pass format validation",
+                    !is_municipality_code(invalid_code),
+                    "Parsing '{}' should fail (zero value)",
                     invalid_code
                 );
                 assert!(
