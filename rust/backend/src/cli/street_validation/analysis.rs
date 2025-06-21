@@ -8,9 +8,7 @@ use crate::cli::street_validation::actions::menu::handle_menu_selection;
 use crate::cli::street_validation::export::csv_export::export_to_csv;
 use crate::cli::street_validation::models::{AllStreetNames, STREET_VARIANT_MENU_ITEMS};
 use crate::cli::street_validation::street_processing::process_perfect_matches;
-use crate::cli::street_validation::utils::display::{
-    display_pre_validation_stats, display_street_components,
-};
+use crate::cli::street_validation::utils::display::display_street_components;
 use crate::cli::street_validation::utils::normalization::normalize_street_name;
 use crate::cli::street_validation::utils::osm_helpers::find_osm_alt_names;
 use crate::utils::street_names::parse_street_name;
@@ -23,8 +21,6 @@ pub async fn analyze_and_display_results(
     stop_at_all_streets: bool,
     existing_combined_street_data: &crate::cli::street_validation::persistence::CombinedStreetData,
 ) -> Result<()> {
-    display_pre_validation_stats(street_data, existing_combined_street_data)?;
-
     let odonym_normalized: HashSet<String> = street_data
         .quebec_odonyms
         .iter()

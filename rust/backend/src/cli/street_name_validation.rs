@@ -92,6 +92,12 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
             }
         };
 
+    // Display pre-validation stats
+    super::street_validation::utils::display::display_pre_validation_stats(
+        &street_data,
+        &existing_combined_street_data,
+    )?;
+
     // Analyse/validate data and display results and stats
     if let Err(e) = super::street_validation::analysis::analyze_and_display_results(
         &street_data,
