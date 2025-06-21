@@ -1,4 +1,5 @@
 use dotenv::from_path;
+use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use std::collections::HashMap;
@@ -149,96 +150,61 @@ pub static STREET_GENERICS_SUFFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = L
 // Normally, this should be tested in non-normalized/lowercased street names,
 // since De Maisonneuve (a person) should include the determinant "de" in the specific
 // while Rue de Gaspé (where "de" is not part of the name of the city of Gaspé) should not.
-pub static STREET_DETERMINANTS_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
-    HashMap::from([
-        ("a", "à"),
-        ("a l'", "à l'"),
-        ("a la", "à la"),
-        ("au", "au"),
-        ("aux", "aux"),
-        ("chez", "chez"),
-        ("chez les", "chez les"),
-        ("d'", "d'"),
-        ("d'en", "d'en"),
-        ("de", "de"),
-        ("de l'", "de l'"),
-        ("de la", "de la"),
-        ("des", "des"),
-        ("du", "du"),
-        ("en", "en"),
-        ("l'", "l'"),
-        ("la", "la"),
-        ("le", "le"),
-        ("les", "les"),
-        ("sur", "sur"),
-        ("sur l'", "sur l'"),
-        ("sur la", "sur la"),
-        ("sur le", "sur le"),
-        ("sur les", "sur les"),
-    ])
+pub static STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL: Lazy<IndexMap<&str, &str>> =
+    Lazy::new(|| {
+        let mut map = IndexMap::from([
+            ("à", "a"),
+            ("à l'", "a l'"),
+            ("à la", "a la"),
+            ("au", "au"),
+            ("aux", "aux"),
+            ("chez", "chez"),
+            ("chez les", "chez les"),
+            ("d'", "d'"),
+            ("d'en", "d'en"),
+            ("de", "de"),
+            ("de l'", "de l'"),
+            ("de la", "de la"),
+            ("des", "des"),
+            ("du", "du"),
+            ("en", "en"),
+            ("l'", "l'"),
+            ("la", "la"),
+            ("le", "le"),
+            ("les", "les"),
+            ("sur", "sur"),
+            ("sur l'", "sur l'"),
+            ("sur la", "sur la"),
+            ("sur le", "sur le"),
+            ("sur les", "sur les"),
+        ]);
+        map.sort_unstable_by(|k1, _, k2, _| k2.len().cmp(&k1.len()));
+        map
+    });
+
+/// Sorted determinants by length (longest first) to ensure proper matching
+pub static SORTED_STREET_DETERMINANTS: Lazy<Vec<(&'static str, &'static str)>> = Lazy::new(|| {
+    let mut determinants: Vec<(&str, &str)> = STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL
+        .iter()
+        .map(|(&k, &v)| (k, v))
+        .collect();
+
+    // Sort by key length in descending order
+    determinants.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    determinants
 });
 
-/// Pre-sorted determinants by length (longest first)
-/// This is used for street name parsing to ensure longer determinants are matched first
-pub static SORTED_STREET_DETERMINANTS: Lazy<Vec<&str>> = Lazy::new(|| {
-    let mut sorted = STREET_DETERMINANTS_BY_NORMALIZED
-        .values()
-        .copied()
-        .collect::<Vec<&str>>();
-    sorted.sort_unstable_by_key(|s| std::cmp::Reverse(s.len()));
-    sorted
-});
-
-pub static SORTED_STREET_DETERMINANTS_NORMALIZED: Lazy<Vec<&str>> = Lazy::new(|| {
-    let mut sorted = STREET_DETERMINANTS_BY_NORMALIZED
-        .keys()
-        .copied()
-        .collect::<Vec<&str>>();
-    sorted.sort_unstable_by_key(|s| std::cmp::Reverse(s.len()));
-    sorted
-});
-
-pub static STREET_ORIENTATIONS_NORMALIZED: [&str; 16] = [
-    "nord",
-    "north",
-    "sud",
-    "south",
-    "est",
-    "east",
-    "ouest",
-    "west",
-    "nord-est",
-    "northeast",
-    "nord-ouest",
-    "northwest",
-    "sud-est",
-    "southeast",
-    "sud-ouest",
-    "southwest",
-];
-
+// not yet used. We need to distinguish between french and english
+// to be able to use abbreviated orientations
 pub static ORIENTATIONS_ABBREVIATED: [&str; 13] = [
     "N", "S", "E", "O", "W", "N-E", "NE", "N-O", "NW", "S-E", "SE", "S-O", "SW",
 ];
-
 pub static ORIENTATIONS_ABBREVIATED_NORMALIZED: [&str; 13] = [
     "n", "s", "e", "o", "w", "n-e", "ne", "n-o", "nw", "s-e", "se", "s-o", "sw",
 ];
 
 pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([
-        ("nord", "Nord"),
-        ("nord-est", "Nord-Est"),
-        ("nord-ouest", "Nord-Ouest"),
-        ("sud", "Sud"),
-        ("sud-est", "Sud-Est"),
-        ("sud-ouest", "Sud-Ouest"),
-        ("est", "Est"),
-        ("ouest", "Ouest"),
-        ("north", "North"),
-        ("south", "South"),
-        ("east", "East"),
-        ("west", "West"),
         ("northeast", "Northeast"),
         ("northwest", "Northwest"),
         ("southeast", "Southeast"),
@@ -247,6 +213,18 @@ pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
         ("north-west", "Northwest"),
         ("south-east", "Southeast"),
         ("south-west", "Southwest"),
+        ("nord-est", "Nord-Est"),
+        ("nord-ouest", "Nord-Ouest"),
+        ("sud-est", "Sud-Est"),
+        ("sud-ouest", "Sud-Ouest"),
+        ("nord", "Nord"),
+        ("sud", "Sud"),
+        ("est", "Est"),
+        ("ouest", "Ouest"),
+        ("north", "North"),
+        ("south", "South"),
+        ("east", "East"),
+        ("west", "West"),
         // TODO: here we should also detect abbreviated like NW or N-W, but for some like SE, NE, we cannot know if this should be in french or english
     ])
 });
@@ -264,6 +242,13 @@ pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(||
         ("ière", "re"),
         ("iere", "re"),
         ("ier", "er"),
+        ("th", "th"), // keep to transform uppercase to lowercase
+        ("st", "st"), // keep to transform uppercase to lowercase
+        ("nd", "nd"), // keep to transform uppercase to lowercase
+        ("rd", "rd"), // keep to transform uppercase to lowercase
+        ("er", "er"), // keep to transform uppercase to lowercase
+        ("re", "re"), // keep to transform uppercase to lowercase
+        ("e", "e"),   // keep to transform uppercase to lowercase
     ])
 });
 
@@ -330,10 +315,7 @@ pub fn unabbreviate_number_suffixes(text: &str) -> String {
 
     // Use regex to find patterns like "123ième " or "123ième$" and replace only the suffix part
     for (original, replacement) in REPLACE_NUMBER_SUFFIXES_MAP.iter() {
-        let pattern = format!(
-            r"(\d+){}(\s|$)",
-            regex::escape(original.to_lowercase().as_str())
-        );
+        let pattern = format!(r"(?i)(\d+){}(\s|$)", regex::escape(original)); // case insensitive
         if let Ok(re) = regex::Regex::new(&pattern) {
             result = re
                 .replace_all(&result, |caps: &regex::Captures| {
@@ -348,10 +330,9 @@ pub fn unabbreviate_number_suffixes(text: &str) -> String {
 
 pub fn standardize_orientation(text: &str) -> String {
     let mut result = text.to_string();
-
     // Apply all replacements from the map
     for (original, replacement) in REPLACE_ORIENTATIONS_MAP.iter() {
-        let pattern = format!(r"(\s){}$", regex::escape(original.to_lowercase().as_str()));
+        let pattern = format!(r"(?i)(\s){}$", regex::escape(original)); // case insensitive
         if let Ok(re) = regex::Regex::new(&pattern) {
             result = re
                 .replace_all(&result, |caps: &regex::Captures| {

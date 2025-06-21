@@ -4,9 +4,9 @@ use anyhow::Result;
 use regex::Regex;
 use shared::config::{
     normalize_latin_text, standardize_orientation, unabbreviate_number_suffixes,
-    unabbreviate_saint, REPLACE_ORIENTATIONS_MAP, STREET_DETERMINANTS_BY_NORMALIZED,
+    unabbreviate_saint, REPLACE_ORIENTATIONS_MAP, STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL,
     STREET_GENERICS_PREFIXES_BY_NORMALIZED, STREET_GENERICS_SUFFIXES_BY_NORMALIZED,
-    STREET_NUMBER_SUFFIXES, STREET_ORIENTATIONS_NORMALIZED,
+    STREET_NUMBER_SUFFIXES,
 };
 use shared::types::combined_streets::ParsedStreetName;
 
@@ -60,14 +60,14 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
 
     // 1. Extract orientation from the end
     if let Some(last_word_normalized) = normalized_words.last() {
-        if STREET_ORIENTATIONS_NORMALIZED.contains(&last_word_normalized) {
+        if REPLACE_ORIENTATIONS_MAP.contains_key(last_word_normalized) {
             orientation = Some(
                 REPLACE_ORIENTATIONS_MAP
                     .get(last_word_normalized)
                     .unwrap()
                     .to_string(),
             );
-            orientation_normalized = Some(last_word_normalized.to_string());
+            orientation_normalized = Some(normalize_street_name(orientation.as_deref().unwrap()));
             normalized_words.pop();
             words.pop();
         }
@@ -154,7 +154,8 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
     // 4. Extract determinant from the beginning of the remaining words
     let mut remaining_text_normalized = normalized_words.join(" ");
     let mut remaining_text = words.join(" ");
-    let determinant_keys: Vec<&&str> = STREET_DETERMINANTS_BY_NORMALIZED.keys().collect();
+
+    let determinant_keys: Vec<&&str> = STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL.keys().collect();
     for det in determinant_keys {
         let pattern = if det.ends_with('\'') {
             det.to_string()
@@ -163,16 +164,11 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
         };
         if let Some(stripped) = remaining_text.strip_prefix(&pattern) {
             if !stripped.is_empty() {
-                determinant = Some(
-                    STREET_DETERMINANTS_BY_NORMALIZED
-                        .get(det)
-                        .unwrap()
-                        .to_string(),
-                );
+                determinant = Some(det.to_string());
                 determinant_normalized = Some(normalize_street_name(&det.to_string()));
                 remaining_text = stripped.to_string();
                 remaining_text_normalized = remaining_text_normalized
-                    .strip_prefix(&det.to_string())
+                    .strip_prefix(&determinant_normalized.as_deref().unwrap())
                     .unwrap()
                     .to_string();
                 break;
@@ -214,325 +210,65 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use serde::{Deserialize, Serialize};
+    use std::fs::File;
+    use std::io::BufReader;
+
+    #[derive(Debug, Serialize, Deserialize)]
+    struct TestCase {
+        original: String,
+        municipality_code: i32,
+        corrected: String,
+        normalized: String,
+        generic: Option<String>,
+        generic_normalized: Option<String>,
+        specific: Option<String>,
+        specific_normalized: Option<String>,
+        determinant: Option<String>,
+        determinant_normalized: Option<String>,
+        orientation: Option<String>,
+        orientation_normalized: Option<String>,
+        number: Option<i32>,
+        number_suffix: Option<String>,
+    }
+
+    #[derive(Debug, Serialize, Deserialize)]
+    struct TestCases {
+        test_cases: Vec<TestCase>,
+    }
 
     #[test]
     fn test_parse_street_name() {
-        // Test cases with short and long suffix forms
-        let test_cases = vec![
-            // Short suffix forms
-            (
-                "100e Avenue",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "100e Avenue".to_string(),
-                    original: "100e Avenue".to_string(),
-                    normalized: "100e avenue".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(100),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            (
-                "Avenue 100e",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    original: "Avenue 100e".to_string(),
-                    corrected: "Avenue 100e".to_string(),
-                    normalized: "avenue 100e".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(100),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            (
-                "1re Avenue",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    original: "1re Avenue".to_string(),
-                    corrected: "1re Avenue".to_string(),
-                    normalized: "1re avenue".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(1),
-                    number_suffix: Some("re".to_string()),
-                },
-            ),
-            (
-                "Avenue 1ère",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    original: "Avenue 1ère".to_string(),
-                    corrected: "Avenue 1re".to_string(),
-                    normalized: "avenue 1re".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(1),
-                    number_suffix: Some("re".to_string()),
-                },
-            ),
-            // Long suffix forms that should be normalized
-            (
-                "100ième Avenue",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    original: "100ième Avenue".to_string(),
-                    corrected: "100e Avenue".to_string(),
-                    normalized: "100e avenue".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(100),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            (
-                "1ère Avenue",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    original: "1ère Avenue".to_string(),
-                    corrected: "1re Avenue".to_string(),
-                    normalized: "1re avenue".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(1),
-                    number_suffix: Some("re".to_string()),
-                },
-            ),
-            (
-                "1re Avenue",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "1re Avenue".to_string(),
-                    original: "1re Avenue".to_string(),
-                    normalized: "1re avenue".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(1),
-                    number_suffix: Some("re".to_string()),
-                },
-            ),
-            (
-                "3e Avenue de Kildare ouest",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "3e Avenue de Kildare Ouest".to_string(),
-                    original: "3e Avenue de Kildare ouest".to_string(),
-                    normalized: "3e avenue de kildare ouest".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: Some("Kildare".to_string()),
-                    specific_normalized: Some("kildare".to_string()),
-                    determinant: Some("de".to_string()),
-                    determinant_normalized: Some("de".to_string()),
-                    orientation: Some("Ouest".to_string()),
-                    orientation_normalized: Some("ouest".to_string()),
-                    number: Some(3),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            // Highway numbers should remain in the specific field
-            (
-                "Route 132",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "Route 132".to_string(),
-                    original: "Route 132".to_string(),
-                    normalized: "route 132".to_string(),
-                    generic: Some("Route".to_string()),
-                    generic_normalized: Some("route".to_string()),
-                    specific: Some("132".to_string()),
-                    specific_normalized: Some("132".to_string()),
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: None,
-                    number_suffix: None,
-                },
-            ),
-            (
-                "Route 132e",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "Route 132e".to_string(),
-                    original: "Route 132e".to_string(),
-                    normalized: "route 132e".to_string(),
-                    generic: Some("Route".to_string()),
-                    generic_normalized: Some("route".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: Some(132),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            // Numbers with determinants should remain in specific
-            (
-                "Rang des 21",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "Rang des 21".to_string(),
-                    original: "Rang des 21".to_string(),
-                    normalized: "rang des 21".to_string(),
-                    generic: Some("Rang".to_string()),
-                    generic_normalized: Some("rang".to_string()),
-                    specific: Some("21".to_string()),
-                    specific_normalized: Some("21".to_string()),
-                    determinant: Some("des".to_string()),
-                    determinant_normalized: Some("des".to_string()),
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: None,
-                    number_suffix: None,
-                },
-            ),
-            (
-                "Rang des Deux-Cents",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "Rang des Deux-Cents".to_string(),
-                    original: "Rang des Deux-Cents".to_string(),
-                    normalized: "rang des deux-cents".to_string(),
-                    generic: Some("Rang".to_string()),
-                    generic_normalized: Some("rang".to_string()),
-                    specific: Some("Deux-Cents".to_string()),
-                    specific_normalized: Some("deux-cents".to_string()),
-                    determinant: Some("des".to_string()),
-                    determinant_normalized: Some("des".to_string()),
-                    orientation: None,
-                    orientation_normalized: None,
-                    number: None,
-                    number_suffix: None,
-                },
-            ),
-            // Additional test cases for numbered streets
-            (
-                "10e Rue Nord",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "10e Rue Nord".to_string(),
-                    original: "10e Rue Nord".to_string(),
-                    normalized: "10e rue nord".to_string(),
-                    generic: Some("Rue".to_string()),
-                    generic_normalized: Some("rue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: Some("Nord".to_string()),
-                    orientation_normalized: Some("nord".to_string()),
-                    number: Some(10),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            (
-                "Rue 10e Nord",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "Rue 10e Nord".to_string(),
-                    original: "Rue 10e Nord".to_string(),
-                    normalized: "rue 10e nord".to_string(),
-                    generic: Some("Rue".to_string()),
-                    generic_normalized: Some("rue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: Some("Nord".to_string()),
-                    orientation_normalized: Some("nord".to_string()),
-                    number: Some(10),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            (
-                "2e Avenue Est",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "2e Avenue Est".to_string(),
-                    original: "2e Avenue Est".to_string(),
-                    normalized: "2e avenue est".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: Some("Est".to_string()),
-                    orientation_normalized: Some("est".to_string()),
-                    number: Some(2),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-            (
-                "Avenue 2e Est",
-                ParsedStreetName {
-                    municipality_code: 1,
-                    corrected: "Avenue 2e Est".to_string(),
-                    original: "Avenue 2e Est".to_string(),
-                    normalized: "avenue 2e est".to_string(),
-                    generic: Some("Avenue".to_string()),
-                    generic_normalized: Some("avenue".to_string()),
-                    specific: None,
-                    specific_normalized: None,
-                    determinant: None,
-                    determinant_normalized: None,
-                    orientation: Some("Est".to_string()),
-                    orientation_normalized: Some("est".to_string()),
-                    number: Some(2),
-                    number_suffix: Some("e".to_string()),
-                },
-            ),
-        ];
+        // Read test cases from YAML file
+        let file = File::open("src/utils/parsed_street_name_tests_cases.yml")
+            .expect("Failed to open test cases YAML file");
+        let reader = BufReader::new(file);
+        let test_cases: TestCases =
+            serde_yaml::from_reader(reader).expect("Failed to parse YAML test cases");
 
-        for (input, expected) in test_cases {
-            let result = parse_street_name(input, expected.municipality_code).unwrap();
-            assert_eq!(result, expected, "Failed for input: {}", input);
+        for test_case in test_cases.test_cases {
+            // Convert TestCase to ParsedStreetName
+            let expected = ParsedStreetName {
+                original: test_case.original.clone(),
+                municipality_code: test_case.municipality_code,
+                corrected: test_case.corrected,
+                normalized: test_case.normalized,
+                generic: test_case.generic,
+                generic_normalized: test_case.generic_normalized,
+                specific: test_case.specific,
+                specific_normalized: test_case.specific_normalized,
+                determinant: test_case.determinant,
+                determinant_normalized: test_case.determinant_normalized,
+                orientation: test_case.orientation,
+                orientation_normalized: test_case.orientation_normalized,
+                number: test_case.number,
+                number_suffix: test_case.number_suffix,
+            };
+
+            // Parse the street name and compare with expected result
+            let result =
+                parse_street_name(&test_case.original, test_case.municipality_code).unwrap();
+            assert_eq!(result, expected, "Failed for input: {}", test_case.original);
         }
     }
 

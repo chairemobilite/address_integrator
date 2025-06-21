@@ -1,0 +1,513 @@
+---
+# Test cases for parse_street_name function
+test_cases:
+  - original: "100e Avenue"
+    municipality_code: 1
+    corrected: "100e Avenue"
+    normalized: "100e avenue"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 100
+    number_suffix: "e"
+
+  - original: "100E Avenue"
+    municipality_code: 1
+    corrected: "100e Avenue"
+    normalized: "100e avenue"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 100
+    number_suffix: "e"
+
+  - original: "Avenue 100e"
+    municipality_code: 1
+    corrected: "Avenue 100e"
+    normalized: "avenue 100e"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 100
+    number_suffix: "e"
+
+  - original: "1re Avenue"
+    municipality_code: 1
+    corrected: "1re Avenue"
+    normalized: "1re avenue"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 1
+    number_suffix: "re"
+
+  - original: "Avenue 1ère"
+    municipality_code: 1
+    corrected: "Avenue 1re"
+    normalized: "avenue 1re"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 1
+    number_suffix: "re"
+
+  - original: "100ième Avenue"
+    municipality_code: 1
+    corrected: "100e Avenue"
+    normalized: "100e avenue"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 100
+    number_suffix: "e"
+
+  - original: "1ère Avenue"
+    municipality_code: 1
+    corrected: "1re Avenue"
+    normalized: "1re avenue"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 1
+    number_suffix: "re"
+
+  - original: "1re Avenue"
+    municipality_code: 1
+    corrected: "1re Avenue"
+    normalized: "1re avenue"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 1
+    number_suffix: "re"
+
+  - original: "3e Avenue de Kildare ouest"
+    municipality_code: 1
+    corrected: "3e Avenue de Kildare Ouest"
+    normalized: "3e avenue de kildare ouest"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: "Kildare"
+    specific_normalized: "kildare"
+    determinant: "de"
+    determinant_normalized: "de"
+    orientation: "Ouest"
+    orientation_normalized: "ouest"
+    number: 3
+    number_suffix: "e"
+
+  - original: "Route 132"
+    municipality_code: 1
+    corrected: "Route 132"
+    normalized: "route 132"
+    generic: "Route"
+    generic_normalized: "route"
+    specific: "132"
+    specific_normalized: "132"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Route 132e"
+    municipality_code: 1
+    corrected: "Route 132e"
+    normalized: "route 132e"
+    generic: "Route"
+    generic_normalized: "route"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: 132
+    number_suffix: "e"
+
+  - original: "Rang des 21"
+    municipality_code: 1
+    corrected: "Rang des 21"
+    normalized: "rang des 21"
+    generic: "Rang"
+    generic_normalized: "rang"
+    specific: "21"
+    specific_normalized: "21"
+    determinant: "des"
+    determinant_normalized: "des"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rang des Deux-Cents"
+    municipality_code: 1
+    corrected: "Rang des Deux-Cents"
+    normalized: "rang des deux-cents"
+    generic: "Rang"
+    generic_normalized: "rang"
+    specific: "Deux-Cents"
+    specific_normalized: "deux-cents"
+    determinant: "des"
+    determinant_normalized: "des"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "10e Rue Nord"
+    municipality_code: 1
+    corrected: "10e Rue Nord"
+    normalized: "10e rue nord"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Nord"
+    orientation_normalized: "nord"
+    number: 10
+    number_suffix: "e"
+
+  - original: "Rue 10e Nord"
+    municipality_code: 1
+    corrected: "Rue 10e Nord"
+    normalized: "rue 10e nord"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Nord"
+    orientation_normalized: "nord"
+    number: 10
+    number_suffix: "e"
+
+  - original: "2e Avenue Est"
+    municipality_code: 1
+    corrected: "2e Avenue Est"
+    normalized: "2e avenue est"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Est"
+    orientation_normalized: "est"
+    number: 2
+    number_suffix: "e"
+
+  - original: "Avenue 2e Est"
+    municipality_code: 1
+    corrected: "Avenue 2e Est"
+    normalized: "avenue 2e est"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Est"
+    orientation_normalized: "est"
+    number: 2
+    number_suffix: "e" 
+  
+  - original: "Rue La Rue"
+    municipality_code: 1
+    corrected: "Rue La Rue"
+    normalized: "rue la rue"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "La Rue"
+    specific_normalized: "la rue"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rue de la Rue"
+    municipality_code: 1
+    corrected: "Rue de la Rue"
+    normalized: "rue de la rue"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Rue"
+    specific_normalized: "rue"
+    determinant: "de la"
+    determinant_normalized: "de la"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Grande Allée"
+    municipality_code: 1
+    corrected: "Grande Allée"
+    normalized: "grande allee"
+    generic: "Allée"
+    generic_normalized: "allee"
+    specific: "Grande"
+    specific_normalized: "grande"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Grand Boulevard"
+    municipality_code: 1
+    corrected: "Grand Boulevard"
+    normalized: "grand boulevard"
+    generic: "Boulevard"
+    generic_normalized: "boulevard"
+    specific: "Grand"
+    specific_normalized: "grand"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rue du Grand Boulevard"
+    municipality_code: 1
+    corrected: "Rue du Grand Boulevard"
+    normalized: "rue du grand boulevard"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Grand Boulevard"
+    specific_normalized: "grand boulevard"
+    determinant: "du"
+    determinant_normalized: "du"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Boulevard De Maisonneuve Ouest"
+    municipality_code: 1
+    corrected: "Boulevard De Maisonneuve Ouest"
+    normalized: "boulevard de maisonneuve ouest"
+    generic: "Boulevard"
+    generic_normalized: "boulevard"
+    specific: "De Maisonneuve"
+    specific_normalized: "de maisonneuve"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Ouest"
+    orientation_normalized: "ouest"
+    number: null
+    number_suffix: null
+
+  - original: "Boulevard de Maisonneuve nord-ouest"
+    municipality_code: 1
+    corrected: "Boulevard de Maisonneuve Nord-Ouest"
+    normalized: "boulevard de maisonneuve nord-ouest"
+    generic: "Boulevard"
+    generic_normalized: "boulevard"
+    specific: "Maisonneuve"
+    specific_normalized: "maisonneuve"
+    determinant: "de"
+    determinant_normalized: "de"
+    orientation: "Nord-Ouest"
+    orientation_normalized: "nord-ouest"
+    number: null
+    number_suffix: null
+
+  - original: "Rue Grande Allée"
+    municipality_code: 1
+    corrected: "Rue Grande Allée"
+    normalized: "rue grande allee"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Grande Allée"
+    specific_normalized: "grande allee"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rue de la Grande Allée"
+    municipality_code: 1
+    corrected: "Rue de la Grande Allée"
+    normalized: "rue de la grande allee"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Grande Allée"
+    specific_normalized: "grande allee"
+    determinant: "de la"
+    determinant_normalized: "de la"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rue du Lac de la Rue"
+    municipality_code: 1
+    corrected: "Rue du Lac de la Rue"
+    normalized: "rue du lac de la rue"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Lac de la Rue"
+    specific_normalized: "lac de la rue"
+    determinant: "du"
+    determinant_normalized: "du"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rang à la Pêche"
+    municipality_code: 1
+    corrected: "Rang à la Pêche"
+    normalized: "rang a la peche"
+    generic: "Rang"
+    generic_normalized: "rang"
+    specific: "Pêche"
+    specific_normalized: "peche"
+    determinant: "à la"
+    determinant_normalized: "a la"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rang à l' Endroit"
+    municipality_code: 1
+    corrected: "Rang à l'Endroit"
+    normalized: "rang a l'endroit"
+    generic: "Rang"
+    generic_normalized: "rang"
+    specific: "Endroit"
+    specific_normalized: "endroit"
+    determinant: "à l'"
+    determinant_normalized: "a l'"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Rang à l'Endroit"
+    municipality_code: 1
+    corrected: "Rang à l'Endroit"
+    normalized: "rang a l'endroit"
+    generic: "Rang"
+    generic_normalized: "rang"
+    specific: "Endroit"
+    specific_normalized: "endroit"
+    determinant: "à l'"
+    determinant_normalized: "a l'"
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "372e Avenue Est"
+    municipality_code: 1
+    corrected: "372e Avenue Est"
+    normalized: "372e avenue est"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Est"
+    orientation_normalized: "est"
+    number: 372
+    number_suffix: "e"
+  
+  - original: "71th Street West"
+    municipality_code: 1
+    corrected: "71th Street West"
+    normalized: "71th street west"
+    generic: "Street"
+    generic_normalized: "street"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "West"
+    orientation_normalized: "west"
+    number: 71
+    number_suffix: "th"
+
+  - original: "71st Street North-West"
+    municipality_code: 1
+    corrected: "71st Street Northwest"
+    normalized: "71st street northwest"
+    generic: "Street"
+    generic_normalized: "street"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Northwest"
+    orientation_normalized: "northwest"
+    number: 71
+    number_suffix: "st"
+
+  - original: "Voie"
+    municipality_code: 1
+    corrected: "Voie"
+    normalized: "voie"
+    generic: "Voie"
+    generic_normalized: "voie"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    number: null
+    number_suffix: null
+
