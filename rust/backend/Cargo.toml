@@ -67,6 +67,10 @@ path = "src/bin/import_osm.rs"
 name = "street-name-validation"
 path = "src/bin/street_name_validation.rs"
 
+[[bin]]
+name = "parse-street-name"
+path = "src/bin/parse_street_name.rs"
+
 [[test]]
 name = "adresses_quebec_db_tests"
 path = "tests/adresses_quebec_db_tests.rs"

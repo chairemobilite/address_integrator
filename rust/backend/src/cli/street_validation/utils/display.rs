@@ -16,6 +16,7 @@ pub fn display_street_components(parsed_street: &ParsedStreetName) {
     }
     print!("{}", " -> ".dimmed());
     print!("{}", parsed_street.normalized.italic());
+    print!("\n");
 
     // Parts not normalized
 
@@ -71,8 +72,7 @@ pub fn display_street_components(parsed_street: &ParsedStreetName) {
         print!("{}", "orient".dimmed().italic());
     }
 
-    // Normalized
-    print!(" norm: {}", parsed_street.normalized.dimmed().italic());
+    print!("\n");
 
     // Parts normalized
 

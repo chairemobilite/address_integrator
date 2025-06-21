@@ -7,7 +7,7 @@ use colored::Colorize;
 #[derive(Parser, Debug)]
 #[command(
     name = "import-quebec-municipalities",
-    author = "Your Name",
+    author = "Chaire Mobilité",
     version,
     about = "Import Quebec municipalities data into the database (MRCs, municipalities and boroughs)"
 )]

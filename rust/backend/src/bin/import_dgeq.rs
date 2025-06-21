@@ -5,7 +5,7 @@ use colored::Colorize;
 #[derive(Parser, Debug)]
 #[command(
     name = "import-dgeq",
-    author = "Your Name",
+    author = "Chaire Mobilité",
     version,
     about = "Import DGEQ (Directeur général des élections du Québec) data from CSV files into the database"
 )]

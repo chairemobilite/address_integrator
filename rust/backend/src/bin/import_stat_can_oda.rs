@@ -5,7 +5,7 @@ use colored::Colorize;
 #[derive(Parser, Debug)]
 #[command(
     name = "import-statcan-oda",
-    author = "Your Name",
+    author = "Chaire Mobilité",
     version,
     about = "Import Statistics Canada ODA data into the database"
 )]

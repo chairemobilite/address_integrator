@@ -5,6 +5,7 @@ pub mod cli {
     pub mod import_quebec_municipalities;
     pub mod import_quebec_odonyms;
     pub mod import_stat_can_oda;
+    pub mod parse_street_name;
     pub mod street_name_validation;
     pub mod street_validation;
 }

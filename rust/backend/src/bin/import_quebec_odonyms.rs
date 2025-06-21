@@ -5,7 +5,7 @@ use colored::Colorize;
 #[derive(Parser, Debug)]
 #[command(
     name = "import-quebec-odonyms",
-    author = "Your Name",
+    author = "Chaire Mobilité",
     version,
     about = "Import Quebec odonyms into the database"
 )]

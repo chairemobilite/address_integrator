@@ -511,3 +511,18 @@ test_cases:
     number: null
     number_suffix: null
 
+  - original: "Voie Rapide NORD-OUEST"
+    municipality_code: 1
+    corrected: "Voie Rapide Nord-Ouest"
+    normalized: "voie rapide nord-ouest"
+    generic: "Voie"
+    generic_normalized: "voie"
+    specific: "Rapide"
+    specific_normalized: "rapide"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Nord-Ouest"
+    orientation_normalized: "nord-ouest"
+    number: null
+    number_suffix: null
+

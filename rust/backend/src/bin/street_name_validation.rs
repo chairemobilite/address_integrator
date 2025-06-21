@@ -8,7 +8,7 @@ use dotenv::dotenv;
 #[derive(Parser, Debug)]
 #[command(
     name = "street-name-validation",
-    author = "Your Name",
+    author = "Chaire Mobilité",
     version,
     about = "Validate and analyze street names across different data sources"
 )]
