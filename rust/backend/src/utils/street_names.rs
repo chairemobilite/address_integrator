@@ -1,6 +1,7 @@
 //! Street name comparison and normalization utilities.
 
 use anyhow::Result;
+use once_cell::sync::Lazy;
 use regex::Regex;
 use shared::config::{
     normalize_latin_text, standardize_orientation, unabbreviate_number_suffixes,
@@ -9,16 +10,51 @@ use shared::config::{
     STREET_NUMBER_SUFFIXES,
 };
 use shared::types::combined_streets::ParsedStreetName;
+use std::collections::HashMap;
+
+// Pre-compile regexes for number suffixes to avoid recompiling on every parse
+static NUMBER_SUFFIX_REGEXES: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| {
+    let mut map = HashMap::new();
+    for suffix in STREET_NUMBER_SUFFIXES.iter() {
+        let pattern = format!(r"^(\d+){}$", suffix);
+        if let Ok(regex) = Regex::new(&pattern) {
+            map.insert(*suffix, regex);
+        }
+    }
+    map
+});
+
+pub fn correct_street_name(name: &str) -> String {
+    let mut modified_name = name.to_string();
+
+    modified_name = unabbreviate_saint(&modified_name)
+        .replace("' ", "'") // remove spaces after single quotes (apostrophes). Example: "Rue de l' Église" -> "Rue de l'Église"
+        .split_whitespace() // remove multiple consecutive spaces
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim()
+        .to_string(); // remove double spaces and leading spaces
+
+    modified_name = unabbreviate_number_suffixes(&modified_name);
+    modified_name = standardize_orientation(&modified_name);
+
+    modified_name
+}
 
 /// Normalize street name for comparison by:
 /// Input should be corrected/standardized!
 /// - Removing accents and special characters
 /// - Converting to lowercase
 /// - Normalizing whitespace
-pub fn normalize_street_name(name: &str) -> String {
-    // First normalize Latin characters
-    normalize_latin_text(name)
-        .replace("' ", "'")
+pub fn normalize_street_name(name: &str, is_corrected: bool) -> String {
+    let mut modified_name = name.to_string();
+
+    if !is_corrected {
+        // First normalize Latin characters
+        modified_name = correct_street_name(&modified_name);
+    }
+
+    normalize_latin_text(&modified_name)
         .to_lowercase()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -43,18 +79,11 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
     let mut number: Option<i32> = None;
     let mut number_suffix: Option<String> = None;
 
-    let mut corrected_name = unabbreviate_saint(&original_name)
-        .replace("' ", "'") // remove spaces after single quotes (apostrophes). Example: "Rue de l' Église" -> "Rue de l'Église"
-        .split_whitespace() // remove multiple consecutive spaces
-        .collect::<Vec<_>>()
-        .join(" ")
-        .trim()
-        .to_string(); // remove double spaces and leading spaces
-    corrected_name = unabbreviate_number_suffixes(&corrected_name);
-    corrected_name = standardize_orientation(&corrected_name);
+    // Street name correction and normalization
+    let corrected_name = correct_street_name(original_name);
+    let normalized_name = normalize_street_name(&corrected_name, true);
 
-    let normalized_name = normalize_street_name(&corrected_name);
-
+    // Word splitting
     let mut words: Vec<&str> = corrected_name.split_whitespace().collect();
     let mut normalized_words: Vec<&str> = normalized_name.split_whitespace().collect();
 
@@ -67,27 +96,25 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
                     .unwrap()
                     .to_string(),
             );
-            orientation_normalized = Some(normalize_street_name(orientation.as_deref().unwrap()));
+            orientation_normalized = Some(normalize_street_name(
+                orientation.as_deref().unwrap(),
+                false,
+            ));
             normalized_words.pop();
             words.pop();
         }
     }
 
     // 2. Extract number if present
-    // This helps identify both "100e Avenue" and "Avenue 100e" patterns
-    // And it should also find number and suffix in 3e Rue du Lac des Sables
     let mut found_number = false;
 
-    // Helper function to check if a word contains a number with suffix
+    // Helper function to check if a word contains a number with suffix - now using pre-compiled regexes
     let check_word_for_number = |word: &str| -> Option<(i32, String)> {
-        for suffix in STREET_NUMBER_SUFFIXES.iter() {
-            let pattern = format!(r"^(\d+){}$", suffix);
-            if let Ok(regex) = Regex::new(&pattern) {
-                if let Some(captures) = regex.captures(word) {
-                    if let Some(num_match) = captures.get(1) {
-                        if let Ok(num) = num_match.as_str().parse::<i32>() {
-                            return Some((num, suffix.to_string()));
-                        }
+        for (suffix, regex) in NUMBER_SUFFIX_REGEXES.iter() {
+            if let Some(captures) = regex.captures(word) {
+                if let Some(num_match) = captures.get(1) {
+                    if let Ok(num) = num_match.as_str().parse::<i32>() {
+                        return Some((num, suffix.to_string()));
                     }
                 }
             }
@@ -118,6 +145,7 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
         }
     }
 
+    // 3. Extract generic type
     // 3a. Extract generic type (if found as a prefix)
     if let Some(first_word_normalized) = normalized_words.first() {
         if STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(first_word_normalized) {
@@ -151,7 +179,7 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
         }
     }
 
-    // 4. Extract determinant from the beginning of the remaining words
+    // 4. Extract determinant
     let mut remaining_text_normalized = normalized_words.join(" ");
     let mut remaining_text = words.join(" ");
 
@@ -165,10 +193,18 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
         if let Some(stripped) = remaining_text.strip_prefix(&pattern) {
             if !stripped.is_empty() {
                 determinant = Some(det.to_string());
-                determinant_normalized = Some(normalize_street_name(&det.to_string()));
+                determinant_normalized = Some(normalize_street_name(&det.to_string(), false));
                 remaining_text = stripped.to_string();
+
+                // Create the normalized pattern to strip (with space if determinant doesn't end with apostrophe)
+                let normalized_pattern = if det.ends_with('\'') {
+                    determinant_normalized.as_deref().unwrap().to_string()
+                } else {
+                    format!("{} ", determinant_normalized.as_deref().unwrap())
+                };
+
                 remaining_text_normalized = remaining_text_normalized
-                    .strip_prefix(&determinant_normalized.as_deref().unwrap())
+                    .strip_prefix(&normalized_pattern)
                     .unwrap()
                     .to_string();
                 break;
@@ -176,34 +212,28 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
         }
     }
 
+    // 5. Extract specific
     if !remaining_text.is_empty() {
-        specific = Some(remaining_text.replace("' ", "'").trim().to_string());
-        specific_normalized = Some(
-            remaining_text_normalized
-                .replace("' ", "'")
-                .trim()
-                .to_string(),
-        );
+        specific = Some(remaining_text);
+        specific_normalized = Some(remaining_text_normalized);
     }
 
     Ok(ParsedStreetName {
-        original: original_name.to_string(),
         municipality_code,
+        original: original_name.to_string(),
         corrected: corrected_name,
         normalized: normalized_name,
-        generic: generic,
-        generic_normalized: generic_normalized,
-        specific: specific,
-        specific_normalized: specific_normalized,
-        determinant: determinant,
-        determinant_normalized: determinant_normalized,
-        orientation: orientation,
-        orientation_normalized: orientation_normalized,
-        number: number,
-        number_suffix: number_suffix,
+        generic,
+        generic_normalized,
+        specific,
+        specific_normalized,
+        determinant,
+        determinant_normalized,
+        orientation,
+        orientation_normalized,
+        number,
+        number_suffix,
     })
-
-    // 1. Extract generic type (can be prefix or suffix)
 }
 
 #[cfg(test)]
@@ -275,125 +305,83 @@ mod tests {
     #[test]
     fn test_normalize_street_name() {
         // Test accent removal and lowercase conversion
-        assert_eq!(normalize_street_name("Rue du Château"), "rue du chateau");
+        assert_eq!(
+            normalize_street_name("Rue du Château", false),
+            "rue du chateau"
+        );
 
         // Test whitespace normalization
-        assert_eq!(normalize_street_name("rue   du   parc"), "rue du parc");
-        assert_eq!(normalize_street_name(" rue du parc "), "rue du parc");
+        assert_eq!(
+            normalize_street_name("rue   du   parc", false),
+            "rue du parc"
+        );
+        assert_eq!(normalize_street_name(" rue du parc ", false), "rue du parc");
 
         // Test apostrophe handling
-        assert_eq!(normalize_street_name("rue de l' église"), "rue de l'eglise");
+        assert_eq!(
+            normalize_street_name("rue de l' église", false),
+            "rue de l'eglise"
+        );
 
         // Test saint/sainte abbreviation normalization with dash
         assert_eq!(
-            normalize_street_name(unabbreviate_saint("rue st-jean").as_str()),
+            normalize_street_name("rue st-jean", false),
             "rue saint-jean"
         );
         assert_eq!(
-            normalize_street_name(unabbreviate_saint("rue ste-anne").as_str()),
+            normalize_street_name("rue ste-anne", false),
             "rue sainte-anne"
         );
         assert_eq!(
-            normalize_street_name(unabbreviate_saint("rue st. paul").as_str()),
+            normalize_street_name("rue st. paul", false),
             "rue saint-paul"
         );
         assert_eq!(
-            normalize_street_name(unabbreviate_saint("rue ste. marie").as_str()),
+            normalize_street_name("rue ste. marie", false),
             "rue sainte-marie"
         );
 
         // Test that saint/sainte without dash are NOT normalized
-        assert_eq!(
-            normalize_street_name(unabbreviate_saint("rue st jean").as_str()),
-            "rue st jean"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_saint("rue ste anne").as_str()),
-            "rue ste anne"
-        );
+        assert_eq!(normalize_street_name("rue st jean", false), "rue st jean");
+        assert_eq!(normalize_street_name("rue ste anne", false), "rue ste anne");
 
         // Test combined cases
         assert_eq!(
-            normalize_street_name(unabbreviate_saint("Rue Ste-Thérèse").as_str()),
+            normalize_street_name("Rue Ste-Thérèse", false),
             "rue sainte-therese"
         );
         assert_eq!(
-            normalize_street_name(unabbreviate_saint("Boulevard St-Laurent Nord").as_str()),
+            normalize_street_name("Boulevard St-Laurent Nord", false),
             "boulevard saint-laurent nord"
         );
 
         // Test number suffix normalization
         assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("100ième Avenue").as_str()),
+            normalize_street_name("100ième Avenue", false),
             "100e avenue"
         );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("1ère Rue").as_str()),
-            "1re rue"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("2ième").as_str()),
-            "2e"
-        );
+        assert_eq!(normalize_street_name("1ère Rue", false), "1re rue");
+        assert_eq!(normalize_street_name("2ième", false), "2e");
 
         // Test that number suffixes are NOT normalized when not preceded by a number
-        assert_eq!(
-            normalize_street_name(unabbreviate_saint("Thérèse").as_str()),
-            "therese"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_saint("Rivière").as_str()),
-            "riviere"
-        );
+        assert_eq!(normalize_street_name("Thérèse", false), "therese");
+        assert_eq!(normalize_street_name("Rivière", false), "riviere");
 
         // Test that number suffixes are NOT normalized when not followed by a space or end of string
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("123ièmeAve").as_str()),
-            "123iemeave"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("1èreAvenue").as_str()),
-            "1ereavenue"
-        );
+        assert_eq!(normalize_street_name("123ièmeAve", false), "123iemeave");
+        assert_eq!(normalize_street_name("1èreAvenue", false), "1ereavenue");
 
         // Test number suffix normalization with normalize_street_name
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("1ème").as_str()),
-            "1e"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("2ième").as_str()),
-            "2e"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("1ère").as_str()),
-            "1re"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("3ière").as_str()),
-            "3re"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("1ier").as_str()),
-            "1er"
-        );
+        assert_eq!(normalize_street_name("1ème", false), "1e");
+        assert_eq!(normalize_street_name("2ième", false), "2e");
+        assert_eq!(normalize_street_name("1ère", false), "1re");
+        assert_eq!(normalize_street_name("3ière", false), "3re");
+        assert_eq!(normalize_street_name("1ier", false), "1er");
 
         // Test that standard suffixes are unchanged
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("1e").as_str()),
-            "1e"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("2er").as_str()),
-            "2er"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("3re").as_str()),
-            "3re"
-        );
-        assert_eq!(
-            normalize_street_name(unabbreviate_number_suffixes("4th").as_str()),
-            "4th"
-        );
+        assert_eq!(normalize_street_name("1e", false), "1e");
+        assert_eq!(normalize_street_name("2er", false), "2er");
+        assert_eq!(normalize_street_name("3re", false), "3re");
+        assert_eq!(normalize_street_name("4th", false), "4th");
     }
 }

@@ -18,10 +18,18 @@ pub async fn insert_combined_street(street: &CombinedStreet) -> Result<i32> {
     let query = format!(
         r#"
         INSERT INTO {} (
-            *
+            municipality_code, borough_code, corrected_street_name, normalized_street_name,
+            generic, generic_normalized, specific, specific_normalized, determinant,
+            determinant_normalized, orientation, orientation_normalized, postal_full_name,
+            sign_name, postal_municipality_name, alt_names, is_number, number, number_suffix,
+            property_registry_street_name, openstreetmap_street_name, aq_route_street_name,
+            stat_can_oda_street_name, quebec_odonym_name, dgeq_odonym_no_sequence,
+            in_property_registry, in_quebec_odonyms, in_openstreetmap, in_stat_can_oda,
+            in_dgeq, in_adresses_quebec, note
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-            $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
+            $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
+            $29, $30, $31, $32
         )
         RETURNING id
         "#,
@@ -237,8 +245,9 @@ pub async fn get_combined_streets_by_municipality(
     let query = format!(
         r#"
         SELECT 
-            id, uuid::TEXT as uuid, municipality_code, borough_code, street_name, 
-            normalized_street_name, generic, specific, determinant, orientation, 
+            id, uuid::TEXT as uuid, municipality_code, borough_code, corrected_street_name, 
+            normalized_street_name, generic, generic_normalized, specific, specific_normalized, 
+            determinant, determinant_normalized, orientation, orientation_normalized, 
             postal_full_name, sign_name, postal_municipality_name, alt_names, 
             is_number, "number", number_suffix, property_registry_street_name, 
             openstreetmap_street_name, aq_route_street_name, stat_can_oda_street_name, 

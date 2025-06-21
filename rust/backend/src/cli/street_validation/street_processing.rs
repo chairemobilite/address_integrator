@@ -1,10 +1,12 @@
 use anyhow::Result;
 use colored::*;
 
-use crate::cli::street_validation::models::AllStreetNames;
+use crate::cli::street_validation::models::{
+    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
+};
 use crate::cli::street_validation::persistence::CombinedStreetData;
 use crate::db::combined::queries::{insert_combined_street, record_combined_street_validation};
-use crate::utils::street_names::{normalize_street_name, parse_street_name};
+use crate::utils::street_names::parse_street_name;
 use shared::types::combined_street_validations::{
     CombinedStreetValidation, CombinedStreetValidationType,
 };
@@ -12,56 +14,59 @@ use shared::types::combined_streets::CombinedStreet;
 
 /// Process streets that are present in all sources
 pub async fn process_perfect_matches(
-    streets: &[String],
-    street_data: &AllStreetNames,
+    normalized_street_names_in_all_sources: &[String],
+    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
+    all_street_names_by_data_source: &AllStreetNamesByDataSource,
     municipality_code: i32,
     existing_data: &CombinedStreetData,
 ) -> Result<()> {
-    println!("\n{}", "🔄 Processing perfect matches...".bold().green());
-    println!("   Found {} streets present in all sources", streets.len());
+    println!("\n{}", "Processing perfect matches...".bold().green());
+    println!(
+        "   Found {} streets present in all sources",
+        normalized_street_names_in_all_sources.len()
+    );
 
     let mut new_streets_added = 0;
     let mut existing_streets_skipped = 0;
     let mut needs_correction_skipped = 0;
 
     // Process each perfect match
-    for (idx, street_name) in streets.iter().enumerate() {
-        // Check if the street already exists in the database
-        let normalized_name = normalize_street_name(street_name);
-
-        if existing_data.has_street(&normalized_name) {
+    for (idx, normalized_street_name) in normalized_street_names_in_all_sources.iter().enumerate() {
+        if existing_data.has_street(&normalized_street_name) {
             existing_streets_skipped += 1;
             println!(
-                "   [{}/{}] {} Street already exists: {}",
+                "   [{}/{}] Street already exists: {}",
                 idx + 1,
-                streets.len(),
-                "ℹ️".blue(),
-                street_name
+                normalized_street_names_in_all_sources.len(),
+                normalized_street_name
             );
         } else {
             // Find the original street name from sources
-            match find_original_street_name(street_name, street_data) {
+            // This will get the original name from first data source having this street
+            // except for Property Registry, which have uppercase street names,
+            // and AQ Geo Routes, which have lowercase street names.
+            match find_original_street_name(
+                normalized_street_name,
+                all_parsed_street_names_by_data_source,
+            ) {
                 Ok(original_street_name) => {
                     // Process streets with proper names
                     new_streets_added += 1;
                     println!(
                         "   [{}/{}] {} Processing perfect match: {}",
                         idx + 1,
-                        streets.len(),
+                        normalized_street_names_in_all_sources.len(),
                         "✓".green(),
                         original_street_name.green()
                     );
 
                     // Collect all source-specific street names
-                    let (
-                        pr_name,
-                        osm_name,
-                        aq_name,
-                        stat_can_name,
-                        quebec_odonym_name,
-                        dgeq_no,
-                        alt_names,
-                    ) = collect_source_names(street_name, street_data);
+                    let (pr_name, osm_name, aq_name, stat_can_name, quebec_odonym_name, dgeq_no) =
+                        collect_source_names(
+                            normalized_street_name,
+                            all_parsed_street_names_by_data_source,
+                            all_street_names_by_data_source,
+                        );
 
                     // Save the perfect match to the database with source-specific names
                     if let Err(e) = save_perfect_match_street_with_sources(
@@ -74,7 +79,7 @@ pub async fn process_perfect_matches(
                         stat_can_name.as_deref(),
                         quebec_odonym_name.as_deref(),
                         dgeq_no,
-                        alt_names,
+                        Vec::new(),
                     )
                     .await
                     {
@@ -91,9 +96,9 @@ pub async fn process_perfect_matches(
                     println!(
                         "   [{}/{}] {} Skipping street: {} ({})",
                         idx + 1,
-                        streets.len(),
+                        normalized_street_names_in_all_sources.len(),
                         "⚠️".yellow(),
-                        street_name.yellow(),
+                        normalized_street_name.yellow(),
                         error_message.dimmed()
                     );
                 }
@@ -121,8 +126,9 @@ pub async fn process_perfect_matches(
 
 /// Collect all source-specific street names for a given normalized street name
 fn collect_source_names(
-    normalized_street: &str,
-    street_data: &AllStreetNames,
+    normalized_street_name: &str,
+    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
+    all_street_names_by_data_source: &AllStreetNamesByDataSource,
 ) -> (
     Option<String>, // property_registry_street_name
     Option<String>, // openstreetmap_street_name
@@ -130,7 +136,6 @@ fn collect_source_names(
     Option<String>, // stat_can_oda_street_name
     Option<String>, // quebec_odonym_name
     Option<i32>,    // dgeq_odonym_no_sequence
-    Vec<String>,    // alt_names
 ) {
     let mut pr_name = None;
     let mut osm_name = None;
@@ -138,66 +143,58 @@ fn collect_source_names(
     let mut stat_can_name = None;
     let mut quebec_odonym_name = None;
     let mut dgeq_no = None;
-    let mut alt_names: Vec<String> = Vec::new();
-
-    // Get normalized version of the input for comparison
-    let normalized = normalize_street_name(normalized_street);
 
     // Collect Property Registry name
-    for street in &street_data.property_registry {
-        if normalize_street_name(&street.street_name) == normalized {
-            pr_name = Some(street.street_name.clone());
-            break;
-        }
+    if let Some(parsed_street_name) = all_parsed_street_names_by_data_source
+        .get("Property Registry")
+        .unwrap()
+        .get(normalized_street_name)
+    {
+        pr_name = Some(parsed_street_name.original.clone());
     }
 
     // Collect OpenStreetMap name and alt_names
-    for street in &street_data.openstreetmap {
-        if normalize_street_name(&street.street_name) == normalized {
-            osm_name = Some(street.street_name.clone());
-
-            // Add any alt_names from OSM
-            for name in &street.alt_names {
-                if !alt_names.contains(name) {
-                    alt_names.push(name.clone());
-                }
-            }
-            break;
-        }
+    if let Some(parsed_street_name) = all_parsed_street_names_by_data_source
+        .get("OpenStreetMap")
+        .unwrap()
+        .get(normalized_street_name)
+    {
+        osm_name = Some(parsed_street_name.original.clone());
     }
 
     // Collect Adresses Quebec name
-    for street in &street_data.adresses_quebec {
-        if normalize_street_name(&street.street_name) == normalized {
-            aq_name = Some(street.street_name.clone());
-            break;
-        }
+    if let Some(parsed_street_name) = all_parsed_street_names_by_data_source
+        .get("AQ Geo Routes")
+        .unwrap()
+        .get(normalized_street_name)
+    {
+        aq_name = Some(parsed_street_name.original.clone());
     }
 
     // Collect Statistics Canada ODA name
-    for street in &street_data.stat_can_oda {
-        if normalize_street_name(&street.street_name) == normalized {
-            stat_can_name = Some(street.street_name.clone());
-            break;
-        }
+    if let Some(parsed_street_name) = all_parsed_street_names_by_data_source
+        .get("Statistics Canada ODA")
+        .unwrap()
+        .get(normalized_street_name)
+    {
+        stat_can_name = Some(parsed_street_name.original.clone());
     }
 
     // Collect Quebec Odonym name
-    for street in &street_data.quebec_odonyms {
-        if normalize_street_name(&street.street_name) == normalized {
-            quebec_odonym_name = Some(street.street_name.clone());
-            break;
-        }
+    if let Some(parsed_street_name) = all_parsed_street_names_by_data_source
+        .get("Quebec Odonyms")
+        .unwrap()
+        .get(normalized_street_name)
+    {
+        quebec_odonym_name = Some(parsed_street_name.original.clone());
     }
 
     // Collect DGEQ name and sequence number
-    for street in &street_data.dgeq {
-        if normalize_street_name(&street.street_name) == normalized {
-            if dgeq_no.is_none() {
-                dgeq_no = Some(street.dgeq_odonym_no_sequence);
-            }
-            break;
-        }
+    if let Some(data_source_street_name) = all_street_names_by_data_source
+        .dgeq
+        .get(normalized_street_name)
+    {
+        dgeq_no = Some(data_source_street_name.dgeq_odonym_no_sequence);
     }
 
     // Add all variant names to alt_names if they're different from each other
@@ -218,14 +215,6 @@ fn collect_source_names(
         all_names.push(name.clone());
     }
 
-    for name in all_names {
-        let normalized_name = normalize_street_name(&name);
-        // Only add if it's not already in alt_names and it's different from the normalized input
-        if !alt_names.contains(&name) && normalized != normalized_name {
-            alt_names.push(name);
-        }
-    }
-
     (
         pr_name,
         osm_name,
@@ -233,7 +222,6 @@ fn collect_source_names(
         stat_can_name,
         quebec_odonym_name,
         dgeq_no,
-        alt_names,
     )
 }
 
@@ -307,11 +295,7 @@ pub async fn save_perfect_match_street_with_sources(
             validation_id
         );
     } else {
-        println!(
-            "  {} Street already exists in database: {}",
-            "ℹ️".blue(),
-            street_name
-        );
+        println!("  Street already exists in database: {}", street_name);
     }
 
     Ok(())
@@ -319,66 +303,22 @@ pub async fn save_perfect_match_street_with_sources(
 
 /// Find the original street name with proper capitalization and accents
 /// Prioritizes Quebec Odonyms as the official source, and avoids Property Registry
-/// which typically has all-caps street names
+/// which has uppercase street names and AQ Geo Routes which typically has
+/// lowercase street names
 pub fn find_original_street_name(
     normalized_street: &str,
-    street_data: &AllStreetNames,
+    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
 ) -> Result<String, String> {
-    // First try to find in Quebec Odonyms (official source)
-    for odonym in &street_data.quebec_odonyms {
-        if normalize_street_name(&odonym.street_name) == normalize_street_name(normalized_street) {
-            return Ok(odonym.street_name.clone());
-        }
-    }
-
-    // Then try DGEQ
-    for dgeq_street in &street_data.dgeq {
-        if normalize_street_name(&dgeq_street.street_name)
-            == normalize_street_name(normalized_street)
+    for (data_source_name, parsed_street_names) in all_parsed_street_names_by_data_source {
+        if data_source_name != "Property Registry"
+            && data_source_name != "AQ Geo Routes"
+            && parsed_street_names.contains_key(normalized_street)
         {
-            return Ok(dgeq_street.street_name.clone());
-        }
-    }
-
-    // Then try OpenStreetMap
-    for osm_street in &street_data.openstreetmap {
-        if normalize_street_name(&osm_street.street_name)
-            == normalize_street_name(normalized_street)
-        {
-            return Ok(osm_street.street_name.clone());
-        }
-    }
-
-    // Then try Statistics Canada ODA
-    for oda_street in &street_data.stat_can_oda {
-        if normalize_street_name(&oda_street.street_name)
-            == normalize_street_name(normalized_street)
-        {
-            return Ok(oda_street.street_name.clone());
-        }
-    }
-
-    // Only if no other source has a name, check Adresses Quebec
-    for aq_street in &street_data.adresses_quebec {
-        if normalize_street_name(&aq_street.street_name) == normalize_street_name(normalized_street)
-        {
-            // Return an error indicating the name needs correction
-            return Err(format!(
-                "Only found lowercase name from Adresses Quebec: {}",
-                aq_street.street_name
-            ));
-        }
-    }
-
-    // Only if no other source has a name, check Property Registry
-    for pr_street in &street_data.property_registry {
-        if normalize_street_name(&pr_street.street_name) == normalize_street_name(normalized_street)
-        {
-            // Return an error indicating the name needs correction
-            return Err(format!(
-                "Only found all-caps name from Property Registry: {}",
-                pr_street.street_name
-            ));
+            return Ok(parsed_street_names
+                .get(normalized_street)
+                .unwrap()
+                .original
+                .clone());
         }
     }
 

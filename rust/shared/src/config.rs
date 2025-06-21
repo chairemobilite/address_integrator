@@ -16,6 +16,44 @@ pub struct Config {
     pub test_database_url: Option<String>,
 }
 
+// Pre-compile regexes for saint/sainte abbreviations
+static SAINT_REGEXES: Lazy<[Regex; 8]> = Lazy::new(|| {
+    [
+        Regex::new(r"(^|\s|-)St-").unwrap(),
+        Regex::new(r"(^|\s|-)Ste-").unwrap(),
+        Regex::new(r"(^|\s|-)St\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-)Ste\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-)st-").unwrap(),
+        Regex::new(r"(^|\s|-)ste-").unwrap(),
+        Regex::new(r"(^|\s|-)st\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-)ste\.\s*").unwrap(),
+    ]
+});
+
+// Pre-compile regexes for number suffixes
+static NUMBER_SUFFIX_REGEX_MAP: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| {
+    let mut map = HashMap::new();
+    for (original, _replacement) in REPLACE_NUMBER_SUFFIXES_MAP.iter() {
+        let pattern = format!(r"(?i)(\d+){}(\s|$)", regex::escape(original));
+        if let Ok(regex) = Regex::new(&pattern) {
+            map.insert(*original, regex);
+        }
+    }
+    map
+});
+
+// Pre-compile regexes for orientation standardization
+static ORIENTATION_REGEX_MAP: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| {
+    let mut map = HashMap::new();
+    for (original, _replacement) in REPLACE_ORIENTATIONS_MAP.iter() {
+        let pattern = format!(r"(?i)(\s){}$", regex::escape(original));
+        if let Ok(regex) = Regex::new(&pattern) {
+            map.insert(*original, regex);
+        }
+    }
+    map
+});
+
 /// Latin character to ASCII mappings for street name normalization
 /// This mapping handles French diacritics and other Latin characters commonly found in Quebec street names
 pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
@@ -269,38 +307,34 @@ pub fn normalize_latin_text(text: &str) -> String {
 /// This replaces abbreviated forms like "St-" with their full forms like "Saint-"
 /// using regex to ensure we only match at word boundaries or beginning of string
 pub fn unabbreviate_saint(text: &str) -> String {
-    // Create regex patterns for matching St/Ste abbreviations
-
-    // For beginning of string or after space/dash
-    let st_dash = Regex::new(r"(^|\s|-)St-").unwrap();
-    let ste_dash = Regex::new(r"(^|\s|-)Ste-").unwrap();
-    let st_period = Regex::new(r"(^|\s|-)St\.\s*").unwrap(); // Handle optional space after period
-    let ste_period = Regex::new(r"(^|\s|-)Ste\.\s*").unwrap(); // Handle optional space after period
-
-    // Lowercase variants
-    let st_dash_lower = Regex::new(r"(^|\s|-)st-").unwrap();
-    let ste_dash_lower = Regex::new(r"(^|\s|-)ste-").unwrap();
-    let st_period_lower = Regex::new(r"(^|\s|-)st\.\s*").unwrap(); // Handle optional space after period
-    let ste_period_lower = Regex::new(r"(^|\s|-)ste\.\s*").unwrap(); // Handle optional space after period
-
-    // Apply replacements
+    // Apply replacements using pre-compiled regexes
     let mut result = text.to_string();
 
     // Replace uppercase variants
-    result = st_dash.replace_all(&result, "${1}Saint-").to_string();
-    result = ste_dash.replace_all(&result, "${1}Sainte-").to_string();
-    result = st_period.replace_all(&result, "${1}Saint-").to_string();
-    result = ste_period.replace_all(&result, "${1}Sainte-").to_string();
+    result = SAINT_REGEXES[0]
+        .replace_all(&result, "${1}Saint-")
+        .to_string();
+    result = SAINT_REGEXES[1]
+        .replace_all(&result, "${1}Sainte-")
+        .to_string();
+    result = SAINT_REGEXES[2]
+        .replace_all(&result, "${1}Saint-")
+        .to_string();
+    result = SAINT_REGEXES[3]
+        .replace_all(&result, "${1}Sainte-")
+        .to_string();
 
     // Replace lowercase variants
-    result = st_dash_lower.replace_all(&result, "${1}saint-").to_string();
-    result = ste_dash_lower
-        .replace_all(&result, "${1}sainte-")
-        .to_string();
-    result = st_period_lower
+    result = SAINT_REGEXES[4]
         .replace_all(&result, "${1}saint-")
         .to_string();
-    result = ste_period_lower
+    result = SAINT_REGEXES[5]
+        .replace_all(&result, "${1}sainte-")
+        .to_string();
+    result = SAINT_REGEXES[6]
+        .replace_all(&result, "${1}saint-")
+        .to_string();
+    result = SAINT_REGEXES[7]
         .replace_all(&result, "${1}sainte-")
         .to_string();
 
@@ -313,16 +347,14 @@ pub fn unabbreviate_saint(text: &str) -> String {
 pub fn unabbreviate_number_suffixes(text: &str) -> String {
     let mut result = text.to_string();
 
-    // Use regex to find patterns like "123ième " or "123ième$" and replace only the suffix part
-    for (original, replacement) in REPLACE_NUMBER_SUFFIXES_MAP.iter() {
-        let pattern = format!(r"(?i)(\d+){}(\s|$)", regex::escape(original)); // case insensitive
-        if let Ok(re) = regex::Regex::new(&pattern) {
-            result = re
-                .replace_all(&result, |caps: &regex::Captures| {
-                    format!("{}{}{}", &caps[1], replacement, &caps[2])
-                })
-                .to_string();
-        }
+    // Use pre-compiled regexes to find patterns like "123ième " or "123ième$" and replace only the suffix part
+    for (original, regex) in NUMBER_SUFFIX_REGEX_MAP.iter() {
+        let replacement = REPLACE_NUMBER_SUFFIXES_MAP.get(original).unwrap();
+        result = regex
+            .replace_all(&result, |caps: &regex::Captures| {
+                format!("{}{}{}", &caps[1], replacement, &caps[2])
+            })
+            .to_string();
     }
 
     result
@@ -330,16 +362,14 @@ pub fn unabbreviate_number_suffixes(text: &str) -> String {
 
 pub fn standardize_orientation(text: &str) -> String {
     let mut result = text.to_string();
-    // Apply all replacements from the map
-    for (original, replacement) in REPLACE_ORIENTATIONS_MAP.iter() {
-        let pattern = format!(r"(?i)(\s){}$", regex::escape(original)); // case insensitive
-        if let Ok(re) = regex::Regex::new(&pattern) {
-            result = re
-                .replace_all(&result, |caps: &regex::Captures| {
-                    format!("{}{}", &caps[1], replacement)
-                })
-                .to_string();
-        }
+    // Apply all replacements from the map using pre-compiled regexes
+    for (original, regex) in ORIENTATION_REGEX_MAP.iter() {
+        let replacement = REPLACE_ORIENTATIONS_MAP.get(original).unwrap();
+        result = regex
+            .replace_all(&result, |caps: &regex::Captures| {
+                format!("{}{}", &caps[1], replacement)
+            })
+            .to_string();
     }
 
     result

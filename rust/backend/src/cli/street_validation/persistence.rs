@@ -59,6 +59,7 @@ impl CombinedStreetData {
 
 /// Load existing street data for a municipality
 pub async fn load_municipality_street_data(municipality_code: i32) -> Result<CombinedStreetData> {
+    println!();
     println!(
         "Loading existing street data for municipality {}...",
         municipality_code

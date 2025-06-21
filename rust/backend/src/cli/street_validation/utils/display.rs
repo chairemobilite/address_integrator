@@ -1,19 +1,18 @@
 use anyhow::Result;
 use colored::*;
+use std::collections::HashSet;
 
-use crate::cli::street_validation::models::AllStreetNames;
+use crate::cli::street_validation::models::{
+    get_abbreviation_from_normal, AllStreetNamesByDataSource, DATA_SOURCES,
+};
 use crate::cli::street_validation::persistence::CombinedStreetData;
+use crate::db::quebec_municipalities::queries::Municipality;
 use shared::types::combined_streets::ParsedStreetName;
 
 /// Display street components with colored separators
 pub fn display_street_components(parsed_street: &ParsedStreetName) {
     // Name with normalized
-    if parsed_street.original != parsed_street.corrected {
-        print!("{}", parsed_street.original.yellow().bold());
-        print!("{}", parsed_street.corrected.blue().bold());
-    } else {
-        print!("{}", parsed_street.corrected.blue().bold());
-    }
+    print!("{}", parsed_street.corrected.blue().bold());
     print!("{}", " -> ".dimmed());
     print!("{}", parsed_street.normalized.italic());
     print!("\n");
@@ -73,64 +72,10 @@ pub fn display_street_components(parsed_street: &ParsedStreetName) {
     }
 
     print!("\n");
-
-    // Parts normalized
-
-    // Generic (street type)
-    if let Some(gen) = &parsed_street.generic_normalized {
-        print!("{}", gen.cyan());
-    } else {
-        print!("{}", "gen".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Determinant
-    if let Some(det) = &parsed_street.determinant_normalized {
-        print!("{}", det.magenta());
-    } else {
-        print!("{}", "det".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Specific (main part)
-    if let Some(spec) = &parsed_street.specific_normalized {
-        print!("{}", spec.green());
-    } else {
-        print!("{}", "spec".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Number
-    if let Some(num) = &parsed_street.number {
-        print!("{}", num.to_string().yellow());
-    } else {
-        print!("{}", "#".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Number suffix
-    if let Some(suffix) = &parsed_street.number_suffix {
-        print!("{}", suffix.red().italic());
-    } else {
-        print!("{}", "# suff".dimmed().italic());
-    }
-
-    print!(" {} ", "|".dimmed());
-
-    // Orientation
-    if let Some(orient) = &parsed_street.orientation_normalized {
-        print!("{}", orient.blue());
-    } else {
-        print!("{}", "orient".dimmed().italic());
-    }
 }
 
 pub fn display_pre_validation_stats(
-    street_data: &AllStreetNames,
+    all_street_names_by_data_source: &AllStreetNamesByDataSource,
     existing_combined_street_data: &CombinedStreetData,
 ) -> Result<()> {
     println!();
@@ -152,17 +97,237 @@ pub fn display_pre_validation_stats(
         existing_combined_street_data.ignored_streets.len()
     );
 
-    if street_data.quebec_odonyms.is_empty()
-        && street_data.openstreetmap.is_empty()
-        && street_data.stat_can_oda.is_empty()
-        && street_data.dgeq.is_empty()
-        && street_data.adresses_quebec.is_empty()
-        && street_data.property_registry.is_empty()
+    if all_street_names_by_data_source.quebec_odonyms.is_empty()
+        && all_street_names_by_data_source.openstreetmap.is_empty()
+        && all_street_names_by_data_source.stat_can_oda.is_empty()
+        && all_street_names_by_data_source.dgeq.is_empty()
+        && all_street_names_by_data_source.aq_geo_routes.is_empty()
+        && all_street_names_by_data_source.property_registry.is_empty()
     {
         return Err(anyhow::anyhow!(
             "No street names found from any source for this municipality"
         ));
     }
 
+    // Display legend for abbreviations
+    println!();
+    println!("   Source Abbreviations:");
+    for data_source in DATA_SOURCES.iter() {
+        println!(
+            "      • {} = {}",
+            data_source.abbreviation.cyan(),
+            data_source.normal
+        );
+    }
+
+    // Display legend for street component format
+    println!();
+    println!("   Street Component Format:");
+    println!(
+        "      {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        "GENERIC".cyan(),
+        " | ".dimmed(),
+        "DETERMINANT".magenta(),
+        " | ".dimmed(),
+        "SPECIFIC".green(),
+        " | ".dimmed(),
+        "NUMBER".yellow(),
+        " | ".dimmed(),
+        "NUMBER_SUFFIX".red().italic(),
+        " | ".dimmed(),
+        "ORIENTATION".blue(),
+        "\n      Example: 3e Rang de la Gouttière Nord: ",
+        "Rang".cyan(),
+        " | ".dimmed(),
+        "de la".magenta(),
+        " | ".dimmed(),
+        "Gouttière".green(),
+        " | ".dimmed(),
+        "3".yellow(),
+        " | ".dimmed(),
+        "e".red().italic(),
+        " | ".dimmed(),
+        "Nord".blue(),
+    );
+    println!();
+
+    println!("   Basic Counts:");
+
+    println!(
+        "      • {} ({}): {} unique street names",
+        "Property Registry".cyan(),
+        get_abbreviation_from_normal("Property Registry")
+            .unwrap()
+            .cyan(),
+        all_street_names_by_data_source
+            .property_registry
+            .len()
+            .to_string()
+            .cyan()
+    );
+    println!(
+        "      • {} ({}): {} unique street names",
+        "Quebec Odonyms".cyan(),
+        get_abbreviation_from_normal("Quebec Odonyms")
+            .unwrap()
+            .cyan(),
+        all_street_names_by_data_source
+            .quebec_odonyms
+            .len()
+            .to_string()
+            .cyan()
+    );
+    println!(
+        "      • {} ({}): {} unique street names",
+        "OpenStreetMap".cyan(),
+        get_abbreviation_from_normal("OpenStreetMap")
+            .unwrap()
+            .cyan(),
+        all_street_names_by_data_source
+            .openstreetmap
+            .len()
+            .to_string()
+            .cyan()
+    );
+    println!(
+        "      • {} ({}): {} unique street names",
+        "Statistics Canada ODA".cyan(),
+        get_abbreviation_from_normal("Statistics Canada ODA")
+            .unwrap()
+            .cyan(),
+        all_street_names_by_data_source
+            .stat_can_oda
+            .len()
+            .to_string()
+            .cyan()
+    );
+    println!(
+        "      • {} ({}): {} unique street names",
+        "DGEQ".cyan(),
+        get_abbreviation_from_normal("DGEQ").unwrap().cyan(),
+        all_street_names_by_data_source
+            .dgeq
+            .len()
+            .to_string()
+            .cyan()
+    );
+    println!(
+        "      • {} ({}): {} unique street names",
+        "AQ Geo Routes".cyan(),
+        get_abbreviation_from_normal("AQ Geo Routes")
+            .unwrap()
+            .cyan(),
+        all_street_names_by_data_source
+            .aq_geo_routes
+            .len()
+            .to_string()
+            .cyan()
+    );
+
     Ok(())
+}
+
+pub fn display_street_coverage(
+    normalized_street_names_in_all_sources: &Vec<String>,
+    normalized_street_names_missing_sources: &Vec<String>,
+    all_normalized_street_names: &HashSet<String>,
+) {
+    println!("\n   Street Name Coverage:");
+    println!(
+        "      • Streets present in all sources: {}",
+        normalized_street_names_in_all_sources
+            .len()
+            .to_string()
+            .green()
+    );
+    println!(
+        "      • Streets missing from at least one source: {}",
+        normalized_street_names_missing_sources
+            .len()
+            .to_string()
+            .yellow()
+    );
+    println!(
+        "      • Total unique normalized street names: {}",
+        all_normalized_street_names.len().to_string().cyan()
+    );
+}
+
+pub fn display_streets_in_all_sources(
+    normalized_street_names_in_all_sources: &Vec<String>,
+    existing_combined_street_data: &CombinedStreetData,
+) {
+    if !normalized_street_names_in_all_sources.is_empty() {
+        println!("\n   {} Streets present in all sources:", "✅".green());
+        for street in normalized_street_names_in_all_sources {
+            // Check if this street is already saved or ignored
+            if existing_combined_street_data.is_ignored(street) {
+                println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
+            } else if existing_combined_street_data.has_street(street) {
+                println!(
+                    "      • {} {}",
+                    "✓".green(),
+                    street.green().italic().dimmed()
+                );
+            } else {
+                println!("      • {}", street.green());
+            }
+        }
+    } else {
+        println!("   No streets present in all sources");
+    }
+}
+
+pub fn display_streets_missing_from_at_least_one_source(
+    normalized_street_names_missing_sources: &Vec<String>,
+    existing_combined_street_data: &CombinedStreetData,
+) {
+    if !normalized_street_names_missing_sources.is_empty() {
+        println!(
+            "\n   {} Streets missing from at least one source:",
+            "⚠️".yellow()
+        );
+        println!("      (These will be processed for validation)");
+        for street in normalized_street_names_missing_sources {
+            // Check if this street is already saved or ignored
+            if existing_combined_street_data.is_ignored(street) {
+                println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
+            } else if existing_combined_street_data.has_street(street) {
+                println!(
+                    "      • {} {}",
+                    "✓".green(),
+                    street.green().italic().dimmed()
+                );
+            } else {
+                println!("      • {}", street.yellow());
+            }
+        }
+    } else {
+        println!("   No streets missing from at least one source");
+    }
+}
+
+pub fn display_municipality_info(selected_municipality: &Municipality, stop_at_all_streets: bool) {
+    println!();
+    println!("{}", "Selected Municipality:".bold().green());
+    println!("   {}: {}", "ID".bold(), selected_municipality.id);
+    println!(
+        "   {}: {}",
+        "Code".bold(),
+        selected_municipality.code_int.unwrap().to_string().yellow()
+    );
+    println!(
+        "   {}: {}",
+        "Name".bold(),
+        selected_municipality.name.cyan()
+    );
+    if stop_at_all_streets {
+        println!(
+            "   {}: {}",
+            "Mode".bold(),
+            "You will be prompted for each street, including already saved streets, perfect matches and ignored streets".magenta()
+        );
+    } else {
+        println!("   {}: {}", "Mode".bold(), "You will be prompted only for streets that are not yet validated/saved as combined street".magenta());
+    }
 }

@@ -2,6 +2,7 @@ pub mod actions;
 pub mod analysis;
 pub mod data_fetcher;
 pub mod export;
+pub mod helpers;
 pub mod input;
 pub mod models;
 pub mod persistence;
