@@ -101,17 +101,32 @@ pub async fn analyze_and_display_results(
 
     // Choose which streets to process based on the stop_at_all_streets flag
     let streets_to_iterate = if stop_at_all_streets {
-        // Process all streets when stop_at_all_streets is true, but exclude ignored ones
-        normalized_street_names_missing_sources
+        // Process all unique streets when stop_at_all_streets is true, but exclude ignored ones
+        // When stop_at_all_streets is true, we show all streets including those with existing validations
+        all_normalized_street_names
             .iter()
             .filter(|street| !existing_combined_street_data.is_ignored(street))
             .collect::<Vec<_>>()
     } else {
-        // Process only streets missing from at least one source, and exclude ignored ones
+        // Process only streets missing from at least one source, exclude ignored ones,
+        // and exclude streets that already have validation actions (keep or replace)
         normalized_street_names_missing_sources
             .iter()
-            .filter(|street| !existing_combined_street_data.is_ignored(street))
+            .filter(|street| {
+                !existing_combined_street_data.is_ignored(street)
+                    && !existing_combined_street_data.has_validation_actions(street)
+            })
             .collect::<Vec<_>>()
+    };
+
+    // Count streets with existing validations for display
+    let streets_with_validations = if stop_at_all_streets {
+        0 // We don't filter these out when showing all streets
+    } else {
+        normalized_street_names_missing_sources
+            .iter()
+            .filter(|street| existing_combined_street_data.has_validation_actions(street))
+            .count()
     };
 
     // Sort the streets alphabetically for consistent display
@@ -120,6 +135,12 @@ pub async fn analyze_and_display_results(
         streets_to_iterate.into_iter().map(|s| s.clone()).collect();
     sorted_streets.sort();
 
+    // Display filtering statistics
+    println!(
+        "Streets with existing validations (filtered out): {}",
+        streets_with_validations
+    );
+
     // Loop through the selected streets
     for (idx, normalized_street_name1) in sorted_streets.iter().enumerate() {
         // Set the prompt counter
@@ -127,9 +148,12 @@ pub async fn analyze_and_display_results(
 
         // Get total count based on which set we're using
         let total_count = if stop_at_all_streets {
-            normalized_street_names_in_all_sources.len()
+            // When showing all streets, use the count of streets we're actually iterating over
+            sorted_streets.len()
         } else {
-            normalized_street_names_missing_sources.len()
+            // When not showing all streets, use the count of streets missing from sources
+            // that haven't been ignored or validated yet
+            sorted_streets.len()
         };
 
         // get the parsed street name object from the first matching data source
@@ -183,8 +207,8 @@ pub async fn analyze_and_display_results(
             }
 
             println!(); // Add a newline for better spacing
-            for (i, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
-                println!("  {}. {}", i, item);
+            for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+                println!("  {}", item);
             }
 
             let prompt_text = format!(
@@ -199,6 +223,9 @@ pub async fn analyze_and_display_results(
                 &sources,
                 municipality_code,
                 existing_combined_street_data,
+                all_street_names_by_data_source,
+                all_parsed_street_names_by_data_source,
+                all_normalized_street_names,
             )
             .await?;
 
@@ -238,7 +265,7 @@ pub async fn analyze_and_display_results(
                 calculate_global_similarity(parsed_street1, parsed_street2);
 
             // Early optimization: if core similarity is below threshold, skip global calculation
-            if specific_similarity_percentage < 25.0 || global_similarity_percentage < 25.0 {
+            if specific_similarity_percentage < 25 || global_similarity_percentage < 25 {
                 continue;
             }
 
@@ -250,7 +277,7 @@ pub async fn analyze_and_display_results(
             ));
 
             // Keep all matches with >=50% specific similarity, otherwise limit to 10 for display
-            if specific_similarity_percentage < 50.0 && potential_matches.len() >= 10 {
+            if specific_similarity_percentage < 50 && potential_matches.len() >= 10 {
                 break;
             }
         }
@@ -306,8 +333,8 @@ pub async fn analyze_and_display_results(
             ) in potential_matches.iter().enumerate()
             {
                 // Use dimmed style for matches with core similarity less than 50%
-                let is_strong_match = *specific_similarity_percentage >= 50.0
-                    || *global_similarity_percentage >= 50.0;
+                let is_strong_match =
+                    *specific_similarity_percentage >= 50 || *global_similarity_percentage >= 50;
 
                 // Stop showing matches if more than 10 and we are pass the better than 50% ones
                 if idx >= 10 && !is_strong_match {
@@ -353,20 +380,18 @@ pub async fn analyze_and_display_results(
                         normalized_street_name2.blue().dimmed()
                     },
                     if is_strong_match {
-                        format!("{}%", specific_similarity_percentage.round() as i32)
+                        format!("{}%", specific_similarity_percentage)
                             .green()
                             .bold()
                     } else {
-                        format!("{}%", specific_similarity_percentage.round() as i32)
+                        format!("{}%", specific_similarity_percentage)
                             .green()
                             .dimmed()
                     },
                     if is_strong_match {
-                        format!("{}%", global_similarity_percentage.round() as i32)
-                            .yellow()
-                            .bold()
+                        format!("{}%", global_similarity_percentage).yellow().bold()
                     } else {
-                        format!("{}%", global_similarity_percentage.round() as i32)
+                        format!("{}%", global_similarity_percentage)
                             .yellow()
                             .dimmed()
                     },
@@ -383,8 +408,8 @@ pub async fn analyze_and_display_results(
             }
 
             println!(); // Add a newline for better spacing
-            for (i, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
-                println!("  {}. {}", i, item);
+            for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+                println!("  {}", item);
             }
 
             let prompt_text = format!(
@@ -406,6 +431,9 @@ pub async fn analyze_and_display_results(
                 &sources,
                 municipality_code,
                 &existing_combined_street_data,
+                all_street_names_by_data_source,
+                all_parsed_street_names_by_data_source,
+                all_normalized_street_names,
             )
             .await?;
 
@@ -446,8 +474,8 @@ pub async fn analyze_and_display_results(
             println!("  -> No potential matches found");
 
             // Print menu before prompt
-            for (i, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
-                println!("  {}. {}", i, item);
+            for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+                println!("  {}", item);
             }
 
             let prompt_text = format!(
@@ -469,6 +497,9 @@ pub async fn analyze_and_display_results(
                 &sources,
                 municipality_code,
                 &existing_combined_street_data,
+                all_street_names_by_data_source,
+                all_parsed_street_names_by_data_source,
+                all_normalized_street_names,
             )
             .await?;
 

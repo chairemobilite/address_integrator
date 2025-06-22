@@ -58,8 +58,8 @@ pub struct CombinedStreetValidation {
     pub combined_street_id: Option<i32>,
     pub action: String,
     pub action_details: Option<String>,
-    pub core_similarity_percentage: Option<f32>,
-    pub global_similarity_percentage: Option<f32>,
+    pub specific_similarity_percentage: Option<i16>,
+    pub global_similarity_percentage: Option<i16>,
     pub municipality_code: i32,
     pub related_to_property_registry: bool,
     pub related_to_quebec_odonyms: bool,
@@ -67,8 +67,8 @@ pub struct CombinedStreetValidation {
     pub related_to_stat_can_oda: bool,
     pub related_to_dgeq: bool,
     pub related_to_adresses_quebec: bool,
-    pub old_name: Option<String>,
-    pub new_name: Option<String>,
+    pub old_normalized: Option<String>,
+    pub new_normalized: Option<String>,
 }
 
 impl CombinedStreetValidation {
@@ -76,15 +76,15 @@ impl CombinedStreetValidation {
     pub fn new(
         action_type: CombinedStreetValidationType,
         municipality_code: i32,
-        old_name: Option<&str>,
-        new_name: Option<&str>,
+        old_normalized: Option<&str>,
+        new_normalized: Option<&str>,
     ) -> Self {
         Self {
             id: None,
             combined_street_id: None,
             action: action_type.to_str().to_string(),
             action_details: None,
-            core_similarity_percentage: None,
+            specific_similarity_percentage: None,
             global_similarity_percentage: None,
             municipality_code,
             related_to_property_registry: false,
@@ -93,8 +93,8 @@ impl CombinedStreetValidation {
             related_to_stat_can_oda: false,
             related_to_dgeq: false,
             related_to_adresses_quebec: false,
-            old_name: old_name.map(|s| s.to_string()),
-            new_name: new_name.map(|s| s.to_string()),
+            old_normalized: old_normalized.map(|s| s.to_string()),
+            new_normalized: new_normalized.map(|s| s.to_string()),
         }
     }
 
@@ -120,10 +120,10 @@ impl CombinedStreetValidation {
     /// Set the similarity percentages
     pub fn with_similarity(
         mut self,
-        core_similarity: Option<f32>,
-        global_similarity: Option<f32>,
+        core_similarity: Option<i16>,
+        global_similarity: Option<i16>,
     ) -> Self {
-        self.core_similarity_percentage = core_similarity;
+        self.specific_similarity_percentage = core_similarity;
         self.global_similarity_percentage = global_similarity;
         self
     }
@@ -207,21 +207,21 @@ mod tests {
             Some("New Street Name"),
         )
         .with_related_sources(true, false, true, false, true, false)
-        .with_similarity(Some(85.5), Some(72.3))
+        .with_similarity(Some(86), Some(72))
         .with_action_details("Replaced due to official name")
         .with_combined_street_id(123);
 
         assert_eq!(record.action, "replace");
         assert_eq!(record.municipality_code, 66023);
-        assert_eq!(record.old_name, Some("Old Street Name".to_string()));
-        assert_eq!(record.new_name, Some("New Street Name".to_string()));
+        assert_eq!(record.old_normalized, Some("Old Street Name".to_string()));
+        assert_eq!(record.new_normalized, Some("New Street Name".to_string()));
         assert_eq!(record.combined_street_id, Some(123));
         assert_eq!(
             record.action_details,
             Some("Replaced due to official name".to_string())
         );
-        assert_eq!(record.core_similarity_percentage, Some(85.5));
-        assert_eq!(record.global_similarity_percentage, Some(72.3));
+        assert_eq!(record.specific_similarity_percentage, Some(86));
+        assert_eq!(record.global_similarity_percentage, Some(72));
 
         assert!(record.related_to_property_registry);
         assert!(!record.related_to_quebec_odonyms);

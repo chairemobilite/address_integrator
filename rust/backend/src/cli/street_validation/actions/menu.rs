@@ -4,11 +4,18 @@ use crossterm::{
     event::{self, Event, KeyCode, KeyModifiers},
     terminal,
 };
+use std::collections::HashSet;
 use std::io::{self, Write};
 
 use crate::cli::street_validation::actions::ignore::process_ignore_action;
 use crate::cli::street_validation::actions::keep::process_keep_action;
-use crate::cli::street_validation::actions::replace::process_replace_action;
+use crate::cli::street_validation::actions::replace::{
+    process_replace_action, process_replace_action_with_match_number,
+};
+use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
+use crate::cli::street_validation::models::{
+    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
+};
 use crate::cli::street_validation::persistence::CombinedStreetData;
 
 /// Process user's menu selection
@@ -19,11 +26,14 @@ pub async fn handle_menu_selection(
     sources: &Vec<String>,
     municipality_code: i32,
     existing_data: &CombinedStreetData,
+    all_street_names_by_data_source: &AllStreetNamesByDataSource,
+    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
+    all_normalized_street_names: &HashSet<String>,
 ) -> Result<bool> {
-    // Handle both index selection and shortcut keys
+    // Handle both letter shortcuts and match numbers
     match selection {
-        // Index-based selection (from dialoguer) or shortcut keys
-        "0" | "k" => {
+        // Letter-based shortcuts
+        "k" => {
             // "keep as is as a separate street name"
             process_keep_action(
                 street_name,
@@ -35,19 +45,22 @@ pub async fn handle_menu_selection(
             .await?;
             Ok(true)
         }
-        "1" | "r" => {
-            // "replace by similar name found in other sources"
+        "r" => {
+            // "replace by similar name found in other sources (manual selection)"
             process_replace_action(
                 street_name,
                 normalized_name,
                 sources,
                 municipality_code,
                 existing_data,
+                all_street_names_by_data_source,
+                all_parsed_street_names_by_data_source,
+                all_normalized_street_names,
             )
             .await?;
             Ok(true)
         }
-        "2" | "a" => {
+        "a" => {
             // "add as alternate name"
             println!(
                 "  {} Add as alternate name not yet implemented",
@@ -55,28 +68,52 @@ pub async fn handle_menu_selection(
             );
             Ok(false)
         }
-        "3" | "i" => {
+        "i" => {
             // "ignore for all municipalities (i)"
             process_ignore_action(street_name, normalized_name, None).await?;
             Ok(true)
         }
-        "4" | "m" => {
+        "m" => {
             // "ignore only for this municipality (m)"
             process_ignore_action(street_name, normalized_name, Some(municipality_code)).await?;
             Ok(true)
         }
-        "5" | "v" => {
+        "v" => {
             // "add to the investigate/validate later list"
-            println!(
-                "  {} Add to investigate/validate later not yet implemented",
-                "⚠️".yellow()
-            );
-            Ok(false)
+            process_validate_later_action(street_name, normalized_name, sources, municipality_code)
+                .await?;
+            Ok(true)
         }
-        "6" | "e" => {
+        "e" => {
             // "edit name"
             println!("  {} Edit name not yet implemented", "⚠️".yellow());
             Ok(false)
+        }
+        // Handle match numbers for replace action
+        num_str if num_str.chars().all(|c| c.is_ascii_digit()) => {
+            // Parse the number and call replace action
+            match num_str.parse::<usize>() {
+                Ok(match_number) if match_number > 0 => {
+                    // Call replace action with the match number
+                    process_replace_action_with_match_number(
+                        street_name,
+                        normalized_name,
+                        sources,
+                        municipality_code,
+                        existing_data,
+                        all_street_names_by_data_source,
+                        all_parsed_street_names_by_data_source,
+                        all_normalized_street_names,
+                        match_number,
+                    )
+                    .await?;
+                    Ok(true)
+                }
+                _ => {
+                    println!("  {} Invalid match number: '{}'", "❌".red(), selection);
+                    Ok(false)
+                }
+            }
         }
         // Add other actions here as they are implemented
         _ => {
@@ -97,6 +134,9 @@ pub async fn get_user_action(
     sources: &Vec<String>,
     municipality_code: i32,
     existing_data: &CombinedStreetData,
+    all_street_names_by_data_source: &AllStreetNamesByDataSource,
+    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
+    all_normalized_street_names: &HashSet<String>,
 ) -> Result<bool> {
     println!(
         "\r\n{}",
@@ -137,6 +177,9 @@ pub async fn get_user_action(
             sources,
             municipality_code,
             existing_data,
+            all_street_names_by_data_source,
+            all_parsed_street_names_by_data_source,
+            all_normalized_street_names,
         )
         .await
     } else {

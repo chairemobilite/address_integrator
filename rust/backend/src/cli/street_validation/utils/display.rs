@@ -86,15 +86,21 @@ pub fn display_pre_validation_stats(
     println!("{}", "Existing Combined Street Data:".bold().blue());
     println!(
         "   • Combined Streets: {}",
-        existing_combined_street_data.combined_streets.len()
+        existing_combined_street_data
+            .combined_streets_by_normalized_name
+            .len()
     );
     println!(
         "   • Combined Street Validations: {}",
-        existing_combined_street_data.street_validations.len()
+        existing_combined_street_data
+            .street_validations_by_old_normalized
+            .len()
     );
     println!(
         "   • Ignored Street Names: {}",
-        existing_combined_street_data.ignored_streets.len()
+        existing_combined_street_data
+            .ignored_streets_by_normalized_name
+            .len()
     );
 
     if all_street_names_by_data_source.quebec_odonyms.is_empty()

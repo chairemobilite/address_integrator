@@ -27,8 +27,8 @@ export async function up(knex: Knex): Promise<void> {
         table.string('action_details').nullable(); // Additional details about the action (e.g., edited name)
 
         // Similarity metrics at time of decision
-        table.float('core_similarity_percentage').nullable();
-        table.float('global_similarity_percentage').nullable();
+        table.smallint('specific_similarity_percentage').nullable();
+        table.smallint('global_similarity_percentage').nullable();
 
         // Municipality info
         table.integer('municipality_code').notNullable();
@@ -40,8 +40,8 @@ export async function up(knex: Knex): Promise<void> {
         table.boolean('related_to_dgeq').notNullable().defaultTo(false);
         table.boolean('related_to_adresses_quebec').notNullable().defaultTo(false);
 
-        table.string('old_name').nullable();
-        table.string('new_name').nullable();
+        table.string('old_normalized').nullable();
+        table.string('new_normalized').nullable();
 
         // Timestamps
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
@@ -56,8 +56,8 @@ export async function up(knex: Knex): Promise<void> {
         table.index('related_to_stat_can_oda');
         table.index('related_to_dgeq');
         table.index('related_to_adresses_quebec');
-        table.index('old_name');
-        table.index('new_name');
+        table.index('old_normalized');
+        table.index('new_normalized');
         table.index('action');
     });
 

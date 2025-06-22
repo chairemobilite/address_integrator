@@ -18,42 +18,63 @@ use crate::utils::street_names::parse_street_name;
 
 /// Struct to hold existing combined street data for a municipality
 pub struct CombinedStreetData {
-    pub combined_streets: HashMap<String, CombinedStreet>,
-    pub street_validations: HashMap<String, Vec<CombinedStreetValidation>>,
-    pub ignored_streets: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
+    pub combined_streets_by_normalized_name: HashMap<String, CombinedStreet>,
+    pub street_validations_by_old_normalized: HashMap<String, Vec<CombinedStreetValidation>>,
+    pub ignored_streets_by_normalized_name: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
 }
 
 impl CombinedStreetData {
     /// Create a new empty instance
     pub fn new() -> Self {
         Self {
-            combined_streets: HashMap::new(),
-            street_validations: HashMap::new(),
-            ignored_streets: HashMap::new(),
+            combined_streets_by_normalized_name: HashMap::new(),
+            street_validations_by_old_normalized: HashMap::new(),
+            ignored_streets_by_normalized_name: HashMap::new(),
         }
     }
 
     /// Check if a street exists in the combined streets
     pub fn has_street(&self, normalized_name: &str) -> bool {
-        self.combined_streets.contains_key(normalized_name)
+        self.combined_streets_by_normalized_name
+            .contains_key(normalized_name)
     }
 
     /// Check if a street is in the ignored list
     pub fn is_ignored(&self, normalized_name: &str) -> bool {
-        self.ignored_streets.contains_key(normalized_name)
+        self.ignored_streets_by_normalized_name
+            .contains_key(normalized_name)
     }
 
     /// Get a street by its normalized name
     pub fn get_street(&self, normalized_name: &str) -> Option<&CombinedStreet> {
-        self.combined_streets.get(normalized_name)
+        self.combined_streets_by_normalized_name
+            .get(normalized_name)
     }
 
     /// Get validations for a street
-    pub fn get_validations_for_street(
+    pub fn get_validations_for_old_normalized(
         &self,
-        street_name: &str,
+        old_normalized: &str,
     ) -> Option<&Vec<CombinedStreetValidation>> {
-        self.street_validations.get(street_name)
+        self.street_validations_by_old_normalized
+            .get(old_normalized)
+    }
+
+    /// Check if a street has existing validation actions (keep, replace, or edit)
+    /// This is used to avoid showing streets again in the validation workflow
+    pub fn has_validation_actions(&self, old_normalized: &str) -> bool {
+        if let Some(validations) = self
+            .street_validations_by_old_normalized
+            .get(old_normalized)
+        {
+            validations.iter().any(|validation| {
+                validation.action == "keep"
+                    || validation.action == "replace"
+                    || validation.action == "edit"
+            })
+        } else {
+            false
+        }
     }
 }
 
@@ -92,9 +113,9 @@ pub async fn load_municipality_street_data(municipality_code: i32) -> Result<Com
         .collect();
 
     Ok(CombinedStreetData {
-        combined_streets: streets_map,
-        street_validations: validations,
-        ignored_streets: ignored_streets_map,
+        combined_streets_by_normalized_name: streets_map,
+        street_validations_by_old_normalized: validations,
+        ignored_streets_by_normalized_name: ignored_streets_map,
     })
 }
 
@@ -104,7 +125,7 @@ pub async fn save_street_validation(
     normalized_name: &str,
     action_type: CombinedStreetValidationType,
     municipality_code: i32,
-    new_name: Option<&str>,
+    new_normalized: Option<&str>,
     action_details: Option<&str>,
     sources: (bool, bool, bool, bool, bool, bool),
     existing_data: &CombinedStreetData,
@@ -135,16 +156,20 @@ pub async fn save_street_validation(
         };
 
     // Create validation record
-    let validation =
-        CombinedStreetValidation::new(action_type, municipality_code, Some(street_name), new_name)
-            .with_related_sources(
-                sources.0, // property_registry
-                sources.1, // quebec_odonyms
-                sources.2, // openstreetmap
-                sources.3, // stat_can_oda
-                sources.4, // dgeq
-                sources.5, // adresses_quebec
-            );
+    let validation = CombinedStreetValidation::new(
+        action_type,
+        municipality_code,
+        Some(street_name),
+        new_normalized,
+    )
+    .with_related_sources(
+        sources.0, // property_registry
+        sources.1, // quebec_odonyms
+        sources.2, // openstreetmap
+        sources.3, // stat_can_oda
+        sources.4, // dgeq
+        sources.5, // adresses_quebec
+    );
 
     // Add action details if provided
     let validation = if let Some(details) = action_details {

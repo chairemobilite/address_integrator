@@ -83,10 +83,10 @@ pub async fn record_combined_street_validation(action: &CombinedStreetValidation
     let query = format!(
         r#"
         INSERT INTO {} (
-            combined_street_id, action, action_details, core_similarity_percentage,
+            combined_street_id, action, action_details, specific_similarity_percentage,
             global_similarity_percentage, municipality_code, related_to_property_registry,
             related_to_quebec_odonyms, related_to_openstreetmap, related_to_stat_can_oda,
-            related_to_dgeq, related_to_adresses_quebec, old_name, new_name
+            related_to_dgeq, related_to_adresses_quebec, old_normalized, new_normalized
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         RETURNING id
         "#,
@@ -97,7 +97,7 @@ pub async fn record_combined_street_validation(action: &CombinedStreetValidation
         .bind(action.combined_street_id)
         .bind(&action.action)
         .bind(&action.action_details)
-        .bind(action.core_similarity_percentage)
+        .bind(action.specific_similarity_percentage)
         .bind(action.global_similarity_percentage)
         .bind(action.municipality_code)
         .bind(action.related_to_property_registry)
@@ -106,8 +106,8 @@ pub async fn record_combined_street_validation(action: &CombinedStreetValidation
         .bind(action.related_to_stat_can_oda)
         .bind(action.related_to_dgeq)
         .bind(action.related_to_adresses_quebec)
-        .bind(&action.old_name)
-        .bind(&action.new_name)
+        .bind(&action.old_normalized)
+        .bind(&action.new_normalized)
         .fetch_one(&pool)
         .await?;
 
@@ -124,11 +124,11 @@ pub async fn get_combined_street_validations_by_street_name_by_municipality(
     let query = format!(
         r#"
         SELECT v.id, v.combined_street_id, v.action, v.action_details, 
-        v.core_similarity_percentage, v.global_similarity_percentage, 
+        v.specific_similarity_percentage, v.global_similarity_percentage, 
         v.municipality_code, v.related_to_property_registry,
         v.related_to_quebec_odonyms, v.related_to_openstreetmap, 
         v.related_to_stat_can_oda, v.related_to_dgeq, 
-        v.related_to_adresses_quebec, v.old_name, v.new_name,
+        v.related_to_adresses_quebec, v.old_normalized, v.new_normalized,
         s.normalized_street_name
         FROM {} v
         LEFT JOIN {} s ON v.combined_street_id = s.id
@@ -144,7 +144,8 @@ pub async fn get_combined_street_validations_by_street_name_by_municipality(
         .await?;
 
     // Create a HashMap to group validations by normalized street name
-    let mut validations_by_name: HashMap<String, Vec<CombinedStreetValidation>> = HashMap::new();
+    let mut validations_by_old_normalized: HashMap<String, Vec<CombinedStreetValidation>> =
+        HashMap::new();
 
     // Process each row and group by normalized street name
     for row in rows {
@@ -153,7 +154,7 @@ pub async fn get_combined_street_validations_by_street_name_by_municipality(
             combined_street_id: row.get("combined_street_id"),
             action: row.get("action"),
             action_details: row.get("action_details"),
-            core_similarity_percentage: row.get("core_similarity_percentage"),
+            specific_similarity_percentage: row.get("specific_similarity_percentage"),
             global_similarity_percentage: row.get("global_similarity_percentage"),
             municipality_code: row.get("municipality_code"),
             related_to_property_registry: row.get("related_to_property_registry"),
@@ -162,16 +163,16 @@ pub async fn get_combined_street_validations_by_street_name_by_municipality(
             related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
             related_to_dgeq: row.get("related_to_dgeq"),
             related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
-            old_name: row.get("old_name"),
-            new_name: row.get("new_name"),
+            old_normalized: row.get("old_normalized"),
+            new_normalized: row.get("new_normalized"),
         };
 
         // Get the normalized street name
-        let normalized_name: Option<String> = row.get("normalized_street_name");
+        let old_normalized: Option<String> = row.get("old_normalized");
 
         // If we have a combined_street_id but no normalized_street_name, that's an error
         let key = if validation.combined_street_id.is_some() {
-            normalized_name.ok_or_else(|| {
+            old_normalized.ok_or_else(|| {
                 anyhow::anyhow!("Missing normalized_street_name for validation ID {} with combined_street_id {}", 
                     validation.id.unwrap(),
                     validation.combined_street_id.unwrap())
@@ -185,10 +186,13 @@ pub async fn get_combined_street_validations_by_street_name_by_municipality(
         };
 
         // Add the validation to the appropriate group
-        validations_by_name.entry(key).or_default().push(validation);
+        validations_by_old_normalized
+            .entry(key)
+            .or_default()
+            .push(validation);
     }
 
-    Ok(validations_by_name)
+    Ok(validations_by_old_normalized)
 }
 
 pub async fn get_combined_street_validation_by_id(
@@ -200,11 +204,11 @@ pub async fn get_combined_street_validation_by_id(
     let query = format!(
         r#"
         SELECT id, combined_street_id, action, action_details, 
-        core_similarity_percentage, global_similarity_percentage, 
+        specific_similarity_percentage, global_similarity_percentage, 
         municipality_code, related_to_property_registry,
         related_to_quebec_odonyms, related_to_openstreetmap, 
         related_to_stat_can_oda, related_to_dgeq, 
-        related_to_adresses_quebec, old_name, new_name
+        related_to_adresses_quebec, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -219,7 +223,7 @@ pub async fn get_combined_street_validation_by_id(
         combined_street_id: row.get("combined_street_id"),
         action: row.get("action"),
         action_details: row.get("action_details"),
-        core_similarity_percentage: row.get("core_similarity_percentage"),
+        specific_similarity_percentage: row.get("specific_similarity_percentage"),
         global_similarity_percentage: row.get("global_similarity_percentage"),
         municipality_code: row.get("municipality_code"),
         related_to_property_registry: row.get("related_to_property_registry"),
@@ -228,8 +232,8 @@ pub async fn get_combined_street_validation_by_id(
         related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
         related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
-        old_name: row.get("old_name"),
-        new_name: row.get("new_name"),
+        old_normalized: row.get("old_normalized"),
+        new_normalized: row.get("new_normalized"),
     });
 
     Ok(validation)
@@ -494,10 +498,10 @@ pub async fn record_combined_street_validations_batch(
         let query = format!(
             r#"
             INSERT INTO {} (
-                combined_street_id, action, action_details, core_similarity_percentage,
+                combined_street_id, action, action_details, specific_similarity_percentage,
                 global_similarity_percentage, municipality_code, related_to_property_registry,
                 related_to_quebec_odonyms, related_to_openstreetmap, related_to_stat_can_oda,
-                related_to_dgeq, related_to_adresses_quebec, old_name, new_name
+                related_to_dgeq, related_to_adresses_quebec, old_normalized, new_normalized
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING id
             "#,
@@ -508,7 +512,7 @@ pub async fn record_combined_street_validations_batch(
             .bind(action.combined_street_id)
             .bind(&action.action)
             .bind(&action.action_details)
-            .bind(action.core_similarity_percentage)
+            .bind(action.specific_similarity_percentage)
             .bind(action.global_similarity_percentage)
             .bind(action.municipality_code)
             .bind(action.related_to_property_registry)
@@ -517,8 +521,8 @@ pub async fn record_combined_street_validations_batch(
             .bind(action.related_to_stat_can_oda)
             .bind(action.related_to_dgeq)
             .bind(action.related_to_adresses_quebec)
-            .bind(&action.old_name)
-            .bind(&action.new_name)
+            .bind(&action.old_normalized)
+            .bind(&action.new_normalized)
             .fetch_one(&mut *tx)
             .await?;
 

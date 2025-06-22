@@ -11,13 +11,13 @@ use shared::types::combined_streets::ParsedStreetName;
 
 // Constants for menu options
 pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
-    "keep as is as a separate street name (k)",
-    "replace by similar name found in other sources (r)",
-    "add as alternate name (a)",
-    "ignore for all municipalities (i)",
-    "ignore only for this municipality (m)",
-    "add to the investigate/validate later list (v)",
-    "edit name (e)",
+    "(k)   keep as is as a separate street name",
+    "(r/#) replace by similar name found in other sources",
+    "(a)   add as alternate name",
+    "(i)   ignore for all municipalities",
+    "(m)   ignore only for this municipality",
+    "(v)   add to the investigate/validate later list",
+    "(e)   edit name",
 ];
 
 // Define action constants that match the menu options
