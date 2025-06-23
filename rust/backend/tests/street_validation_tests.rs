@@ -48,12 +48,12 @@ async fn test_load_municipality_street_data() {
     let street_data = result.unwrap();
     println!(
         "Loaded {} combined streets for municipality {}",
-        street_data.combined_by_normalized.len(),
+        street_data.combined_simplified_by_normalized.len(),
         municipality_code
     );
     println!(
         "Loaded {} street validations for municipality {}",
-        street_data.validations_by_old_normalized.len(),
+        street_data.validations_simplified_by_old_normalized.len(),
         municipality_code
     );
 

@@ -83,12 +83,14 @@ pub fn display_pre_validation_stats(
     println!("{}", "Existing Combined Street Data:".bold().blue());
     println!(
         "   • Combined Streets: {}",
-        existing_combined_street_data.combined_by_normalized.len()
+        existing_combined_street_data
+            .combined_simplified_by_normalized
+            .len()
     );
     println!(
         "   • Combined Street Validations: {}",
         existing_combined_street_data
-            .validations_by_old_normalized
+            .validations_simplified_by_old_normalized
             .len()
     );
 

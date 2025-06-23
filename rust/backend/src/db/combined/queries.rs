@@ -114,7 +114,7 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
     Ok(record.get("id"))
 }
 
-pub async fn get_simplified_validations_by_old_normalized_by_municipality(
+pub async fn get_validations_simplified_by_old_normalized_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, Vec<CombinedStreetValidationSimplified>>> {
     let pool = get_shared_pool(None, Some(false)).await;
@@ -143,7 +143,7 @@ pub async fn get_simplified_validations_by_old_normalized_by_municipality(
         .await?;
 
     // Create a HashMap to group validations by normalized street name
-    let mut simplified_validations_by_old_normalized: HashMap<
+    let mut simplified_validations_simplified_by_old_normalized: HashMap<
         String,
         Vec<CombinedStreetValidationSimplified>,
     > = HashMap::new();
@@ -180,13 +180,13 @@ pub async fn get_simplified_validations_by_old_normalized_by_municipality(
         };
 
         // Add the validation to the appropriate group
-        simplified_validations_by_old_normalized
+        simplified_validations_simplified_by_old_normalized
             .entry(key)
             .or_default()
             .push(validation);
     }
 
-    Ok(simplified_validations_by_old_normalized)
+    Ok(simplified_validations_simplified_by_old_normalized)
 }
 
 pub async fn get_validations_by_old_normalized_by_municipality(
@@ -357,7 +357,7 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
 }
 
 /// Get all combined streets for a specific municipality (simplified for validation)
-pub async fn get_simplified_combineds_by_municipality(
+pub async fn get_combineds_simplified_by_municipality(
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreetSimplified>> {
     let pool = get_shared_pool(None, Some(false)).await;

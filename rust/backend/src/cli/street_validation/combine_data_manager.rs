@@ -10,16 +10,17 @@ use crate::db::combined::combined_streets_ignored::queries::{
     get_ignored_by_normalized_by_municipality, insert_ignored,
 };
 use crate::db::combined::queries::{
-    get_simplified_combineds_by_municipality,
-    get_simplified_validations_by_old_normalized_by_municipality, insert_validation,
+    get_combineds_simplified_by_municipality,
+    get_validations_simplified_by_old_normalized_by_municipality, insert_validation,
     upsert_combined,
 };
 use crate::utils::street_names::parse_street;
 
 /// Struct to hold existing combined street data for a municipality
 pub struct CombinedStreetGroup {
-    pub combined_by_normalized: HashMap<String, CombinedStreetSimplified>,
-    pub validations_by_old_normalized: HashMap<String, Vec<CombinedStreetValidationSimplified>>,
+    pub combined_simplified_by_normalized: HashMap<String, CombinedStreetSimplified>,
+    pub validations_simplified_by_old_normalized:
+        HashMap<String, Vec<CombinedStreetValidationSimplified>>,
     pub ignored_by_normalized: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
 }
 
@@ -27,15 +28,16 @@ impl CombinedStreetGroup {
     /// Create a new empty instance
     pub fn new() -> Self {
         Self {
-            combined_by_normalized: HashMap::new(),
-            validations_by_old_normalized: HashMap::new(),
+            combined_simplified_by_normalized: HashMap::new(),
+            validations_simplified_by_old_normalized: HashMap::new(),
             ignored_by_normalized: HashMap::new(),
         }
     }
 
     /// Check if a normalized street name exists in the combined streets
     pub fn has_combined(&self, normalized: &str) -> bool {
-        self.combined_by_normalized.contains_key(normalized)
+        self.combined_simplified_by_normalized
+            .contains_key(normalized)
     }
 
     /// Check if a normalized street is in the ignored list
@@ -45,22 +47,23 @@ impl CombinedStreetGroup {
 
     /// Get a street by its normalized name
     pub fn get_combined_simplified(&self, normalized: &str) -> Option<&CombinedStreetSimplified> {
-        self.combined_by_normalized.get(normalized)
+        self.combined_simplified_by_normalized.get(normalized)
     }
 
     /// Get validations for a street
-    pub fn get_validations_for_old_normalized(
+    pub fn get_validations_simplified_for_old_normalized(
         &self,
         old_normalized: &str,
     ) -> Option<&Vec<CombinedStreetValidationSimplified>> {
-        self.validations_by_old_normalized.get(old_normalized)
+        self.validations_simplified_by_old_normalized
+            .get(old_normalized)
     }
 
     /// Check if a street has existing validation actions (any except ignore)
     /// ignored streets are saved in a separate table
     /// This is used to avoid showing streets again in the validation workflow
     pub fn has_validation_actions(&self, old_normalized: &str) -> bool {
-        self.validations_by_old_normalized
+        self.validations_simplified_by_old_normalized
             .contains_key(old_normalized)
     }
 }
@@ -74,7 +77,7 @@ pub async fn load_municipality_street_data(municipality_code: i32) -> Result<Com
     );
 
     // Fetch combined streets
-    let streets = get_simplified_combineds_by_municipality(municipality_code).await?;
+    let streets = get_combineds_simplified_by_municipality(municipality_code).await?;
     println!("  {} existing combined streets loaded", streets.len());
 
     // Create a HashMap for faster lookups
@@ -95,7 +98,7 @@ pub async fn load_municipality_street_data(municipality_code: i32) -> Result<Com
 
     // Fetch street validations
     let validations_simplified =
-        get_simplified_validations_by_old_normalized_by_municipality(municipality_code).await?;
+        get_validations_simplified_by_old_normalized_by_municipality(municipality_code).await?;
     println!(
         "  {} existing street validations loaded",
         validations_simplified.len()
@@ -112,8 +115,8 @@ pub async fn load_municipality_street_data(municipality_code: i32) -> Result<Com
         .collect();
 
     Ok(CombinedStreetGroup {
-        combined_by_normalized: combineds_simplified,
-        validations_by_old_normalized: validations_simplified,
+        combined_simplified_by_normalized: combineds_simplified,
+        validations_simplified_by_old_normalized: validations_simplified,
         ignored_by_normalized: ignoreds_map,
     })
 }
