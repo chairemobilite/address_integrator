@@ -121,9 +121,7 @@ pub fn categorize_normalizeds(
             normalizeds_to_ignore.insert(normalized.clone());
         }
 
-        if existing_combined_group.has_combined(&normalized)
-            || existing_combined_group.has_validation_actions(&normalized)
-        {
+        if existing_combined_group.has_combined(&normalized) {
             has_combined_data = true;
             normalizeds_with_existing_combined.insert(normalized.clone());
         }

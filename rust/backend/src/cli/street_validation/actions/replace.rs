@@ -253,15 +253,20 @@ pub async fn process_replace_action_with_match_number(
 
 /// Create a replacement validation action
 async fn create_replacement_validation(
-    old_normalized: &str,
-    new_normalized: &str,
+    old_street_name: &str,
+    new_street_name: &str,
     combined_street_id: i32,
     municipality_code: i32,
     sources: &Vec<String>,
     specific_similarity: i16,
     global_similarity: i16,
 ) -> Result<()> {
+    use crate::utils::street_names::parse_street;
     use shared::types::combined_street_validations::CombinedStreetValidation;
+
+    // Parse both street names to get their normalized forms
+    let old_parsed = parse_street(old_street_name, municipality_code)?;
+    let new_parsed = parse_street(new_street_name, municipality_code)?;
 
     // Determine which sources this street appears in
     let in_property_registry = sources.contains(&"PR".to_string());
@@ -271,12 +276,12 @@ async fn create_replacement_validation(
     let in_dgeq = sources.contains(&"DGEQ".to_string());
     let in_adresses_quebec = sources.contains(&"AQ".to_string());
 
-    // Create validation record
+    // Create validation record using normalized names
     let validation = CombinedStreetValidation::new(
         CombinedStreetValidationType::Replace,
         municipality_code,
-        Some(old_normalized),
-        Some(new_normalized),
+        Some(&old_parsed.normalized),
+        Some(&new_parsed.normalized),
     )
     .with_related_sources(
         in_property_registry,
@@ -289,7 +294,7 @@ async fn create_replacement_validation(
     .with_similarity(Some(specific_similarity), Some(global_similarity))
     .with_action_details(&format!(
         "User selected replacement: {} -> {}",
-        old_normalized, new_normalized
+        old_street_name, new_street_name
     ))
     .with_combined_id(combined_street_id);
 
@@ -366,13 +371,17 @@ async fn create_combined_street_for_match(
 
 /// Create a "keep" validation for the selected match
 async fn create_keep_validation_for_match(
-    _street: &str,
+    street_name: &str,
     combined_street_id: i32,
     municipality_code: i32,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     normalized: &str,
 ) -> Result<()> {
+    use crate::utils::street_names::parse_street;
     use shared::types::combined_street_validations::CombinedStreetValidation;
+
+    // Parse the street name to get its normalized form
+    let parsed_street = parse_street(street_name, municipality_code)?;
 
     // Determine which sources this street appears in
     let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
@@ -384,11 +393,11 @@ async fn create_keep_validation_for_match(
     let in_dgeq = sources.contains(&"DGEQ".to_string());
     let in_adresses_quebec = sources.contains(&"AQ Geo Routes".to_string());
 
-    // Create validation record
+    // Create validation record using normalized name
     let validation = CombinedStreetValidation::new(
         CombinedStreetValidationType::Keep,
         municipality_code,
-        Some(&normalized),
+        Some(&parsed_street.normalized),
         None,
     )
     .with_related_sources(

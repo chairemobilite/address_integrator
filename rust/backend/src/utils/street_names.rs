@@ -24,6 +24,11 @@ static NUMBER_SUFFIX_REGEXES: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| 
     map
 });
 
+// Pre-compile regex for discriminator extraction
+static DISCRIMINATOR_REGEX: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"^(.+?)\s*\(([^)]+)\)\s*$").expect("Failed to compile discriminator regex")
+});
+
 /// Corrects a street name by:
 /// - Unabbreviate saint/sainte abbreviations
 /// - Removing spaces after single quotes (apostrophes)
@@ -83,23 +88,51 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     let mut determinant_normalized: Option<String> = None;
     let mut specific: Option<String> = None;
     let mut specific_normalized: Option<String> = None;
+    let mut discriminator: Option<String> = None;
+    let mut discriminator_normalized: Option<String> = None;
     let mut number: Option<i32> = None;
     let mut number_suffix: Option<String> = None;
 
     // Street name correction and normalization
     let corrected_name = correct_street_name(original_name);
+    // Always normalize the full name (including discriminator with parentheses)
     let normalized = normalize_street_name(&corrected_name, true);
 
-    // Word splitting
-    let mut words: Vec<&str> = corrected_name.split_whitespace().collect();
-    let mut normalized_words: Vec<&str> = normalized.split_whitespace().collect();
+    // Extract discriminator first (before further processing)
+    if let Some(captures) = DISCRIMINATOR_REGEX.captures(&corrected_name) {
+        let discriminator_part = captures.get(2).unwrap().as_str().trim();
+        discriminator = Some(discriminator_part.to_string());
+        discriminator_normalized = Some(normalize_street_name(discriminator_part, false));
+    }
+
+    // For parsing components, extract main part without discriminator
+    let working_corrected_name = if discriminator.is_some() {
+        if let Some(captures) = DISCRIMINATOR_REGEX.captures(&corrected_name) {
+            captures.get(1).unwrap().as_str().trim().to_string()
+        } else {
+            corrected_name.clone()
+        }
+    } else {
+        corrected_name.clone()
+    };
+
+    // Word splitting - use the main part without discriminator for component parsing
+    let mut words: Vec<String> = working_corrected_name
+        .split_whitespace()
+        .map(|s| s.to_string())
+        .collect();
+    let working_normalized = normalize_street_name(&working_corrected_name, true);
+    let mut normalized_words: Vec<String> = working_normalized
+        .split_whitespace()
+        .map(|s| s.to_string())
+        .collect();
 
     // 1. Extract orientation from the end
     if let Some(last_word_normalized) = normalized_words.last() {
-        if REPLACE_ORIENTATIONS_MAP.contains_key(last_word_normalized) {
+        if REPLACE_ORIENTATIONS_MAP.contains_key(last_word_normalized.as_str()) {
             orientation = Some(
                 REPLACE_ORIENTATIONS_MAP
-                    .get(last_word_normalized)
+                    .get(last_word_normalized.as_str())
                     .unwrap()
                     .to_string(),
             );
@@ -155,10 +188,10 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     // 3. Extract generic type
     // 3a. Extract generic type (if found as a prefix)
     if let Some(first_word_normalized) = normalized_words.first() {
-        if STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(first_word_normalized) {
+        if STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(first_word_normalized.as_str()) {
             generic = Some(
                 STREET_GENERICS_PREFIXES_BY_NORMALIZED
-                    .get(first_word_normalized)
+                    .get(first_word_normalized.as_str())
                     .unwrap()
                     .to_string(),
             );
@@ -172,10 +205,10 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     // Check suffix only if a generic was not found at 2a.
     if generic.is_none() {
         if let Some(last_word_normalized) = normalized_words.last() {
-            if STREET_GENERICS_SUFFIXES_BY_NORMALIZED.contains_key(last_word_normalized) {
+            if STREET_GENERICS_SUFFIXES_BY_NORMALIZED.contains_key(last_word_normalized.as_str()) {
                 generic = Some(
                     STREET_GENERICS_SUFFIXES_BY_NORMALIZED
-                        .get(last_word_normalized)
+                        .get(last_word_normalized.as_str())
                         .unwrap()
                         .to_string(),
                 );
@@ -238,6 +271,8 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         determinant_normalized,
         orientation,
         orientation_normalized,
+        discriminator,
+        discriminator_normalized,
         number,
         number_suffix,
     })
@@ -265,6 +300,8 @@ mod tests {
         determinant_normalized: Option<String>,
         orientation: Option<String>,
         orientation_normalized: Option<String>,
+        discriminator: Option<String>,
+        discriminator_normalized: Option<String>,
         number: Option<i32>,
         number_suffix: Option<String>,
     }
@@ -298,6 +335,8 @@ mod tests {
                 determinant_normalized: test_case.determinant_normalized,
                 orientation: test_case.orientation,
                 orientation_normalized: test_case.orientation_normalized,
+                discriminator: test_case.discriminator,
+                discriminator_normalized: test_case.discriminator_normalized,
                 number: test_case.number,
                 number_suffix: test_case.number_suffix,
             };

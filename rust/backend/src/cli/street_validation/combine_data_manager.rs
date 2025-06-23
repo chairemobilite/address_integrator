@@ -38,6 +38,9 @@ impl CombinedStreetGroup {
     pub fn has_combined(&self, normalized: &str) -> bool {
         self.combined_simplified_by_normalized
             .contains_key(normalized)
+            || self
+                .validations_simplified_by_old_normalized
+                .contains_key(normalized)
     }
 
     /// Check if a normalized street is in the ignored list
@@ -160,12 +163,21 @@ pub async fn save_street_validation(
             Some(new_combined_id)
         };
 
+    // Parse the new street name if provided
+    let new_normalized_parsed = if let Some(new_name) = new_normalized {
+        Some(parse_street(new_name, municipality_code)?)
+    } else {
+        None
+    };
+
     // Create validation record
     let validation = CombinedStreetValidation::new(
         action_type,
         municipality_code,
-        Some(normalized),
-        new_normalized,
+        Some(&parsed_street.normalized), // Use the parsed normalized name
+        new_normalized_parsed
+            .as_ref()
+            .map(|p| p.normalized.as_str()),
     )
     .with_related_sources(
         sources.0, // property_registry

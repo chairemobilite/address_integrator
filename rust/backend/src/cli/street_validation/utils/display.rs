@@ -1,3 +1,4 @@
+use crate::utils::colors::CustomColors;
 use anyhow::Result;
 use colored::*;
 use std::collections::HashSet;
@@ -68,6 +69,15 @@ pub fn display_street_components(parsed_street: &ParsedStreet) {
         print!("{}", "orient".dimmed().italic());
     }
 
+    print!(" {} ", "|".dimmed());
+
+    // Discriminator
+    if let Some(disc) = &parsed_street.discriminator {
+        print!("{}", disc.orange());
+    } else {
+        print!("{}", "disc".dimmed().italic());
+    }
+
     print!("\n");
 }
 
@@ -121,7 +131,7 @@ pub fn display_pre_validation_stats(
     println!();
     println!("   Street Component Format:");
     println!(
-        "      {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        "      {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         "GENERIC".cyan(),
         " | ".dimmed(),
         "DETERMINANT".magenta(),
@@ -133,7 +143,9 @@ pub fn display_pre_validation_stats(
         "NUMBER_SUFFIX".red().italic(),
         " | ".dimmed(),
         "ORIENTATION".blue(),
-        "\n      Example: 3e Rang de la Gouttière Nord: ",
+        " | ".dimmed(),
+        "DISCRIMINATOR".orange(),
+        "\n      Example: 3e Rang de la Gouttière Nord (Sept-Îles): ",
         "Rang".cyan(),
         " | ".dimmed(),
         "de la".magenta(),
@@ -145,6 +157,8 @@ pub fn display_pre_validation_stats(
         "e".red().italic(),
         " | ".dimmed(),
         "Nord".blue(),
+        " | ".dimmed(),
+        "Sept-Îles".orange(),
     );
     println!();
 

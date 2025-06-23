@@ -83,6 +83,8 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('determinant_normalized').nullable(); // e.g. "des"
         table.string('orientation').nullable(); // e.g. "Ouest"
         table.string('orientation_normalized').nullable(); // e.g. "ouest"
+        table.string('discriminator').nullable(); // e.g. "(BOROUGH NAME or OLD MUNICIPALITY NAME)"
+        table.string('discriminator_normalized').nullable(); // e.g. "(BOROUGH NAME or OLD MUNICIPALITY NAME)"
 
         table.string('postal_full_name').nullable();
         table.string('sign_name').nullable();

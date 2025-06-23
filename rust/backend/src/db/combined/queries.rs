@@ -20,8 +20,10 @@ pub async fn insert_combined(street: &CombinedStreet) -> Result<i32> {
         INSERT INTO {} (
             municipality_code, borough_code, corrected, normalized,
             generic, generic_normalized, specific, specific_normalized, determinant,
-            determinant_normalized, orientation, orientation_normalized, postal_full_name,
-            sign_name, postal_municipality_name, alt_names, is_number, number, number_suffix,
+            determinant_normalized, orientation, orientation_normalized,
+            discriminator, discriminator_normalized,
+            postal_full_name, sign_name, postal_municipality_name, alt_names,
+            is_number, number, number_suffix,
             property_registry_name, openstreetmap_name, aq_route_name,
             stat_can_oda_name, quebec_odonym_name, dgeq_odonym_no_sequence,
             in_property_registry, in_quebec_odonyms, in_openstreetmap, in_stat_can_oda,
@@ -29,7 +31,7 @@ pub async fn insert_combined(street: &CombinedStreet) -> Result<i32> {
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
             $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
-            $29, $30, $31, $32
+            $29, $30, $31, $32, $33, $34
         )
         RETURNING id
         "#,
@@ -49,6 +51,8 @@ pub async fn insert_combined(street: &CombinedStreet) -> Result<i32> {
         .bind(&street.determinant_normalized)
         .bind(&street.orientation)
         .bind(&street.orientation_normalized)
+        .bind(&street.discriminator)
+        .bind(&street.discriminator_normalized)
         .bind(&street.postal_full_name)
         .bind(&street.sign_name)
         .bind(&street.postal_municipality_name)
@@ -483,14 +487,15 @@ pub async fn get_combined_streets_by_municipality(
     let query = format!(
         r#"
         SELECT 
-            id, uuid::TEXT as uuid, municipality_code, borough_code, corrected, 
-            normalized, generic, generic_normalized, specific, specific_normalized, 
-            determinant, determinant_normalized, orientation, orientation_normalized, 
-            postal_full_name, sign_name, postal_municipality_name, alt_names, 
-            is_number, "number", number_suffix, property_registry_name, 
-            openstreetmap_name, aq_route_name, stat_can_oda_name, 
-            quebec_odonym_name, dgeq_odonym_no_sequence, in_property_registry, 
-            in_quebec_odonyms, in_openstreetmap, in_stat_can_oda, in_dgeq, 
+            id, uuid::TEXT as uuid, municipality_code, borough_code, corrected,
+            normalized, generic, generic_normalized, specific, specific_normalized,
+            determinant, determinant_normalized, orientation, orientation_normalized,
+            discriminator, discriminator_normalized,
+            postal_full_name, sign_name, postal_municipality_name, alt_names,
+            is_number, "number", number_suffix, property_registry_name,
+            openstreetmap_name, aq_route_name, stat_can_oda_name,
+            quebec_odonym_name, dgeq_odonym_no_sequence, in_property_registry,
+            in_quebec_odonyms, in_openstreetmap, in_stat_can_oda, in_dgeq,
             in_adresses_quebec, note
         FROM {}
         WHERE municipality_code = $1
@@ -522,6 +527,8 @@ pub async fn get_combined_streets_by_municipality(
             determinant_normalized: row.get("determinant_normalized"),
             orientation: row.get("orientation"),
             orientation_normalized: row.get("orientation_normalized"),
+            discriminator: row.get("discriminator"),
+            discriminator_normalized: row.get("discriminator_normalized"),
             postal_full_name: row.get("postal_full_name"),
             sign_name: row.get("sign_name"),
             postal_municipality_name: row.get("postal_municipality_name"),
@@ -585,27 +592,29 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
                 determinant_normalized = COALESCE($8, determinant_normalized),
                 orientation = COALESCE($9, orientation),
                 orientation_normalized = COALESCE($10, orientation_normalized),
-                postal_full_name = COALESCE($11, postal_full_name),
-                sign_name = COALESCE($12, sign_name),
-                postal_municipality_name = COALESCE($13, postal_municipality_name),
-                alt_names = COALESCE($14, alt_names),
-                is_number = COALESCE($15, is_number),
-                "number" = COALESCE($16, "number"),
-                number_suffix = COALESCE($17, number_suffix),
-                property_registry_name = COALESCE($18, property_registry_name),
-                openstreetmap_name = COALESCE($19, openstreetmap_name),
-                aq_route_name = COALESCE($20, aq_route_name),
-                stat_can_oda_name = COALESCE($21, stat_can_oda_name),
-                quebec_odonym_name = COALESCE($22, quebec_odonym_name),
-                dgeq_odonym_no_sequence = COALESCE($23, dgeq_odonym_no_sequence),
-                in_property_registry = CASE WHEN $24 THEN TRUE ELSE in_property_registry END,
-                in_quebec_odonyms = CASE WHEN $25 THEN TRUE ELSE in_quebec_odonyms END,
-                in_openstreetmap = CASE WHEN $26 THEN TRUE ELSE in_openstreetmap END,
-                in_stat_can_oda = CASE WHEN $27 THEN TRUE ELSE in_stat_can_oda END,
-                in_dgeq = CASE WHEN $28 THEN TRUE ELSE in_dgeq END,
-                in_adresses_quebec = CASE WHEN $29 THEN TRUE ELSE in_adresses_quebec END,
-                note = COALESCE($30, note)
-            WHERE id = $31
+                discriminator = COALESCE($11, discriminator),
+                discriminator_normalized = COALESCE($12, discriminator_normalized),
+                postal_full_name = COALESCE($13, postal_full_name),
+                sign_name = COALESCE($14, sign_name),
+                postal_municipality_name = COALESCE($15, postal_municipality_name),
+                alt_names = COALESCE($16, alt_names),
+                is_number = COALESCE($17, is_number),
+                "number" = COALESCE($18, "number"),
+                number_suffix = COALESCE($19, number_suffix),
+                property_registry_name = COALESCE($20, property_registry_name),
+                openstreetmap_name = COALESCE($21, openstreetmap_name),
+                aq_route_name = COALESCE($22, aq_route_name),
+                stat_can_oda_name = COALESCE($23, stat_can_oda_name),
+                quebec_odonym_name = COALESCE($24, quebec_odonym_name),
+                dgeq_odonym_no_sequence = COALESCE($25, dgeq_odonym_no_sequence),
+                in_property_registry = CASE WHEN $26 THEN TRUE ELSE in_property_registry END,
+                in_quebec_odonyms = CASE WHEN $27 THEN TRUE ELSE in_quebec_odonyms END,
+                in_openstreetmap = CASE WHEN $28 THEN TRUE ELSE in_openstreetmap END,
+                in_stat_can_oda = CASE WHEN $29 THEN TRUE ELSE in_stat_can_oda END,
+                in_dgeq = CASE WHEN $30 THEN TRUE ELSE in_dgeq END,
+                in_adresses_quebec = CASE WHEN $31 THEN TRUE ELSE in_adresses_quebec END,
+                note = COALESCE($32, note)
+            WHERE id = $33
             "#,
             table
         );
@@ -621,6 +630,8 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
             .bind(&street.determinant_normalized)
             .bind(&street.orientation)
             .bind(&street.orientation_normalized)
+            .bind(&street.discriminator)
+            .bind(&street.discriminator_normalized)
             .bind(&street.postal_full_name)
             .bind(&street.sign_name)
             .bind(&street.postal_municipality_name)

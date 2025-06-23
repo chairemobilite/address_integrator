@@ -13,6 +13,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 100
     number_suffix: "e"
 
@@ -28,6 +30,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 100
     number_suffix: "e"
 
@@ -43,6 +47,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 100
     number_suffix: "e"
 
@@ -58,6 +64,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 1
     number_suffix: "re"
 
@@ -73,6 +81,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 1
     number_suffix: "re"
 
@@ -88,6 +98,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 100
     number_suffix: "e"
 
@@ -103,6 +115,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 1
     number_suffix: "re"
 
@@ -118,6 +132,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 1
     number_suffix: "re"
 
@@ -133,6 +149,8 @@ test_cases:
     determinant_normalized: "de"
     orientation: "Ouest"
     orientation_normalized: "ouest"
+    discriminator: null
+    discriminator_normalized: null
     number: 3
     number_suffix: "e"
 
@@ -148,6 +166,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -163,6 +183,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: 132
     number_suffix: "e"
 
@@ -178,6 +200,8 @@ test_cases:
     determinant_normalized: "des"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -193,6 +217,8 @@ test_cases:
     determinant_normalized: "des"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -208,13 +234,15 @@ test_cases:
     determinant_normalized: null
     orientation: "Nord"
     orientation_normalized: "nord"
+    discriminator: null
+    discriminator_normalized: null
     number: 10
     number_suffix: "e"
 
-  - original: "Rue 10e Nord"
+  - original: "Rue 10e Nord (Sept-Îles)"
     municipality_code: 1
-    corrected: "Rue 10e Nord"
-    normalized: "rue 10e nord"
+    corrected: "Rue 10e Nord (Sept-Îles)"
+    normalized: "rue 10e nord (sept-iles)"
     generic: "Rue"
     generic_normalized: "rue"
     specific: null
@@ -223,6 +251,8 @@ test_cases:
     determinant_normalized: null
     orientation: "Nord"
     orientation_normalized: "nord"
+    discriminator: "Sept-Îles"
+    discriminator_normalized: "sept-iles"
     number: 10
     number_suffix: "e"
 
@@ -238,6 +268,8 @@ test_cases:
     determinant_normalized: null
     orientation: "Est"
     orientation_normalized: "est"
+    discriminator: null
+    discriminator_normalized: null
     number: 2
     number_suffix: "e"
 
@@ -253,6 +285,8 @@ test_cases:
     determinant_normalized: null
     orientation: "Est"
     orientation_normalized: "est"
+    discriminator: null
+    discriminator_normalized: null
     number: 2
     number_suffix: "e" 
   
@@ -268,6 +302,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -283,6 +319,8 @@ test_cases:
     determinant_normalized: "de la"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -298,6 +336,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -313,6 +353,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -328,6 +370,8 @@ test_cases:
     determinant_normalized: "du"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -343,6 +387,8 @@ test_cases:
     determinant_normalized: null
     orientation: "Ouest"
     orientation_normalized: "ouest"
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -358,6 +404,8 @@ test_cases:
     determinant_normalized: "de"
     orientation: "Nord-Ouest"
     orientation_normalized: "nord-ouest"
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -373,6 +421,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -388,6 +438,8 @@ test_cases:
     determinant_normalized: "de la"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -403,6 +455,8 @@ test_cases:
     determinant_normalized: "du"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -418,6 +472,8 @@ test_cases:
     determinant_normalized: "a la"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -433,6 +489,8 @@ test_cases:
     determinant_normalized: "a l'"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -448,13 +506,15 @@ test_cases:
     determinant_normalized: "a l'"
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
-  - original: "372e Avenue Est"
+  - original: "372e Avenue Est (Chomedey)"
     municipality_code: 1
-    corrected: "372e Avenue Est"
-    normalized: "372e avenue est"
+    corrected: "372e Avenue Est (Chomedey)"
+    normalized: "372e avenue est (chomedey)"
     generic: "Avenue"
     generic_normalized: "avenue"
     specific: null
@@ -463,6 +523,8 @@ test_cases:
     determinant_normalized: null
     orientation: "Est"
     orientation_normalized: "est"
+    discriminator: "Chomedey"
+    discriminator_normalized: "chomedey"
     number: 372
     number_suffix: "e"
   
@@ -478,6 +540,8 @@ test_cases:
     determinant_normalized: null
     orientation: "West"
     orientation_normalized: "west"
+    discriminator: null
+    discriminator_normalized: null
     number: 71
     number_suffix: "th"
 
@@ -493,6 +557,8 @@ test_cases:
     determinant_normalized: null
     orientation: "Northwest"
     orientation_normalized: "northwest"
+    discriminator: null
+    discriminator_normalized: null
     number: 71
     number_suffix: "st"
 
@@ -508,6 +574,8 @@ test_cases:
     determinant_normalized: null
     orientation: null
     orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
@@ -523,6 +591,24 @@ test_cases:
     determinant_normalized: null
     orientation: "Nord-Ouest"
     orientation_normalized: "nord-ouest"
+    discriminator: null
+    discriminator_normalized: null
     number: null
     number_suffix: null
 
+  - original: "Rue des Amis Nord (R.-d-P.)"
+    municipality_code: 1
+    corrected: "Rue des Amis Nord (R.-d-P.)"
+    normalized: "rue des amis nord (r.-d-p.)"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Amis"
+    specific_normalized: "amis"
+    determinant: "des"
+    determinant_normalized: "des"
+    orientation: "Nord"
+    orientation_normalized: "nord"
+    discriminator: "R.-d-P."
+    discriminator_normalized: "r.-d-p."
+    number: null
+    number_suffix: null

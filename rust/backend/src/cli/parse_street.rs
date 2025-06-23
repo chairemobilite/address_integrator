@@ -108,6 +108,18 @@ pub async fn run_parse_street_cli(street_name: Option<String>) -> Result<()> {
                     println!("Orientation Normalized: {}", "-".dimmed());
                 }
 
+                if let Some(discriminator) = &parsed.discriminator {
+                    println!("Discriminator: {}", discriminator.blue());
+                } else {
+                    println!("Discriminator: {}", "-".dimmed());
+                }
+
+                if let Some(discriminator_norm) = &parsed.discriminator_normalized {
+                    println!("Discriminator Normalized: {}", discriminator_norm.blue());
+                } else {
+                    println!("Discriminator Normalized: {}", "-".dimmed());
+                }
+
                 if let Some(num) = parsed.number {
                     println!("Number: {}", num.to_string().red());
                 } else {

@@ -12,6 +12,8 @@ pub struct ParsedStreet {
     pub determinant_normalized: Option<String>,
     pub orientation: Option<String>,
     pub orientation_normalized: Option<String>,
+    pub discriminator: Option<String>,
+    pub discriminator_normalized: Option<String>,
     pub number: Option<i32>,
     pub number_suffix: Option<String>,
 }
