@@ -440,7 +440,8 @@ pub async fn get_combineds_simplified_by_municipality(
             c.municipality_code,
             c.borough_code,
             c.normalized,
-            v.old_normalized
+            v.old_normalized,
+            v.action
         FROM {} c
 		RIGHT JOIN {} v
 		ON v.combined_street_id = c.id
@@ -464,6 +465,7 @@ pub async fn get_combineds_simplified_by_municipality(
             borough_code: row.get("borough_code"),
             normalized: row.get("normalized"),
             old_normalized: row.get("old_normalized"),
+            action: row.get("action"),
         };
         combineds.insert(combined.normalized.clone(), combined);
     }

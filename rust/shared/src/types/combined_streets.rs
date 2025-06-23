@@ -9,6 +9,7 @@ pub struct CombinedStreetSimplified {
     pub borough_code: Option<String>,
     pub normalized: String,
     pub old_normalized: Option<String>, // for associated validation actions
+    pub action: Option<String>,         // for associated validation actions
 }
 
 /// Combined street record that works for both database insertion and retrieval
