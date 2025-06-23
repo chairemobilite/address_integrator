@@ -7,7 +7,7 @@ use crate::db::combined::connection::get_full_combined_streets_ignored_table;
 use crate::db::get_shared_pool;
 
 /// Get all ignored street names for a specific municipality and global ignores
-pub async fn get_ignored_street_names_by_street_name_by_municipality(
+pub async fn get_ignored_by_normalized_by_municipality(
     municipality_code: Option<i32>,
 ) -> Result<HashMap<String, CombinedStreetIgnored>> {
     let pool = get_shared_pool(None, Some(false)).await;
@@ -18,7 +18,7 @@ pub async fn get_ignored_street_names_by_street_name_by_municipality(
         r#"
         SELECT 
             id,
-            homogenized_street_name, 
+            normalized, 
             municipality_code, 
             reason
         FROM {}
@@ -35,15 +35,15 @@ pub async fn get_ignored_street_names_by_street_name_by_municipality(
 
     for row in rows {
         let id: i32 = row.get("id");
-        let homogenized_street_name: String = row.get("homogenized_street_name");
+        let normalized: String = row.get("normalized");
         let municipality_code: Option<i32> = row.get("municipality_code");
         let reason: Option<String> = row.get("reason");
 
         ignored_streets.insert(
-            homogenized_street_name.clone(),
+            normalized.clone(),
             CombinedStreetIgnored {
                 id: Some(id),
-                homogenized_street_name,
+                normalized,
                 municipality_code,
                 reason,
             },
@@ -54,10 +54,7 @@ pub async fn get_ignored_street_names_by_street_name_by_municipality(
 }
 
 /// Check if a street name is in the ignored list
-pub async fn is_street_name_ignored(
-    homogenized_street_name: &str,
-    municipality_code: Option<i32>,
-) -> Result<bool> {
+pub async fn is_ignored(normalized: &str, municipality_code: Option<i32>) -> Result<bool> {
     let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_streets_ignored_table();
 
@@ -66,14 +63,14 @@ pub async fn is_street_name_ignored(
         r#"
         SELECT COUNT(*) as count
         FROM {}
-        WHERE homogenized_street_name = $1
+        WHERE normalized = $1
         AND (municipality_code IS NULL OR municipality_code = $2)
         "#,
         table
     );
 
     let row = sqlx::query(&query)
-        .bind(homogenized_street_name)
+        .bind(normalized)
         .bind(municipality_code)
         .fetch_one(&pool)
         .await?;
@@ -83,7 +80,7 @@ pub async fn is_street_name_ignored(
 }
 
 /// Insert a new ignored street name or update if it already exists
-pub async fn insert_ignored_street_name(ignored_street: &CombinedStreetIgnored) -> Result<i32> {
+pub async fn insert_ignored(ignored_street: &CombinedStreetIgnored) -> Result<i32> {
     let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_streets_ignored_table();
 
@@ -93,11 +90,11 @@ pub async fn insert_ignored_street_name(ignored_street: &CombinedStreetIgnored) 
         format!(
             r#"
             INSERT INTO {} (
-                homogenized_street_name, 
+                normalized, 
                 municipality_code, 
                 reason
             ) VALUES ($1, $2, $3)
-            ON CONFLICT (homogenized_street_name, municipality_code) 
+            ON CONFLICT (normalized, municipality_code) 
             WHERE municipality_code IS NOT NULL
             DO UPDATE SET 
                 reason = $3,
@@ -111,11 +108,11 @@ pub async fn insert_ignored_street_name(ignored_street: &CombinedStreetIgnored) 
         format!(
             r#"
             INSERT INTO {} (
-                homogenized_street_name, 
+                normalized, 
                 municipality_code, 
                 reason
             ) VALUES ($1, $2, $3)
-            ON CONFLICT (homogenized_street_name) 
+            ON CONFLICT (normalized) 
             WHERE municipality_code IS NULL
             DO UPDATE SET 
                 reason = $3,
@@ -127,7 +124,7 @@ pub async fn insert_ignored_street_name(ignored_street: &CombinedStreetIgnored) 
     };
 
     let row = sqlx::query(&query)
-        .bind(&ignored_street.homogenized_street_name)
+        .bind(&ignored_street.normalized)
         .bind(ignored_street.municipality_code)
         .bind(&ignored_street.reason)
         .fetch_one(&pool)

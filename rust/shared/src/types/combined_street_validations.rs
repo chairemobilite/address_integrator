@@ -13,6 +13,8 @@ pub enum CombinedStreetValidationType {
     IgnoreAll,
     /// Ignore this street name only for the current municipality
     IgnoreMunicipality,
+    /// Ignore this street name (street touches boundary but not in municipality)
+    IgnoreBoundary,
     /// Add to the investigate/validate later list
     ValidateLater,
     /// Edit the street name
@@ -28,6 +30,7 @@ impl CombinedStreetValidationType {
             "add_alternate" => Some(Self::AddAlternate),
             "ignore_all" => Some(Self::IgnoreAll),
             "ignore_municipality" => Some(Self::IgnoreMunicipality),
+            "ignore_boundary" => Some(Self::IgnoreBoundary),
             "validate_later" => Some(Self::ValidateLater),
             "edit" => Some(Self::Edit),
             _ => None,
@@ -42,10 +45,22 @@ impl CombinedStreetValidationType {
             Self::AddAlternate => "add_alternate",
             Self::IgnoreAll => "ignore_all",
             Self::IgnoreMunicipality => "ignore_municipality",
+            Self::IgnoreBoundary => "ignore_boundary",
             Self::ValidateLater => "validate_later",
             Self::Edit => "edit",
         }
     }
+}
+
+/// Street validation record that works for database retrieval only (simplified)
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CombinedStreetValidationSimplified {
+    pub id: Option<i32>,
+    pub combined_street_id: Option<i32>,
+    pub municipality_code: i32,
+    pub action: String,
+    pub old_normalized: Option<String>,
+    pub new_normalized: Option<String>,
 }
 
 /// Street validation record for both database insertion and retrieval
@@ -135,7 +150,7 @@ impl CombinedStreetValidation {
     }
 
     /// Set the combined street ID
-    pub fn with_combined_street_id(mut self, id: i32) -> Self {
+    pub fn with_combined_id(mut self, id: i32) -> Self {
         self.combined_street_id = Some(id);
         self
     }
@@ -192,6 +207,10 @@ mod tests {
             "ignore_municipality"
         );
         assert_eq!(
+            CombinedStreetValidationType::IgnoreBoundary.to_str(),
+            "ignore_boundary"
+        );
+        assert_eq!(
             CombinedStreetValidationType::ValidateLater.to_str(),
             "validate_later"
         );
@@ -203,18 +222,18 @@ mod tests {
         let record = CombinedStreetValidation::new(
             CombinedStreetValidationType::Replace,
             66023,
-            Some("Old Street Name"),
-            Some("New Street Name"),
+            Some("old street name"),
+            Some("new street name"),
         )
         .with_related_sources(true, false, true, false, true, false)
         .with_similarity(Some(86), Some(72))
         .with_action_details("Replaced due to official name")
-        .with_combined_street_id(123);
+        .with_combined_id(123);
 
         assert_eq!(record.action, "replace");
         assert_eq!(record.municipality_code, 66023);
-        assert_eq!(record.old_normalized, Some("Old Street Name".to_string()));
-        assert_eq!(record.new_normalized, Some("New Street Name".to_string()));
+        assert_eq!(record.old_normalized, Some("old street name".to_string()));
+        assert_eq!(record.new_normalized, Some("new street name".to_string()));
         assert_eq!(record.combined_street_id, Some(123));
         assert_eq!(
             record.action_details,

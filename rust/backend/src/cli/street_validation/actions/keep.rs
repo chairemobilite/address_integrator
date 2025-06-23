@@ -2,15 +2,15 @@ use anyhow::Result;
 use colored::*;
 use shared::types::CombinedStreetValidationType;
 
-use crate::cli::street_validation::persistence::{save_street_validation, CombinedStreetData};
+use crate::cli::street_validation::persistence::{save_street_validation, CombinedStreetGroup};
 
 /// Process "keep" action for a street
 pub async fn process_keep_action(
     street_name: &str,
-    normalized_name: &str,
+    normalized: &str,
     sources: &Vec<String>,
     municipality_code: i32,
-    existing_data: &CombinedStreetData,
+    existing_data: &CombinedStreetGroup,
 ) -> Result<()> {
     println!("  {} Keeping street name: {}", "✓".green(), street_name);
 
@@ -35,7 +35,7 @@ pub async fn process_keep_action(
     // Save the street with "keep" action
     if let Err(e) = save_street_validation(
         street_name,
-        normalized_name,
+        normalized,
         CombinedStreetValidationType::Keep,
         municipality_code,
         None, // No new name for "keep" action

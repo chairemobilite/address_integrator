@@ -94,7 +94,7 @@ pub async fn fetch_combined_street_data(
     municipality_name: Option<&str>,
     municipality_code: Option<i32>,
     limit: Option<i64>,
-) -> Result<CombinedStreetData>
+) -> Result<CombinedStreetGroup>
 
 // Search by street name across all sources
 pub async fn search_streets_by_name(
@@ -102,7 +102,7 @@ pub async fn search_streets_by_name(
     municipality_name: Option<&str>,
     municipality_code: Option<i32>,
     limit: Option<i64>,
-) -> Result<CombinedStreetData>
+) -> Result<CombinedStreetGroup>
 ```
 
 ## CLI Usage

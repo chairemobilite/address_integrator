@@ -75,7 +75,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 
 /// Simple street name record from OpenStreetMap
 #[derive(Debug, Clone)]
-pub struct OsmStreetName {
+pub struct OsmStreet {
     pub municipality_code: i32,
     pub street_name: String,
     pub alt_names: Vec<String>,
@@ -83,20 +83,19 @@ pub struct OsmStreetName {
 }
 
 /// Fetch street names from OpenStreetMap by municipality code
-pub async fn fetch_street_names_by_municipality_code(
+pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_osm_ids: bool,
-) -> Result<Vec<OsmStreetName>> {
-    fetch_street_names_by_municipality_code_with_pool(municipality_code, include_osm_ids, None)
-        .await
+) -> Result<Vec<OsmStreet>> {
+    fetch_streets_by_municipality_code_with_pool(municipality_code, include_osm_ids, None).await
 }
 
 /// Fetch street names from OpenStreetMap by municipality code with optional custom pool
-pub async fn fetch_street_names_by_municipality_code_with_pool(
+pub async fn fetch_streets_by_municipality_code_with_pool(
     municipality_code: i32,
     include_osm_ids: bool,
     custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<OsmStreetName>> {
+) -> Result<Vec<OsmStreet>> {
     let pool = match custom_pool {
         Some(pool) => pool,
         None => &get_shared_pool(None, Some(false)).await,
@@ -131,7 +130,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = OsmStreetName {
+        let street_name = OsmStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             alt_names: row.get("alt_names"),

@@ -16,4 +16,3 @@
 - [ ] Remove created_at and updated_at from types and queries
 - [x] Add more test for street parsing (Rue de la Rue, Rue du Lac de la Rue, Rue Grande Allée, Rue de la Grande Allée, Grande Allée, Grand Boulevard, etc.)
 - [ ] Use the alt_names array in combined streets table and deal with osm alt names (separately or they must match, trigger warning/error if they do not?)
-

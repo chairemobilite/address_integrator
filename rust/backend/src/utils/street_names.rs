@@ -9,7 +9,7 @@ use shared::config::{
     STREET_GENERICS_PREFIXES_BY_NORMALIZED, STREET_GENERICS_SUFFIXES_BY_NORMALIZED,
     STREET_NUMBER_SUFFIXES,
 };
-use shared::types::combined_streets::ParsedStreetName;
+use shared::types::parsed_street::ParsedStreet;
 use std::collections::HashMap;
 
 // Pre-compile regexes for number suffixes to avoid recompiling on every parse
@@ -24,6 +24,13 @@ static NUMBER_SUFFIX_REGEXES: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| 
     map
 });
 
+/// Corrects a street name by:
+/// - Unabbreviate saint/sainte abbreviations
+/// - Removing spaces after single quotes (apostrophes)
+/// - Removing multiple consecutive spaces
+/// - Removing double spaces and leading spaces
+/// - Unabbreviate number suffixes
+/// - Standardize orientations
 pub fn correct_street_name(name: &str) -> String {
     let mut modified_name = name.to_string();
 
@@ -67,7 +74,7 @@ pub fn normalize_street_name(name: &str, is_corrected: bool) -> String {
 /// - Normalizing saint/sainte abbreviations (only when followed by a dash)
 /// - Normalizing number suffixes (e.g., "ième" -> "e", "ère" -> "re") only when preceded by a number and followed by a space or end of string
 /// - Normalizing orientations (e.g., "NORD" -> "Nord", "NORD-EST" -> "Nord-Est")
-pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<ParsedStreetName> {
+pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<ParsedStreet> {
     let mut orientation: Option<String> = None;
     let mut orientation_normalized: Option<String> = None;
     let mut generic: Option<String> = None;
@@ -81,11 +88,11 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
 
     // Street name correction and normalization
     let corrected_name = correct_street_name(original_name);
-    let normalized_name = normalize_street_name(&corrected_name, true);
+    let normalized = normalize_street_name(&corrected_name, true);
 
     // Word splitting
     let mut words: Vec<&str> = corrected_name.split_whitespace().collect();
-    let mut normalized_words: Vec<&str> = normalized_name.split_whitespace().collect();
+    let mut normalized_words: Vec<&str> = normalized.split_whitespace().collect();
 
     // 1. Extract orientation from the end
     if let Some(last_word_normalized) = normalized_words.last() {
@@ -218,11 +225,11 @@ pub fn parse_street_name(original_name: &str, municipality_code: i32) -> Result<
         specific_normalized = Some(remaining_text_normalized);
     }
 
-    Ok(ParsedStreetName {
+    Ok(ParsedStreet {
         municipality_code,
         original: original_name.to_string(),
         corrected: corrected_name,
-        normalized: normalized_name,
+        normalized: normalized,
         generic,
         generic_normalized,
         specific,
@@ -277,8 +284,8 @@ mod tests {
             serde_yaml::from_reader(reader).expect("Failed to parse YAML test cases");
 
         for test_case in test_cases.test_cases {
-            // Convert TestCase to ParsedStreetName
-            let expected = ParsedStreetName {
+            // Convert TestCase to ParsedStreet
+            let expected = ParsedStreet {
                 original: test_case.original.clone(),
                 municipality_code: test_case.municipality_code,
                 corrected: test_case.corrected,
@@ -296,8 +303,7 @@ mod tests {
             };
 
             // Parse the street name and compare with expected result
-            let result =
-                parse_street_name(&test_case.original, test_case.municipality_code).unwrap();
+            let result = parse_street(&test_case.original, test_case.municipality_code).unwrap();
             assert_eq!(result, expected, "Failed for input: {}", test_case.original);
         }
     }

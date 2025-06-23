@@ -67,12 +67,12 @@ name = "import-osm"
 path = "src/bin/import_osm.rs"
 
 [[bin]]
-name = "street-name-validation"
-path = "src/bin/street_name_validation.rs"
+name = "street-validator"
+path = "src/bin/street_validator.rs"
 
 [[bin]]
-name = "parse-street-name"
-path = "src/bin/parse_street_name.rs"
+name = "parse-street"
+path = "src/bin/parse_street.rs"
 
 [[test]]
 name = "adresses_quebec_db_tests"

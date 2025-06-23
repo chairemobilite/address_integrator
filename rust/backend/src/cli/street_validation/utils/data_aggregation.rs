@@ -1,21 +1,21 @@
 use std::collections::HashSet;
 
-use crate::cli::street_validation::models::AllParsedStreetNamesByDataSource;
+use crate::cli::street_validation::models::AllParsedStreetsByDataSource;
 
 pub fn get_sorted_streets_in_all_sources_and_with_missing_sources(
-    all_normalized_street_names: &HashSet<String>,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
+    all_normalizeds: &HashSet<String>,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> (Vec<String>, Vec<String>) {
-    let mut normalized_street_names_in_all_sources = Vec::new();
-    let mut normalized_street_names_missing_sources = Vec::new();
+    let mut normalizeds_in_all_sources = Vec::new();
+    let mut normalizeds_missing_sources = Vec::new();
 
-    for normalized_street_name in all_normalized_street_names {
+    for normalized in all_normalizeds {
         let mut present_in_all = true;
-        for (data_source_name, _) in all_parsed_street_names_by_data_source {
-            if !all_parsed_street_names_by_data_source
+        for (data_source_name, _) in all_parsed_streets_by_data_source {
+            if !all_parsed_streets_by_data_source
                 .get(data_source_name)
                 .unwrap()
-                .contains_key(normalized_street_name)
+                .contains_key(normalized)
             {
                 present_in_all = false;
                 break;
@@ -23,18 +23,15 @@ pub fn get_sorted_streets_in_all_sources_and_with_missing_sources(
         }
 
         if present_in_all {
-            normalized_street_names_in_all_sources.push(normalized_street_name.clone());
+            normalizeds_in_all_sources.push(normalized.clone());
         } else {
-            normalized_street_names_missing_sources.push(normalized_street_name.clone());
+            normalizeds_missing_sources.push(normalized.clone());
         }
     }
 
     // Sort the lists alphabetically
-    normalized_street_names_in_all_sources.sort();
-    normalized_street_names_missing_sources.sort();
+    normalizeds_in_all_sources.sort();
+    normalizeds_missing_sources.sort();
 
-    (
-        normalized_street_names_in_all_sources,
-        normalized_street_names_missing_sources,
-    )
+    (normalizeds_in_all_sources, normalizeds_missing_sources)
 }

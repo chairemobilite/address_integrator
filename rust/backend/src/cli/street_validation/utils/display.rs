@@ -3,18 +3,15 @@ use colored::*;
 use std::collections::HashSet;
 
 use crate::cli::street_validation::models::{
-    get_abbreviation_from_normal, AllStreetNamesByDataSource, DATA_SOURCES,
+    get_abbreviation_from_normal, AllStreetsByDataSource, DATA_SOURCES,
 };
-use crate::cli::street_validation::persistence::CombinedStreetData;
+use crate::cli::street_validation::persistence::CombinedStreetGroup;
 use crate::db::quebec_municipalities::queries::Municipality;
-use shared::types::combined_streets::ParsedStreetName;
+use shared::types::parsed_street::ParsedStreet;
 
 /// Display street components with colored separators
-pub fn display_street_components(parsed_street: &ParsedStreetName) {
+pub fn display_street_components(parsed_street: &ParsedStreet) {
     // Name with normalized
-    print!("{}", parsed_street.corrected.blue().bold());
-    print!("{}", " -> ".dimmed());
-    print!("{}", parsed_street.normalized.italic());
     print!("\n");
 
     // Parts not normalized
@@ -75,8 +72,8 @@ pub fn display_street_components(parsed_street: &ParsedStreetName) {
 }
 
 pub fn display_pre_validation_stats(
-    all_street_names_by_data_source: &AllStreetNamesByDataSource,
-    existing_combined_street_data: &CombinedStreetData,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    existing_combined_street_data: &CombinedStreetGroup,
 ) -> Result<()> {
     println!();
     println!("{}", "Street Name Analysis & Statistics".bold().blue());
@@ -86,29 +83,21 @@ pub fn display_pre_validation_stats(
     println!("{}", "Existing Combined Street Data:".bold().blue());
     println!(
         "   • Combined Streets: {}",
-        existing_combined_street_data
-            .combined_streets_by_normalized_name
-            .len()
+        existing_combined_street_data.combined_by_normalized.len()
     );
     println!(
         "   • Combined Street Validations: {}",
         existing_combined_street_data
-            .street_validations_by_old_normalized
-            .len()
-    );
-    println!(
-        "   • Ignored Street Names: {}",
-        existing_combined_street_data
-            .ignored_streets_by_normalized_name
+            .validations_by_old_normalized
             .len()
     );
 
-    if all_street_names_by_data_source.quebec_odonyms.is_empty()
-        && all_street_names_by_data_source.openstreetmap.is_empty()
-        && all_street_names_by_data_source.stat_can_oda.is_empty()
-        && all_street_names_by_data_source.dgeq.is_empty()
-        && all_street_names_by_data_source.aq_geo_routes.is_empty()
-        && all_street_names_by_data_source.property_registry.is_empty()
+    if all_streets_by_data_source.quebec_odonyms.is_empty()
+        && all_streets_by_data_source.openstreetmap.is_empty()
+        && all_streets_by_data_source.stat_can_oda.is_empty()
+        && all_streets_by_data_source.dgeq.is_empty()
+        && all_streets_by_data_source.aq_geo_routes.is_empty()
+        && all_streets_by_data_source.property_registry.is_empty()
     {
         return Err(anyhow::anyhow!(
             "No street names found from any source for this municipality"
@@ -165,7 +154,7 @@ pub fn display_pre_validation_stats(
         get_abbreviation_from_normal("Property Registry")
             .unwrap()
             .cyan(),
-        all_street_names_by_data_source
+        all_streets_by_data_source
             .property_registry
             .len()
             .to_string()
@@ -177,7 +166,7 @@ pub fn display_pre_validation_stats(
         get_abbreviation_from_normal("Quebec Odonyms")
             .unwrap()
             .cyan(),
-        all_street_names_by_data_source
+        all_streets_by_data_source
             .quebec_odonyms
             .len()
             .to_string()
@@ -189,7 +178,7 @@ pub fn display_pre_validation_stats(
         get_abbreviation_from_normal("OpenStreetMap")
             .unwrap()
             .cyan(),
-        all_street_names_by_data_source
+        all_streets_by_data_source
             .openstreetmap
             .len()
             .to_string()
@@ -201,7 +190,7 @@ pub fn display_pre_validation_stats(
         get_abbreviation_from_normal("Statistics Canada ODA")
             .unwrap()
             .cyan(),
-        all_street_names_by_data_source
+        all_streets_by_data_source
             .stat_can_oda
             .len()
             .to_string()
@@ -211,11 +200,7 @@ pub fn display_pre_validation_stats(
         "      • {} ({}): {} unique street names",
         "DGEQ".cyan(),
         get_abbreviation_from_normal("DGEQ").unwrap().cyan(),
-        all_street_names_by_data_source
-            .dgeq
-            .len()
-            .to_string()
-            .cyan()
+        all_streets_by_data_source.dgeq.len().to_string().cyan()
     );
     println!(
         "      • {} ({}): {} unique street names",
@@ -223,7 +208,7 @@ pub fn display_pre_validation_stats(
         get_abbreviation_from_normal("AQ Geo Routes")
             .unwrap()
             .cyan(),
-        all_street_names_by_data_source
+        all_streets_by_data_source
             .aq_geo_routes
             .len()
             .to_string()
@@ -233,43 +218,56 @@ pub fn display_pre_validation_stats(
     Ok(())
 }
 
-pub fn display_street_coverage(
-    normalized_street_names_in_all_sources: &Vec<String>,
-    normalized_street_names_missing_sources: &Vec<String>,
-    all_normalized_street_names: &HashSet<String>,
+pub fn display_count_of_streets_by_coverage_and_ignored(
+    normalizeds_of_streets_with_all_sources: &HashSet<String>,
+    normalizeds_of_streets_with_missing_sources: &HashSet<String>,
+    normalizeds_of_ignored_streets: &HashSet<String>,
+    all_normalizeds: &HashSet<String>,
 ) {
-    println!("\n   Street Name Coverage:");
+    println!(
+        "      • Total unique normalized street names (including ignored): {}",
+        all_normalizeds.len().to_string().cyan()
+    );
     println!(
         "      • Streets present in all sources: {}",
-        normalized_street_names_in_all_sources
+        normalizeds_of_streets_with_all_sources
             .len()
             .to_string()
             .green()
     );
     println!(
         "      • Streets missing from at least one source: {}",
-        normalized_street_names_missing_sources
+        normalizeds_of_streets_with_missing_sources
             .len()
             .to_string()
             .yellow()
     );
     println!(
-        "      • Total unique normalized street names: {}",
-        all_normalized_street_names.len().to_string().cyan()
+        "      • Streets ignored: {}",
+        normalizeds_of_ignored_streets
+            .len()
+            .to_string()
+            .red()
+            .italic()
     );
 }
 
 pub fn display_streets_in_all_sources(
-    normalized_street_names_in_all_sources: &Vec<String>,
-    existing_combined_street_data: &CombinedStreetData,
+    normalizeds_of_streets_with_all_sources: &HashSet<String>,
+    normalizeds_of_streets_with_existing_combined: &HashSet<String>,
 ) {
-    if !normalized_street_names_in_all_sources.is_empty() {
+    let mut sorted_normalizeds_of_streets_with_all_sources: Vec<String> =
+        normalizeds_of_streets_with_all_sources
+            .iter()
+            .map(|s| s.clone())
+            .collect();
+    sorted_normalizeds_of_streets_with_all_sources.sort();
+
+    if !normalizeds_of_streets_with_all_sources.is_empty() {
         println!("\n   {} Streets present in all sources:", "✅".green());
-        for street in normalized_street_names_in_all_sources {
+        for street in sorted_normalizeds_of_streets_with_all_sources {
             // Check if this street is already saved or ignored
-            if existing_combined_street_data.is_ignored(street) {
-                println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
-            } else if existing_combined_street_data.has_street(street) {
+            if normalizeds_of_streets_with_existing_combined.contains(&street) {
                 println!(
                     "      • {} {}",
                     "✓".green(),
@@ -285,20 +283,25 @@ pub fn display_streets_in_all_sources(
 }
 
 pub fn display_streets_missing_from_at_least_one_source(
-    normalized_street_names_missing_sources: &Vec<String>,
-    existing_combined_street_data: &CombinedStreetData,
+    normalizeds_of_streets_with_missing_sources: &HashSet<String>,
+    normalizeds_of_streets_with_existing_combined: &HashSet<String>,
 ) {
-    if !normalized_street_names_missing_sources.is_empty() {
+    let mut sorted_normalizeds_of_streets_with_missing_sources: Vec<String> =
+        normalizeds_of_streets_with_missing_sources
+            .iter()
+            .map(|s| s.clone())
+            .collect();
+    sorted_normalizeds_of_streets_with_missing_sources.sort();
+
+    if !normalizeds_of_streets_with_missing_sources.is_empty() {
         println!(
             "\n   {} Streets missing from at least one source:",
             "⚠️".yellow()
         );
         println!("      (These will be processed for validation)");
-        for street in normalized_street_names_missing_sources {
+        for street in sorted_normalizeds_of_streets_with_missing_sources {
             // Check if this street is already saved or ignored
-            if existing_combined_street_data.is_ignored(street) {
-                println!("      • {} {}", "🚫".red(), street.red().italic().dimmed());
-            } else if existing_combined_street_data.has_street(street) {
+            if normalizeds_of_streets_with_existing_combined.contains(&street) {
                 println!(
                     "      • {} {}",
                     "✓".green(),
@@ -335,5 +338,39 @@ pub fn display_municipality_info(selected_municipality: &Municipality, stop_at_a
         );
     } else {
         println!("   {}: {}", "Mode".bold(), "You will be prompted only for streets that are not yet validated/saved as combined street".magenta());
+    }
+}
+
+pub fn display_counts_for_all_sources_and_missing_streets(
+    streets_to_process: &Vec<String>,
+    normalizeds_in_all_sources: &Vec<String>,
+    normalizeds_missing_sources: &Vec<String>,
+    all_normalizeds: &HashSet<String>,
+    stop_at_all_streets: bool,
+) {
+    // The total number of prompts is the number of streets we'll process
+    println!("\n{}", "🔍 Starting street processing...".bold().blue());
+    println!("Total streets to process: {}", streets_to_process.len());
+    println!(
+        "Streets missing from sources: {}",
+        normalizeds_missing_sources.len()
+    );
+    println!(
+        "Streets in all sources: {}",
+        normalizeds_in_all_sources.len()
+    );
+    println!("Total unique normalized streets: {}", all_normalizeds.len());
+    println!(
+        "Show all streets: {}",
+        if stop_at_all_streets { "Yes" } else { "No" }
+    );
+}
+
+pub fn display_ignored_streets(normalizeds_of_ignored_streets: &HashSet<String>) {
+    if !normalizeds_of_ignored_streets.is_empty() {
+        println!("\n   {} Streets ignored:", "🚫".red());
+        for street in normalizeds_of_ignored_streets {
+            println!("      • {}", street.red().italic().dimmed());
+        }
     }
 }

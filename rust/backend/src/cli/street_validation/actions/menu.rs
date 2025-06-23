@@ -13,22 +13,20 @@ use crate::cli::street_validation::actions::replace::{
     process_replace_action, process_replace_action_with_match_number,
 };
 use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
-use crate::cli::street_validation::models::{
-    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
-};
-use crate::cli::street_validation::persistence::CombinedStreetData;
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::persistence::CombinedStreetGroup;
 
 /// Process user's menu selection
 pub async fn handle_menu_selection(
     selection: &str,
     street_name: &str,
-    normalized_name: &str,
+    normalized: &str,
     sources: &Vec<String>,
     municipality_code: i32,
-    existing_data: &CombinedStreetData,
-    all_street_names_by_data_source: &AllStreetNamesByDataSource,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
-    all_normalized_street_names: &HashSet<String>,
+    existing_data: &CombinedStreetGroup,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_normalizeds: &HashSet<String>,
 ) -> Result<bool> {
     // Handle both letter shortcuts and match numbers
     match selection {
@@ -37,7 +35,7 @@ pub async fn handle_menu_selection(
             // "keep as is as a separate street name"
             process_keep_action(
                 street_name,
-                normalized_name,
+                normalized,
                 sources,
                 municipality_code,
                 existing_data,
@@ -49,13 +47,13 @@ pub async fn handle_menu_selection(
             // "replace by similar name found in other sources (manual selection)"
             process_replace_action(
                 street_name,
-                normalized_name,
+                normalized,
                 sources,
                 municipality_code,
                 existing_data,
-                all_street_names_by_data_source,
-                all_parsed_street_names_by_data_source,
-                all_normalized_street_names,
+                all_streets_by_data_source,
+                all_parsed_streets_by_data_source,
+                all_normalizeds,
             )
             .await?;
             Ok(true)
@@ -70,17 +68,28 @@ pub async fn handle_menu_selection(
         }
         "i" => {
             // "ignore for all municipalities (i)"
-            process_ignore_action(street_name, normalized_name, None).await?;
+            process_ignore_action(street_name, normalized, None, None).await?;
+            Ok(true)
+        }
+        "b" => {
+            // "ignore (street touches boundary but not in municipality) (b)"
+            process_ignore_action(
+                street_name,
+                normalized,
+                Some(municipality_code),
+                Some("Street touches boundary but not in municipality"),
+            )
+            .await?;
             Ok(true)
         }
         "m" => {
             // "ignore only for this municipality (m)"
-            process_ignore_action(street_name, normalized_name, Some(municipality_code)).await?;
+            process_ignore_action(street_name, normalized, Some(municipality_code), None).await?;
             Ok(true)
         }
         "v" => {
             // "add to the investigate/validate later list"
-            process_validate_later_action(street_name, normalized_name, sources, municipality_code)
+            process_validate_later_action(street_name, normalized, sources, municipality_code)
                 .await?;
             Ok(true)
         }
@@ -97,13 +106,13 @@ pub async fn handle_menu_selection(
                     // Call replace action with the match number
                     process_replace_action_with_match_number(
                         street_name,
-                        normalized_name,
+                        normalized,
                         sources,
                         municipality_code,
                         existing_data,
-                        all_street_names_by_data_source,
-                        all_parsed_street_names_by_data_source,
-                        all_normalized_street_names,
+                        all_streets_by_data_source,
+                        all_parsed_streets_by_data_source,
+                        all_normalizeds,
                         match_number,
                     )
                     .await?;
@@ -130,13 +139,13 @@ pub async fn handle_menu_selection(
 pub async fn get_user_action(
     prompt_text: &str,
     street_name: &str,
-    normalized_name: &str,
+    normalized: &str,
     sources: &Vec<String>,
     municipality_code: i32,
-    existing_data: &CombinedStreetData,
-    all_street_names_by_data_source: &AllStreetNamesByDataSource,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
-    all_normalized_street_names: &HashSet<String>,
+    existing_data: &CombinedStreetGroup,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_normalizeds: &HashSet<String>,
 ) -> Result<bool> {
     println!(
         "\r\n{}",
@@ -173,13 +182,13 @@ pub async fn get_user_action(
         handle_menu_selection(
             &c.to_string(),
             street_name,
-            normalized_name,
+            normalized,
             sources,
             municipality_code,
             existing_data,
-            all_street_names_by_data_source,
-            all_parsed_street_names_by_data_source,
-            all_normalized_street_names,
+            all_streets_by_data_source,
+            all_parsed_streets_by_data_source,
+            all_normalizeds,
         )
         .await
     } else {

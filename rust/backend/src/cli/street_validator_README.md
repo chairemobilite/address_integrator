@@ -102,17 +102,17 @@ The CLI requires:
 ### Testing
 
 ```bash
-cargo test street_name_validation
+cargo test street_name_validator
 ```
 
 ### Code Structure
 
 - `Municipality`: Simple struct for CLI display
-- `AllStreetNames`: Container for street names from all sources
-- `StreetNameParser`: Advanced street name comparison logic
+- `AllStreets`: Container for street names from all sources
+- `StreetParser`: Advanced street name comparison logic
 - `normalize_street_name()`: Standardization for comparison
 - `analyze_and_display_results()`: Core analysis algorithm
-- `run_street_name_validation_cli()`: Main CLI entry point
+- `run_street_name_validator_cli()`: Main CLI entry point
 
 ## Future Features
 

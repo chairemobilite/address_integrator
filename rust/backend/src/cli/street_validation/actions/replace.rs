@@ -10,26 +10,24 @@ use std::io::{self, Write};
 
 use crate::cli::street_validation::helpers::{
     calculate_global_similarity, calculate_number_similarity, calculate_specific_similarity,
-    get_sources_for_normalized_street_name,
+    get_sources_for_normalized,
 };
-use crate::cli::street_validation::models::{
-    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
-};
-use crate::cli::street_validation::persistence::CombinedStreetData;
-use crate::db::combined::queries::{insert_combined_street, record_combined_street_validation};
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::persistence::CombinedStreetGroup;
+use crate::db::combined::queries::{insert_validation, upsert_combined};
 use shared::types::combined_streets::CombinedStreet;
 
 /// Legacy function - handles manual replace selection
 /// Process "replace" action for a street
 pub async fn process_replace_action(
     street_name: &str,
-    normalized_name: &str,
+    normalized: &str,
     sources: &Vec<String>,
     municipality_code: i32,
-    existing_data: &CombinedStreetData,
-    all_street_names_by_data_source: &AllStreetNamesByDataSource,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
-    all_normalized_street_names: &HashSet<String>,
+    existing_data: &CombinedStreetGroup,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_normalizeds: &HashSet<String>,
 ) -> Result<()> {
     // Prompt user to select a match number from the already displayed list
     println!("\n  Enter the number of the match to replace with (or 'c' to cancel): ",);
@@ -87,13 +85,13 @@ pub async fn process_replace_action(
     // Call the function with the match number
     process_replace_action_with_match_number(
         street_name,
-        normalized_name,
+        normalized,
         sources,
         municipality_code,
         existing_data,
-        all_street_names_by_data_source,
-        all_parsed_street_names_by_data_source,
-        all_normalized_street_names,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+        all_normalizeds,
         match_number,
     )
     .await
@@ -102,35 +100,35 @@ pub async fn process_replace_action(
 /// Process "replace" action for a street with a specific match number
 pub async fn process_replace_action_with_match_number(
     street_name: &str,
-    normalized_name: &str,
+    normalized: &str,
     sources: &Vec<String>,
     municipality_code: i32,
-    existing_data: &CombinedStreetData,
-    all_street_names_by_data_source: &AllStreetNamesByDataSource,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
-    all_normalized_street_names: &HashSet<String>,
+    existing_data: &CombinedStreetGroup,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_normalizeds: &HashSet<String>,
     match_number: usize,
 ) -> Result<()> {
     // Now we need to find the match that corresponds to this number
     // We'll recreate the matches using the same logic as analysis.rs
-    let parsed_street1 = all_parsed_street_names_by_data_source
+    let parsed_street1 = all_parsed_streets_by_data_source
         .values()
-        .find_map(|source_data| source_data.get(normalized_name))
-        .ok_or_else(|| anyhow::anyhow!("Could not find parsed street for: {}", normalized_name))?;
+        .find_map(|source_data| source_data.get(normalized))
+        .ok_or_else(|| anyhow::anyhow!("Could not find parsed street for: {}", normalized))?;
 
     // Find potential matches using the same logic as analysis
     let mut potential_matches = Vec::new();
 
-    for normalized_street_name2 in all_normalized_street_names.iter() {
+    for normalized2 in all_normalizeds.iter() {
         // Skip comparing the street with itself
-        if normalized_street_name2 == normalized_name {
+        if normalized2 == normalized {
             continue;
         }
 
         // Get precomputed parsed street for street2
-        let parsed_street2 = all_parsed_street_names_by_data_source
+        let parsed_street2 = all_parsed_streets_by_data_source
             .values()
-            .find_map(|source_data| source_data.get(normalized_street_name2))
+            .find_map(|source_data| source_data.get(normalized2))
             .unwrap();
 
         // Calculate similarities using the same logic as analysis
@@ -150,7 +148,7 @@ pub async fn process_replace_action_with_match_number(
         }
 
         potential_matches.push((
-            normalized_street_name2,
+            normalized2,
             specific_similarity_percentage,
             global_similarity_percentage,
         ));
@@ -171,15 +169,15 @@ pub async fn process_replace_action_with_match_number(
     }
 
     let selected_index = match_number - 1;
-    let (selected_normalized_name, specific_similarity, global_similarity) =
+    let (selected_normalized, specific_similarity, global_similarity) =
         &potential_matches[selected_index];
 
     // Get the original name of the selected match
-    let selected_original_name = all_parsed_street_names_by_data_source
+    let selected_original_name = all_parsed_streets_by_data_source
         .values()
-        .find_map(|source_data| source_data.get(selected_normalized_name.as_str()))
+        .find_map(|source_data| source_data.get(selected_normalized.as_str()))
         .map(|parsed| &parsed.original)
-        .unwrap_or(selected_normalized_name);
+        .unwrap_or(selected_normalized);
 
     println!(
         "  {} Selected: {} (Core {}%, Global {}%)",
@@ -190,14 +188,16 @@ pub async fn process_replace_action_with_match_number(
     );
 
     // Check if the selected match already has a combined street
-    if let Some(existing_combined_street) = existing_data.get_street(selected_normalized_name) {
+    if let Some(existing_combined_street) =
+        existing_data.get_combined_simplified(selected_normalized)
+    {
         // Case 1: Combined street already exists
         println!("  Combined street already exists for selected match");
 
         // Create replacement validation action
         create_replacement_validation(
-            street_name,
-            &existing_combined_street.corrected_street_name,
+            normalized,
+            &existing_combined_street.normalized,
             existing_combined_street.id.unwrap(),
             municipality_code,
             sources,
@@ -214,10 +214,10 @@ pub async fn process_replace_action_with_match_number(
 
         // Create the combined street for the selected match
         let combined_street_id = create_combined_street_for_match(
-            selected_normalized_name,
+            selected_normalized,
             municipality_code,
-            all_street_names_by_data_source,
-            all_parsed_street_names_by_data_source,
+            all_streets_by_data_source,
+            all_parsed_streets_by_data_source,
         )
         .await?;
 
@@ -226,8 +226,8 @@ pub async fn process_replace_action_with_match_number(
             selected_original_name,
             combined_street_id,
             municipality_code,
-            all_parsed_street_names_by_data_source,
-            selected_normalized_name,
+            all_parsed_streets_by_data_source,
+            selected_normalized,
         )
         .await?;
 
@@ -291,10 +291,10 @@ async fn create_replacement_validation(
         "User selected replacement: {} -> {}",
         old_normalized, new_normalized
     ))
-    .with_combined_street_id(combined_street_id);
+    .with_combined_id(combined_street_id);
 
     // Save the validation
-    let validation_id = record_combined_street_validation(&validation).await?;
+    let validation_id = insert_validation(&validation).await?;
     println!(
         "    {} Replacement validation saved with ID: {}",
         "✓".green(),
@@ -306,22 +306,19 @@ async fn create_replacement_validation(
 
 /// Create a combined street for the selected match
 async fn create_combined_street_for_match(
-    normalized_name: &str,
+    normalized: &str,
     _municipality_code: i32,
-    _all_street_names_by_data_source: &AllStreetNamesByDataSource,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
+    _all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> Result<i32> {
     // Get the parsed street name
-    let parsed_street = all_parsed_street_names_by_data_source
+    let parsed_street = all_parsed_streets_by_data_source
         .values()
-        .find_map(|source_data| source_data.get(normalized_name))
-        .ok_or_else(|| anyhow::anyhow!("Could not find parsed street for: {}", normalized_name))?;
+        .find_map(|source_data| source_data.get(normalized))
+        .ok_or_else(|| anyhow::anyhow!("Could not find parsed street for: {}", normalized))?;
 
     // Determine which sources this street appears in
-    let sources = get_sources_for_normalized_street_name(
-        normalized_name,
-        all_parsed_street_names_by_data_source,
-    );
+    let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
 
     let in_property_registry = sources.contains(&"Property Registry".to_string());
     let in_quebec_odonyms = sources.contains(&"Quebec Odonyms".to_string());
@@ -341,7 +338,7 @@ async fn create_combined_street_for_match(
     );
 
     // Insert the new street and return its ID
-    let street_id = insert_combined_street(&new_street).await?;
+    let street_id = upsert_combined(&new_street).await?;
     println!(
         "    {} Combined street created with ID: {}",
         "✓".green(),
@@ -353,19 +350,16 @@ async fn create_combined_street_for_match(
 
 /// Create a "keep" validation for the selected match
 async fn create_keep_validation_for_match(
-    street_name: &str,
+    _street: &str,
     combined_street_id: i32,
     municipality_code: i32,
-    all_parsed_street_names_by_data_source: &AllParsedStreetNamesByDataSource,
-    normalized_name: &str,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    normalized: &str,
 ) -> Result<()> {
     use shared::types::combined_street_validations::CombinedStreetValidation;
 
     // Determine which sources this street appears in
-    let sources = get_sources_for_normalized_street_name(
-        normalized_name,
-        all_parsed_street_names_by_data_source,
-    );
+    let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
 
     let in_property_registry = sources.contains(&"Property Registry".to_string());
     let in_quebec_odonyms = sources.contains(&"Quebec Odonyms".to_string());
@@ -378,7 +372,7 @@ async fn create_keep_validation_for_match(
     let validation = CombinedStreetValidation::new(
         CombinedStreetValidationType::Keep,
         municipality_code,
-        Some(street_name),
+        Some(&normalized),
         None,
     )
     .with_related_sources(
@@ -390,10 +384,10 @@ async fn create_keep_validation_for_match(
         in_adresses_quebec,
     )
     .with_action_details("Created as base street for replacement match")
-    .with_combined_street_id(combined_street_id);
+    .with_combined_id(combined_street_id);
 
     // Save the validation
-    let validation_id = record_combined_street_validation(&validation).await?;
+    let validation_id = insert_validation(&validation).await?;
     println!(
         "    {} Keep validation saved for match with ID: {}",
         "✓".green(),

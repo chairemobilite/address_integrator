@@ -49,8 +49,6 @@ if (!process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES) {
 
 // Referenced table names
 const dgeqOdonymsTableName = process.env.DB_DGEQ_SCHEMA + '.' + process.env.DB_DGEQ_TABLE_ODONYMS;
-const quebecOdonymsTableName =
-    process.env.DB_QUEBEC_ODONYMS_SCHEMA + '.' + process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL;
 const boroughsTableName =
     process.env.DB_QUEBEC_MUNICIPALITIES_SCHEMA +
     '.' +
@@ -74,8 +72,8 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('borough_code');
 
         // Original street information
-        table.string('corrected_street_name').notNullable(); // e.g. "Rue des Étoiles Ouest"
-        table.string('normalized_street_name').notNullable(); // e.g. "rue des etoiles ouest"
+        table.string('corrected').notNullable(); // e.g. "Rue des Étoiles Ouest"
+        table.string('normalized').notNullable(); // e.g. "rue des etoiles ouest"
 
         table.string('generic').nullable(); // e.g. "Rue"
         table.string('generic_normalized').nullable(); // e.g. "rue"
@@ -98,10 +96,10 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('number_suffix').nullable(); // e.g. "e" in "100e Avenue"
 
         // Street names as foreign keys from the respective views
-        table.string('property_registry_street_name').nullable();
-        table.string('openstreetmap_street_name').nullable();
-        table.string('aq_route_street_name').nullable();
-        table.string('stat_can_oda_street_name').nullable();
+        table.string('property_registry_name').nullable();
+        table.string('openstreetmap_name').nullable();
+        table.string('aq_route_name').nullable();
+        table.string('stat_can_oda_name').nullable();
 
         // Other sources use IDs as foreign keys
         table.string('quebec_odonym_name').nullable();
@@ -142,12 +140,12 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('uuid');
         table.index('municipality_code');
         table.index('borough_code');
-        table.index('normalized_street_name');
+        table.index('normalized');
 
-        table.index('property_registry_street_name');
-        table.index('openstreetmap_street_name');
-        table.index('aq_route_street_name');
-        table.index('stat_can_oda_street_name');
+        table.index('property_registry_name');
+        table.index('openstreetmap_name');
+        table.index('aq_route_name');
+        table.index('stat_can_oda_name');
         table.index('dgeq_odonym_no_sequence');
         table.index('quebec_odonym_name');
 

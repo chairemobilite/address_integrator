@@ -5,7 +5,7 @@ use anyhow::Result;
 /// without creating any database records or validation actions
 pub async fn process_validate_later_action(
     street_name: &str,
-    _normalized_name: &str,
+    _normalized: &str,
     _sources: &Vec<String>,
     _municipality_code: i32,
 ) -> Result<()> {

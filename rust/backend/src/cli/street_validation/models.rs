@@ -1,13 +1,13 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
-use crate::db::adresses_quebec::queries::AdressesQuebecStreetName;
-use crate::db::dgeq::queries::DgeqStreetName;
-use crate::db::openstreetmap::queries::OsmStreetName;
-use crate::db::property_registry::queries::PropertyRegistryStreetName;
-use crate::db::quebec_odonyms::queries::QuebecOdonymStreetName;
-use crate::db::stat_can_oda::queries::StatCanOdaStreetName;
-use shared::types::combined_streets::ParsedStreetName;
+use crate::db::adresses_quebec::queries::AdressesQuebecStreet;
+use crate::db::dgeq::queries::DgeqStreet;
+use crate::db::openstreetmap::queries::OsmStreet;
+use crate::db::property_registry::queries::PropertyRegistryStreet;
+use crate::db::quebec_odonyms::queries::QuebecOdonymStreet;
+use crate::db::stat_can_oda::queries::StatCanOdaStreet;
+use shared::types::parsed_street::ParsedStreet;
 
 // Constants for menu options
 pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
@@ -15,6 +15,7 @@ pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "(r/#) replace by similar name found in other sources",
     "(a)   add as alternate name",
     "(i)   ignore for all municipalities",
+    "(b)   ignore (street touches boundary but not in municipality)",
     "(m)   ignore only for this municipality",
     "(v)   add to the investigate/validate later list",
     "(e)   edit name",
@@ -26,6 +27,7 @@ pub const ACTION_REPLACE: &str = "replace";
 pub const ACTION_ADD_ALTERNATE: &str = "add_alternate";
 pub const ACTION_IGNORE_ALL: &str = "ignore_all";
 pub const ACTION_IGNORE_MUNICIPALITY: &str = "ignore_municipality";
+pub const ACTION_IGNORE_BOUNDARY: &str = "ignore_boundary";
 pub const ACTION_VALIDATE_LATER: &str = "validate_later";
 pub const ACTION_EDIT: &str = "edit";
 
@@ -103,15 +105,15 @@ pub const DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     ])
 });
 
-pub struct AllStreetNamesByDataSource {
+pub struct AllStreetsByDataSource {
     // key is normalized street name, value is data source street object
-    pub property_registry: HashMap<String, PropertyRegistryStreetName>,
-    pub quebec_odonyms: HashMap<String, QuebecOdonymStreetName>,
-    pub openstreetmap: HashMap<String, OsmStreetName>,
-    pub stat_can_oda: HashMap<String, StatCanOdaStreetName>,
-    pub dgeq: HashMap<String, DgeqStreetName>,
-    pub aq_geo_routes: HashMap<String, AdressesQuebecStreetName>,
+    pub property_registry: HashMap<String, PropertyRegistryStreet>,
+    pub quebec_odonyms: HashMap<String, QuebecOdonymStreet>,
+    pub openstreetmap: HashMap<String, OsmStreet>,
+    pub stat_can_oda: HashMap<String, StatCanOdaStreet>,
+    pub dgeq: HashMap<String, DgeqStreet>,
+    pub aq_geo_routes: HashMap<String, AdressesQuebecStreet>,
 }
 
 // Root key: data source name, inner key = normalized street name, value = parsed street name
-pub type AllParsedStreetNamesByDataSource = HashMap<String, HashMap<String, ParsedStreetName>>;
+pub type AllParsedStreetsByDataSource = HashMap<String, HashMap<String, ParsedStreet>>;

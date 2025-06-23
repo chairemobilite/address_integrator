@@ -2,20 +2,20 @@ use anyhow::Result;
 use colored::*;
 use std::collections::HashSet;
 
-use crate::cli::street_validation::models::{
-    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
-};
+use crate::cli::street_validation::export::csv_export::export_to_csv;
+use crate::cli::street_validation::helpers::categorize_normalizeds;
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::process_perfect_matches;
-use crate::cli::street_validation::utils::data_aggregation::get_sorted_streets_in_all_sources_and_with_missing_sources;
 use crate::cli::street_validation::utils::display::{
-    display_municipality_info, display_street_coverage, display_streets_in_all_sources,
+    display_count_of_streets_by_coverage_and_ignored, display_ignored_streets,
+    display_municipality_info, display_streets_in_all_sources,
     display_streets_missing_from_at_least_one_source,
 };
 
 // use dialoguer::{theme::ColorfulTheme, Select};
 
 /// Main CLI function for street name validation
-pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result<()> {
+pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
     println!("{}", "\n\n\nStreet Name Validation CLI".bold().cyan());
     println!("{}", "==========================".cyan());
     println!();
@@ -65,16 +65,16 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
                     e.to_string().yellow()
                 );
                 println!("Continuing with empty street data...");
-                super::street_validation::persistence::CombinedStreetData::new()
+                super::street_validation::persistence::CombinedStreetGroup::new()
             }
         };
 
     // Fetch all street names from all sources root key is data source name, value is a
     // HashMap<normalized street name -> (data source street object, parsed street name object))
-    let (all_street_names_by_data_source, all_parsed_street_names_by_data_source): (
-        AllStreetNamesByDataSource,
-        AllParsedStreetNamesByDataSource,
-    ) = match super::street_validation::data_fetcher::fetch_all_street_names_from_sources(
+    let (all_streets_by_data_source, all_parsed_streets_by_data_source): (
+        AllStreetsByDataSource,
+        AllParsedStreetsByDataSource,
+    ) = match super::street_validation::data_fetcher::fetch_all_streets_from_sources(
         municipality_code,
     )
     .await
@@ -88,53 +88,71 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
 
     // Display pre-validation stats
     super::street_validation::utils::display::display_pre_validation_stats(
-        &all_street_names_by_data_source,
+        &all_streets_by_data_source,
         &existing_combined_street_data,
     )?;
 
     // Find streets present in all sources
-    let mut all_normalized_street_names: HashSet<String> = HashSet::new();
-    for (_data_source_name, parsed_street_names) in &all_parsed_street_names_by_data_source {
-        all_normalized_street_names.extend(parsed_street_names.keys().cloned());
+    let mut all_normalizeds: HashSet<String> = HashSet::new();
+    for (_data_source_name, parsed_streets) in &all_parsed_streets_by_data_source {
+        all_normalizeds.extend(parsed_streets.keys().cloned());
     }
 
-    // Separate streets into those present in all sources and those missing from at least one source
-    let (normalized_street_names_in_all_sources, normalized_street_names_missing_sources) =
-        get_sorted_streets_in_all_sources_and_with_missing_sources(
-            &all_normalized_street_names,
-            &all_parsed_street_names_by_data_source,
-        );
-
-    // Display streets coverage in data sources:
-    display_street_coverage(
-        &normalized_street_names_in_all_sources,
-        &normalized_street_names_missing_sources,
-        &all_normalized_street_names,
+    // Categorize streets into different sets
+    let (
+        normalizeds_of_ignored_streets,
+        normalizeds_of_streets_to_iterate,
+        normalizeds_of_streets_to_match_with,
+        normalizeds_of_streets_with_all_sources,
+        normalizeds_of_streets_with_missing_sources,
+        normalizeds_of_streets_with_existing_combined,
+    ) = categorize_normalizeds(
+        &all_normalizeds,
+        &all_parsed_streets_by_data_source,
+        &existing_combined_street_data,
+        stop_at_all_streets,
     );
 
-    // Display streets present in all sources
+    // Display count of streets by coverage in data sources + count of ignored streets:
+    display_count_of_streets_by_coverage_and_ignored(
+        &normalizeds_of_streets_with_all_sources,
+        &normalizeds_of_streets_with_missing_sources,
+        &normalizeds_of_ignored_streets,
+        &all_normalizeds,
+    );
+
+    // Display all normalized street names present in all sources
     display_streets_in_all_sources(
-        &normalized_street_names_in_all_sources,
-        &existing_combined_street_data,
+        &normalizeds_of_streets_with_all_sources,
+        &normalizeds_of_streets_with_existing_combined,
     );
 
-    // Display streets missing from at least one source
+    // Display all normalized street names missing from at least one source
     display_streets_missing_from_at_least_one_source(
-        &normalized_street_names_missing_sources,
-        &existing_combined_street_data,
+        &normalizeds_of_streets_with_missing_sources,
+        &normalizeds_of_streets_with_existing_combined,
     );
+
+    // Display all normalized street names that are ignored
+    display_ignored_streets(&normalizeds_of_ignored_streets);
+
+    // Export input data to CSV files (one file per data source)
+    println!();
+    if let Err(e) = export_to_csv(&all_parsed_streets_by_data_source, municipality_code) {
+        println!(
+            "   {} Error exporting CSV files: {}",
+            "❌".red(),
+            e.to_string().red()
+        );
+    }
 
     // Automatic processing for streets in all sources (if stop_at_all_streets is false)
-    if !normalized_street_names_in_all_sources.is_empty() && !stop_at_all_streets {
-        println!(
-            "{} ({} streets)",
-            "Processing perfect matches...".bold().green(),
-            normalized_street_names_in_all_sources.len()
-        );
+    println!();
+    if !normalizeds_of_streets_with_all_sources.is_empty() && !stop_at_all_streets {
         process_perfect_matches(
-            &normalized_street_names_in_all_sources,
-            &all_parsed_street_names_by_data_source,
-            &all_street_names_by_data_source,
+            &normalizeds_of_streets_with_all_sources,
+            &all_parsed_streets_by_data_source,
+            &all_streets_by_data_source,
             municipality_code,
             &existing_combined_street_data,
         )
@@ -142,14 +160,17 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
     }
 
     // Analyse/validate data and display results and stats
-    if let Err(e) = super::street_validation::analysis::analyze_and_display_results(
-        &normalized_street_names_in_all_sources,
-        &normalized_street_names_missing_sources,
-        &all_normalized_street_names,
-        &all_street_names_by_data_source,
-        &all_parsed_street_names_by_data_source,
+    if let Err(e) = super::street_validation::street_validation::iterate_for_validation(
+        &normalizeds_of_ignored_streets,
+        &normalizeds_of_streets_to_iterate,
+        &normalizeds_of_streets_to_match_with,
+        &normalizeds_of_streets_with_all_sources,
+        &normalizeds_of_streets_with_missing_sources,
+        &normalizeds_of_streets_with_existing_combined,
+        &all_normalizeds,
+        &all_streets_by_data_source,
+        &all_parsed_streets_by_data_source,
         municipality_code,
-        stop_at_all_streets,
         &existing_combined_street_data,
     )
     .await
@@ -157,9 +178,6 @@ pub async fn run_street_name_validation_cli(stop_at_all_streets: bool) -> Result
         eprintln!("{} Error analyzing street names: {}", "❌".red(), e);
         std::process::exit(1);
     }
-
-    println!();
-    println!("Street name analysis completed!");
 
     Ok(())
 }

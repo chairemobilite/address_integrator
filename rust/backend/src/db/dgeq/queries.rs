@@ -182,24 +182,22 @@ pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>
 
 /// Simple street name record from DGEQ
 #[derive(Debug, Clone)]
-pub struct DgeqStreetName {
+pub struct DgeqStreet {
     pub municipality_code: i32, // Municipality code from municipalities table
     pub street_name: String,    // Using full_name_normal from odonyms
     pub dgeq_odonym_no_sequence: i32, // Using no_sequence from odonyms
 }
 
 /// Fetch street names from DGEQ by municipality code
-pub async fn fetch_street_names_by_municipality_code(
-    municipality_code: i32,
-) -> Result<Vec<DgeqStreetName>> {
-    fetch_street_names_by_municipality_code_with_pool(municipality_code, None).await
+pub async fn fetch_streets_by_municipality_code(municipality_code: i32) -> Result<Vec<DgeqStreet>> {
+    fetch_streets_by_municipality_code_with_pool(municipality_code, None).await
 }
 
 /// Fetch street names from DGEQ by municipality code with optional custom pool
-pub async fn fetch_street_names_by_municipality_code_with_pool(
+pub async fn fetch_streets_by_municipality_code_with_pool(
     municipality_code: i32,
     custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DgeqStreetName>> {
+) -> Result<Vec<DgeqStreet>> {
     let pool = match custom_pool {
         Some(pool) => pool,
         None => &get_shared_pool(None, Some(false)).await,
@@ -233,7 +231,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = DgeqStreetName {
+        let street_name = DgeqStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
@@ -245,12 +243,12 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 }
 
 /// Search street names from DGEQ by name pattern and optional municipality code
-pub async fn search_street_names_by_pattern(
+pub async fn search_streets_by_pattern(
     name_pattern: &str,
     municipality_code: Option<i32>,
     limit: Option<i32>,
     pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DgeqStreetName>, sqlx::Error> {
+) -> Result<Vec<DgeqStreet>, sqlx::Error> {
     let pool = match pool {
         Some(pool) => pool,
         None => &get_shared_pool(None, Some(false)).await,
@@ -288,13 +286,13 @@ pub async fn search_street_names_by_pattern(
     let street_names = rows
         .into_iter()
         .map(|row| {
-            Ok(DgeqStreetName {
+            Ok(DgeqStreet {
                 municipality_code: row.try_get("municipality_code")?,
                 street_name: row.try_get("street_name")?,
                 dgeq_odonym_no_sequence: row.try_get("dgeq_odonym_no_sequence")?,
             })
         })
-        .collect::<Result<Vec<DgeqStreetName>, sqlx::Error>>()?;
+        .collect::<Result<Vec<DgeqStreet>, sqlx::Error>>()?;
 
     Ok(street_names)
 }
@@ -328,8 +326,8 @@ mod tests {
     }
 
     #[test]
-    fn test_dgeq_street_name_struct() {
-        let street_name = DgeqStreetName {
+    fn test_dgeq_street_struct() {
+        let street_name = DgeqStreet {
             municipality_code: 12345,
             street_name: "Rue Principale".to_string(),
             dgeq_odonym_no_sequence: 123456,

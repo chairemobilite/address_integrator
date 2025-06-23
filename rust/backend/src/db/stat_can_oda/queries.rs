@@ -6,31 +6,27 @@ use crate::db::stat_can_oda::connection::get_schema;
 
 /// Simple street name record from Statistics Canada ODA
 #[derive(Debug, Clone)]
-pub struct StatCanOdaStreetName {
+pub struct StatCanOdaStreet {
     pub municipality_code: i32,       // Quebec municipality code as integer
-    pub street_name: String,          // Using full_street_name
+    pub street_name: String,          // Using full_street
     pub street_ids: Option<Vec<i32>>, // IDs of streets with this name in the municipality
 }
 
 /// Fetch street names from Statistics Canada ODA by Quebec municipality code
-pub async fn fetch_street_names_by_municipality_code(
+pub async fn fetch_streets_by_municipality_code(
     quebec_municipality_code: i32,
     include_street_ids: bool,
-) -> Result<Vec<StatCanOdaStreetName>> {
-    fetch_street_names_by_municipality_code_with_pool(
-        quebec_municipality_code,
-        include_street_ids,
-        None,
-    )
-    .await
+) -> Result<Vec<StatCanOdaStreet>> {
+    fetch_streets_by_municipality_code_with_pool(quebec_municipality_code, include_street_ids, None)
+        .await
 }
 
 /// Fetch street names from Statistics Canada ODA by Quebec municipality code
-pub async fn fetch_street_names_by_municipality_code_with_pool(
+pub async fn fetch_streets_by_municipality_code_with_pool(
     quebec_municipality_code: i32,
     include_street_ids: bool,
     custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<StatCanOdaStreetName>> {
+) -> Result<Vec<StatCanOdaStreet>> {
     let pool = match custom_pool {
         Some(pool) => pool,
         None => &get_shared_pool(None, Some(false)).await,
@@ -66,7 +62,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = StatCanOdaStreetName {
+        let street_name = StatCanOdaStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             street_ids: if include_street_ids {
@@ -82,12 +78,12 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 }
 
 /// Search street names from Statistics Canada ODA by name pattern with optional spatial filtering
-pub async fn search_street_names_by_pattern(
+pub async fn search_streets_by_pattern(
     name_pattern: &str,
     quebec_municipality_code: Option<i32>,
     limit: Option<i32>,
     pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<StatCanOdaStreetName>, sqlx::Error> {
+) -> Result<Vec<StatCanOdaStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
         None => &get_shared_pool(None, Some(false)).await,
@@ -137,7 +133,7 @@ pub async fn search_street_names_by_pattern(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = StatCanOdaStreetName {
+        let street_name = StatCanOdaStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             street_ids: row.get("street_ids"),
@@ -153,8 +149,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_stat_can_oda_street_name_struct() {
-        let street_name = StatCanOdaStreetName {
+    fn test_stat_can_oda_street_struct() {
+        let street_name = StatCanOdaStreet {
             municipality_code: 66023,
             street_name: "Rue Sainte-Catherine Est".to_string(),
             street_ids: Some(vec![1, 2, 3]),
@@ -166,8 +162,8 @@ mod tests {
     }
 
     #[test]
-    fn test_stat_can_oda_street_name_struct_no_street_ids() {
-        let street_name = StatCanOdaStreetName {
+    fn test_stat_can_oda_street_struct_no_street_ids() {
+        let street_name = StatCanOdaStreet {
             municipality_code: 66023,
             street_name: "Rue Sainte-Catherine Est".to_string(),
             street_ids: None,

@@ -25,5 +25,5 @@ async fn main() -> Result<()> {
     let args = Cli::parse();
 
     // Run the parse street name CLI directly
-    backend::cli::parse_street_name::run_parse_street_name_cli(args.street).await
+    backend::cli::parse_street::run_parse_street_cli(args.street).await
 }

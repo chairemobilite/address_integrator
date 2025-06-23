@@ -3,10 +3,10 @@ use colored::Colorize;
 use std::io::{self, Write};
 
 use crate::cli::street_validation::utils::display::display_street_components;
-use crate::utils::street_names::parse_street_name;
+use crate::utils::street_names::parse_street;
 
 /// Main CLI function for parsing street names
-pub async fn run_parse_street_name_cli(street_name: Option<String>) -> Result<()> {
+pub async fn run_parse_street_cli(street_name: Option<String>) -> Result<()> {
     println!("{}", "\n\n\nStreet Name Parser CLI".bold().cyan());
     println!("{}", "====================".cyan());
     println!();
@@ -42,7 +42,7 @@ pub async fn run_parse_street_name_cli(street_name: Option<String>) -> Result<()
         let municipality_code = 1;
 
         // Parse the street name
-        match parse_street_name(&street_name, municipality_code) {
+        match parse_street(&street_name, municipality_code) {
             Ok(parsed) => {
                 println!();
                 println!("{}", "Parsed Street Name Components:".bold().blue());

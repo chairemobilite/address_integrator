@@ -1,5 +1,5 @@
 use anyhow::Result;
-use backend::cli::street_name_validation::run_street_name_validation_cli;
+use backend::cli::street_validator::run_street_validator_cli;
 use clap::Parser;
 use colored::Colorize;
 use dotenv::dotenv;
@@ -7,7 +7,7 @@ use dotenv::dotenv;
 /// CLI tool for validating street names across different data sources
 #[derive(Parser, Debug)]
 #[command(
-    name = "street-name-validation",
+    name = "street-validator",
     author = "Chaire Mobilité",
     version,
     about = "Validate and analyze street names across different data sources"
@@ -27,7 +27,7 @@ async fn main() -> Result<()> {
     let args = Cli::parse();
 
     // Run the street name validation CLI
-    match run_street_name_validation_cli(args.stop_at_all_streets).await {
+    match run_street_validator_cli(args.stop_at_all_streets).await {
         Ok(_) => {
             println!(
                 "{}",

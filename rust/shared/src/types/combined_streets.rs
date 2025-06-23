@@ -1,5 +1,15 @@
 use serde::{Deserialize, Serialize};
 
+use super::parsed_street::ParsedStreet;
+/// Combined street record that works for database retrieval only (simplified)
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CombinedStreetSimplified {
+    pub id: Option<i32>,
+    pub municipality_code: i32,
+    pub borough_code: Option<String>,
+    pub normalized: String,
+}
+
 /// Combined street record that works for both database insertion and retrieval
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CombinedStreet {
@@ -10,8 +20,8 @@ pub struct CombinedStreet {
     // Regular fields
     pub municipality_code: i32,
     pub borough_code: Option<String>,
-    pub corrected_street_name: String, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e"
-    pub normalized_street_name: String,
+    pub corrected: String, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e"
+    pub normalized: String,
     pub generic: Option<String>,
     pub generic_normalized: Option<String>,
     pub specific: Option<String>,
@@ -27,10 +37,10 @@ pub struct CombinedStreet {
     pub is_number: bool,
     pub number: Option<i32>,
     pub number_suffix: Option<String>,
-    pub property_registry_street_name: Option<String>,
-    pub openstreetmap_street_name: Option<String>,
-    pub aq_route_street_name: Option<String>,
-    pub stat_can_oda_street_name: Option<String>,
+    pub property_registry_name: Option<String>,
+    pub openstreetmap_name: Option<String>,
+    pub aq_route_name: Option<String>,
+    pub stat_can_oda_name: Option<String>,
     pub quebec_odonym_name: Option<String>,
     pub dgeq_odonym_no_sequence: Option<i32>,
     pub in_property_registry: bool,
@@ -42,53 +52,35 @@ pub struct CombinedStreet {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Clone)]
-pub struct ParsedStreetName {
-    pub municipality_code: i32,
-    pub original: String,
-    pub corrected: String, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e"
-    pub normalized: String,
-    pub generic: Option<String>,
-    pub generic_normalized: Option<String>,
-    pub specific: Option<String>,
-    pub specific_normalized: Option<String>,
-    pub determinant: Option<String>,
-    pub determinant_normalized: Option<String>,
-    pub orientation: Option<String>,
-    pub orientation_normalized: Option<String>,
-    pub number: Option<i32>,
-    pub number_suffix: Option<String>,
-}
-
 impl CombinedStreet {
     /// Create a new combined street record
-    pub fn new(parsed_street_name: &ParsedStreetName) -> Self {
+    pub fn new(parsed_street: &ParsedStreet) -> Self {
         Self {
             id: None,
             uuid: None,
-            municipality_code: parsed_street_name.municipality_code,
+            municipality_code: parsed_street.municipality_code,
             borough_code: None,
-            corrected_street_name: parsed_street_name.corrected.clone(),
-            normalized_street_name: parsed_street_name.normalized.clone(),
-            generic: parsed_street_name.generic.clone(),
-            generic_normalized: parsed_street_name.generic_normalized.clone(),
-            specific: parsed_street_name.specific.clone(),
-            specific_normalized: parsed_street_name.specific_normalized.clone(),
-            determinant: parsed_street_name.determinant.clone(),
-            determinant_normalized: parsed_street_name.determinant_normalized.clone(),
-            orientation: parsed_street_name.orientation.clone(),
-            orientation_normalized: parsed_street_name.orientation_normalized.clone(),
+            corrected: parsed_street.corrected.clone(),
+            normalized: parsed_street.normalized.clone(),
+            generic: parsed_street.generic.clone(),
+            generic_normalized: parsed_street.generic_normalized.clone(),
+            specific: parsed_street.specific.clone(),
+            specific_normalized: parsed_street.specific_normalized.clone(),
+            determinant: parsed_street.determinant.clone(),
+            determinant_normalized: parsed_street.determinant_normalized.clone(),
+            orientation: parsed_street.orientation.clone(),
+            orientation_normalized: parsed_street.orientation_normalized.clone(),
             postal_full_name: None,
             sign_name: None,
             postal_municipality_name: None,
             alt_names: None,
-            is_number: parsed_street_name.number.is_some(),
-            number: parsed_street_name.number,
-            number_suffix: parsed_street_name.number_suffix.clone(),
-            property_registry_street_name: None,
-            openstreetmap_street_name: None,
-            aq_route_street_name: None,
-            stat_can_oda_street_name: None,
+            is_number: parsed_street.number.is_some(),
+            number: parsed_street.number,
+            number_suffix: parsed_street.number_suffix.clone(),
+            property_registry_name: None,
+            openstreetmap_name: None,
+            aq_route_name: None,
+            stat_can_oda_name: None,
             quebec_odonym_name: None,
             dgeq_odonym_no_sequence: None,
             in_property_registry: false,
@@ -130,10 +122,10 @@ impl CombinedStreet {
         quebec_odonym: Option<&str>,
         dgeq_odonym_no: Option<i32>,
     ) -> Self {
-        self.property_registry_street_name = property_registry.map(|s| s.to_string());
-        self.openstreetmap_street_name = openstreetmap.map(|s| s.to_string());
-        self.aq_route_street_name = aq_route.map(|s| s.to_string());
-        self.stat_can_oda_street_name = stat_can_oda.map(|s| s.to_string());
+        self.property_registry_name = property_registry.map(|s| s.to_string());
+        self.openstreetmap_name = openstreetmap.map(|s| s.to_string());
+        self.aq_route_name = aq_route.map(|s| s.to_string());
+        self.stat_can_oda_name = stat_can_oda.map(|s| s.to_string());
         self.quebec_odonym_name = quebec_odonym.map(|s| s.to_string());
         self.dgeq_odonym_no_sequence = dgeq_odonym_no;
         self

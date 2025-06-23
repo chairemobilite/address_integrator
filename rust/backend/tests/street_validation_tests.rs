@@ -2,19 +2,19 @@ mod common;
 use std::collections::HashMap;
 
 use backend::cli::street_validation::models::{
-    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
+    AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
 use backend::cli::street_validation::persistence::load_municipality_street_data;
 use backend::cli::street_validation::street_processing::{
-    find_original_street_name, process_perfect_matches,
+    find_original_name, process_perfect_matches,
 };
-use backend::db::adresses_quebec::queries::AdressesQuebecStreetName;
-use backend::db::dgeq::queries::DgeqStreetName;
-use backend::db::openstreetmap::queries::OsmStreetName;
-use backend::db::property_registry::queries::PropertyRegistryStreetName;
-use backend::db::quebec_odonyms::queries::QuebecOdonymStreetName;
-use backend::db::stat_can_oda::queries::StatCanOdaStreetName;
-use backend::utils::street_names::parse_street_name;
+use backend::db::adresses_quebec::queries::AdressesQuebecStreet;
+use backend::db::dgeq::queries::DgeqStreet;
+use backend::db::openstreetmap::queries::OsmStreet;
+use backend::db::property_registry::queries::PropertyRegistryStreet;
+use backend::db::quebec_odonyms::queries::QuebecOdonymStreet;
+use backend::db::stat_can_oda::queries::StatCanOdaStreet;
+use backend::utils::street_names::parse_street;
 
 #[tokio::test]
 async fn test_load_municipality_street_data() {
@@ -48,12 +48,12 @@ async fn test_load_municipality_street_data() {
     let street_data = result.unwrap();
     println!(
         "Loaded {} combined streets for municipality {}",
-        street_data.combined_streets_by_normalized_name.len(),
+        street_data.combined_by_normalized.len(),
         municipality_code
     );
     println!(
         "Loaded {} street validations for municipality {}",
-        street_data.street_validations_by_old_normalized.len(),
+        street_data.validations_by_old_normalized.len(),
         municipality_code
     );
 
@@ -91,7 +91,7 @@ async fn test_process_perfect_matches() {
     ];
 
     // Create a sample street data object with sources
-    let mut street_data = AllStreetNamesByDataSource {
+    let mut street_data = AllStreetsByDataSource {
         property_registry: HashMap::new(),
         openstreetmap: HashMap::new(),
         aq_geo_routes: HashMap::new(),
@@ -104,7 +104,7 @@ async fn test_process_perfect_matches() {
     // Property Registry
     street_data.property_registry.insert(
         "rue sainte-catherine".to_string(),
-        PropertyRegistryStreetName {
+        PropertyRegistryStreet {
             municipality_code,
             street_name: "RUE SAINTE-CATHERINE".to_string(),
             id_provincs: None,
@@ -112,7 +112,7 @@ async fn test_process_perfect_matches() {
     );
     street_data.property_registry.insert(
         "boulevard rene-levesque".to_string(),
-        PropertyRegistryStreetName {
+        PropertyRegistryStreet {
             municipality_code,
             street_name: "BOULEVARD RENE-LEVESQUE".to_string(),
             id_provincs: None,
@@ -122,7 +122,7 @@ async fn test_process_perfect_matches() {
     // OpenStreetMap
     street_data.openstreetmap.insert(
         "rue sainte-catherine".to_string(),
-        OsmStreetName {
+        OsmStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
             alt_names: vec!["Sainte-Catherine Street".to_string()],
@@ -131,7 +131,7 @@ async fn test_process_perfect_matches() {
     );
     street_data.openstreetmap.insert(
         "boulevard rene-levesque".to_string(),
-        OsmStreetName {
+        OsmStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
             alt_names: vec!["René-Lévesque Boulevard".to_string()],
@@ -142,14 +142,14 @@ async fn test_process_perfect_matches() {
     // Quebec Odonyms
     street_data.quebec_odonyms.insert(
         "rue sainte-catherine".to_string(),
-        QuebecOdonymStreetName {
+        QuebecOdonymStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
         },
     );
     street_data.quebec_odonyms.insert(
         "boulevard rene-levesque".to_string(),
-        QuebecOdonymStreetName {
+        QuebecOdonymStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
         },
@@ -158,7 +158,7 @@ async fn test_process_perfect_matches() {
     // DGEQ
     street_data.dgeq.insert(
         "rue sainte-catherine".to_string(),
-        DgeqStreetName {
+        DgeqStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
             dgeq_odonym_no_sequence: 12345,
@@ -166,7 +166,7 @@ async fn test_process_perfect_matches() {
     );
     street_data.dgeq.insert(
         "boulevard rene-levesque".to_string(),
-        DgeqStreetName {
+        DgeqStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
             dgeq_odonym_no_sequence: 67890,
@@ -176,7 +176,7 @@ async fn test_process_perfect_matches() {
     // Adresses Quebec
     street_data.aq_geo_routes.insert(
         "rue sainte-catherine".to_string(),
-        AdressesQuebecStreetName {
+        AdressesQuebecStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
             idrtes: None,
@@ -184,7 +184,7 @@ async fn test_process_perfect_matches() {
     );
     street_data.aq_geo_routes.insert(
         "boulevard rene-levesque".to_string(),
-        AdressesQuebecStreetName {
+        AdressesQuebecStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
             idrtes: Some(vec!["1234567890".to_string()]),
@@ -194,7 +194,7 @@ async fn test_process_perfect_matches() {
     // Statistics Canada
     street_data.stat_can_oda.insert(
         "rue sainte-catherine".to_string(),
-        StatCanOdaStreetName {
+        StatCanOdaStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
             street_ids: None,
@@ -202,7 +202,7 @@ async fn test_process_perfect_matches() {
     );
     street_data.stat_can_oda.insert(
         "boulevard rene-levesque".to_string(),
-        StatCanOdaStreetName {
+        StatCanOdaStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
             street_ids: Some(vec![1234567890]),
@@ -210,10 +210,9 @@ async fn test_process_perfect_matches() {
     );
 
     // Create parsed street names
-    let mut all_parsed_street_names_by_data_source: AllParsedStreetNamesByDataSource =
-        HashMap::new();
+    let mut all_parsed_streets_by_data_source: AllParsedStreetsByDataSource = HashMap::new();
 
-    let all_street_names_by_data_source = AllStreetNamesByDataSource {
+    let all_streets_by_data_source = AllStreetsByDataSource {
         property_registry: street_data.property_registry.clone(),
         openstreetmap: street_data.openstreetmap.clone(),
         aq_geo_routes: street_data.aq_geo_routes.clone(),
@@ -260,12 +259,12 @@ async fn test_process_perfect_matches() {
                 _ => "Rue Sainte-Catherine",
             };
 
-            if let Ok(parsed) = parse_street_name(original_name, municipality_code) {
+            if let Ok(parsed) = parse_street(original_name, municipality_code) {
                 parsed_streets.insert(street_name.to_string(), parsed);
             }
         }
 
-        all_parsed_street_names_by_data_source.insert(source_name.to_string(), parsed_streets);
+        all_parsed_streets_by_data_source.insert(source_name.to_string(), parsed_streets);
     }
 
     // Load existing street data
@@ -275,9 +274,9 @@ async fn test_process_perfect_matches() {
 
     // Process the perfect matches
     let result = process_perfect_matches(
-        &streets,
-        &all_parsed_street_names_by_data_source,
-        &all_street_names_by_data_source,
+        &streets.into_iter().collect(),
+        &all_parsed_streets_by_data_source,
+        &all_streets_by_data_source,
         municipality_code,
         &existing_data,
     )
@@ -290,9 +289,9 @@ async fn test_process_perfect_matches() {
 }
 
 #[test]
-fn test_find_original_street_name() {
+fn test_find_original_name() {
     // Create a sample parsed street names data structure
-    let mut all_parsed_street_names: AllParsedStreetNamesByDataSource = HashMap::new();
+    let mut all_parsed_streets: AllParsedStreetsByDataSource = HashMap::new();
 
     let municipality_code = 66023;
 
@@ -302,25 +301,25 @@ fn test_find_original_street_name() {
     let mut osm_streets = HashMap::new();
 
     // Parse street names for each source
-    if let Ok(parsed_pr) = parse_street_name("RUE SAINTE-CATHERINE", municipality_code) {
+    if let Ok(parsed_pr) = parse_street("RUE SAINTE-CATHERINE", municipality_code) {
         property_registry_streets.insert("rue sainte-catherine".to_string(), parsed_pr);
     }
 
-    if let Ok(parsed_qo) = parse_street_name("Rue Sainte-Catherine", municipality_code) {
+    if let Ok(parsed_qo) = parse_street("Rue Sainte-Catherine", municipality_code) {
         quebec_odonyms_streets.insert("rue sainte-catherine".to_string(), parsed_qo);
     }
 
-    if let Ok(parsed_osm) = parse_street_name("Rue Sainte-Catherine", municipality_code) {
+    if let Ok(parsed_osm) = parse_street("Rue Sainte-Catherine", municipality_code) {
         osm_streets.insert("rue sainte-catherine".to_string(), parsed_osm);
     }
 
     // Add to the main structure
-    all_parsed_street_names.insert("Property Registry".to_string(), property_registry_streets);
-    all_parsed_street_names.insert("Quebec Odonyms".to_string(), quebec_odonyms_streets);
-    all_parsed_street_names.insert("OpenStreetMap".to_string(), osm_streets);
+    all_parsed_streets.insert("Property Registry".to_string(), property_registry_streets);
+    all_parsed_streets.insert("Quebec Odonyms".to_string(), quebec_odonyms_streets);
+    all_parsed_streets.insert("OpenStreetMap".to_string(), osm_streets);
 
     // Test finding the original name
-    let result = find_original_street_name("rue sainte-catherine", &all_parsed_street_names);
+    let result = find_original_name("rue sainte-catherine", &all_parsed_streets);
 
     assert!(result.is_ok(), "Failed to find original street name");
     assert_eq!(
@@ -330,16 +329,13 @@ fn test_find_original_street_name() {
     );
 
     // Test with only Property Registry available (should return error)
-    let mut limited_data: AllParsedStreetNamesByDataSource = HashMap::new();
+    let mut limited_data: AllParsedStreetsByDataSource = HashMap::new();
     limited_data.insert(
         "Property Registry".to_string(),
-        all_parsed_street_names
-            .get("Property Registry")
-            .unwrap()
-            .clone(),
+        all_parsed_streets.get("Property Registry").unwrap().clone(),
     );
 
-    let result = find_original_street_name("rue sainte-catherine", &limited_data);
+    let result = find_original_name("rue sainte-catherine", &limited_data);
 
     assert!(
         result.is_err(),

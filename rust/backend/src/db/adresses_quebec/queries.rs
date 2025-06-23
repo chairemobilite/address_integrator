@@ -12,7 +12,7 @@ use crate::db::get_shared_pool;
 
 /// A simplified street name record from Adresses Quebec
 #[derive(Debug, Clone)]
-pub struct AdressesQuebecStreetName {
+pub struct AdressesQuebecStreet {
     pub municipality_code: i32,
     pub street_name: String,
     pub idrtes: Option<Vec<String>>,
@@ -266,12 +266,12 @@ pub async fn search_aq_routes_by_name(
 }
 
 /// Fetch street names from Adresses Quebec by municipality code using a spatial query.
-/// This function uses the adresses_quebec_street_names_by_municipality_code view.
-pub async fn fetch_street_names_by_municipality_code(
+/// This function uses the adresses_quebec_streets_by_municipality_code view.
+pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_idrtes: bool,
     pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<AdressesQuebecStreetName>, sqlx::Error> {
+) -> Result<Vec<AdressesQuebecStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
         None => &get_shared_pool(None, Some(false)).await,
@@ -303,7 +303,7 @@ pub async fn fetch_street_names_by_municipality_code(
 
     let street_names = rows
         .into_iter()
-        .map(|row| AdressesQuebecStreetName {
+        .map(|row| AdressesQuebecStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             idrtes: if include_idrtes {

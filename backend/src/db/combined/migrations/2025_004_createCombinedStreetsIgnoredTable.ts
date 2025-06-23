@@ -13,7 +13,7 @@ export async function up(knex: Knex): Promise<void> {
         table.increments('id').primary();
 
         // Main columns
-        table.string('homogenized_street_name').notNullable();
+        table.string('normalized').notNullable();
         table.integer('municipality_code').nullable();
         table.string('reason').nullable();
 
@@ -22,21 +22,21 @@ export async function up(knex: Knex): Promise<void> {
         table.timestamp('updated_at');
 
         // Indexes
-        table.index('homogenized_street_name');
+        table.index('normalized');
         table.index('municipality_code');
     });
 
     // Add a unique constraint for municipality-specific ignores
     await knex.raw(`
         CREATE UNIQUE INDEX unique_street_municipality 
-        ON "${combinedStreetsIgnoredNamesTableName}" (homogenized_street_name, municipality_code) 
+        ON "${combinedStreetsIgnoredNamesTableName}" (normalized, municipality_code) 
         WHERE municipality_code IS NOT NULL;
     `);
 
     // Add another unique constraint for global ignores
     await knex.raw(`
         CREATE UNIQUE INDEX unique_global_street 
-        ON "${combinedStreetsIgnoredNamesTableName}" (homogenized_street_name) 
+        ON "${combinedStreetsIgnoredNamesTableName}" (normalized) 
         WHERE municipality_code IS NULL;
     `);
 

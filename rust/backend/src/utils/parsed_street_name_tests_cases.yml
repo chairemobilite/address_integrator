@@ -1,5 +1,5 @@
 ---
-# Test cases for parse_street_name function
+# Test cases for parse_street function
 test_cases:
   - original: "100e Avenue"
     municipality_code: 1

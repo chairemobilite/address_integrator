@@ -7,38 +7,34 @@ pub struct CombinedStreetIgnored {
     pub id: Option<i32>,
 
     // Regular fields
-    pub homogenized_street_name: String,
+    pub normalized: String,
     pub municipality_code: Option<i32>,
     pub reason: Option<String>,
 }
 
 impl CombinedStreetIgnored {
     /// Create a new ignored street name record
-    pub fn new(
-        homogenized_street_name: &str,
-        municipality_code: Option<i32>,
-        reason: Option<&str>,
-    ) -> Self {
+    pub fn new(normalized: &str, municipality_code: Option<i32>, reason: Option<&str>) -> Self {
         Self {
             id: None,
-            homogenized_street_name: homogenized_street_name.to_string(),
+            normalized: normalized.to_string(),
             municipality_code,
             reason: reason.map(|s| s.to_string()),
         }
     }
 
     /// Create a global ignore (applies to all municipalities)
-    pub fn global(homogenized_street_name: &str, reason: Option<&str>) -> Self {
-        Self::new(homogenized_street_name, None, reason)
+    pub fn global(normalized: &str, reason: Option<&str>) -> Self {
+        Self::new(normalized, None, reason)
     }
 
     /// Create a municipality-specific ignore
     pub fn for_municipality(
-        homogenized_street_name: &str,
+        normalized: &str,
         municipality_code: i32,
         reason: Option<&str>,
     ) -> Self {
-        Self::new(homogenized_street_name, Some(municipality_code), reason)
+        Self::new(normalized, Some(municipality_code), reason)
     }
 }
 
@@ -46,7 +42,7 @@ impl CombinedStreetIgnored {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DbCombinedStreetIgnored {
     pub id: i32,
-    pub homogenized_street_name: String,
+    pub normalized: String,
     pub municipality_code: Option<i32>,
     pub reason: Option<String>,
 }
@@ -60,7 +56,7 @@ mod tests {
         // Test global ignore
         let global_ignore =
             CombinedStreetIgnored::global("RUE PRIVEE", Some("Common private road designation"));
-        assert_eq!(global_ignore.homogenized_street_name, "RUE PRIVEE");
+        assert_eq!(global_ignore.normalized, "RUE PRIVEE");
         assert_eq!(global_ignore.municipality_code, None);
         assert_eq!(
             global_ignore.reason,
@@ -73,10 +69,7 @@ mod tests {
             66023,
             Some("Seasonal road not maintained"),
         );
-        assert_eq!(
-            municipality_ignore.homogenized_street_name,
-            "CHEMIN SAISONNIER"
-        );
+        assert_eq!(municipality_ignore.normalized, "CHEMIN SAISONNIER");
         assert_eq!(municipality_ignore.municipality_code, Some(66023));
         assert_eq!(
             municipality_ignore.reason,
@@ -88,13 +81,13 @@ mod tests {
     fn test_db_combined_street_ignored() {
         let db_record = DbCombinedStreetIgnored {
             id: 1,
-            homogenized_street_name: "RUE PRIVEE".to_string(),
+            normalized: "RUE PRIVEE".to_string(),
             municipality_code: None,
             reason: Some("Common private road designation".to_string()),
         };
 
         assert_eq!(db_record.id, 1);
-        assert_eq!(db_record.homogenized_street_name, "RUE PRIVEE");
+        assert_eq!(db_record.normalized, "RUE PRIVEE");
         assert_eq!(db_record.municipality_code, None);
         assert_eq!(
             db_record.reason,

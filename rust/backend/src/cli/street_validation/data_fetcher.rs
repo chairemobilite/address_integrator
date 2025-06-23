@@ -2,21 +2,19 @@ use anyhow::Result;
 use colored::*;
 use std::collections::HashMap;
 
-use crate::cli::street_validation::models::{
-    AllParsedStreetNamesByDataSource, AllStreetNamesByDataSource,
-};
-use crate::db::adresses_quebec::queries::fetch_street_names_by_municipality_code as fetch_aq_street_names;
-use crate::db::dgeq::queries::fetch_street_names_by_municipality_code as fetch_dgeq_street_names;
-use crate::db::openstreetmap::queries::fetch_street_names_by_municipality_code as fetch_osm_street_names;
-use crate::db::property_registry::queries::fetch_street_names_by_municipality_code as fetch_property_registry_street_names;
-use crate::db::quebec_odonyms::queries::fetch_street_names_by_municipality_code as fetch_odonym_street_names;
-use crate::db::stat_can_oda::queries::fetch_street_names_by_municipality_code as fetch_stat_can_oda_street_names;
-use crate::utils::street_names::parse_street_name;
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::db::adresses_quebec::queries::fetch_streets_by_municipality_code as fetch_aq_streets;
+use crate::db::dgeq::queries::fetch_streets_by_municipality_code as fetch_dgeq_streets;
+use crate::db::openstreetmap::queries::fetch_streets_by_municipality_code as fetch_osm_streets;
+use crate::db::property_registry::queries::fetch_streets_by_municipality_code as fetch_property_registry_streets;
+use crate::db::quebec_odonyms::queries::fetch_streets_by_municipality_code as fetch_odonym_streets;
+use crate::db::stat_can_oda::queries::fetch_streets_by_municipality_code as fetch_stat_can_oda_streets;
+use crate::utils::street_names::parse_street;
 
 /// Fetches all street names from all available data sources for a given municipality
-pub async fn fetch_all_street_names_from_sources(
+pub async fn fetch_all_streets_from_sources(
     municipality_code: i32,
-) -> Result<(AllStreetNamesByDataSource, AllParsedStreetNamesByDataSource)> {
+) -> Result<(AllStreetsByDataSource, AllParsedStreetsByDataSource)> {
     println!();
     println!(
         "{}",
@@ -28,7 +26,7 @@ pub async fn fetch_all_street_names_from_sources(
         .cyan()
     );
 
-    let mut all_street_names = AllStreetNamesByDataSource {
+    let mut all_streets = AllStreetsByDataSource {
         property_registry: HashMap::new(),
         quebec_odonyms: HashMap::new(),
         openstreetmap: HashMap::new(),
@@ -36,24 +34,21 @@ pub async fn fetch_all_street_names_from_sources(
         dgeq: HashMap::new(),
         aq_geo_routes: HashMap::new(),
     };
-    let mut all_parsed_street_names_by_data_source: AllParsedStreetNamesByDataSource =
-        HashMap::new();
+    let mut all_parsed_streets_by_data_source: AllParsedStreetsByDataSource = HashMap::new();
 
     // Fetch Quebec Odonyms
-    match fetch_odonym_street_names(municipality_code).await {
+    match fetch_odonym_streets(municipality_code).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
                 println!("   • Quebec Odonyms: {} street names", street_names.len());
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
-                    match parse_street_name(&street_name.street_name, municipality_code) {
+                    match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
-                            let normalized_name = parsed.normalized.clone();
-                            source_parsed_streets.insert(normalized_name.clone(), parsed);
-                            all_street_names
-                                .quebec_odonyms
-                                .insert(normalized_name, street_name);
+                            let normalized = parsed.normalized.clone();
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets.quebec_odonyms.insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -64,7 +59,7 @@ pub async fn fetch_all_street_names_from_sources(
                     }
                 }
 
-                all_parsed_street_names_by_data_source
+                all_parsed_streets_by_data_source
                     .insert("Quebec Odonyms".to_string(), source_parsed_streets);
             }
         }
@@ -72,20 +67,18 @@ pub async fn fetch_all_street_names_from_sources(
     }
 
     // Fetch OpenStreetMap
-    match fetch_osm_street_names(municipality_code, false).await {
+    match fetch_osm_streets(municipality_code, false).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
                 println!("   • OpenStreetMap: {} street names", street_names.len());
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
-                    match parse_street_name(&street_name.street_name, municipality_code) {
+                    match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
-                            let normalized_name = parsed.normalized.clone();
-                            source_parsed_streets.insert(normalized_name.clone(), parsed);
-                            all_street_names
-                                .openstreetmap
-                                .insert(normalized_name, street_name);
+                            let normalized = parsed.normalized.clone();
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets.openstreetmap.insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -96,7 +89,7 @@ pub async fn fetch_all_street_names_from_sources(
                     }
                 }
 
-                all_parsed_street_names_by_data_source
+                all_parsed_streets_by_data_source
                     .insert("OpenStreetMap".to_string(), source_parsed_streets);
             }
         }
@@ -104,7 +97,7 @@ pub async fn fetch_all_street_names_from_sources(
     }
 
     // Fetch Statistics Canada ODA
-    match fetch_stat_can_oda_street_names(municipality_code, false).await {
+    match fetch_stat_can_oda_streets(municipality_code, false).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
                 println!(
@@ -114,13 +107,11 @@ pub async fn fetch_all_street_names_from_sources(
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
-                    match parse_street_name(&street_name.street_name, municipality_code) {
+                    match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
-                            let normalized_name = parsed.normalized.clone();
-                            source_parsed_streets.insert(normalized_name.clone(), parsed);
-                            all_street_names
-                                .stat_can_oda
-                                .insert(normalized_name, street_name);
+                            let normalized = parsed.normalized.clone();
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets.stat_can_oda.insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -131,7 +122,7 @@ pub async fn fetch_all_street_names_from_sources(
                     }
                 }
 
-                all_parsed_street_names_by_data_source
+                all_parsed_streets_by_data_source
                     .insert("Statistics Canada ODA".to_string(), source_parsed_streets);
             }
         }
@@ -139,18 +130,18 @@ pub async fn fetch_all_street_names_from_sources(
     }
 
     // Fetch DGEQ
-    match fetch_dgeq_street_names(municipality_code).await {
+    match fetch_dgeq_streets(municipality_code).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
                 println!("   • DGEQ: {} street names", street_names.len());
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
-                    match parse_street_name(&street_name.street_name, municipality_code) {
+                    match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
-                            let normalized_name = parsed.normalized.clone();
-                            source_parsed_streets.insert(normalized_name.clone(), parsed);
-                            all_street_names.dgeq.insert(normalized_name, street_name);
+                            let normalized = parsed.normalized.clone();
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets.dgeq.insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -161,15 +152,14 @@ pub async fn fetch_all_street_names_from_sources(
                     }
                 }
 
-                all_parsed_street_names_by_data_source
-                    .insert("DGEQ".to_string(), source_parsed_streets);
+                all_parsed_streets_by_data_source.insert("DGEQ".to_string(), source_parsed_streets);
             }
         }
         Err(e) => eprintln!("Error fetching DGEQ: {}", e),
     }
 
     // Fetch Adresses Quebec Geo Routes
-    match fetch_aq_street_names(municipality_code, false, None).await {
+    match fetch_aq_streets(municipality_code, false, None).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
                 println!(
@@ -179,13 +169,11 @@ pub async fn fetch_all_street_names_from_sources(
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
-                    match parse_street_name(&street_name.street_name, municipality_code) {
+                    match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
-                            let normalized_name = parsed.normalized.clone();
-                            source_parsed_streets.insert(normalized_name.clone(), parsed);
-                            all_street_names
-                                .aq_geo_routes
-                                .insert(normalized_name, street_name);
+                            let normalized = parsed.normalized.clone();
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets.aq_geo_routes.insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -196,7 +184,7 @@ pub async fn fetch_all_street_names_from_sources(
                     }
                 }
 
-                all_parsed_street_names_by_data_source
+                all_parsed_streets_by_data_source
                     .insert("AQ Geo Routes".to_string(), source_parsed_streets);
             }
         }
@@ -204,7 +192,7 @@ pub async fn fetch_all_street_names_from_sources(
     }
 
     // Fetch Property Registry
-    match fetch_property_registry_street_names(municipality_code, false, None).await {
+    match fetch_property_registry_streets(municipality_code, false, None).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
                 println!(
@@ -214,13 +202,13 @@ pub async fn fetch_all_street_names_from_sources(
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
-                    match parse_street_name(&street_name.street_name, municipality_code) {
+                    match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
-                            let normalized_name = parsed.normalized.clone();
-                            source_parsed_streets.insert(normalized_name.clone(), parsed);
-                            all_street_names
+                            let normalized = parsed.normalized.clone();
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets
                                 .property_registry
-                                .insert(normalized_name, street_name);
+                                .insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -231,7 +219,7 @@ pub async fn fetch_all_street_names_from_sources(
                     }
                 }
 
-                all_parsed_street_names_by_data_source
+                all_parsed_streets_by_data_source
                     .insert("Property Registry".to_string(), source_parsed_streets);
             }
         }
@@ -240,5 +228,5 @@ pub async fn fetch_all_street_names_from_sources(
 
     println!("✅ Finished fetching street names from all sources");
 
-    Ok((all_street_names, all_parsed_street_names_by_data_source))
+    Ok((all_streets, all_parsed_streets_by_data_source))
 }

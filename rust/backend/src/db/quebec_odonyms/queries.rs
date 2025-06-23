@@ -5,7 +5,7 @@ use sqlx::{Pool, Postgres, Row};
 
 /// Simple street name record from Quebec odonyms
 #[derive(Debug, Clone)]
-pub struct QuebecOdonymStreetName {
+pub struct QuebecOdonymStreet {
     pub municipality_code: i32,
     pub street_name: String,
     //pub source: String, // "official" or "desofficialized"
@@ -142,17 +142,17 @@ pub async fn fetch_all_odonyms_by_municipality_code_with_pool(
 }
 
 /// Fetch street names from both official and desofficialized odonyms by municipality code
-pub async fn fetch_street_names_by_municipality_code(
+pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
-) -> Result<Vec<QuebecOdonymStreetName>> {
-    fetch_street_names_by_municipality_code_with_pool(municipality_code, None).await
+) -> Result<Vec<QuebecOdonymStreet>> {
+    fetch_streets_by_municipality_code_with_pool(municipality_code, None).await
 }
 
 /// Fetch street names from both official and desofficialized odonyms by municipality code with optional custom pool
-pub async fn fetch_street_names_by_municipality_code_with_pool(
+pub async fn fetch_streets_by_municipality_code_with_pool(
     municipality_code: i32,
     custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<QuebecOdonymStreetName>> {
+) -> Result<Vec<QuebecOdonymStreet>> {
     let pool = match custom_pool {
         Some(pool) => pool,
         None => &get_shared_pool(None, Some(false)).await,
@@ -182,7 +182,7 @@ pub async fn fetch_street_names_by_municipality_code_with_pool(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = QuebecOdonymStreetName {
+        let street_name = QuebecOdonymStreet {
             municipality_code: row.get("code_int"),
             street_name: row.get("street_name"),
         };

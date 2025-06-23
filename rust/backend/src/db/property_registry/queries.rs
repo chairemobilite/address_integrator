@@ -11,7 +11,7 @@ use sqlx::{Pool, Postgres, Row};
 
 /// Street name record from property registry view
 #[derive(Debug, Clone)]
-pub struct PropertyRegistryStreetName {
+pub struct PropertyRegistryStreet {
     pub municipality_code: i32,
     pub street_name: String,
     pub id_provincs: Option<Vec<String>>,
@@ -144,11 +144,11 @@ pub async fn fetch_pr_records_by_municipality_code(
 }
 
 /// Fetch street names from property registry view by municipality code
-pub async fn fetch_street_names_by_municipality_code(
+pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_id_provincs: bool,
     pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
+) -> Result<Vec<PropertyRegistryStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
         None => &get_shared_pool(None, Some(false)).await,
@@ -182,7 +182,7 @@ pub async fn fetch_street_names_by_municipality_code(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = PropertyRegistryStreetName {
+        let street_name = PropertyRegistryStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             id_provincs: if include_id_provincs {
@@ -198,12 +198,12 @@ pub async fn fetch_street_names_by_municipality_code(
 }
 
 /// Search street names from property registry view by name pattern and municipality code
-pub async fn search_street_names_by_pattern(
+pub async fn search_streets_by_pattern(
     name_pattern: &str,
     municipality_code: Option<i32>,
     limit: Option<i32>,
     pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<PropertyRegistryStreetName>, sqlx::Error> {
+) -> Result<Vec<PropertyRegistryStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
         None => &get_shared_pool(None, Some(false)).await,
@@ -248,7 +248,7 @@ pub async fn search_street_names_by_pattern(
 
     let mut street_names = Vec::new();
     for row in rows {
-        let street_name = PropertyRegistryStreetName {
+        let street_name = PropertyRegistryStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             id_provincs: row.get("id_provincs"),

@@ -1,4 +1,4 @@
-# Street Name Parser CLI
+# Street Parser CLI
 
 A simple command-line tool for testing the street name parsing functionality of the Address Integrator tool.
 
@@ -16,14 +16,14 @@ This tool parses a street name into its component parts using the same parsing l
 
 ```bash
 # From the rust directory
-cd backend && cargo build --bin parse-street-name
+cd backend && cargo build --bin parse-street
 ```
 
 ### Running the Tool
 
 ```bash
 # From the rust directory
-cd backend && cargo run --bin parse-street-name
+cd backend && cargo run --bin parse-street
 ```
 
 ### Command-line Options
@@ -42,10 +42,10 @@ Enter street name to parse:
 
 ```bash
 # Parse a street name directly from the command line
-cargo run --bin parse-street-name -- --street "Rue de la Montagne Nord"
+cargo run --bin parse-street -- --street "Rue de la Montagne Nord"
 
 # Run in interactive mode
-cargo run --bin parse-street-name
+cargo run --bin parse-street
 ```
 
 ## Output
