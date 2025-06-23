@@ -114,6 +114,74 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
     Ok(record.get("id"))
 }
 
+/// Insert or update a validation record
+pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32, &'static str)> {
+    let pool = get_shared_pool(None, Some(false)).await;
+    let table = get_full_combined_street_validations_table();
+
+    // Check if validation already exists for this combination
+    let check_query = format!(
+        r#"
+        SELECT id FROM {}
+        WHERE combined_street_id = $1 AND municipality_code = $2 AND old_normalized = $3
+        LIMIT 1
+        "#,
+        table
+    );
+
+    let maybe_existing = sqlx::query(&check_query)
+        .bind(action.combined_street_id)
+        .bind(action.municipality_code)
+        .bind(&action.old_normalized)
+        .fetch_optional(&pool)
+        .await?;
+
+    if let Some(row) = maybe_existing {
+        // Validation exists, update it
+        let id: i32 = row.get("id");
+        let update_query = format!(
+            r#"
+            UPDATE {} SET
+                action = COALESCE($1, action),
+                action_details = COALESCE($2, action_details),
+                specific_similarity_percentage = COALESCE($3, specific_similarity_percentage),
+                global_similarity_percentage = COALESCE($4, global_similarity_percentage),
+                related_to_property_registry = CASE WHEN $5 THEN TRUE ELSE related_to_property_registry END,
+                related_to_quebec_odonyms = CASE WHEN $6 THEN TRUE ELSE related_to_quebec_odonyms END,
+                related_to_openstreetmap = CASE WHEN $7 THEN TRUE ELSE related_to_openstreetmap END,
+                related_to_stat_can_oda = CASE WHEN $8 THEN TRUE ELSE related_to_stat_can_oda END,
+                related_to_dgeq = CASE WHEN $9 THEN TRUE ELSE related_to_dgeq END,
+                related_to_adresses_quebec = CASE WHEN $10 THEN TRUE ELSE related_to_adresses_quebec END,
+                new_normalized = COALESCE($11, new_normalized)
+            WHERE id = $12
+            "#,
+            table
+        );
+
+        sqlx::query(&update_query)
+            .bind(&action.action)
+            .bind(&action.action_details)
+            .bind(action.specific_similarity_percentage)
+            .bind(action.global_similarity_percentage)
+            .bind(action.related_to_property_registry)
+            .bind(action.related_to_quebec_odonyms)
+            .bind(action.related_to_openstreetmap)
+            .bind(action.related_to_stat_can_oda)
+            .bind(action.related_to_dgeq)
+            .bind(action.related_to_adresses_quebec)
+            .bind(&action.new_normalized)
+            .bind(id)
+            .execute(&pool)
+            .await?;
+
+        Ok((id, "update"))
+    } else {
+        // Validation doesn't exist, insert new
+        let id = insert_validation(action).await?;
+        Ok((id, "insert"))
+    }
+}
+
 pub async fn get_validations_simplified_by_old_normalized_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, Vec<CombinedStreetValidationSimplified>>> {
@@ -359,19 +427,27 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
 /// Get all combined streets for a specific municipality (simplified for validation)
 pub async fn get_combineds_simplified_by_municipality(
     municipality_code: i32,
-) -> Result<Vec<CombinedStreetSimplified>> {
+) -> Result<HashMap<String, CombinedStreetSimplified>> {
+    // key: normalized (including old_normalized), value: CombinedStreetSimplified
     let pool = get_shared_pool(None, Some(false)).await;
-    let table = get_full_combined_streets_table();
+    let combined_table = get_full_combined_streets_table();
+    let validations_table = get_full_combined_street_validations_table();
 
     let query = format!(
         r#"
-        SELECT 
-            id, municipality_code, borough_code, normalized
-        FROM {}
-        WHERE municipality_code = $1
+        SELECT
+            c.id,
+            c.municipality_code,
+            c.borough_code,
+            c.normalized,
+            v.old_normalized
+        FROM {} c
+		RIGHT JOIN {} v
+		ON v.combined_street_id = c.id
+        WHERE c.municipality_code = $1
         ORDER BY normalized
         "#,
-        table
+        combined_table, validations_table,
     );
 
     let rows = sqlx::query(&query)
@@ -380,17 +456,19 @@ pub async fn get_combineds_simplified_by_municipality(
         .await?;
 
     // Convert rows to CombinedStreet objects
-    let streets = rows
-        .into_iter()
-        .map(|row| CombinedStreetSimplified {
+    let mut combineds: HashMap<String, CombinedStreetSimplified> = HashMap::new();
+    for row in rows {
+        let combined = CombinedStreetSimplified {
             id: row.get("id"),
             municipality_code: row.get("municipality_code"),
             borough_code: row.get("borough_code"),
             normalized: row.get("normalized"),
-        })
-        .collect();
+            old_normalized: row.get("old_normalized"),
+        };
+        combineds.insert(combined.normalized.clone(), combined);
+    }
 
-    Ok(streets)
+    Ok(combineds)
 }
 
 /// Get all combined streets for a specific municipality
@@ -469,7 +547,7 @@ pub async fn get_combined_streets_by_municipality(
 }
 
 /// Insert or update a combined street record
-pub async fn upsert_combined(street: &CombinedStreet) -> Result<i32> {
+pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static str)> {
     let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_streets_table();
 
@@ -495,33 +573,39 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<i32> {
         let update_query = format!(
             r#"
             UPDATE {} SET
-                property_registry_name = CASE WHEN $14 IS NOT NULL THEN $14 ELSE {}.property_registry_street_name END,
-                openstreetmap_name = CASE WHEN $15 IS NOT NULL THEN $15 ELSE {}.openstreetmap_name END,
-                aq_route_name = CASE WHEN $16 IS NOT NULL THEN $16 ELSE {}.aq_route_name END,
-                stat_can_oda_name = CASE WHEN $17 IS NOT NULL THEN $17 ELSE {}.stat_can_oda_name END,
-                quebec_odonym_name = CASE WHEN $18 IS NOT NULL THEN $18 ELSE {}.quebec_odonym_name END,
-                dgeq_odonym_no_sequence = CASE WHEN $19 IS NOT NULL THEN $19 ELSE {}.dgeq_odonym_no_sequence END,
-                in_property_registry = CASE WHEN $20 IS TRUE THEN TRUE ELSE {}.in_property_registry END,
-                in_quebec_odonyms = CASE WHEN $21 IS TRUE THEN TRUE ELSE {}.in_quebec_odonyms END,
-                in_openstreetmap = CASE WHEN $22 IS TRUE THEN TRUE ELSE {}.in_openstreetmap END,
-                in_stat_can_oda = CASE WHEN $23 IS TRUE THEN TRUE ELSE {}.in_stat_can_oda END,
-                in_dgeq = CASE WHEN $24 IS TRUE THEN TRUE ELSE {}.in_dgeq END,
-                in_adresses_quebec = CASE WHEN $25 IS TRUE THEN TRUE ELSE {}.in_adresses_quebec END,
-            WHERE id = $27
+                borough_code = COALESCE($1, borough_code),
+                corrected = COALESCE($2, corrected),
+                generic = COALESCE($3, generic),
+                generic_normalized = COALESCE($4, generic_normalized),
+                specific = COALESCE($5, specific),
+                specific_normalized = COALESCE($6, specific_normalized),
+                determinant = COALESCE($7, determinant),
+                determinant_normalized = COALESCE($8, determinant_normalized),
+                orientation = COALESCE($9, orientation),
+                orientation_normalized = COALESCE($10, orientation_normalized),
+                postal_full_name = COALESCE($11, postal_full_name),
+                sign_name = COALESCE($12, sign_name),
+                postal_municipality_name = COALESCE($13, postal_municipality_name),
+                alt_names = COALESCE($14, alt_names),
+                is_number = COALESCE($15, is_number),
+                "number" = COALESCE($16, "number"),
+                number_suffix = COALESCE($17, number_suffix),
+                property_registry_name = COALESCE($18, property_registry_name),
+                openstreetmap_name = COALESCE($19, openstreetmap_name),
+                aq_route_name = COALESCE($20, aq_route_name),
+                stat_can_oda_name = COALESCE($21, stat_can_oda_name),
+                quebec_odonym_name = COALESCE($22, quebec_odonym_name),
+                dgeq_odonym_no_sequence = COALESCE($23, dgeq_odonym_no_sequence),
+                in_property_registry = CASE WHEN $24 THEN TRUE ELSE in_property_registry END,
+                in_quebec_odonyms = CASE WHEN $25 THEN TRUE ELSE in_quebec_odonyms END,
+                in_openstreetmap = CASE WHEN $26 THEN TRUE ELSE in_openstreetmap END,
+                in_stat_can_oda = CASE WHEN $27 THEN TRUE ELSE in_stat_can_oda END,
+                in_dgeq = CASE WHEN $28 THEN TRUE ELSE in_dgeq END,
+                in_adresses_quebec = CASE WHEN $29 THEN TRUE ELSE in_adresses_quebec END,
+                note = COALESCE($30, note)
+            WHERE id = $31
             "#,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
-            table,
+            table
         );
 
         sqlx::query(&update_query)
@@ -559,9 +643,10 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<i32> {
             .execute(&pool)
             .await?;
 
-        Ok(id)
+        Ok((id, "update"))
     } else {
         // Street doesn't exist, insert new
-        insert_combined(street).await
+        let id = insert_combined(street).await?;
+        Ok((id, "insert"))
     }
 }

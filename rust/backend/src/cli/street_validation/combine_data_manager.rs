@@ -11,8 +11,8 @@ use crate::db::combined::combined_streets_ignored::queries::{
 };
 use crate::db::combined::queries::{
     get_combineds_simplified_by_municipality,
-    get_validations_simplified_by_old_normalized_by_municipality, insert_validation,
-    upsert_combined,
+    get_validations_simplified_by_old_normalized_by_municipality, upsert_combined,
+    upsert_validation,
 };
 use crate::utils::street_names::parse_street;
 
@@ -78,25 +78,12 @@ pub async fn get_combined_group_for_municipality(
         municipality_code
     );
 
-    // Fetch combined streets
-    let streets = get_combineds_simplified_by_municipality(municipality_code).await?;
-    println!("  {} existing combined streets loaded", streets.len());
-
-    // Create a HashMap for faster lookups
-    let combineds_simplified: HashMap<String, CombinedStreetSimplified> = streets
-        .into_iter()
-        .map(|combined| {
-            (
-                combined.normalized.clone(),
-                CombinedStreetSimplified {
-                    id: combined.id,
-                    municipality_code: combined.municipality_code,
-                    borough_code: combined.borough_code,
-                    normalized: combined.normalized,
-                },
-            )
-        })
-        .collect();
+    // Fetch combined streets (already returns HashMap<String, CombinedStreetSimplified>)
+    let combineds_simplified = get_combineds_simplified_by_municipality(municipality_code).await?;
+    println!(
+        "  {} existing combined streets loaded",
+        combineds_simplified.len()
+    );
 
     // Fetch street validations
     let validations_simplified =
@@ -154,8 +141,22 @@ pub async fn save_street_validation(
                 sources.5, // adresses_quebec
             );
 
-            // Insert the new street
-            let new_combined_id = upsert_combined(&new_combined).await?;
+            // Insert or update the street
+            let (new_combined_id, query_operation) = upsert_combined(&new_combined).await?;
+
+            let operation_verb = match query_operation {
+                "insert" => "created",
+                "update" => "updated",
+                _ => "processed",
+            };
+
+            println!(
+                "  {} Combined street {} with ID: {}",
+                "✓".green(),
+                operation_verb,
+                new_combined_id
+            );
+
             Some(new_combined_id)
         };
 
@@ -190,67 +191,105 @@ pub async fn save_street_validation(
     };
 
     // Save the validation
-    let validation_id = insert_validation(&validation).await?;
+    let (validation_id, query_operation) = upsert_validation(&validation).await?;
+
+    let validation_verb = match query_operation {
+        "insert" => "saved",
+        "update" => "updated",
+        _ => "processed",
+    };
+
     println!(
-        "  {} Street validation saved with ID: {}",
+        "  {} Street validation {} with ID: {}",
         "✓".green(),
+        validation_verb,
         validation_id
     );
 
     Ok(())
 }
 
-/// Save a street that is present in all sources
-pub async fn save_perfect_match_street(
+/// Save a street with all source-specific names
+pub async fn save_perfect_match_combined_with_sources(
     street_name: &str,
     municipality_code: i32,
-    existing_data: &CombinedStreetGroup,
+    property_registry_name: Option<&str>,
+    openstreetmap_name: Option<&str>,
+    aq_route_name: Option<&str>,
+    stat_can_oda_name: Option<&str>,
+    quebec_odonym_name: Option<&str>,
+    dgeq_odonym_no_sequence: Option<i32>,
+    alt_names: Vec<String>,
 ) -> Result<()> {
-    // Extract street components for proper storage
     let parsed_street = parse_street(street_name, municipality_code)?;
 
-    // Check if we have an existing street
-    if !existing_data.has_combined(&parsed_street.normalized) {
-        println!(
-            "  {} Creating new combined street for perfect match: {}",
-            "✓".green(),
-            street_name
-        );
+    // Create a combined street with all sources set to true
+    let mut new_combined = CombinedStreet::new(&parsed_street).with_sources(
+        true, // property_registry
+        true, // quebec_odonyms
+        true, // openstreetmap
+        true, // stat_can_oda
+        true, // dgeq
+        true, // adresses_quebec
+    );
 
-        // Create a new combined street with all sources set to true
-        let new_combined = CombinedStreet::new(&parsed_street).with_sources(
-            true, // property_registry
-            true, // quebec_odonyms
-            true, // openstreetmap
-            true, // stat_can_oda
-            true, // dgeq
-            true, // adresses_quebec
-        );
+    // Add source-specific names
+    new_combined = new_combined.with_source_names(
+        property_registry_name,
+        openstreetmap_name,
+        aq_route_name,
+        stat_can_oda_name,
+        quebec_odonym_name,
+        dgeq_odonym_no_sequence,
+    );
 
-        // Insert the new street
-        let combined_id = upsert_combined(&new_combined).await?;
-
-        // Create a "keep" validation record for this perfect match
-        let validation = CombinedStreetValidation::new(
-            CombinedStreetValidationType::Keep,
-            municipality_code,
-            Some(&parsed_street.normalized),
-            None,
-        )
-        .with_related_sources(true, true, true, true, true, true)
-        .with_action_details("Perfect match across all sources")
-        .with_combined_id(combined_id);
-
-        // Save the validation
-        let validation_id = insert_validation(&validation).await?;
-        println!(
-            "  {} Street validation saved with ID: {}",
-            "✓".green(),
-            validation_id
-        );
-    } else {
-        println!("  Street already exists in database: {}", street_name);
+    // Add alternate names if any
+    if !alt_names.is_empty() {
+        new_combined = new_combined.with_alt_names(alt_names);
     }
+
+    // Insert or update the street
+    let (combined_id, combined_operation) = upsert_combined(&new_combined).await?;
+
+    let operation_verb = match combined_operation {
+        "insert" => "Creating new",
+        "update" => "Updating existing",
+        _ => "Processing",
+    };
+
+    println!(
+        "  {} {} combined street for perfect match: {}",
+        "✓".green(),
+        operation_verb,
+        street_name
+    );
+
+    // Create a "keep" validation record for this perfect match
+    let validation = CombinedStreetValidation::new(
+        CombinedStreetValidationType::Keep,
+        municipality_code,
+        Some(&parsed_street.normalized),
+        None,
+    )
+    .with_related_sources(true, true, true, true, true, true)
+    .with_action_details("Perfect match across all sources")
+    .with_combined_id(combined_id);
+
+    // Save the validation
+    let (validation_id, query_operation) = upsert_validation(&validation).await?;
+
+    let validation_verb = match query_operation {
+        "insert" => "saved",
+        "update" => "updated",
+        _ => "processed",
+    };
+
+    println!(
+        "  {} Street validation {} with ID: {}",
+        "✓".green(),
+        validation_verb,
+        validation_id
+    );
 
     Ok(())
 }

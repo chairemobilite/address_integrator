@@ -14,7 +14,7 @@ use crate::cli::street_validation::helpers::{
     get_sources_for_normalized,
 };
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::db::combined::queries::{insert_validation, upsert_combined};
+use crate::db::combined::queries::{upsert_combined, upsert_validation};
 use shared::types::combined_streets::CombinedStreet;
 
 /// Legacy function - handles manual replace selection
@@ -294,10 +294,18 @@ async fn create_replacement_validation(
     .with_combined_id(combined_street_id);
 
     // Save the validation
-    let validation_id = insert_validation(&validation).await?;
+    let (validation_id, query_operation) = upsert_validation(&validation).await?;
+
+    let validation_verb = match query_operation {
+        "insert" => "saved",
+        "update" => "updated",
+        _ => "processed",
+    };
+
     println!(
-        "    {} Replacement validation saved with ID: {}",
+        "    {} Replacement validation {} with ID: {}",
         "✓".green(),
+        validation_verb,
         validation_id
     );
 
@@ -337,11 +345,19 @@ async fn create_combined_street_for_match(
         in_adresses_quebec,
     );
 
-    // Insert the new street and return its ID
-    let street_id = upsert_combined(&new_street).await?;
+    // Insert or update the street and return its ID
+    let (street_id, operation) = upsert_combined(&new_street).await?;
+
+    let operation_verb = match operation {
+        "insert" => "created",
+        "update" => "updated",
+        _ => "processed",
+    };
+
     println!(
-        "    {} Combined street created with ID: {}",
+        "    {} Combined street {} with ID: {}",
         "✓".green(),
+        operation_verb,
         street_id
     );
 
@@ -387,10 +403,18 @@ async fn create_keep_validation_for_match(
     .with_combined_id(combined_street_id);
 
     // Save the validation
-    let validation_id = insert_validation(&validation).await?;
+    let (validation_id, query_operation) = upsert_validation(&validation).await?;
+
+    let validation_verb = match query_operation {
+        "insert" => "saved",
+        "update" => "updated",
+        _ => "processed",
+    };
+
     println!(
-        "    {} Keep validation saved for match with ID: {}",
+        "    {} Keep validation {} for match with ID: {}",
         "✓".green(),
+        validation_verb,
         validation_id
     );
 

@@ -2,14 +2,9 @@ use anyhow::Result;
 use colored::*;
 use std::collections::HashSet;
 
+use crate::cli::street_validation::combine_data_manager::save_perfect_match_combined_with_sources;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::db::combined::queries::{insert_validation, upsert_combined};
-use crate::utils::street_names::parse_street;
-use shared::types::combined_street_validations::{
-    CombinedStreetValidation, CombinedStreetValidationType,
-};
-use shared::types::combined_streets::CombinedStreet;
 
 /// Process streets that are present in all sources
 pub async fn process_perfect_matches(
@@ -71,10 +66,9 @@ pub async fn process_perfect_matches(
                         );
 
                     // Save the perfect match to the database with source-specific names
-                    if let Err(e) = save_perfect_match_street_with_sources(
+                    if let Err(e) = save_perfect_match_combined_with_sources(
                         &original_street,
                         municipality_code,
-                        existing_data,
                         pr_name.as_deref(),
                         osm_name.as_deref(),
                         aq_name.as_deref(),
@@ -222,82 +216,6 @@ fn collect_source_names(
         quebec_odonym_name,
         dgeq_no,
     )
-}
-
-/// Save a street with all source-specific names
-pub async fn save_perfect_match_street_with_sources(
-    street_name: &str,
-    municipality_code: i32,
-    existing_data: &CombinedStreetGroup,
-    property_registry_name: Option<&str>,
-    openstreetmap_name: Option<&str>,
-    aq_route_name: Option<&str>,
-    stat_can_oda_name: Option<&str>,
-    quebec_odonym_name: Option<&str>,
-    dgeq_odonym_no_sequence: Option<i32>,
-    alt_names: Vec<String>,
-) -> Result<()> {
-    let parsed_street = parse_street(street_name, municipality_code)?;
-
-    // Check if we have an existing street
-    if !existing_data.has_combined(&parsed_street.normalized) {
-        println!(
-            "  {} Creating new combined street for perfect match: {}",
-            "✓".green(),
-            street_name
-        );
-
-        // Create a new combined street with all sources set to true
-        let mut new_street = CombinedStreet::new(&parsed_street).with_sources(
-            true, // property_registry
-            true, // quebec_odonyms
-            true, // openstreetmap
-            true, // stat_can_oda
-            true, // dgeq
-            true, // adresses_quebec
-        );
-
-        // Add source-specific names
-        new_street = new_street.with_source_names(
-            property_registry_name,
-            openstreetmap_name,
-            aq_route_name,
-            stat_can_oda_name,
-            quebec_odonym_name,
-            dgeq_odonym_no_sequence,
-        );
-
-        // Add alternate names if any
-        if !alt_names.is_empty() {
-            new_street = new_street.with_alt_names(alt_names);
-        }
-
-        // Insert the new street
-        let street_id = upsert_combined(&new_street).await?;
-
-        // Create a "keep" validation record for this perfect match
-        let validation = CombinedStreetValidation::new(
-            CombinedStreetValidationType::Keep,
-            municipality_code,
-            Some(&parsed_street.normalized),
-            None,
-        )
-        .with_related_sources(true, true, true, true, true, true)
-        .with_action_details("Perfect match across all sources")
-        .with_combined_id(street_id);
-
-        // Save the validation
-        let validation_id = insert_validation(&validation).await?;
-        println!(
-            "  {} Street validation saved with ID: {}",
-            "✓".green(),
-            validation_id
-        );
-    } else {
-        println!("  Street already exists in database: {}", street_name);
-    }
-
-    Ok(())
 }
 
 /// Find the original street name with proper capitalization and accents
