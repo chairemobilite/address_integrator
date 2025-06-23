@@ -52,7 +52,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
     // (combined streets, street validations and ignored streets)
     let municipality_code = selected_municipality.code_int.unwrap();
     let existing_combined_group =
-        match super::street_validation::combine_data_manager::load_municipality_street_data(
+        match super::street_validation::combine_data_manager::get_combined_group_for_municipality(
             municipality_code,
         )
         .await

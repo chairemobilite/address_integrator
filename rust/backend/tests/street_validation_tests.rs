@@ -1,7 +1,7 @@
 mod common;
 use std::collections::HashMap;
 
-use backend::cli::street_validation::combine_data_manager::load_municipality_street_data;
+use backend::cli::street_validation::combine_data_manager::get_combined_group_for_municipality;
 use backend::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
@@ -17,7 +17,7 @@ use backend::db::stat_can_oda::queries::StatCanOdaStreet;
 use backend::utils::street_names::parse_street;
 
 #[tokio::test]
-async fn test_load_municipality_street_data() {
+async fn test_get_combined_group_for_municipality() {
     // Skip if integration tests are disabled
     if std::env::var("RUN_INTEGRATION_TESTS")
         .map(|val| val != "true")
@@ -40,7 +40,7 @@ async fn test_load_municipality_street_data() {
     let municipality_code = 66023; // Example: Montreal
 
     // Load the street data
-    let result = load_municipality_street_data(municipality_code).await;
+    let result = get_combined_group_for_municipality(municipality_code).await;
 
     // Verify the result
     assert!(result.is_ok(), "Failed to load municipality street data");
@@ -268,7 +268,7 @@ async fn test_process_perfect_matches() {
     }
 
     // Load existing street data
-    let existing_data = load_municipality_street_data(municipality_code)
+    let existing_data = get_combined_group_for_municipality(municipality_code)
         .await
         .expect("Failed to load existing street data");
 
