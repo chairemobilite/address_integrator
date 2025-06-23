@@ -73,7 +73,7 @@ pub fn display_street_components(parsed_street: &ParsedStreet) {
 
 pub fn display_pre_validation_stats(
     all_streets_by_data_source: &AllStreetsByDataSource,
-    existing_combined_street_data: &CombinedStreetGroup,
+    existing_combined_group: &CombinedStreetGroup,
 ) -> Result<()> {
     println!();
     println!("{}", "Street Name Analysis & Statistics".bold().blue());
@@ -83,13 +83,13 @@ pub fn display_pre_validation_stats(
     println!("{}", "Existing Combined Street Data:".bold().blue());
     println!(
         "   • Combined Streets: {}",
-        existing_combined_street_data
+        existing_combined_group
             .combined_simplified_by_normalized
             .len()
     );
     println!(
         "   • Combined Street Validations: {}",
-        existing_combined_street_data
+        existing_combined_group
             .validations_simplified_by_old_normalized
             .len()
     );
@@ -221,9 +221,9 @@ pub fn display_pre_validation_stats(
 }
 
 pub fn display_count_of_streets_by_coverage_and_ignored(
-    normalizeds_of_streets_with_all_sources: &HashSet<String>,
-    normalizeds_of_streets_with_missing_sources: &HashSet<String>,
-    normalizeds_of_ignored_streets: &HashSet<String>,
+    normalizeds_with_all_sources: &HashSet<String>,
+    normalizeds_with_missing_sources: &HashSet<String>,
+    normalizeds_to_ignore: &HashSet<String>,
     all_normalizeds: &HashSet<String>,
 ) {
     println!(
@@ -232,44 +232,33 @@ pub fn display_count_of_streets_by_coverage_and_ignored(
     );
     println!(
         "      • Streets present in all sources: {}",
-        normalizeds_of_streets_with_all_sources
-            .len()
-            .to_string()
-            .green()
+        normalizeds_with_all_sources.len().to_string().green()
     );
     println!(
         "      • Streets missing from at least one source: {}",
-        normalizeds_of_streets_with_missing_sources
-            .len()
-            .to_string()
-            .yellow()
+        normalizeds_with_missing_sources.len().to_string().yellow()
     );
     println!(
         "      • Streets ignored: {}",
-        normalizeds_of_ignored_streets
-            .len()
-            .to_string()
-            .red()
-            .italic()
+        normalizeds_to_ignore.len().to_string().red().italic()
     );
 }
 
 pub fn display_streets_in_all_sources(
-    normalizeds_of_streets_with_all_sources: &HashSet<String>,
-    normalizeds_of_streets_with_existing_combined: &HashSet<String>,
+    normalizeds_with_all_sources: &HashSet<String>,
+    normalizeds_with_existing_combined: &HashSet<String>,
 ) {
-    let mut sorted_normalizeds_of_streets_with_all_sources: Vec<String> =
-        normalizeds_of_streets_with_all_sources
-            .iter()
-            .map(|s| s.clone())
-            .collect();
-    sorted_normalizeds_of_streets_with_all_sources.sort();
+    let mut sorted_normalizeds_with_all_sources: Vec<String> = normalizeds_with_all_sources
+        .iter()
+        .map(|s| s.clone())
+        .collect();
+    sorted_normalizeds_with_all_sources.sort();
 
-    if !normalizeds_of_streets_with_all_sources.is_empty() {
+    if !normalizeds_with_all_sources.is_empty() {
         println!("\n   {} Streets present in all sources:", "✅".green());
-        for street in sorted_normalizeds_of_streets_with_all_sources {
+        for street in sorted_normalizeds_with_all_sources {
             // Check if this street is already saved or ignored
-            if normalizeds_of_streets_with_existing_combined.contains(&street) {
+            if normalizeds_with_existing_combined.contains(&street) {
                 println!(
                     "      • {} {}",
                     "✓".green(),
@@ -285,25 +274,24 @@ pub fn display_streets_in_all_sources(
 }
 
 pub fn display_streets_missing_from_at_least_one_source(
-    normalizeds_of_streets_with_missing_sources: &HashSet<String>,
-    normalizeds_of_streets_with_existing_combined: &HashSet<String>,
+    normalizeds_with_missing_sources: &HashSet<String>,
+    normalizeds_with_existing_combined: &HashSet<String>,
 ) {
-    let mut sorted_normalizeds_of_streets_with_missing_sources: Vec<String> =
-        normalizeds_of_streets_with_missing_sources
-            .iter()
-            .map(|s| s.clone())
-            .collect();
-    sorted_normalizeds_of_streets_with_missing_sources.sort();
+    let mut sorted_normalizeds_with_missing_sources: Vec<String> = normalizeds_with_missing_sources
+        .iter()
+        .map(|s| s.clone())
+        .collect();
+    sorted_normalizeds_with_missing_sources.sort();
 
-    if !normalizeds_of_streets_with_missing_sources.is_empty() {
+    if !normalizeds_with_missing_sources.is_empty() {
         println!(
             "\n   {} Streets missing from at least one source:",
             "⚠️".yellow()
         );
         println!("      (These will be processed for validation)");
-        for street in sorted_normalizeds_of_streets_with_missing_sources {
+        for street in sorted_normalizeds_with_missing_sources {
             // Check if this street is already saved or ignored
-            if normalizeds_of_streets_with_existing_combined.contains(&street) {
+            if normalizeds_with_existing_combined.contains(&street) {
                 println!(
                     "      • {} {}",
                     "✓".green(),
@@ -368,10 +356,10 @@ pub fn display_counts_for_all_sources_and_missing_streets(
     );
 }
 
-pub fn display_ignored_streets(normalizeds_of_ignored_streets: &HashSet<String>) {
-    if !normalizeds_of_ignored_streets.is_empty() {
+pub fn display_ignored_streets(normalizeds_to_ignore: &HashSet<String>) {
+    if !normalizeds_to_ignore.is_empty() {
         println!("\n   {} Streets ignored:", "🚫".red());
-        for street in normalizeds_of_ignored_streets {
+        for street in normalizeds_to_ignore {
             println!("      • {}", street.red().italic().dimmed());
         }
     }

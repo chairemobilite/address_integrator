@@ -87,7 +87,7 @@ pub fn get_osm_alt_names(
 pub fn categorize_normalizeds(
     all_normalizeds: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    existing_combined_street_data: &CombinedStreetGroup,
+    existing_combined_group: &CombinedStreetGroup,
     stop_at_all_streets: bool,
 ) -> (
     HashSet<String>,
@@ -98,34 +98,34 @@ pub fn categorize_normalizeds(
     HashSet<String>,
 ) {
     // All ignored
-    let mut normalizeds_of_ignored_streets = HashSet::new();
+    let mut normalizeds_to_ignore = HashSet::new();
     // All except ignored, already combined, or 100% coverage  (all sources)
     // or all, including ignored, if stop_at_all_streets is true
-    let mut normalizeds_of_streets_to_iterate = HashSet::new();
+    let mut normalizeds_to_iterate = HashSet::new();
     // All except ignored
-    let mut normalizeds_of_streets_to_match_with = HashSet::new();
+    let mut normalizeds_to_match_with = HashSet::new();
     // All associated with all sources
-    let mut normalizeds_of_streets_with_all_sources = HashSet::new();
+    let mut normalizeds_with_all_sources = HashSet::new();
     // All missing from at least one source
-    let mut normalizeds_of_streets_with_missing_sources = HashSet::new();
+    let mut normalizeds_with_missing_sources = HashSet::new();
     // All already combined
-    let mut normalizeds_of_streets_with_existing_combined = HashSet::new();
+    let mut normalizeds_with_existing_combined = HashSet::new();
 
     for normalized in all_normalizeds {
         let mut has_combined_data = false;
         let mut is_ignored = false;
         let mut has_all_sources = false;
 
-        if existing_combined_street_data.is_ignored(&normalized) {
+        if existing_combined_group.is_ignored(&normalized) {
             is_ignored = true;
-            normalizeds_of_ignored_streets.insert(normalized.clone());
+            normalizeds_to_ignore.insert(normalized.clone());
         }
 
-        if existing_combined_street_data.has_combined(&normalized)
-            || existing_combined_street_data.has_validation_actions(&normalized)
+        if existing_combined_group.has_combined(&normalized)
+            || existing_combined_group.has_validation_actions(&normalized)
         {
             has_combined_data = true;
-            normalizeds_of_streets_with_existing_combined.insert(normalized.clone());
+            normalizeds_with_existing_combined.insert(normalized.clone());
         }
 
         if !is_ignored
@@ -133,29 +133,29 @@ pub fn categorize_normalizeds(
                 == all_parsed_streets_by_data_source.len()
         {
             has_all_sources = true;
-            normalizeds_of_streets_with_all_sources.insert(normalized.clone());
+            normalizeds_with_all_sources.insert(normalized.clone());
         } else if !is_ignored {
-            normalizeds_of_streets_with_missing_sources.insert(normalized.clone());
+            normalizeds_with_missing_sources.insert(normalized.clone());
         }
 
         if stop_at_all_streets {
-            normalizeds_of_streets_to_iterate.insert(normalized.clone());
-            normalizeds_of_streets_to_match_with.insert(normalized.clone());
+            normalizeds_to_iterate.insert(normalized.clone());
+            normalizeds_to_match_with.insert(normalized.clone());
         } else {
             if !is_ignored && !has_combined_data && !has_all_sources {
-                normalizeds_of_streets_to_iterate.insert(normalized.clone());
+                normalizeds_to_iterate.insert(normalized.clone());
             }
             if !is_ignored {
-                normalizeds_of_streets_to_match_with.insert(normalized.clone());
+                normalizeds_to_match_with.insert(normalized.clone());
             }
         }
     }
     (
-        normalizeds_of_ignored_streets,
-        normalizeds_of_streets_to_iterate,
-        normalizeds_of_streets_to_match_with,
-        normalizeds_of_streets_with_all_sources,
-        normalizeds_of_streets_with_missing_sources,
-        normalizeds_of_streets_with_existing_combined,
+        normalizeds_to_ignore,
+        normalizeds_to_iterate,
+        normalizeds_to_match_with,
+        normalizeds_with_all_sources,
+        normalizeds_with_missing_sources,
+        normalizeds_with_existing_combined,
     )
 }

@@ -16,35 +16,30 @@ use crate::cli::street_validation::utils::display::display_street_components;
 
 /// Analyze street names and display results with interactive prompts
 pub async fn iterate_for_validation(
-    _normalizeds_of_ignored_streets: &HashSet<String>,
-    normalizeds_of_streets_to_iterate: &HashSet<String>,
-    normalizeds_of_streets_to_match_with: &HashSet<String>,
-    normalizeds_of_streets_with_all_sources: &HashSet<String>,
-    normalizeds_of_streets_with_missing_sources: &HashSet<String>,
-    normalizeds_of_streets_with_existing_combined: &HashSet<String>,
+    _normalizeds_to_ignore: &HashSet<String>,
+    normalizeds_to_iterate: &HashSet<String>,
+    normalizeds_to_match_with: &HashSet<String>,
+    normalizeds_with_all_sources: &HashSet<String>,
+    normalizeds_with_missing_sources: &HashSet<String>,
+    normalizeds_with_existing_combined: &HashSet<String>,
     all_normalizeds: &HashSet<String>,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     municipality_code: i32,
-    existing_combined_street_data: &CombinedStreetGroup,
+    existing_combined_group: &CombinedStreetGroup,
 ) -> Result<()> {
-    // sort normalizeds_of_streets_to_iterate alphabetically
-    let mut normalizeds_of_streets_to_iterate_sorted: Vec<String> =
-        normalizeds_of_streets_to_iterate
-            .iter()
-            .map(|s| s.clone())
-            .collect();
-    normalizeds_of_streets_to_iterate_sorted.sort();
+    // sort normalizeds_to_iterate alphabetically
+    let mut normalizeds_to_iterate_sorted: Vec<String> =
+        normalizeds_to_iterate.iter().map(|s| s.clone()).collect();
+    normalizeds_to_iterate_sorted.sort();
 
-    let total_count = normalizeds_of_streets_to_iterate_sorted.len();
+    let total_count = normalizeds_to_iterate_sorted.len();
 
     // Loop through the selected streets
-    for (idx, normalized1) in normalizeds_of_streets_to_iterate_sorted.iter().enumerate() {
-        let is_in_all_sources = normalizeds_of_streets_with_all_sources.contains(normalized1);
-        let _is_missing_from_sources =
-            normalizeds_of_streets_with_missing_sources.contains(normalized1);
-        let _is_in_existing_combined =
-            normalizeds_of_streets_with_existing_combined.contains(normalized1);
+    for (idx, normalized1) in normalizeds_to_iterate_sorted.iter().enumerate() {
+        let is_in_all_sources = normalizeds_with_all_sources.contains(normalized1);
+        let _is_missing_from_sources = normalizeds_with_missing_sources.contains(normalized1);
+        let _is_in_existing_combined = normalizeds_with_existing_combined.contains(normalized1);
 
         // get the parsed street name object from the first matching data source
         let parsed_street1 = all_parsed_streets_by_data_source
@@ -89,7 +84,7 @@ pub async fn iterate_for_validation(
         let mut potential_matches = Vec::new();
 
         // Similarity calculation against ALL streets (including those already processed)
-        for normalized2 in normalizeds_of_streets_to_match_with.iter() {
+        for normalized2 in normalizeds_to_match_with.iter() {
             // Skip comparing the street with itself
             if normalized2 == normalized1 {
                 continue;
@@ -244,7 +239,7 @@ pub async fn iterate_for_validation(
                 &normalized1,
                 &sources,
                 municipality_code,
-                &existing_combined_street_data,
+                &existing_combined_group,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
                 all_normalizeds,
@@ -287,7 +282,7 @@ pub async fn iterate_for_validation(
                 &normalized1,
                 &sources,
                 municipality_code,
-                &existing_combined_street_data,
+                &existing_combined_group,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
                 all_normalizeds,

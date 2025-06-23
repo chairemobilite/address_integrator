@@ -13,7 +13,7 @@ use shared::types::combined_streets::CombinedStreet;
 
 /// Process streets that are present in all sources
 pub async fn process_perfect_matches(
-    normalizeds_of_streets_with_all_sources: &HashSet<String>,
+    normalizeds_with_all_sources: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     all_streets_by_data_source: &AllStreetsByDataSource,
     municipality_code: i32,
@@ -22,31 +22,27 @@ pub async fn process_perfect_matches(
     println!("\n{}", "Processing perfect matches...".bold().green());
     println!(
         "   Found {} streets present in all sources",
-        normalizeds_of_streets_with_all_sources.len()
+        normalizeds_with_all_sources.len()
     );
 
-    let mut sorted_normalizeds_of_streets_with_all_sources: Vec<String> =
-        normalizeds_of_streets_with_all_sources
-            .iter()
-            .map(|s| s.clone())
-            .collect();
-    sorted_normalizeds_of_streets_with_all_sources.sort();
+    let mut sorted_normalizeds_with_all_sources: Vec<String> = normalizeds_with_all_sources
+        .iter()
+        .map(|s| s.clone())
+        .collect();
+    sorted_normalizeds_with_all_sources.sort();
 
     let mut new_streets_added = 0;
     let mut existing_streets_skipped = 0;
     let mut needs_correction_skipped = 0;
 
     // Process each perfect match
-    for (idx, normalized) in sorted_normalizeds_of_streets_with_all_sources
-        .iter()
-        .enumerate()
-    {
+    for (idx, normalized) in sorted_normalizeds_with_all_sources.iter().enumerate() {
         if existing_data.has_combined(normalized) {
             existing_streets_skipped += 1;
             println!(
                 "   [{}/{}] Street already exists: {}",
                 idx + 1,
-                normalizeds_of_streets_with_all_sources.len(),
+                normalizeds_with_all_sources.len(),
                 normalized
             );
         } else {
@@ -61,7 +57,7 @@ pub async fn process_perfect_matches(
                     println!(
                         "   [{}/{}] {} Processing perfect match: {}",
                         idx + 1,
-                        normalizeds_of_streets_with_all_sources.len(),
+                        normalizeds_with_all_sources.len(),
                         "✓".green(),
                         original_street.green()
                     );
@@ -102,7 +98,7 @@ pub async fn process_perfect_matches(
                     println!(
                         "   [{}/{}] {} Skipping street: {} ({})",
                         idx + 1,
-                        normalizeds_of_streets_with_all_sources.len(),
+                        normalizeds_with_all_sources.len(),
                         "⚠️".yellow(),
                         normalized.yellow(),
                         error_message.dimmed()

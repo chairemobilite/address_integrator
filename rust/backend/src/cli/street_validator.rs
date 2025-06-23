@@ -51,7 +51,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
     // Load existing combined street data for this municipality
     // (combined streets, street validations and ignored streets)
     let municipality_code = selected_municipality.code_int.unwrap();
-    let existing_combined_street_data =
+    let existing_combined_group =
         match super::street_validation::combine_data_manager::load_municipality_street_data(
             municipality_code,
         )
@@ -89,7 +89,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
     // Display pre-validation stats
     super::street_validation::utils::display::display_pre_validation_stats(
         &all_streets_by_data_source,
-        &existing_combined_street_data,
+        &existing_combined_group,
     )?;
 
     // Find streets present in all sources
@@ -100,41 +100,41 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
 
     // Categorize streets into different sets
     let (
-        normalizeds_of_ignored_streets,
-        normalizeds_of_streets_to_iterate,
-        normalizeds_of_streets_to_match_with,
-        normalizeds_of_streets_with_all_sources,
-        normalizeds_of_streets_with_missing_sources,
-        normalizeds_of_streets_with_existing_combined,
+        normalizeds_to_ignore,
+        normalizeds_to_iterate,
+        normalizeds_to_match_with,
+        normalizeds_with_all_sources,
+        normalizeds_with_missing_sources,
+        normalizeds_with_existing_combined,
     ) = categorize_normalizeds(
         &all_normalizeds,
         &all_parsed_streets_by_data_source,
-        &existing_combined_street_data,
+        &existing_combined_group,
         stop_at_all_streets,
     );
 
     // Display count of streets by coverage in data sources + count of ignored streets:
     display_count_of_streets_by_coverage_and_ignored(
-        &normalizeds_of_streets_with_all_sources,
-        &normalizeds_of_streets_with_missing_sources,
-        &normalizeds_of_ignored_streets,
+        &normalizeds_with_all_sources,
+        &normalizeds_with_missing_sources,
+        &normalizeds_to_ignore,
         &all_normalizeds,
     );
 
     // Display all normalized street names present in all sources
     display_streets_in_all_sources(
-        &normalizeds_of_streets_with_all_sources,
-        &normalizeds_of_streets_with_existing_combined,
+        &normalizeds_with_all_sources,
+        &normalizeds_with_existing_combined,
     );
 
     // Display all normalized street names missing from at least one source
     display_streets_missing_from_at_least_one_source(
-        &normalizeds_of_streets_with_missing_sources,
-        &normalizeds_of_streets_with_existing_combined,
+        &normalizeds_with_missing_sources,
+        &normalizeds_with_existing_combined,
     );
 
     // Display all normalized street names that are ignored
-    display_ignored_streets(&normalizeds_of_ignored_streets);
+    display_ignored_streets(&normalizeds_to_ignore);
 
     // Export input data to CSV files (one file per data source)
     println!();
@@ -148,30 +148,30 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
 
     // Automatic processing for streets in all sources (if stop_at_all_streets is false)
     println!();
-    if !normalizeds_of_streets_with_all_sources.is_empty() && !stop_at_all_streets {
+    if !normalizeds_with_all_sources.is_empty() && !stop_at_all_streets {
         process_perfect_matches(
-            &normalizeds_of_streets_with_all_sources,
+            &normalizeds_with_all_sources,
             &all_parsed_streets_by_data_source,
             &all_streets_by_data_source,
             municipality_code,
-            &existing_combined_street_data,
+            &existing_combined_group,
         )
         .await?;
     }
 
     // Analyse/validate data and display results and stats
     if let Err(e) = super::street_validation::street_validation::iterate_for_validation(
-        &normalizeds_of_ignored_streets,
-        &normalizeds_of_streets_to_iterate,
-        &normalizeds_of_streets_to_match_with,
-        &normalizeds_of_streets_with_all_sources,
-        &normalizeds_of_streets_with_missing_sources,
-        &normalizeds_of_streets_with_existing_combined,
+        &normalizeds_to_ignore,
+        &normalizeds_to_iterate,
+        &normalizeds_to_match_with,
+        &normalizeds_with_all_sources,
+        &normalizeds_with_missing_sources,
+        &normalizeds_with_existing_combined,
         &all_normalizeds,
         &all_streets_by_data_source,
         &all_parsed_streets_by_data_source,
         municipality_code,
-        &existing_combined_street_data,
+        &existing_combined_group,
     )
     .await
     {
