@@ -2,7 +2,9 @@ use anyhow::Result;
 use colored::*;
 use shared::types::CombinedStreetValidationType;
 
-use crate::cli::street_validation::persistence::{save_street_validation, CombinedStreetGroup};
+use crate::cli::street_validation::combine_data_manager::{
+    save_street_validation, CombinedStreetGroup,
+};
 
 /// Process "keep" action for a street
 pub async fn process_keep_action(

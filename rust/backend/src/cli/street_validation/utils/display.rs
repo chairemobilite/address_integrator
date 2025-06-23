@@ -2,10 +2,10 @@ use anyhow::Result;
 use colored::*;
 use std::collections::HashSet;
 
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{
     get_abbreviation_from_normal, AllStreetsByDataSource, DATA_SOURCES,
 };
-use crate::cli::street_validation::persistence::CombinedStreetGroup;
 use crate::db::quebec_municipalities::queries::Municipality;
 use shared::types::parsed_street::ParsedStreet;
 

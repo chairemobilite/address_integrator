@@ -3,6 +3,7 @@ use colored::*;
 use std::collections::HashSet;
 
 use crate::cli::street_validation::actions::menu::get_user_action;
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{
     calculate_global_similarity, calculate_number_similarity, calculate_specific_similarity,
     get_osm_alt_names, get_sources_for_normalized,
@@ -11,7 +12,6 @@ use crate::cli::street_validation::models::{
     get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
     STREET_VARIANT_MENU_ITEMS,
 };
-use crate::cli::street_validation::persistence::CombinedStreetGroup;
 use crate::cli::street_validation::utils::display::display_street_components;
 
 /// Analyze street names and display results with interactive prompts

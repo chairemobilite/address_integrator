@@ -52,7 +52,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
     // (combined streets, street validations and ignored streets)
     let municipality_code = selected_municipality.code_int.unwrap();
     let existing_combined_street_data =
-        match super::street_validation::persistence::load_municipality_street_data(
+        match super::street_validation::combine_data_manager::load_municipality_street_data(
             municipality_code,
         )
         .await
@@ -65,7 +65,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
                     e.to_string().yellow()
                 );
                 println!("Continuing with empty street data...");
-                super::street_validation::persistence::CombinedStreetGroup::new()
+                super::street_validation::combine_data_manager::CombinedStreetGroup::new()
             }
         };
 

@@ -2,8 +2,8 @@ use anyhow::Result;
 use colored::*;
 use std::collections::HashSet;
 
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::cli::street_validation::persistence::CombinedStreetGroup;
 use crate::db::combined::queries::{insert_validation, upsert_combined};
 use crate::utils::street_names::parse_street;
 use shared::types::combined_street_validations::{

@@ -1,10 +1,10 @@
 mod common;
 use std::collections::HashMap;
 
+use backend::cli::street_validation::combine_data_manager::load_municipality_street_data;
 use backend::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
-use backend::cli::street_validation::persistence::load_municipality_street_data;
 use backend::cli::street_validation::street_processing::{
     find_original_name, process_perfect_matches,
 };

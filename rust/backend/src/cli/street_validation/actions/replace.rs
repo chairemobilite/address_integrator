@@ -8,12 +8,12 @@ use shared::types::CombinedStreetValidationType;
 use std::collections::HashSet;
 use std::io::{self, Write};
 
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{
     calculate_global_similarity, calculate_number_similarity, calculate_specific_similarity,
     get_sources_for_normalized,
 };
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::cli::street_validation::persistence::CombinedStreetGroup;
 use crate::db::combined::queries::{insert_validation, upsert_combined};
 use shared::types::combined_streets::CombinedStreet;
 

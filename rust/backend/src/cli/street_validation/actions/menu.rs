@@ -13,8 +13,8 @@ use crate::cli::street_validation::actions::replace::{
     process_replace_action, process_replace_action_with_match_number,
 };
 use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::cli::street_validation::persistence::CombinedStreetGroup;
 
 /// Process user's menu selection
 pub async fn handle_menu_selection(

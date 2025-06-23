@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use strsim;
 
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::AllParsedStreetsByDataSource;
-use crate::cli::street_validation::persistence::CombinedStreetGroup;
 use crate::db::openstreetmap::queries::OsmStreet;
 use shared::types::parsed_street::ParsedStreet;
 

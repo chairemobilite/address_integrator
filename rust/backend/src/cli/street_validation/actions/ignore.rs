@@ -1,7 +1,7 @@
 use anyhow::Result;
 use colored::*;
 
-use crate::cli::street_validation::persistence::save_ignored_street;
+use crate::cli::street_validation::combine_data_manager::save_ignored_street;
 
 /// Process "ignore_municipality" action for a street
 pub async fn process_ignore_action(
