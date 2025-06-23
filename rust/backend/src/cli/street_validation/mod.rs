@@ -6,5 +6,5 @@ pub mod helpers;
 pub mod input;
 pub mod models;
 pub mod street_processing;
-pub mod street_validation;
+pub mod streets_iteration;
 pub mod utils;

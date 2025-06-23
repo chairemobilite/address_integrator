@@ -160,7 +160,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
     }
 
     // Analyse/validate data and display results and stats
-    if let Err(e) = super::street_validation::street_validation::iterate_for_validation(
+    if let Err(e) = super::street_validation::streets_iteration::iterate_for_validation(
         &normalizeds_to_ignore,
         &normalizeds_to_iterate,
         &normalizeds_to_match_with,
