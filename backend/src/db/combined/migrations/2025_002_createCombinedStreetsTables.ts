@@ -102,9 +102,8 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('openstreetmap_name').nullable();
         table.string('aq_route_name').nullable();
         table.string('stat_can_oda_name').nullable();
-
-        // Other sources use IDs as foreign keys
         table.string('quebec_odonym_name').nullable();
+        // Other sources use IDs as foreign keys
         table.integer('dgeq_odonym_no_sequence').nullable();
 
         // Track which sources this street name appears in
