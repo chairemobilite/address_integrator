@@ -19,6 +19,7 @@ pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "(m)   ignore only for this municipality",
     "(v)   add to the investigate/validate later list",
     "(e)   edit name",
+    "(f)   proposed or under construction (recheck in the future)",
 ];
 
 // Define action constants that match the menu options
@@ -30,6 +31,7 @@ pub const ACTION_IGNORE_MUNICIPALITY: &str = "ignore_municipality";
 pub const ACTION_IGNORE_BOUNDARY: &str = "ignore_boundary";
 pub const ACTION_VALIDATE_LATER: &str = "validate_later";
 pub const ACTION_EDIT: &str = "edit";
+pub const ACTION_FUTURE: &str = "future";
 
 // Data source name mappings
 pub struct DataSourceNames {
