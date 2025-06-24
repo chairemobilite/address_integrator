@@ -207,6 +207,7 @@ cargo run --bin street-validator
 ```
 
 This tool provides:
+
 - Interactive municipality selection
 - Multi-source street name comparison
 - Smart similarity detection
@@ -224,7 +225,7 @@ cargo run --bin parse-street-name ["Street Name"]
 
 # Import various data sources (see individual README files above)
 cargo run --bin import-quebec-municipalities
-cargo run --bin import-quebec-odonyms  
+cargo run --bin import-quebec-odonyms
 cargo run --bin import-stat-can-oda
 cargo run --bin import-dgeq
 cargo run --bin import-osm
