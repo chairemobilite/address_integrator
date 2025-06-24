@@ -5,14 +5,15 @@ use std::collections::HashSet;
 use crate::cli::street_validation::actions::menu::get_user_action;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{
-    calculate_global_similarity, calculate_number_similarity, calculate_specific_similarity,
-    get_osm_alt_names, get_sources_for_normalized,
+    calculate_potential_matches, get_osm_alt_names, get_sources_for_normalized,
 };
 use crate::cli::street_validation::models::{
     get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
     STREET_VARIANT_MENU_ITEMS,
 };
-use crate::cli::street_validation::utils::display::display_street_components;
+use crate::cli::street_validation::utils::display::{
+    display_potential_matches, display_street_components,
+};
 
 /// Analyze street names and display results with interactive prompts
 pub async fn iterate_for_validation(
@@ -22,7 +23,7 @@ pub async fn iterate_for_validation(
     normalizeds_with_all_sources: &HashSet<String>,
     normalizeds_with_missing_sources: &HashSet<String>,
     normalizeds_with_existing_combined: &HashSet<String>,
-    all_normalizeds: &HashSet<String>,
+    _all_normalizeds: &HashSet<String>,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     municipality_code: i32,
@@ -80,54 +81,12 @@ pub async fn iterate_for_validation(
 
         println!();
 
-        // Find similar streets:
-        let mut potential_matches = Vec::new();
-
-        // Similarity calculation against ALL streets (including those already processed)
-        for normalized2 in normalizeds_to_match_with.iter() {
-            // Skip comparing the street with itself
-            if normalized2 == normalized1 {
-                continue;
-            }
-
-            // Get precomputed parsed street for street2
-            let parsed_street2 = all_parsed_streets_by_data_source
-                .values()
-                .find_map(|source_data| source_data.get(normalized2))
-                .unwrap();
-
-            // If both streets have numbers, they must match exactly to be considered
-            let specific_similarity_percentage =
-                if parsed_street1.number.is_some() && parsed_street2.number.is_some() {
-                    calculate_number_similarity(&parsed_street1, &parsed_street2)
-                } else {
-                    calculate_specific_similarity(&parsed_street1, &parsed_street2)
-                };
-
-            let global_similarity_percentage =
-                calculate_global_similarity(parsed_street1, parsed_street2);
-
-            // Early optimization: if core similarity is below threshold, skip global calculation
-            if specific_similarity_percentage < 25 || global_similarity_percentage < 25 {
-                continue;
-            }
-
-            // Add to potential matches
-            potential_matches.push((
-                normalized2,
-                specific_similarity_percentage,
-                global_similarity_percentage,
-            ));
-
-            // Keep all matches with >=50% specific similarity, otherwise limit to 10 for display
-            if specific_similarity_percentage < 50 && potential_matches.len() >= 10 {
-                break;
-            }
-        }
-
-        // Sort matches by decreasing core similarity
-        potential_matches
-            .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        // Find similar streets using the helper function
+        let potential_matches = calculate_potential_matches(
+            normalized1,
+            normalizeds_to_match_with,
+            all_parsed_streets_by_data_source,
+        );
 
         // Display matches for this street
         if !potential_matches.is_empty() {
@@ -140,81 +99,12 @@ pub async fn iterate_for_validation(
                 println!("{}", header_text);
             }
 
-            for (
-                idx,
-                (normalized2, specific_similarity_percentage, global_similarity_percentage),
-            ) in potential_matches.iter().enumerate()
-            {
-                // Use dimmed style for matches with core similarity less than 50%
-                let is_strong_match =
-                    *specific_similarity_percentage >= 50 || *global_similarity_percentage >= 50;
-
-                // Stop showing matches if more than 10 and we are pass the better than 50% ones
-                if idx >= 10 && !is_strong_match {
-                    break;
-                }
-
-                // Get alt names for this match if available
-                let match_alt_names =
-                    get_osm_alt_names(&normalized2, &all_streets_by_data_source.openstreetmap);
-                let match_alt_names_text = if !match_alt_names.is_empty() {
-                    format!(" (OSM alt: {})", match_alt_names.join("|"))
-                        .yellow()
-                        .to_string()
-                } else {
-                    String::new()
-                };
-
-                // Get sources for this matching street
-                let match_sources =
-                    get_sources_for_normalized(normalized2, all_parsed_streets_by_data_source);
-
-                // Abbreviate source names for display
-                let abbreviated_sources: Vec<String> = match_sources
-                    .iter()
-                    .map(|source| {
-                        get_abbreviation_from_normal(source.as_str())
-                            .unwrap_or(source.as_str())
-                            .to_string()
-                    })
-                    .collect();
-
-                // Format the line differently based on match strength
-                let match_line = format!(
-                    " {}. {} (Core {}, Global {}) [{}]{}",
-                    idx + 1,
-                    if is_strong_match {
-                        normalized2.blue().bold()
-                    } else {
-                        normalized2.blue().dimmed()
-                    },
-                    if is_strong_match {
-                        format!("{}%", specific_similarity_percentage)
-                            .green()
-                            .bold()
-                    } else {
-                        format!("{}%", specific_similarity_percentage)
-                            .green()
-                            .dimmed()
-                    },
-                    if is_strong_match {
-                        format!("{}%", global_similarity_percentage).yellow().bold()
-                    } else {
-                        format!("{}%", global_similarity_percentage)
-                            .yellow()
-                            .dimmed()
-                    },
-                    abbreviated_sources.join("/"),
-                    match_alt_names_text
-                );
-
-                println!("{}", match_line);
-
-                // Display components for match candidates
-                if is_strong_match {
-                    // We no longer display components for matches
-                }
-            }
+            // Display matches using the helper function
+            display_potential_matches(
+                &potential_matches,
+                all_parsed_streets_by_data_source,
+                all_streets_by_data_source,
+            );
 
             println!(); // Add a newline for better spacing
             for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
@@ -242,7 +132,7 @@ pub async fn iterate_for_validation(
                 &existing_combined_group,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
-                all_normalizeds,
+                normalizeds_to_match_with,
             )
             .await?;
 
@@ -285,7 +175,7 @@ pub async fn iterate_for_validation(
                 &existing_combined_group,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
-                all_normalizeds,
+                normalizeds_to_match_with,
             )
             .await?;
 

@@ -4,8 +4,10 @@ use colored::*;
 use std::collections::HashSet;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
+use crate::cli::street_validation::helpers::get_osm_alt_names;
 use crate::cli::street_validation::models::{
-    get_abbreviation_from_normal, AllStreetsByDataSource, DATA_SOURCES,
+    get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
+    DATA_SOURCES,
 };
 use crate::db::quebec_municipalities::queries::Municipality;
 use shared::types::parsed_street::ParsedStreet;
@@ -377,4 +379,96 @@ pub fn display_ignored_streets(normalizeds_to_ignore: &HashSet<String>) {
             println!("      • {}", street.red().italic().dimmed());
         }
     }
+}
+
+/// Display potential matches with similarity scores
+/// Returns the number of matches displayed (for validation)
+pub fn display_potential_matches(
+    potential_matches: &Vec<(String, i16, i16)>,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+) -> usize {
+    let mut displayed_count = 0;
+
+    for (idx, (normalized2, specific_similarity_percentage, global_similarity_percentage)) in
+        potential_matches.iter().enumerate()
+    {
+        // Use dimmed style for matches with core similarity less than 50%
+        let is_strong_match =
+            *specific_similarity_percentage >= 50 || *global_similarity_percentage >= 50;
+
+        // Stop showing matches if more than 10 and we are past the better than 50% ones
+        if idx >= 10 && !is_strong_match {
+            break;
+        }
+
+        displayed_count += 1;
+
+        // Get alt names for this match if available
+        let match_alt_names =
+            get_osm_alt_names(normalized2, &all_streets_by_data_source.openstreetmap);
+        let match_alt_names_text = if !match_alt_names.is_empty() {
+            format!(" (OSM alt: {})", match_alt_names.join("|"))
+                .yellow()
+                .to_string()
+        } else {
+            String::new()
+        };
+
+        // Get sources for this matching street
+        let match_sources = crate::cli::street_validation::helpers::get_sources_for_normalized(
+            normalized2,
+            all_parsed_streets_by_data_source,
+        );
+
+        // Abbreviate source names for display
+        let abbreviated_sources: Vec<String> = match_sources
+            .iter()
+            .map(|source| {
+                get_abbreviation_from_normal(source.as_str())
+                    .unwrap_or(source.as_str())
+                    .to_string()
+            })
+            .collect();
+
+        // Get the original name for display
+        let display_original_name = all_parsed_streets_by_data_source
+            .values()
+            .find_map(|source_data| source_data.get(normalized2.as_str()))
+            .map(|parsed| &parsed.original)
+            .unwrap_or(normalized2);
+
+        // Format the line differently based on match strength
+        let match_line = format!(
+            " {}. {} (Core {}, Global {}) [{}]{}",
+            idx + 1,
+            if is_strong_match {
+                display_original_name.blue().bold()
+            } else {
+                display_original_name.blue().dimmed()
+            },
+            if is_strong_match {
+                format!("{}%", specific_similarity_percentage)
+                    .green()
+                    .bold()
+            } else {
+                format!("{}%", specific_similarity_percentage)
+                    .green()
+                    .dimmed()
+            },
+            if is_strong_match {
+                format!("{}%", global_similarity_percentage).yellow().bold()
+            } else {
+                format!("{}%", global_similarity_percentage)
+                    .yellow()
+                    .dimmed()
+            },
+            abbreviated_sources.join("/"),
+            match_alt_names_text
+        );
+
+        println!("{}", match_line);
+    }
+
+    displayed_count
 }

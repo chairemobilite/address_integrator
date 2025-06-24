@@ -19,6 +19,8 @@ pub enum CombinedStreetValidationType {
     ValidateLater,
     /// Edit the street name
     Edit,
+    /// Mark as proposed or under construction (recheck in the future)
+    Future,
 }
 
 impl CombinedStreetValidationType {
@@ -33,6 +35,7 @@ impl CombinedStreetValidationType {
             "ignore_boundary" => Some(Self::IgnoreBoundary),
             "validate_later" => Some(Self::ValidateLater),
             "edit" => Some(Self::Edit),
+            "future" => Some(Self::Future),
             _ => None,
         }
     }
@@ -48,6 +51,7 @@ impl CombinedStreetValidationType {
             Self::IgnoreBoundary => "ignore_boundary",
             Self::ValidateLater => "validate_later",
             Self::Edit => "edit",
+            Self::Future => "future",
         }
     }
 }

@@ -126,10 +126,11 @@ pub fn categorize_normalizeds(
             normalizeds_with_existing_combined.insert(normalized.clone());
         }
 
-        if !is_ignored
-            && get_sources_for_normalized(normalized, all_parsed_streets_by_data_source).len()
-                == all_parsed_streets_by_data_source.len()
-        {
+        let sources_count =
+            get_sources_for_normalized(normalized, all_parsed_streets_by_data_source).len();
+        let total_sources = all_parsed_streets_by_data_source.len();
+
+        if !is_ignored && sources_count == total_sources {
             has_all_sources = true;
             normalizeds_with_all_sources.insert(normalized.clone());
         } else if !is_ignored {
@@ -143,6 +144,7 @@ pub fn categorize_normalizeds(
             if !is_ignored && !has_combined_data && !has_all_sources {
                 normalizeds_to_iterate.insert(normalized.clone());
             }
+
             if !is_ignored {
                 normalizeds_to_match_with.insert(normalized.clone());
             }
@@ -156,4 +158,67 @@ pub fn categorize_normalizeds(
         normalizeds_with_missing_sources,
         normalizeds_with_existing_combined,
     )
+}
+
+/// Calculate potential matches for a given street against a set of candidates
+/// Returns a sorted vector of (normalized_name, specific_similarity, global_similarity)
+pub fn calculate_potential_matches(
+    target_normalized: &str,
+    normalizeds_to_match_with: &HashSet<String>,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+) -> Vec<(String, i16, i16)> {
+    // Get the parsed street for the target
+    let parsed_street1 = match all_parsed_streets_by_data_source
+        .values()
+        .find_map(|source_data| source_data.get(target_normalized))
+    {
+        Some(parsed) => parsed,
+        None => return Vec::new(), // Return empty if target street not found
+    };
+
+    let mut potential_matches = Vec::new();
+
+    // Calculate similarities against all candidate streets
+    for normalized2 in normalizeds_to_match_with.iter() {
+        // Skip comparing the street with itself
+        if normalized2 == target_normalized {
+            continue;
+        }
+
+        // Get precomputed parsed street for candidate
+        let parsed_street2 = match all_parsed_streets_by_data_source
+            .values()
+            .find_map(|source_data| source_data.get(normalized2))
+        {
+            Some(parsed) => parsed,
+            None => continue, // Skip if candidate street not found
+        };
+
+        // Calculate similarities
+        let specific_similarity_percentage =
+            if parsed_street1.number.is_some() && parsed_street2.number.is_some() {
+                calculate_number_similarity(&parsed_street1, &parsed_street2)
+            } else {
+                calculate_specific_similarity(&parsed_street1, &parsed_street2)
+            };
+
+        let global_similarity_percentage =
+            calculate_global_similarity(parsed_street1, parsed_street2);
+
+        // Apply threshold filter
+        if specific_similarity_percentage < 25 || global_similarity_percentage < 25 {
+            continue;
+        }
+
+        potential_matches.push((
+            normalized2.clone(),
+            specific_similarity_percentage,
+            global_similarity_percentage,
+        ));
+    }
+
+    // Sort matches by decreasing specific similarity
+    potential_matches.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    potential_matches
 }

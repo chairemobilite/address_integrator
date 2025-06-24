@@ -60,7 +60,7 @@ pub async fn fetch_all_streets_from_sources(
                 }
 
                 all_parsed_streets_by_data_source
-                    .insert("Quebec Odonyms".to_string(), source_parsed_streets);
+                    .insert("Quebec Odonyms".to_string(), source_parsed_streets.clone());
             }
         }
         Err(e) => eprintln!("Error fetching Quebec Odonyms: {}", e),

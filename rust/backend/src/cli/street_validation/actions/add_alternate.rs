@@ -10,10 +10,10 @@ use std::io::{self, Write};
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{
-    calculate_global_similarity, calculate_number_similarity, calculate_specific_similarity,
-    get_sources_for_normalized,
+    calculate_potential_matches, get_sources_for_normalized,
 };
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::utils::display::display_potential_matches;
 use crate::db::combined::queries::{upsert_combined, upsert_validation};
 use shared::types::combined_streets::CombinedStreet;
 
@@ -26,11 +26,34 @@ pub async fn process_add_alternate_action(
     existing_data: &CombinedStreetGroup,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    all_normalizeds: &HashSet<String>,
+    normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<()> {
-    // Prompt user to select a match number from the already displayed list
+    // Find potential matches using the helper function
+    let potential_matches = calculate_potential_matches(
+        normalized,
+        normalizeds_to_match_with,
+        all_parsed_streets_by_data_source,
+    );
+
+    if potential_matches.is_empty() {
+        println!(
+            "\n  {} No potential matches found for add alternate",
+            "⚠️".yellow()
+        );
+        return Ok(());
+    }
+
+    // Display matches using the helper function
+    println!("\n--- Potential matches for add alternate ---");
+    display_potential_matches(
+        &potential_matches,
+        all_parsed_streets_by_data_source,
+        all_streets_by_data_source,
+    );
+
+    // Prompt user to select a match number from the displayed list
     println!(
-        "\n  Enter the number of the match to use as the main street name (or 'c' to cancel): ",
+        "\n  Enter the number of the match to use as the main street name (or 'c' to cancel): "
     );
     print!("  > ");
     io::stdout().flush()?;
@@ -44,7 +67,7 @@ pub async fn process_add_alternate_action(
             match key_event.code {
                 KeyCode::Char('c') | KeyCode::Char('C') => {
                     terminal::disable_raw_mode()?;
-                    println!("\n  {} Add alternate cancelled", "ℹ️".blue());
+                    println!("\n  Add alternate cancelled");
                     return Ok(());
                 }
                 KeyCode::Char(ch) if ch.is_ascii_digit() => {
@@ -66,7 +89,7 @@ pub async fn process_add_alternate_action(
                 }
                 KeyCode::Esc => {
                     terminal::disable_raw_mode()?;
-                    println!("\n  {} Add alternate cancelled", "ℹ️".blue());
+                    println!("\n  Add alternate cancelled");
                     return Ok(());
                 }
                 _ => {} // Ignore other keys
@@ -92,7 +115,7 @@ pub async fn process_add_alternate_action(
         existing_data,
         all_streets_by_data_source,
         all_parsed_streets_by_data_source,
-        all_normalizeds,
+        normalizeds_to_match_with,
         match_number,
     )
     .await
@@ -107,61 +130,15 @@ pub async fn process_add_alternate_action_with_match_number(
     existing_data: &CombinedStreetGroup,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    all_normalizeds: &HashSet<String>,
+    normalizeds_to_match_with: &HashSet<String>,
     match_number: usize,
 ) -> Result<()> {
-    // Now we need to find the match that corresponds to this number
-    // We'll recreate the matches using the same logic as analysis.rs
-    let parsed_street1 = all_parsed_streets_by_data_source
-        .values()
-        .find_map(|source_data| source_data.get(normalized))
-        .ok_or_else(|| anyhow::anyhow!("Could not find parsed street for: {}", normalized))?;
-
-    // Find potential matches using the same logic as analysis
-    let mut potential_matches = Vec::new();
-
-    for normalized2 in all_normalizeds.iter() {
-        // Skip comparing the street with itself
-        if normalized2 == normalized {
-            continue;
-        }
-
-        // Get precomputed parsed street for street2
-        let parsed_street2 = all_parsed_streets_by_data_source
-            .values()
-            .find_map(|source_data| source_data.get(normalized2))
-            .unwrap();
-
-        // Calculate similarities using the same logic as analysis
-        let specific_similarity_percentage =
-            if parsed_street1.number.is_some() && parsed_street2.number.is_some() {
-                calculate_number_similarity(&parsed_street1, &parsed_street2)
-            } else {
-                calculate_specific_similarity(&parsed_street1, &parsed_street2)
-            };
-
-        let global_similarity_percentage =
-            calculate_global_similarity(parsed_street1, parsed_street2);
-
-        // Use the same threshold as analysis
-        if specific_similarity_percentage < 25 || global_similarity_percentage < 25 {
-            continue;
-        }
-
-        potential_matches.push((
-            normalized2,
-            specific_similarity_percentage,
-            global_similarity_percentage,
-        ));
-
-        // Use the same limit logic as analysis
-        if specific_similarity_percentage < 50 && potential_matches.len() >= 10 {
-            break;
-        }
-    }
-
-    // Sort matches by decreasing specific similarity (same as analysis)
-    potential_matches.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    // Find potential matches using the helper function
+    let potential_matches = calculate_potential_matches(
+        normalized,
+        normalizeds_to_match_with,
+        all_parsed_streets_by_data_source,
+    );
 
     // Check if the selected number is valid
     if match_number > potential_matches.len() {
@@ -270,12 +247,22 @@ async fn create_add_alternate_validation(
     let new_parsed = parse_street(new_street_name, municipality_code)?;
 
     // Determine which sources this street appears in
-    let in_property_registry = sources.contains(&"PR".to_string());
-    let in_quebec_odonyms = sources.contains(&"QO".to_string());
-    let in_openstreetmap = sources.contains(&"OSM".to_string());
-    let in_stat_can_oda = sources.contains(&"ODA".to_string());
+    let in_property_registry = sources.contains(&"Property Registry".to_string());
+    let in_quebec_odonyms = sources.contains(&"Quebec Odonyms".to_string());
+    let in_openstreetmap = sources.contains(&"OpenStreetMap".to_string());
+    let in_stat_can_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let in_dgeq = sources.contains(&"DGEQ".to_string());
-    let in_adresses_quebec = sources.contains(&"AQ".to_string());
+    let in_adresses_quebec = sources.contains(&"AQ Geo Routes".to_string());
+
+    // Create source tuple for the save function (same as keep.rs)
+    let sources_tuple = (
+        in_property_registry,
+        in_quebec_odonyms,
+        in_openstreetmap,
+        in_stat_can_oda,
+        in_dgeq,
+        in_adresses_quebec,
+    );
 
     // Create validation record using normalized names
     let validation = CombinedStreetValidation::new(
@@ -285,12 +272,12 @@ async fn create_add_alternate_validation(
         Some(&new_parsed.normalized),
     )
     .with_related_sources(
-        in_property_registry,
-        in_quebec_odonyms,
-        in_openstreetmap,
-        in_stat_can_oda,
-        in_dgeq,
-        in_adresses_quebec,
+        sources_tuple.0,
+        sources_tuple.1,
+        sources_tuple.2,
+        sources_tuple.3,
+        sources_tuple.4,
+        sources_tuple.5,
     )
     .with_similarity(Some(specific_similarity), Some(global_similarity))
     .with_action_details(&format!(
@@ -322,7 +309,7 @@ async fn create_add_alternate_validation(
 async fn create_combined_street_for_match(
     normalized: &str,
     _municipality_code: i32,
-    _all_streets_by_data_source: &AllStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> Result<i32> {
     // Get the parsed street name
@@ -341,15 +328,79 @@ async fn create_combined_street_for_match(
     let in_dgeq = sources.contains(&"DGEQ".to_string());
     let in_adresses_quebec = sources.contains(&"AQ Geo Routes".to_string());
 
-    // Create the combined street
-    let new_street = CombinedStreet::new(parsed_street).with_sources(
-        in_property_registry,
-        in_quebec_odonyms,
-        in_openstreetmap,
-        in_stat_can_oda,
-        in_dgeq,
-        in_adresses_quebec,
-    );
+    // Collect source-specific field values
+    let property_registry_name = if in_property_registry {
+        all_parsed_streets_by_data_source
+            .get("Property Registry")
+            .and_then(|data| data.get(normalized))
+            .map(|parsed| parsed.original.as_str())
+    } else {
+        None
+    };
+
+    let openstreetmap_name = if in_openstreetmap {
+        all_parsed_streets_by_data_source
+            .get("OpenStreetMap")
+            .and_then(|data| data.get(normalized))
+            .map(|parsed| parsed.original.as_str())
+    } else {
+        None
+    };
+
+    let aq_route_name = if in_adresses_quebec {
+        all_parsed_streets_by_data_source
+            .get("AQ Geo Routes")
+            .and_then(|data| data.get(normalized))
+            .map(|parsed| parsed.original.as_str())
+    } else {
+        None
+    };
+
+    let stat_can_oda_name = if in_stat_can_oda {
+        all_parsed_streets_by_data_source
+            .get("Statistics Canada ODA")
+            .and_then(|data| data.get(normalized))
+            .map(|parsed| parsed.original.as_str())
+    } else {
+        None
+    };
+
+    let quebec_odonym_name = if in_quebec_odonyms {
+        all_parsed_streets_by_data_source
+            .get("Quebec Odonyms")
+            .and_then(|data| data.get(normalized))
+            .map(|parsed| parsed.original.as_str())
+    } else {
+        None
+    };
+
+    let dgeq_odonym_no_sequence = if in_dgeq {
+        all_streets_by_data_source
+            .dgeq
+            .get(normalized)
+            .map(|dgeq_street| dgeq_street.dgeq_odonym_no_sequence)
+    } else {
+        None
+    };
+
+    // Create the combined street with both source flags and source-specific data
+    let new_street = CombinedStreet::new(parsed_street)
+        .with_sources(
+            in_property_registry,
+            in_quebec_odonyms,
+            in_openstreetmap,
+            in_stat_can_oda,
+            in_dgeq,
+            in_adresses_quebec,
+        )
+        .with_source_names(
+            property_registry_name,
+            openstreetmap_name,
+            aq_route_name,
+            stat_can_oda_name,
+            quebec_odonym_name,
+            dgeq_odonym_no_sequence,
+        );
 
     // Insert or update the street and return its ID
     let (street_id, operation) = upsert_combined(&new_street).await?;
