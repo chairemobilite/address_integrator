@@ -545,6 +545,9 @@ async fn insert_batch(
         }
     }
 
+    // Add ON CONFLICT DO UPDATE SET updated_at = NOW() after all VALUES
+    query.push_str(" ON CONFLICT (original_id) DO UPDATE SET updated_at = NOW()");
+
     // Helper function to create and bind the query
     fn create_query<'a>(
         query: &'a str,
