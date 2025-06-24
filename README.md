@@ -22,6 +22,7 @@ Street names in Quebec are parsed into several components to enable proper norma
 - **Specific**: The distinctive part of the street name (e.g., "Pins" for "Rue des Pins", "Laurier", "Saint-Laurent"). Some would include the determinant but we do not.
 - **Determinant**: Articles or prepositions that may precede the specific part (e.g., "de la", "du", "des") In french: "particule de liaison"
 - **Orientation**: Direction indicators that typically appear at the end (e.g., "Nord", "Sud", "Est", "Ouest", "Nord-Ouest" ...) also called direction
+- **Discriminator**: Additional qualifiers to distinguish similar streets within a municipality (around parentheses)
 - **Number**: For numbered streets (e.g., "1" in "1re Avenue", "100" in "100e Rue")
 - **Number Suffix**: The suffix following a number (e.g., "e" in "100e", "re" in "1re")
 
@@ -72,11 +73,16 @@ Street names in Quebec are parsed into several components to enable proper norma
 
 The Address Integrator application collects, normalizes, and consolidates street/roads and address data from multiple authoritative sources to create a comprehensive and accurate address and street name database for Quebec. By integrating these diverse data sources, the application improves address validation, geocoding, and spatial analysis capabilities.
 
+For detailed information about the data sources, normalization methodology, and validation processes, see the [Address Normalization Methodology](Methodology.md).
+
 ## Features
 
 - Data import tools for each supported data source (except property assessment roll and Adresses Québec, which must be imported separately)
+- **Interactive Street Name Validation**: Command-line tool for validating and consolidating street names across multiple data sources with human oversight for ambiguous cases
 - Normalization of road and street names with ability to correct/manually join data with different names for the same entity
 - Normalization of address components across different formats with error detection
+- **Street Name Component Parsing**: Advanced parsing of Quebec street names into semantic components (generic, specific, determinant, orientation, etc.)
+- **Multi-Source Integration**: Consolidates street names from Property Registry, Quebec Odonyms, OpenStreetMap, Statistics Canada ODA, DGEQ, and Adresses Québec
 - Spatial analysis of address and road network data (in a future version)
 - API for street names and address lookup (in a future version)
 
@@ -190,4 +196,36 @@ Postal address data including postal codes and delivery points.
 
 ## Usage
 
-Start the application:
+### Street Name Validation
+
+After importing data sources, you can validate and consolidate street names using the interactive CLI tool:
+
+```bash
+# From the rust/backend directory
+cd rust/backend
+cargo run --bin street-validator
+```
+
+This tool provides:
+- Interactive municipality selection
+- Multi-source street name comparison
+- Smart similarity detection
+- Various validation actions (keep, replace, add alternate, edit, ignore, etc.)
+- Support for proposed/under-construction streets
+- Comprehensive audit trails
+
+For detailed usage instructions, see the [Street Name Validation CLI README](rust/backend/src/cli/street_validator_README.md).
+
+### Other CLI Tools
+
+```bash
+# Parse and analyze individual street names
+cargo run --bin parse-street-name ["Street Name"]
+
+# Import various data sources (see individual README files above)
+cargo run --bin import-quebec-municipalities
+cargo run --bin import-quebec-odonyms  
+cargo run --bin import-stat-can-oda
+cargo run --bin import-dgeq
+cargo run --bin import-osm
+```

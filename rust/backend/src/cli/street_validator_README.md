@@ -27,12 +27,12 @@ A command-line interface for validating street names (odonyms) in Quebec municip
 
 ```bash
 # From the rust/backend directory
-cargo run --bin street-name-validation [--show-all]
+cargo run --bin street-validator [--stop-at-all-streets]
 ```
 
 ### Command-line Options
 
-- `--show-all` or `-s`: Show all streets in prompts, including perfect matches and streets with high confidence
+- `--stop-at-all-streets` or `-s`: Show all streets in prompts, including perfect matches and streets with high confidence
 
 ### Input Options
 
@@ -87,6 +87,7 @@ Likely Correct Street: 'avenue maple' (Sources: Property Registry, Quebec Odonym
   ignore only for this municipality (m)
   add to the investigate/validate later list (v)
   edit name (e)
+  proposed or under construction (recheck in the future) (f)
 ```
 
 ## Database Requirements
