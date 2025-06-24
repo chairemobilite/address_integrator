@@ -4,6 +4,10 @@ if (!process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS) {
     throw new Error('DB_ADRESSES_QUEBEC_TABLE_STREETS is not set');
 }
 
+if (!process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES) {
+    throw new Error('DB_ADRESSES_QUEBEC_TABLE_ADDRESSES is not set');
+}
+
 if (!process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES) {
     throw new Error('DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES is not set');
 }
@@ -17,6 +21,7 @@ if (!process.env.DB_QUEBEC_MUNICIPALITIES_SCHEMA) {
 }
 
 const aqRoutesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS;
+const aqAddressesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES;
 const municipalitiesTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES;
 const aqSchema = process.env.DB_ADRESSES_QUEBEC_SCHEMA;
 const municipalitiesSchema = process.env.DB_QUEBEC_MUNICIPALITIES_SCHEMA;
@@ -27,18 +32,18 @@ const viewName = 'adresses_quebec_street_names_by_municipality_code';
  * @returns { Promise<void> }
  */
 export const up = async function (knex: Knex): Promise<void> {
-    // Create view for unique street names by municipality code with array of route IDs
+    // Create view for unique street names by municipality code with array of route IDs and address counts
     await knex.raw(`
         CREATE VIEW ${viewName} AS
         WITH left_side_streets AS (
             SELECT 
-                idrte as route_id,
+                r.idrte as route_id,
                 (CASE WHEN r.gaodogener != '' AND r.gaodogener IS NOT NULL THEN (r.gaodogener || ' ') ELSE '' END
                 || CASE WHEN r.gaodoparti != '' AND r.gaodoparti IS NOT NULL THEN (r.gaodoparti || ' ') ELSE '' END
                 || CASE WHEN r.gaodospeci != '' AND r.gaodospeci IS NOT NULL THEN (r.gaodospeci || ' ') ELSE '' END
                 || CASE WHEN r.gaodoorien != '' AND r.gaodoorien IS NOT NULL THEN (r.gaodoorien || ' ') ELSE '' END
                 || CASE WHEN r.gaododiscr != '' AND r.gaododiscr IS NOT NULL THEN (' (' || r.gaododiscr || ')') ELSE '' END) as street_name,
-                code_int as municipality_code
+                m.code_int as municipality_code
             FROM "${aqSchema}"."${aqRoutesTableName}" r
             JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
             ON ST_Intersects(r.geog::geometry, m.geog::geometry)
@@ -49,13 +54,13 @@ export const up = async function (knex: Knex): Promise<void> {
         ),
         right_side_streets AS (
             SELECT 
-                idrte as route_id,
+                r.idrte as route_id,
                 (CASE WHEN r.drodogener != '' AND r.drodogener IS NOT NULL THEN (r.drodogener || ' ') ELSE '' END
                 || CASE WHEN r.drodoparti != '' AND r.drodoparti IS NOT NULL THEN (r.drodoparti || ' ') ELSE '' END
                 || CASE WHEN r.drodospeci != '' AND r.drodospeci IS NOT NULL THEN (r.drodospeci || ' ') ELSE '' END
                 || CASE WHEN r.drodoorien != '' AND r.drodoorien IS NOT NULL THEN (r.drodoorien || ' ') ELSE '' END
                 || CASE WHEN r.drododiscr != '' AND r.drododiscr IS NOT NULL THEN (' (' || r.drododiscr || ')') ELSE '' END) as street_name,
-                code_int as municipality_code
+                m.code_int as municipality_code
             FROM "${aqSchema}"."${aqRoutesTableName}" r
             JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
             ON ST_Intersects(r.geog::geometry, m.geog::geometry)
@@ -68,12 +73,23 @@ export const up = async function (knex: Knex): Promise<void> {
             SELECT * FROM left_side_streets
             UNION ALL
             SELECT * FROM right_side_streets
+        ),
+        streets_with_addresses AS (
+            SELECT 
+                cs.municipality_code,
+                cs.street_name,
+                cs.route_id,
+                COUNT(DISTINCT a.ogc_fid) as address_count_for_route
+            FROM combined_streets cs
+            LEFT JOIN "${aqSchema}"."${aqAddressesTableName}" a ON cs.route_id = a.idrte
+            GROUP BY cs.municipality_code, cs.street_name, cs.route_id
         )
         SELECT
             municipality_code,
             street_name,
-            array_agg(DISTINCT route_id) AS idrtes
-        FROM combined_streets
+            array_agg(DISTINCT route_id) AS idrtes,
+            SUM(address_count_for_route)::INTEGER as address_count
+        FROM streets_with_addresses
         GROUP BY municipality_code, street_name
         ORDER BY municipality_code, street_name;
     `);

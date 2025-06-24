@@ -162,6 +162,7 @@ async fn test_process_perfect_matches() {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
             dgeq_odonym_no_sequence: 12345,
+            address_count: None,
         },
     );
     street_data.dgeq.insert(
@@ -170,6 +171,7 @@ async fn test_process_perfect_matches() {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
             dgeq_odonym_no_sequence: 67890,
+            address_count: None,
         },
     );
 
@@ -180,6 +182,7 @@ async fn test_process_perfect_matches() {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
             idrtes: None,
+            address_count: None,
         },
     );
     street_data.aq_geo_routes.insert(
@@ -188,6 +191,7 @@ async fn test_process_perfect_matches() {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
             idrtes: Some(vec!["1234567890".to_string()]),
+            address_count: None,
         },
     );
 

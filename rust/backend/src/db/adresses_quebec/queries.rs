@@ -16,6 +16,7 @@ pub struct AdressesQuebecStreet {
     pub municipality_code: i32,
     pub street_name: String,
     pub idrtes: Option<Vec<String>>,
+    pub address_count: Option<i32>,
 }
 
 /// Fetch Adresses Quebec routes by municipality code
@@ -265,8 +266,8 @@ pub async fn search_aq_routes_by_name(
     Ok(routes)
 }
 
-/// Fetch street names from Adresses Quebec by municipality code using a spatial query.
-/// This function uses the adresses_quebec_streets_by_municipality_code view.
+/// Fetch street names from Adresses Quebec by municipality code with address counts
+/// Uses the adresses_quebec_street_names_by_municipality_code view which includes address counts
 pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_idrtes: bool,
@@ -277,17 +278,18 @@ pub async fn fetch_streets_by_municipality_code(
         None => &get_shared_pool(None, Some(false)).await,
     };
 
-    let idrtes_clause = if include_idrtes { "idrtes" } else { "" };
-
     let schema = get_schema();
     let view_name = "adresses_quebec_street_names_by_municipality_code";
 
-    // Use the new view to get street names with route IDs
+    let idrtes_clause = if include_idrtes { ", idrtes" } else { "" };
+
+    // Use the view which now includes address counts
     let query = format!(
         r#"
         SELECT 
             municipality_code,
-            street_name
+            street_name,
+            address_count
             {}
         FROM {}.{}
         WHERE municipality_code = $1
@@ -311,6 +313,7 @@ pub async fn fetch_streets_by_municipality_code(
             } else {
                 None
             },
+            address_count: Some(row.get("address_count")),
         })
         .collect();
 

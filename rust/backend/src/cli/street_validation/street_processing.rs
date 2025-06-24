@@ -141,48 +141,38 @@ fn collect_source_names(
     let mut dgeq_no = None;
 
     // Collect Property Registry name
-    if let Some(parsed_street) = all_parsed_streets_by_data_source
-        .get("Property Registry")
-        .unwrap()
-        .get(normalized)
-    {
-        pr_name = Some(parsed_street.original.clone());
+    if let Some(data_source) = all_parsed_streets_by_data_source.get("Property Registry") {
+        if let Some(parsed_street) = data_source.get(normalized) {
+            pr_name = Some(parsed_street.original.clone());
+        }
     }
 
     // Collect OpenStreetMap name and alt_names
-    if let Some(parsed_street) = all_parsed_streets_by_data_source
-        .get("OpenStreetMap")
-        .unwrap()
-        .get(normalized)
-    {
-        osm_name = Some(parsed_street.original.clone());
+    if let Some(data_source) = all_parsed_streets_by_data_source.get("OpenStreetMap") {
+        if let Some(parsed_street) = data_source.get(normalized) {
+            osm_name = Some(parsed_street.original.clone());
+        }
     }
 
     // Collect Adresses Quebec name
-    if let Some(parsed_street) = all_parsed_streets_by_data_source
-        .get("AQ Geo Routes")
-        .unwrap()
-        .get(normalized)
-    {
-        aq_name = Some(parsed_street.original.clone());
+    if let Some(data_source) = all_parsed_streets_by_data_source.get("AQ Geo Routes") {
+        if let Some(parsed_street) = data_source.get(normalized) {
+            aq_name = Some(parsed_street.original.clone());
+        }
     }
 
     // Collect Statistics Canada ODA name
-    if let Some(parsed_street) = all_parsed_streets_by_data_source
-        .get("Statistics Canada ODA")
-        .unwrap()
-        .get(normalized)
-    {
-        stat_can_name = Some(parsed_street.original.clone());
+    if let Some(data_source) = all_parsed_streets_by_data_source.get("Statistics Canada ODA") {
+        if let Some(parsed_street) = data_source.get(normalized) {
+            stat_can_name = Some(parsed_street.original.clone());
+        }
     }
 
     // Collect Quebec Odonym name
-    if let Some(parsed_street) = all_parsed_streets_by_data_source
-        .get("Quebec Odonyms")
-        .unwrap()
-        .get(normalized)
-    {
-        quebec_odonym_name = Some(parsed_street.original.clone());
+    if let Some(data_source) = all_parsed_streets_by_data_source.get("Quebec Odonyms") {
+        if let Some(parsed_street) = data_source.get(normalized) {
+            quebec_odonym_name = Some(parsed_street.original.clone());
+        }
     }
 
     // Collect DGEQ name and sequence number
@@ -221,16 +211,29 @@ fn collect_source_names(
 /// Find the original street name with proper capitalization and accents
 /// Prioritizes Quebec Odonyms as the official source, and avoids Property Registry
 /// which has uppercase street names and AQ Geo Routes which typically has
-/// lowercase street names
+/// lowercase street names. Also avoids Statistics Canada ODA if it's empty for the municipality.
 pub fn find_original_name(
     normalized_street: &str,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> Result<String, String> {
+    // Check if Statistics Canada ODA is empty to exclude it from consideration
+    let stat_can_oda_is_empty = all_parsed_streets_by_data_source
+        .get("Statistics Canada ODA")
+        .map(|streets| streets.is_empty())
+        .unwrap_or(true);
+
     for (data_source_name, parsed_streets) in all_parsed_streets_by_data_source {
-        if data_source_name != "Property Registry"
-            && data_source_name != "AQ Geo Routes"
-            && parsed_streets.contains_key(normalized_street)
-        {
+        // Skip problematic sources
+        if data_source_name == "Property Registry" || data_source_name == "AQ Geo Routes" {
+            continue;
+        }
+
+        // Skip Statistics Canada ODA if it's empty
+        if data_source_name == "Statistics Canada ODA" && stat_can_oda_is_empty {
+            continue;
+        }
+
+        if parsed_streets.contains_key(normalized_street) {
             return Ok(parsed_streets
                 .get(normalized_street)
                 .unwrap()

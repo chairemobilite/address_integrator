@@ -84,11 +84,13 @@ pub fn get_osm_alt_names(
 /// If stop_at_all_streets is true, we show all streets including those with existing validations
 /// If stop_at_all_streets is false, we show only streets missing from at least one source, exclude ignored ones,
 /// and exclude streets that already have validation actions
+/// exclude_empty_sources: if true, empty data sources are excluded from the "all sources" check
 pub fn categorize_normalizeds(
     all_normalizeds: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     existing_combined_group: &CombinedStreetGroup,
     stop_at_all_streets: bool,
+    exclude_empty_sources: bool,
 ) -> (
     HashSet<String>,
     HashSet<String>,
@@ -128,7 +130,17 @@ pub fn categorize_normalizeds(
 
         let sources_count =
             get_sources_for_normalized(normalized, all_parsed_streets_by_data_source).len();
-        let total_sources = all_parsed_streets_by_data_source.len();
+
+        // Calculate effective total sources based on exclude_empty_sources flag
+        let total_sources = if exclude_empty_sources {
+            // Only count non-empty data sources
+            all_parsed_streets_by_data_source
+                .iter()
+                .filter(|(_, streets)| !streets.is_empty())
+                .count()
+        } else {
+            all_parsed_streets_by_data_source.len()
+        };
 
         if !is_ignored && sources_count == total_sources {
             has_all_sources = true;

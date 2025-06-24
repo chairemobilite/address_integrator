@@ -98,6 +98,18 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
         all_normalizeds.extend(parsed_streets.keys().cloned());
     }
 
+    // Check if Statistics Canada ODA data is empty for this municipality
+    let stat_can_oda_is_empty = all_parsed_streets_by_data_source
+        .get("Statistics Canada ODA")
+        .map(|streets| streets.is_empty())
+        .unwrap_or(true);
+
+    if stat_can_oda_is_empty {
+        println!(
+            "   Statistics Canada ODA data is empty for this municipality - excluding from 'all sources' check",
+        );
+    }
+
     // Categorize streets into different sets
     let (
         normalizeds_to_ignore,
@@ -111,6 +123,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
         &all_parsed_streets_by_data_source,
         &existing_combined_group,
         stop_at_all_streets,
+        stat_can_oda_is_empty, // exclude empty sources from "all sources" check
     );
 
     // Display count of streets by coverage in data sources + count of ignored streets:

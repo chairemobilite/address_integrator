@@ -186,6 +186,7 @@ pub struct DgeqStreet {
     pub municipality_code: i32, // Municipality code from municipalities table
     pub street_name: String,    // Using full_name_normal from odonyms
     pub dgeq_odonym_no_sequence: i32, // Using no_sequence from odonyms
+    pub address_count: Option<i32>, // Count of addresses for this street
 }
 
 /// Fetch street names from DGEQ by municipality code
@@ -206,22 +207,30 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
     let odonyms_table = get_full_odonyms_table();
     let municipalities_table = get_full_municipalities_table();
 
-    // Query to get distinct street names from DGEQ odonyms
-    // Join with municipalities to get the municipality code
+    // Query to get distinct street names from DGEQ odonyms with address counts
+    // Join with municipalities to get the municipality code and addresses to get counts
+    let addresses_table =
+        std::env::var("DB_DGEQ_TABLE_ADDRESSES").unwrap_or_else(|_| "addresses".to_string());
+    let schema = std::env::var("DB_DGEQ_SCHEMA").unwrap_or_else(|_| "dgeq".to_string());
+    let full_addresses_table = format!("\"{}\".\"{}\"", schema, addresses_table);
+
     let query = format!(
         r#"
         SELECT
             m.code_int as municipality_code,
             o.full_name_normal as street_name,
-            o.no_sequence as dgeq_odonym_no_sequence
+            o.no_sequence as dgeq_odonym_no_sequence,
+            COUNT(a.no_sequence)::INTEGER as address_count
         FROM {} o
         INNER JOIN {} m ON o.no_sequence_municipality = m.no_sequence
+        LEFT JOIN {} a ON o.no_sequence = a.no_sequence_odonym
         WHERE m.code_int = $1 
           AND o.full_name_normal IS NOT NULL 
           AND o.full_name_normal != ''
+        GROUP BY m.code_int, o.full_name_normal, o.no_sequence
         ORDER BY street_name
         "#,
-        odonyms_table, municipalities_table
+        odonyms_table, municipalities_table, full_addresses_table
     );
 
     let rows = sqlx::query(&query)
@@ -235,6 +244,7 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
+            address_count: Some(row.get("address_count")),
         };
         street_names.push(street_name);
     }
@@ -290,6 +300,7 @@ pub async fn search_streets_by_pattern(
                 municipality_code: row.try_get("municipality_code")?,
                 street_name: row.try_get("street_name")?,
                 dgeq_odonym_no_sequence: row.try_get("dgeq_odonym_no_sequence")?,
+                address_count: None, // Will be populated by a separate function if needed
             })
         })
         .collect::<Result<Vec<DgeqStreet>, sqlx::Error>>()?;
@@ -331,6 +342,7 @@ mod tests {
             municipality_code: 12345,
             street_name: "Rue Principale".to_string(),
             dgeq_odonym_no_sequence: 123456,
+            address_count: None,
         };
         assert_eq!(street_name.municipality_code, 12345);
         assert_eq!(street_name.street_name, "Rue Principale");

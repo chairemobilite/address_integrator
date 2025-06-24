@@ -9,6 +9,7 @@ use crate::cli::street_validation::models::{
     get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
     DATA_SOURCES,
 };
+
 use crate::db::quebec_municipalities::queries::Municipality;
 use shared::types::parsed_street::ParsedStreet;
 
@@ -202,17 +203,24 @@ pub fn display_pre_validation_stats(
             .to_string()
             .cyan()
     );
+    let stat_can_oda_count = all_streets_by_data_source.stat_can_oda.len();
+    let stat_can_oda_text = if stat_can_oda_count == 0 {
+        format!(
+            "{} unique street names (empty - excluded from 'all sources' check)",
+            stat_can_oda_count
+        )
+        .red()
+    } else {
+        format!("{} unique street names", stat_can_oda_count).cyan()
+    };
+
     println!(
-        "      • {} ({}): {} unique street names",
+        "      • {} ({}): {}",
         "Statistics Canada ODA".cyan(),
         get_abbreviation_from_normal("Statistics Canada ODA")
             .unwrap()
             .cyan(),
-        all_streets_by_data_source
-            .stat_can_oda
-            .len()
-            .to_string()
-            .cyan()
+        stat_can_oda_text
     );
     println!(
         "      • {} ({}): {} unique street names",
@@ -438,9 +446,42 @@ pub fn display_potential_matches(
             .map(|parsed| &parsed.original)
             .unwrap_or(normalized2);
 
+        // Get address counts for AQ and DGEQ sources if available
+        let address_counts_text = if match_sources.iter().any(|s| s == "AQ Geo Routes")
+            || match_sources.iter().any(|s| s == "DGEQ")
+        {
+            let mut counts = Vec::new();
+
+            // Check AQ address count
+            if match_sources.iter().any(|s| s == "AQ Geo Routes") {
+                if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized2) {
+                    if let Some(count) = aq_street.address_count {
+                        counts.push(format!("AQ:{}", count));
+                    }
+                }
+            }
+
+            // Check DGEQ address count
+            if match_sources.iter().any(|s| s == "DGEQ") {
+                if let Some(dgeq_street) = all_streets_by_data_source.dgeq.get(normalized2) {
+                    if let Some(count) = dgeq_street.address_count {
+                        counts.push(format!("DGEQ:{}", count));
+                    }
+                }
+            }
+
+            if !counts.is_empty() {
+                format!(" [{}]", counts.join(",")).cyan().to_string()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        };
+
         // Format the line differently based on match strength
         let match_line = format!(
-            " {}. {} (Core {}, Global {}) [{}]{}",
+            " {}. {} (Core {}, Global {}) [{}]{}{}",
             idx + 1,
             if is_strong_match {
                 display_original_name.blue().bold()
@@ -464,6 +505,7 @@ pub fn display_potential_matches(
                     .dimmed()
             },
             abbreviated_sources.join("/"),
+            address_counts_text,
             match_alt_names_text
         );
 

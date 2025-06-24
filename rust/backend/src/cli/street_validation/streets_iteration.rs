@@ -57,15 +57,43 @@ pub async fn iterate_for_validation(
             .collect::<Vec<_>>()
             .join("|");
 
+        // Get address counts for current street if available
+        let mut address_count_info = Vec::new();
+
+        // Check AQ address count
+        if sources.iter().any(|s| s == "AQ Geo Routes") {
+            if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized1) {
+                if let Some(count) = aq_street.address_count {
+                    address_count_info.push(format!("AQ:{}", count));
+                }
+            }
+        }
+
+        // Check DGEQ address count
+        if sources.iter().any(|s| s == "DGEQ") {
+            if let Some(dgeq_street) = all_streets_by_data_source.dgeq.get(normalized1) {
+                if let Some(count) = dgeq_street.address_count {
+                    address_count_info.push(format!("DGEQ:{}", count));
+                }
+            }
+        }
+
+        let address_count_text = if !address_count_info.is_empty() {
+            format!(" [{}]", address_count_info.join(","))
+        } else {
+            String::new()
+        };
+
         println!(
-            "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {} {}",
+            "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
             idx + 1,
             total_count,
             parsed_street1.original.cyan(),
             parsed_street1.corrected.green(),
             normalized1.magenta().italic(),
             sources_abbrev_for_display,
-            if is_in_all_sources { "(All)" } else { "" }
+            address_count_text.cyan(),
+            if is_in_all_sources { " (All)" } else { "" }
         );
 
         // Display street components
