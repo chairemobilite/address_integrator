@@ -38,11 +38,11 @@ export const up = async function (knex: Knex): Promise<void> {
         WITH left_side_streets AS (
             SELECT 
                 r.idrte as route_id,
-                (CASE WHEN r.gaodogener != '' AND r.gaodogener IS NOT NULL THEN (r.gaodogener || ' ') ELSE '' END
+                REPLACE(CASE WHEN r.gaodogener != '' AND r.gaodogener IS NOT NULL THEN (r.gaodogener || ' ') ELSE '' END
                 || CASE WHEN r.gaodoparti != '' AND r.gaodoparti IS NOT NULL THEN (r.gaodoparti || ' ') ELSE '' END
                 || CASE WHEN r.gaodospeci != '' AND r.gaodospeci IS NOT NULL THEN (r.gaodospeci || ' ') ELSE '' END
                 || CASE WHEN r.gaodoorien != '' AND r.gaodoorien IS NOT NULL THEN (r.gaodoorien || ' ') ELSE '' END
-                || CASE WHEN r.gaododiscr != '' AND r.gaododiscr IS NOT NULL THEN (' (' || r.gaododiscr || ')') ELSE '' END) as street_name,
+                || CASE WHEN r.gaododiscr != '' AND r.gaododiscr IS NOT NULL THEN (' (' || r.gaododiscr || ')') ELSE '' END, ''' ','''') as street_name,
                 m.code_int as municipality_code
             FROM "${aqSchema}"."${aqRoutesTableName}" r
             JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
@@ -55,11 +55,11 @@ export const up = async function (knex: Knex): Promise<void> {
         right_side_streets AS (
             SELECT 
                 r.idrte as route_id,
-                (CASE WHEN r.drodogener != '' AND r.drodogener IS NOT NULL THEN (r.drodogener || ' ') ELSE '' END
+                REPLACE(CASE WHEN r.drodogener != '' AND r.drodogener IS NOT NULL THEN (r.drodogener || ' ') ELSE '' END
                 || CASE WHEN r.drodoparti != '' AND r.drodoparti IS NOT NULL THEN (r.drodoparti || ' ') ELSE '' END
                 || CASE WHEN r.drodospeci != '' AND r.drodospeci IS NOT NULL THEN (r.drodospeci || ' ') ELSE '' END
                 || CASE WHEN r.drodoorien != '' AND r.drodoorien IS NOT NULL THEN (r.drodoorien || ' ') ELSE '' END
-                || CASE WHEN r.drododiscr != '' AND r.drododiscr IS NOT NULL THEN (' (' || r.drododiscr || ')') ELSE '' END) as street_name,
+                || CASE WHEN r.drododiscr != '' AND r.drododiscr IS NOT NULL THEN (' (' || r.drododiscr || ')') ELSE '' END, ''' ','''') as street_name,
                 m.code_int as municipality_code
             FROM "${aqSchema}"."${aqRoutesTableName}" r
             JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m

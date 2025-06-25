@@ -22,16 +22,18 @@ export const up = async function (knex: Knex): Promise<void> {
         SELECT
             addr.code_int as municipality_code,
             TRIM(
-                REGEXP_REPLACE(
+            REPLACE(
+                REPLACE(
                     CONCAT_WS(' ',
-                        REPLACE(cga.descriptio, ''', ''''),
-                        REPLACE(cla.descriptio, ''', ''''),
-                        REPLACE(addr.address_street_name, ''', ''''),
-                        REPLACE(coa.descriptio, ''', '''')
+                        cga.descriptio,
+                        cla.descriptio,
+                        addr.address_street_name,
+                        coa.descriptio
                     ),
+                    '’',
+                    ''''),
                     ''' ',
-                    '''',
-                    'g'
+                    ''''
                 )
             ) AS street_name,
             array_agg(DISTINCT addr.id_provinc) AS id_provincs

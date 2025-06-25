@@ -167,7 +167,7 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
         r#"
         SELECT 
             code_int, 
-            TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))) as street_name
+            REPLACE(TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))), ''' ','''') as street_name
         FROM {}
         WHERE code_int = $1
         ORDER BY street_name
