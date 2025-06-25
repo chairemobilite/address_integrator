@@ -80,6 +80,35 @@ pub fn get_osm_alt_names(
     }
 }
 
+/// Find the original street name with proper priority order for display
+/// Priority order: QO (Quebec Odonyms), AQ (AQ Geo Routes), OSM (OpenStreetMap),
+/// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
+pub fn find_original_name_with_priority(
+    normalized_street: &str,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+) -> Option<String> {
+    // Define priority order of data sources
+    let priority_sources = [
+        "Quebec Odonyms",
+        "AQ Geo Routes",
+        "OpenStreetMap",
+        "Statistics Canada ODA",
+        "DGEQ",
+        "Property Registry",
+    ];
+
+    // Check each source in priority order
+    for source_name in &priority_sources {
+        if let Some(parsed_streets) = all_parsed_streets_by_data_source.get(*source_name) {
+            if let Some(parsed_street) = parsed_streets.get(normalized_street) {
+                return Some(parsed_street.original.clone());
+            }
+        }
+    }
+
+    None
+}
+
 /// Get the streets to validate (iterate over)
 /// If stop_at_all_streets is true, we show all streets including those with existing validations
 /// If stop_at_all_streets is false, we show only streets missing from at least one source, exclude ignored ones,
@@ -116,11 +145,17 @@ pub fn categorize_normalizeds(
     for normalized in all_normalizeds {
         let mut has_combined_data = false;
         let mut is_ignored = false;
+        let mut is_errored = false;
         let mut has_all_sources = false;
 
         if existing_combined_group.is_ignored(&normalized) {
             is_ignored = true;
             normalizeds_to_ignore.insert(normalized.clone());
+        }
+
+        if existing_combined_group.is_errored(&normalized) {
+            is_errored = true;
+            normalizeds_to_ignore.insert(normalized.clone()); // Treat errored as ignored for iteration
         }
 
         if existing_combined_group.has_combined(&normalized) {
@@ -142,10 +177,10 @@ pub fn categorize_normalizeds(
             all_parsed_streets_by_data_source.len()
         };
 
-        if !is_ignored && sources_count == total_sources {
+        if !is_ignored && !is_errored && sources_count == total_sources {
             has_all_sources = true;
             normalizeds_with_all_sources.insert(normalized.clone());
-        } else if !is_ignored {
+        } else if !is_ignored && !is_errored {
             normalizeds_with_missing_sources.insert(normalized.clone());
         }
 
@@ -153,11 +188,11 @@ pub fn categorize_normalizeds(
             normalizeds_to_iterate.insert(normalized.clone());
             normalizeds_to_match_with.insert(normalized.clone());
         } else {
-            if !is_ignored && !has_combined_data && !has_all_sources {
+            if !is_ignored && !is_errored && !has_combined_data && !has_all_sources {
                 normalizeds_to_iterate.insert(normalized.clone());
             }
 
-            if !is_ignored {
+            if !is_ignored && !is_errored {
                 normalizeds_to_match_with.insert(normalized.clone());
             }
         }

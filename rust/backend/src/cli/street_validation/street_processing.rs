@@ -209,42 +209,19 @@ fn collect_source_names(
 }
 
 /// Find the original street name with proper capitalization and accents
-/// Prioritizes Quebec Odonyms as the official source, and avoids Property Registry
-/// which has uppercase street names and AQ Geo Routes which typically has
-/// lowercase street names. Also avoids Statistics Canada ODA if it's empty for the municipality.
+/// Uses priority order: QO (Quebec Odonyms), AQ (AQ Geo Routes), OSM (OpenStreetMap),
+/// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
 pub fn find_original_name(
     normalized_street: &str,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> Result<String, String> {
-    // Check if Statistics Canada ODA is empty to exclude it from consideration
-    let stat_can_oda_is_empty = all_parsed_streets_by_data_source
-        .get("Statistics Canada ODA")
-        .map(|streets| streets.is_empty())
-        .unwrap_or(true);
+    use crate::cli::street_validation::helpers::find_original_name_with_priority;
 
-    for (data_source_name, parsed_streets) in all_parsed_streets_by_data_source {
-        // Skip problematic sources
-        if data_source_name == "Property Registry" || data_source_name == "AQ Geo Routes" {
-            continue;
-        }
-
-        // Skip Statistics Canada ODA if it's empty
-        if data_source_name == "Statistics Canada ODA" && stat_can_oda_is_empty {
-            continue;
-        }
-
-        if parsed_streets.contains_key(normalized_street) {
-            return Ok(parsed_streets
-                .get(normalized_street)
-                .unwrap()
-                .original
-                .clone());
-        }
+    match find_original_name_with_priority(normalized_street, all_parsed_streets_by_data_source) {
+        Some(name) => Ok(name),
+        None => Err(format!(
+            "No proper name found for street: {}",
+            normalized_street
+        )),
     }
-
-    // If not found in any source, return an error
-    Err(format!(
-        "No proper name found for street: {}",
-        normalized_street
-    ))
 }

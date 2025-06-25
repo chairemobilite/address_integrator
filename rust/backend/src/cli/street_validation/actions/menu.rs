@@ -16,6 +16,7 @@ pub enum ActionMode {
 
 use crate::cli::street_validation::actions::add_alternate::process_add_alternate_action;
 use crate::cli::street_validation::actions::edit::process_edit_action;
+use crate::cli::street_validation::actions::error::process_error_action;
 use crate::cli::street_validation::actions::future::process_future_action;
 use crate::cli::street_validation::actions::ignore::process_ignore_action;
 use crate::cli::street_validation::actions::keep::process_keep_action;
@@ -120,6 +121,19 @@ pub async fn handle_menu_selection(
                 sources,
                 municipality_code,
                 existing_data,
+                all_streets_by_data_source,
+                all_parsed_streets_by_data_source,
+            )
+            .await?;
+            Ok((true, None))
+        }
+        "x" => {
+            // "error - needs correction at data source level"
+            process_error_action(
+                street_name,
+                normalized,
+                sources,
+                municipality_code,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
             )

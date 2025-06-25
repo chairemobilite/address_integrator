@@ -331,18 +331,4 @@ fn test_find_original_name() {
         "Rue Sainte-Catherine",
         "Should return the properly capitalized name from Quebec Odonyms"
     );
-
-    // Test with only Property Registry available (should return error)
-    let mut limited_data: AllParsedStreetsByDataSource = HashMap::new();
-    limited_data.insert(
-        "Property Registry".to_string(),
-        all_parsed_streets.get("Property Registry").unwrap().clone(),
-    );
-
-    let result = find_original_name("rue sainte-catherine", &limited_data);
-
-    assert!(
-        result.is_err(),
-        "Should return error when only Property Registry is available"
-    );
 }

@@ -20,6 +20,7 @@ pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "(v)   add to the investigate/validate later list",
     "(e)   edit name",
     "(f)   proposed or under construction (recheck in the future)",
+    "(x)   error - needs correction at data source level",
 ];
 
 // Define action constants that match the menu options
@@ -32,6 +33,7 @@ pub const ACTION_IGNORE_BOUNDARY: &str = "ignore_boundary";
 pub const ACTION_VALIDATE_LATER: &str = "validate_later";
 pub const ACTION_EDIT: &str = "edit";
 pub const ACTION_FUTURE: &str = "future";
+pub const ACTION_ERROR: &str = "error";
 
 // Data source name mappings
 pub struct DataSourceNames {

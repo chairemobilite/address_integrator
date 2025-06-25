@@ -7,8 +7,8 @@ use crate::cli::street_validation::helpers::categorize_normalizeds;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::process_perfect_matches;
 use crate::cli::street_validation::utils::display::{
-    display_count_of_streets_by_coverage_and_ignored, display_ignored_streets,
-    display_municipality_info, display_streets_in_all_sources,
+    display_count_of_streets_by_coverage_and_ignored, display_errored_streets,
+    display_ignored_streets, display_municipality_info, display_streets_in_all_sources,
     display_streets_missing_from_at_least_one_source,
 };
 
@@ -148,6 +148,16 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
 
     // Display all normalized street names that are ignored
     display_ignored_streets(&normalizeds_to_ignore);
+
+    // Get errored streets for display
+    let normalizeds_errored: HashSet<String> = existing_combined_group
+        .errored_by_normalized
+        .keys()
+        .cloned()
+        .collect();
+
+    // Display all normalized street names that are errored
+    display_errored_streets(&normalizeds_errored);
 
     // Export input data to CSV files (one file per data source)
     println!();

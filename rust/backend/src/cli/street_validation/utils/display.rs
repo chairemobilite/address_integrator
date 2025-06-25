@@ -4,7 +4,7 @@ use colored::*;
 use std::collections::HashSet;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::helpers::get_osm_alt_names;
+use crate::cli::street_validation::helpers::{find_original_name_with_priority, get_osm_alt_names};
 use crate::cli::street_validation::models::{
     get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
     DATA_SOURCES,
@@ -389,6 +389,18 @@ pub fn display_ignored_streets(normalizeds_to_ignore: &HashSet<String>) {
     }
 }
 
+pub fn display_errored_streets(normalizeds_errored: &HashSet<String>) {
+    if !normalizeds_errored.is_empty() {
+        println!(
+            "\n   {} Streets with errors (need data source correction):",
+            "❌".red()
+        );
+        for street in normalizeds_errored {
+            println!("      • {}", street.red().bold());
+        }
+    }
+}
+
 /// Display potential matches with similarity scores
 /// Returns the number of matches displayed (for validation)
 pub fn display_potential_matches(
@@ -439,12 +451,10 @@ pub fn display_potential_matches(
             })
             .collect();
 
-        // Get the original name for display
-        let display_original_name = all_parsed_streets_by_data_source
-            .values()
-            .find_map(|source_data| source_data.get(normalized2.as_str()))
-            .map(|parsed| &parsed.original)
-            .unwrap_or(normalized2);
+        // Get the original name for display using priority order: QO, AQ, OSM, ODA, DGEQ, PR
+        let prioritized_name =
+            find_original_name_with_priority(normalized2, all_parsed_streets_by_data_source);
+        let display_original_name = prioritized_name.as_deref().unwrap_or(normalized2);
 
         // Get address counts for AQ and DGEQ sources if available
         let address_counts_text = if match_sources.iter().any(|s| s == "AQ Geo Routes")
@@ -480,30 +490,42 @@ pub fn display_potential_matches(
         };
 
         // Format the line differently based on match strength
+        let formatted_name = if is_strong_match {
+            display_original_name.blue().bold().to_string()
+        } else {
+            display_original_name.blue().dimmed().to_string()
+        };
+
+        let formatted_specific = if is_strong_match {
+            format!("{}%", specific_similarity_percentage)
+                .green()
+                .bold()
+                .to_string()
+        } else {
+            format!("{}%", specific_similarity_percentage)
+                .green()
+                .dimmed()
+                .to_string()
+        };
+
+        let formatted_global = if is_strong_match {
+            format!("{}%", global_similarity_percentage)
+                .yellow()
+                .bold()
+                .to_string()
+        } else {
+            format!("{}%", global_similarity_percentage)
+                .yellow()
+                .dimmed()
+                .to_string()
+        };
+
         let match_line = format!(
             " {}. {} (Core {}, Global {}) [{}]{}{}",
             idx + 1,
-            if is_strong_match {
-                display_original_name.blue().bold()
-            } else {
-                display_original_name.blue().dimmed()
-            },
-            if is_strong_match {
-                format!("{}%", specific_similarity_percentage)
-                    .green()
-                    .bold()
-            } else {
-                format!("{}%", specific_similarity_percentage)
-                    .green()
-                    .dimmed()
-            },
-            if is_strong_match {
-                format!("{}%", global_similarity_percentage).yellow().bold()
-            } else {
-                format!("{}%", global_similarity_percentage)
-                    .yellow()
-                    .dimmed()
-            },
+            formatted_name,
+            formatted_specific,
+            formatted_global,
             abbreviated_sources.join("/"),
             address_counts_text,
             match_alt_names_text

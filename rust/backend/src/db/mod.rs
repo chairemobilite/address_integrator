@@ -34,6 +34,7 @@ pub mod property_registry {
 }
 
 pub mod combined {
+    pub mod combined_streets_errored;
     pub mod combined_streets_ignored;
     pub mod connection;
     pub mod queries;

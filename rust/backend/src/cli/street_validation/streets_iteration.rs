@@ -42,11 +42,36 @@ pub async fn iterate_for_validation(
         let _is_missing_from_sources = normalizeds_with_missing_sources.contains(normalized1);
         let _is_in_existing_combined = normalizeds_with_existing_combined.contains(normalized1);
 
-        // get the parsed street name object from the first matching data source
-        let parsed_street1 = all_parsed_streets_by_data_source
-            .values()
-            .find_map(|source_data| source_data.get(normalized1))
-            .unwrap();
+        // get the parsed street name object from the first matching data source using priority order
+        use crate::cli::street_validation::helpers::find_original_name_with_priority;
+
+        let prioritized_original_name =
+            find_original_name_with_priority(normalized1, all_parsed_streets_by_data_source);
+
+        // Get the parsed street object from the prioritized source or fallback to first available
+        let parsed_street1 = if let Some(priority_name) = &prioritized_original_name {
+            // Find the source that has this prioritized name
+            all_parsed_streets_by_data_source
+                .values()
+                .find_map(|source_data| {
+                    source_data
+                        .get(normalized1)
+                        .filter(|parsed| &parsed.original == priority_name)
+                })
+                .or_else(|| {
+                    // Fallback to first available if something goes wrong
+                    all_parsed_streets_by_data_source
+                        .values()
+                        .find_map(|source_data| source_data.get(normalized1))
+                })
+                .unwrap()
+        } else {
+            // Fallback to first available
+            all_parsed_streets_by_data_source
+                .values()
+                .find_map(|source_data| source_data.get(normalized1))
+                .unwrap()
+        };
 
         // Check if this street is present in all sources
         let sources = get_sources_for_normalized(&normalized1, &all_parsed_streets_by_data_source);
