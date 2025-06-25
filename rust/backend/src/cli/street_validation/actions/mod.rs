@@ -6,4 +6,5 @@ pub mod ignore;
 pub mod keep;
 pub mod menu;
 pub mod replace;
+pub mod search;
 pub mod validate_later;

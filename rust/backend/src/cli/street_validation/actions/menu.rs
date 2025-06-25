@@ -23,6 +23,9 @@ use crate::cli::street_validation::actions::keep::process_keep_action;
 use crate::cli::street_validation::actions::replace::{
     process_replace_action, process_replace_action_with_match_number,
 };
+use crate::cli::street_validation::actions::search::{
+    process_search_add_alternate_action, process_search_replace_action,
+};
 use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
@@ -71,6 +74,46 @@ pub async fn handle_menu_selection(
                 "➕".yellow()
             );
             Ok((false, Some(ActionMode::AddAlternate)))
+        }
+        "s" => {
+            // "search for another street name" - only available in Replace or AddAlternate modes
+            match action_mode {
+                Some(ActionMode::Replace) => {
+                    process_search_replace_action(
+                        street_name,
+                        normalized,
+                        sources,
+                        municipality_code,
+                        existing_data,
+                        all_streets_by_data_source,
+                        all_parsed_streets_by_data_source,
+                        normalizeds_to_match_with,
+                    )
+                    .await?;
+                    Ok((true, None))
+                }
+                Some(ActionMode::AddAlternate) => {
+                    process_search_add_alternate_action(
+                        street_name,
+                        normalized,
+                        sources,
+                        municipality_code,
+                        existing_data,
+                        all_streets_by_data_source,
+                        all_parsed_streets_by_data_source,
+                        normalizeds_to_match_with,
+                    )
+                    .await?;
+                    Ok((true, None))
+                }
+                None => {
+                    println!(
+                        "  {} Search is only available in Replace (r) or Add Alternate (a) mode",
+                        "⚠️".yellow()
+                    );
+                    Ok((false, None))
+                }
+            }
         }
         "i" => {
             // "ignore for all municipalities (i)"
@@ -252,33 +295,57 @@ pub async fn get_user_action(
         print!("{}", prompt_text.cyan());
         io::stdout().flush()?;
 
-        // --- Simplified Input Logic ---
-        terminal::enable_raw_mode()?;
-        let selection_char = loop {
-            if let Event::Key(key_event) = event::read()? {
-                // Handle Ctrl-C to exit gracefully
-                if key_event.modifiers == KeyModifiers::CONTROL
-                    && key_event.code == KeyCode::Char('c')
-                {
-                    terminal::disable_raw_mode()?;
-                    println!("\r\nAborting...");
-                    std::process::exit(0);
-                }
+        // Get user input
+        print!("Select an option: ");
+        io::stdout().flush()?;
 
-                break match key_event.code {
-                    KeyCode::Char(c) => Some(c),
-                    KeyCode::Esc => None,
-                    _ => continue, // Ignore other keys
-                };
+        // Smart input handling: wait for Enter if user types a digit, immediate for letters
+        let input = loop {
+            if let Ok(_) = terminal::enable_raw_mode() {
+                if let Ok(Event::Key(key_event)) = event::read() {
+                    terminal::disable_raw_mode()?;
+
+                    match key_event.code {
+                        KeyCode::Char(c) if c.is_ascii_digit() => {
+                            // For digits, print the character and wait for full line
+                            print!("{}", c);
+                            io::stdout().flush()?;
+
+                            let mut line = String::new();
+                            line.push(c);
+                            io::stdin().read_line(&mut line)?;
+                            break line.trim().to_string();
+                        }
+                        KeyCode::Char(c) if key_event.modifiers == KeyModifiers::NONE => {
+                            // For letters, process immediately
+                            println!("{}", c);
+                            break c.to_string();
+                        }
+                        KeyCode::Enter => {
+                            println!();
+                            break String::new();
+                        }
+                        _ => {
+                            terminal::disable_raw_mode()?;
+                            continue;
+                        }
+                    }
+                } else {
+                    terminal::disable_raw_mode()?;
+                    continue;
+                }
+            } else {
+                // Fallback to line input if raw mode not supported
+                let mut line = String::new();
+                io::stdin().read_line(&mut line)?;
+                break line.trim().to_string();
             }
         };
-        terminal::disable_raw_mode()?;
-        // --- End Simplified Input Logic ---
 
-        let result = if let Some(c) = selection_char {
-            println!("'{}' key pressed.", c);
+        let result = if !input.is_empty() {
+            println!("'{}' entered.", input);
             handle_menu_selection(
-                &c.to_string(),
+                &input,
                 street_name,
                 normalized,
                 sources,
@@ -291,8 +358,8 @@ pub async fn get_user_action(
             )
             .await
         } else {
-            println!("'Esc' key pressed.");
-            Ok((true, None)) // Treat Esc as "handled" to prevent exiting the whole process
+            println!("Empty input.");
+            Ok((false, current_action_mode)) // Continue with current mode
         };
 
         match result {

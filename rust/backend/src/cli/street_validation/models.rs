@@ -14,6 +14,7 @@ pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "(k)   keep as is as a separate street name",
     "(r/#) replace by similar name found in other sources",
     "(a)   add as alternate name",
+    "(s)   search for another street name",
     "(i)   ignore for all municipalities",
     "(b)   ignore (street touches boundary but not in municipality)",
     "(m)   ignore only for this municipality",
@@ -27,6 +28,7 @@ pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
 pub const ACTION_KEEP: &str = "keep";
 pub const ACTION_REPLACE: &str = "replace";
 pub const ACTION_ADD_ALTERNATE: &str = "add_alternate";
+pub const ACTION_SEARCH: &str = "search";
 pub const ACTION_IGNORE_ALL: &str = "ignore_all";
 pub const ACTION_IGNORE_MUNICIPALITY: &str = "ignore_municipality";
 pub const ACTION_IGNORE_BOUNDARY: &str = "ignore_boundary";
