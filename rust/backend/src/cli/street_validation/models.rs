@@ -22,6 +22,7 @@ pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "(e)   edit name",
     "(f)   proposed or under construction (recheck in the future)",
     "(x)   error - needs correction at data source level",
+    "(c)   edit a custom street",
 ];
 
 // Define action constants that match the menu options

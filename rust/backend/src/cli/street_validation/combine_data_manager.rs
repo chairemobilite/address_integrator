@@ -409,3 +409,109 @@ pub async fn save_errored_street(
 
     Ok(())
 }
+
+/// Delete all existing data for a street (combined, validations, ignored, errored)
+/// This is used when editing a custom street to clear previous data before applying new actions
+pub async fn delete_existing_street_data(normalized: &str, municipality_code: i32) -> Result<()> {
+    println!(
+        "  {} Deleting existing data for street: {}",
+        "🗑️".yellow(),
+        normalized
+    );
+
+    // Delete from combined_street_validations first (due to foreign key constraints)
+    match crate::db::combined::queries::delete_validations_by_old_normalized(
+        normalized,
+        municipality_code,
+    )
+    .await
+    {
+        Ok(count) => {
+            if count > 0 {
+                println!("    {} Deleted {} validation records", "✓".green(), count);
+            }
+        }
+        Err(e) => {
+            println!(
+                "    {} Warning: Error deleting validations: {}",
+                "⚠️".yellow(),
+                e
+            );
+        }
+    }
+
+    // Delete from combined_streets
+    match crate::db::combined::queries::delete_combined_by_normalized(normalized, municipality_code)
+        .await
+    {
+        Ok(count) => {
+            if count > 0 {
+                println!(
+                    "    {} Deleted {} combined street records",
+                    "✓".green(),
+                    count
+                );
+            }
+        }
+        Err(e) => {
+            println!(
+                "    {} Warning: Error deleting combined streets: {}",
+                "⚠️".yellow(),
+                e
+            );
+        }
+    }
+
+    // Delete from combined_streets_ignored
+    match crate::db::combined::combined_streets_ignored::queries::delete_ignored_by_normalized(
+        normalized,
+        Some(municipality_code),
+    )
+    .await
+    {
+        Ok(count) => {
+            if count > 0 {
+                println!(
+                    "    {} Deleted {} ignored street records",
+                    "✓".green(),
+                    count
+                );
+            }
+        }
+        Err(e) => {
+            println!(
+                "    {} Warning: Error deleting ignored streets: {}",
+                "⚠️".yellow(),
+                e
+            );
+        }
+    }
+
+    // Delete from combined_errors
+    match crate::db::combined::combined_streets_errored::queries::delete_errored_by_normalized(
+        normalized,
+        municipality_code,
+    )
+    .await
+    {
+        Ok(count) => {
+            if count > 0 {
+                println!(
+                    "    {} Deleted {} errored street records",
+                    "✓".green(),
+                    count
+                );
+            }
+        }
+        Err(e) => {
+            println!(
+                "    {} Warning: Error deleting errored streets: {}",
+                "⚠️".yellow(),
+                e
+            );
+        }
+    }
+
+    println!("  {} Existing data cleanup completed", "✅".green());
+    Ok(())
+}

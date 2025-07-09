@@ -133,3 +133,42 @@ pub async fn insert_ignored(ignored_street: &CombinedStreetIgnored) -> Result<i3
     let id: i32 = row.get("id");
     Ok(id)
 }
+
+/// Delete ignored street by normalized name for a specific municipality or globally
+pub async fn delete_ignored_by_normalized(
+    normalized: &str,
+    municipality_code: Option<i32>,
+) -> Result<u64> {
+    let pool = get_shared_pool(None, Some(false)).await;
+    let table = get_full_combined_streets_ignored_table();
+
+    let query = if let Some(_code) = municipality_code {
+        format!(
+            r#"
+            DELETE FROM {}
+            WHERE normalized = $1 AND municipality_code = $2
+            "#,
+            table
+        )
+    } else {
+        format!(
+            r#"
+            DELETE FROM {}
+            WHERE normalized = $1 AND municipality_code IS NULL
+            "#,
+            table
+        )
+    };
+
+    let result = if let Some(code) = municipality_code {
+        sqlx::query(&query)
+            .bind(normalized)
+            .bind(code)
+            .execute(&pool)
+            .await?
+    } else {
+        sqlx::query(&query).bind(normalized).execute(&pool).await?
+    };
+
+    Ok(result.rows_affected())
+}

@@ -134,3 +134,25 @@ pub async fn get_errored_by_normalized_by_municipality(
 
     Ok(errored_map)
 }
+
+/// Delete errored street by normalized name for a specific municipality
+pub async fn delete_errored_by_normalized(normalized: &str, municipality_code: i32) -> Result<u64> {
+    let pool = get_shared_pool(None, Some(false)).await;
+    let table = get_full_combined_errors_table();
+
+    let query = format!(
+        r#"
+        DELETE FROM {}
+        WHERE normalized = $1 AND municipality_code = $2
+        "#,
+        table
+    );
+
+    let result = sqlx::query(&query)
+        .bind(normalized)
+        .bind(municipality_code)
+        .execute(&pool)
+        .await?;
+
+    Ok(result.rows_affected())
+}

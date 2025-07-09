@@ -27,8 +27,12 @@ use crate::cli::street_validation::actions::search::{
     process_search_add_alternate_action, process_search_replace_action,
 };
 use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
-use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::combine_data_manager::{
+    delete_existing_street_data, CombinedStreetGroup,
+};
+use crate::cli::street_validation::models::{
+    AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
+};
 
 /// Process user's menu selection
 pub async fn handle_menu_selection(
@@ -191,6 +195,22 @@ pub async fn handle_menu_selection(
             .await?;
             Ok((true, None))
         }
+        "c" => {
+            // "edit a custom street"
+            let completed = process_custom_street_edit_action(
+                municipality_code,
+                all_streets_by_data_source,
+                all_parsed_streets_by_data_source,
+                normalizeds_to_match_with,
+                existing_data,
+            )
+            .await?;
+            if completed {
+                Ok((false, None)) // Don't exit the current street, just continue
+            } else {
+                Ok((false, None)) // Stay in current menu if cancelled
+            }
+        }
         // Handle match numbers based on current action mode
         num_str if num_str.chars().all(|c| c.is_ascii_digit()) => {
             // Parse the number
@@ -331,6 +351,293 @@ fn handle_number_input_with_backspace(first_digit: char) -> Result<String> {
                 _ => {
                     // Ignore other keys
                 }
+            }
+        }
+    }
+}
+
+/// Process custom street edit action
+/// Allows user to search for any street and edit its validation status
+async fn process_custom_street_edit_action(
+    municipality_code: i32,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    normalizeds_to_match_with: &HashSet<String>,
+    existing_data: &CombinedStreetGroup,
+) -> Result<bool> {
+    println!("\n{}", "--- Edit Custom Street ---".bold().cyan());
+
+    loop {
+        // Get street search input
+        match crate::cli::street_validation::input::street_search::get_street_search_input(
+            all_parsed_streets_by_data_source,
+            all_streets_by_data_source,
+            municipality_code,
+            normalizeds_to_match_with,
+        )
+        .await?
+        {
+            Some(search_result) => {
+                println!(
+                    "\n  {} Selected street: {} [{}]",
+                    "🎯".cyan(),
+                    search_result.original_name.green(),
+                    search_result.sources.join("/").dimmed()
+                );
+
+                // Show current street status
+                let normalized = &search_result.normalized;
+                let has_combined = existing_data.has_combined(normalized);
+                let is_ignored = existing_data.is_ignored(normalized);
+                let is_errored = existing_data.is_errored(normalized);
+
+                if has_combined || is_ignored || is_errored {
+                    println!("  {} Current status:", "ℹ️".blue());
+                    if has_combined {
+                        println!("    • Has combined street data");
+                    }
+                    if is_ignored {
+                        println!("    • Is ignored");
+                    }
+                    if is_errored {
+                        println!("    • Has error status");
+                    }
+                    println!(
+                        "  {} Any new action will replace existing data",
+                        "⚠️".yellow()
+                    );
+                }
+
+                // Show menu options for this street (add cancel option)
+                println!("\n--- Actions for Custom Street ---");
+                for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+                    // Skip the custom street edit option to avoid recursion
+                    if !item.contains("edit a custom street") {
+                        println!("  {}", item);
+                    }
+                }
+                println!("  (c) cancel and return to street search");
+
+                // Get user action for this custom street
+                println!(
+                    "\n  Choose an action for \"{}\":",
+                    search_result.original_name
+                );
+                print!("  > ");
+                io::stdout().flush()?;
+
+                // Enable raw mode for ESC key detection
+                terminal::enable_raw_mode()?;
+                let mut action_input = String::new();
+
+                let input_result = loop {
+                    match event::read() {
+                        Ok(Event::Key(key_event)) => {
+                            match key_event.code {
+                                KeyCode::Char(c) => {
+                                    action_input.push(c);
+                                    print!("{}", c);
+                                    io::stdout().flush()?;
+                                }
+                                KeyCode::Enter => {
+                                    println!(); // New line after input
+                                    break Ok(action_input.trim().to_string());
+                                }
+                                KeyCode::Esc => {
+                                    println!(
+                                        "\n  {} Cancelled, returning to street search",
+                                        "↩️".yellow()
+                                    );
+                                    break Ok("cancel".to_string());
+                                }
+                                KeyCode::Backspace => {
+                                    if !action_input.is_empty() {
+                                        action_input.pop();
+                                        print!("\x08 \x08"); // Backspace, space, backspace
+                                        io::stdout().flush()?;
+                                    }
+                                }
+                                _ => {} // Ignore other keys
+                            }
+                        }
+                        Err(e) => {
+                            break Err(e);
+                        }
+                        _ => {} // Ignore other events
+                    }
+                };
+
+                terminal::disable_raw_mode()?;
+
+                let action = match input_result {
+                    Ok(action) => action,
+                    Err(e) => {
+                        println!("  {} Error reading input: {}", "❌".red(), e);
+                        continue;
+                    }
+                };
+
+                // Check for cancel conditions first (before deleting any data)
+                if action.as_str() == "c" || action.is_empty() {
+                    println!("  Cancelled, returning to street search");
+                    continue; // Go back to search
+                }
+
+                // Validate the action before deleting data
+                let is_valid_action = matches!(
+                    action.as_str(),
+                    "k" | "r" | "a" | "i" | "b" | "m" | "v" | "e" | "f" | "x"
+                );
+
+                if !is_valid_action {
+                    println!("  {} Invalid action: '{}'. Try again.", "❌".red(), action);
+                    continue;
+                }
+
+                // Only delete existing data if we have a valid action
+                if let Err(e) = delete_existing_street_data(normalized, municipality_code).await {
+                    println!("  {} Error deleting existing data: {}", "❌".red(), e);
+                    continue;
+                }
+
+                // Apply the selected action
+                let sources = search_result.sources;
+                let street_name = &search_result.original_name;
+
+                // Handle the action directly without recursion
+                let action_result = match action.as_str() {
+                    "k" => {
+                        process_keep_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                            existing_data,
+                            all_streets_by_data_source,
+                            all_parsed_streets_by_data_source,
+                        )
+                        .await
+                    }
+                    "r" => {
+                        process_replace_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                            existing_data,
+                            all_streets_by_data_source,
+                            all_parsed_streets_by_data_source,
+                            normalizeds_to_match_with,
+                        )
+                        .await
+                    }
+                    "a" => {
+                        process_add_alternate_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                            existing_data,
+                            all_streets_by_data_source,
+                            all_parsed_streets_by_data_source,
+                            normalizeds_to_match_with,
+                        )
+                        .await
+                    }
+                    "i" => process_ignore_action(street_name, normalized, None, None).await,
+                    "b" => {
+                        process_ignore_action(
+                            street_name,
+                            normalized,
+                            Some(municipality_code),
+                            Some("Street touches boundary but not in municipality"),
+                        )
+                        .await
+                    }
+                    "m" => {
+                        process_ignore_action(
+                            street_name,
+                            normalized,
+                            Some(municipality_code),
+                            None,
+                        )
+                        .await
+                    }
+                    "v" => {
+                        process_validate_later_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                        )
+                        .await
+                    }
+                    "e" => {
+                        process_edit_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                            existing_data,
+                            all_streets_by_data_source,
+                            all_parsed_streets_by_data_source,
+                        )
+                        .await
+                    }
+                    "f" => {
+                        process_future_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                            existing_data,
+                            all_streets_by_data_source,
+                            all_parsed_streets_by_data_source,
+                        )
+                        .await
+                    }
+                    "x" => {
+                        process_error_action(
+                            street_name,
+                            normalized,
+                            &sources,
+                            municipality_code,
+                            all_streets_by_data_source,
+                            all_parsed_streets_by_data_source,
+                        )
+                        .await
+                    }
+                    "s" => {
+                        // Search is more complex - for now, just treat as invalid
+                        println!(
+                            "  {} Search action not supported in custom edit mode",
+                            "⚠️".yellow()
+                        );
+                        continue;
+                    }
+                    _ => {
+                        println!("  {} Invalid action: '{}'", "❌".red(), action);
+                        continue;
+                    }
+                };
+
+                match action_result {
+                    Ok(_) => {
+                        println!(
+                            "  {} Custom street edit completed successfully",
+                            "✅".green()
+                        );
+                        return Ok(true);
+                    }
+                    Err(e) => {
+                        println!("  {} Error processing action: {}", "❌".red(), e);
+                        continue;
+                    }
+                }
+            }
+            None => {
+                println!("  {} Custom street edit cancelled", "↩️".yellow());
+                return Ok(false);
             }
         }
     }
