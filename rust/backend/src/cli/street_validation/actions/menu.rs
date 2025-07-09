@@ -79,7 +79,7 @@ pub async fn handle_menu_selection(
             // "search for another street name" - only available in Replace or AddAlternate modes
             match action_mode {
                 Some(ActionMode::Replace) => {
-                    process_search_replace_action(
+                    let completed = process_search_replace_action(
                         street_name,
                         normalized,
                         sources,
@@ -90,10 +90,14 @@ pub async fn handle_menu_selection(
                         normalizeds_to_match_with,
                     )
                     .await?;
-                    Ok((true, None))
+                    if completed {
+                        Ok((true, None)) // Action completed, move to next street
+                    } else {
+                        Ok((false, Some(ActionMode::Replace))) // Action cancelled, stay in Replace mode
+                    }
                 }
                 Some(ActionMode::AddAlternate) => {
-                    process_search_add_alternate_action(
+                    let completed = process_search_add_alternate_action(
                         street_name,
                         normalized,
                         sources,
@@ -104,7 +108,11 @@ pub async fn handle_menu_selection(
                         normalizeds_to_match_with,
                     )
                     .await?;
-                    Ok((true, None))
+                    if completed {
+                        Ok((true, None)) // Action completed, move to next street
+                    } else {
+                        Ok((false, Some(ActionMode::AddAlternate))) // Action cancelled, stay in AddAlternate mode
+                    }
                 }
                 None => {
                     println!(
@@ -273,6 +281,61 @@ pub async fn handle_menu_selection(
     }
 }
 
+/// Handle number input with backspace support and Ctrl-C
+fn handle_number_input_with_backspace(first_digit: char) -> Result<String> {
+    let mut input_buffer = String::new();
+    input_buffer.push(first_digit);
+
+    // Print the first digit
+    print!("{}", first_digit);
+    io::stdout().flush()?;
+
+    // Enable raw mode for character-by-character input
+    terminal::enable_raw_mode()?;
+
+    loop {
+        if let Ok(Event::Key(key_event)) = event::read() {
+            match key_event.code {
+                KeyCode::Char(c) if c.is_ascii_digit() => {
+                    // Add more digits
+                    input_buffer.push(c);
+                    print!("{}", c);
+                    io::stdout().flush()?;
+                }
+                KeyCode::Backspace => {
+                    // Delete last character if any
+                    if !input_buffer.is_empty() {
+                        input_buffer.pop();
+                        print!("\x08 \x08"); // Move back, print space, move back again
+                        io::stdout().flush()?;
+                    }
+                }
+                KeyCode::Enter => {
+                    // Finish input
+                    println!();
+                    terminal::disable_raw_mode()?;
+                    return Ok(input_buffer);
+                }
+                KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => {
+                    // Handle Ctrl-C
+                    println!("^C");
+                    terminal::disable_raw_mode()?;
+                    return Err(anyhow::anyhow!("User cancelled with Ctrl-C"));
+                }
+                KeyCode::Esc => {
+                    // Handle Escape key as cancel
+                    println!();
+                    terminal::disable_raw_mode()?;
+                    return Ok(String::new());
+                }
+                _ => {
+                    // Ignore other keys
+                }
+            }
+        }
+    }
+}
+
 pub async fn get_user_action(
     prompt_text: &str,
     street_name: &str,
@@ -307,14 +370,16 @@ pub async fn get_user_action(
 
                     match key_event.code {
                         KeyCode::Char(c) if c.is_ascii_digit() => {
-                            // For digits, print the character and wait for full line
-                            print!("{}", c);
-                            io::stdout().flush()?;
-
-                            let mut line = String::new();
-                            line.push(c);
-                            io::stdin().read_line(&mut line)?;
-                            break line.trim().to_string();
+                            // For digits, start multi-character input with backspace support
+                            match handle_number_input_with_backspace(c) {
+                                Ok(result) => break result,
+                                Err(_) => return Ok(false), // User cancelled with Ctrl-C
+                            }
+                        }
+                        KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => {
+                            // Handle Ctrl-C
+                            println!("^C");
+                            return Ok(false);
                         }
                         KeyCode::Char(c) if key_event.modifiers == KeyModifiers::NONE => {
                             // For letters, process immediately

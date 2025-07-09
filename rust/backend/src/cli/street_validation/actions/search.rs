@@ -13,6 +13,7 @@ use std::collections::HashSet;
 
 /// Process search action in Replace mode
 /// Searches for a street and uses it as the replacement for the current street
+/// Returns true if action completed, false if cancelled
 pub async fn process_search_replace_action(
     street_name: &str,
     normalized: &str,
@@ -22,7 +23,7 @@ pub async fn process_search_replace_action(
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     normalizeds_to_match_with: &HashSet<String>,
-) -> Result<()> {
+) -> Result<bool> {
     println!(
         "\n  {} Searching for street to use as replacement...",
         "🔍".blue()
@@ -62,17 +63,18 @@ pub async fn process_search_replace_action(
                 "  {} Search replace action completed successfully",
                 "✅".green()
             );
+            Ok(true) // Action completed
         }
         None => {
             println!("  {} Search cancelled, returning to menu", "↩️".yellow());
+            Ok(false) // Action cancelled
         }
     }
-
-    Ok(())
 }
 
 /// Process search action in Add Alternate mode
 /// Searches for a street and adds the current street as an alternate to the found street
+/// Returns true if action completed, false if cancelled
 pub async fn process_search_add_alternate_action(
     street_name: &str,
     normalized: &str,
@@ -82,7 +84,7 @@ pub async fn process_search_add_alternate_action(
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     normalizeds_to_match_with: &HashSet<String>,
-) -> Result<()> {
+) -> Result<bool> {
     println!(
         "\n  {} Searching for street to add '{}' as alternate to...",
         "🔍".blue(),
@@ -123,13 +125,13 @@ pub async fn process_search_add_alternate_action(
                 "  {} Search add alternate action completed successfully",
                 "✅".green()
             );
+            Ok(true) // Action completed
         }
         None => {
             println!("  {} Search cancelled, returning to menu", "↩️".yellow());
+            Ok(false) // Action cancelled
         }
     }
-
-    Ok(())
 }
 
 /// Process replace action with a direct search result
