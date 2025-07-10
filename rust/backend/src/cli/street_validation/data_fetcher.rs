@@ -47,6 +47,12 @@ pub async fn fetch_all_streets_from_sources(
                     match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
                             let normalized = parsed.normalized.clone();
+
+                            // Skip empty or whitespace-only street names
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+
                             source_parsed_streets.insert(normalized.clone(), parsed);
                             all_streets.quebec_odonyms.insert(normalized, street_name);
                         }
@@ -77,6 +83,12 @@ pub async fn fetch_all_streets_from_sources(
                     match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
                             let normalized = parsed.normalized.clone();
+
+                            // Skip empty or whitespace-only street names
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+
                             source_parsed_streets.insert(normalized.clone(), parsed);
                             all_streets.openstreetmap.insert(normalized, street_name);
                         }
@@ -110,6 +122,12 @@ pub async fn fetch_all_streets_from_sources(
                     match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
                             let normalized = parsed.normalized.clone();
+
+                            // Skip empty or whitespace-only street names
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+
                             source_parsed_streets.insert(normalized.clone(), parsed);
                             all_streets.stat_can_oda.insert(normalized, street_name);
                         }
@@ -140,6 +158,12 @@ pub async fn fetch_all_streets_from_sources(
                     match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
                             let normalized = parsed.normalized.clone();
+
+                            // Skip empty or whitespace-only street names
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+
                             source_parsed_streets.insert(normalized.clone(), parsed);
                             all_streets.dgeq.insert(normalized, street_name);
                         }
@@ -172,6 +196,12 @@ pub async fn fetch_all_streets_from_sources(
                     match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
                             let normalized = parsed.normalized.clone();
+
+                            // Skip empty or whitespace-only street names
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+
                             source_parsed_streets.insert(normalized.clone(), parsed);
                             all_streets.aq_geo_routes.insert(normalized, street_name);
                         }
@@ -205,6 +235,12 @@ pub async fn fetch_all_streets_from_sources(
                     match parse_street(&street_name.street_name, municipality_code) {
                         Ok(parsed) => {
                             let normalized = parsed.normalized.clone();
+
+                            // Skip empty or whitespace-only street names
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+
                             source_parsed_streets.insert(normalized.clone(), parsed);
                             all_streets
                                 .property_registry
