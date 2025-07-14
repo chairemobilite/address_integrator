@@ -10,8 +10,8 @@ use crate::cli::street_validation::helpers::{
     calculate_potential_matches, get_osm_alt_names, get_sources_for_normalized,
 };
 use crate::cli::street_validation::models::{
-    get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
-    STREET_VARIANT_MENU_ITEMS,
+    display_menu_with_current_status, get_abbreviation_from_normal, sort_by_specific,
+    AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
 use crate::cli::street_validation::utils::display::{
     display_potential_matches, display_street_components,
@@ -48,12 +48,11 @@ pub async fn iterate_for_validation(
             .cloned()
             .collect();
 
-        // Sort current streets to iterate alphabetically
-        let mut normalizeds_to_iterate_sorted: Vec<String> = current_normalizeds_to_iterate
-            .iter()
-            .map(|s| s.clone())
-            .collect();
-        normalizeds_to_iterate_sorted.sort();
+        // Sort current streets to iterate by specific part (e.g., "Alfred" for both "Chemin Alfred" and "Rue Alfred")
+        let current_streets_vec: Vec<String> =
+            current_normalizeds_to_iterate.iter().cloned().collect();
+        let normalizeds_to_iterate_sorted =
+            sort_by_specific(&current_streets_vec, all_parsed_streets_by_data_source);
 
         // If no more streets to process, break
         if normalizeds_to_iterate_sorted.is_empty() {
@@ -153,6 +152,85 @@ pub async fn iterate_for_validation(
             if is_in_all_sources { " (All)" } else { "" }
         );
 
+        // Show current validation status if stop_at_all_streets is enabled
+        if stop_at_all_streets {
+            let mut status_parts = Vec::new();
+
+            // Check for combined street
+            if existing_combined_group.has_combined(normalized1) {
+                status_parts.push("Combined".to_string());
+            }
+
+            // Check for validation actions
+            if let Some(validations) =
+                existing_combined_group.get_validations_simplified_for_old_normalized(normalized1)
+            {
+                for validation in validations {
+                    let validation_type = match validation.action.as_str() {
+                        "keep" => "Keep".to_string(),
+                        "replace" => {
+                            if let Some(new_normalized) = &validation.new_normalized {
+                                format!("Replace (replaced by {})", new_normalized)
+                            } else {
+                                "Replace".to_string()
+                            }
+                        }
+                        "add_alternate" => {
+                            if let Some(new_normalized) = &validation.new_normalized {
+                                format!("Add Alternate (added as alternate to {})", new_normalized)
+                            } else {
+                                "Add Alternate".to_string()
+                            }
+                        }
+                        "edit" => {
+                            if let Some(new_normalized) = &validation.new_normalized {
+                                format!("Edit (edited to {})", new_normalized)
+                            } else {
+                                "Edit".to_string()
+                            }
+                        }
+                        "future" => "Future".to_string(),
+                        "validate_later" => "Validate Later".to_string(),
+                        _ => validation.action.clone(),
+                    };
+                    status_parts.push(validation_type);
+                }
+            }
+
+            // Check for ignored status (differentiate between types)
+            if let Some(ignored_record) = existing_combined_group
+                .ignored_by_normalized
+                .get(normalized1)
+            {
+                let ignore_type = match (&ignored_record.municipality_code, &ignored_record.reason)
+                {
+                    (None, _) => "Ignored (All)", // Global ignore
+                    (Some(_), Some(reason))
+                        if reason.contains("Street touches boundary but not in municipality") =>
+                    {
+                        "Ignored (Boundary)"
+                    }
+                    (Some(_), _) => "Ignored (Municipality)", // Municipality-specific ignore
+                };
+                status_parts.push(ignore_type.to_string());
+            }
+
+            // Check for errored status
+            if existing_combined_group.is_errored(normalized1) {
+                status_parts.push("Errored".to_string());
+            }
+
+            // Check for missing discriminator
+            if existing_combined_group.has_missing_discriminator(normalized1) {
+                status_parts.push("Missing Discriminator".to_string());
+            }
+
+            // Display current status if any exists
+            if !status_parts.is_empty() {
+                println!("  Current status: {}", status_parts.join(", ").green());
+            }
+        }
+
         // Display street components
         display_street_components(&parsed_street1);
 
@@ -192,9 +270,18 @@ pub async fn iterate_for_validation(
             );
 
             println!(); // Add a newline for better spacing
-            for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
-                println!("  {}", item);
-            }
+
+            // Check if we should show the "don't change current status" option
+            let has_existing_data = existing_combined_group.has_combined(normalized1)
+                || existing_combined_group.is_ignored(normalized1)
+                || existing_combined_group.is_errored(normalized1)
+                || existing_combined_group.has_missing_discriminator(normalized1);
+
+            display_menu_with_current_status(
+                normalized1,
+                existing_combined_group,
+                has_existing_data,
+            );
 
             let prompt_text = format!(
                 "({} of {}) Action for \"{}\"{}? ",
@@ -265,9 +352,18 @@ pub async fn iterate_for_validation(
             println!("  -> No potential matches found");
 
             // Print menu before prompt
-            for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
-                println!("  {}", item);
-            }
+
+            // Check if we should show the "don't change current status" option
+            let has_existing_data = existing_combined_group.has_combined(normalized1)
+                || existing_combined_group.is_ignored(normalized1)
+                || existing_combined_group.is_errored(normalized1)
+                || existing_combined_group.has_missing_discriminator(normalized1);
+
+            display_menu_with_current_status(
+                normalized1,
+                existing_combined_group,
+                has_existing_data,
+            );
 
             let prompt_text = format!(
                 "({} of {}) Action for \"{}\"{}? ",

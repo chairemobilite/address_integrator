@@ -5,6 +5,7 @@ pub mod future;
 pub mod ignore;
 pub mod keep;
 pub mod menu;
+pub mod missing_discriminator;
 pub mod replace;
 pub mod search;
 pub mod validate_later;

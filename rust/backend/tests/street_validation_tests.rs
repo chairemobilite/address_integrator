@@ -18,29 +18,18 @@ use backend::utils::street_names::parse_street;
 
 #[tokio::test]
 async fn test_get_combined_group_for_municipality() {
-    // Skip if integration tests are disabled
-    if std::env::var("RUN_INTEGRATION_TESTS")
-        .map(|val| val != "true")
-        .unwrap_or(true)
-    {
-        println!("Skipping integration test (set RUN_INTEGRATION_TESTS=true to run)");
-        return;
-    }
+    skip_if_no_integration_tests!();
 
-    // Use the production pool instead of the test pool
-    let pool = common::create_production_pool().await;
-
-    // Set the pool as the current connection for the test
-    sqlx::query("SELECT 1")
-        .execute(&pool)
-        .await
-        .expect("Failed to connect to database");
+    let pool = common::create_test_pool().await;
 
     // Test municipality code (use a real one from your database)
     let municipality_code = 66023; // Example: Montreal
 
     // Load the street data
     let result = get_combined_group_for_municipality(municipality_code).await;
+
+    // Close the pool when done
+    pool.close().await;
 
     // Verify the result
     assert!(result.is_ok(), "Failed to load municipality street data");
@@ -56,30 +45,13 @@ async fn test_get_combined_group_for_municipality() {
         street_data.validations_simplified_by_old_normalized.len(),
         municipality_code
     );
-
-    // Close the pool when done
-    pool.close().await;
 }
 
 #[tokio::test]
 async fn test_process_perfect_matches() {
-    // Skip if integration tests are disabled
-    if std::env::var("RUN_INTEGRATION_TESTS")
-        .map(|val| val != "true")
-        .unwrap_or(true)
-    {
-        println!("Skipping integration test (set RUN_INTEGRATION_TESTS=true to run)");
-        return;
-    }
+    skip_if_no_integration_tests!();
 
-    // Use the production pool
-    let pool = common::create_production_pool().await;
-
-    // Set the pool as the current connection for the test
-    sqlx::query("SELECT 1")
-        .execute(&pool)
-        .await
-        .expect("Failed to connect to database");
+    let pool = common::create_test_pool().await;
 
     // Test municipality code
     let municipality_code = 66023; // Example: Montreal
@@ -286,10 +258,10 @@ async fn test_process_perfect_matches() {
     )
     .await;
 
-    assert!(result.is_ok(), "Failed to process perfect matches");
-
     // Close the pool when done
     pool.close().await;
+
+    assert!(result.is_ok(), "Failed to process perfect matches");
 }
 
 #[test]

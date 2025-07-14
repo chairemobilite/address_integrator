@@ -146,6 +146,7 @@ pub fn categorize_normalizeds(
         let mut has_combined_data = false;
         let mut is_ignored = false;
         let mut is_errored = false;
+        let mut has_missing_discriminator = false;
         let mut has_all_sources = false;
 
         if existing_combined_group.is_ignored(&normalized) {
@@ -156,6 +157,11 @@ pub fn categorize_normalizeds(
         if existing_combined_group.is_errored(&normalized) {
             is_errored = true;
             normalizeds_to_ignore.insert(normalized.clone()); // Treat errored as ignored for iteration
+        }
+
+        if existing_combined_group.has_missing_discriminator(&normalized) {
+            has_missing_discriminator = true;
+            normalizeds_to_ignore.insert(normalized.clone()); // Treat missing discriminator as ignored for iteration
         }
 
         if existing_combined_group.has_combined(&normalized) {
@@ -177,10 +183,14 @@ pub fn categorize_normalizeds(
             all_parsed_streets_by_data_source.len()
         };
 
-        if !is_ignored && !is_errored && sources_count == total_sources {
+        if !is_ignored
+            && !is_errored
+            && !has_missing_discriminator
+            && sources_count == total_sources
+        {
             has_all_sources = true;
             normalizeds_with_all_sources.insert(normalized.clone());
-        } else if !is_ignored && !is_errored {
+        } else if !is_ignored && !is_errored && !has_missing_discriminator {
             normalizeds_with_missing_sources.insert(normalized.clone());
         }
 
@@ -188,11 +198,16 @@ pub fn categorize_normalizeds(
             normalizeds_to_iterate.insert(normalized.clone());
             normalizeds_to_match_with.insert(normalized.clone());
         } else {
-            if !is_ignored && !is_errored && !has_combined_data && !has_all_sources {
+            if !is_ignored
+                && !is_errored
+                && !has_missing_discriminator
+                && !has_combined_data
+                && !has_all_sources
+            {
                 normalizeds_to_iterate.insert(normalized.clone());
             }
 
-            if !is_ignored && !is_errored {
+            if !is_ignored && !is_errored && !has_missing_discriminator {
                 normalizeds_to_match_with.insert(normalized.clone());
             }
         }

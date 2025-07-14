@@ -12,9 +12,9 @@ use shared::types::parsed_street::ParsedStreet;
 // Constants for menu options
 pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
     "(k)   keep as is as a separate street name",
-    "(r/#) replace by similar name found in other sources",
-    "(a)   add as alternate name",
-    "(s)   search for another street name",
+    "(r/#) replace by another street name (# or search replacement name)",
+    "(a)   add as alternate name (search main name)",
+    "(d)   add as missing discriminator",
     "(i)   ignore for all municipalities",
     "(b)   ignore (street touches boundary but not in municipality)",
     "(m)   ignore only for this municipality",
@@ -124,3 +124,241 @@ pub struct AllStreetsByDataSource {
 
 // Root key: data source name, inner key = normalized street name, value = parsed street name
 pub type AllParsedStreetsByDataSource = HashMap<String, HashMap<String, ParsedStreet>>;
+
+/// Sort street names by their specific part (e.g., "Alfred" for both "Chemin Alfred" and "Rue Alfred")
+/// Falls back to full normalized name if specific parts are the same or unavailable
+pub fn sort_by_specific(
+    streets: &[String],
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+) -> Vec<String> {
+    let mut sorted_streets = streets.to_vec();
+
+    sorted_streets.sort_by(|a, b| {
+        // Get parsed street for first item
+        let parsed_a = all_parsed_streets_by_data_source
+            .values()
+            .find_map(|source_data| source_data.get(a));
+
+        // Get parsed street for second item
+        let parsed_b = all_parsed_streets_by_data_source
+            .values()
+            .find_map(|source_data| source_data.get(b));
+
+        match (parsed_a, parsed_b) {
+            (Some(street_a), Some(street_b)) => {
+                // Compare by specific part first, then by full normalized name
+                match (&street_a.specific_normalized, &street_b.specific_normalized) {
+                    (Some(spec_a), Some(spec_b)) => {
+                        let spec_cmp = spec_a.cmp(spec_b);
+                        if spec_cmp == std::cmp::Ordering::Equal {
+                            // If specific parts are the same, sort by full normalized name
+                            a.cmp(b)
+                        } else {
+                            spec_cmp
+                        }
+                    }
+                    (Some(_), None) => std::cmp::Ordering::Less, // Streets with specific come first
+                    (None, Some(_)) => std::cmp::Ordering::Greater, // Streets with specific come first
+                    (None, None) => a.cmp(b), // Fall back to full name comparison
+                }
+            }
+            _ => a.cmp(b), // Fall back to full name comparison if parsing info not available
+        }
+    });
+
+    sorted_streets
+}
+
+/// Display street information in the standard format used during validation
+/// This is the main display function used for both normal iteration and custom street editing
+pub fn display_street_info(
+    normalized: &str,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    iteration_info: Option<(usize, usize)>, // (current, total) for iteration display
+) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::cli::street_validation::helpers::{
+        find_original_name_with_priority, get_sources_for_normalized,
+    };
+    use crate::cli::street_validation::utils::display::display_street_components;
+    use colored::*;
+
+    // Get the prioritized original name
+    let prioritized_original_name =
+        find_original_name_with_priority(normalized, all_parsed_streets_by_data_source);
+
+    // Get the parsed street object from the prioritized source or fallback to first available
+    let parsed_street = if let Some(priority_name) = &prioritized_original_name {
+        // Find the source that has this prioritized name
+        all_parsed_streets_by_data_source
+            .values()
+            .find_map(|source_data| {
+                source_data
+                    .get(normalized)
+                    .filter(|parsed| &parsed.original == priority_name)
+            })
+            .or_else(|| {
+                // Fallback to first available if something goes wrong
+                all_parsed_streets_by_data_source
+                    .values()
+                    .find_map(|source_data| source_data.get(normalized))
+            })
+            .ok_or("Street not found in parsed data")?
+    } else {
+        // Fallback to first available
+        all_parsed_streets_by_data_source
+            .values()
+            .find_map(|source_data| source_data.get(normalized))
+            .ok_or("Street not found in parsed data")?
+    };
+
+    // Get sources for this street
+    let sources = get_sources_for_normalized(&normalized, &all_parsed_streets_by_data_source);
+    let is_in_all_sources = sources.len() >= 6; // Assuming 6 total data sources
+
+    let sources_abbrev_for_display = sources
+        .iter()
+        .map(|source| get_abbreviation_from_normal(&source.as_str()).unwrap())
+        .collect::<Vec<_>>()
+        .join("|");
+
+    // Get address counts for current street if available
+    let mut address_count_info = Vec::new();
+
+    // Check AQ address count
+    if sources.iter().any(|s| s == "AQ Geo Routes") {
+        if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized) {
+            if let Some(count) = aq_street.address_count {
+                address_count_info.push(format!("AQ:{}", count));
+            }
+        }
+    }
+
+    // Check DGEQ address count
+    if sources.iter().any(|s| s == "DGEQ") {
+        if let Some(dgeq_street) = all_streets_by_data_source.dgeq.get(normalized) {
+            if let Some(count) = dgeq_street.address_count {
+                address_count_info.push(format!("DGEQ:{}", count));
+            }
+        }
+    }
+
+    let address_count_text = if !address_count_info.is_empty() {
+        format!(" [{}]", address_count_info.join(","))
+    } else {
+        String::new()
+    };
+
+    // Display street header
+    if let Some((current, total)) = iteration_info {
+        println!(
+            "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
+            current,
+            total,
+            parsed_street.original.cyan(),
+            parsed_street.corrected.green(),
+            normalized.magenta().italic(),
+            sources_abbrev_for_display,
+            address_count_text.cyan(),
+            if is_in_all_sources { " (All)" } else { "" }
+        );
+    } else {
+        println!(
+            "\n\n=== Street: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
+            parsed_street.original.cyan(),
+            parsed_street.corrected.green(),
+            normalized.magenta().italic(),
+            sources_abbrev_for_display,
+            address_count_text.cyan(),
+            if is_in_all_sources { " (All)" } else { "" }
+        );
+    }
+
+    // Display street components
+    display_street_components(&parsed_street);
+
+    // Show alt_names if available for OpenStreetMap streets
+    if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized) {
+        let alt_names = &osm_street.alt_names;
+        if !alt_names.is_empty() {
+            println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
+        }
+    }
+
+    println!();
+
+    Ok(())
+}
+
+/// Display the menu with current status items underlined
+/// This function shows the validation menu with current street status highlighted
+pub fn display_menu_with_current_status(
+    normalized: &str,
+    existing_combined_group: &crate::cli::street_validation::combine_data_manager::CombinedStreetGroup,
+    show_keep_current_status: bool,
+) {
+    use colored::*;
+    use std::collections::HashSet;
+
+    // Collect current status information
+    let mut current_actions = HashSet::new();
+
+    // Check for validation actions
+    if let Some(validations) =
+        existing_combined_group.get_validations_simplified_for_old_normalized(normalized)
+    {
+        for validation in validations {
+            current_actions.insert(validation.action.as_str());
+        }
+    }
+
+    // Check for ignored status
+    let mut ignore_type = None;
+    if let Some(ignored_record) = existing_combined_group
+        .ignored_by_normalized
+        .get(normalized)
+    {
+        ignore_type = Some(
+            match (&ignored_record.municipality_code, &ignored_record.reason) {
+                (None, _) => "all", // Global ignore -> maps to "i"
+                (Some(_), Some(reason)) if reason.contains("boundary") => "boundary", // -> maps to "b"
+                (Some(_), _) => "municipality", // Municipality-specific ignore -> maps to "m"
+            },
+        );
+    }
+
+    // Check for errored status
+    let is_errored = existing_combined_group.is_errored(normalized);
+
+    // Check for missing discriminator
+    let has_missing_discriminator = existing_combined_group.has_missing_discriminator(normalized);
+
+    // Show the "don't change current status" option first if applicable
+    if show_keep_current_status {
+        println!("  {}", "(h)   don't change the current status".green());
+    }
+
+    // Display menu items, underlining current actions
+    for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+        let should_underline = match item {
+            s if s.contains("(k)") && current_actions.contains("keep") => true,
+            s if s.contains("(r/#)") && current_actions.contains("replace") => true,
+            s if s.contains("(a)") && current_actions.contains("add_alternate") => true,
+            s if s.contains("(d)") && has_missing_discriminator => true,
+            s if s.contains("(i)") && ignore_type == Some("all") => true,
+            s if s.contains("(b)") && ignore_type == Some("boundary") => true,
+            s if s.contains("(m)") && ignore_type == Some("municipality") => true,
+            s if s.contains("(v)") && current_actions.contains("validate_later") => true,
+            s if s.contains("(e)") && current_actions.contains("edit") => true,
+            s if s.contains("(f)") && current_actions.contains("future") => true,
+            s if s.contains("(x)") && is_errored => true,
+            _ => false,
+        };
+
+        if should_underline {
+            println!("  {}", item.underline());
+        } else {
+            println!("  {}", item);
+        }
+    }
+}

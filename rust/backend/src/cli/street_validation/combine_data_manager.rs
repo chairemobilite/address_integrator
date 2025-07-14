@@ -4,7 +4,8 @@ use shared::types::combined_street_validations::{
     CombinedStreetValidation, CombinedStreetValidationSimplified, CombinedStreetValidationType,
 };
 use shared::types::{
-    CombinedError, CombinedStreet, CombinedStreetIgnored, CombinedStreetSimplified,
+    CombinedError, CombinedStreet, CombinedStreetIgnored, CombinedStreetMissingDiscriminator,
+    CombinedStreetSimplified,
 };
 use std::collections::HashMap;
 
@@ -13,6 +14,9 @@ use crate::db::combined::combined_streets_errored::queries::{
 };
 use crate::db::combined::combined_streets_ignored::queries::{
     get_ignored_by_normalized_by_municipality, insert_ignored,
+};
+use crate::db::combined::combined_streets_missing_discriminator::queries::{
+    get_missing_discriminator_by_normalized_by_municipality, insert_missing_discriminator,
 };
 use crate::db::combined::queries::{
     get_combineds_simplified_by_municipality,
@@ -28,6 +32,7 @@ pub struct CombinedStreetGroup {
         HashMap<String, Vec<CombinedStreetValidationSimplified>>,
     pub ignored_by_normalized: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
     pub errored_by_normalized: HashMap<String, CombinedError>, // Normalized street names that have errors
+    pub missing_discriminator_by_normalized: HashMap<String, CombinedStreetMissingDiscriminator>, // Normalized street names that need discriminators
 }
 
 impl CombinedStreetGroup {
@@ -38,6 +43,7 @@ impl CombinedStreetGroup {
             validations_simplified_by_old_normalized: HashMap::new(),
             ignored_by_normalized: HashMap::new(),
             errored_by_normalized: HashMap::new(),
+            missing_discriminator_by_normalized: HashMap::new(),
         }
     }
 
@@ -60,6 +66,12 @@ impl CombinedStreetGroup {
         self.errored_by_normalized.contains_key(normalized)
     }
 
+    /// Check if a normalized street has missing discriminator
+    pub fn has_missing_discriminator(&self, normalized: &str) -> bool {
+        self.missing_discriminator_by_normalized
+            .contains_key(normalized)
+    }
+
     /// Get a street by its normalized name
     pub fn get_combined_simplified(&self, normalized: &str) -> Option<&CombinedStreetSimplified> {
         self.combined_simplified_by_normalized.get(normalized)
@@ -80,6 +92,9 @@ impl CombinedStreetGroup {
     pub fn has_validation_actions(&self, old_normalized: &str) -> bool {
         self.validations_simplified_by_old_normalized
             .contains_key(old_normalized)
+            || self
+                .missing_discriminator_by_normalized
+                .contains_key(old_normalized)
     }
 }
 
@@ -122,11 +137,20 @@ pub async fn get_combined_group_for_municipality(
     let erreds = get_errored_by_normalized_by_municipality(Some(municipality_code)).await?;
     println!("  {} errored street names loaded", erreds.len());
 
+    // Fetch missing discriminators for this municipality
+    let missing_discriminators =
+        get_missing_discriminator_by_normalized_by_municipality(Some(municipality_code)).await?;
+    println!(
+        "  {} missing discriminators loaded",
+        missing_discriminators.len()
+    );
+
     Ok(CombinedStreetGroup {
         combined_simplified_by_normalized: combineds_simplified,
         validations_simplified_by_old_normalized: validations_simplified,
         ignored_by_normalized: ignoreds_map,
         errored_by_normalized: erreds,
+        missing_discriminator_by_normalized: missing_discriminators,
     })
 }
 
@@ -410,6 +434,31 @@ pub async fn save_errored_street(
     Ok(())
 }
 
+/// Save a street as missing discriminator (needs discriminator to be added)
+pub async fn save_missing_discriminator_street(
+    street_name: &str,
+    normalized: &str,
+    municipality_code: i32,
+) -> Result<()> {
+    // Create a new missing discriminator street record
+    let missing_discriminator =
+        CombinedStreetMissingDiscriminator::new(normalized, municipality_code);
+
+    // Insert the missing discriminator street
+    let id = insert_missing_discriminator(&missing_discriminator).await?;
+
+    // Log the action
+    println!(
+        "  {} Street '{}' marked as missing discriminator for municipality {} with ID: {}",
+        "✓".green(),
+        street_name,
+        municipality_code,
+        id
+    );
+
+    Ok(())
+}
+
 /// Delete all existing data for a street (combined, validations, ignored, errored)
 /// This is used when editing a custom street to clear previous data before applying new actions
 pub async fn delete_existing_street_data(normalized: &str, municipality_code: i32) -> Result<()> {
@@ -506,6 +555,31 @@ pub async fn delete_existing_street_data(normalized: &str, municipality_code: i3
         Err(e) => {
             println!(
                 "    {} Warning: Error deleting errored streets: {}",
+                "⚠️".yellow(),
+                e
+            );
+        }
+    }
+
+    // Delete from combined_streets_missing_discriminator
+    match crate::db::combined::combined_streets_missing_discriminator::queries::delete_missing_discriminator_by_normalized(
+        normalized,
+        municipality_code,
+    )
+    .await
+    {
+        Ok(count) => {
+            if count > 0 {
+                println!(
+                    "    {} Deleted {} missing discriminator records",
+                    "✓".green(),
+                    count
+                );
+            }
+        }
+        Err(e) => {
+            println!(
+                "    {} Warning: Error deleting missing discriminators: {}",
                 "⚠️".yellow(),
                 e
             );

@@ -252,15 +252,229 @@ fn search_streets_by_name(
             result.original_name = prioritized_name;
         }
 
-        // Sort sources for consistent display
-        result.sources.sort();
         results.push(result);
     }
 
-    // Sort results by original name for consistent display
+    // Sort results alphabetically by original name
     results.sort_by(|a, b| a.original_name.cmp(&b.original_name));
 
     results
+}
+
+/// Search for streets by name pattern across ALL data sources (including ignored, errored, etc.)
+/// This is used for custom street editing where we want to search everything
+pub fn search_all_streets_by_name(
+    search_term: &str,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    _all_streets_by_data_source: &AllStreetsByDataSource,
+) -> Vec<StreetSearchResult> {
+    let mut results = Vec::new();
+    let search_lower = search_term.to_lowercase();
+
+    // Track which streets we've already seen (by normalized name)
+    let mut seen_normalized: HashMap<String, StreetSearchResult> = HashMap::new();
+
+    // Search through ALL parsed streets without any filtering
+    for (source_name, streets) in all_parsed_streets_by_data_source {
+        for (normalized, parsed_street) in streets {
+            // Check if the original name contains the search term (case-insensitive)
+            if parsed_street
+                .original
+                .to_lowercase()
+                .contains(&search_lower)
+            {
+                // If we've already seen this normalized street, just add the source
+                if let Some(existing_result) = seen_normalized.get_mut(normalized) {
+                    if !existing_result.sources.contains(source_name) {
+                        existing_result.sources.push(source_name.clone());
+                    }
+                } else {
+                    // New street - create a new result
+                    let result = StreetSearchResult {
+                        normalized: normalized.clone(),
+                        original_name: parsed_street.original.clone(),
+                        sources: vec![source_name.clone()],
+                        parsed_street: parsed_street.clone(),
+                    };
+                    seen_normalized.insert(normalized.clone(), result);
+                }
+            }
+        }
+    }
+
+    // Convert HashMap to Vec and prioritize the original names
+    for (normalized, mut result) in seen_normalized {
+        // Use the prioritized original name for display
+        if let Some(prioritized_name) =
+            find_original_name_with_priority(&normalized, all_parsed_streets_by_data_source)
+        {
+            result.original_name = prioritized_name;
+        }
+
+        results.push(result);
+    }
+
+    // Sort results alphabetically by original name
+    results.sort_by(|a, b| a.original_name.cmp(&b.original_name));
+
+    results
+}
+
+/// Search for streets interactively across ALL streets (for custom street editing)
+pub async fn search_all_streets_interactive(
+    search_term: &str,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    _municipality_code: i32,
+) -> Result<Option<StreetSearchResult>> {
+    // Perform the search on ALL streets
+    let search_results = search_all_streets_by_name(
+        search_term,
+        all_parsed_streets_by_data_source,
+        all_streets_by_data_source,
+    );
+
+    if search_results.is_empty() {
+        println!("❌ No streets found matching '{}'.", search_term);
+        return Ok(None);
+    }
+
+    // Always show the results in a numbered menu format
+    println!("\n--- Search Results for '{}' ---", search_term.green());
+
+    // Display numbered results
+    for (i, result) in search_results.iter().enumerate() {
+        let sources_display = format!("[{}]", get_sources_display(&result.sources));
+        println!(
+            " {}. {} {}",
+            (i + 1).to_string().cyan(),
+            result.original_name.white(),
+            sources_display.dimmed()
+        );
+    }
+
+    // Prepare selection options
+    let theme = ColorfulTheme::default();
+    let mut options = Vec::new();
+
+    // Add numbered street options
+    for (i, result) in search_results.iter().enumerate() {
+        options.push(format!("{}. {}", i + 1, result.display_name()));
+    }
+
+    // Add navigation options
+    options.push("🔄 Search again".to_string());
+    options.push("❌ Cancel".to_string());
+
+    // Show selection menu
+    let selection = Select::with_theme(&theme)
+        .with_prompt(format!(
+            "Select a street (found {} matches)",
+            search_results.len()
+        ))
+        .items(&options)
+        .default(0)
+        .interact_opt()?;
+
+    match selection {
+        Some(index) => {
+            if index < search_results.len() {
+                // Street selected
+                let selected = search_results[index].clone();
+                println!(
+                    "  {} Selected: {} {}",
+                    "✓".green(),
+                    selected.original_name.green(),
+                    format!("[{}]", get_sources_display(&selected.sources)).dimmed()
+                );
+                Ok(Some(selected))
+            } else if index == search_results.len() {
+                // Search again
+                println!("  {} Please search again...", "🔄".yellow());
+                Ok(None)
+            } else {
+                // Cancel
+                println!("  {} Search cancelled.", "❌".yellow());
+                Ok(None)
+            }
+        }
+        None => {
+            // User pressed Ctrl+C
+            println!("  {} Search cancelled.", "❌".yellow());
+            Ok(None)
+        }
+    }
+}
+
+/// Get street search input for ALL streets (custom street editing)
+pub async fn get_all_streets_search_input(
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    municipality_code: i32,
+) -> Result<Option<StreetSearchResult>> {
+    let theme = ColorfulTheme::default();
+
+    loop {
+        // Get search input from user
+        let search_term: String = Input::with_theme(&theme)
+            .with_prompt("Enter street name to search (min 2 characters)")
+            .allow_empty(false)
+            .interact_text()?;
+
+        let trimmed_search = search_term.trim();
+
+        // Check minimum length
+        if trimmed_search.len() < 2 {
+            println!("  ⚠️  Please enter at least 2 characters.\n");
+            continue;
+        }
+
+        // Search for streets with loading indicator
+        print!("  🔍 Searching all streets...");
+        use std::io::{self, Write};
+        io::stdout().flush()?;
+
+        let result = search_all_streets_interactive(
+            trimmed_search,
+            all_parsed_streets_by_data_source,
+            all_streets_by_data_source,
+            municipality_code,
+        )
+        .await?;
+
+        // Clear the searching message
+        print!("\r                             \r");
+        io::stdout().flush()?;
+
+        match result {
+            Some(street) => return Ok(Some(street)),
+            None => {
+                // If no results or user wants to search again, ask what to do
+                let retry_options = vec![
+                    "🔄 Try again with different search term",
+                    "❌ Cancel search",
+                ];
+
+                let retry_choice = Select::with_theme(&theme)
+                    .with_prompt("What would you like to do?")
+                    .items(&retry_options)
+                    .default(0)
+                    .interact_opt()?;
+
+                match retry_choice {
+                    Some(0) => {
+                        println!(); // Add spacing for next search
+                        continue; // Try again
+                    }
+                    Some(1) | None => {
+                        println!("  {} Search cancelled.", "❌".yellow());
+                        return Ok(None);
+                    }
+                    _ => continue,
+                }
+            }
+        }
+    }
 }
 
 /// Helper function to format sources for display
