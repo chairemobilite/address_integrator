@@ -229,6 +229,17 @@ pub async fn display_street_info(
     // Get address counts for current street if available
     let mut address_count_info = Vec::new();
 
+    // Get coordinates from AQ data if available
+    let aq_coordinates = all_streets_by_data_source
+        .aq_geo_routes
+        .get(normalized)
+        .and_then(
+            |aq_street| match (aq_street.latitude, aq_street.longitude) {
+                (Some(lat), Some(lon)) => Some((lat, lon)),
+                _ => None,
+            },
+        );
+
     // Check AQ address count
     if sources.iter().any(|s| s == "AQ Geo Routes") {
         if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized) {
@@ -237,6 +248,10 @@ pub async fn display_street_info(
             }
         }
     }
+
+    // TODO: Could extend coordinate support to other data sources:
+    // - OpenStreetMap has geometry data that could provide coordinates
+    // - Property Registry will have associated nodes with geometry
 
     // Check DGEQ address count
     if sources.iter().any(|s| s == "DGEQ") {
@@ -278,6 +293,9 @@ pub async fn display_street_info(
         );
     }
 
+    // Display search links// Display search links
+    display_search_links(&parsed_street.original, municipality_name, aq_coordinates);
+
     // Display street components
     display_street_components(&parsed_street);
 
@@ -288,9 +306,6 @@ pub async fn display_street_info(
             println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
         }
     }
-
-    // Display search links
-    display_search_links(&parsed_street.original, municipality_name);
 
     println!();
 

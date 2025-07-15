@@ -235,6 +235,20 @@ pub async fn iterate_for_validation(
         // Display street components
         display_street_components(&parsed_street1);
 
+        // Get coordinates from AQ data if available
+        let aq_coordinates = all_streets_by_data_source
+            .aq_geo_routes
+            .get(normalized1)
+            .and_then(
+                |aq_street| match (aq_street.latitude, aq_street.longitude) {
+                    (Some(lat), Some(lon)) => Some((lat, lon)),
+                    _ => None,
+                },
+            );
+
+        // Display search links for the current street
+        display_search_links(&parsed_street1.original, municipality_name, aq_coordinates);
+
         // Show alt_names if available for OpenStreetMap streets
         if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized1) {
             let alt_names = &osm_street.alt_names;
@@ -242,9 +256,6 @@ pub async fn iterate_for_validation(
                 println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
             }
         }
-
-        // Display search links for the current street
-        display_search_links(&parsed_street1.original, municipality_name);
 
         // Find similar streets using the helper function
         let potential_matches = calculate_potential_matches(
@@ -352,11 +363,6 @@ pub async fn iterate_for_validation(
             }
 
             println!("  -> No potential matches found");
-
-            // Display search links for the current street
-            display_search_links(&parsed_street1.original, municipality_name);
-
-            // Print menu before prompt
 
             // Check if we should show the "don't change current status" option
             let has_existing_data = existing_combined_group.has_combined(normalized1)

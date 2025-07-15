@@ -17,6 +17,8 @@ pub struct AdressesQuebecStreet {
     pub street_name: String,
     pub idrtes: Option<Vec<String>>,
     pub address_count: Option<i32>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
 }
 
 /// Fetch Adresses Quebec routes by municipality code
@@ -289,7 +291,9 @@ pub async fn fetch_streets_by_municipality_code(
         SELECT 
             municipality_code,
             street_name,
-            address_count
+            address_count,
+            latitude,
+            longitude
             {}
         FROM {}.{}
         WHERE municipality_code = $1
@@ -314,6 +318,8 @@ pub async fn fetch_streets_by_municipality_code(
                 None
             },
             address_count: Some(row.get("address_count")),
+            latitude: row.try_get("latitude").unwrap_or(None),
+            longitude: row.try_get("longitude").unwrap_or(None),
         })
         .collect();
 

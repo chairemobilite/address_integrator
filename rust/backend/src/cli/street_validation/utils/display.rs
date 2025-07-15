@@ -11,6 +11,7 @@ use crate::cli::street_validation::models::{
 };
 
 use crate::db::quebec_municipalities::queries::Municipality;
+use shared::config;
 use shared::types::parsed_street::ParsedStreet;
 
 /// Display street components with colored separators
@@ -81,7 +82,7 @@ pub fn display_street_components(parsed_street: &ParsedStreet) {
         print!("{}", "disc".dimmed().italic());
     }
 
-    print!("\n");
+    println!("");
 }
 
 pub fn display_pre_validation_stats(
@@ -538,7 +539,13 @@ pub fn display_potential_matches(
 }
 
 /// Display search links for the current street
-pub fn display_search_links(original_street_name: &str, municipality_name: &str) {
+/// If coordinates are provided, also shows direct map links with zoom level 16
+/// Coordinates come from the first point of AQ route geometry when available
+pub fn display_search_links(
+    original_street_name: &str,
+    municipality_name: &str,
+    coordinates: Option<(f64, f64)>, // (latitude, longitude) from route geometry
+) {
     use colored::*;
     use urlencoding::encode;
 
@@ -561,7 +568,6 @@ pub fn display_search_links(original_street_name: &str, municipality_name: &str)
     );
 
     println!();
-    println!("   🔗 Search links:");
     println!("      • Google: {}", google_search_url.blue().underline());
     println!(
         "      • Google Maps: {}",
@@ -571,4 +577,32 @@ pub fn display_search_links(original_street_name: &str, municipality_name: &str)
         "      • OpenStreetMap: {}",
         osm_search_url.cyan().underline()
     );
+
+    // If coordinates are available, show direct map links
+    if let Some((lat, lon)) = coordinates {
+        // Google Maps with exact coordinates at zoom 16
+        let google_maps_coords_url = format!("https://www.google.com/maps/@{},{},16z", lat, lon);
+        println!(
+            "      • Google Maps: {}",
+            google_maps_coords_url.green().bold().underline()
+        );
+
+        // OpenStreetMap with exact coordinates at zoom 16
+        let osm_coords_url = format!("https://www.openstreetmap.org/#map=16/{}/{}", lat, lon);
+        println!("      • OSM: {}", osm_coords_url.cyan().bold().underline());
+
+        // OSM Editor link with coordinates at zoom 16
+        let editor_base_url = config::get_env_value("EDIT_OSM_IN_ID_EDITOR_URL", "");
+        if !editor_base_url.is_empty() {
+            let osm_editor_url = format!("{}#map=16/{}/{}", editor_base_url, lat, lon);
+            println!(
+                "      • OSM Editor: {}",
+                osm_editor_url.yellow().bold().underline()
+            );
+        }
+
+        // Show the coordinates themselves
+        println!("      • Coordinates: {:.6},{:.6}", lat, lon);
+        println!();
+    }
 }

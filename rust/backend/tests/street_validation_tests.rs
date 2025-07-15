@@ -155,6 +155,8 @@ async fn test_process_perfect_matches() {
             street_name: "Rue Sainte-Catherine".to_string(),
             idrtes: None,
             address_count: None,
+            latitude: None,
+            longitude: None,
         },
     );
     street_data.aq_geo_routes.insert(
@@ -164,6 +166,8 @@ async fn test_process_perfect_matches() {
             street_name: "Boulevard René-Lévesque".to_string(),
             idrtes: Some(vec!["1234567890".to_string()]),
             address_count: None,
+            latitude: Some(45.5),
+            longitude: Some(-75.5),
         },
     );
 

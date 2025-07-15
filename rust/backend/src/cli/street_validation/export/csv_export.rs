@@ -4,11 +4,12 @@ use csv::Writer;
 use std::collections::HashMap;
 use std::fs;
 
-use crate::cli::street_validation::models::AllParsedStreetsByDataSource;
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 
 /// Export street names to CSV files for analysis
 pub fn export_to_csv(
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
     municipality_code: i32,
 ) -> Result<()> {
     let tmp_dir = "tmp";
@@ -81,12 +82,44 @@ pub fn export_to_csv(
         tmp_dir, municipality_code
     );
     let mut aq_writer = Writer::from_path(&aq_filename)?;
-    aq_writer.write_record(&["original_name", "normalized"])?;
-    for (_, parsed_street) in all_parsed_streets_by_data_source
+    aq_writer.write_record(&[
+        "original_name",
+        "normalized",
+        "latitude",
+        "longitude",
+        "address_count",
+    ])?;
+    for (normalized, parsed_street) in all_parsed_streets_by_data_source
         .get("AQ Geo Routes")
         .unwrap_or(&HashMap::new())
     {
-        aq_writer.write_record(&[&parsed_street.original, &parsed_street.normalized])?;
+        // Get coordinate data from AllStreetsByDataSource
+        let (lat_str, lng_str, count_str) =
+            if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized) {
+                let lat = aq_street
+                    .latitude
+                    .map(|l| l.to_string())
+                    .unwrap_or_else(|| "".to_string());
+                let lng = aq_street
+                    .longitude
+                    .map(|l| l.to_string())
+                    .unwrap_or_else(|| "".to_string());
+                let count = aq_street
+                    .address_count
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "".to_string());
+                (lat, lng, count)
+            } else {
+                ("".to_string(), "".to_string(), "".to_string())
+            };
+
+        aq_writer.write_record(&[
+            &parsed_street.original,
+            &parsed_street.normalized,
+            &lat_str,
+            &lng_str,
+            &count_str,
+        ])?;
     }
     aq_writer.flush()?;
 
@@ -99,7 +132,10 @@ pub fn export_to_csv(
         stat_can_oda_filename.cyan()
     );
     println!("      • DGEQ: {}", dgeq_filename.cyan());
-    println!("      • Adresses Quebec: {}", aq_filename.cyan());
+    println!(
+        "      • Adresses Quebec (with lat/lng/count): {}",
+        aq_filename.cyan()
+    );
 
     Ok(())
 }

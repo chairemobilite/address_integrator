@@ -89,16 +89,21 @@ export const up = async function (knex: Knex): Promise<void> {
                 cs.municipality_code,
                 cs.street_name,
                 cs.route_id,
-                COUNT(DISTINCT a.ogc_fid) as address_count_for_route
+                COUNT(DISTINCT a.ogc_fid) as address_count_for_route,
+                ST_Y(ST_PointN(r.geog::geometry, 1)) as first_latitude,
+                ST_X(ST_PointN(r.geog::geometry, 1)) as first_longitude
             FROM combined_streets cs
             LEFT JOIN "${aqSchema}"."${aqAddressesTableName}" a ON cs.route_id = a.idrte
-            GROUP BY cs.municipality_code, cs.street_name, cs.route_id
+            LEFT JOIN "${aqSchema}"."${aqRoutesTableName}" r ON cs.route_id = r.idrte
+            GROUP BY cs.municipality_code, cs.street_name, cs.route_id, r.geog
         )
         SELECT
             municipality_code,
             street_name,
             array_agg(DISTINCT route_id) AS idrtes,
-            SUM(address_count_for_route)::INTEGER as address_count
+            SUM(address_count_for_route)::INTEGER as address_count,
+            (ARRAY_AGG(first_latitude) FILTER (WHERE first_latitude IS NOT NULL))[1] as latitude,
+            (ARRAY_AGG(first_longitude) FILTER (WHERE first_longitude IS NOT NULL))[1] as longitude
         FROM streets_with_addresses
         GROUP BY municipality_code, street_name
         ORDER BY municipality_code, street_name;

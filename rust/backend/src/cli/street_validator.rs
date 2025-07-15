@@ -161,7 +161,11 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
 
     // Export input data to CSV files (one file per data source)
     println!();
-    if let Err(e) = export_to_csv(&all_parsed_streets_by_data_source, municipality_code) {
+    if let Err(e) = export_to_csv(
+        &all_parsed_streets_by_data_source,
+        &all_streets_by_data_source,
+        municipality_code,
+    ) {
         println!(
             "   {} Error exporting CSV files: {}",
             "❌".red(),
