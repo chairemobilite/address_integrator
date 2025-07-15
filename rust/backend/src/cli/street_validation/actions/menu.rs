@@ -22,6 +22,7 @@ use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
 };
+use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 
 /// Process user's menu selection
 pub async fn handle_menu_selection(
@@ -301,6 +302,12 @@ async fn process_custom_street_edit_action(
 
     println!("\n{}", "--- Edit Custom Street ---".bold().cyan());
 
+    // Get municipality name for search links
+    let municipality_name = match get_municipality_by_code(municipality_code).await? {
+        Some(municipality) => municipality.name,
+        None => "Quebec".to_string(), // Fallback
+    };
+
     // Get street search input using the new all-streets search
     match get_all_streets_search_input(
         all_parsed_streets_by_data_source,
@@ -319,8 +326,12 @@ async fn process_custom_street_edit_action(
                 normalized,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
+                municipality_code,
+                &municipality_name,
                 None, // No iteration info for custom edit
-            ) {
+            )
+            .await
+            {
                 println!("  {} Error displaying street info: {}", "⚠️".yellow(), e);
             }
 

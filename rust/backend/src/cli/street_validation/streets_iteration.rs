@@ -14,7 +14,7 @@ use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
 use crate::cli::street_validation::utils::display::{
-    display_potential_matches, display_street_components,
+    display_potential_matches, display_search_links, display_street_components,
 };
 
 /// Analyze street names and display results with interactive prompts
@@ -29,6 +29,7 @@ pub async fn iterate_for_validation(
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     municipality_code: i32,
+    municipality_name: &str,
     existing_combined_group: &mut CombinedStreetGroup,
     stop_at_all_streets: bool,
     exclude_empty_sources: bool,
@@ -242,7 +243,8 @@ pub async fn iterate_for_validation(
             }
         }
 
-        println!();
+        // Display search links for the current street
+        display_search_links(&parsed_street1.original, municipality_name);
 
         // Find similar streets using the helper function
         let potential_matches = calculate_potential_matches(
@@ -350,6 +352,9 @@ pub async fn iterate_for_validation(
             }
 
             println!("  -> No potential matches found");
+
+            // Display search links for the current street
+            display_search_links(&parsed_street1.original, municipality_name);
 
             // Print menu before prompt
 

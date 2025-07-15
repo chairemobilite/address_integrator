@@ -194,6 +194,7 @@ pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
         &all_streets_by_data_source,
         &all_parsed_streets_by_data_source,
         municipality_code,
+        &selected_municipality.name,
         &mut existing_combined_group,
         stop_at_all_streets,
         stat_can_oda_is_empty, // exclude empty sources from "all sources" check

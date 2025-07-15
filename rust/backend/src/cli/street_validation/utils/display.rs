@@ -536,3 +536,39 @@ pub fn display_potential_matches(
 
     displayed_count
 }
+
+/// Display search links for the current street
+pub fn display_search_links(original_street_name: &str, municipality_name: &str) {
+    use colored::*;
+    use urlencoding::encode;
+
+    // Create the search query: "street name, municipality name"
+    let search_query = format!("{}, {}", original_street_name, municipality_name);
+    let encoded_query = encode(&search_query);
+
+    // Google Search URL
+    let google_search_url = format!("https://www.google.com/search?q={}", encoded_query);
+
+    // Google Maps URL
+    let google_maps_url = format!("https://www.google.com/maps/search/{}", encoded_query);
+
+    // OpenStreetMap URL (with double encoding as per example)
+    let query_string = encoded_query.to_string();
+    let osm_encoded_query = encode(&query_string);
+    let osm_search_url = format!(
+        "https://www.openstreetmap.org/search?query={}",
+        osm_encoded_query
+    );
+
+    println!();
+    println!("   🔗 Search links:");
+    println!("      • Google: {}", google_search_url.blue().underline());
+    println!(
+        "      • Google Maps: {}",
+        google_maps_url.green().underline()
+    );
+    println!(
+        "      • OpenStreetMap: {}",
+        osm_search_url.cyan().underline()
+    );
+}

@@ -171,16 +171,20 @@ pub fn sort_by_specific(
 
 /// Display street information in the standard format used during validation
 /// This is the main display function used for both normal iteration and custom street editing
-pub fn display_street_info(
+pub async fn display_street_info(
     normalized: &str,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    _municipality_code: i32,
+    municipality_name: &str,
     iteration_info: Option<(usize, usize)>, // (current, total) for iteration display
 ) -> Result<(), Box<dyn std::error::Error>> {
     use crate::cli::street_validation::helpers::{
         find_original_name_with_priority, get_sources_for_normalized,
     };
-    use crate::cli::street_validation::utils::display::display_street_components;
+    use crate::cli::street_validation::utils::display::{
+        display_search_links, display_street_components,
+    };
     use colored::*;
 
     // Get the prioritized original name
@@ -284,6 +288,9 @@ pub fn display_street_info(
             println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
         }
     }
+
+    // Display search links
+    display_search_links(&parsed_street.original, municipality_name);
 
     println!();
 
