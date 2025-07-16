@@ -284,3 +284,370 @@ pub fn calculate_potential_matches(
 
     potential_matches
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shared::types::combined_streets_ignored::CombinedStreetIgnored;
+    use shared::types::parsed_street::ParsedStreet;
+    use std::collections::HashMap;
+
+    fn create_test_parsed_street(
+        original: &str,
+        normalized: &str,
+        specific_normalized: Option<&str>,
+        number: Option<i32>,
+    ) -> ParsedStreet {
+        ParsedStreet {
+            municipality_code: 66023,
+            original: original.to_string(),
+            corrected: original.to_string(),
+            normalized: normalized.to_string(),
+            generic: Some("rue".to_string()),
+            generic_normalized: Some("rue".to_string()),
+            specific: specific_normalized.map(|s| s.to_string()),
+            specific_normalized: specific_normalized.map(|s| s.to_string()),
+            determinant: None,
+            determinant_normalized: None,
+            orientation: None,
+            orientation_normalized: None,
+            discriminator: None,
+            discriminator_normalized: None,
+            number,
+            number_suffix: None,
+        }
+    }
+
+    fn create_test_data_sources() -> AllParsedStreetsByDataSource {
+        let mut data_sources = HashMap::new();
+
+        let mut quebec_odonyms = HashMap::new();
+        quebec_odonyms.insert(
+            "rue saint jean".to_string(),
+            create_test_parsed_street("Rue Saint-Jean", "rue saint jean", Some("saint jean"), None),
+        );
+
+        let mut property_registry = HashMap::new();
+        property_registry.insert(
+            "avenue maple".to_string(),
+            create_test_parsed_street("Avenue Maple", "avenue maple", Some("maple"), None),
+        );
+        property_registry.insert(
+            "rue saint jean".to_string(),
+            create_test_parsed_street("Rue St-Jean", "rue saint jean", Some("saint jean"), None),
+        );
+
+        let mut osm = HashMap::new();
+        osm.insert(
+            "boulevard laurier".to_string(),
+            create_test_parsed_street(
+                "Boulevard Laurier",
+                "boulevard laurier",
+                Some("laurier"),
+                None,
+            ),
+        );
+        osm.insert(
+            "rue saint jean".to_string(),
+            create_test_parsed_street("Rue Saint-Jean", "rue saint jean", Some("saint jean"), None),
+        );
+
+        data_sources.insert("Quebec Odonyms".to_string(), quebec_odonyms);
+        data_sources.insert("Property Registry".to_string(), property_registry);
+        data_sources.insert("OpenStreetMap".to_string(), osm);
+
+        data_sources
+    }
+
+    #[test]
+    fn test_get_sources_for_normalized() {
+        let data_sources = create_test_data_sources();
+
+        // Street present in multiple sources
+        let sources = get_sources_for_normalized("rue saint jean", &data_sources);
+        assert_eq!(sources.len(), 3);
+        assert!(sources.contains(&"Quebec Odonyms".to_string()));
+        assert!(sources.contains(&"Property Registry".to_string()));
+        assert!(sources.contains(&"OpenStreetMap".to_string()));
+
+        // Street present in one source
+        let sources = get_sources_for_normalized("avenue maple", &data_sources);
+        assert_eq!(sources.len(), 1);
+        assert!(sources.contains(&"Property Registry".to_string()));
+
+        // Street not present
+        let sources = get_sources_for_normalized("nonexistent street", &data_sources);
+        assert_eq!(sources.len(), 0);
+    }
+
+    #[test]
+    fn test_calculate_number_similarity() {
+        let street1 =
+            create_test_parsed_street("123 Rue Main", "123 rue main", Some("main"), Some(123));
+        let street2 = create_test_parsed_street(
+            "123 Avenue Main",
+            "123 avenue main",
+            Some("main"),
+            Some(123),
+        );
+        let street3 =
+            create_test_parsed_street("456 Rue Main", "456 rue main", Some("main"), Some(456));
+        let street4 = create_test_parsed_street("Rue Main", "rue main", Some("main"), None);
+
+        // Same numbers
+        assert_eq!(calculate_number_similarity(&street1, &street2), 100);
+
+        // Different numbers
+        assert_eq!(calculate_number_similarity(&street1, &street3), 0);
+
+        // One has no number
+        assert_eq!(calculate_number_similarity(&street1, &street4), 0);
+
+        // Both have no numbers
+        assert_eq!(calculate_number_similarity(&street4, &street4), 0);
+    }
+
+    #[test]
+    fn test_calculate_specific_similarity() {
+        let street1 = create_test_parsed_street("Rue Main", "rue main", Some("main"), None);
+        let street2 = create_test_parsed_street("Avenue Main", "avenue main", Some("main"), None);
+        let street3 = create_test_parsed_street("Rue Pine", "rue pine", Some("pine"), None);
+        let street4 = create_test_parsed_street("Rue", "rue", None, None);
+
+        // Identical specific parts
+        assert_eq!(calculate_specific_similarity(&street1, &street2), 100);
+
+        // Different specific parts
+        let similarity = calculate_specific_similarity(&street1, &street3);
+        assert!(similarity < 100);
+        assert!(similarity >= 0);
+
+        // One has no specific part
+        assert_eq!(calculate_specific_similarity(&street1, &street4), 0);
+    }
+
+    #[test]
+    fn test_calculate_global_similarity() {
+        let street1 = create_test_parsed_street("Rue Main", "rue main", Some("main"), None);
+        let street2 = create_test_parsed_street("Avenue Main", "avenue main", Some("main"), None);
+        let street3 = create_test_parsed_street("Rue Pine", "rue pine", Some("pine"), None);
+
+        // Identical normalized names
+        assert_eq!(calculate_global_similarity(&street1, &street1), 100);
+
+        // Similar normalized names
+        let similarity = calculate_global_similarity(&street1, &street2);
+        assert!(similarity > 50);
+        assert!(similarity < 100);
+
+        // Different normalized names
+        let similarity = calculate_global_similarity(&street1, &street3);
+        assert!(similarity < 100);
+        assert!(similarity >= 0);
+    }
+
+    #[test]
+    fn test_get_osm_alt_names() {
+        let mut osm_streets = HashMap::new();
+
+        let osm_street_with_alts = OsmStreet {
+            municipality_code: 66023,
+            street_name: "boulevard laurier".to_string(),
+            alt_names: vec!["Boul. Laurier".to_string(), "Laurier Blvd".to_string()],
+            osm_ids: Some(vec!["123".to_string()]),
+        };
+
+        let osm_street_without_alts = OsmStreet {
+            municipality_code: 66023,
+            street_name: "rue main".to_string(),
+            alt_names: vec![],
+            osm_ids: Some(vec!["456".to_string()]),
+        };
+
+        osm_streets.insert("boulevard laurier".to_string(), osm_street_with_alts);
+        osm_streets.insert("rue main".to_string(), osm_street_without_alts);
+
+        // Street with alt names
+        let alt_names = get_osm_alt_names("boulevard laurier", &osm_streets);
+        assert_eq!(alt_names.len(), 2);
+        assert!(alt_names.contains(&"Boul. Laurier".to_string()));
+        assert!(alt_names.contains(&"Laurier Blvd".to_string()));
+
+        // Street without alt names
+        let alt_names = get_osm_alt_names("rue main", &osm_streets);
+        assert_eq!(alt_names.len(), 0);
+
+        // Nonexistent street
+        let alt_names = get_osm_alt_names("nonexistent", &osm_streets);
+        assert_eq!(alt_names.len(), 0);
+    }
+
+    #[test]
+    fn test_find_original_name_with_priority() {
+        let data_sources = create_test_data_sources();
+
+        // Street present in Quebec Odonyms (highest priority)
+        let original = find_original_name_with_priority("rue saint jean", &data_sources);
+        assert_eq!(original, Some("Rue Saint-Jean".to_string()));
+
+        // Street only in Property Registry (lower priority)
+        let original = find_original_name_with_priority("avenue maple", &data_sources);
+        assert_eq!(original, Some("Avenue Maple".to_string()));
+
+        // Street only in OpenStreetMap
+        let original = find_original_name_with_priority("boulevard laurier", &data_sources);
+        assert_eq!(original, Some("Boulevard Laurier".to_string()));
+
+        // Nonexistent street
+        let original = find_original_name_with_priority("nonexistent", &data_sources);
+        assert_eq!(original, None);
+    }
+
+    #[test]
+    fn test_categorize_normalizeds() {
+        let mut all_normalizeds = HashSet::new();
+        all_normalizeds.insert("rue saint jean".to_string());
+        all_normalizeds.insert("avenue maple".to_string());
+        all_normalizeds.insert("boulevard laurier".to_string());
+        all_normalizeds.insert("ignored street".to_string());
+
+        let data_sources = create_test_data_sources();
+
+        // Create a test combined group with ignored street
+        let mut combined_group = CombinedStreetGroup::new();
+        combined_group.ignored_by_normalized.insert(
+            "ignored street".to_string(),
+            CombinedStreetIgnored::new("ignored street", Some(66023), Some("ignored street")),
+        );
+
+        let (
+            normalizeds_to_ignore,
+            _normalizeds_to_iterate,
+            _normalizeds_to_match_with,
+            normalizeds_with_all_sources,
+            normalizeds_with_missing_sources,
+            _normalizeds_with_existing_combined,
+        ) = categorize_normalizeds(
+            &all_normalizeds,
+            &data_sources,
+            &combined_group,
+            false, // stop_at_all_streets = false
+            false, // exclude_empty_sources = false
+        );
+
+        // Ignored street should be in the ignore set
+        assert!(normalizeds_to_ignore.contains("ignored street"));
+
+        // Streets present in all sources should be in all_sources
+        assert!(normalizeds_with_all_sources.contains("rue saint jean"));
+
+        // Streets missing from some sources should be in missing_sources
+        assert!(normalizeds_with_missing_sources.contains("avenue maple"));
+        assert!(normalizeds_with_missing_sources.contains("boulevard laurier"));
+
+        // Test with stop_at_all_streets = true
+        let (_, normalizeds_to_iterate_all, normalizeds_to_match_with_all, _, _, _) =
+            categorize_normalizeds(
+                &all_normalizeds,
+                &data_sources,
+                &combined_group,
+                true,  // stop_at_all_streets = true
+                false, // exclude_empty_sources = false
+            );
+
+        // With stop_at_all_streets = true, all streets should be included (even ignored ones)
+        assert_eq!(normalizeds_to_iterate_all.len(), 4); // All streets including ignored
+        assert_eq!(normalizeds_to_match_with_all.len(), 4); // All streets including ignored
+    }
+
+    #[test]
+    fn test_calculate_potential_matches() {
+        let data_sources = create_test_data_sources();
+
+        let mut normalizeds_to_match_with = HashSet::new();
+        normalizeds_to_match_with.insert("rue saint jean".to_string());
+        normalizeds_to_match_with.insert("avenue maple".to_string());
+        normalizeds_to_match_with.insert("boulevard laurier".to_string());
+
+        // Test finding matches for a street with high similarity
+        let matches = calculate_potential_matches(
+            "rue saint jean",
+            &normalizeds_to_match_with,
+            &data_sources,
+        );
+
+        // Should not match with itself
+        assert!(!matches.iter().any(|(name, _, _)| name == "rue saint jean"));
+
+        // Should return matches sorted by similarity
+        if !matches.is_empty() {
+            for i in 1..matches.len() {
+                assert!(matches[i - 1].1 >= matches[i].1); // Specific similarity should be descending
+            }
+        }
+
+        // Test with nonexistent target street
+        let matches = calculate_potential_matches(
+            "nonexistent street",
+            &normalizeds_to_match_with,
+            &data_sources,
+        );
+        assert_eq!(matches.len(), 0);
+    }
+
+    #[test]
+    fn test_categorize_normalizeds_with_exclude_empty_sources() {
+        let mut all_normalizeds = HashSet::new();
+        all_normalizeds.insert("rue saint jean".to_string());
+
+        // Create data sources where one is empty
+        let mut data_sources = HashMap::new();
+
+        let mut quebec_odonyms = HashMap::new();
+        quebec_odonyms.insert(
+            "rue saint jean".to_string(),
+            create_test_parsed_street("Rue Saint-Jean", "rue saint jean", Some("saint jean"), None),
+        );
+
+        let property_registry = HashMap::new(); // Empty source
+
+        data_sources.insert("Quebec Odonyms".to_string(), quebec_odonyms);
+        data_sources.insert("Property Registry".to_string(), property_registry);
+
+        let combined_group = CombinedStreetGroup::new();
+
+        // Test with exclude_empty_sources = false (default behavior)
+        let (
+            _,
+            _,
+            _,
+            normalizeds_with_all_sources_false,
+            normalizeds_with_missing_sources_false,
+            _,
+        ) = categorize_normalizeds(
+            &all_normalizeds,
+            &data_sources,
+            &combined_group,
+            false,
+            false, // exclude_empty_sources = false
+        );
+
+        // With empty sources included, street should be missing from some sources
+        assert!(normalizeds_with_missing_sources_false.contains("rue saint jean"));
+        assert!(!normalizeds_with_all_sources_false.contains("rue saint jean"));
+
+        // Test with exclude_empty_sources = true
+        let (_, _, _, normalizeds_with_all_sources_true, normalizeds_with_missing_sources_true, _) =
+            categorize_normalizeds(
+                &all_normalizeds,
+                &data_sources,
+                &combined_group,
+                false,
+                true, // exclude_empty_sources = true
+            );
+
+        // With empty sources excluded, street should be in all (non-empty) sources
+        assert!(normalizeds_with_all_sources_true.contains("rue saint jean"));
+        assert!(!normalizeds_with_missing_sources_true.contains("rue saint jean"));
+    }
+}
