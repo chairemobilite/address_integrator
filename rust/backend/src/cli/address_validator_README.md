@@ -10,7 +10,6 @@ A command-line interface for validating addresses in Quebec municipalities acros
 - **Interactive Search**: Autocomplete functionality for municipality names
 - **Multi-Source Analysis**: Compares addresses from:
     - Property Registry
-    - Quebec Odonyms
     - OpenStreetMap
     - Statistics Canada ODA
     - DGEQ (Directeur général des élections du Québec)
