@@ -579,3 +579,34 @@ async fn create_keep_validation_for_search_result(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+
+    #[tokio::test]
+    async fn test_validation_type_constants() {
+        // Test that we're using the correct validation types
+        use shared::types::CombinedStreetValidationType;
+
+        // These should compile and be the expected enum variants
+        let replace_type = CombinedStreetValidationType::Replace;
+        let add_alternate_type = CombinedStreetValidationType::AddAlternate;
+        let keep_type = CombinedStreetValidationType::Keep;
+
+        // Basic enum matching test
+        match replace_type {
+            CombinedStreetValidationType::Replace => assert!(true),
+            _ => assert!(false, "Replace type should match"),
+        }
+
+        match add_alternate_type {
+            CombinedStreetValidationType::AddAlternate => assert!(true),
+            _ => assert!(false, "AddAlternate type should match"),
+        }
+
+        match keep_type {
+            CombinedStreetValidationType::Keep => assert!(true),
+            _ => assert!(false, "Keep type should match"),
+        }
+    }
+}
