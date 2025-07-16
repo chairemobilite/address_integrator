@@ -15,20 +15,48 @@ use crate::cli::street_validation::utils::display::{
 // use dialoguer::{theme::ColorfulTheme, Select};
 
 /// Main CLI function for street name validation
-pub async fn run_street_validator_cli(stop_at_all_streets: bool) -> Result<()> {
+pub async fn run_street_validator_cli(
+    stop_at_all_streets: bool,
+    municipality_code: Option<i32>,
+) -> Result<()> {
     println!("{}", "\n\n\nStreet Name Validation CLI".bold().cyan());
     println!("{}", "==========================".cyan());
     println!();
 
     // Get the municipality to validate
-    let selected_municipality =
+    let selected_municipality = if let Some(code) = municipality_code {
+        // Use provided municipality code
+        match super::street_validation::input::municipality::get_municipality_by_code_input(code)
+            .await
+        {
+            Ok(municipality) => {
+                println!(
+                    "✅ Using municipality: {} ({})",
+                    municipality.name.green(),
+                    code.to_string().yellow()
+                );
+                municipality
+            }
+            Err(e) => {
+                eprintln!(
+                    "{} Invalid municipality code {}: {}",
+                    "❌".red(),
+                    code.to_string().yellow(),
+                    e.to_string().red()
+                );
+                std::process::exit(1);
+            }
+        }
+    } else {
+        // Ask for municipality interactively
         match super::street_validation::input::municipality::get_municipality_input().await {
             Ok(municipality) => municipality,
             Err(e) => {
                 eprintln!("{} {}", "❌".red(), e.to_string().red());
                 std::process::exit(1);
             }
-        };
+        }
+    };
 
     // If stop_at_all_streets wasn't provided via command line, ask the user interactively
     // Uncomment if you want to ask the user for stop_at_all_streets flag at launch

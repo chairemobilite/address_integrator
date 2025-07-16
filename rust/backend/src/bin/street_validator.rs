@@ -16,6 +16,10 @@ struct Cli {
     /// Wait for user input for each street in prompts (including already saved streets, perfect matches and ignored streets)
     #[arg(short, long, default_value = "false")]
     stop_at_all_streets: bool,
+
+    /// Municipality code to validate (1-5 digits). If not provided, will prompt for municipality selection
+    #[arg(short, long)]
+    municipality_code: Option<i32>,
 }
 
 #[tokio::main]
@@ -27,7 +31,7 @@ async fn main() -> Result<()> {
     let args = Cli::parse();
 
     // Run the street name validation CLI
-    match run_street_validator_cli(args.stop_at_all_streets).await {
+    match run_street_validator_cli(args.stop_at_all_streets, args.municipality_code).await {
         Ok(_) => {
             println!(
                 "{}",

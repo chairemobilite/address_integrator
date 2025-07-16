@@ -1,4 +1,5 @@
 pub mod cli {
+    pub mod address_validator;
     pub mod dgeq;
     pub mod import_dgeq;
     pub mod import_osm;

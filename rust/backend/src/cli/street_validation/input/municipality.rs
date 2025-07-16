@@ -66,6 +66,14 @@ pub async fn get_municipality_input() -> Result<Municipality> {
     }
 }
 
+/// Get municipality by code directly
+pub async fn get_municipality_by_code_input(code: i32) -> Result<Municipality> {
+    match get_municipality_by_code(code).await? {
+        Some(municipality) => Ok(municipality),
+        None => Err(anyhow!("No municipality found with code: {}", code)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::db::quebec_municipalities::queries::Municipality;

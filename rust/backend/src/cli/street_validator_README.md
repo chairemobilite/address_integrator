@@ -27,16 +27,35 @@ A command-line interface for validating street names (odonyms) in Quebec municip
 
 ```bash
 # From the rust/backend directory
-cargo run --bin street-validator [--stop-at-all-streets]
+cargo run --bin street-validator [OPTIONS]
 ```
 
 ### Command-line Options
 
 - `--stop-at-all-streets` or `-s`: Show all streets in prompts, including perfect matches and streets with high confidence
+- `--municipality-code <CODE>` or `-m <CODE>`: Municipality code to validate (1-5 digits). If provided, skips interactive municipality selection
+
+### Examples
+
+```bash
+# Run with interactive municipality selection
+cargo run --bin street-validator
+
+# Run with specific municipality code (skips municipality selection)
+cargo run --bin street-validator --municipality-code 66023
+
+# Run with municipality code and show all streets
+cargo run --bin street-validator -m 66023 -s
+
+# Run with just the stop-at-all-streets flag (still asks for municipality)
+cargo run --bin street-validator --stop-at-all-streets
+```
 
 ### Input Options
 
-1. **Municipality Code**: Enter a 5-digit code directly
+When `--municipality-code` is **not** provided, you'll be prompted to select a municipality:
+
+1. **Municipality Code**: Enter a 1-5 digit code directly
 
     ```
     Enter municipality code (1-5 digits) or municipality name: 66023
@@ -52,6 +71,12 @@ cargo run --bin street-validator [--stop-at-all-streets]
       Montréal-Est (66032)
       Montréal-Ouest (66087)
     ```
+
+When `--municipality-code` **is** provided, the tool will validate the code and proceed directly:
+
+```
+✅ Using municipality: Montréal (66023)
+```
 
 3. **Show All Streets Option**: If not provided as a command-line option, you'll be prompted:
     ```
