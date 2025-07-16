@@ -22,7 +22,7 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
         return Ok(Vec::new());
     }
 
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     // Search name, sortable_name, and code fields, case-insensitive
@@ -84,7 +84,7 @@ pub async fn search_municipalities_by_code(
         return Ok(Vec::new());
     }
 
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -131,7 +131,7 @@ pub async fn search_municipalities_by_code(
 
 /// Get a municipality by its sequence number
 pub async fn get_municipality_by_sequence(no_sequence: i32) -> Result<Option<Municipality>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -158,7 +158,7 @@ pub async fn get_municipality_by_sequence(no_sequence: i32) -> Result<Option<Mun
 
 /// Get a municipality by its exact code
 pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -191,18 +191,7 @@ pub struct DgeqStreet {
 
 /// Fetch street names from DGEQ by municipality code
 pub async fn fetch_streets_by_municipality_code(municipality_code: i32) -> Result<Vec<DgeqStreet>> {
-    fetch_streets_by_municipality_code_with_pool(municipality_code, None).await
-}
-
-/// Fetch street names from DGEQ by municipality code with optional custom pool
-pub async fn fetch_streets_by_municipality_code_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DgeqStreet>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let odonyms_table = get_full_odonyms_table();
     let municipalities_table = get_full_municipalities_table();
@@ -235,7 +224,7 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
 
     let rows = sqlx::query(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     let mut street_names = Vec::new();
@@ -261,7 +250,7 @@ pub async fn search_streets_by_pattern(
 ) -> Result<Vec<DgeqStreet>, sqlx::Error> {
     let pool = match pool {
         Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
     let odonyms_table = get_full_odonyms_table();
 

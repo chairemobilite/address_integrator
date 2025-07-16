@@ -2,6 +2,7 @@ use shared::config;
 use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
 use std::env;
 use std::time::Duration;
+use tokio::sync::OnceCell;
 
 pub mod adresses_quebec {
     pub mod connection;
@@ -41,6 +42,9 @@ pub mod combined {
     pub mod queries;
 }
 
+// Global singleton pool for production use
+static SHARED_POOL: OnceCell<Pool<Postgres>> = OnceCell::const_new();
+
 // Centralized database connection pool
 /// A singleton connection pool for all database connections.
 ///
@@ -55,7 +59,7 @@ pub mod combined {
 /// #[tokio::main]
 /// async fn main() {
 ///     // Get a database pool
-///     let pool = db::get_shared_pool(None, None).await;
+///     let pool = db::get_shared_pool(None).await;
 ///     
 ///     // Use the pool for database operations
 ///     let result = sqlx::query("SELECT 1")
@@ -112,14 +116,17 @@ async fn create_pool(test_mode: bool) -> Pool<Postgres> {
 
 /// Get a database connection pool.
 ///
-/// This function creates a database connection pool that can be used
+/// This function returns a database connection pool that can be used
 /// across all data source modules.
+///
+/// **Behavior:**
+/// - **Test mode**: Always creates a fresh pool to avoid test interference
+/// - **Production mode**: Returns a shared singleton pool (creates once, reuses)
 ///
 /// # Parameters
 ///
 /// * `test_mode` - Optional boolean indicating whether to use test database parameters.
 ///   If None, the function will check the TEST_MODE environment variable.
-/// * `force_fresh_pool` - Optional boolean, no longer used but kept for API compatibility.
 ///
 /// # Returns
 ///
@@ -128,13 +135,10 @@ async fn create_pool(test_mode: bool) -> Pool<Postgres> {
 /// # Example
 ///
 /// ```
-/// let pool = get_shared_pool(None, None).await;
+/// let pool = get_shared_pool(None).await;
 /// let result = sqlx::query("SELECT 1").fetch_one(&pool).await?;
 /// ```
-pub async fn get_shared_pool(
-    test_mode: Option<bool>,
-    _force_fresh_pool: Option<bool>,
-) -> Pool<Postgres> {
+pub async fn get_shared_pool(test_mode: Option<bool>) -> Pool<Postgres> {
     // Check if TEST_MODE environment variable is set to true
     let env_test_mode = env::var("TEST_MODE")
         .map(|val| val == "true")
@@ -143,8 +147,16 @@ pub async fn get_shared_pool(
     // Use test mode if explicitly requested or if environment variable is set
     let use_test_mode = test_mode.unwrap_or(env_test_mode);
 
-    // Create a fresh pool each time
-    create_pool(use_test_mode).await
+    if use_test_mode {
+        // Test mode: Always create a fresh pool to avoid test interference
+        create_pool(true).await
+    } else {
+        // Production mode: Use singleton pattern for shared pool
+        SHARED_POOL
+            .get_or_init(|| async { create_pool(false).await })
+            .await
+            .clone()
+    }
 }
 
 /// Create a new database connection pool for testing.

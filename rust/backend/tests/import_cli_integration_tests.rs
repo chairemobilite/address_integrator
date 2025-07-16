@@ -2,7 +2,7 @@ mod common;
 
 use backend::cli::import_osm::{
     build_addresses_query_by_municipality_code, build_streets_query_by_municipality_code,
-    check_existing_osm_data_with_pool, delete_existing_osm_data_with_pool, ImportOsmOptions,
+    check_existing_osm_data, delete_existing_osm_data, ImportOsmOptions,
 };
 use backend::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
@@ -268,11 +268,7 @@ async fn test_check_existing_osm_data_integration() {
             .expect("Failed to insert test OSM data");
 
     // Test checking existing data
-    let result = check_existing_osm_data_with_pool(
-        test_municipality_code.parse::<i32>().unwrap(),
-        Some(&pool),
-    )
-    .await;
+    let result = check_existing_osm_data(test_municipality_code.parse::<i32>().unwrap()).await;
     assert!(
         result.is_ok(),
         "Check existing data should succeed: {:?}",
@@ -284,7 +280,7 @@ async fn test_check_existing_osm_data_integration() {
     assert_eq!(addresses_count, 1, "Should find 1 test address");
 
     // Test with non-existent municipality code
-    let result = check_existing_osm_data_with_pool(99999, Some(&pool)).await;
+    let result = check_existing_osm_data(99999).await;
     assert!(
         result.is_ok(),
         "Check should succeed for non-existent municipality"
@@ -328,12 +324,10 @@ async fn test_delete_existing_osm_data_integration() {
             .expect("Failed to insert test OSM data");
 
     // Verify data exists
-    let (streets_count, addresses_count) = check_existing_osm_data_with_pool(
-        test_municipality_code.parse::<i32>().unwrap(),
-        Some(&pool),
-    )
-    .await
-    .expect("Failed to check existing data");
+    let (streets_count, addresses_count) =
+        check_existing_osm_data(test_municipality_code.parse::<i32>().unwrap())
+            .await
+            .expect("Failed to check existing data");
     assert_eq!(
         streets_count, 1,
         "Should have 1 test street before deletion"
@@ -344,11 +338,7 @@ async fn test_delete_existing_osm_data_integration() {
     );
 
     // Test deleting existing data
-    let result = delete_existing_osm_data_with_pool(
-        test_municipality_code.parse::<i32>().unwrap(),
-        Some(&pool),
-    )
-    .await;
+    let result = delete_existing_osm_data(test_municipality_code.parse::<i32>().unwrap()).await;
     assert!(
         result.is_ok(),
         "Delete existing data should succeed: {:?}",
@@ -360,17 +350,15 @@ async fn test_delete_existing_osm_data_integration() {
     assert_eq!(deleted_addresses, 1, "Should delete 1 address");
 
     // Verify data is deleted
-    let (streets_count, addresses_count) = check_existing_osm_data_with_pool(
-        test_municipality_code.parse::<i32>().unwrap(),
-        Some(&pool),
-    )
-    .await
-    .expect("Failed to check data after deletion");
+    let (streets_count, addresses_count) =
+        check_existing_osm_data(test_municipality_code.parse::<i32>().unwrap())
+            .await
+            .expect("Failed to check data after deletion");
     assert_eq!(streets_count, 0, "Should have 0 streets after deletion");
     assert_eq!(addresses_count, 0, "Should have 0 addresses after deletion");
 
     // Test deleting from non-existent municipality (should not error)
-    let result = delete_existing_osm_data_with_pool(99999, Some(&pool)).await;
+    let result = delete_existing_osm_data(99999).await;
     assert!(
         result.is_ok(),
         "Delete should succeed for non-existent municipality"
@@ -404,7 +392,7 @@ async fn test_municipality_code_zero_padding_consistency() {
 
     // Check data with zero-padded code
     let (streets_count_padded, addresses_count_padded) =
-        check_existing_osm_data_with_pool(test_municipality_code, Some(&pool))
+        check_existing_osm_data(test_municipality_code)
             .await
             .expect("Failed to check data with padded code");
 

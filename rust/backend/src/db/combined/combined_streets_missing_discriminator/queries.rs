@@ -17,7 +17,7 @@ fn get_full_combined_streets_missing_discriminator_table() -> String {
 pub async fn insert_missing_discriminator(
     missing_discriminator: &CombinedStreetMissingDiscriminator,
 ) -> Result<i32> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_missing_discriminator_table();
 
     let query = format!(
@@ -45,7 +45,7 @@ pub async fn insert_missing_discriminator(
 pub async fn get_missing_discriminator_by_normalized_by_municipality(
     municipality_code: Option<i32>,
 ) -> Result<HashMap<String, CombinedStreetMissingDiscriminator>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_missing_discriminator_table();
 
     let (query, bind_municipality) = if let Some(_code) = municipality_code {
@@ -108,7 +108,7 @@ pub async fn delete_missing_discriminator_by_normalized(
     normalized: &str,
     municipality_code: i32,
 ) -> Result<u64> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_missing_discriminator_table();
 
     let query = format!(

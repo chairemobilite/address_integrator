@@ -1,6 +1,6 @@
 mod common;
 
-use backend::db::quebec_municipalities::queries::get_municipality_by_code_with_pool;
+use backend::db::quebec_municipalities::queries::get_municipality_by_code;
 use backend::utils::municipality::parse_municipality_code;
 use sqlx::{Pool, Postgres};
 
@@ -117,7 +117,7 @@ async fn test_run_address_validator_cli_with_valid_municipality_code() {
     let municipality_code = parse_municipality_code(&test_code).unwrap();
 
     // Verify the municipality exists in the database
-    let municipality = get_municipality_by_code_with_pool(municipality_code, Some(&pool)).await;
+    let municipality = get_municipality_by_code(municipality_code).await;
     assert!(
         municipality.is_ok(),
         "Failed to query municipality from database"
@@ -157,8 +157,7 @@ async fn test_run_address_validator_cli_with_invalid_municipality_code() {
     let invalid_municipality_code = 99999;
 
     // Verify the municipality does not exist in the database
-    let municipality =
-        get_municipality_by_code_with_pool(invalid_municipality_code, Some(&pool)).await;
+    let municipality = get_municipality_by_code(invalid_municipality_code).await;
     assert!(
         municipality.is_ok(),
         "Failed to query municipality from database"
@@ -197,8 +196,7 @@ async fn test_municipality_display_name_integration() {
     let municipality_code = parse_municipality_code(&test_code).unwrap();
 
     // Get the municipality from the database
-    let municipality_result =
-        get_municipality_by_code_with_pool(municipality_code, Some(&pool)).await;
+    let municipality_result = get_municipality_by_code(municipality_code).await;
 
     assert!(
         municipality_result.is_ok(),

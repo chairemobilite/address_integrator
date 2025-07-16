@@ -1,7 +1,7 @@
 use anyhow::Result;
 use shared::database_types::OsmStreetWithIdAndTagsDb;
 use shared::types::OsmStreetWithIdAndTags;
-use sqlx::{Pool, Postgres, Row};
+use sqlx::Row;
 
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap;
@@ -10,19 +10,7 @@ use crate::db::openstreetmap;
 pub async fn fetch_osm_streets_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
-    fetch_osm_streets_by_municipality_code_with_pool(municipality_code, None).await
-}
-
-/// Fetch street data from OpenStreetMap with localized tags in a single query
-/// Optionally accepts a custom pool for testing
-pub async fn fetch_osm_streets_by_municipality_code_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<OsmStreetWithIdAndTags>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let streets_table = openstreetmap::connection::get_full_streets_table();
     let localized_tags_table = openstreetmap::connection::get_full_localized_tags_table();
@@ -61,7 +49,7 @@ pub async fn fetch_osm_streets_by_municipality_code_with_pool(
 
     let streets_db = sqlx::query_as::<_, OsmStreetWithIdAndTagsDb>(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     // Convert database types to shared types using From trait
@@ -87,19 +75,7 @@ pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_osm_ids: bool,
 ) -> Result<Vec<OsmStreet>> {
-    fetch_streets_by_municipality_code_with_pool(municipality_code, include_osm_ids, None).await
-}
-
-/// Fetch street names from OpenStreetMap by municipality code with optional custom pool
-pub async fn fetch_streets_by_municipality_code_with_pool(
-    municipality_code: i32,
-    include_osm_ids: bool,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<OsmStreet>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let osm_ids_clause = if include_osm_ids { ", osm_ids" } else { "" };
 
@@ -125,7 +101,7 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
 
     let rows = sqlx::query(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     let mut street_names = Vec::new();

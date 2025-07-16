@@ -23,26 +23,11 @@ impl Municipality {
 /// Requires at least 2 characters in the search term
 /// Searches using case-insensitive LIKE pattern matching
 pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Vec<Municipality>> {
-    search_municipalities_with_pool(search_term, limit, None).await
-}
-
-/// Search municipalities by name with fuzzy matching with optional custom pool
-/// Returns up to `limit` municipalities that match the search term
-/// Requires at least 2 characters in the search term
-/// Searches using case-insensitive LIKE pattern matching
-pub async fn search_municipalities_with_pool(
-    search_term: &str,
-    limit: usize,
-    custom_pool: Option<&sqlx::Pool<sqlx::Postgres>>,
-) -> Result<Vec<Municipality>> {
     if search_term.len() < 2 {
         return Ok(Vec::new());
     }
 
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -71,7 +56,7 @@ pub async fn search_municipalities_with_pool(
         .bind(&starts_with_pattern)
         .bind(&exact_pattern)
         .bind(limit as i64)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     let municipalities = rows
@@ -89,21 +74,8 @@ pub async fn search_municipalities_with_pool(
 /// Get municipality by exact code
 /// Returns the municipality with the specified code, if it exists
 /// Parses the input code to integer and queries against code_int to handle zero-padded values
-pub async fn get_municipality_by_code(code: i32) -> Result<Option<Municipality>> {
-    get_municipality_by_code_with_pool(code, None).await
-}
-
-/// Get municipality by exact code with optional custom pool
-/// Returns the municipality with the specified code, if it exists
-/// Parses the input code to integer and queries against code_int to handle zero-padded values
-pub async fn get_municipality_by_code_with_pool(
-    code_int: i32,
-    custom_pool: Option<&sqlx::Pool<sqlx::Postgres>>,
-) -> Result<Option<Municipality>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+pub async fn get_municipality_by_code(code_int: i32) -> Result<Option<Municipality>> {
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -113,7 +85,7 @@ pub async fn get_municipality_by_code_with_pool(
 
     let row = sqlx::query(&query)
         .bind(code_int)
-        .fetch_optional(pool)
+        .fetch_optional(&pool)
         .await?;
 
     Ok(row.map(|row| Municipality {
@@ -126,19 +98,7 @@ pub async fn get_municipality_by_code_with_pool(
 /// Get municipality by ID
 /// Returns the municipality with the specified ID, if it exists
 pub async fn get_municipality_by_id(id: i32) -> Result<Option<Municipality>> {
-    get_municipality_by_id_with_pool(id, None).await
-}
-
-/// Get municipality by ID with optional custom pool
-/// Returns the municipality with the specified ID, if it exists
-pub async fn get_municipality_by_id_with_pool(
-    id: i32,
-    custom_pool: Option<&sqlx::Pool<sqlx::Postgres>>,
-) -> Result<Option<Municipality>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -146,7 +106,7 @@ pub async fn get_municipality_by_id_with_pool(
         table_name
     );
 
-    let row = sqlx::query(&query).bind(id).fetch_optional(pool).await?;
+    let row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
 
     Ok(row.map(|row| Municipality {
         id: row.get("id"),
@@ -162,7 +122,7 @@ pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
         return Ok(0);
     }
 
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(

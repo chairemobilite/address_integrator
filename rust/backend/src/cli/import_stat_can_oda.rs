@@ -1,5 +1,3 @@
-use crate::db::stat_can_oda::connection::{get_pool, get_schema, get_table_name};
-use crate::mappers::stat_can_oda_mapper::csv_to_db;
 use anyhow::{Context, Result};
 use chrono;
 use colored::Colorize;
@@ -13,6 +11,10 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
+
+use crate::db::get_shared_pool;
+use crate::db::stat_can_oda::connection::{get_schema, get_table_name};
+use crate::mappers::stat_can_oda_mapper::csv_to_db;
 
 pub struct ImportStatCanOdaOptions {
     pub file: String,
@@ -61,13 +63,13 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
 
     if !skip_db {
         println!("Establishing database connection...");
-        let pool = get_pool().await;
+        let pool = get_shared_pool(None).await;
 
         // Test database connection with timeout
         println!("Testing database connection...");
         match tokio::time::timeout(
             Duration::from_secs(5),
-            sqlx::query("SELECT 1").execute(pool),
+            sqlx::query("SELECT 1").execute(&pool),
         )
         .await
         {
@@ -80,7 +82,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                     let db_info = sqlx::query_scalar::<_, String>(
                         "SELECT current_database() || '.' || current_schema()",
                     )
-                    .fetch_optional(pool)
+                    .fetch_optional(&pool)
                     .await;
 
                     match db_info {
@@ -105,7 +107,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                     // Test table exists
                     match tokio::time::timeout(
                         Duration::from_secs(5),
-                        sqlx::query_scalar::<_, i64>(&query).fetch_one(pool),
+                        sqlx::query_scalar::<_, i64>(&query).fetch_one(&pool),
                     )
                     .await
                     {
@@ -150,7 +152,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                                 "TRUNCATE TABLE \"{}\".\"{}\" CASCADE",
                                 schema, table_name
                             ))
-                            .execute(pool),
+                            .execute(&pool),
                         )
                         .await
                         {

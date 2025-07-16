@@ -13,8 +13,9 @@ use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 use url;
 
+use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
-    get_addresses_table, get_localized_tags_table, get_pool, get_schema, get_streets_table,
+    get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };
 use shared::config;
 
@@ -33,20 +34,9 @@ pub struct ImportOsmOptions {
     pub timeout: u64,
 }
 
-/// Check if OSM data already exists for a municipality code
-pub async fn check_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
-    check_existing_osm_data_with_pool(municipality_code, None).await
-}
-
 /// Check if OSM data already exists for a municipality code with optional custom pool
-pub async fn check_existing_osm_data_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<(usize, usize)> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => get_pool().await,
-    };
+pub async fn check_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
+    let pool = get_shared_pool(None).await;
     let schema = get_schema();
     let streets_table = get_streets_table();
     let addresses_table = get_addresses_table();
@@ -63,7 +53,7 @@ pub async fn check_existing_osm_data_with_pool(
 
     let streets_count: i64 = sqlx::query_scalar(&streets_query)
         .bind(municipality_code)
-        .fetch_one(pool)
+        .fetch_one(&pool)
         .await?;
 
     // Count existing addresses
@@ -78,26 +68,15 @@ pub async fn check_existing_osm_data_with_pool(
 
     let addresses_count: i64 = sqlx::query_scalar(&addresses_query)
         .bind(municipality_code)
-        .fetch_one(pool)
+        .fetch_one(&pool)
         .await?;
 
     Ok((streets_count as usize, addresses_count as usize))
 }
 
-/// Delete existing OSM data for a municipality code
-pub async fn delete_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
-    delete_existing_osm_data_with_pool(municipality_code, None).await
-}
-
 /// Delete existing OSM data for a municipality code with optional custom pool
-pub async fn delete_existing_osm_data_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<(usize, usize)> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => get_pool().await,
-    };
+pub async fn delete_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
+    let pool = get_shared_pool(None).await;
     let schema = get_schema();
     let streets_table = get_streets_table();
     let addresses_table = get_addresses_table();
@@ -239,7 +218,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
     if !options.skip_db {
         println!("Establishing database connection...");
-        let pool = get_pool().await;
+        let pool = get_shared_pool(None).await;
 
         // Test database connection
         let tables: Vec<&str> = vec![
@@ -248,7 +227,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             localized_tags_table.as_str(),
         ];
 
-        test_database_connection(pool, &schema, &tables).await?;
+        test_database_connection(&pool, &schema, &tables).await?;
 
         // Check for existing data if using municipality code
         if let Some(municipality_code) = options.municipality_code {
@@ -287,7 +266,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
         // Truncate tables if requested
         if options.truncate && !options.dry_run {
-            truncate_tables(pool, &schema, &tables).await?;
+            truncate_tables(&pool, &schema, &tables).await?;
         }
 
         db_pool = Some(pool);
@@ -354,7 +333,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             &streets_table,
             &localized_tags_table,
             &schema,
-            db_pool.as_deref(),
+            db_pool.as_ref(),
             options
                 .output_file
                 .as_deref()
@@ -382,7 +361,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             options.dry_run || options.skip_db,
             &addresses_table,
             &schema,
-            db_pool.as_deref(),
+            db_pool.as_ref(),
             options
                 .output_file
                 .as_ref()

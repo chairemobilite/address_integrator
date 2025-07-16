@@ -11,8 +11,10 @@ use crate::db::combined::connection::{
 use crate::db::get_shared_pool;
 
 /// Insert a new combined street record into the database
-pub async fn insert_combined(street: &CombinedStreet) -> Result<i32> {
-    let pool = get_shared_pool(None, Some(false)).await;
+pub async fn insert_combined(
+    street: &CombinedStreet,
+    pool: &sqlx::Pool<sqlx::Postgres>,
+) -> Result<i32> {
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -73,7 +75,7 @@ pub async fn insert_combined(street: &CombinedStreet) -> Result<i32> {
         .bind(street.in_dgeq)
         .bind(street.in_adresses_quebec)
         .bind(&street.note)
-        .fetch_one(&pool)
+        .fetch_one(pool)
         .await?;
 
     Ok(record.get("id"))
@@ -81,8 +83,8 @@ pub async fn insert_combined(street: &CombinedStreet) -> Result<i32> {
 
 /// Record a street validation action in the database
 pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32> {
-    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_street_validations_table();
+    let pool = get_shared_pool(None).await;
 
     let query = format!(
         r#"
@@ -120,8 +122,8 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
 
 /// Insert or update a validation record
 pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32, &'static str)> {
-    let pool = get_shared_pool(None, Some(false)).await;
     let table = get_full_combined_street_validations_table();
+    let pool = get_shared_pool(None).await;
 
     // Check if validation already exists for this combination
     let check_query = format!(
@@ -189,7 +191,7 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
 pub async fn get_validations_simplified_by_old_normalized_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, Vec<CombinedStreetValidationSimplified>>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let validations_table = get_full_combined_street_validations_table();
     let streets_table = get_full_combined_streets_table();
 
@@ -264,7 +266,7 @@ pub async fn get_validations_simplified_by_old_normalized_by_municipality(
 pub async fn get_validations_by_old_normalized_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, Vec<CombinedStreetValidation>>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let validations_table = get_full_combined_street_validations_table();
     let streets_table = get_full_combined_streets_table();
 
@@ -345,7 +347,7 @@ pub async fn get_validations_by_old_normalized_by_municipality(
 }
 
 pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedStreetValidation>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(
@@ -387,7 +389,7 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
 }
 
 pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValidation>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(
@@ -433,7 +435,7 @@ pub async fn get_combineds_simplified_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, CombinedStreetSimplified>> {
     // key: normalized (including old_normalized), value: CombinedStreetSimplified
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let combined_table = get_full_combined_streets_table();
     let validations_table = get_full_combined_street_validations_table();
 
@@ -481,7 +483,7 @@ pub async fn get_combineds_simplified_by_municipality(
 pub async fn get_combined_streets_by_municipality(
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -557,7 +559,7 @@ pub async fn get_combined_streets_by_municipality(
 
 /// Insert or update a combined street record
 pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static str)> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_table();
 
     // Check if street already exists for this municipality and normalized name
@@ -659,7 +661,7 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
         Ok((id, "update"))
     } else {
         // Street doesn't exist, insert new
-        let id = insert_combined(street).await?;
+        let id = insert_combined(street, &pool).await?;
         Ok((id, "insert"))
     }
 }
@@ -669,7 +671,7 @@ pub async fn delete_validations_by_old_normalized(
     old_normalized: &str,
     municipality_code: i32,
 ) -> Result<u64> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(
@@ -694,7 +696,7 @@ pub async fn delete_combined_by_normalized(
     normalized: &str,
     municipality_code: i32,
 ) -> Result<u64> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_table();
 
     let query = format!(

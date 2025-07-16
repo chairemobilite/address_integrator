@@ -1,7 +1,12 @@
 use anyhow::Result;
 use shared::database_types::{DbDesofficializedOdonymRecordDb, DbOfficialOdonymRecordDb};
 use shared::types::quebec_odonyms::{DbDesofficializedOdonymRecord, DbOfficialOdonymRecord};
-use sqlx::{Pool, Postgres, Row};
+use sqlx::Row;
+
+use crate::db::get_shared_pool;
+use crate::db::quebec_odonyms::connection::{
+    get_full_desofficialized_table, get_full_official_table,
+};
 
 /// Simple street name record from Quebec odonyms
 #[derive(Debug, Clone)]
@@ -11,27 +16,11 @@ pub struct QuebecOdonymStreet {
     //pub source: String, // "official" or "desofficialized"
 }
 
-use crate::db::get_shared_pool;
-use crate::db::quebec_odonyms::connection::{
-    get_full_desofficialized_table, get_full_official_table,
-};
-
 /// Fetch official odonyms by municipality code
 pub async fn fetch_official_odonyms_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<DbOfficialOdonymRecord>> {
-    fetch_official_odonyms_by_municipality_code_with_pool(municipality_code, None).await
-}
-
-/// Fetch official odonyms by municipality code with optional custom pool
-pub async fn fetch_official_odonyms_by_municipality_code_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DbOfficialOdonymRecord>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let table_name = get_full_official_table();
 
@@ -51,7 +40,7 @@ pub async fn fetch_official_odonyms_by_municipality_code_with_pool(
 
     let odonyms_db = sqlx::query_as::<_, DbOfficialOdonymRecordDb>(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     // Convert database types to shared types using From trait
@@ -67,18 +56,7 @@ pub async fn fetch_official_odonyms_by_municipality_code_with_pool(
 pub async fn fetch_desofficialized_odonyms_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<DbDesofficializedOdonymRecord>> {
-    fetch_desofficialized_odonyms_by_municipality_code_with_pool(municipality_code, None).await
-}
-
-/// Fetch desofficialized odonyms by municipality code with optional custom pool
-pub async fn fetch_desofficialized_odonyms_by_municipality_code_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DbDesofficializedOdonymRecord>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let table_name = get_full_desofficialized_table();
 
@@ -99,7 +77,7 @@ pub async fn fetch_desofficialized_odonyms_by_municipality_code_with_pool(
 
     let odonyms_db = sqlx::query_as::<_, DbDesofficializedOdonymRecordDb>(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     // Convert database types to shared types using From trait
@@ -118,24 +96,10 @@ pub async fn fetch_all_odonyms_by_municipality_code(
     Vec<DbOfficialOdonymRecord>,
     Vec<DbDesofficializedOdonymRecord>,
 )> {
-    fetch_all_odonyms_by_municipality_code_with_pool(municipality_code, None).await
-}
-
-/// Fetch both official and desofficialized odonyms by municipality code with optional custom pool
-pub async fn fetch_all_odonyms_by_municipality_code_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<(
-    Vec<DbOfficialOdonymRecord>,
-    Vec<DbDesofficializedOdonymRecord>,
-)> {
     // Execute both queries in parallel for better performance
     let (official_result, desofficialized_result) = tokio::try_join!(
-        fetch_official_odonyms_by_municipality_code_with_pool(municipality_code, custom_pool),
-        fetch_desofficialized_odonyms_by_municipality_code_with_pool(
-            municipality_code,
-            custom_pool
-        )
+        fetch_official_odonyms_by_municipality_code(municipality_code),
+        fetch_desofficialized_odonyms_by_municipality_code(municipality_code)
     )?;
 
     Ok((official_result, desofficialized_result))
@@ -145,18 +109,7 @@ pub async fn fetch_all_odonyms_by_municipality_code_with_pool(
 pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<QuebecOdonymStreet>> {
-    fetch_streets_by_municipality_code_with_pool(municipality_code, None).await
-}
-
-/// Fetch street names from both official and desofficialized odonyms by municipality code with optional custom pool
-pub async fn fetch_streets_by_municipality_code_with_pool(
-    municipality_code: i32,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<QuebecOdonymStreet>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let official_table = get_full_official_table();
     //let desofficialized_table = get_full_desofficialized_table();
@@ -177,7 +130,7 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
 
     let rows = sqlx::query(&query)
         .bind(municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     let mut street_names = Vec::new();
@@ -197,23 +150,8 @@ pub async fn search_official_odonyms_by_name(
     name_pattern: &str,
     municipality_code: Option<i32>,
     limit: Option<i32>,
-    custom_pool: Option<&Pool<Postgres>>,
 ) -> Result<Vec<DbOfficialOdonymRecord>> {
-    search_official_odonyms_by_name_with_pool(name_pattern, municipality_code, limit, custom_pool)
-        .await
-}
-
-/// Search official odonyms by name pattern and municipality code with optional custom pool
-pub async fn search_official_odonyms_by_name_with_pool(
-    name_pattern: &str,
-    municipality_code: Option<i32>,
-    limit: Option<i32>,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DbOfficialOdonymRecord>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let table_name = get_full_official_table();
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
@@ -245,12 +183,12 @@ pub async fn search_official_odonyms_by_name_with_pool(
         sqlx::query_as::<_, DbOfficialOdonymRecordDb>(&query)
             .bind(&search_pattern)
             .bind(municipality_code.unwrap())
-            .fetch_all(pool)
+            .fetch_all(&pool)
             .await?
     } else {
         sqlx::query_as::<_, DbOfficialOdonymRecordDb>(&query)
             .bind(&search_pattern)
-            .fetch_all(pool)
+            .fetch_all(&pool)
             .await?
     };
 
@@ -269,21 +207,7 @@ pub async fn search_desofficialized_odonyms_by_name(
     municipality_code: Option<i32>,
     limit: Option<i32>,
 ) -> Result<Vec<DbDesofficializedOdonymRecord>> {
-    search_desofficialized_odonyms_by_name_with_pool(name_pattern, municipality_code, limit, None)
-        .await
-}
-
-/// Search desofficialized odonyms by former name pattern and municipality code with optional custom pool
-pub async fn search_desofficialized_odonyms_by_name_with_pool(
-    name_pattern: &str,
-    municipality_code: Option<i32>,
-    limit: Option<i32>,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DbDesofficializedOdonymRecord>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let table_name = get_full_desofficialized_table();
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
@@ -319,12 +243,12 @@ pub async fn search_desofficialized_odonyms_by_name_with_pool(
         sqlx::query_as::<_, DbDesofficializedOdonymRecordDb>(&query)
             .bind(&search_pattern)
             .bind(municipality_code.unwrap())
-            .fetch_all(pool)
+            .fetch_all(&pool)
             .await?
     } else {
         sqlx::query_as::<_, DbDesofficializedOdonymRecordDb>(&query)
             .bind(&search_pattern)
-            .fetch_all(pool)
+            .fetch_all(&pool)
             .await?
     };
 

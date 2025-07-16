@@ -29,7 +29,7 @@ pub async fn fetch_aq_routes_by_municipality_code(
 ) -> Result<Vec<DbAdressesQuebecRouteRecordDb>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
 
     let full_routes_table = get_full_routes_table();
@@ -115,7 +115,7 @@ pub async fn fetch_aq_addresses_by_civic_and_street(
 ) -> Result<Vec<DbAdressesQuebecAddressRecord>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
 
     let full_routes_table = get_full_routes_table();
@@ -191,7 +191,7 @@ pub async fn search_aq_routes_by_name(
 ) -> Result<Vec<DbAdressesQuebecRouteRecordDb>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
 
     let schema = get_schema();
@@ -277,7 +277,7 @@ pub async fn fetch_streets_by_municipality_code(
 ) -> Result<Vec<AdressesQuebecStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
 
     let schema = get_schema();
@@ -336,7 +336,7 @@ pub async fn find_aq_addresses_near_point(
 ) -> Result<Vec<(DbAdressesQuebecAddressRecord, f64)>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
 
     let schema = get_schema();

@@ -17,20 +17,7 @@ pub async fn fetch_streets_by_municipality_code(
     quebec_municipality_code: i32,
     include_street_ids: bool,
 ) -> Result<Vec<StatCanOdaStreet>> {
-    fetch_streets_by_municipality_code_with_pool(quebec_municipality_code, include_street_ids, None)
-        .await
-}
-
-/// Fetch street names from Statistics Canada ODA by Quebec municipality code
-pub async fn fetch_streets_by_municipality_code_with_pool(
-    quebec_municipality_code: i32,
-    include_street_ids: bool,
-    custom_pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<StatCanOdaStreet>> {
-    let pool = match custom_pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None, Some(false)).await,
-    };
+    let pool = get_shared_pool(None).await;
 
     let street_ids_clause = if include_street_ids {
         ", street_ids"
@@ -57,7 +44,7 @@ pub async fn fetch_streets_by_municipality_code_with_pool(
 
     let rows = sqlx::query(&query)
         .bind(quebec_municipality_code)
-        .fetch_all(pool)
+        .fetch_all(&pool)
         .await?;
 
     let mut street_names = Vec::new();
@@ -86,7 +73,7 @@ pub async fn search_streets_by_pattern(
 ) -> Result<Vec<StatCanOdaStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None, Some(false)).await,
+        None => &get_shared_pool(None).await,
     };
 
     let schema = get_schema();

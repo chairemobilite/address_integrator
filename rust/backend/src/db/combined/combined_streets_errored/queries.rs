@@ -15,7 +15,7 @@ fn get_full_combined_errors_table() -> String {
 
 /// Insert a new errored street record
 pub async fn insert_errored(errored_street: &CombinedError) -> Result<i32> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_errors_table();
 
     let query = format!(
@@ -61,7 +61,7 @@ pub async fn insert_errored(errored_street: &CombinedError) -> Result<i32> {
 pub async fn get_errored_by_normalized_by_municipality(
     municipality_code: Option<i32>,
 ) -> Result<HashMap<String, CombinedError>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_errors_table();
 
     let (query, bind_municipality) = if let Some(code) = municipality_code {
@@ -137,7 +137,7 @@ pub async fn get_errored_by_normalized_by_municipality(
 
 /// Delete errored street by normalized name for a specific municipality
 pub async fn delete_errored_by_normalized(normalized: &str, municipality_code: i32) -> Result<u64> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_errors_table();
 
     let query = format!(

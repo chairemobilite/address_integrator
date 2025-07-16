@@ -1,5 +1,6 @@
+use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::connection::{
-    get_boroughs_table, get_mrcs_table, get_municipalities_table, get_pool, get_schema,
+    get_boroughs_table, get_mrcs_table, get_municipalities_table, get_schema,
 };
 use crate::db::quebec_municipalities::mappers::{
     create_mrc_lookup, create_municipality_lookup, map_borough_csv_to_db, map_mrc_csv_to_db,
@@ -57,14 +58,14 @@ pub async fn import_quebec_municipalities(
 
     if !skip_db {
         println!("Establishing database connection...");
-        let pool = get_pool().await;
+        let pool = get_shared_pool(None).await;
 
         // Test database connection
-        test_database_connection(pool).await?;
+        test_database_connection(&pool).await?;
 
         // Verify tables exist
         verify_tables_exist(
-            pool,
+            &pool,
             &schema,
             &mrcs_table,
             &municipalities_table,
@@ -75,7 +76,7 @@ pub async fn import_quebec_municipalities(
         // Truncate tables if requested (in reverse order due to foreign keys)
         if truncate && !dry_run {
             truncate_tables(
-                pool,
+                &pool,
                 &schema,
                 &boroughs_table,
                 &municipalities_table,
@@ -103,7 +104,7 @@ pub async fn import_quebec_municipalities(
             dry_run,
             &schema,
             &mrcs_table,
-            db_pool,
+            db_pool.as_ref(),
         )
         .await?;
     }
@@ -117,7 +118,7 @@ pub async fn import_quebec_municipalities(
             dry_run,
             &schema,
             &municipalities_table,
-            db_pool,
+            db_pool.as_ref(),
         )
         .await?;
     }
@@ -131,7 +132,7 @@ pub async fn import_quebec_municipalities(
             dry_run,
             &schema,
             &boroughs_table,
-            db_pool,
+            db_pool.as_ref(),
         )
         .await?;
     }
@@ -141,7 +142,7 @@ pub async fn import_quebec_municipalities(
         if let Some(pool) = db_pool {
             println!("\n{}", "Step 4: Linking geography data...".blue().bold());
             link_geography_data(
-                pool,
+                &pool,
                 &schema,
                 &mrcs_table,
                 &municipalities_table,

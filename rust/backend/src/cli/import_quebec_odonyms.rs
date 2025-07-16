@@ -11,8 +11,9 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::db::get_shared_pool;
 use crate::db::quebec_odonyms::connection::{
-    get_desofficialized_table, get_official_table, get_pool, get_schema,
+    get_desofficialized_table, get_official_table, get_schema,
 };
 use crate::mappers::quebec_odonyms_mapper::{csv_desofficialized_to_db, csv_official_to_db};
 
@@ -78,13 +79,13 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
 
     if !skip_db {
         println!("Establishing database connection...");
-        let pool = get_pool().await;
+        let pool = get_shared_pool(None).await;
 
         // Test database connection with timeout
         println!("Testing database connection...");
         match tokio::time::timeout(
             Duration::from_secs(5),
-            sqlx::query("SELECT 1").execute(pool),
+            sqlx::query("SELECT 1").execute(&pool),
         )
         .await
         {
@@ -97,7 +98,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
                     let db_info = sqlx::query_scalar::<_, String>(
                         "SELECT current_database() || '.' || current_schema()",
                     )
-                    .fetch_optional(pool)
+                    .fetch_optional(&pool)
                     .await;
 
                     match db_info {
@@ -129,7 +130,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
                         // Test table exists
                         match tokio::time::timeout(
                             Duration::from_secs(5),
-                            sqlx::query_scalar::<_, i64>(&query).fetch_one(pool),
+                            sqlx::query_scalar::<_, i64>(&query).fetch_one(&pool),
                         )
                         .await
                         {
@@ -182,7 +183,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
 
                         match tokio::time::timeout(
                             Duration::from_secs(10),
-                            sqlx::query(&truncate_query).execute(pool),
+                            sqlx::query(&truncate_query).execute(&pool),
                         )
                         .await
                         {
@@ -252,7 +253,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         dry_run || skip_db,
         &official_table,
         &schema,
-        db_pool,
+        db_pool.as_ref(),
     )
     .await?;
 
@@ -278,7 +279,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         dry_run || skip_db,
         &desofficialized_table,
         &schema,
-        db_pool,
+        db_pool.as_ref(),
     )
     .await?;
 

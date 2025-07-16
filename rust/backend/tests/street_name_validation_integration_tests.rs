@@ -1,8 +1,7 @@
 mod common;
 
 use backend::db::quebec_municipalities::queries::{
-    get_municipality_by_code_with_pool, get_municipality_by_id_with_pool,
-    search_municipalities_with_pool, Municipality,
+    get_municipality_by_code, get_municipality_by_id, search_municipalities, Municipality,
 };
 use backend::utils::municipality::{is_municipality_code, parse_municipality_code};
 use sqlx::{Pool, Postgres};
@@ -160,11 +159,7 @@ async fn test_get_municipality_by_code_integration() {
         .expect("Failed to insert test municipality");
 
     // Test getting municipality by zero-padded code
-    let result = get_municipality_by_code_with_pool(
-        parse_municipality_code(code1.as_str()).unwrap(),
-        Some(&pool),
-    )
-    .await;
+    let result = get_municipality_by_code(parse_municipality_code(code1.as_str()).unwrap()).await;
     assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
 
     let municipality = result.unwrap();
@@ -175,11 +170,8 @@ async fn test_get_municipality_by_code_integration() {
     assert_eq!(municipality.code_int, Some(code1.parse::<i32>().unwrap()));
     let unpadded_code = code1.trim_start_matches('0');
     if !unpadded_code.is_empty() && unpadded_code != "0" {
-        let result = get_municipality_by_code_with_pool(
-            parse_municipality_code(unpadded_code).unwrap(),
-            Some(&pool),
-        )
-        .await;
+        let result =
+            get_municipality_by_code(parse_municipality_code(unpadded_code).unwrap()).await;
         assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
 
         let municipality = result.unwrap();
@@ -195,7 +187,7 @@ async fn test_get_municipality_by_code_integration() {
     }
 
     // Test with non-existent code
-    let result = get_municipality_by_code_with_pool(99999, Some(&pool)).await;
+    let result = get_municipality_by_code(99999).await;
     assert!(
         result.is_ok(),
         "Query should succeed even for non-existent code"
@@ -231,7 +223,7 @@ async fn test_get_municipality_by_id_integration() {
         .expect("Failed to insert test municipality");
 
     // Test getting municipality by ID
-    let result = get_municipality_by_id_with_pool(municipality_id, Some(&pool)).await;
+    let result = get_municipality_by_id(municipality_id).await;
     assert!(result.is_ok(), "Query should succeed: {:?}", result.err());
 
     let municipality = result.unwrap();
@@ -243,7 +235,7 @@ async fn test_get_municipality_by_id_integration() {
     assert_eq!(municipality.name, "Test Municipality");
 
     // Test with non-existent ID
-    let result = get_municipality_by_id_with_pool(999999, Some(&pool)).await;
+    let result = get_municipality_by_id(999999).await;
     assert!(
         result.is_ok(),
         "Query should succeed even for non-existent ID"
@@ -274,7 +266,7 @@ async fn test_search_municipalities_integration() {
         .expect("Failed to insert test municipality");
 
     // Test searching by partial name
-    let result = search_municipalities_with_pool("Test", 10, Some(&pool)).await;
+    let result = search_municipalities("Test", 10).await;
     assert!(result.is_ok(), "Search should succeed: {:?}", result.err());
 
     let municipalities = result.unwrap();
@@ -296,7 +288,7 @@ async fn test_search_municipalities_integration() {
     assert!(test_city.is_some(), "Should find 'Test City'");
 
     // Test searching with more specific term
-    let result = search_municipalities_with_pool("Test Municipality", 10, Some(&pool)).await;
+    let result = search_municipalities("Test Municipality", 10).await;
     assert!(result.is_ok(), "Search should succeed: {:?}", result.err());
 
     let municipalities = result.unwrap();
@@ -311,7 +303,7 @@ async fn test_search_municipalities_integration() {
     assert!(test_municipality.is_some(), "Should find exact match");
 
     // Test searching with non-existent term
-    let result = search_municipalities_with_pool("NonExistentPlace", 10, Some(&pool)).await;
+    let result = search_municipalities("NonExistentPlace", 10).await;
     assert!(
         result.is_ok(),
         "Search should succeed even for non-existent term"
@@ -319,7 +311,7 @@ async fn test_search_municipalities_integration() {
     assert_eq!(result.unwrap().len(), 0, "Should return empty results");
 
     // Test searching with short term (should return empty)
-    let result = search_municipalities_with_pool("T", 10, Some(&pool)).await;
+    let result = search_municipalities("T", 10).await;
     assert!(result.is_ok(), "Search should succeed with short term");
     assert_eq!(
         result.unwrap().len(),
@@ -386,18 +378,12 @@ async fn test_zero_padded_code_consistency() {
     // Use the generated code and its unpadded version
     let unpadded_code = code1.trim_start_matches('0');
     if !unpadded_code.is_empty() && unpadded_code != "0" {
-        let result1 = get_municipality_by_code_with_pool(
-            parse_municipality_code(code1.as_str()).unwrap(),
-            Some(&pool),
-        )
-        .await
-        .unwrap();
-        let result2 = get_municipality_by_code_with_pool(
-            parse_municipality_code(unpadded_code).unwrap(),
-            Some(&pool),
-        )
-        .await
-        .unwrap();
+        let result1 = get_municipality_by_code(parse_municipality_code(code1.as_str()).unwrap())
+            .await
+            .unwrap();
+        let result2 = get_municipality_by_code(parse_municipality_code(unpadded_code).unwrap())
+            .await
+            .unwrap();
 
         assert!(
             result1.is_some() && result2.is_some(),

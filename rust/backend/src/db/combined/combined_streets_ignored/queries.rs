@@ -10,7 +10,7 @@ use crate::db::get_shared_pool;
 pub async fn get_ignored_by_normalized_by_municipality(
     municipality_code: Option<i32>,
 ) -> Result<HashMap<String, CombinedStreetIgnored>> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_ignored_table();
 
     // Query to fetch both global ignores (municipality_code IS NULL) and municipality-specific ignores
@@ -55,7 +55,7 @@ pub async fn get_ignored_by_normalized_by_municipality(
 
 /// Check if a street name is in the ignored list
 pub async fn is_ignored(normalized: &str, municipality_code: Option<i32>) -> Result<bool> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_ignored_table();
 
     // Query to check if the street name is ignored globally or for this municipality
@@ -81,7 +81,7 @@ pub async fn is_ignored(normalized: &str, municipality_code: Option<i32>) -> Res
 
 /// Insert a new ignored street name or update if it already exists
 pub async fn insert_ignored(ignored_street: &CombinedStreetIgnored) -> Result<i32> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_ignored_table();
 
     // Insert query with ON CONFLICT DO UPDATE
@@ -139,7 +139,7 @@ pub async fn delete_ignored_by_normalized(
     normalized: &str,
     municipality_code: Option<i32>,
 ) -> Result<u64> {
-    let pool = get_shared_pool(None, Some(false)).await;
+    let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_ignored_table();
 
     let query = if let Some(_code) = municipality_code {

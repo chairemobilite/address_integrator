@@ -2,7 +2,7 @@ mod common;
 use backend::db::openstreetmap::connection::{
     get_localized_tags_table, get_schema, get_streets_table,
 };
-use backend::db::openstreetmap::queries::fetch_osm_streets_by_municipality_code_with_pool;
+use backend::db::openstreetmap::queries::fetch_osm_streets_by_municipality_code;
 use sqlx::{Pool, Postgres};
 
 /// Insert test street data for testing
@@ -79,7 +79,7 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
         .expect("Failed to insert test street");
 
     // Test the query function
-    let result = fetch_osm_streets_by_municipality_code_with_pool(98765, Some(&pool)).await;
+    let result = fetch_osm_streets_by_municipality_code(98765).await;
 
     // Cleanup test data
     cleanup_test_data(&pool)
@@ -150,7 +150,7 @@ async fn test_fetch_osm_streets_by_municipality_code_no_results() {
 
     // Test with a municipality code that doesn't exist
     let pool = common::create_test_pool().await;
-    let result = fetch_osm_streets_by_municipality_code_with_pool(99999, Some(&pool)).await;
+    let result = fetch_osm_streets_by_municipality_code(99999).await;
 
     // Close the pool
     pool.close().await;
@@ -196,7 +196,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     tx.commit().await.expect("Failed to commit transaction");
 
     // Test the query function
-    let result = fetch_osm_streets_by_municipality_code_with_pool(98765, Some(&pool)).await;
+    let result = fetch_osm_streets_by_municipality_code(98765).await;
 
     // Cleanup
     sqlx::query(&format!(

@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 use crate::db::dgeq::connection::{
     get_addresses_table, get_administrative_regions_table, get_element_code_values_table,
     get_element_codes_table, get_mrcs_table, get_municipalities_table, get_odonym_components_table,
-    get_odonyms_table, get_pool, get_postal_codes_table, get_schema,
+    get_odonyms_table, get_postal_codes_table, get_schema,
 };
+use crate::db::get_shared_pool;
 
 // Import our modularized code
 use crate::cli::dgeq::{
@@ -98,7 +99,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
 
     if !options.skip_db {
         println!("Establishing database connection...");
-        let pool = get_pool().await;
+        let pool = get_shared_pool(None).await;
 
         // Test database connection
         let tables: Vec<&str> = vec![
@@ -113,11 +114,11 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
             administrative_regions_table.as_str(),
         ];
 
-        test_database_connection(pool, &schema, &tables).await?;
+        test_database_connection(&pool, &schema, &tables).await?;
 
         // Truncate tables if requested
         if options.truncate && !options.dry_run {
-            truncate_tables(pool, &schema, &tables).await?;
+            truncate_tables(&pool, &schema, &tables).await?;
         }
 
         db_pool = Some(pool);
@@ -138,7 +139,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &administrative_regions_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += admin_regions_processed;
@@ -151,7 +152,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &mrcs_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += mrcs_processed;
@@ -164,7 +165,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &municipalities_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += municipalities_processed;
@@ -177,7 +178,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &element_codes_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += element_codes_processed;
@@ -191,7 +192,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
             options.dry_run || options.skip_db,
             &element_code_values_table,
             &schema,
-            db_pool.as_deref(),
+            db_pool.as_ref(),
         )
         .await?;
     total_processed += element_code_values_processed;
@@ -204,7 +205,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &odonym_components_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += odonym_components_processed;
@@ -217,7 +218,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &odonyms_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += odonyms_processed;
@@ -230,7 +231,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &addresses_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += addresses_processed;
@@ -243,7 +244,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         options.dry_run || options.skip_db,
         &postal_codes_table,
         &schema,
-        db_pool.as_deref(),
+        db_pool.as_ref(),
     )
     .await?;
     total_processed += postal_codes_processed;
