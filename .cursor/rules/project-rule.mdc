@@ -7,6 +7,10 @@ Here is an overview of what we are trying to achieve with this project. The goal
 
 The backend code should be in rust inside the rust directory, but db migrations are in typescript (in backend/src/db). Frontend is in typescript and is using react.
 
+When creating unit tests, please don't test rust internal, like match, result, option, HashMap, vector, etc. but only our functions and features.
+
+Integration tests and databse tests must go in the rust/backend/tests directory. Unit tests should go at the end of their definition file, as usual for rust testing.
+
 # Address Normalization Methodology for Quebec Province
 
 ## Data Sources Overview
@@ -68,3 +72,4 @@ The backend code should be in rust inside the rust directory, but db migrations 
 To get table content (columns and foregin keys), see the migrations files in backend/src/db/*/migrations where * is the object type/data source
 
 All backend code must be written in rust (in the /rust/ directory) except migrations which are in typescript in the /backend/src/db/*/migrations directory
+
