@@ -6,8 +6,8 @@ use regex::Regex;
 use shared::config::{
     normalize_latin_text, standardize_orientation, unabbreviate_number_suffixes,
     unabbreviate_saint, REPLACE_ORIENTATIONS_MAP, STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL,
-    STREET_GENERICS_PREFIXES_BY_NORMALIZED, STREET_GENERICS_SUFFIXES_BY_NORMALIZED,
-    STREET_NUMBER_SUFFIXES,
+    STREET_GENERICS_BY_LANGUAGE, STREET_GENERICS_PREFIXES_BY_NORMALIZED,
+    STREET_GENERICS_SUFFIXES_BY_NORMALIZED, STREET_NUMBER_SUFFIXES,
 };
 use shared::types::parsed_street::ParsedStreet;
 use std::collections::HashMap;
@@ -29,13 +29,222 @@ static DISCRIMINATOR_REGEX: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"^(.+?)\s*\(([^)]+)\)\s*$").expect("Failed to compile discriminator regex")
 });
 
+/// Detects the language context (French vs English) based on street components
+#[derive(Debug, PartialEq)]
+enum LanguageContext {
+    French,
+    English,
+    #[allow(dead_code)]
+    Ambiguous,
+}
+
+fn detect_language_context(
+    words: &[String],
+    normalized_words: &[String],
+    has_number_suffix: bool,
+    number_suffix: Option<&str>,
+) -> LanguageContext {
+    // 1. Check number suffix language first (most reliable indicator)
+    if has_number_suffix {
+        if let Some(suffix) = number_suffix {
+            match suffix {
+                "re" | "e" | "er" => return LanguageContext::French,
+                "st" | "nd" | "rd" | "th" => return LanguageContext::English,
+                _ => {}
+            }
+        }
+    }
+
+    // 2. Check for language-specific generics using constants
+    let french_generics = STREET_GENERICS_BY_LANGUAGE.get("fr").unwrap();
+    let english_generics = STREET_GENERICS_BY_LANGUAGE.get("en").unwrap();
+
+    for word in normalized_words {
+        // Check if the generic is in the prefix or suffix maps
+        let is_generic = STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(word.as_str())
+            || STREET_GENERICS_SUFFIXES_BY_NORMALIZED.contains_key(word.as_str());
+
+        if is_generic {
+            // Get the properly capitalized form
+            let capitalized_generic = STREET_GENERICS_PREFIXES_BY_NORMALIZED
+                .get(word.as_str())
+                .or_else(|| STREET_GENERICS_SUFFIXES_BY_NORMALIZED.get(word.as_str()))
+                .unwrap();
+
+            // Check if this generic is unique to one language
+            let in_french = french_generics.contains(capitalized_generic);
+            let in_english = english_generics.contains(capitalized_generic);
+
+            match (in_french, in_english) {
+                (true, false) => return LanguageContext::French, // French-only generic
+                (false, true) => return LanguageContext::English, // English-only generic
+                (true, true) => {
+                    // Generic exists in both languages (like "Avenue", "Boulevard")
+                    // Determine language based on word order patterns:
+                    // French: Generic + Specific [+ Orientation] (e.g., "Avenue Jean-Paul Sud")
+                    // English: Specific + Generic [+ Orientation] (e.g., "Jean-Paul Avenue South")
+
+                    if let Some(word_index) = normalized_words.iter().position(|w| w == word) {
+                        if word_index == 0 {
+                            // Generic is first word = French pattern
+                            return LanguageContext::French;
+                        } else if word_index > 0 {
+                            // Generic after specific = English pattern
+                            return LanguageContext::English;
+                        }
+                    }
+                }
+                (false, false) => {
+                    // Should not happen if our maps are correct, but continue checking
+                }
+            }
+        }
+    }
+
+    // 3. Check for French determinants
+    let french_determinants = [
+        "de", "du", "des", "de la", "de l'", "à", "à la", "à l'", "au", "aux",
+    ];
+    let combined_text = words.join(" ").to_lowercase();
+
+    for det in french_determinants {
+        if combined_text.contains(det) {
+            return LanguageContext::French;
+        }
+    }
+
+    // Default to French for Quebec context
+    LanguageContext::French
+}
+
+/// Maps abbreviated orientations based on language context
+fn resolve_abbreviated_orientation(abbreviation: &str, context: LanguageContext) -> Option<String> {
+    match context {
+        LanguageContext::French => match abbreviation {
+            "n" => Some("Nord".to_string()),
+            "s" => Some("Sud".to_string()),
+            "e" => Some("Est".to_string()),
+            "o" => Some("Ouest".to_string()),
+            "w" => Some("Ouest".to_string()), // Some streets may use W for Ouest
+            "n-e" | "ne" => Some("Nord-Est".to_string()),
+            "n-o" | "no" | "nw" => Some("Nord-Ouest".to_string()),
+            "s-e" | "se" => Some("Sud-Est".to_string()),
+            "s-o" | "so" | "sw" => Some("Sud-Ouest".to_string()),
+            _ => None,
+        },
+        LanguageContext::English => match abbreviation {
+            "n" => Some("North".to_string()),
+            "s" => Some("South".to_string()),
+            "e" => Some("East".to_string()),
+            "w" => Some("West".to_string()),
+            "n-e" | "ne" => Some("Northeast".to_string()),
+            "n-w" | "nw" => Some("Northwest".to_string()),
+            "s-e" | "se" => Some("Southeast".to_string()),
+            "s-w" | "sw" => Some("Southwest".to_string()),
+            _ => None,
+        },
+        LanguageContext::Ambiguous => {
+            // Default to French for Quebec
+            resolve_abbreviated_orientation(abbreviation, LanguageContext::French)
+        }
+    }
+}
+
+/// Standardizes orientations with context-aware abbreviation expansion
+/// This function handles both full orientation words and abbreviations
+fn standardize_orientation_with_context(name: &str) -> String {
+    let words: Vec<String> = name.split_whitespace().map(|s| s.to_string()).collect();
+    let normalized_words: Vec<String> = words
+        .iter()
+        .map(|w| normalize_latin_text(w).to_lowercase())
+        .collect();
+
+    // First try standard orientation replacement for full words
+    let result = standardize_orientation(name);
+
+    // If no change occurred, check for abbreviated orientations
+    if result == name && !words.is_empty() {
+        // Check if the last word might be an abbreviated orientation
+        if let Some(last_word) = normalized_words.last() {
+            // For correction, we need to detect context to expand abbreviations properly
+            // Quick check for number suffix to help with language detection
+            let mut has_number_suffix = false;
+            let mut number_suffix = None;
+
+            for word in &normalized_words {
+                for (suffix, regex) in NUMBER_SUFFIX_REGEXES.iter() {
+                    if regex.is_match(word) {
+                        has_number_suffix = true;
+                        number_suffix = Some(*suffix);
+                        break;
+                    }
+                }
+                if has_number_suffix {
+                    break;
+                }
+            }
+
+            let context = detect_language_context(
+                &words,
+                &normalized_words,
+                has_number_suffix,
+                number_suffix,
+            );
+
+            // Try to resolve abbreviated orientation
+            if let Some(resolved_orientation) = resolve_abbreviated_orientation(last_word, context)
+            {
+                // Replace the last word with the resolved orientation
+                let mut corrected_words = words;
+                corrected_words.pop();
+                corrected_words.push(resolved_orientation);
+                return corrected_words.join(" ");
+            }
+        }
+    }
+
+    result
+}
+
+/// Capitalizes generics (street types) to sentence case
+fn capitalize_generics(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let mut result_words = Vec::new();
+
+    for word in words {
+        let normalized_word = normalize_latin_text(word).to_lowercase();
+
+        // Check if this word is a generic type (either prefix or suffix)
+        let is_generic = STREET_GENERICS_PREFIXES_BY_NORMALIZED
+            .contains_key(normalized_word.as_str())
+            || STREET_GENERICS_SUFFIXES_BY_NORMALIZED.contains_key(normalized_word.as_str());
+
+        if is_generic {
+            // Capitalize first letter, lowercase the rest
+            let mut chars: Vec<char> = word.chars().collect();
+            if let Some(first_char) = chars.first_mut() {
+                *first_char = first_char.to_uppercase().next().unwrap_or(*first_char);
+            }
+            for ch in chars.iter_mut().skip(1) {
+                *ch = ch.to_lowercase().next().unwrap_or(*ch);
+            }
+            result_words.push(chars.into_iter().collect::<String>());
+        } else {
+            result_words.push(word.to_string());
+        }
+    }
+
+    result_words.join(" ")
+}
+
 /// Corrects a street name by:
 /// - Unabbreviate saint/sainte abbreviations
 /// - Removing spaces after single quotes (apostrophes)
 /// - Removing multiple consecutive spaces
 /// - Removing double spaces and leading spaces
 /// - Unabbreviate number suffixes
-/// - Standardize orientations
+/// - Standardize orientations (including context-aware abbreviation expansion)
+/// - Capitalize generics to sentence case
 pub fn correct_street_name(name: &str) -> String {
     let mut modified_name = name.to_string();
 
@@ -48,7 +257,8 @@ pub fn correct_street_name(name: &str) -> String {
         .to_string(); // remove double spaces and leading spaces
 
     modified_name = unabbreviate_number_suffixes(&modified_name);
-    modified_name = standardize_orientation(&modified_name);
+    modified_name = standardize_orientation_with_context(&modified_name);
+    modified_name = capitalize_generics(&modified_name);
 
     modified_name
 }
@@ -127,8 +337,9 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         .map(|s| s.to_string())
         .collect();
 
-    // 1. Extract orientation from the end
+    // 1. Extract orientation from the end (with context-aware detection)
     if let Some(last_word_normalized) = normalized_words.last() {
+        // First check if it's in the standard map (full words)
         if REPLACE_ORIENTATIONS_MAP.contains_key(last_word_normalized.as_str()) {
             orientation = Some(
                 REPLACE_ORIENTATIONS_MAP
@@ -142,6 +353,45 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
             ));
             normalized_words.pop();
             words.pop();
+        } else {
+            // For abbreviated orientations, detect language context first
+            // We need to detect if we have a number suffix for context
+            let mut temp_has_number_suffix = false;
+            let mut temp_number_suffix = None;
+
+            // Quick check for number suffix in remaining words (before extracting number)
+            for word in &normalized_words {
+                for (suffix, regex) in NUMBER_SUFFIX_REGEXES.iter() {
+                    if regex.is_match(word) {
+                        temp_has_number_suffix = true;
+                        temp_number_suffix = Some(*suffix);
+                        break;
+                    }
+                }
+                if temp_has_number_suffix {
+                    break;
+                }
+            }
+
+            let context = detect_language_context(
+                &words,
+                &normalized_words,
+                temp_has_number_suffix,
+                temp_number_suffix,
+            );
+
+            // Try to resolve abbreviated orientation
+            if let Some(resolved_orientation) =
+                resolve_abbreviated_orientation(last_word_normalized, context)
+            {
+                orientation = Some(resolved_orientation);
+                orientation_normalized = Some(normalize_street_name(
+                    orientation.as_deref().unwrap(),
+                    false,
+                ));
+                normalized_words.pop();
+                words.pop();
+            }
         }
     }
 

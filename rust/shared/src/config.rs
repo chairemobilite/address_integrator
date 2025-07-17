@@ -120,6 +120,69 @@ pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     ])
 });
 
+pub static STREET_GENERICS_BY_LANGUAGE: Lazy<HashMap<&str, Vec<&str>>> = Lazy::new(|| {
+    HashMap::from([
+        (
+            "fr",
+            Vec::from([
+                "Allée",
+                "Autoroute",
+                "Avenue",
+                "Boulevard",
+                "Carré",
+                "Cercle",
+                "Chemin",
+                "Cours",
+                "Croissant",
+                "Côte",
+                "Desserte",
+                "Domaine",
+                "Descente",
+                "Échangeur",
+                "Esplanade",
+                "Impasse",
+                "Jardin",
+                "Montée",
+                "Place",
+                "Promenade",
+                "Passage",
+                "Rang",
+                "Ruelle",
+                "Route",
+                "Rue",
+                "Sentier",
+                "Trait-carré",
+                "Terrasse",
+                "Traverse",
+                "Voie",
+            ]),
+        ),
+        (
+            "en",
+            Vec::from([
+                "Avenue",
+                "Boulevard",
+                "Circle",
+                "Crescent",
+                "Concession",
+                "Drive",
+                "Garden",
+                "Court",
+                "Crescent",
+                "Lane",
+                "Place",
+                "Road",
+                "Ridge",
+                "Route",
+                "Square",
+                "Street",
+                "Terrace",
+                "Trail",
+            ]),
+        ),
+    ])
+});
+
 pub static STREET_GENERICS_PREFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([
         ("allee", "Allée"),
@@ -163,13 +226,12 @@ pub static STREET_GENERICS_SUFFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = L
         ("avenue", "Avenue"),
         ("boulevard", "Boulevard"),
         ("circle", "Circle"),
-        ("cressent", "Cressent"),
+        ("crescent", "Crescent"),
         ("croissant", "Croissant"),
         ("concession", "Concession"),
         ("drive", "Drive"),
         ("garden", "Garden"),
         ("court", "Court"),
-        ("crescent", "Crescent"),
         ("lane", "Lane"),
         ("place", "Place"),
         ("rang", "Rang"),
@@ -263,7 +325,7 @@ pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
         ("south", "South"),
         ("east", "East"),
         ("west", "West"),
-        // TODO: here we should also detect abbreviated like NW or N-W, but for some like SE, NE, we cannot know if this should be in french or english
+        // Note: Abbreviated orientations (n, s, e, w, etc.) are handled by context-aware detection in parse_street()
     ])
 });
 

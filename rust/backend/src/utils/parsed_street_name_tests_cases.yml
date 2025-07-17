@@ -612,3 +612,140 @@ test_cases:
     discriminator_normalized: "r.-d-p."
     number: null
     number_suffix: null
+
+  - original: "avenue 1re N"
+    municipality_code: 1
+    corrected: "Avenue 1re Nord"
+    normalized: "avenue 1re nord"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "Nord"
+    orientation_normalized: "nord"
+    discriminator: null
+    discriminator_normalized: null
+    number: 1
+    number_suffix: "re"
+
+  - original: "avenue 1st N"
+    municipality_code: 1
+    corrected: "Avenue 1st North"
+    normalized: "avenue 1st north"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "North"
+    orientation_normalized: "north"
+    discriminator: null
+    discriminator_normalized: null
+    number: 1
+    number_suffix: "st"
+
+  - original: "1st Avenue N"
+    municipality_code: 1
+    corrected: "1st Avenue North"
+    normalized: "1st avenue north"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: null
+    specific_normalized: null
+    determinant: null
+    determinant_normalized: null
+    orientation: "North"
+    orientation_normalized: "north"
+    discriminator: null
+    discriminator_normalized: null
+    number: 1
+    number_suffix: "st"
+
+  - original: "Avenue Jean-Paul S"
+    municipality_code: 1
+    corrected: "Avenue Jean-Paul Sud"
+    normalized: "avenue jean-paul sud"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: "Jean-Paul"
+    specific_normalized: "jean-paul"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Sud"
+    orientation_normalized: "sud"
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Avenue Jean-Paul Sud-Ouest"
+    municipality_code: 1
+    corrected: "Avenue Jean-Paul Sud-Ouest"
+    normalized: "avenue jean-paul sud-ouest"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: "Jean-Paul"
+    specific_normalized: "jean-paul"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Sud-Ouest"
+    orientation_normalized: "sud-ouest"
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Avenue Jean-Paul S-O"
+    municipality_code: 1
+    corrected: "Avenue Jean-Paul Sud-Ouest"
+    normalized: "avenue jean-paul sud-ouest"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: "Jean-Paul"
+    specific_normalized: "jean-paul"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Sud-Ouest"
+    orientation_normalized: "sud-ouest"
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Jean-Paul Avenue S"
+    municipality_code: 1
+    corrected: "Jean-Paul Avenue South"
+    normalized: "jean-paul avenue south"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: "Jean-Paul"
+    specific_normalized: "jean-paul"
+    determinant: null
+    determinant_normalized: null
+    orientation: "South"
+    orientation_normalized: "south"
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Jean-Paul Avenue SW"
+    municipality_code: 1
+    corrected: "Jean-Paul Avenue Southwest"
+    normalized: "jean-paul avenue southwest"
+    generic: "Avenue"
+    generic_normalized: "avenue"
+    specific: "Jean-Paul"
+    specific_normalized: "jean-paul"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Southwest"
+    orientation_normalized: "southwest"
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
