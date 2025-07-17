@@ -116,16 +116,32 @@ pub async fn fetch_streets_by_municipality_code(
 
     // Query to get street names from both tables
     // Concatenate generic_part and specific_part in the correct order
+    // Add municipality_before_merger as discriminator only when there are duplicates in the same municipality
     let query = format!(
         r#"
+        WITH street_counts AS (
+            SELECT 
+                code_int,
+                REPLACE(TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))), ''' ','''') as base_street_name,
+                municipality_before_merger,
+                COUNT(*) OVER (PARTITION BY code_int, REPLACE(TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))), ''' ','''')) as name_count
+            FROM {}
+            WHERE code_int = $1
+        )
         SELECT 
-            code_int, 
-            REPLACE(TRIM(CONCAT(COALESCE(generic_part, ''), ' ', COALESCE(specific_part, ''))), ''' ','''') as street_name
-        FROM {}
-        WHERE code_int = $1
+            code_int,
+            CASE 
+                WHEN name_count > 1 
+                     AND municipality_before_merger IS NOT NULL 
+                     AND TRIM(municipality_before_merger) != '' 
+                     AND RIGHT(base_street_name, 1) != ')'
+                THEN CONCAT(base_street_name, ' (', TRIM(municipality_before_merger), ')')
+                ELSE base_street_name
+            END as street_name
+        FROM street_counts
         ORDER BY street_name
         "#,
-        official_table //, desofficialized_table
+        official_table
     );
 
     let rows = sqlx::query(&query)
