@@ -414,6 +414,11 @@ pub fn display_potential_matches(
     for (idx, (normalized2, specific_similarity_percentage, global_similarity_percentage)) in
         potential_matches.iter().enumerate()
     {
+        // Hard limit of 25 matches maximum
+        if idx >= 25 {
+            break;
+        }
+
         // Use dimmed style for matches with core similarity less than 50%
         let is_strong_match =
             *specific_similarity_percentage >= 50 || *global_similarity_percentage >= 50;
