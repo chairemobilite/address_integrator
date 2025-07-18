@@ -544,7 +544,7 @@ pub fn display_potential_matches(
 }
 
 /// Display search links for the current street
-/// If coordinates are provided, also shows direct map links with zoom level 16
+/// If coordinates are provided, also shows direct map links with zoom level 20
 /// Coordinates come from the first point of AQ route geometry when available
 pub fn display_search_links(
     original_street_name: &str,
@@ -585,21 +585,21 @@ pub fn display_search_links(
 
     // If coordinates are available, show direct map links
     if let Some((lat, lon)) = coordinates {
-        // Google Maps with exact coordinates at zoom 16
-        let google_maps_coords_url = format!("https://www.google.com/maps/@{},{},16z", lat, lon);
+        // Google Maps with exact coordinates at zoom 20
+        let google_maps_coords_url = format!("https://www.google.com/maps/@{},{},20z", lat, lon);
         println!(
             "      • Google Maps: {}",
             google_maps_coords_url.green().bold().underline()
         );
 
-        // OpenStreetMap with exact coordinates at zoom 16
-        let osm_coords_url = format!("https://www.openstreetmap.org/#map=16/{}/{}", lat, lon);
+        // OpenStreetMap with exact coordinates at zoom 20
+        let osm_coords_url = format!("https://www.openstreetmap.org/#map=20/{}/{}", lat, lon);
         println!("      • OSM: {}", osm_coords_url.cyan().bold().underline());
 
-        // OSM Editor link with coordinates at zoom 16
+        // OSM Editor link with coordinates at zoom 20
         let editor_base_url = config::get_env_value("EDIT_OSM_IN_ID_EDITOR_URL", "");
         if !editor_base_url.is_empty() {
-            let osm_editor_url = format!("{}#map=16/{}/{}", editor_base_url, lat, lon);
+            let osm_editor_url = format!("{}#map=20/{}/{}", editor_base_url, lat, lon);
             println!(
                 "      • OSM Editor: {}",
                 osm_editor_url.yellow().bold().underline()
