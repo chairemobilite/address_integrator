@@ -198,21 +198,20 @@ pub async fn iterate_for_validation(
                 }
             }
 
-            // Check for ignored status (differentiate between types)
-            if let Some(ignored_record) = existing_combined_group
-                .ignored_by_normalized
-                .get(normalized1)
-            {
-                let ignore_type = match (&ignored_record.municipality_code, &ignored_record.reason)
-                {
-                    (None, _) => "Ignored (All)", // Global ignore
-                    (Some(_), Some(reason))
-                        if reason.contains("Street touches boundary but not in municipality") =>
-                    {
+            // Check for ignored status
+            if existing_combined_group.is_ignored(normalized1) {
+                let ignore_reason = existing_combined_group
+                    .get_combined_street(normalized1)
+                    .and_then(|street| street.ignored_reason.as_ref())
+                    .map(|s| s.as_str())
+                    .unwrap_or("No reason");
+
+                let ignore_type =
+                    if ignore_reason.contains("Street touches boundary but not in municipality") {
                         "Ignored (Boundary)"
-                    }
-                    (Some(_), _) => "Ignored (Municipality)", // Municipality-specific ignore
-                };
+                    } else {
+                        "Ignored (Municipality)" // Municipality-specific ignore
+                    };
                 status_parts.push(ignore_type.to_string());
             }
 

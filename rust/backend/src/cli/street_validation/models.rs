@@ -336,17 +336,14 @@ pub fn display_menu_with_current_status(
 
     // Check for ignored status
     let mut ignore_type = None;
-    if let Some(ignored_record) = existing_combined_group
-        .ignored_by_normalized
-        .get(normalized)
-    {
-        ignore_type = Some(
-            match (&ignored_record.municipality_code, &ignored_record.reason) {
+    if existing_combined_group.is_ignored(normalized) {
+        if let Some(street) = existing_combined_group.get_combined_street(normalized) {
+            ignore_type = Some(match (&street.municipality_code, &street.ignored_reason) {
                 (None, _) => "all", // Global ignore -> maps to "i"
                 (Some(_), Some(reason)) if reason.contains("boundary") => "boundary", // -> maps to "b"
                 (Some(_), _) => "municipality", // Municipality-specific ignore -> maps to "m"
-            },
-        );
+            });
+        }
     }
 
     // Check for errored status

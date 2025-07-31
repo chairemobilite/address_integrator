@@ -288,8 +288,8 @@ pub fn calculate_potential_matches(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::types::combined_streets_ignored::CombinedStreetIgnored;
     use shared::types::parsed_street::ParsedStreet;
+    use shared::types::CombinedStreet;
     use std::collections::HashMap;
 
     fn create_test_parsed_street(
@@ -514,11 +514,53 @@ mod tests {
         let data_sources = create_test_data_sources();
 
         // Create a test combined group with ignored street
-        let mut combined_group = CombinedStreetGroup::new();
-        combined_group.ignored_by_normalized.insert(
-            "ignored street".to_string(),
-            CombinedStreetIgnored::new("ignored street", Some(66023), Some("ignored street")),
-        );
+        let mut combined_group = CombinedStreetGroup::new(66023);
+        let ignored_street = CombinedStreet {
+            id: None,
+            uuid: None,
+            municipality_code: Some(66023),
+            borough_code: None,
+            corrected: Some("ignored street".to_string()),
+            normalized: "ignored street".to_string(),
+            generic: None,
+            generic_normalized: None,
+            specific: None,
+            specific_normalized: None,
+            determinant: None,
+            determinant_normalized: None,
+            orientation: None,
+            orientation_normalized: None,
+            discriminator: None,
+            discriminator_normalized: None,
+            postal_full_name: None,
+            sign_name: None,
+            postal_municipality_name: None,
+            alt_names: None,
+            is_number: false,
+            number: None,
+            number_suffix: None,
+            property_registry_name: None,
+            openstreetmap_name: None,
+            aq_route_name: None,
+            stat_can_oda_name: None,
+            quebec_odonym_name: None,
+            dgeq_odonym_no_sequence: None,
+            in_property_registry: false,
+            in_quebec_odonyms: false,
+            in_openstreetmap: false,
+            in_stat_can_oda: false,
+            in_dgeq: false,
+            in_adresses_quebec: false,
+            note: None,
+            is_ignored: true,
+            ignored_reason: Some("ignored street".to_string()),
+            is_errored: false,
+            error_reason: None,
+            is_missing_discriminator: false,
+        };
+        combined_group
+            .combined_streets_by_normalized
+            .insert("ignored street".to_string(), ignored_street);
 
         let (
             normalizeds_to_ignore,
@@ -614,7 +656,7 @@ mod tests {
         data_sources.insert("Quebec Odonyms".to_string(), quebec_odonyms);
         data_sources.insert("Property Registry".to_string(), property_registry);
 
-        let combined_group = CombinedStreetGroup::new();
+        let combined_group = CombinedStreetGroup::new(66023);
 
         // Test with exclude_empty_sources = false (default behavior)
         let (

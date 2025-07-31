@@ -35,7 +35,7 @@ pub async fn process_keep_action(
 
     // Check if combined street already exists
     let combined_street_id =
-        if let Some(existing_combined) = existing_data.get_combined_simplified(normalized) {
+        if let Some(existing_combined) = existing_data.get_combined_street(normalized) {
             // Combined street already exists, use its ID
             existing_combined.id.unwrap()
         } else {

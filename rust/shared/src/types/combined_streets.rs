@@ -5,7 +5,7 @@ use super::parsed_street::ParsedStreet;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CombinedStreetSimplified {
     pub id: Option<i32>,
-    pub municipality_code: i32,
+    pub municipality_code: Option<i32>, // NULL means global ignore (applies to all municipalities)
     pub borough_code: Option<String>,
     pub normalized: String,
     pub old_normalized: Option<String>, // for associated validation actions
@@ -20,9 +20,9 @@ pub struct CombinedStreet {
     pub uuid: Option<String>,
 
     // Regular fields
-    pub municipality_code: i32,
+    pub municipality_code: Option<i32>, // NULL means global ignore (applies to all municipalities)
     pub borough_code: Option<String>,
-    pub corrected: String, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e"
+    pub corrected: Option<String>, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e" (nullable for status-only records)
     pub normalized: String,
     pub generic: Option<String>,
     pub generic_normalized: Option<String>,
@@ -54,6 +54,13 @@ pub struct CombinedStreet {
     pub in_dgeq: bool,
     pub in_adresses_quebec: bool,
     pub note: Option<String>,
+
+    // Status fields (consolidated from separate tables)
+    pub is_ignored: bool,
+    pub ignored_reason: Option<String>,
+    pub is_errored: bool,
+    pub error_reason: Option<String>,
+    pub is_missing_discriminator: bool,
 }
 
 impl CombinedStreet {
@@ -62,9 +69,9 @@ impl CombinedStreet {
         Self {
             id: None,
             uuid: None,
-            municipality_code: parsed_street.municipality_code,
+            municipality_code: Some(parsed_street.municipality_code),
             borough_code: None,
-            corrected: parsed_street.corrected.clone(),
+            corrected: Some(parsed_street.corrected.clone()),
             normalized: parsed_street.normalized.clone(),
             generic: parsed_street.generic.clone(),
             generic_normalized: parsed_street.generic_normalized.clone(),
@@ -96,6 +103,11 @@ impl CombinedStreet {
             in_dgeq: false,
             in_adresses_quebec: false,
             note: None,
+            is_ignored: false,
+            ignored_reason: None,
+            is_errored: false,
+            error_reason: None,
+            is_missing_discriminator: false,
         }
     }
 
@@ -161,6 +173,26 @@ impl CombinedStreet {
     /// Set note
     pub fn with_note(mut self, note: &str) -> Self {
         self.note = Some(note.to_string());
+        self
+    }
+
+    /// Set status flags for ignored street
+    pub fn with_ignored_status(mut self, is_ignored: bool, reason: Option<&str>) -> Self {
+        self.is_ignored = is_ignored;
+        self.ignored_reason = reason.map(|s| s.to_string());
+        self
+    }
+
+    /// Set status flags for errored street
+    pub fn with_errored_status(mut self, is_errored: bool, reason: Option<&str>) -> Self {
+        self.is_errored = is_errored;
+        self.error_reason = reason.map(|s| s.to_string());
+        self
+    }
+
+    /// Set status flag for missing discriminator
+    pub fn with_missing_discriminator(mut self, is_missing: bool) -> Self {
+        self.is_missing_discriminator = is_missing;
         self
     }
 }

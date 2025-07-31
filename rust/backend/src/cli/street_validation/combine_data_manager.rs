@@ -3,54 +3,37 @@ use colored::*;
 use shared::types::combined_street_validations::{
     CombinedStreetValidation, CombinedStreetValidationSimplified, CombinedStreetValidationType,
 };
-use shared::types::{
-    CombinedError, CombinedStreet, CombinedStreetIgnored, CombinedStreetMissingDiscriminator,
-    CombinedStreetSimplified,
-};
+use shared::types::CombinedStreet;
 use std::collections::HashMap;
 
-use crate::db::combined::combined_streets_errored::queries::{
-    get_errored_by_normalized_by_municipality, insert_errored,
-};
-use crate::db::combined::combined_streets_ignored::queries::{
-    get_ignored_by_normalized_by_municipality, insert_ignored,
-};
-use crate::db::combined::combined_streets_missing_discriminator::queries::{
-    get_missing_discriminator_by_normalized_by_municipality, insert_missing_discriminator,
-};
 use crate::db::combined::queries::{
-    get_combineds_simplified_by_municipality,
-    get_validations_simplified_by_old_normalized_by_municipality, upsert_combined,
-    upsert_validation,
+    get_combined_streets_by_municipality, get_global_ignored_combined_streets,
+    get_validations_simplified_by_old_normalized_by_municipality, mark_street_ignored_globally,
+    upsert_combined, upsert_validation,
 };
 use crate::utils::street_names::parse_street;
 
 /// Struct to hold existing combined street data for a municipality
 pub struct CombinedStreetGroup {
-    pub combined_simplified_by_normalized: HashMap<String, CombinedStreetSimplified>,
+    pub combined_streets_by_normalized: HashMap<String, CombinedStreet>,
     pub validations_simplified_by_old_normalized:
         HashMap<String, Vec<CombinedStreetValidationSimplified>>,
-    pub ignored_by_normalized: HashMap<String, CombinedStreetIgnored>, // Normalized street names that are ignored
-    pub errored_by_normalized: HashMap<String, CombinedError>, // Normalized street names that have errors
-    pub missing_discriminator_by_normalized: HashMap<String, CombinedStreetMissingDiscriminator>, // Normalized street names that need discriminators
+    pub municipality_code: i32,
 }
 
 impl CombinedStreetGroup {
     /// Create a new empty instance
-    pub fn new() -> Self {
+    pub fn new(municipality_code: i32) -> Self {
         Self {
-            combined_simplified_by_normalized: HashMap::new(),
+            combined_streets_by_normalized: HashMap::new(),
             validations_simplified_by_old_normalized: HashMap::new(),
-            ignored_by_normalized: HashMap::new(),
-            errored_by_normalized: HashMap::new(),
-            missing_discriminator_by_normalized: HashMap::new(),
+            municipality_code,
         }
     }
 
     /// Check if a normalized street name exists in the combined streets
     pub fn has_combined(&self, normalized: &str) -> bool {
-        self.combined_simplified_by_normalized
-            .contains_key(normalized)
+        self.combined_streets_by_normalized.contains_key(normalized)
             || self
                 .validations_simplified_by_old_normalized
                 .contains_key(normalized)
@@ -58,23 +41,31 @@ impl CombinedStreetGroup {
 
     /// Check if a normalized street is in the ignored list
     pub fn is_ignored(&self, normalized: &str) -> bool {
-        self.ignored_by_normalized.contains_key(normalized)
+        self.combined_streets_by_normalized
+            .get(normalized)
+            .map(|street| street.is_ignored)
+            .unwrap_or(false)
     }
 
     /// Check if a normalized street is in the errored list
     pub fn is_errored(&self, normalized: &str) -> bool {
-        self.errored_by_normalized.contains_key(normalized)
+        self.combined_streets_by_normalized
+            .get(normalized)
+            .map(|street| street.is_errored)
+            .unwrap_or(false)
     }
 
     /// Check if a normalized street has missing discriminator
     pub fn has_missing_discriminator(&self, normalized: &str) -> bool {
-        self.missing_discriminator_by_normalized
-            .contains_key(normalized)
+        self.combined_streets_by_normalized
+            .get(normalized)
+            .map(|street| street.is_missing_discriminator)
+            .unwrap_or(false)
     }
 
     /// Get a street by its normalized name
-    pub fn get_combined_simplified(&self, normalized: &str) -> Option<&CombinedStreetSimplified> {
-        self.combined_simplified_by_normalized.get(normalized)
+    pub fn get_combined_street(&self, normalized: &str) -> Option<&CombinedStreet> {
+        self.combined_streets_by_normalized.get(normalized)
     }
 
     /// Get validations for a street
@@ -87,14 +78,12 @@ impl CombinedStreetGroup {
     }
 
     /// Check if a street has existing validation actions (any except ignore)
-    /// ignored streets are saved in a separate table
+    /// This includes validation records or missing discriminator status
     /// This is used to avoid showing streets again in the validation workflow
     pub fn has_validation_actions(&self, old_normalized: &str) -> bool {
         self.validations_simplified_by_old_normalized
             .contains_key(old_normalized)
-            || self
-                .missing_discriminator_by_normalized
-                .contains_key(old_normalized)
+            || self.has_missing_discriminator(old_normalized)
     }
 }
 
@@ -108,12 +97,45 @@ pub async fn get_combined_group_for_municipality(
         municipality_code
     );
 
-    // Fetch combined streets (already returns HashMap<String, CombinedStreetSimplified>)
-    let combineds_simplified = get_combineds_simplified_by_municipality(municipality_code).await?;
+    // Fetch combined streets with all status flags
+    let mut combined_streets = get_combined_streets_by_municipality(municipality_code).await?;
+
+    // Also fetch global ignore/error/missing discriminator records
+    let global_ignored_streets = get_global_ignored_combined_streets().await?;
     println!(
-        "  {} existing combined streets loaded",
-        combineds_simplified.len()
+        "  {} existing combined streets loaded ({} municipality-specific + {} global)",
+        combined_streets.len() + global_ignored_streets.len(),
+        combined_streets.len(),
+        global_ignored_streets.len()
     );
+
+    // Add global streets to the list
+    combined_streets.extend(global_ignored_streets);
+
+    // Convert to HashMap by normalized name
+    // Note: Municipality-specific records will override global ones with same normalized name
+    let combined_streets_by_normalized: HashMap<String, CombinedStreet> = combined_streets
+        .into_iter()
+        .map(|street| (street.normalized.clone(), street))
+        .collect();
+
+    // Count status flags for logging
+    let ignored_count = combined_streets_by_normalized
+        .values()
+        .filter(|s| s.is_ignored)
+        .count();
+    let errored_count = combined_streets_by_normalized
+        .values()
+        .filter(|s| s.is_errored)
+        .count();
+    let missing_disc_count = combined_streets_by_normalized
+        .values()
+        .filter(|s| s.is_missing_discriminator)
+        .count();
+
+    println!("  {} ignored street names loaded", ignored_count);
+    println!("  {} errored street names loaded", errored_count);
+    println!("  {} missing discriminators loaded", missing_disc_count);
 
     // Fetch street validations
     let validations_simplified =
@@ -123,34 +145,10 @@ pub async fn get_combined_group_for_municipality(
         validations_simplified.len()
     );
 
-    // Fetch ignored street names (both global and municipality-specific)
-    let ignoreds = get_ignored_by_normalized_by_municipality(Some(municipality_code)).await?;
-    println!("  {} ignored street names loaded", ignoreds.len());
-
-    // Create a HashMap of normalized ignored street names
-    let ignoreds_map: HashMap<String, CombinedStreetIgnored> = ignoreds
-        .into_iter()
-        .map(|(street_name, street)| (street_name, street))
-        .collect();
-
-    // Fetch errored street names for this municipality
-    let erreds = get_errored_by_normalized_by_municipality(Some(municipality_code)).await?;
-    println!("  {} errored street names loaded", erreds.len());
-
-    // Fetch missing discriminators for this municipality
-    let missing_discriminators =
-        get_missing_discriminator_by_normalized_by_municipality(Some(municipality_code)).await?;
-    println!(
-        "  {} missing discriminators loaded",
-        missing_discriminators.len()
-    );
-
     Ok(CombinedStreetGroup {
-        combined_simplified_by_normalized: combineds_simplified,
+        combined_streets_by_normalized,
         validations_simplified_by_old_normalized: validations_simplified,
-        ignored_by_normalized: ignoreds_map,
-        errored_by_normalized: erreds,
-        missing_discriminator_by_normalized: missing_discriminators,
+        municipality_code,
     })
 }
 
@@ -171,7 +169,7 @@ pub async fn save_street_validation(
 
     // Check if we have an existing street
     let combined_id =
-        if let Some(existing_combined) = combined_group.get_combined_simplified(normalized) {
+        if let Some(existing_combined) = combined_group.get_combined_street(normalized) {
             // Update existing street if needed
             existing_combined.id
         } else {
@@ -354,31 +352,38 @@ pub async fn save_ignored_street(
     municipality_code: Option<i32>,
     reason: Option<&str>,
 ) -> Result<()> {
-    // Create a new ignored street record
-    let ignored_street = if let Some(code) = municipality_code {
-        CombinedStreetIgnored::for_municipality(normalized, code, reason)
-    } else {
-        CombinedStreetIgnored::global(normalized, reason)
-    };
-
-    // Insert the ignored street
-    let id = insert_ignored(&ignored_street).await?;
-
-    // Log the action
     if let Some(code) = municipality_code {
+        // Ensure the combined_streets record exists first
+        let parsed_street = parse_street(street_name, code)?;
+        let new_combined = CombinedStreet::new(&parsed_street).with_ignored_status(true, reason);
+
+        // Insert or update the street
+        let (combined_id, query_operation) = upsert_combined(&new_combined).await?;
+
+        let operation_verb = match query_operation {
+            "insert" => "created and marked as ignored",
+            "update" => "updated and marked as ignored",
+            _ => "processed and marked as ignored",
+        };
+
         println!(
-            "  {} Street '{}' added to ignored list for municipality {} with ID: {}",
+            "  {} Street '{}' {} for municipality {} (ID: {})",
             "✓".green(),
             street_name,
+            operation_verb,
             code,
-            id
+            combined_id
         );
     } else {
+        // Mark the street as ignored globally (all municipalities where it exists)
+        let rows_affected = mark_street_ignored_globally(normalized, reason).await?;
+
+        // Log the action
         println!(
-            "  {} Street '{}' added to global ignored list with ID: {}",
+            "  {} Street '{}' marked as ignored globally ({} rows affected across all municipalities)",
             "✓".green(),
             street_name,
-            id
+            rows_affected
         );
     }
 
@@ -388,47 +393,38 @@ pub async fn save_ignored_street(
 /// Save a street as errored (needs correction at data source level)
 pub async fn save_errored_street(
     street_name: &str,
-    normalized: &str,
+    _normalized: &str,
     municipality_code: i32,
-    borough_code: Option<&str>,
+    _borough_code: Option<&str>, // Keep for API compatibility but not used in new approach
     reason: Option<&str>,
-    property_registry_name: Option<&str>,
-    openstreetmap_name: Option<&str>,
-    aq_route_name: Option<&str>,
-    stat_can_oda_name: Option<&str>,
-    quebec_odonym_name: Option<&str>,
-    dgeq_odonym_no_sequence: Option<i32>,
-    sources: (bool, bool, bool, bool, bool, bool),
+    _property_registry_name: Option<&str>, // These source names are stored in the main combined_streets record
+    _openstreetmap_name: Option<&str>,
+    _aq_route_name: Option<&str>,
+    _stat_can_oda_name: Option<&str>,
+    _quebec_odonym_name: Option<&str>,
+    _dgeq_odonym_no_sequence: Option<i32>,
+    _sources: (bool, bool, bool, bool, bool, bool), // Source flags are in the main record
 ) -> Result<()> {
-    // Create a new errored street record
-    let errored_street = CombinedError::new(normalized, municipality_code, borough_code, reason)
-        .with_sources(
-            sources.0, // property_registry
-            sources.1, // quebec_odonyms
-            sources.2, // openstreetmap
-            sources.3, // stat_can_oda
-            sources.4, // dgeq
-            sources.5, // adresses_quebec
-        )
-        .with_source_names(
-            property_registry_name,
-            openstreetmap_name,
-            aq_route_name,
-            stat_can_oda_name,
-            quebec_odonym_name,
-            dgeq_odonym_no_sequence,
-        );
+    // Ensure the combined_streets record exists first
+    let parsed_street = parse_street(street_name, municipality_code)?;
+    let new_combined = CombinedStreet::new(&parsed_street).with_errored_status(true, reason);
 
-    // Insert the errored street
-    let id = insert_errored(&errored_street).await?;
+    // Insert or update the street
+    let (combined_id, query_operation) = upsert_combined(&new_combined).await?;
 
-    // Log the action
+    let operation_verb = match query_operation {
+        "insert" => "created and marked as errored",
+        "update" => "updated and marked as errored",
+        _ => "processed and marked as errored",
+    };
+
     println!(
-        "  {} Street '{}' marked as errored for municipality {} with ID: {}",
+        "  {} Street '{}' {} for municipality {} (ID: {})",
         "✓".green(),
         street_name,
+        operation_verb,
         municipality_code,
-        id
+        combined_id
     );
 
     Ok(())
@@ -437,29 +433,35 @@ pub async fn save_errored_street(
 /// Save a street as missing discriminator (needs discriminator to be added)
 pub async fn save_missing_discriminator_street(
     street_name: &str,
-    normalized: &str,
+    _normalized: &str,
     municipality_code: i32,
 ) -> Result<()> {
-    // Create a new missing discriminator street record
-    let missing_discriminator =
-        CombinedStreetMissingDiscriminator::new(normalized, municipality_code);
+    // Ensure the combined_streets record exists first
+    let parsed_street = parse_street(street_name, municipality_code)?;
+    let new_combined = CombinedStreet::new(&parsed_street).with_missing_discriminator(true);
 
-    // Insert the missing discriminator street
-    let id = insert_missing_discriminator(&missing_discriminator).await?;
+    // Insert or update the street
+    let (combined_id, query_operation) = upsert_combined(&new_combined).await?;
 
-    // Log the action
+    let operation_verb = match query_operation {
+        "insert" => "created and marked as missing discriminator",
+        "update" => "updated and marked as missing discriminator",
+        _ => "processed and marked as missing discriminator",
+    };
+
     println!(
-        "  {} Street '{}' marked as missing discriminator for municipality {} with ID: {}",
+        "  {} Street '{}' {} for municipality {} (ID: {})",
         "✓".green(),
         street_name,
+        operation_verb,
         municipality_code,
-        id
+        combined_id
     );
 
     Ok(())
 }
 
-/// Delete all existing data for a street (combined, validations, ignored, errored)
+/// Delete all existing data for a street (combined, validations, and status flags)
 /// This is used when editing a custom street to clear previous data before applying new actions
 pub async fn delete_existing_street_data(normalized: &str, municipality_code: i32) -> Result<()> {
     println!(
@@ -489,14 +491,14 @@ pub async fn delete_existing_street_data(normalized: &str, municipality_code: i3
         }
     }
 
-    // Delete from combined_streets
+    // Delete from combined_streets (this now includes all status flags)
     match crate::db::combined::queries::delete_combined_by_normalized(normalized, municipality_code)
         .await
     {
         Ok(count) => {
             if count > 0 {
                 println!(
-                    "    {} Deleted {} combined street records",
+                    "    {} Deleted {} combined street records (including status flags)",
                     "✓".green(),
                     count
                 );
@@ -505,81 +507,6 @@ pub async fn delete_existing_street_data(normalized: &str, municipality_code: i3
         Err(e) => {
             println!(
                 "    {} Warning: Error deleting combined streets: {}",
-                "⚠️".yellow(),
-                e
-            );
-        }
-    }
-
-    // Delete from combined_streets_ignored
-    match crate::db::combined::combined_streets_ignored::queries::delete_ignored_by_normalized(
-        normalized,
-        Some(municipality_code),
-    )
-    .await
-    {
-        Ok(count) => {
-            if count > 0 {
-                println!(
-                    "    {} Deleted {} ignored street records",
-                    "✓".green(),
-                    count
-                );
-            }
-        }
-        Err(e) => {
-            println!(
-                "    {} Warning: Error deleting ignored streets: {}",
-                "⚠️".yellow(),
-                e
-            );
-        }
-    }
-
-    // Delete from combined_errors
-    match crate::db::combined::combined_streets_errored::queries::delete_errored_by_normalized(
-        normalized,
-        municipality_code,
-    )
-    .await
-    {
-        Ok(count) => {
-            if count > 0 {
-                println!(
-                    "    {} Deleted {} errored street records",
-                    "✓".green(),
-                    count
-                );
-            }
-        }
-        Err(e) => {
-            println!(
-                "    {} Warning: Error deleting errored streets: {}",
-                "⚠️".yellow(),
-                e
-            );
-        }
-    }
-
-    // Delete from combined_streets_missing_discriminator
-    match crate::db::combined::combined_streets_missing_discriminator::queries::delete_missing_discriminator_by_normalized(
-        normalized,
-        municipality_code,
-    )
-    .await
-    {
-        Ok(count) => {
-            if count > 0 {
-                println!(
-                    "    {} Deleted {} missing discriminator records",
-                    "✓".green(),
-                    count
-                );
-            }
-        }
-        Err(e) => {
-            println!(
-                "    {} Warning: Error deleting missing discriminators: {}",
                 "⚠️".yellow(),
                 e
             );

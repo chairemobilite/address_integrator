@@ -65,7 +65,7 @@ pub async fn process_edit_action(
     );
 
     // Check if there's already a combined street for this normalized name
-    if let Some(existing_combined_street) = existing_data.get_combined_simplified(normalized) {
+    if let Some(existing_combined_street) = existing_data.get_combined_street(normalized) {
         // Case 1: Combined street already exists - update it
         println!("  Updating existing combined street");
 

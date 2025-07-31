@@ -37,7 +37,7 @@ async fn test_get_combined_group_for_municipality() {
     let street_data = result.unwrap();
     println!(
         "Loaded {} combined streets for municipality {}",
-        street_data.combined_simplified_by_normalized.len(),
+        street_data.combined_streets_by_normalized.len(),
         municipality_code
     );
     println!(

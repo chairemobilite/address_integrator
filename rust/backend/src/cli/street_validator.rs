@@ -93,7 +93,9 @@ pub async fn run_street_validator_cli(
                     e.to_string().yellow()
                 );
                 println!("Continuing with empty street data...");
-                super::street_validation::combine_data_manager::CombinedStreetGroup::new()
+                super::street_validation::combine_data_manager::CombinedStreetGroup::new(
+                    municipality_code,
+                )
             }
         };
 
@@ -179,9 +181,10 @@ pub async fn run_street_validator_cli(
 
     // Get errored streets for display
     let normalizeds_errored: HashSet<String> = existing_combined_group
-        .errored_by_normalized
-        .keys()
-        .cloned()
+        .combined_streets_by_normalized
+        .iter()
+        .filter(|(_, street)| street.is_errored)
+        .map(|(normalized, _)| normalized.clone())
         .collect();
 
     // Display all normalized street names that are errored

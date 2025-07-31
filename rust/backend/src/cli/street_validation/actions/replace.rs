@@ -165,9 +165,7 @@ pub async fn process_replace_action_with_match_number(
     );
 
     // Check if the selected match already has a combined street
-    if let Some(existing_combined_street) =
-        existing_data.get_combined_simplified(selected_normalized)
-    {
+    if let Some(existing_combined_street) = existing_data.get_combined_street(selected_normalized) {
         // Case 1: Combined street already exists
         println!("  Combined street already exists for selected match");
 

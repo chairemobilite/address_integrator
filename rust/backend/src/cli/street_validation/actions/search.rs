@@ -147,7 +147,7 @@ async fn process_search_replace_with_result(
 ) -> Result<()> {
     // Check if the selected street already has a combined street
     if let Some(existing_combined_street) =
-        existing_data.get_combined_simplified(&search_result.normalized)
+        existing_data.get_combined_street(&search_result.normalized)
     {
         // Case 1: Combined street already exists
         println!("  Combined street already exists for selected match");
@@ -218,7 +218,7 @@ async fn process_search_add_alternate_with_result(
 ) -> Result<()> {
     // Check if the selected street already has a combined street
     if let Some(existing_combined_street) =
-        existing_data.get_combined_simplified(&search_result.normalized)
+        existing_data.get_combined_street(&search_result.normalized)
     {
         // Case 1: Combined street already exists
         println!("  Combined street already exists for selected match");

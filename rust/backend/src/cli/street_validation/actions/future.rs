@@ -29,7 +29,7 @@ pub async fn process_future_action(
         .ok_or_else(|| anyhow::anyhow!("Could not find parsed street for: {}", normalized))?;
 
     // Check if there's already a combined street for this normalized name
-    if let Some(existing_combined_street) = existing_data.get_combined_simplified(normalized) {
+    if let Some(existing_combined_street) = existing_data.get_combined_street(normalized) {
         // Case 1: Combined street already exists - create validation for it
         println!("  Combined street already exists, adding future validation");
 
