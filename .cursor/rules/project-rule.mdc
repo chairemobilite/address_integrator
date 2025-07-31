@@ -3,73 +3,325 @@ description:
 globs: 
 alwaysApply: true
 ---
-Here is an overview of what we are trying to achieve with this project. The goal is to get homogenized/standardized/normalized version of all the street names and addresses (including appartment numbers/units) in a region or municipality.
+# Address Integrator - Quebec Address Normalization Project
 
-The backend code should be in rust inside the rust directory, but db migrations are in typescript (in backend/src/db). Frontend is in typescript and is using react.
+## Project Overview
 
-When creating unit tests, please don't test rust internal, like match, result, option, HashMap, vector, etc. but only our functions and features.
+This project creates a comprehensive, normalized address database for Quebec Province by integrating multiple authoritative data sources. The goal is to achieve homogenized/standardized/normalized versions of all street names and addresses (including unit/apartment numbers) within regions or municipalities.
 
-Integration tests and databse tests must go in the rust/backend/tests directory. Unit tests should go at the end of their definition file, as usual for rust testing.
+**Key Technologies:**
+- Backend: Rust (`rust/` directory)
+- Database Migrations: TypeScript (`backend/src/db/*/migrations/`)
+- Frontend: TypeScript with React
+- Database: PostgreSQL with PostGIS for spatial data
 
-# Address Normalization Methodology for Quebec Province
+**Testing Guidelines:**
+- Unit tests: Place at the end of their definition files (standard Rust approach)
+- Integration/database tests: `rust/backend/tests/` directory
+- Focus on testing application functions, not Rust internals (Result, Option, HashMap, etc.)
 
-## Data Sources Overview
+## Street Name Nomenclature
 
-### Primary Sources
+Quebec street names are parsed into semantic components using advanced parsing logic found in `rust/backend/src/utils/street_names.rs` and represented by the `ParsedStreet` struct in `rust/shared/src/types/parsed_street.rs`.
 
-1. **DGEQ (Directeur général des élections)**
-   Contains all residential and non-residential addresses no matter if there is an elector residing there or not, with unique unit/apartment numbers, civic number, street name, postal code, municipality code and postal municipality name (could differ from official municipality name). Not yet publicy available.
+### Central Configuration File
 
-2. **Rôle foncier (Property Registry)**
-   Sourced from Données ouvertes Québec, the enhanced version by Chaire Mobilité, Polytechnique Montréal provides property-level address data stored in PostGIS and is required.
+**IMPORTANT**: All street name parsing configurations are centralized in [`rust/shared/src/config.rs`](rust/shared/src/config.rs). This file contains:
 
-3. **Adresses Québec (GéoBâti)**
-   Official provincial roads and address database stored in PostGIS by Chaire Mobilité, Polytechnique Montréal, containing building-level address information, with postal code (need the GéoBâti version, which is not yet available publicy).
+- **Street generics** (Rue, Avenue, Boulevard, etc.) for French and English
+- **Determinants** (de la, du, des, etc.) with normalized versions
+- **Orientations** (Nord, Sud, Est, Ouest) and their standardizations
+- **Number suffixes** (e, re, ième, etc.) and their abbreviation rules
+- **Latin character mappings** for accent removal and normalization
+- **Regex patterns** for saint/sainte abbreviations and other parsing rules
 
-4. **OpenStreetMap**
-   Streets and addresses are imported from OSM using overpass API.
-   Only addresses added on entrances are imported. Any other address node/polygon is ignored for now. TODO: add other address nodes/polygons and aggregate POIs to nearest entrance (entrance=yes|home|shop|main)
+**DO NOT create alternative versions** of these lists elsewhere in the codebase. Always import and use the configurations from this central file to ensure consistency across all street name parsing operations. This prevents divergence and maintains a single source of truth for Quebec street name parsing rules.
 
-5. **Municipality Reference Data**
+### Street Name Components
 
-    - List of municipalities with corresponding codes and names stored in PostGIS by Chaire Mobilité, Polytechnique Montréal
-    - Essential for maintaining unique addresses within municipal boundaries
-    - Addresses can repeat across municipalities but must have different postal codes
+1. **Generic**: Street type (e.g., "Rue", "Avenue", "Boulevard", "Chemin")
+2. **Specific**: The distinctive part (e.g., "Pins" in "Rue des Pins")
+3. **Determinant**: Articles/prepositions (e.g., "de la", "du", "des") - French: "particule de liaison"
+4. **Orientation**: Direction/orientation indicators (e.g., "Nord", "Sud", "Est", "Ouest", "Nord-Ouest") - also called "direction".
+5. **Discriminator**: Additional qualifiers in parentheses to distinguish streets with same name in the same municipality after merging
+6. **Number**: For numbered streets (e.g., "1" in "1re Avenue", "100" in "100e Rue"), but "Autoroute 20" would have the "20" as the specific, not number.
+7. **Number Suffix**: Ordinal indicators (e.g., "e" in "100e", "re" in "1re")
 
-6. **Canada Post API**
+### Examples of Parsed Streets
 
-    - Provides postal address validation and verification services
-    - Helps maintain consistency and relation with national postal standards
-    - Note that postal (include postal code) and civic addresses (do not include postal code) may differ, though relatively rare
+**"Boulevard Saint-Laurent Nord"**
+- Generic: "Boulevard", Specific: "Saint-Laurent", Orientation: "Nord"
 
-7. **Toponymie Québec Odonyms**
+**"Rue de la Montagne"**
+- Generic: "Rue", Specific: "Montagne", Determinant: "de la"
 
-    - Official street name database (official odonyms) including municipality codes (some municipalities can choose different street names though, like Boulevard Céline Dion in Charlemagne, which Quebec government does not recognize because Céline Dion is still alive, so the official name would be Route 344). Desofficialized odonyms are also imported for validation.
-    - Stored in PostGIS database
+**"100e Avenue Ouest"**
+- Generic: "Avenue", Orientation: "Ouest", Number: 100, Number Suffix: "e"
 
-8. **Statistics Canada addresses**
+**"Route 132"**
+- Generic: "Route", Specific: "132" (highway numbers are treated as specific names)
 
-    - All addresses in Canada should be present, but no analysis of data quality/standards has been done with this data source. TODO: analyse and integrate this data
+### Normalization Process
 
-## Key Considerations
+Each component undergoes systematic normalization:
+- **Corrected**: Remove abbreviations ("st/ste" → "saint/e", "ième" → "e")
+- **Normalized**: Lowercase, remove accents, standardize spacing/punctuation
+- **Component-specific**: Each component has its own normalized version
 
-### Address Uniqueness Rules and Formatting
+#### Definition of Normalized Street Names
 
-- Addresses must be unique within each municipality (unit/apartment number, civic number, street name, including orientation, also called direction: North/South/East/West or North-East/... and street type (Rue, Allée, Avenue, etc.)). However, because of municipal fusions, this is not always the case, especially in the case of the city of Montreal, Laval, Longueuil, and Quebec City. In these case, the borough name, or old city name must also be used to distinguish between addresses.
-- Civic addresses may have suffixes (usually letters, like 123A, rue des Cascades) where A is the suffix and 123 is the civic number. Unit numbers appear before the civic number (100-123 rue des Cascades) where 100 is the unit number and 123 is the civic number (this is the default Canada Post formatting). Units may have suffixes too, like 100A-123, rue des Cascades.
-- There are two street address formatting (we do not deal with rural addresses, postal boxes and military personnel addresses):
-    - Civic: [Unit?][Unit suffix?]-[Civic number][Civic number suffix?]-[Street type] [Street name] [Street orientation/direction], [Municipality name], [Province name], [Country name].
-    - Postal: [Unit?][Unit suffix?]-[Civic number][Civic number suffix?]-[Street type] [Street name] [Street orientation/direction], [Postal municipality name or old city name used for postal addressing], [Province name], [Country name], [Postal code]. Canada country name must not be included if sending inside Canada.
-- Same address components (unit, civic number, street name) can exist in different municipalities but should have different postal codes
-- Different postal codes required for identical addresses in the same municipality, though rare (happens in Laval at least once: same exact address except postal code, but different old/postal city name)
+**Normalized** street names are standardized versions designed for consistent comparison and matching across different data sources. The normalization process includes:
 
-### Database Structure
+1. **Case Conversion**: All text converted to lowercase
+   - "Boulevard Saint-Laurent" → "boulevard saint-laurent"
 
-- PostGIS implementation for spatial data management
-- Municipality-based processing approach
-- Separation of unit/apartment numbers for multi-unit buildings, though not all units are published, especially for non-residential/commercial/industrial buildings
+2. **Accent Removal**: French accents and diacritics removed
+   - "Côte-des-Neiges" → "cote-des-neiges"
+   - "René-Lévesque" → "rene-levesque"
 
-To get table content (columns and foregin keys), see the migrations files in backend/src/db/*/migrations where * is the object type/data source
+3. **Punctuation Standardization**: Consistent handling of hyphens, apostrophes, and spaces
+   - Multiple spaces collapsed to single space
+   - Standardized hyphenation rules
+   - Apostrophes normalized
 
-All backend code must be written in rust (in the /rust/ directory) except migrations which are in typescript in the /backend/src/db/*/migrations directory
+4. **Abbreviation Expansion**: Common abbreviations expanded before normalization
+   - "St-Pierre" → "Saint-Pierre" → "saint-pierre"
+   - "Ste-Catherine" → "Sainte-Catherine" → "sainte-catherine"
 
+5. **Component-Level Normalization**: Each street component normalized independently
+   - Generic: "Rue" → "rue", "Avenue" → "avenue"
+   - Orientation: "Nord" → "nord", "Sud-Ouest" → "sud-ouest"
+   - Determinant: "de la" → "de la", "du" → "du"
+
+**Purpose**: Normalized versions enable reliable string matching between data sources that may use different capitalization, accents, or abbreviations for the same street name. This is essential for identifying duplicate streets across the 8 integrated data sources.
+
+#### Normalized Street Names as Unique Keys
+
+**The normalized street name serves as the unique key** to link all data sources together during the validation process. Here's how it works:
+
+1. **Data Source Integration**: Before and during validation, each street name from all 8 data sources is normalized using the same standardization rules
+2. **Unique Key Matching**: Streets with identical normalized names are grouped together, regardless of their original formatting differences
+3. **Cross-Source Validation**: The validation system uses the normalized name as the primary identifier to:
+   - Detect when the same street appears across multiple sources
+   - Group potential variants and duplicates for human review
+   - Track validation decisions and maintain audit trails
+   - Ensure consistent street identification across the entire database
+
+**Example**: These street names from different sources would all share the same normalized key
+- "Rue Saint-Édouard Est"
+- "rue st-edouard est"  
+- "RUE ST-ÉDOUARD EST"
+- "Rue Saint-Édouard E"
+
+→ **Normalized key**: `"rue saint-edouard est"`
+
+This approach ensures that the same physical street is recognized as identical across all data sources, enabling accurate consolidation and preventing duplicate entries in the final address database.
+
+## Address Formatting Standards
+
+### Address Components Structure
+
+- **Unit/Apartment**: Optional, appears before civic number
+- **Civic Number**: Required street number
+- **Civic Suffix**: Optional letter (e.g., "A" in "123A")
+- **Unit Suffix**: Optional letter for units (e.g., "A" in "100A-123"), only in some data sources and should be rare.
+
+### Address Formatting Types
+
+**Civic Format:**
+`[Unit?][Unit suffix?]-[Civic number][Civic suffix?] [Street name], [Municipality], [Province], [Country]`
+
+**Postal Format:**
+`[Unit?][Unit suffix?]-[Civic number][Civic suffix?] [Street name], [Postal municipality], [Province], [Country], [Postal code]`
+
+### Address Uniqueness Rules
+
+- Unique within municipalities (unit + civic number + street name (all parts))
+- Municipal fusions create exceptions (Montreal, Laval, Longueuil, Quebec City), often including discriminators (old city name in parentheses)
+- Borough/old city names used as discriminators for merged municipalities
+- Different postal codes required for identical addresses (rare but occurs)
+
+## Data Sources Integration
+
+### Primary Sources (8 total)
+
+1. **DGEQ (Directeur général des élections)** - Should include all addresses (residential/non-residential), even non-electors
+2. **Rôle foncier (Property Registry)** - Property assessment data via Chaire Mobilité, originally from Government of Quebec (Données Québec)
+3. **Adresses Québec (GéoBâti)** - Official provincial address database
+4. **OpenStreetMap** - Crowd-sourced geographic data (entrance addresses only are accepted in this tool for now)
+5. **Municipality Reference Data** - Official municipal boundaries and codes
+6. **Canada Post API** - Postal address validation services
+7. **Toponymie Québec Odonyms** - Official/desofficialized street names
+8. **Statistics Canada ODA** - National address database (still incomplete in Quebec)
+
+## Database Architecture
+
+### Migration System
+
+**Location**: `backend/src/db/*/migrations/` where `*` represents data source:
+- `combined/` - Main consolidated tables
+- `dgeq/` - DGEQ adresses data
+- `propertyRegistry/` - Property assessment roll data
+- `adressesQuebec/` - Provincial addresses/streets & roads data
+- `openStreetMap/` - OSM street/entrance address data
+- `quebecMunicipalities/` - Municipal reference data
+- `quebecOdonyms/` - Official street names
+- `statCanOda/` - Statistics Canada addresses
+
+**Migration Execution**:
+```bash
+yarn migrate  # Runs all database migrations
+```
+
+**Migration Structure**:
+Each data source has its own schema with numbered migration files (YYYY_NNN_description.ts). The migrations create tables, views, indexes, and foreign key constraints. For detailed database schemas, examine the migration files in each data source directory. migrations can be found in each data source subdirectories in `backend/src/db/DATA_SOURCE/migrations/`
+
+### Key Database Tables
+
+**Combined Streets Table** (`backend/src/db/combined/migrations/2025_002_createCombinedStreetsTables.ts`):
+- Consolidates validated street names from all sources
+- Tracks source presence with boolean flags (`in_property_registry`, `in_quebec_odonyms`, etc.)
+- Stores parsed components (generic, specific, determinant, orientation, discriminator)
+- Links to source-specific foreign keys and names
+
+**Validation Tables**:
+- `combined_streets_validation` - Tracks validation decisions and audit trail
+- `combined_streets_ignored` - Streets to skip during processing
+- `combined_streets_errored` - Processing errors and reasons
+- `combined_streets_missing_discriminator` - Streets needing discriminators
+
+**Address Views**:
+Each data source provides standardized address views (e.g., `*_addresses_view`) that normalize address formatting across different source schemas.
+
+## CLI Tools & Validation
+
+### Street Name Validation CLI
+**Location**: `rust/backend/src/cli/street_validator.rs`
+**Documentation**: `rust/backend/src/cli/street_validator_README.md`
+
+```bash
+# Interactive validation with municipality selection
+cargo run --bin street-validator
+
+# Specific municipality (skips selection)
+cargo run --bin street-validator --municipality-code 66023
+
+# Show all streets including perfect matches
+cargo run --bin street-validator --stop-at-all-streets
+```
+
+**Validation Actions**:
+- **(k) Keep** - Maintain as separate entry
+- **(r/#) Replace** - Replace with similar name from other sources
+- **(a) Add Alternate** - Add as alternate to existing street
+- **(i) Ignore All** - Ignore globally across municipalities
+- **(m) Ignore Municipality** - Ignore for specific municipality only
+- **(v) Validate Later** - Mark for future review
+- **(e) Edit** - Manual correction of street name
+- **(f) Future** - Proposed/under construction streets
+
+### Street Parser CLI
+**Location**: `rust/backend/src/cli/parse_street.rs`
+**Documentation**: `rust/backend/src/cli/parse_street_README.md`
+
+```bash
+# Parse individual street name
+cargo run --bin parse-street -- --street "Rue de la Montagne Nord"
+
+# Interactive mode
+cargo run --bin parse-street
+```
+
+### Data Import CLIs
+- `import-quebec-municipalities` - Municipal reference data
+- `import-quebec-odonyms` - Official street names
+- `import-stat-can-oda` - Statistics Canada addresses
+- `import-dgeq` - Electoral addresses
+- `import-osm` - OpenStreetMap data
+
+## Key Source Code Files
+
+### Core Types (`rust/shared/src/types/`)
+- `parsed_street.rs` - Main street parsing structure with all components
+- `combined_streets.rs` - Consolidated street records across sources
+- `combined_street_validations.rs` - Validation actions and decision history
+- `*_streets.rs` - Source-specific street structures
+- `*_addresses.rs` - Source-specific address structures
+
+### Database Queries (`rust/backend/src/db/*/queries.rs`)
+- Street retrieval and manipulation for each data source
+- Combined operations for cross-source validation
+- Municipality and address lookup functions
+
+### Utilities (`rust/backend/src/utils/`)
+- `street_names.rs` - Core parsing and normalization logic (main `parse_street` function)
+- `municipality.rs` - Municipality code validation and formatting
+
+### Configuration (`rust/shared/src/`)
+- `config.rs` - **CENTRAL CONFIG FILE** - All street parsing rules, generics, determinants, orientations, normalization mappings. Always use this file instead of creating alternative configurations.
+
+### Mappers (`rust/backend/src/mappers/`)
+- Convert between database and application types
+- Handle CSV import/export transformations
+- Data normalization between source formats
+
+### CLI Implementation (`rust/backend/src/cli/`)
+- Street validation workflow with interactive prompts
+- Data import tools for various sources
+- Individual street parsing and analysis
+
+### Validation Logic (`rust/backend/src/cli/street_validation/`)
+- `utils/data_aggregation.rs` - Aggregates streets from multiple sources
+- `utils/display.rs` - Terminal output formatting and user interaction
+
+## Documentation Files
+
+- [`README.md`](README.md) - Main project documentation with setup instructions
+- [`Methodology.md`](Methodology.md) - Detailed normalization methodology
+- CLI-specific README files in respective `rust/backend/src/cli/` directories
+- Data source setup guides in `backend/src/db/*/setup*.md` files
+
+## Project Structure
+
+```
+address_integrator/
+├── README.md                    # Main documentation
+├── Methodology.md              # Detailed methodology
+├── backend/src/db/             # Database migrations (TypeScript)
+│   ├── combined/               # Main consolidated tables
+│   ├── dgeq/                  # DGEQ data
+│   ├── propertyRegistry/      # Property data
+│   ├── adressesQuebec/        # Provincial addresses/routes
+│   ├── openStreetMap/         # OSM data
+│   ├── quebecMunicipalities/  # Municipal reference
+│   ├── quebecOdonyms/         # Official street names
+│   └── statCanOda/            # Statistics Canada
+├── rust/
+│   ├── shared/src/types/      # Core data structures
+│   ├── backend/src/
+│   │   ├── cli/              # Command-line tools
+│   │   ├── db/               # Database query modules
+│   │   ├── utils/            # Core utilities
+│   │   └── mappers/          # Data transformations
+│   └── backend/tests/        # Integration tests
+└── .cursor/rules/            # AI context (this file)
+```
+
+## Database Schema Discovery
+
+To understand table structures and relationships:
+
+1. **Migration Files**: Check `backend/src/db/*/migrations/` for table definitions
+2. **Environment Variables**: Database connection details in `.env` files
+3. **Foreign Keys**: Defined in migration files, linking data sources
+4. **Views**: Address and street name views provide standardized access patterns
+
+## Development Workflow
+
+1. **Setup**: `yarn install && yarn compile && cd rust && cargo build --release`
+2. **Database**: `yarn migrate` (requires PostgreSQL with PostGIS)
+3. **Import Data**: Use CLI tools to populate from various sources
+4. **Validate**: Run street validation CLI for quality assurance
+5. **Test**: `yarn test && cd rust && cargo test`
+
+This comprehensive context enables any AI model to understand the project's scope, technical architecture, and Quebec-specific address normalization requirements.

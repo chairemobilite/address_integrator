@@ -134,9 +134,11 @@ Postal address data including postal codes and delivery points.
 
 ### Prerequisites
 
-- Node.js and yarn
-- PostgreSQL with PostGIS extension
+- Node.js (v22+) and yarn
+- PostgreSQL (v15+) with PostGIS extension
+- Rust (latest stable version)
 - Access to the data sources (some may require licensing)
+- Git for version control
 
 ### Installation
 
@@ -186,15 +188,33 @@ Postal address data including postal codes and delivery points.
 
 7. Import data sources
 
-    See these README:
+    See these README files for detailed import instructions:
 
-    - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README)
-    - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README)
+    - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README.md)
+    - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README.md)
     - [Import Quebec Municipalities, MRCs, and Arrondissements](rust/backend/src/cli/import_quebec_municipalities_README.md)
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
 
+    **Note**: Property Assessment Roll and Adresses Quebec databases require separate setup:
+
+    - [Property Registry Setup Guide](backend/src/db/propertyRegistry/setupPropertyRegistry.md)
+    - [Adresses Quebec Setup Guide](backend/src/db/adressesQuebec/setupAdressesQuebec.md)
+
 ## Usage
+
+### Street Name Parsing System
+
+The core of the address normalization system is the advanced street name parsing engine that breaks Quebec street names into semantic components:
+
+- **Generic**: Street type (Rue, Avenue, Boulevard)
+- **Specific**: Main identifier (Saint-Laurent, Montagne)
+- **Determinant**: French prepositions (de la, du, des)
+- **Orientation**: Directions (Nord, Sud, Est, Ouest)
+- **Discriminator**: Qualifiers for disambiguation
+- **Number/Suffix**: For numbered streets (1re, 100e)
+
+Each component is normalized for consistent comparison and matching across data sources.
 
 ### Street Name Validation
 
@@ -210,23 +230,61 @@ This tool provides:
 
 - Interactive municipality selection
 - Multi-source street name comparison
-- Smart similarity detection
+- Smart similarity detection with component-level analysis
 - Various validation actions (keep, replace, add alternate, edit, ignore, etc.)
 - Support for proposed/under-construction streets
-- Comprehensive audit trails
+- Comprehensive audit trails with validation history
 
 For detailed usage instructions, see the [Street Name Validation CLI README](rust/backend/src/cli/street_validator_README.md).
 
-### Other CLI Tools
+### CLI Tools Reference
+
+| Tool                           | Purpose                                           | Example Usage                                                        |
+| ------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------- |
+| `street-validator`             | Interactive street name validation across sources | `cargo run --bin street-validator --municipality-code 66023`         |
+| `parse-street`                 | Parse individual street names into components     | `cargo run --bin parse-street -- --street "Rue de la Montagne Nord"` |
+| `import-quebec-municipalities` | Import municipal reference data                   | `cargo run --bin import-quebec-municipalities`                       |
+| `import-quebec-odonyms`        | Import official street names                      | `cargo run --bin import-quebec-odonyms`                              |
+| `import-stat-can-oda`          | Import Statistics Canada addresses                | `cargo run --bin import-stat-can-oda`                                |
+| `import-dgeq`                  | Import electoral addresses                        | `cargo run --bin import-dgeq`                                        |
+| `import-osm`                   | Import OpenStreetMap data                         | `cargo run --bin import-osm`                                         |
+
+All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
+
+### Database Migrations
+
+The project uses a TypeScript-based migration system:
 
 ```bash
-# Parse and analyze individual street names
-cargo run --bin parse-street-name ["Street Name"]
+# Run all migrations
+yarn migrate
 
-# Import various data sources (see individual README files above)
-cargo run --bin import-quebec-municipalities
-cargo run --bin import-quebec-odonyms
-cargo run --bin import-stat-can-oda
-cargo run --bin import-dgeq
-cargo run --bin import-osm
+# Check migration status
+yarn migrate:status
+
+# Rollback last migration
+yarn migrate:rollback
 ```
+
+To run tests, you also must run
+
+```bash
+# Run all migrations
+yarn migrate:test
+```
+
+**Migration Files Location**: `backend/src/db/*/migrations/`
+
+- Each data source has its own schema and migration directory
+- Migrations are numbered sequentially (YYYY_NNN_description.ts)
+- Foreign key relationships link data across schemas
+
+### Typical Workflow
+
+1. **Import Base Data**: Start with municipalities and official street names
+2. **Import Address Sources**: Load data from Property Registry, DGEQ, OSM, etc.
+3. **Run Validation**: Use the street validator CLI to resolve conflicts
+4. **Quality Assurance**: Review ignored streets, errors, and missing discriminators
+5. **Export Results**: Generate standardized address databases
+
+The validation process creates a comprehensive audit trail of all decisions, enabling reproducible address standardization across Quebec municipalities.
