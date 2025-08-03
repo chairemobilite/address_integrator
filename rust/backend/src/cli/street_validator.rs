@@ -1,5 +1,6 @@
 use anyhow::Result;
 use colored::*;
+use dialoguer::{theme::ColorfulTheme, Confirm};
 use std::collections::HashSet;
 
 use crate::cli::street_validation::export::csv_export::export_to_csv;
@@ -11,8 +12,6 @@ use crate::cli::street_validation::utils::display::{
     display_ignored_streets, display_municipality_info, display_streets_in_all_sources,
     display_streets_missing_from_at_least_one_source,
 };
-
-// use dialoguer::{theme::ColorfulTheme, Select};
 
 /// Main CLI function for street name validation
 pub async fn run_street_validator_cli(
@@ -76,9 +75,105 @@ pub async fn run_street_validator_cli(
 
     display_municipality_info(&selected_municipality, stop_at_all_streets);
 
+    let municipality_code = selected_municipality.code_int.unwrap();
+
+    // Check current OSM data status and ask user for action
+    println!();
+    println!("{}", "Checking OpenStreetMap data...".cyan());
+
+    let (streets_count, _addresses_count) =
+        match crate::cli::import_osm::check_existing_osm_data(municipality_code).await {
+            Ok(counts) => counts,
+            Err(e) => {
+                eprintln!(
+                    "   {} Error checking OSM data: {}",
+                    "⚠️".yellow(),
+                    e.to_string().yellow()
+                );
+                println!("   Continuing with validation...");
+                (0, 0) // Assume empty if we can't check
+            }
+        };
+
+    // Ask user based on current data status
+    let theme = ColorfulTheme::default();
+    let should_import = if streets_count == 0 {
+        println!(
+            "   {} OpenStreetMap data is empty for municipality {}",
+            "⚠️".yellow(),
+            municipality_code.to_string().yellow()
+        );
+        println!("   To get complete validation results, OSM data should be imported.");
+
+        Confirm::with_theme(&theme)
+            .with_prompt(
+                "Would you like to import OpenStreetMap street data for this municipality?",
+            )
+            .default(true)
+            .interact()?
+    } else {
+        println!(
+            "   Found {} existing streets in OpenStreetMap data",
+            streets_count
+        );
+
+        Confirm::with_theme(&theme)
+            .with_prompt("Would you like to refresh/update the OpenStreetMap street data?")
+            .default(false)
+            .interact()?
+    };
+
+    if should_import {
+        println!();
+        println!(
+            "{}",
+            "Importing/updating OpenStreetMap street data...".cyan()
+        );
+
+        let import_options = crate::cli::import_osm::ImportOsmOptions {
+            relation_id: None,
+            municipality_code: Some(municipality_code),
+            geojson_polygon_file: None,
+            import_streets: true,
+            import_addresses: true,
+            batch_size: 1000,
+            dry_run: false,
+            truncate: true, // Now uses municipality-specific deletion when municipality_code is provided
+            skip_db: false,
+            output_file: None,
+            timeout: 120,
+        };
+
+        match crate::cli::import_osm::import_osm(import_options).await {
+            Ok(()) => {
+                println!(
+                    "   {} OpenStreetMap data imported/updated successfully!",
+                    "✓".green()
+                );
+            }
+            Err(e) => {
+                eprintln!(
+                    "   {} Error importing OpenStreetMap data: {}",
+                    "❌".red(),
+                    e.to_string().red()
+                );
+                println!("   You may need to run the import manually later:");
+                println!(
+                    "   cargo run --bin import-osm -- --municipality-code {} --streets --addresses",
+                    municipality_code
+                );
+            }
+        }
+    } else {
+        println!("   Skipping OpenStreetMap import/update. You can run it manually later:");
+        println!(
+            "   cargo run --bin import-osm -- --municipality-code {} --streets --addresses",
+            municipality_code
+        );
+    }
+
     // Load existing combined street data for this municipality
     // (combined streets, street validations and ignored streets)
-    let municipality_code = selected_municipality.code_int.unwrap();
     let mut existing_combined_group =
         match super::street_validation::combine_data_manager::get_combined_group_for_municipality(
             municipality_code,
@@ -98,6 +193,41 @@ pub async fn run_street_validator_cli(
                 )
             }
         };
+
+    // Update openstreetmap_name columns in combined_streets based on current OSM data (if user chose to import/update)
+    if should_import {
+        println!();
+        println!(
+            "{}",
+            "Updating OpenStreetMap data in combined streets...".cyan()
+        );
+        match crate::db::combined::queries::update_openstreetmap_names_in_combined_streets(
+            municipality_code,
+        )
+        .await
+        {
+            Ok((updated, cleared)) => {
+                if updated > 0 || cleared > 0 {
+                    println!(
+                        "   {} Updated {} records, cleared {} records",
+                        "✓".green(),
+                        updated,
+                        cleared
+                    );
+                } else {
+                    println!("   {} No OpenStreetMap updates needed", "✓".green());
+                }
+            }
+            Err(e) => {
+                eprintln!(
+                    "   {} Error updating OpenStreetMap data: {}",
+                    "⚠️".yellow(),
+                    e.to_string().yellow()
+                );
+                println!("   Continuing with validation...");
+            }
+        }
+    }
 
     // Fetch all street names from all sources root key is data source name, value is a
     // HashMap<normalized street name -> (data source street object, parsed street name object))

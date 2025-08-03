@@ -182,32 +182,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         schema, streets_table, addresses_table, localized_tags_table
     );
 
-    // Print environment variable debug info
-    println!("=== ENVIRONMENT VARIABLES DEBUG ===");
-    println!(
-        "DB_OPENSTREETMAP_SCHEMA: {}",
-        config::get_env_value("DB_OPENSTREETMAP_SCHEMA", "public")
-    );
-    println!(
-        "DB_OPENSTREETMAP_TABLE_STREETS: {}",
-        config::get_env_value("DB_OPENSTREETMAP_TABLE_STREETS", "openstreetmap_streets")
-    );
-    println!(
-        "DB_OPENSTREETMAP_TABLE_ADDRESSES: {}",
-        config::get_env_value(
-            "DB_OPENSTREETMAP_TABLE_ADDRESSES",
-            "openstreetmap_addresses"
-        )
-    );
-    println!(
-        "DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS: {}",
-        config::get_env_value(
-            "DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS",
-            "openstreetmap_localized_tags"
-        )
-    );
-    println!("====================================");
-
     // Skip DB operations if requested
     if options.skip_db {
         println!("{}", "SKIP_DB: Skipping all database operations".yellow());
@@ -266,7 +240,14 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
         // Truncate tables if requested
         if options.truncate && !options.dry_run {
-            truncate_tables(&pool, &schema, &tables).await?;
+            if let Some(municipality_code) = options.municipality_code {
+                // Municipality-specific deletion (delete only data for this municipality)
+                delete_data_for_municipality_code(&pool, &schema, &tables, municipality_code)
+                    .await?;
+            } else {
+                // Global truncation (clear entire tables)
+                truncate_tables(&pool, &schema, &tables).await?;
+            }
         }
 
         db_pool = Some(pool);
@@ -599,9 +580,6 @@ async fn truncate_tables(pool: &Pool<Postgres>, schema: &str, tables: &[&str]) -
         ));
     }
 
-    // Print the actual SQL query for debugging
-    println!("Executing SQL: {}", query);
-
     match tokio::time::timeout(Duration::from_secs(30), sqlx::query(&query).execute(pool)).await {
         Ok(result) => match result {
             Ok(_) => {
@@ -620,6 +598,99 @@ async fn truncate_tables(pool: &Pool<Postgres>, schema: &str, tables: &[&str]) -
             Err(anyhow::anyhow!(err))
         }
     }
+}
+
+/// Delete data for a specific municipality code from the specified tables
+async fn delete_data_for_municipality_code(
+    pool: &Pool<Postgres>,
+    schema: &str,
+    tables: &[&str],
+    municipality_code: i32,
+) -> Result<()> {
+    println!(
+        "{}",
+        format!(
+            "Deleting existing data for municipality {} from {} tables as requested",
+            municipality_code,
+            tables.len()
+        )
+        .red()
+    );
+
+    let streets_table = get_streets_table();
+    let addresses_table = get_addresses_table();
+    let localized_tags_table = get_localized_tags_table();
+
+    let mut transaction = pool.begin().await?;
+
+    // Delete localized tags for streets that belong to this municipality
+    // (even though CASCADE should handle this, we do it explicitly for better logging)
+    let localized_tags_query = format!(
+        r#"
+        DELETE FROM "{}"."{}" 
+        WHERE street_id IN (
+            SELECT id FROM "{}"."{}" 
+            WHERE municipality_code = $1
+        )
+        "#,
+        schema, localized_tags_table, schema, streets_table
+    );
+
+    let localized_tags_deleted = sqlx::query(&localized_tags_query)
+        .bind(municipality_code)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+
+    println!(
+        "Deleted {} localized tags for municipality {}",
+        localized_tags_deleted, municipality_code
+    );
+
+    // Delete streets
+    let streets_query = format!(
+        r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1"#,
+        schema, streets_table
+    );
+
+    let streets_deleted = sqlx::query(&streets_query)
+        .bind(municipality_code)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+
+    println!(
+        "Deleted {} streets for municipality {}",
+        streets_deleted, municipality_code
+    );
+
+    // Delete addresses
+    let addresses_query = format!(
+        r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1"#,
+        schema, addresses_table
+    );
+
+    let addresses_deleted = sqlx::query(&addresses_query)
+        .bind(municipality_code)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+
+    println!(
+        "Deleted {} addresses for municipality {}",
+        addresses_deleted, municipality_code
+    );
+
+    transaction.commit().await?;
+    println!(
+        "{}",
+        format!(
+            "Deleted {} streets, {} addresses, and {} localized tags for municipality {}",
+            streets_deleted, addresses_deleted, localized_tags_deleted, municipality_code
+        )
+        .green()
+    );
+    Ok(())
 }
 
 /// Build an Overpass URL from a query

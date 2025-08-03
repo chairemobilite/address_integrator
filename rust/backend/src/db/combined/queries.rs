@@ -1256,3 +1256,98 @@ pub async fn create_global_ignored_street(normalized: &str, reason: Option<&str>
 
     Ok(record.get("id"))
 }
+
+/// Update openstreetmap_name columns in combined_streets based on current OSM data
+/// This function:
+/// 1. Sets openstreetmap_name for combined_streets that match OSM data but don't have it set
+/// 2. Clears openstreetmap_name for combined_streets that no longer exist in OSM data
+/// 3. Updates in_openstreetmap flag accordingly
+pub async fn update_openstreetmap_names_in_combined_streets(
+    municipality_code: i32,
+) -> Result<(usize, usize)> {
+    let pool = get_shared_pool(None).await;
+    let combined_table = get_full_combined_streets_table();
+
+    // Get current OSM street data for this municipality
+    let osm_streets = crate::db::openstreetmap::queries::fetch_streets_by_municipality_code(
+        municipality_code,
+        false,
+    )
+    .await?;
+
+    if osm_streets.is_empty() {
+        return Ok((0, 0));
+    }
+
+    // Create a map of normalized -> street_name for OSM data
+    let mut osm_normalized_to_name: HashMap<String, String> = HashMap::new();
+    for osm_street in &osm_streets {
+        let parsed_street =
+            crate::utils::street_names::parse_street(&osm_street.street_name, municipality_code)?;
+        osm_normalized_to_name.insert(parsed_street.normalized, osm_street.street_name.clone());
+    }
+
+    // 1. Update combined_streets that should have openstreetmap_name set
+    let update_query = format!(
+        r#"
+        UPDATE {} 
+        SET 
+            openstreetmap_name = $2,
+            in_openstreetmap = true,
+            updated_at = NOW()
+        WHERE 
+            municipality_code = $1 
+            AND normalized = $3
+            AND (openstreetmap_name IS NULL OR openstreetmap_name != $2 OR in_openstreetmap = false)
+        "#,
+        combined_table
+    );
+
+    let mut updated_count = 0;
+    for (normalized, osm_name) in &osm_normalized_to_name {
+        let rows_affected = sqlx::query(&update_query)
+            .bind(municipality_code)
+            .bind(osm_name)
+            .bind(normalized)
+            .execute(&pool)
+            .await?
+            .rows_affected();
+
+        updated_count += rows_affected as usize;
+    }
+
+    // 2. Clear openstreetmap_name for streets that no longer exist in OSM
+    // Only do this if we have OSM data (to avoid clearing due to import errors)
+    if !osm_normalized_to_name.is_empty() {
+        let placeholders: Vec<String> = (0..osm_normalized_to_name.len())
+            .map(|i| format!("${}", i + 2))
+            .collect();
+
+        let clear_query = format!(
+            r#"
+            UPDATE {} 
+            SET 
+                openstreetmap_name = NULL,
+                in_openstreetmap = false,
+                updated_at = NOW()
+            WHERE 
+                municipality_code = $1 
+                AND openstreetmap_name IS NOT NULL
+                AND normalized NOT IN ({})
+            "#,
+            combined_table,
+            placeholders.join(", ")
+        );
+
+        let mut query_builder = sqlx::query(&clear_query).bind(municipality_code);
+        for normalized in osm_normalized_to_name.keys() {
+            query_builder = query_builder.bind(normalized);
+        }
+
+        let cleared_count = query_builder.execute(&pool).await?.rows_affected() as usize;
+
+        Ok((updated_count, cleared_count))
+    } else {
+        Ok((updated_count, 0))
+    }
+}
