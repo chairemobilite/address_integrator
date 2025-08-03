@@ -185,7 +185,13 @@ pub async fn iterate_for_validation(
                         }
                         "edit" => {
                             if let Some(new_normalized) = &validation.new_normalized {
-                                format!("Edit (edited to {})", new_normalized)
+                                // Try to get the corrected name from the combined street data
+                                let corrected_name = existing_combined_group
+                                    .get_combined_street(new_normalized)
+                                    .and_then(|street| street.corrected.as_ref())
+                                    .unwrap_or(new_normalized);
+
+                                format!("Edit (corrected to '{}')", corrected_name)
                             } else {
                                 "Edit".to_string()
                             }

@@ -366,7 +366,13 @@ async fn process_custom_street_edit_action(
                         }
                         "edit" => {
                             if let Some(new_normalized) = &validation.new_normalized {
-                                format!("Edit (edited to {})", new_normalized)
+                                // Try to get the corrected name from the combined street data
+                                let corrected_name = existing_data
+                                    .get_combined_street(new_normalized)
+                                    .and_then(|street| street.corrected.as_ref())
+                                    .unwrap_or(new_normalized);
+
+                                format!("Edit (corrected to '{}')", corrected_name)
                             } else {
                                 "Edit".to_string()
                             }

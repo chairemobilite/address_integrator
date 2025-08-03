@@ -229,6 +229,34 @@ pub async fn run_street_validator_cli(
         }
     }
 
+    // Always clean up obsolete OSM validation records, even if user skipped OSM import
+    println!();
+    println!(
+        "{}",
+        "Checking for obsolete OSM validation records...".cyan()
+    );
+    match crate::db::combined::queries::cleanup_obsolete_osm_validations(municipality_code).await {
+        Ok(deleted_count) => {
+            if deleted_count > 0 {
+                println!(
+                    "   {} Removed {} obsolete validation record(s)",
+                    "✓".green(),
+                    deleted_count
+                );
+            } else {
+                println!("   {} No obsolete validations found", "✓".green());
+            }
+        }
+        Err(e) => {
+            eprintln!(
+                "   {} Error cleaning up validations: {}",
+                "⚠️".yellow(),
+                e.to_string().yellow()
+            );
+            println!("   Continuing with validation...");
+        }
+    }
+
     // Fetch all street names from all sources root key is data source name, value is a
     // HashMap<normalized street name -> (data source street object, parsed street name object))
     let (all_streets_by_data_source, all_parsed_streets_by_data_source): (
