@@ -17,6 +17,7 @@ use crate::cli::street_validation::utils::display::{
 pub async fn run_street_validator_cli(
     stop_at_all_streets: bool,
     municipality_code: Option<i32>,
+    start_at: Option<char>,
 ) -> Result<()> {
     println!("{}", "\n\n\nStreet Name Validation CLI".bold().cyan());
     println!("{}", "==========================".cyan());
@@ -56,6 +57,31 @@ pub async fn run_street_validator_cli(
             }
         }
     };
+
+    // Validate start_at parameter - only works with stop_at_all_streets
+    if let Some(start_letter) = start_at {
+        if !stop_at_all_streets {
+            eprintln!(
+                "{} The --start-at option can only be used with --stop-at-all-streets",
+                "❌".red()
+            );
+            std::process::exit(1);
+        }
+
+        if !start_letter.is_ascii_lowercase() {
+            eprintln!(
+                "{} The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
+                "❌".red(),
+                start_letter
+            );
+            std::process::exit(1);
+        }
+
+        println!(
+            "Starting validation at streets beginning with '{}'",
+            start_letter.to_string().yellow()
+        );
+    }
 
     // If stop_at_all_streets wasn't provided via command line, ask the user interactively
     // Uncomment if you want to ask the user for stop_at_all_streets flag at launch
@@ -391,6 +417,7 @@ pub async fn run_street_validator_cli(
         &mut existing_combined_group,
         stop_at_all_streets,
         stat_can_oda_is_empty, // exclude empty sources from "all sources" check
+        start_at,
     )
     .await
     {

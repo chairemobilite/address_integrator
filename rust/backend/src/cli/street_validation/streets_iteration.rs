@@ -33,6 +33,7 @@ pub async fn iterate_for_validation(
     existing_combined_group: &mut CombinedStreetGroup,
     stop_at_all_streets: bool,
     exclude_empty_sources: bool,
+    start_at: Option<char>,
 ) -> Result<()> {
     // Import the categorize function to recalculate iteration list
     use crate::cli::street_validation::helpers::categorize_normalizeds;
@@ -69,6 +70,37 @@ pub async fn iterate_for_validation(
 
         // Mark this street as processed to prevent reprocessing
         processed_streets.insert(normalized1.clone());
+
+        // Skip streets before start_at letter if specified (only when stop_at_all_streets is true)
+        if let Some(start_letter) = start_at {
+            if stop_at_all_streets {
+                // Get the specific part of the street name to check
+                let parsed_street = all_parsed_streets_by_data_source
+                    .values()
+                    .find_map(|source_data| source_data.get(normalized1));
+
+                if let Some(street) = parsed_street {
+                    if let Some(specific_normalized) = &street.specific_normalized {
+                        let first_char = specific_normalized.chars().next().unwrap_or('z');
+                        if first_char < start_letter {
+                            continue; // Skip this street
+                        }
+                    } else {
+                        // Fallback to normalized name if no specific part found
+                        let first_char = normalized1.chars().next().unwrap_or('z');
+                        if first_char < start_letter {
+                            continue; // Skip this street
+                        }
+                    }
+                } else {
+                    // Fallback to normalized name if no parsed data found
+                    let first_char = normalized1.chars().next().unwrap_or('z');
+                    if first_char < start_letter {
+                        continue; // Skip this street
+                    }
+                }
+            }
+        }
 
         let is_in_all_sources = normalizeds_with_all_sources.contains(normalized1);
         let _is_missing_from_sources = normalizeds_with_missing_sources.contains(normalized1);
