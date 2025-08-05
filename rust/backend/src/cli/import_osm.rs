@@ -1042,7 +1042,7 @@ async fn process_streets_data(
 
                 if !values.is_empty() {
                     tag_query.push_str(&values.join(", "));
-                    tag_query.push_str(" ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()");
+                    tag_query.push_str(" ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value");
 
                     let mut query = sqlx::query(&tag_query);
 
@@ -1149,8 +1149,7 @@ async fn insert_streets_batch(
     query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
     query_builder.push_str("nickname = EXCLUDED.nickname, ");
     query_builder.push_str("proposed_name = EXCLUDED.proposed_name, ");
-    query_builder.push_str("geog = EXCLUDED.geog, ");
-    query_builder.push_str("updated_at = NOW() ");
+    query_builder.push_str("geog = EXCLUDED.geog ");
 
     // Only update if at least one field is different
     query_builder.push_str("WHERE ");
@@ -2378,7 +2377,9 @@ mod tests {
         }
 
         tag_query.push_str(&values.join(", "));
-        tag_query.push_str(" ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()");
+        tag_query.push_str(
+            " ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value",
+        );
 
         // Verify the SQL query format is correct
         assert!(tag_query.starts_with(
@@ -2393,7 +2394,9 @@ mod tests {
             "Query should have correct number of placeholders"
         );
 
-        assert!(tag_query.contains("ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()"));
+        assert!(tag_query.contains(
+            "ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value"
+        ));
 
         // Group tags by type for easier verification
         let mut tags_by_type: std::collections::HashMap<

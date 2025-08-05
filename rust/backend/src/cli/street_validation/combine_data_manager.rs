@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use crate::db::combined::queries::{
     get_combined_streets_by_municipality, get_global_ignored_combined_streets,
-    get_validations_simplified_by_old_normalized_by_municipality, mark_street_ignored_globally,
-    upsert_combined, upsert_validation,
+    get_validations_simplified_by_old_normalized_by_municipality, upsert_combined,
+    upsert_street_ignored_globally, upsert_validation,
 };
 use crate::utils::street_names::parse_street;
 
@@ -375,16 +375,24 @@ pub async fn save_ignored_street(
             combined_id
         );
     } else {
-        // Mark the street as ignored globally (all municipalities where it exists)
-        let rows_affected = mark_street_ignored_globally(normalized, reason).await?;
+        // Upsert global ignore (update existing records or create new global record)
+        let rows_affected = upsert_street_ignored_globally(normalized, reason).await?;
 
         // Log the action
-        println!(
-            "  {} Street '{}' marked as ignored globally ({} rows affected across all municipalities)",
-            "✓".green(),
-            street_name,
-            rows_affected
-        );
+        if rows_affected == 1 {
+            println!(
+                "  {} Street '{}' created as new global ignore record",
+                "✓".green(),
+                street_name
+            );
+        } else {
+            println!(
+                "  {} Street '{}' marked as globally ignored ({} existing records updated)",
+                "✓".green(),
+                street_name,
+                rows_affected
+            );
+        }
     }
 
     Ok(())

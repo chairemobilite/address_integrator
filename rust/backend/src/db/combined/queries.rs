@@ -831,8 +831,7 @@ pub async fn mark_street_ignored(
         r#"
         UPDATE {} SET
             is_ignored = true,
-            ignored_reason = $3,
-            updated_at = NOW()
+            ignored_reason = $3
         WHERE normalized = $1 AND municipality_code = $2
         "#,
         table
@@ -861,8 +860,7 @@ pub async fn mark_street_errored(
         r#"
         UPDATE {} SET
             is_errored = true,
-            error_reason = $3,
-            updated_at = NOW()
+            error_reason = $3
         WHERE normalized = $1 AND municipality_code = $2
         "#,
         table
@@ -889,8 +887,7 @@ pub async fn mark_street_missing_discriminator(
     let query = format!(
         r#"
         UPDATE {} SET
-            is_missing_discriminator = true,
-            updated_at = NOW()
+            is_missing_discriminator = true
         WHERE normalized = $1 AND municipality_code = $2
         "#,
         table
@@ -1142,8 +1139,7 @@ pub async fn upsert_combined_street_with_status(
             ignored_reason = $3,
             is_errored = $4,
             error_reason = $5,
-            is_missing_discriminator = $6,
-            updated_at = NOW()
+            is_missing_discriminator = $6
         WHERE id = $1
         "#,
         table
@@ -1162,29 +1158,54 @@ pub async fn upsert_combined_street_with_status(
     Ok(id)
 }
 
-/// Mark a street as ignored globally (for all municipalities where it exists)
-pub async fn mark_street_ignored_globally(normalized: &str, reason: Option<&str>) -> Result<u64> {
+/// Upsert a street as ignored globally (updates existing records to NULL municipality_code, or creates new global ignore record)
+pub async fn upsert_street_ignored_globally(normalized: &str, reason: Option<&str>) -> Result<u64> {
     let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_table();
 
-    let query = format!(
+    // First, try to update existing records to set municipality_code = NULL
+    let update_query = format!(
         r#"
         UPDATE {} SET
             is_ignored = true,
             ignored_reason = $2,
-            updated_at = NOW()
+            municipality_code = NULL
         WHERE normalized = $1
         "#,
         table
     );
 
-    let result = sqlx::query(&query)
+    let update_result = sqlx::query(&update_query)
         .bind(normalized)
         .bind(reason)
         .execute(&pool)
         .await?;
 
-    Ok(result.rows_affected())
+    let updated_rows = update_result.rows_affected();
+
+    // If no existing records were found, create a new global ignore record
+    if updated_rows == 0 {
+        let insert_query = format!(
+            r#"
+            INSERT INTO {} (
+                municipality_code, normalized, is_ignored, ignored_reason
+            ) VALUES (
+                NULL, $1, true, $2
+            )
+            "#,
+            table
+        );
+
+        sqlx::query(&insert_query)
+            .bind(normalized)
+            .bind(reason)
+            .execute(&pool)
+            .await?;
+
+        Ok(1) // Return 1 to indicate one record was created
+    } else {
+        Ok(updated_rows)
+    }
 }
 
 /// Check if a street name has any globally ignored entries that didn't get migrated
@@ -1225,37 +1246,6 @@ pub async fn get_unmatched_global_ignores() -> Result<Vec<(String, Option<String
         .collect();
 
     Ok(unmatched)
-}
-
-/// Create a global ignored street record (municipality_code = NULL)
-pub async fn create_global_ignored_street(normalized: &str, reason: Option<&str>) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
-    let table = get_full_combined_streets_table();
-
-    let query = format!(
-        r#"
-        INSERT INTO {} (
-            municipality_code, corrected, normalized, is_number,
-            in_property_registry, in_quebec_odonyms, in_openstreetmap,
-            in_stat_can_oda, in_dgeq, in_adresses_quebec,
-            is_ignored, ignored_reason, is_errored, is_missing_discriminator
-        ) VALUES (
-            NULL, $1, $2, false, false, false, false, false, false, false,
-            true, $3, false, false
-        )
-        RETURNING id
-        "#,
-        table
-    );
-
-    let record = sqlx::query(&query)
-        .bind(normalized) // Use normalized as corrected for global ignores
-        .bind(normalized)
-        .bind(reason)
-        .fetch_one(&pool)
-        .await?;
-
-    Ok(record.get("id"))
 }
 
 /// Update openstreetmap_name columns in combined_streets based on current OSM data
@@ -1318,7 +1308,7 @@ pub async fn update_openstreetmap_names_in_combined_streets(
 
     // 2. Clear openstreetmap_name for streets that no longer exist in OSM
     // Only do this if we have OSM data (to avoid clearing due to import errors)
-    if !osm_normalized_to_name.is_empty() {
+    let cleared_count = if !osm_normalized_to_name.is_empty() {
         let placeholders: Vec<String> = (0..osm_normalized_to_name.len())
             .map(|i| format!("${}", i + 2))
             .collect();
@@ -1343,11 +1333,9 @@ pub async fn update_openstreetmap_names_in_combined_streets(
             query_builder = query_builder.bind(normalized);
         }
 
-        let cleared_count = query_builder.execute(&pool).await?.rows_affected() as usize;
-
-        (updated_count, cleared_count)
+        query_builder.execute(&pool).await?.rows_affected() as usize
     } else {
-        (updated_count, 0)
+        0
     };
 
     // Step 3: Update validation records to set related_to_openstreetmap = true
@@ -1381,7 +1369,7 @@ pub async fn update_openstreetmap_names_in_combined_streets(
         );
     }
 
-    Ok((updated_count, 0))
+    Ok((updated_count, cleared_count))
 }
 
 /// Clean up obsolete validation actions for OSM-only streets that no longer exist
