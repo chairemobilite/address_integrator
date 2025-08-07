@@ -80,7 +80,7 @@ pub async fn fetch_streets_by_municipality_code(
     let osm_ids_clause = if include_osm_ids { ", osm_ids" } else { "" };
 
     // Use the new view for street names
-    let view_name = "openstreetmap_street_names_by_municipality_code";
+    let view_name = "osm_street_names_by_municipality_code";
 
     // Query to get street names from the new view
     let query = format!(

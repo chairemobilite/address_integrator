@@ -26,7 +26,7 @@ pub async fn fetch_streets_by_municipality_code(
     };
 
     let schema = get_schema();
-    let view_name = "stat_can_oda_street_names_by_municipality_code";
+    let view_name = "oda_street_names_by_municipality_code";
 
     // Query to get street names from the new view
     let query = format!(
@@ -77,7 +77,7 @@ pub async fn search_streets_by_pattern(
     };
 
     let schema = get_schema();
-    let view_name = "stat_can_oda_street_names_by_municipality_code";
+    let view_name = "oda_street_names_by_municipality_code";
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let (where_clause, bind_count) = if quebec_municipality_code.is_some() {

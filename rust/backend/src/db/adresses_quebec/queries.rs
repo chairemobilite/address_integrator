@@ -269,7 +269,7 @@ pub async fn search_aq_routes_by_name(
 }
 
 /// Fetch street names from Adresses Quebec by municipality code with address counts
-/// Uses the adresses_quebec_street_names_by_municipality_code view which includes address counts
+/// Uses the aq_street_names_by_municipality_code view which includes address counts
 pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_idrtes: bool,
@@ -281,7 +281,7 @@ pub async fn fetch_streets_by_municipality_code(
     };
 
     let schema = get_schema();
-    let view_name = "adresses_quebec_street_names_by_municipality_code";
+    let view_name = "aq_street_names_by_municipality_code";
 
     let idrtes_clause = if include_idrtes { ", idrtes" } else { "" };
 

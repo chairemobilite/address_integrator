@@ -13,12 +13,12 @@ const tableNamePrefix = prefix ? `${prefix}_` : '';
 const codeGeneriqueAdresseTableName = tableNamePrefix + 'code_generique_adresse';
 const codeLienAdresseTableName = tableNamePrefix + 'code_lien_adresse';
 const codeOrientationAdresseTableName = tableNamePrefix + 'code_orientation_adresse';
-const viewName = 'property_registry_street_names_by_municipality_code';
+const viewName = 'pr_street_names_by_municipality_code';
 
 export const up = async function (knex: Knex): Promise<void> {
-    // Create the updated view with id_provinc array
+    // Create the updated materialized view with id_provinc array
     await knex.raw(`
-        CREATE VIEW ${viewName} AS
+        CREATE MATERIALIZED VIEW ${viewName} AS
         SELECT
             addr.code_int as municipality_code,
             TRIM(
@@ -50,8 +50,24 @@ export const up = async function (knex: Knex): Promise<void> {
         GROUP BY addr.code_int, street_name
         ORDER BY addr.code_int, street_name;
     `);
+
+    // Create indexes on the materialized view for better query performance
+    await knex.raw(`
+        CREATE INDEX idx_${viewName}_municipality_code 
+        ON ${viewName} (municipality_code);
+    `);
+
+    await knex.raw(`
+        CREATE INDEX idx_${viewName}_street_name 
+        ON ${viewName} (street_name);
+    `);
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    await knex.raw(`DROP VIEW IF EXISTS ${viewName};`);
+    // Drop the materialized view indexes
+    await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_municipality_code;`);
+    await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_street_name;`);
+
+    // Drop the materialized view
+    await knex.raw(`DROP MATERIALIZED VIEW IF EXISTS ${viewName};`);
 };

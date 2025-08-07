@@ -1,5 +1,7 @@
 import { Knex } from 'knex';
 
+// This migration can take a long time when data already exists: it took 3 h 20 min in 2025.
+
 if (!process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS) {
     throw new Error('DB_ADRESSES_QUEBEC_TABLE_STREETS is not set');
 }
@@ -25,16 +27,16 @@ const aqAddressesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES;
 const municipalitiesTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES;
 const aqSchema = process.env.DB_ADRESSES_QUEBEC_SCHEMA;
 const municipalitiesSchema = process.env.DB_QUEBEC_MUNICIPALITIES_SCHEMA;
-const viewName = 'adresses_quebec_street_names_by_municipality_code';
+const viewName = 'aq_street_names_by_municipality_code';
 
 /**
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> }
  */
 export const up = async function (knex: Knex): Promise<void> {
-    // Create view for unique street names by municipality code with array of route IDs and address counts
+    // Create materialized view for unique street names by municipality code with array of route IDs and address counts
     await knex.raw(`
-        CREATE VIEW ${viewName} AS
+        CREATE MATERIALIZED VIEW ${viewName} AS
         WITH left_side_streets AS (
             SELECT 
                 r.idrte as route_id,
@@ -109,7 +111,18 @@ export const up = async function (knex: Knex): Promise<void> {
         ORDER BY municipality_code, street_name;
     `);
 
-    // Create indexes to improve query performance
+    // Create indexes on the materialized view for better query performance
+    await knex.raw(`
+        CREATE INDEX idx_${viewName}_municipality_code 
+        ON "${aqSchema}".${viewName} (municipality_code);
+    `);
+
+    await knex.raw(`
+        CREATE INDEX idx_${viewName}_street_name 
+        ON "${aqSchema}".${viewName} (street_name);
+    `);
+
+    // Create indexes to improve source table query performance
     await knex.raw(`
         CREATE INDEX IF NOT EXISTS idx_${aqRoutesTableName}_left_street_name 
         ON "${aqSchema}"."${aqRoutesTableName}" (gaodoreclg)
@@ -128,7 +141,16 @@ export const up = async function (knex: Knex): Promise<void> {
  * @returns { Promise<void> }
  */
 export const down = async function (knex: Knex): Promise<void> {
-    // Drop the indexes
+    // Drop the materialized view indexes
+    await knex.raw(`
+        DROP INDEX IF EXISTS "${aqSchema}".idx_${viewName}_code;
+    `);
+
+    await knex.raw(`
+        DROP INDEX IF EXISTS "${aqSchema}".idx_${viewName}_street_name;
+    `);
+
+    // Drop the source table indexes
     await knex.raw(`
         DROP INDEX IF EXISTS "${aqSchema}".idx_${aqRoutesTableName}_left_street_name;
     `);
@@ -137,6 +159,6 @@ export const down = async function (knex: Knex): Promise<void> {
         DROP INDEX IF EXISTS "${aqSchema}".idx_${aqRoutesTableName}_right_street_name;
     `);
 
-    // Drop the view
-    await knex.raw(`DROP VIEW IF EXISTS "${aqSchema}".${viewName};`);
+    // Drop the materialized view
+    await knex.raw(`DROP MATERIALIZED VIEW IF EXISTS "${aqSchema}".${viewName};`);
 };

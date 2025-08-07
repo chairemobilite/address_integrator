@@ -168,7 +168,7 @@ pub async fn fetch_streets_by_municipality_code(
             municipality_code,
             street_name
             {}
-        FROM {}.property_registry_street_names_by_municipality_code
+        FROM {}.pr_street_names_by_municipality_code
         WHERE municipality_code = $1
         ORDER BY street_name
     "#,
@@ -223,7 +223,7 @@ pub async fn search_streets_by_pattern(
     let query = format!(
         r#"
         SELECT code_int, street_name
-        FROM property_registry_street_names_by_municipality_code
+        FROM pr_street_names_by_municipality_code
         {}
         ORDER BY street_name
         {}
