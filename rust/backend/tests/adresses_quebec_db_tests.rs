@@ -10,6 +10,11 @@ mod common;
 // - test_adresses_quebec_geography_operations: 1005000-1005999
 // - test_adresses_quebec_query_functions: 1006000-1006999
 // - test_adresses_quebec_spatial_queries: 1007000-1007999
+// - test_adresses_quebec_trigger_functions: 1008000-1008999
+//
+// Note: Municipality code integer columns (code_int_left, code_int_right) and
+// street name columns (street_name_left, street_name_right) are populated
+// manually during AQ data import via the setup documentation (setupAdressesQuebec.md)
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test adresses_quebec_integration_tests
 // Or all tests: RUN_INTEGRATION_TESTS=true cargo test
@@ -32,9 +37,10 @@ async fn insert_test_route(pool: &Pool<Postgres>, route_id: i32) -> Result<Strin
            (ogc_fid, idrte, version, norte, clsrte, clsfnction, caractrte, 
             gamunnom, drmunnom, gaodogener, gaodospeci, gaodoreclg, 
             drodogener, drodospeci, drodoreclg, gaminadr, gamaxadr, 
-            drminadr, drmaxadr, gestion, producteur, qualif, geog)
+            drminadr, drmaxadr, gestion, producteur, qualif, geog,
+            street_name_left, street_name_right, code_int_left, code_int_right)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 
-           ST_GeogFromText('LINESTRING(-73.5456 45.5088, -73.5466 45.5098)'))"#,
+           ST_GeogFromText('LINESTRING(-73.5456 45.5088, -73.5466 45.5098)'), $23, $24, $25, $26)"#,
         schema
     ))
     .bind(route_id)
@@ -59,6 +65,10 @@ async fn insert_test_route(pool: &Pool<Postgres>, route_id: i32) -> Result<Strin
     .bind("MTQ")
     .bind("AQ")
     .bind("1")
+    .bind("Rue Test Gauche")    // $23 - street_name_left  
+    .bind("Rue Test Droite")    // $24 - street_name_right
+    .bind(66023)                // $25 - code_int_left
+    .bind(66023)                // $26 - code_int_right
     .execute(pool)
     .await?;
 
@@ -1061,5 +1071,236 @@ async fn test_adresses_quebec_spatial_queries() {
 
     // Explicitly close the pool to release resources
     println!("🔌 Closing connection pool for spatial queries test");
+    pool.close().await;
+}
+
+/// Integration tests for Adresses Quebec trigger functions that automatically populate street names
+#[tokio::test]
+async fn test_adresses_quebec_trigger_functions() {
+    skip_if_no_integration_tests!();
+
+    // Use unique ID range: 1008000-1008999
+    let base_id = 1008001;
+
+    // Get a fresh pool for this test
+    let pool = backend::db::create_test_pool().await;
+    let schema = get_schema();
+
+    println!("🧪 Starting trigger functions test");
+
+    // Ensure cleanup runs even if test fails
+    let test_result = async {
+        // Test 1: INSERT with trigger - verify trigger populates street_name_left and street_name_right
+        println!("🧪 Testing INSERT trigger functionality");
+
+        let route_id_str = format!("RTQ{:010}", base_id);
+
+        // Insert route with specific street name components
+        sqlx::query(&format!(
+            r#"INSERT INTO "{}".aq_geo_aq_routes 
+               (ogc_fid, idrte, version, norte, clsrte, clsfnction, caractrte, 
+                gamunnom, drmunnom, 
+                gaodogener, gaodoparti, gaodospeci, gaodoorien, gaododiscr,
+                drodogener, drodoparti, drodospeci, drodoorien, drododiscr,
+                gaminadr, gamaxadr, drminadr, drmaxadr, gestion, producteur, qualif, geog)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 
+               $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, 
+               ST_GeogFromText('LINESTRING(-73.5456 45.5088, -73.5466 45.5098)'))"#,
+            schema
+        ))
+        .bind(base_id)
+        .bind(&route_id_str)
+        .bind("2024.1")
+        .bind(2500)
+        .bind("VOIE URBAINE")
+        .bind("COLLECTOR")
+        .bind("BIDIRECTIONNEL")
+        .bind("Montreal")
+        .bind("Montreal")
+        // Left side street name components
+        .bind("Rue")           // gaodogener
+        .bind("de la")         // gaodoparti
+        .bind("Montagne")      // gaodospeci
+        .bind("Nord")          // gaodoorien
+        .bind("Ancien")        // gaododiscr
+        // Right side street name components
+        .bind("Avenue")        // drodogener
+        .bind("du")            // drodoparti
+        .bind("Parc")          // drodospeci
+        .bind("Sud")           // drodoorien
+        .bind("Nouveau")       // drododiscr
+        .bind(1)
+        .bind(999)
+        .bind(2)
+        .bind(998)
+        .bind("MTQ")
+        .bind("AQ")
+        .bind("1")
+        .execute(&pool)
+        .await?;
+
+        // Verify that the trigger automatically populated the street name columns
+        let insert_result = sqlx::query(&format!(
+            r#"SELECT street_name_left, street_name_right FROM "{}".aq_geo_aq_routes WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(base_id)
+        .fetch_one(&pool)
+        .await?;
+
+        let street_name_left = insert_result.get::<Option<String>, _>("street_name_left");
+        let street_name_right = insert_result.get::<Option<String>, _>("street_name_right");
+
+        assert!(street_name_left.is_some(), "street_name_left should be populated by trigger");
+        assert!(street_name_right.is_some(), "street_name_right should be populated by trigger");
+
+        // Verify the constructed street names match expected format
+        let expected_left = "Rue de la Montagne Nord (Ancien)";
+        let expected_right = "Avenue du Parc Sud (Nouveau)";
+
+        assert_eq!(
+            street_name_left.as_ref().unwrap(),
+            expected_left,
+            "Left street name should be constructed correctly"
+        );
+        assert_eq!(
+            street_name_right.as_ref().unwrap(),
+            expected_right,
+            "Right street name should be constructed correctly"
+        );
+
+        // Test 2: UPDATE with trigger - verify trigger updates street names when components change
+        println!("🧪 Testing UPDATE trigger functionality");
+
+        sqlx::query(&format!(
+            r#"UPDATE "{}".aq_geo_aq_routes 
+               SET gaodogener = 'Boulevard', gaodospeci = 'Laurent', gaododiscr = 'Modifié',
+                   drodogener = 'Chemin', drodospeci = 'Pins', drododiscr = 'Changé'
+               WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(base_id)
+        .execute(&pool)
+        .await?;
+
+        // Verify that the trigger updated the street name columns
+        let update_result = sqlx::query(&format!(
+            r#"SELECT street_name_left, street_name_right FROM "{}".aq_geo_aq_routes WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(base_id)
+        .fetch_one(&pool)
+        .await?;
+
+        let updated_left = update_result.get::<Option<String>, _>("street_name_left");
+        let updated_right = update_result.get::<Option<String>, _>("street_name_right");
+
+        let expected_updated_left = "Boulevard de la Laurent Nord (Modifié)";
+        let expected_updated_right = "Chemin du Pins Sud (Changé)";
+
+        assert_eq!(
+            updated_left.as_ref().unwrap(),
+            expected_updated_left,
+            "Left street name should be updated by trigger"
+        );
+        assert_eq!(
+            updated_right.as_ref().unwrap(),
+            expected_updated_right,
+            "Right street name should be updated by trigger"
+        );
+
+        // Test 3: NULL/empty handling - verify trigger handles null and empty values correctly
+        println!("🧪 Testing NULL/empty value handling");
+
+        let null_test_id = base_id + 1;
+        let null_route_id_str = format!("RTQ{:010}", null_test_id);
+
+        // Insert route with some NULL and empty values
+        sqlx::query(&format!(
+            r#"INSERT INTO "{}".aq_geo_aq_routes 
+               (ogc_fid, idrte, version, norte, clsrte, clsfnction, caractrte,
+                gamunnom, drmunnom,
+                gaodogener, gaodoparti, gaodospeci, gaodoorien, gaododiscr,
+                drodogener, drodoparti, drodospeci, drodoorien, drododiscr,
+                gaminadr, gamaxadr, drminadr, drmaxadr, gestion, producteur, qualif, geog)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+               $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+               ST_GeogFromText('LINESTRING(-73.5456 45.5088, -73.5466 45.5098)'))"#,
+            schema
+        ))
+        .bind(null_test_id)
+        .bind(&null_route_id_str)
+        .bind("2024.1")
+        .bind(2500)
+        .bind("VOIE URBAINE")
+        .bind("COLLECTOR")
+        .bind("BIDIRECTIONNEL")
+        .bind("Montreal")
+        .bind("Montreal")
+        // Left side - mix of NULL and values
+        .bind("Rue")           // gaodogener
+        .bind(None::<String>)  // gaodoparti - NULL
+        .bind("Test")          // gaodospeci
+        .bind("")              // gaodoorien - empty string
+        .bind(None::<String>)  // gaododiscr - NULL
+        // Right side - only generic
+        .bind("Avenue")        // drodogener
+        .bind("")              // drodoparti - empty
+        .bind("")              // drodospeci - empty
+        .bind("")              // drodoorien - empty
+        .bind("")              // drododiscr - empty
+        .bind(1)
+        .bind(999)
+        .bind(2)
+        .bind(998)
+        .bind("MTQ")
+        .bind("AQ")
+        .bind("1")
+        .execute(&pool)
+        .await?;
+
+        // Verify NULL handling
+        let null_result = sqlx::query(&format!(
+            r#"SELECT street_name_left, street_name_right FROM "{}".aq_geo_aq_routes WHERE ogc_fid = $1"#,
+            schema
+        ))
+        .bind(null_test_id)
+        .fetch_one(&pool)
+        .await?;
+
+        let null_left = null_result.get::<Option<String>, _>("street_name_left");
+        let null_right = null_result.get::<Option<String>, _>("street_name_right");
+
+        // Expected: only non-empty values are included, properly trimmed
+        let expected_null_left = "Rue Test";
+        let expected_null_right = "Avenue";
+
+        assert_eq!(
+            null_left.as_ref().unwrap(),
+            expected_null_left,
+            "Left street name should handle NULL/empty values correctly"
+        );
+        assert_eq!(
+            null_right.as_ref().unwrap(),
+            expected_null_right,
+            "Right street name should handle NULL/empty values correctly"
+        );
+
+        println!("✅ All trigger function tests passed");
+        Ok::<_, sqlx::Error>(())
+    }
+    .await;
+
+    // Clean up test data regardless of test result
+    println!("🧹 Cleaning up trigger functions test data");
+    let _ = cleanup_test_data_range(&pool, 1008000, 1008999).await;
+
+    // Check test result
+    if let Err(e) = test_result {
+        panic!("Trigger functions test failed: {}", e);
+    }
+
+    // Explicitly close the pool to release resources
+    println!("🔌 Closing connection pool for trigger functions test");
     pool.close().await;
 }

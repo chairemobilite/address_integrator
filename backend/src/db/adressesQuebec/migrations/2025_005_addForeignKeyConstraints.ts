@@ -25,7 +25,6 @@ const streetsTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS;
 const unitsTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_UNITS;
 const noLotAddressesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_LOTS;
 const cpAddressesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_POSTAL_CODES;
-const addressesWithStreetNamesViewName = process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES + '_routes';
 
 export const up = async function (knex: Knex): Promise<void> {
     // Add foreign key constraint from addressesTableName to streetsTableName
@@ -63,23 +62,9 @@ export const up = async function (knex: Knex): Promise<void> {
     await knex.schema.alterTable(cpAddressesTableName, (table) => {
         table.foreign('idunite').references('idunite').inTable(unitsTableName);
     });
-
-    // Create the view joining addresses with street names
-    await knex.raw(`
-        CREATE VIEW ${addressesWithStreetNamesViewName} AS
-        SELECT
-            a.*,
-            r.gaodoreclg,
-            r.drodoreclg
-        FROM ${addressesTableName} a
-        LEFT JOIN ${streetsTableName} r ON a.idrte = r.idrte;
-    `);
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    // Drop the view first
-    await knex.raw(`DROP VIEW IF EXISTS ${addressesWithStreetNamesViewName}`);
-
     // Drop foreign key constraints
     await knex.schema.alterTable(cpAddressesTableName, (table) => {
         table.dropForeign(['idunite']);

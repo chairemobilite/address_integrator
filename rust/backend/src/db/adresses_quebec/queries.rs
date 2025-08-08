@@ -42,7 +42,8 @@ pub async fn fetch_aq_routes_by_municipality_code(
            drodogener, drodoparti, drodospeci, drodoorien, drodoreclg, 
            drododiscr, drodotopos, gaparite, drparite, gaminadr, gaminsuf, 
            gamaxadr, gamaxsuf, drminadr, drminsuf, drmaxadr, drmaxsuf,
-           gestion, producteur, idproduct, qualif, ST_AsText(geog) as geog
+           gestion, producteur, idproduct, qualif, ST_AsText(geog) as geog,
+           street_name_left, street_name_right, code_int_left, code_int_right
            FROM {} 
            WHERE gamunnom ILIKE $1 OR drmunnom ILIKE $1
            ORDER BY gaodoreclg, drodoreclg
@@ -100,6 +101,10 @@ pub async fn fetch_aq_routes_by_municipality_code(
             idproduct: row.get("idproduct"),
             qualif: row.get("qualif"),
             geog: row.get("geog"),
+            street_name_left: row.get("street_name_left"),
+            street_name_right: row.get("street_name_right"),
+            code_int_left: row.get("code_int_left"),
+            code_int_right: row.get("code_int_right"),
         });
     }
 
@@ -204,7 +209,8 @@ pub async fn search_aq_routes_by_name(
            drodogener, drodoparti, drodospeci, drodoorien, drodoreclg, 
            drododiscr, drodotopos, gaparite, drparite, gaminadr, gaminsuf, 
            gamaxadr, gamaxsuf, drminadr, drminsuf, drmaxadr, drmaxsuf,
-           gestion, producteur, idproduct, qualif, ST_AsText(geog) as geog
+           gestion, producteur, idproduct, qualif, ST_AsText(geog) as geog,
+           street_name_left, street_name_right, code_int_left, code_int_right
            FROM "{}".aq_geo_aq_routes 
            WHERE gaodoreclg ILIKE $1 OR drodoreclg ILIKE $1
            ORDER BY gaodoreclg, drodoreclg
@@ -262,6 +268,10 @@ pub async fn search_aq_routes_by_name(
             idproduct: row.get("idproduct"),
             qualif: row.get("qualif"),
             geog: row.get("geog"),
+            street_name_left: row.get("street_name_left"),
+            street_name_right: row.get("street_name_right"),
+            code_int_left: row.get("code_int_left"),
+            code_int_right: row.get("code_int_right"),
         });
     }
 

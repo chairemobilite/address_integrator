@@ -22,83 +22,111 @@ const codeZonageAgricoleTableName = tableNamePrefix + 'code_zonage_agricole';
 const codeUtilisationTableName = tableNamePrefix + 'code_utilisation';
 
 export const up = async function (knex: Knex): Promise<void> {
+    // Only create lookup tables if they don't exist (PR schema is setup separately in production)
+
     // Create dom_rejet table
-    await knex.schema.createTable(domRejetTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(domRejetTableName))) {
+        await knex.schema.createTable(domRejetTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_cl_imm_n_resd table
-    await knex.schema.createTable(codeClImmNResdTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeClImmNResdTableName))) {
+        await knex.schema.createTable(codeClImmNResdTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_cl_industrielle table
-    await knex.schema.createTable(codeClIndustrielleTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeClIndustrielleTableName))) {
+        await knex.schema.createTable(codeClIndustrielleTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_generique_adresse table
-    await knex.schema.createTable(codeGeneriqueAdresseTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeGeneriqueAdresseTableName))) {
+        await knex.schema.createTable(codeGeneriqueAdresseTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_inscription table
-    await knex.schema.createTable(codeInscriptionTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeInscriptionTableName))) {
+        await knex.schema.createTable(codeInscriptionTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_lien_adresse table
-    await knex.schema.createTable(codeLienAdresseTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeLienAdresseTableName))) {
+        await knex.schema.createTable(codeLienAdresseTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_lien_physique table
-    await knex.schema.createTable(codeLienPhysiqueTableName, (table) => {
-        table.smallint('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeLienPhysiqueTableName))) {
+        await knex.schema.createTable(codeLienPhysiqueTableName, (table) => {
+            table.smallint('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_orientation_adresse table
-    await knex.schema.createTable(codeOrientationAdresseTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeOrientationAdresseTableName))) {
+        await knex.schema.createTable(codeOrientationAdresseTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_partie_immeuble table
-    await knex.schema.createTable(codePartieImmeubleTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codePartieImmeubleTableName))) {
+        await knex.schema.createTable(codePartieImmeubleTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_statut table
-    await knex.schema.createTable(codeStatutTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeStatutTableName))) {
+        await knex.schema.createTable(codeStatutTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_terrain_vague table
-    await knex.schema.createTable(codeTerrainVagueTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeTerrainVagueTableName))) {
+        await knex.schema.createTable(codeTerrainVagueTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_zonage_agricole table
-    await knex.schema.createTable(codeZonageAgricoleTableName, (table) => {
-        table.string('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeZonageAgricoleTableName))) {
+        await knex.schema.createTable(codeZonageAgricoleTableName, (table) => {
+            table.string('code').primary();
+            table.string('descriptio');
+        });
+    }
 
     // Create code_utilisation table
-    await knex.schema.createTable(codeUtilisationTableName, (table) => {
-        table.smallint('code').primary();
-        table.string('descriptio');
-    });
+    if (!(await knex.schema.hasTable(codeUtilisationTableName))) {
+        await knex.schema.createTable(codeUtilisationTableName, (table) => {
+            table.smallint('code').primary();
+            table.string('descriptio');
+        });
+    }
 };
 
 export const down = async function (knex: Knex): Promise<void> {

@@ -61,12 +61,19 @@ export const up = async function (knex: Knex): Promise<void> {
         CREATE INDEX idx_${viewName}_street_name 
         ON ${viewName} (street_name);
     `);
+
+    // Create GIN index on id_provincs array for fast array queries
+    await knex.raw(`
+        CREATE INDEX idx_${viewName}_id_provincs 
+        ON ${viewName} USING GIN (id_provincs);
+    `);
 };
 
 export const down = async function (knex: Knex): Promise<void> {
     // Drop the materialized view indexes
     await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_municipality_code;`);
     await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_street_name;`);
+    await knex.raw(`DROP INDEX IF EXISTS idx_${viewName}_id_provincs;`);
 
     // Drop the materialized view
     await knex.raw(`DROP MATERIALIZED VIEW IF EXISTS ${viewName};`);

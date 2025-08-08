@@ -55,6 +55,10 @@ pub fn from_db(db_record: &DbAdressesQuebecRouteRecord) -> AdressesQuebecRouteRe
         product_id: db_record.idproduct.clone(),
         quality: db_record.qualif.clone(),
         geog: db_record.geog.clone(),
+        street_name_left: db_record.street_name_left.clone(),
+        street_name_right: db_record.street_name_right.clone(),
+        code_int_left: db_record.code_int_left,
+        code_int_right: db_record.code_int_right,
     }
 }
 
@@ -109,6 +113,10 @@ pub fn to_db(record: &AdressesQuebecRouteRecord) -> DbAdressesQuebecRouteRecord 
         idproduct: record.product_id.clone(),
         qualif: record.quality.clone(),
         geog: record.geog.clone(),
+        street_name_left: record.street_name_left.clone(),
+        street_name_right: record.street_name_right.clone(),
+        code_int_left: record.code_int_left,
+        code_int_right: record.code_int_right,
     }
 }
 
@@ -169,6 +177,10 @@ mod tests {
             product_id: Some("AQ2023-01".to_string()),
             quality: Some("1".to_string()),
             geog: Some(sample_line_string()),
+            street_name_left: Some("Rue Sherbrooke Est".to_string()),
+            street_name_right: Some("Rue Pullman East".to_string()),
+            code_int_left: Some(123),
+            code_int_right: Some(456),
         }
     }
 
@@ -214,6 +226,10 @@ mod tests {
             idproduct: Some("AQ2023-01".to_string()),
             qualif: Some("1".to_string()),
             geog: Some(sample_line_string()),
+            street_name_left: Some("Rue Sherbrooke Est".to_string()),
+            street_name_right: Some("Rue Pullman East".to_string()),
+            code_int_left: Some(123),
+            code_int_right: Some(456),
         }
     }
 
@@ -310,6 +326,10 @@ mod tests {
         assert_eq!(db_record.idproduct, test_record.product_id);
         assert_eq!(db_record.qualif, test_record.quality);
         assert_eq!(db_record.geog, test_record.geog);
+        assert_eq!(db_record.street_name_left, test_record.street_name_left);
+        assert_eq!(db_record.street_name_right, test_record.street_name_right);
+        assert_eq!(db_record.code_int_left, test_record.code_int_left);
+        assert_eq!(db_record.code_int_right, test_record.code_int_right);
     }
 
     #[test]
@@ -375,6 +395,10 @@ mod tests {
         assert_eq!(result.product_id, db_record.idproduct);
         assert_eq!(result.quality, db_record.qualif);
         assert_eq!(result.geog, db_record.geog);
+        assert_eq!(result.street_name_left, db_record.street_name_left);
+        assert_eq!(result.street_name_right, db_record.street_name_right);
+        assert_eq!(result.code_int_left, db_record.code_int_left);
+        assert_eq!(result.code_int_right, db_record.code_int_right);
     }
 
     #[test]

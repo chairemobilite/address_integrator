@@ -104,6 +104,10 @@ pub struct AdressesQuebecRouteRecord {
         default
     )]
     pub geog: Option<LineString<f64>>,
+    pub street_name_left: Option<String>,
+    pub street_name_right: Option<String>,
+    pub code_int_left: Option<i32>,
+    pub code_int_right: Option<i32>,
 }
 
 /// Database representation of a route record from Adresses Quebec
@@ -151,6 +155,10 @@ pub struct DbAdressesQuebecRouteRecord {
     pub producteur: Option<String>,
     pub idproduct: Option<String>,
     pub qualif: Option<String>,
+    pub street_name_left: Option<String>,
+    pub street_name_right: Option<String>,
+    pub code_int_left: Option<i32>,
+    pub code_int_right: Option<i32>,
     #[serde(
         deserialize_with = "deserialize_optional_line_string",
         serialize_with = "serialize_optional_line_string",
@@ -204,6 +212,10 @@ pub struct DbAdressesQuebecRouteRecordDb {
     pub idproduct: Option<String>,
     pub qualif: Option<String>,
     pub geog: Option<String>,
+    pub street_name_left: Option<String>,
+    pub street_name_right: Option<String>,
+    pub code_int_left: Option<i32>,
+    pub code_int_right: Option<i32>,
 }
 
 impl From<DbAdressesQuebecRouteRecordDb> for DbAdressesQuebecRouteRecord {
@@ -250,6 +262,10 @@ impl From<DbAdressesQuebecRouteRecordDb> for DbAdressesQuebecRouteRecord {
             idproduct: db.idproduct,
             qualif: db.qualif,
             geog: None, // Geometry will be parsed from GeoJSON during deserialization
+            street_name_left: db.street_name_left,
+            street_name_right: db.street_name_right,
+            code_int_left: db.code_int_left,
+            code_int_right: db.code_int_right,
         }
     }
 }
@@ -309,6 +325,10 @@ mod tests {
             product_id: Some("AQ2023-01".to_string()),
             quality: Some("1".to_string()),
             geog: Some(sample_line_string),
+            street_name_left: Some("Rue Sherbrooke Est".to_string()),
+            street_name_right: Some("Rue Pullman East".to_string()),
+            code_int_left: Some(123),
+            code_int_right: Some(456),
         };
 
         assert_eq!(record.id, 123);
@@ -375,6 +395,10 @@ mod tests {
             idproduct: Some("AQ2023-01".to_string()),
             qualif: Some("1".to_string()),
             geog: Some(sample_line_string),
+            street_name_left: Some("Rue Sherbrooke Est".to_string()),
+            street_name_right: Some("Rue Pullman East".to_string()),
+            code_int_left: Some(123),
+            code_int_right: Some(456),
         };
 
         assert_eq!(db_record.ogc_fid, 123);
@@ -479,6 +503,10 @@ mod tests {
             idproduct: Some("AQ2023-01".to_string()),
             qualif: Some("1".to_string()),
             geog: Some(r#"{"type":"LineString","coordinates":[[-73.5456,45.5088],[-73.5432,45.5076],[-73.5401,45.506]]}"#.to_string()),
+            street_name_left: Some("Rue Sherbrooke Est".to_string()),
+            street_name_right: Some("Rue Pullman East".to_string()),
+            code_int_left: Some(123),
+            code_int_right: Some(456),
         };
 
         let converted = DbAdressesQuebecRouteRecord::from(db_record);
@@ -537,6 +565,10 @@ mod tests {
             idproduct: Some("AQ2023-01".to_string()),
             qualif: Some("1".to_string()),
             geog: Some(sample_line_string),
+            street_name_left: Some("Rue Sherbrooke Est".to_string()),
+            street_name_right: Some("Rue Pullman East".to_string()),
+            code_int_left: Some(123),
+            code_int_right: Some(456),
         };
 
         // Serialize to JSON

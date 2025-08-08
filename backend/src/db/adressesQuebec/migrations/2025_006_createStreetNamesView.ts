@@ -1,6 +1,6 @@
 import { Knex } from 'knex';
 
-// This migration can take a long time when data already exists: it took 3 h 20 min in 2025.
+// This migration can take some time when data already exists: it took ~ 2 min in 2025.
 
 if (!process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS) {
     throw new Error('DB_ADRESSES_QUEBEC_TABLE_STREETS is not set');
@@ -10,23 +10,13 @@ if (!process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES) {
     throw new Error('DB_ADRESSES_QUEBEC_TABLE_ADDRESSES is not set');
 }
 
-if (!process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES) {
-    throw new Error('DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES is not set');
-}
-
 if (!process.env.DB_ADRESSES_QUEBEC_SCHEMA) {
     throw new Error('DB_ADRESSES_QUEBEC_SCHEMA is not set');
 }
 
-if (!process.env.DB_QUEBEC_MUNICIPALITIES_SCHEMA) {
-    throw new Error('DB_QUEBEC_MUNICIPALITIES_SCHEMA is not set');
-}
-
 const aqRoutesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS;
 const aqAddressesTableName = process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES;
-const municipalitiesTableName = process.env.DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES;
 const aqSchema = process.env.DB_ADRESSES_QUEBEC_SCHEMA;
-const municipalitiesSchema = process.env.DB_QUEBEC_MUNICIPALITIES_SCHEMA;
 const viewName = 'aq_street_names_by_municipality_code';
 
 /**
@@ -35,51 +25,30 @@ const viewName = 'aq_street_names_by_municipality_code';
  */
 export const up = async function (knex: Knex): Promise<void> {
     // Create materialized view for unique street names by municipality code with array of route IDs and address counts
+    // Using the new street_name_left/right and code_int_left/right columns for much better performance
     await knex.raw(`
         CREATE MATERIALIZED VIEW ${viewName} AS
         WITH left_side_streets AS (
             SELECT 
                 r.idrte as route_id,
-                REPLACE(
-                    TRIM(
-                        CASE WHEN r.gaodogener != '' AND r.gaodogener IS NOT NULL THEN r.gaodogener ELSE '' END
-                        || CASE WHEN r.gaodoparti != '' AND r.gaodoparti IS NOT NULL THEN (' ' || r.gaodoparti) ELSE '' END
-                        || CASE WHEN r.gaodospeci != '' AND r.gaodospeci IS NOT NULL THEN (' ' || r.gaodospeci) ELSE '' END
-                        || CASE WHEN r.gaodoorien != '' AND r.gaodoorien IS NOT NULL THEN (' ' || r.gaodoorien) ELSE '' END
-                    )
-                    || CASE WHEN r.gaododiscr != '' AND r.gaododiscr IS NOT NULL THEN (' (' || r.gaododiscr || ')') ELSE '' END, 
-                    ''' ', ''''
-                ) as street_name,
-                m.code_int as municipality_code
+                r.street_name_left as street_name,
+                r.code_int_left as municipality_code
             FROM "${aqSchema}"."${aqRoutesTableName}" r
-            JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
-            ON ST_Intersects(r.geog::geometry, m.geog::geometry)
             WHERE 
-                r.gaodoreclg IS NOT NULL
-                AND r.gaodoreclg != ''
-                AND m.code_int IS NOT NULL
+                r.street_name_left IS NOT NULL
+                AND r.street_name_left != ''
+                AND r.code_int_left IS NOT NULL
         ),
         right_side_streets AS (
             SELECT 
                 r.idrte as route_id,
-                REPLACE(
-                    TRIM(
-                        CASE WHEN r.drodogener != '' AND r.drodogener IS NOT NULL THEN r.drodogener ELSE '' END
-                        || CASE WHEN r.drodoparti != '' AND r.drodoparti IS NOT NULL THEN (' ' || r.drodoparti) ELSE '' END
-                        || CASE WHEN r.drodospeci != '' AND r.drodospeci IS NOT NULL THEN (' ' || r.drodospeci) ELSE '' END
-                        || CASE WHEN r.drodoorien != '' AND r.drodoorien IS NOT NULL THEN (' ' || r.drodoorien) ELSE '' END
-                    )
-                    || CASE WHEN r.drododiscr != '' AND r.drododiscr IS NOT NULL THEN (' (' || r.drododiscr || ')') ELSE '' END, 
-                    ''' ', ''''
-                ) as street_name,
-                m.code_int as municipality_code
+                r.street_name_right as street_name,
+                r.code_int_right as municipality_code
             FROM "${aqSchema}"."${aqRoutesTableName}" r
-            JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
-            ON ST_Intersects(r.geog::geometry, m.geog::geometry)
             WHERE 
-                r.drodoreclg IS NOT NULL 
-                AND r.drodoreclg != ''
-                AND m.code_int IS NOT NULL
+                r.street_name_right IS NOT NULL 
+                AND r.street_name_right != ''
+                AND r.code_int_right IS NOT NULL
         ),
         combined_streets AS (
             SELECT * FROM left_side_streets
@@ -122,17 +91,10 @@ export const up = async function (knex: Knex): Promise<void> {
         ON "${aqSchema}".${viewName} (street_name);
     `);
 
-    // Create indexes to improve source table query performance
+    // Create GIN index on idrtes array for fast array queries
     await knex.raw(`
-        CREATE INDEX IF NOT EXISTS idx_${aqRoutesTableName}_left_street_name 
-        ON "${aqSchema}"."${aqRoutesTableName}" (gaodoreclg)
-        WHERE gaodoreclg IS NOT NULL AND gaodoreclg != '';
-    `);
-
-    await knex.raw(`
-        CREATE INDEX IF NOT EXISTS idx_${aqRoutesTableName}_right_street_name 
-        ON "${aqSchema}"."${aqRoutesTableName}" (drodoreclg)
-        WHERE drodoreclg IS NOT NULL AND drodoreclg != '';
+        CREATE INDEX idx_${viewName}_idrtes 
+        ON ${viewName} USING GIN (idrtes);
     `);
 };
 
@@ -150,13 +112,8 @@ export const down = async function (knex: Knex): Promise<void> {
         DROP INDEX IF EXISTS "${aqSchema}".idx_${viewName}_street_name;
     `);
 
-    // Drop the source table indexes
     await knex.raw(`
-        DROP INDEX IF EXISTS "${aqSchema}".idx_${aqRoutesTableName}_left_street_name;
-    `);
-
-    await knex.raw(`
-        DROP INDEX IF EXISTS "${aqSchema}".idx_${aqRoutesTableName}_right_street_name;
+        DROP INDEX IF EXISTS "${aqSchema}".idx_${viewName}_idrtes;
     `);
 
     // Drop the materialized view

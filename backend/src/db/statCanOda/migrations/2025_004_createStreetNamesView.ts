@@ -39,7 +39,7 @@ export const up = async function (knex: Knex): Promise<void> {
                 m.code_int as municipality_code
             FROM "${statCanOdaSchema}"."${statCanOdaTableName}" s
             JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
-            ON ST_Intersects(s.geog::geometry, m.geog::geometry)
+            ON ST_Intersects(s.geog, m.geog)
             WHERE 
                 s.full_street_name IS NOT NULL 
                 AND s.full_street_name != ''
