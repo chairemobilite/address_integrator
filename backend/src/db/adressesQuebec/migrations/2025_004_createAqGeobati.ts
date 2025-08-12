@@ -67,14 +67,25 @@ export const up = async function (knex: Knex): Promise<void> {
     // Create units table
     await knex.schema.createTable(unitsTableName, (table) => {
         table.increments('ogc_fid').primary();
-        table.string('idunite', 32);
+        table.string('idunite', 32).unique();
+        table.string('idadr', 32);
         table.string('version', 10);
         table.string('statut', 3);
         table.date('datemodif');
-        table.string('numunite', 10);
-        table.string('suffunite', 5);
-        table.string('idadr', 32);
-        table.string('typeunite', 25);
+        table.integer('nocivq');
+        table.string('nocivqsuf', 3);
+        table.string('nounite', 10);
+        table.string('typeadr', 20);
+        table.integer('seqodo');
+        table.string('codemun', 5);
+        table.string('codearr', 5);
+        table.string('categorie', 4);
+        table.string('nolot', 7);
+        table.integer('nosqnocivq');
+        table.string('caractadr', 11);
+        table.string('idrte', 32);
+        table.string('qualif', 10);
+        table.string('etat', 13);
         table.specificType('geog', 'geography(Point, 4326)');
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
@@ -83,7 +94,6 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('idadr', `${unitsTableName}_idadr_idx`);
         table.index('idunite', `${unitsTableName}_idunite_idx`);
         table.index('geog', `${unitsTableName}_geog_idx`, 'GIST');
-        table.unique('idunite', `${unitsTableName}_unique_idunite`);
     });
 
     // Create lot number lookup table (no geometry)

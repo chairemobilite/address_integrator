@@ -66,7 +66,6 @@ CREATE TABLE aq_2024.aq_geo_aq_codes_postaux (
     geog public.geography(Point,4326)
 );
 
-ALTER TABLE aq_2024.aq_geo_aq_codes_postaux OWNER TO admin;
 CREATE SEQUENCE aq_2024.aq_geo_aq_codes_postaux_ogc_fid_seq
     AS integer
     START WITH 1
@@ -74,7 +73,6 @@ CREATE SEQUENCE aq_2024.aq_geo_aq_codes_postaux_ogc_fid_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-ALTER SEQUENCE aq_2024.aq_geo_aq_codes_postaux_ogc_fid_seq OWNER TO admin;
 ALTER SEQUENCE aq_2024.aq_geo_aq_codes_postaux_ogc_fid_seq OWNED BY aq_2024.aq_geo_aq_codes_postaux.ogc_fid;
 ALTER TABLE ONLY aq_2024.aq_geo_aq_codes_postaux ALTER COLUMN ogc_fid SET DEFAULT nextval('aq_2024.aq_geo_aq_codes_postaux_ogc_fid_seq'::regclass);
 ALTER TABLE ONLY aq_2024.aq_geo_aq_codes_postaux ADD CONSTRAINT aq_geo_aq_codes_postaux_pkey PRIMARY KEY (ogc_fid);
@@ -161,3 +159,48 @@ CREATE SEQUENCE aq_2024.aq_geobati_aq_cp_adresses_ogc_fid_seq
 ALTER SEQUENCE aq_2024.aq_geobati_aq_cp_adresses_ogc_fid_seq OWNED BY aq_2024.aq_geobati_aq_cp_adresses.ogc_fid;
 ALTER TABLE ONLY aq_2024.aq_geobati_aq_cp_adresses ALTER COLUMN ogc_fid SET DEFAULT nextval('aq_2024.aq_geobati_aq_cp_adresses_ogc_fid_seq'::regclass);
 ALTER TABLE ONLY aq_2024.aq_geobati_aq_cp_adresses ADD CONSTRAINT aq_geobati_aq_cp_adresses_pkey PRIMARY KEY (ogc_fid);
+
+CREATE TABLE aq_2024.aq_geobati_aq_unites (
+    ogc_fid integer NOT NULL,
+    idunite character varying(32),
+    idadr character varying(32),
+    version character varying(10),
+    statut character varying(3),
+    datemodif date,
+    nocivq integer,
+    nocivqsuf character varying(3),
+    nounite character varying(10),
+    typeadr character varying(20),
+    seqodo integer,
+    codemun character varying(5),
+    codearr character varying(5),
+    categorie character varying(4),
+    nolot character varying(7),
+    nosqnocivq integer,
+    caractadr character varying(11),
+    idrte character varying(32),
+    qualif character varying(10),
+    etat character varying(13),
+    geog public.geography(Point,4326)
+);
+
+CREATE SEQUENCE aq_2024.aq_geobati_aq_unites_ogc_fid_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE aq_2024.aq_geobati_aq_unites_ogc_fid_seq OWNED BY aq_2024.aq_geobati_aq_unites.ogc_fid;
+ALTER TABLE ONLY aq_2024.aq_geobati_aq_unites ALTER COLUMN ogc_fid SET DEFAULT nextval('aq_2024.aq_geobati_aq_unites_ogc_fid_seq'::regclass);
+ALTER TABLE ONLY aq_2024.aq_geobati_aq_unites
+    ADD CONSTRAINT aq_geobati_aq_unites_idunite_unique UNIQUE (idunite);
+ALTER TABLE ONLY aq_2024.aq_geobati_aq_unites
+    ADD CONSTRAINT aq_geobati_aq_unites_pkey PRIMARY KEY (ogc_fid);
+CREATE INDEX aq_geobati_aq_unites_idadr_idx ON aq_2024.aq_geobati_aq_unites USING btree (idadr);
+CREATE INDEX aq_geobati_aq_unites_idunite_idx ON aq_2024.aq_geobati_aq_unites USING btree (idunite);
+CREATE INDEX aq_geobati_aq_unites_wkb_geometry_geom_idx ON aq_2024.aq_geobati_aq_unites USING gist (geog);
+ALTER TABLE ONLY aq_2024.aq_geobati_aq_unites
+    ADD CONSTRAINT aq_adresses_unites_fk FOREIGN KEY (idadr) REFERENCES aq_2024.aq_geobati_aq_adresses(idadr);
+
