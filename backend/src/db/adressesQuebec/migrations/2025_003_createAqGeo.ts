@@ -95,72 +95,12 @@ export const up = async function (knex: Knex): Promise<void> {
         });
     }
 
-    // Create trigger function for automatically updating street names
-    await knex.raw(`
-        CREATE OR REPLACE FUNCTION update_street_names_${streetsTableName}()
-        RETURNS TRIGGER AS $$
-        BEGIN
-            -- Update street_name_left from street name components
-            NEW.street_name_left := REPLACE(
-                TRIM(
-                    CASE WHEN NEW.gaodogener != '' AND NEW.gaodogener IS NOT NULL THEN NEW.gaodogener ELSE '' END
-                    || CASE WHEN NEW.gaodoparti != '' AND NEW.gaodoparti IS NOT NULL THEN (' ' || NEW.gaodoparti) ELSE '' END
-                    || CASE WHEN NEW.gaodospeci != '' AND NEW.gaodospeci IS NOT NULL THEN (' ' || NEW.gaodospeci) ELSE '' END
-                    || CASE WHEN NEW.gaodoorien != '' AND NEW.gaodoorien IS NOT NULL THEN (' ' || NEW.gaodoorien) ELSE '' END
-                )
-                || CASE WHEN NEW.gaododiscr != '' AND NEW.gaododiscr IS NOT NULL THEN (' (' || NEW.gaododiscr || ')') ELSE '' END, 
-                ''' ', ''''
-            );
-
-            -- Update street_name_right from street name components  
-            NEW.street_name_right := REPLACE(
-                TRIM(
-                    CASE WHEN NEW.drodogener != '' AND NEW.drodogener IS NOT NULL THEN NEW.drodogener ELSE '' END
-                    || CASE WHEN NEW.drodoparti != '' AND NEW.drodoparti IS NOT NULL THEN (' ' || NEW.drodoparti) ELSE '' END
-                    || CASE WHEN NEW.drodospeci != '' AND NEW.drodospeci IS NOT NULL THEN (' ' || NEW.drodospeci) ELSE '' END
-                    || CASE WHEN NEW.drodoorien != '' AND NEW.drodoorien IS NOT NULL THEN (' ' || NEW.drodoorien) ELSE '' END
-                )
-                || CASE WHEN NEW.drododiscr != '' AND NEW.drododiscr IS NOT NULL THEN (' (' || NEW.drododiscr || ')') ELSE '' END, 
-                ''' ', ''''
-            );
-
-            RETURN NEW;
-        END;
-        $$ LANGUAGE plpgsql;
-    `);
-
-    // Create triggers for INSERT and UPDATE operations
-    await knex.raw(`
-        CREATE TRIGGER trigger_update_street_names_${streetsTableName}_insert
-        BEFORE INSERT ON ${streetsTableName}
-        FOR EACH ROW
-        EXECUTE FUNCTION update_street_names_${streetsTableName}();
-    `);
-
-    await knex.raw(`
-        CREATE TRIGGER trigger_update_street_names_${streetsTableName}_update
-        BEFORE UPDATE ON ${streetsTableName}
-        FOR EACH ROW
-        EXECUTE FUNCTION update_street_names_${streetsTableName}();
-    `);
-
     // Add update triggers for timestamps
     await knex.raw(onUpdateTrigger(streetsTableName));
     await knex.raw(onUpdateTrigger(postalCodePointsTableName));
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    // Drop triggers first
-    await knex.raw(
-        `DROP TRIGGER IF EXISTS trigger_update_street_names_${streetsTableName}_insert ON ${streetsTableName};`
-    );
-    await knex.raw(
-        `DROP TRIGGER IF EXISTS trigger_update_street_names_${streetsTableName}_update ON ${streetsTableName};`
-    );
-
-    // Drop the trigger function
-    await knex.raw(`DROP FUNCTION IF EXISTS update_street_names_${streetsTableName}();`);
-
     // Drop tables
     await knex.schema.dropTableIfExists(postalCodePointsTableName);
     await knex.schema.dropTableIfExists(streetsTableName);

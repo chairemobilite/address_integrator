@@ -124,27 +124,37 @@ CREATE INDEX aq_geo_aq_routes_code_int_right_idx ON DB_ADRESSES_QUEBEC_SCHEMA.aq
 
 -- Populate street name columns from street name components
 UPDATE DB_ADRESSES_QUEBEC_SCHEMA.aq_geo_aq_routes
-SET street_name_left = REPLACE(
-    TRIM(
-        CASE WHEN gaodogener != '' AND gaodogener IS NOT NULL THEN gaodogener ELSE '' END
-        || CASE WHEN gaodoparti != '' AND gaodoparti IS NOT NULL THEN (' ' || gaodoparti) ELSE '' END
-        || CASE WHEN gaodospeci != '' AND gaodospeci IS NOT NULL THEN (' ' || gaodospeci) ELSE '' END
-        || CASE WHEN gaodoorien != '' AND gaodoorien IS NOT NULL THEN (' ' || gaodoorien) ELSE '' END
+SET street_name_left = TRIM(
+    REPLACE(
+        REPLACE(
+            TRIM(
+                CASE WHEN gaodogener != '' AND gaodogener IS NOT NULL THEN gaodogener ELSE '' END
+                || CASE WHEN gaodoparti != '' AND gaodoparti IS NOT NULL THEN (' ' || gaodoparti) ELSE ''   END
+                || CASE WHEN gaodospeci != '' AND gaodospeci IS NOT NULL THEN (' ' || gaodospeci) ELSE ''   END
+                || CASE WHEN gaodoorien != '' AND gaodoorien IS NOT NULL THEN (' ' || gaodoorien) ELSE ''   END
+            )
+            || CASE WHEN gaododiscr != '' AND gaododiscr IS NOT NULL THEN (' (' || gaododiscr || ')') ELSE  '' END,
+            '’', ''''
+        ),
+        ''' ', ''''
     )
-    || CASE WHEN gaododiscr != '' AND gaododiscr IS NOT NULL THEN (' (' || gaododiscr || ')') ELSE '' END,
-    ''' ', ''''
 );
 
 UPDATE DB_ADRESSES_QUEBEC_SCHEMA.aq_geo_aq_routes
-SET street_name_right = REPLACE(
-    TRIM(
-        CASE WHEN drodogener != '' AND drodogener IS NOT NULL THEN drodogener ELSE '' END
-        || CASE WHEN drodoparti != '' AND drodoparti IS NOT NULL THEN (' ' || drodoparti) ELSE '' END
-        || CASE WHEN drodospeci != '' AND drodospeci IS NOT NULL THEN (' ' || drodospeci) ELSE '' END
-        || CASE WHEN drodoorien != '' AND drodoorien IS NOT NULL THEN (' ' || drodoorien) ELSE '' END
+SET street_name_right = TRIM(
+    REPLACE(
+        REPLACE(
+            TRIM(
+                CASE WHEN drodogener != '' AND drodogener IS NOT NULL THEN drodogener ELSE '' END
+                || CASE WHEN drodoparti != '' AND drodoparti IS NOT NULL THEN (' ' || drodoparti) ELSE ''   END
+                || CASE WHEN drodospeci != '' AND drodospeci IS NOT NULL THEN (' ' || drodospeci) ELSE ''   END
+                || CASE WHEN drodoorien != '' AND drodoorien IS NOT NULL THEN (' ' || drodoorien) ELSE ''   END
+            )
+            || CASE WHEN drododiscr != '' AND drododiscr IS NOT NULL THEN (' (' || drododiscr || ')') ELSE  '' END,
+            '’', ''''
+        ),
+        ''' ', ''''
     )
-    || CASE WHEN drododiscr != '' AND drododiscr IS NOT NULL THEN (' (' || drododiscr || ')') ELSE '' END,
-    ''' ', ''''
 );
 
 -- Add indexes on street name columns for better query performance
