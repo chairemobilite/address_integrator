@@ -1,6 +1,6 @@
 import { Knex } from 'knex';
 
-// This migration can take a long time when data already exists: it took 3 hr 30 min in 2025.
+// This migration can take a some time when data already exists: it took 2 min in 2025.
 
 if (!process.env.DB_STAT_CAN_ODA_TABLE) {
     throw new Error('DB_STAT_CAN_ODA_TABLE is not set');
@@ -38,7 +38,7 @@ export const up = async function (knex: Knex): Promise<void> {
                 s.full_street_name,
                 m.code_int as municipality_code
             FROM "${statCanOdaSchema}"."${statCanOdaTableName}" s
-            JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
+            LEFT JOIN "${municipalitiesSchema}"."${municipalitiesTableName}" m
             ON ST_Intersects(s.geog, m.geog)
             WHERE 
                 s.full_street_name IS NOT NULL 
@@ -48,7 +48,7 @@ export const up = async function (knex: Knex): Promise<void> {
         SELECT
             municipality_code,
             full_street_name as street_name,
-            array_agg(id) AS street_ids
+            array_agg(id) AS address_ids
         FROM spatial_join
         GROUP BY municipality_code, full_street_name
         ORDER BY municipality_code, full_street_name;
