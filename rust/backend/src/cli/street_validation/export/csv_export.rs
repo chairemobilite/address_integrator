@@ -278,7 +278,7 @@ mod tests {
                     StatCanOdaStreet {
                         municipality_code: 99999,
                         street_name: "chemin sainte foy".to_string(),
-                        street_ids: Some(vec![101, 102]),
+                        address_ids: Some(vec![101, 102]),
                     },
                 );
                 oda

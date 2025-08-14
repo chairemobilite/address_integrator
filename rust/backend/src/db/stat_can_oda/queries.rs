@@ -7,20 +7,20 @@ use crate::db::stat_can_oda::connection::get_schema;
 /// Simple street name record from Statistics Canada ODA
 #[derive(Debug, Clone)]
 pub struct StatCanOdaStreet {
-    pub municipality_code: i32,       // Quebec municipality code as integer
-    pub street_name: String,          // Using full_street
-    pub street_ids: Option<Vec<i32>>, // IDs of streets with this name in the municipality
+    pub municipality_code: i32,        // Quebec municipality code as integer
+    pub street_name: String,           // Using full_street
+    pub address_ids: Option<Vec<i32>>, // IDs of streets with this name in the municipality
 }
 
 /// Fetch street names from Statistics Canada ODA by Quebec municipality code
 pub async fn fetch_streets_by_municipality_code(
     quebec_municipality_code: i32,
-    include_street_ids: bool,
+    include_address_ids: bool,
 ) -> Result<Vec<StatCanOdaStreet>> {
     let pool = get_shared_pool(None).await;
 
-    let street_ids_clause = if include_street_ids {
-        ", street_ids"
+    let address_ids_clause = if include_address_ids {
+        ", address_ids"
     } else {
         ""
     };
@@ -39,7 +39,7 @@ pub async fn fetch_streets_by_municipality_code(
         WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        street_ids_clause, schema, view_name
+        address_ids_clause, schema, view_name
     );
 
     let rows = sqlx::query(&query)
@@ -52,8 +52,8 @@ pub async fn fetch_streets_by_municipality_code(
         let street_name = StatCanOdaStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
-            street_ids: if include_street_ids {
-                Some(row.get("street_ids"))
+            address_ids: if include_address_ids {
+                Some(row.get("address_ids"))
             } else {
                 None
             },
@@ -94,7 +94,7 @@ pub async fn search_streets_by_pattern(
         SELECT
             municipality_code,
             street_name,
-            street_ids
+            address_ids
         FROM {}.{}
         {}
         ORDER BY street_name
@@ -123,7 +123,7 @@ pub async fn search_streets_by_pattern(
         let street_name = StatCanOdaStreet {
             municipality_code: row.get("municipality_code"),
             street_name: row.get("street_name"),
-            street_ids: row.get("street_ids"),
+            address_ids: row.get("address_ids"),
         };
         street_names.push(street_name);
     }
@@ -140,24 +140,24 @@ mod tests {
         let street_name = StatCanOdaStreet {
             municipality_code: 66023,
             street_name: "Rue Sainte-Catherine Est".to_string(),
-            street_ids: Some(vec![1, 2, 3]),
+            address_ids: Some(vec![1, 2, 3]),
         };
 
         assert_eq!(street_name.municipality_code, 66023);
         assert_eq!(street_name.street_name, "Rue Sainte-Catherine Est");
-        assert_eq!(street_name.street_ids, Some(vec![1, 2, 3]));
+        assert_eq!(street_name.address_ids, Some(vec![1, 2, 3]));
     }
 
     #[test]
-    fn test_stat_can_oda_street_struct_no_street_ids() {
+    fn test_stat_can_oda_street_struct_no_address_ids() {
         let street_name = StatCanOdaStreet {
             municipality_code: 66023,
             street_name: "Rue Sainte-Catherine Est".to_string(),
-            street_ids: None,
+            address_ids: None,
         };
 
         assert_eq!(street_name.municipality_code, 66023);
         assert_eq!(street_name.street_name, "Rue Sainte-Catherine Est");
-        assert_eq!(street_name.street_ids, None);
+        assert_eq!(street_name.address_ids, None);
     }
 }

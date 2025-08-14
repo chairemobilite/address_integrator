@@ -177,7 +177,7 @@ async fn test_process_perfect_matches() {
         StatCanOdaStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
-            street_ids: None,
+            address_ids: None,
         },
     );
     street_data.stat_can_oda.insert(
@@ -185,7 +185,7 @@ async fn test_process_perfect_matches() {
         StatCanOdaStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
-            street_ids: Some(vec![1234567890]),
+            address_ids: Some(vec![1234567890]),
         },
     );
 
