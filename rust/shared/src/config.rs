@@ -329,10 +329,190 @@ pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     ])
 });
 
-pub static STREET_NUMBER_SUFFIXES: [&str; 7] = ["e", "er", "re", "th", "st", "nd", "rd"];
+/// Canada Post abbreviations for street generics and places (based on official guidelines)
+/// Reference: https://www.canadapost-postescanada.ca/scp/fr/soutien/sujet/directives-adressage/symboles-et-abreviations.page
+pub static CANADA_POST_STREET_GENERIC_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        // French generics
+        ("Allée", "Allée"),
+        ("Avenue", "Av"),      // French Avenue uses Av
+        ("Boulevard", "Boul"), // French Boulevard uses Boul
+        ("Carré", "Car"),
+        ("Carrefour", "Carref"),
+        ("Centre", "C"), // French Centre uses C
+        ("Cercle", "Cercle"),
+        ("Chemin", "Ch"),
+        ("Côte", "Côte"),
+        ("Cour", "Cour"),
+        ("Croissant", "Crois"),
+        ("Cul-de-sac", "Cds"),
+        ("Échangeur", "Éch"),
+        ("Esplanade", "Espl"),
+        ("Impasse", "Imp"),
+        ("Île", "Île"),
+        ("Montée", "Montée"),
+        ("Parc", "Parc"),
+        ("Passage", "Pass"),
+        ("Place", "Place"),
+        ("Plateau", "Plat"),
+        ("Pointe", "Pointe"),
+        ("Promenade", "Prom"),
+        ("Quai", "Quai"),
+        ("Rang", "Rang"),
+        ("Route", "Rte"),
+        ("Rue", "Rue"),
+        ("Ruelle", "Rle"),
+        ("Rond-point", "Rdpt"),
+        ("Sentier", "Sent"),
+        ("Terrasse", "Tsse"),
+        ("Voie", "Voie"),
+        // English generics (where different from French)
+        // Note: In Quebec, we prioritize French abbreviations, so:
+        // - "Boulevard" uses French "boul" instead of English "Blvd"
+        // - "Avenue" uses French "Av" instead of English "Ave"
+        // - "Centre" uses English "Ctr" instead of French "C"
+        /*
+        ("Avenue", "Ave"),
+        ("Boulevard", "blvd"),
+        ("Bay", "Bay"),
+        ("Beach", "Beach"),
+        ("Bend", "Bend"),
+        ("By-pass", "Bypass"),
+        ("Byway", "Byway"),
+        ("Campus", "Campus"),
+        ("Cape", "Cape"),
+        ("Centre", "Ctr"),
+        ("Chase", "Chase"),
+        ("Circle", "Cir"),
+        ("Circuit", "Cirt"),
+        ("Close", "Close"),
+        ("Common", "Common"),
+        ("Concession", "Conc"),
+        ("Corners", "Crnrs"),
+        ("Court", "Court"),
+        ("Crossing", "Cross"),
+        ("Dale", "Dale"),
+        ("Dell", "Dell"),
+        ("Diversion", "Divers"),
+        ("Downs", "Downs"),
+        ("Drive", "Dr"),
+        ("End", "End"),
+        ("Estates", "Estate"),
+        ("Expressway", "Expy"),
+        ("Extension", "Exten"),
+        ("Farm", "Farm"),
+        ("Field", "Field"),
+        ("Forest", "Forest"),
+        ("Freeway", "Fwy"),
+        ("Front", "Front"),
+        ("Gardens", "Gdns"),
+        ("Gate", "Gate"),
+        ("Glade", "Glade"),
+        ("Glen", "Glen"),
+        ("Green", "Green"),
+        ("Grounds", "Gdns"),
+        ("Grove", "Grove"),
+        ("Harbour", "Harbr"),
+        ("Heath", "Heath"),
+        ("Heights", "Hts"),
+        ("Highlands", "Hghlds"),
+        ("Highway", "Hwy"),
+        ("Hill", "Hill"),
+        ("Hollow", "Hollow"),
+        ("Inlet", "Inlet"),
+        ("Island", "Island"),
+        ("Key", "Key"),
+        ("Knoll", "Knoll"),
+        ("Landing", "Landing"),
+        ("Lane", "Lane"),
+        ("Limits", "Lmts"),
+        ("Line", "Line"),
+        ("Link", "Link"),
+        ("Lookout", "Lkout"),
+        ("Loop", "Loop"),
+        ("Mall", "Mall"),
+        ("Manor", "Manor"),
+        ("Maze", "Maze"),
+        ("Meadow", "Meadow"),
+        ("Mews", "Mews"),
+        ("Moor", "Moor"),
+        ("Mount", "Mount"),
+        ("Mountain", "Mtn"),
+        ("Orchard", "Orch"),
+        ("Parade", "Parade"),
+        ("Park", "Pk"),
+        ("Parkway", "Pky"),
+        ("Path", "Path"),
+        ("Pathway", "Ptway"),
+        ("Pines", "Pines"),
+        ("Plaza", "Plaza"),
+        ("Point", "Pt"),
+        ("Port", "Port"),
+        ("Private", "Pvt"),
+        ("Quay", "Quay"),
+        ("Ramp", "Ramp"),
+        ("Range", "Rg"),
+        ("Ridge", "Ridge"),
+        ("Rise", "Rise"),
+        ("Road", "Rd"),
+        ("Row", "Row"),
+        ("Run", "Run"),
+        ("Square", "Sq"),
+        ("Street", "St"),
+        ("Subdivision", "Subdiv"),
+        ("Terrace", "Terr"),
+        ("Thicket", "Thick"),
+        ("Towers", "Towers"),
+        ("Townline", "Tline"),
+        ("Trail", "Trail"),
+        ("Turnabout", "Trnabt"),
+        ("Vale", "Vale"),
+        ("Via", "Via"),
+        ("View", "View"),
+        ("Village", "Villge"),
+        ("Villas", "Villas"),
+        ("Vista", "Vista"),
+        ("Walk", "Walk"),
+        ("Way", "Way"),
+        ("Wharf", "Wharf"),
+        ("Wood", "Wood"),
+        ("Wynd", "Wynd"),*/
+    ])
+});
+
+/// Canada Post abbreviations for orientations (cardinal directions)
+/// Reference: https://www.canadapost-postescanada.ca/scp/fr/soutien/sujet/directives-adressage/symboles-et-abreviations.page
+pub static CANADA_POST_ORIENTATION_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        // French
+        ("Est", "E"),
+        ("Nord", "N"),
+        ("Nord-Est", "NE"),
+        ("Nord-Ouest", "NO"),
+        ("Sud", "S"),
+        ("Sud-Est", "SE"),
+        ("Sud-Ouest", "SO"),
+        ("Ouest", "O"),
+        // English
+        ("East", "E"),
+        ("North", "N"),
+        ("Northeast", "NE"),
+        ("Northwest", "NW"),
+        ("South", "S"),
+        ("Southeast", "SE"),
+        ("Southwest", "SW"),
+        ("West", "W"),
+    ])
+});
+
+pub static STREET_NUMBER_SUFFIXES: [&str; 7] = [
+    "e", "er", "re", // French
+    "th", "st", "nd", "rd", // English
+];
 
 pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([
+        // French
         ("ème", "e"),
         ("eme", "e"),
         ("ième", "e"),
@@ -342,6 +522,7 @@ pub static REPLACE_NUMBER_SUFFIXES_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(||
         ("ière", "re"),
         ("iere", "re"),
         ("ier", "er"),
+        // English
         ("th", "th"), // keep to transform uppercase to lowercase
         ("st", "st"), // keep to transform uppercase to lowercase
         ("nd", "nd"), // keep to transform uppercase to lowercase

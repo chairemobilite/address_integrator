@@ -50,14 +50,16 @@ export const up = async function (knex: Knex): Promise<void> {
             END AS idunite,
             c.id AS combined_id,
             c.uuid AS combined_uuid,
-            CASE
-                WHEN units.nounite::text ~ '^[0-9]+'::text THEN "substring"(units.nounite::text, '^([0-9]+)'::text)
-                ELSE NULL::text
-            END AS unit_number,
+            CAST(
+                CASE
+                    WHEN units.nounite::text ~ '^[0-9]+'::text THEN substring(units.nounite::text, '^([0-9]+)'::text)
+                    ELSE NULL
+                END AS INTEGER
+            ) AS unit_number,
             addr.nocivq AS civic_number,
             COALESCE(addr.nocivqsuf,
                 CASE
-                    WHEN units.nounite::text ~ '^[0-9]+[A-Za-z]'::text THEN "substring"(units.nounite::text, '^[0-9]+([A-Za-z]+)'::text)
+                    WHEN units.nounite::text ~ '^[0-9]+[A-Za-z]'::text THEN substring(units.nounite::text, '^[0-9]+([A-Za-z]+)'::text)
                     WHEN units.nounite::text ~ '^[A-Za-z]'::text THEN units.nounite::text
                 ELSE NULL::text
             END::character varying) AS civic_number_suffix,

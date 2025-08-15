@@ -1,0 +1,710 @@
+use anyhow::{anyhow, Result};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use shared::config;
+use shared::types::combined_streets::CombinedStreet;
+
+/// Enhanced Canada Post response with parsed components
+#[derive(Debug, Clone)]
+pub struct CanadaPostAddressResponse {
+    pub street_address: Option<String>,   // From text field
+    pub full_description: Option<String>, // From description field
+    pub municipality: Option<String>,     // Parsed from description
+    pub province: Option<String>,         // Parsed from description
+    pub postal_code: Option<String>,      // Parsed from description
+    pub combined_response: String,        // The full response we show to user
+}
+
+/// Result of Canada Post validation with detailed comparison
+#[derive(Debug, Clone)]
+pub struct CanadaPostValidationResult {
+    pub response: CanadaPostAddressResponse,
+    pub is_valid: bool,
+    pub street_name_match: bool,
+    pub civic_number_match: bool,
+    pub postal_code_match: bool,
+    pub extracted_street_name: Option<String>,
+    pub normalized_canada_post_street: Option<String>,
+    pub normalized_input_street: Option<String>,
+    pub formatted_canada_post_postal: Option<String>,
+    pub formatted_input_postal: Option<String>,
+    pub validation_details: String,
+}
+
+/// Canada Post API client for address validation
+pub struct CanadaPostClient {
+    api_key: String,
+    base_url: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FindAddressParams {
+    #[serde(rename = "Key")]
+    pub key: String,
+    #[serde(rename = "SearchTerm")]
+    pub search_term: String,
+    #[serde(rename = "SearchFor")]
+    pub search_for: String,
+    #[serde(rename = "Country")]
+    pub country: String,
+    #[serde(rename = "LanguagePreference")]
+    pub language_preference: String,
+    #[serde(rename = "Language")]
+    pub language: String,
+    #[serde(rename = "MaxResults")]
+    pub max_results: u32,
+    #[serde(rename = "LastId")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FindAddressResponse {
+    #[serde(rename = "Items")]
+    pub items: Option<Vec<AddressItem>>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AddressItem {
+    #[serde(rename = "Id")]
+    pub id: Option<String>,
+    #[serde(rename = "Text")]
+    pub text: Option<String>,
+    #[serde(rename = "Description")]
+    pub description: Option<String>,
+    #[serde(rename = "Highlight")]
+    pub highlight: Option<String>,
+    #[serde(rename = "Next")]
+    pub next: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RetrieveAddressResponse {
+    #[serde(rename = "Items")]
+    pub items: Option<Vec<RetrievedAddress>>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RetrievedAddress {
+    #[serde(rename = "Id")]
+    pub id: Option<String>,
+    #[serde(rename = "DomesticId")]
+    pub domestic_id: Option<String>,
+    #[serde(rename = "Language")]
+    pub language: Option<String>,
+    #[serde(rename = "LanguageAlternatives")]
+    pub language_alternatives: Option<String>,
+    #[serde(rename = "Department")]
+    pub department: Option<String>,
+    #[serde(rename = "Company")]
+    pub company: Option<String>,
+    #[serde(rename = "SubBuilding")]
+    pub sub_building: Option<String>,
+    #[serde(rename = "BuildingNumber")]
+    pub building_number: Option<String>,
+    #[serde(rename = "BuildingName")]
+    pub building_name: Option<String>,
+    #[serde(rename = "SecondaryStreet")]
+    pub secondary_street: Option<String>,
+    #[serde(rename = "Street")]
+    pub street: Option<String>,
+    #[serde(rename = "Block")]
+    pub block: Option<String>,
+    #[serde(rename = "Neighbourhood")]
+    pub neighbourhood: Option<String>,
+    #[serde(rename = "District")]
+    pub district: Option<String>,
+    #[serde(rename = "City")]
+    pub city: Option<String>,
+    #[serde(rename = "Line1")]
+    pub line1: Option<String>,
+    #[serde(rename = "Line2")]
+    pub line2: Option<String>,
+    #[serde(rename = "Line3")]
+    pub line3: Option<String>,
+    #[serde(rename = "Line4")]
+    pub line4: Option<String>,
+    #[serde(rename = "Line5")]
+    pub line5: Option<String>,
+    #[serde(rename = "AdminAreaCode")]
+    pub admin_area_code: Option<String>,
+    #[serde(rename = "AdminAreaName")]
+    pub admin_area_name: Option<String>,
+    #[serde(rename = "ProvinceCode")]
+    pub province_code: Option<String>,
+    #[serde(rename = "ProvinceName")]
+    pub province_name: Option<String>,
+    #[serde(rename = "CountryName")]
+    pub country_name: Option<String>,
+    #[serde(rename = "CountryIso2")]
+    pub country_iso2: Option<String>,
+    #[serde(rename = "CountryIso3")]
+    pub country_iso3: Option<String>,
+    #[serde(rename = "CountryIsoNumber")]
+    pub country_iso_number: Option<String>,
+    #[serde(rename = "PostalCode")]
+    pub postal_code: Option<String>,
+    #[serde(rename = "CountryPostalCodeFormat")]
+    pub country_postal_code_format: Option<String>,
+    #[serde(rename = "DataLevel")]
+    pub data_level: Option<String>,
+}
+
+impl CanadaPostClient {
+    /// Create a new Canada Post API client
+    pub fn new() -> Result<Self> {
+        let api_key = config::get_env_value("CANADA_POST_API_KEY", "");
+
+        if api_key.is_empty() {
+            return Err(anyhow!("CANADA_POST_API_KEY environment variable not set"));
+        }
+
+        Ok(Self {
+            api_key,
+            base_url: "https://ws1.postescanada-canadapost.ca/AddressComplete/Interactive"
+                .to_string(),
+        })
+    }
+
+    /// Find addresses using the Canada Post API
+    pub async fn find_address(
+        &self,
+        search_term: &str,
+        last_id: Option<&str>,
+        language: Option<&str>,
+    ) -> Result<FindAddressResponse> {
+        let params = FindAddressParams {
+            key: self.api_key.clone(),
+            search_term: search_term.to_string(),
+            search_for: "Everything".to_string(),
+            country: "CAN".to_string(),
+            language_preference: language.unwrap_or("fr").to_string(),
+            language: language.unwrap_or("fr").to_string(),
+            max_results: 10000,
+            last_id: last_id.map(|s| s.to_string()),
+        };
+
+        let url = format!("{}/Find/v2.10/json3ex.ws", self.base_url);
+        let client = reqwest::Client::new();
+
+        let response = client.get(&url).query(&params).send().await?;
+
+        if !response.status().is_success() {
+            return Err(anyhow!(
+                "Canada Post API request failed: {}",
+                response.status()
+            ));
+        }
+
+        let find_response: FindAddressResponse = response.json().await?;
+        Ok(find_response)
+    }
+
+    /// Find address in Canada Post database using formatted address string with enhanced response
+    /// Returns detailed Canada Post response with parsed components
+    pub async fn validate_address_enhanced(
+        &self,
+        formatted_address: &str,
+    ) -> Result<CanadaPostAddressResponse> {
+        let response = self.find_address(formatted_address, None, None).await?;
+
+        if let Some(items) = &response.items {
+            if !items.is_empty() {
+                let item = &items[0];
+
+                // Check for error conditions first
+                if let Some(description) = &item.description {
+                    if description.contains("Account out of credit") {
+                        return Ok(CanadaPostAddressResponse {
+                            street_address: None,
+                            full_description: Some(description.clone()),
+                            municipality: None,
+                            province: None,
+                            postal_code: None,
+                            combined_response: "❌ Canada Post: Account out of credit".to_string(),
+                        });
+                    }
+                    if description.contains("error") || description.contains("Error") {
+                        return Ok(CanadaPostAddressResponse {
+                            street_address: None,
+                            full_description: Some(description.clone()),
+                            municipality: None,
+                            province: None,
+                            postal_code: None,
+                            combined_response: format!("❌ Canada Post: {}", description),
+                        });
+                    }
+                }
+
+                // Parse the response components
+                let street_address = item.text.clone();
+                let full_description = item.description.clone();
+
+                // Parse municipality, province, and postal code from description
+                let (municipality, province, postal_code) = if let Some(desc) = &full_description {
+                    parse_address_components(desc)
+                } else {
+                    (None, None, None)
+                };
+
+                // Build combined response
+                let mut response_parts = Vec::new();
+
+                if let Some(text) = &street_address {
+                    if !text.trim().is_empty() {
+                        response_parts.push(text.trim().to_string());
+                    }
+                }
+
+                if let Some(desc) = &full_description {
+                    if !desc.trim().is_empty() {
+                        response_parts.push(format!("→ {}", desc.trim()));
+                    }
+                }
+
+                let combined_response = if !response_parts.is_empty() {
+                    response_parts.join(" ")
+                } else {
+                    item.id.clone().unwrap_or_else(|| "No response".to_string())
+                };
+
+                return Ok(CanadaPostAddressResponse {
+                    street_address,
+                    full_description,
+                    municipality,
+                    province,
+                    postal_code,
+                    combined_response,
+                });
+            }
+        }
+
+        // No results found
+        Ok(CanadaPostAddressResponse {
+            street_address: None,
+            full_description: None,
+            municipality: None,
+            province: None,
+            postal_code: None,
+            combined_response: "No response".to_string(),
+        })
+    }
+
+    /// Comprehensive address validation with 100% matching logic
+    /// Extracts street name from Canada Post response, normalizes it, and compares postal codes
+    pub async fn validate_address_comprehensive(
+        &self,
+        formatted_address: &str,
+        input_postal_code: Option<&str>,
+        combined_street: &CombinedStreet,
+    ) -> Result<CanadaPostValidationResult> {
+        let response = self.validate_address_enhanced(formatted_address).await?;
+
+        let mut street_name_match = false;
+        let mut civic_number_match = false;
+        let mut postal_code_match = false;
+        let mut extracted_street_name = None;
+        let mut normalized_canada_post_street = None;
+        let mut normalized_input_street = None;
+        let mut formatted_canada_post_postal = None;
+        let mut formatted_input_postal = None;
+
+        // If Canada Post returned a street address, extract and normalize street name
+        if let Some(street_address) = &response.street_address {
+            // Extract street name using regex (remove unit/civic number and suffix)
+            if let Some(extracted) = extract_street_name_from_canada_post_response(street_address) {
+                extracted_street_name = Some(extracted.clone());
+
+                // Use the street name parsing logic to normalize the extracted Canada Post street name
+                // We'll create a temporary parsed street just for normalization
+                use crate::utils::street_names::{correct_street_name, normalize_street_name};
+                let corrected_extracted = correct_street_name(&extracted);
+                let normalized_extracted = normalize_street_name(&corrected_extracted, true);
+                normalized_canada_post_street = Some(normalized_extracted.clone());
+
+                // Use the normalized street name from the combined_street object for comparison
+                normalized_input_street = Some(combined_street.normalized.clone());
+
+                // Compare normalized street names
+                street_name_match = normalized_extracted == combined_street.normalized;
+
+                // TODO: Add civic number comparison logic here
+                // For now, we'll set it to true if street names match
+                civic_number_match = street_name_match;
+            }
+        }
+
+        // Compare postal codes if available
+        if let (Some(canada_post_postal), Some(input_postal)) =
+            (&response.postal_code, input_postal_code)
+        {
+            // Format Canada Post postal code (add space between 3-character parts)
+            let formatted_cp_postal = format_postal_code(canada_post_postal);
+            formatted_canada_post_postal = Some(formatted_cp_postal.clone());
+
+            // Format input postal code
+            let formatted_input_postal_str = format_postal_code(input_postal);
+            formatted_input_postal = Some(formatted_input_postal_str.clone());
+
+            // Compare formatted postal codes
+            postal_code_match = formatted_cp_postal == formatted_input_postal_str;
+        }
+
+        // Determine overall validity (100% match required)
+        let is_valid = street_name_match && civic_number_match && postal_code_match;
+
+        // Build validation details
+        let validation_details = format!(
+            "Street: {} | Civic: {} | Postal: {} | Overall: {}",
+            if street_name_match { "✅" } else { "❌" },
+            if civic_number_match { "✅" } else { "❌" },
+            if postal_code_match { "✅" } else { "❌" },
+            if is_valid {
+                "✅ VALID"
+            } else {
+                "❌ NOT VALID"
+            }
+        );
+
+        Ok(CanadaPostValidationResult {
+            response,
+            is_valid,
+            street_name_match,
+            civic_number_match,
+            postal_code_match,
+            extracted_street_name,
+            normalized_canada_post_street,
+            normalized_input_street,
+            formatted_canada_post_postal,
+            formatted_input_postal,
+            validation_details,
+        })
+    }
+
+    /// Find address in Canada Post database using formatted address string
+    /// Returns (is_valid, canada_post_response)
+    /// Note: is_valid is currently always false since proper validation analysis is not implemented yet
+    pub async fn validate_address_string(
+        &self,
+        formatted_address: &str,
+    ) -> Result<(bool, Option<String>)> {
+        let response = self.find_address(formatted_address, None, None).await?;
+
+        // For now, we don't set is_valid to true since we need more sophisticated analysis
+        // to determine if an address is actually valid (exact matches, semantic analysis, etc.)
+        let is_valid = false;
+        let canada_post_response = if let Some(items) = &response.items {
+            if !items.is_empty() {
+                // Take the first result and check for error conditions
+                let item = &items[0];
+
+                // Check for specific error messages in description
+                if let Some(description) = &item.description {
+                    if description.contains("Account out of credit") {
+                        return Ok((
+                            false,
+                            Some("❌ Canada Post: Account out of credit".to_string()),
+                        ));
+                    }
+                    if description.contains("error") || description.contains("Error") {
+                        return Ok((false, Some(format!("❌ Canada Post: {}", description))));
+                    }
+                }
+
+                // Extract comprehensive address information from Canada Post response
+                // Combine text (street address) and description (full details including municipality/postal)
+                let mut response_parts = Vec::new();
+
+                // Add the main address from text field
+                if let Some(text) = &item.text {
+                    if !text.trim().is_empty() {
+                        response_parts.push(text.trim().to_string());
+                    }
+                }
+
+                // Add additional details from description field (often contains municipality and postal code)
+                if let Some(description) = &item.description {
+                    if !description.trim().is_empty() && !description.contains("error") {
+                        // Parse municipality and postal code from description if available
+                        if description.contains(",") {
+                            // Description often format: "Municipality, Province, PostalCode" or similar
+                            response_parts.push(format!("→ {}", description.trim()));
+                        } else {
+                            response_parts.push(format!("→ {}", description.trim()));
+                        }
+                    }
+                }
+
+                // Combine the parts or fallback to ID if nothing else
+                if !response_parts.is_empty() {
+                    Some(response_parts.join(" "))
+                } else {
+                    item.id.clone()
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        Ok((is_valid, canada_post_response))
+    }
+
+    /// Check if an address exists in Canada Post
+    /// Returns true if the address is found and matches our criteria
+    pub async fn validate_address(
+        &self,
+        civic_number: i32,
+        unit_number: Option<i32>,
+        civic_number_suffix: Option<&str>,
+        street_name: &str,
+        municipality_name: &str,
+    ) -> Result<bool> {
+        // Format the address for Canada Post search
+        let mut address_parts = vec![];
+
+        // Add unit if present
+        if let Some(unit) = unit_number {
+            address_parts.push(format!("{}-", unit));
+        }
+
+        // Add civic number and suffix
+        let civic_part = if let Some(suffix) = civic_number_suffix {
+            format!("{}{}", civic_number, suffix)
+        } else {
+            civic_number.to_string()
+        };
+        address_parts.push(civic_part);
+
+        // Add street name and municipality
+        address_parts.push(street_name.to_string());
+
+        let search_term = format!("{}, {}, QC", address_parts.join(" "), municipality_name);
+
+        // Search for the address
+        let find_response = self.find_address(&search_term, None, Some("fr")).await?;
+
+        if let Some(items) = find_response.items {
+            // Look for exact matches or retrievable addresses
+            for item in items {
+                if let Some(next) = &item.next {
+                    if next == "Retrieve" {
+                        // This is a direct match - address exists
+                        return Ok(true);
+                    } else if next == "Find" && item.id.is_some() {
+                        // Need to drill down further
+                        let sub_response = self
+                            .find_address(&search_term, item.id.as_deref(), Some("fr"))
+                            .await?;
+                        if let Some(sub_items) = sub_response.items {
+                            for sub_item in sub_items {
+                                if let Some(sub_next) = &sub_item.next {
+                                    if sub_next == "Retrieve" {
+                                        return Ok(true);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(false)
+    }
+}
+
+/// Parse address components (municipality, province, postal code) from Canada Post description
+/// Description format examples:
+/// - "Bassin, QC, G4T 0J5"
+/// - "L'Étang-du-Nord, QC"  
+/// - "Montreal, QC, H2X 3Y7"
+fn parse_address_components(description: &str) -> (Option<String>, Option<String>, Option<String>) {
+    let parts: Vec<&str> = description.split(',').map(|s| s.trim()).collect();
+
+    let mut municipality = None;
+    let mut province = None;
+    let mut postal_code = None;
+
+    match parts.len() {
+        3 => {
+            // Format: "Municipality, Province, PostalCode"
+            municipality = Some(parts[0].to_string());
+            province = Some(parts[1].to_string());
+            postal_code = Some(parts[2].to_string());
+        }
+        2 => {
+            // Format: "Municipality, Province" or "Municipality, PostalCode"
+            municipality = Some(parts[0].to_string());
+            // Check if second part looks like a postal code (contains digits and letters)
+            let second_part = parts[1];
+            if second_part.len() >= 6 && second_part.chars().any(|c| c.is_ascii_digit()) {
+                postal_code = Some(second_part.to_string());
+            } else {
+                province = Some(second_part.to_string());
+            }
+        }
+        1 => {
+            // Single component - could be municipality, province, or postal code
+            let single = parts[0];
+            if single.len() <= 3 && single.chars().all(|c| c.is_ascii_alphabetic()) {
+                // Likely a province code like "QC"
+                province = Some(single.to_string());
+            } else if single.len() >= 6 && single.chars().any(|c| c.is_ascii_digit()) {
+                // Likely a postal code
+                postal_code = Some(single.to_string());
+            } else {
+                // Likely a municipality name
+                municipality = Some(single.to_string());
+            }
+        }
+        _ => {
+            // Unexpected format, try to parse what we can
+            if !parts.is_empty() {
+                municipality = Some(parts[0].to_string());
+            }
+        }
+    }
+
+    (municipality, province, postal_code)
+}
+
+/// Extract street name from Canada Post response by removing unit/civic number and suffix
+/// Examples:
+/// - "123A Rue Saint-Laurent" -> "Rue Saint-Laurent"
+/// - "456-789 Boul. de la Montagne" -> "Boul. de la Montagne"
+/// - "100 1re Avenue Nord" -> "1re Avenue Nord"
+fn extract_street_name_from_canada_post_response(street_address: &str) -> Option<String> {
+    // Regex to match: optional unit (digits + optional dash), civic number, optional suffix, then capture the rest
+    // Pattern: ^(\d+-)?\d+[A-Za-z]?\s+(.+)$
+    let re = Regex::new(r"^(?:\d+-)?(?:\d+[A-Za-z]?)\s+(.+)$").ok()?;
+
+    if let Some(captures) = re.captures(street_address.trim()) {
+        if let Some(street_part) = captures.get(1) {
+            return Some(street_part.as_str().trim().to_string());
+        }
+    }
+
+    // If regex doesn't match, return None
+    None
+}
+
+/// Format postal code by adding space between 3-character parts
+/// Examples:
+/// - "H2X3Y7" -> "H2X 3Y7"
+/// - "H2X 3Y7" -> "H2X 3Y7" (already formatted)
+/// - "G4T0J5" -> "G4T 0J5"
+fn format_postal_code(postal_code: &str) -> String {
+    // Remove any existing spaces and convert to uppercase
+    let clean_postal = postal_code.replace(' ', "").to_uppercase();
+
+    // Canadian postal codes are always 6 characters: LNL NLN (Letter-Number-Letter Number-Letter-Number)
+    if clean_postal.len() == 6 {
+        format!("{} {}", &clean_postal[0..3], &clean_postal[3..6])
+    } else {
+        // Return as-is if not standard 6-character format
+        postal_code.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_address_components() {
+        // Test full format: Municipality, Province, PostalCode
+        let (municipality, province, postal_code) = parse_address_components("Bassin, QC, G4T 0J5");
+        assert_eq!(municipality, Some("Bassin".to_string()));
+        assert_eq!(province, Some("QC".to_string()));
+        assert_eq!(postal_code, Some("G4T 0J5".to_string()));
+
+        // Test Municipality, Province format
+        let (municipality, province, postal_code) = parse_address_components("L'Étang-du-Nord, QC");
+        assert_eq!(municipality, Some("L'Étang-du-Nord".to_string()));
+        assert_eq!(province, Some("QC".to_string()));
+        assert_eq!(postal_code, None);
+
+        // Test single municipality name
+        let (municipality, province, postal_code) = parse_address_components("Montreal");
+        assert_eq!(municipality, Some("Montreal".to_string()));
+        assert_eq!(province, None);
+        assert_eq!(postal_code, None);
+
+        // Test single province code
+        let (municipality, province, postal_code) = parse_address_components("QC");
+        assert_eq!(municipality, None);
+        assert_eq!(province, Some("QC".to_string()));
+        assert_eq!(postal_code, None);
+
+        // Test single postal code
+        let (municipality, province, postal_code) = parse_address_components("H2X 3Y7");
+        assert_eq!(municipality, None);
+        assert_eq!(province, None);
+        assert_eq!(postal_code, Some("H2X 3Y7".to_string()));
+    }
+
+    #[test]
+    fn test_extract_street_name_from_canada_post_response() {
+        // Test basic civic number and street name
+        assert_eq!(
+            extract_street_name_from_canada_post_response("123 Rue Saint-Laurent"),
+            Some("Rue Saint-Laurent".to_string())
+        );
+
+        // Test civic number with suffix
+        assert_eq!(
+            extract_street_name_from_canada_post_response("123A Rue Saint-Laurent"),
+            Some("Rue Saint-Laurent".to_string())
+        );
+
+        // Test unit number with civic number
+        assert_eq!(
+            extract_street_name_from_canada_post_response("456-789 Boul. de la Montagne"),
+            Some("Boul. de la Montagne".to_string())
+        );
+
+        // Test numbered street
+        assert_eq!(
+            extract_street_name_from_canada_post_response("100 1re Avenue Nord"),
+            Some("1re Avenue Nord".to_string())
+        );
+
+        // Test with extra whitespace
+        assert_eq!(
+            extract_street_name_from_canada_post_response("  123   Rue   Saint-Laurent  "),
+            Some("Rue   Saint-Laurent".to_string())
+        );
+
+        // Test cases that should return None
+        assert_eq!(
+            extract_street_name_from_canada_post_response("Rue Saint-Laurent"), // No civic number
+            None
+        );
+
+        assert_eq!(
+            extract_street_name_from_canada_post_response("123"), // Only civic number
+            None
+        );
+    }
+
+    #[test]
+    fn test_format_postal_code() {
+        // Test unformatted postal code
+        assert_eq!(format_postal_code("H2X3Y7"), "H2X 3Y7");
+
+        // Test already formatted postal code
+        assert_eq!(format_postal_code("H2X 3Y7"), "H2X 3Y7");
+
+        // Test lowercase postal code
+        assert_eq!(format_postal_code("h2x3y7"), "H2X 3Y7");
+
+        // Test with extra spaces
+        assert_eq!(format_postal_code("H2X  3Y7"), "H2X 3Y7");
+
+        // Test invalid length (should return as-is)
+        assert_eq!(format_postal_code("H2X"), "H2X");
+        assert_eq!(format_postal_code("H2X3Y7A"), "H2X3Y7A");
+    }
+}

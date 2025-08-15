@@ -45,23 +45,16 @@ export const up = async function (knex: Knex): Promise<void> {
             pr.id_provinc as id_provinc,
             c.id as combined_id,
             c.uuid as combined_uuid,
-            -- Combine app_number with numeric civic letters for unit_number
+            -- Extract only the numeric part for unit_number (cast to INTEGER)
             CASE
-                WHEN addr.address_app_number IS NOT NULL THEN
-                    CASE 
-                        WHEN addr.address_civic_letter_start IS NOT NULL AND addr.address_civic_letter_start ~ '^[0-9]+$' THEN
-                            CONCAT(addr.address_app_number, '-', addr.address_civic_letter_start)
-                        WHEN addr.address_civic_letter_end IS NOT NULL AND addr.address_civic_letter_end ~ '^[0-9]+$' THEN
-                            CONCAT(addr.address_app_number, '-', addr.address_civic_letter_end)
-                        ELSE
-                            addr.address_app_number
-                    END
+                WHEN addr.address_app_number IS NOT NULL AND addr.address_app_number ~ '^[0-9]+$' THEN
+                    CAST(addr.address_app_number AS INTEGER)
                 WHEN addr.address_civic_letter_start IS NOT NULL AND addr.address_civic_letter_start ~ '^[0-9]+$' THEN
-                    addr.address_civic_letter_start
+                    CAST(addr.address_civic_letter_start AS INTEGER)
                 WHEN addr.address_civic_letter_end IS NOT NULL AND addr.address_civic_letter_end ~ '^[0-9]+$' THEN
-                    addr.address_civic_letter_end
+                    CAST(addr.address_civic_letter_end AS INTEGER)
                 ELSE
-                    addr.address_app_number
+                    NULL::INTEGER
             END AS unit_number,
             addr.address_civic_number_start as civic_number_start,
             addr.address_civic_number_end as civic_number_end,

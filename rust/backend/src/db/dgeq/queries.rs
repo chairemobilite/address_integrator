@@ -1,7 +1,10 @@
 use anyhow::Result;
 use sqlx::{Pool, Postgres, Row};
 
-use crate::db::dgeq::connection::{get_full_municipalities_table, get_full_odonyms_table};
+use crate::db::dgeq::connection::{
+    get_full_addresses_table, get_full_municipalities_table, get_full_odonyms_table,
+    get_full_postal_codes_table,
+};
 use crate::db::get_shared_pool;
 
 /// A simplified municipality record for autocomplete
@@ -11,6 +14,13 @@ pub struct Municipality {
     pub name: String,
     pub sortable_name: String,
     pub code: Option<String>,
+}
+
+/// Postal information for an address from DGEQ
+#[derive(Debug, Clone)]
+pub struct PostalAddressInfo {
+    pub postal_code: Option<String>,
+    pub postal_municipality_name: Option<String>,
 }
 
 /// Search municipalities by name or code prefix with autocomplete functionality
@@ -340,4 +350,55 @@ mod tests {
 
     // Note: These tests would require a test database with actual data
     // For now, they just test the basic functionality without database connection
+}
+
+/// Get postal information for an address from DGEQ
+/// This function looks up postal municipality name and postal code from DGEQ data
+pub async fn get_postal_info_for_address(
+    municipality_code: i32,
+    normalized_street_name: &str,
+    civic_number: i32,
+) -> Result<PostalAddressInfo> {
+    let pool = get_shared_pool(None).await;
+    let addresses_table = get_full_addresses_table();
+    let odonyms_table = get_full_odonyms_table();
+    let municipalities_table = get_full_municipalities_table();
+    let postal_codes_table = get_full_postal_codes_table();
+
+    let query = format!(
+        r#"
+        SELECT 
+            addr.postal_code,
+            pc.municipality_name_postal as postal_municipality_name
+        FROM {} addr
+        JOIN {} o ON o.no_sequence = addr.no_sequence_odonym
+        JOIN {} m ON o.no_sequence_municipality = m.no_sequence
+        LEFT JOIN {} pc ON addr.postal_code = pc.postal_code
+            AND pc.no_sequence_municipality = m.no_sequence
+        WHERE m.code_int = $1
+            AND o.full_name_normal = $2
+            AND addr.civic_number = $3
+        LIMIT 1
+        "#,
+        addresses_table, odonyms_table, municipalities_table, postal_codes_table
+    );
+
+    let row = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(normalized_street_name)
+        .bind(civic_number.to_string())
+        .fetch_optional(&pool)
+        .await?;
+
+    if let Some(row) = row {
+        Ok(PostalAddressInfo {
+            postal_code: row.try_get("postal_code").ok(),
+            postal_municipality_name: row.try_get("postal_municipality_name").ok(),
+        })
+    } else {
+        Ok(PostalAddressInfo {
+            postal_code: None,
+            postal_municipality_name: None,
+        })
+    }
 }

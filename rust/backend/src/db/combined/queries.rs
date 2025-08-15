@@ -1604,3 +1604,93 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
 
     Ok(deleted_count)
 }
+
+/// Get combined streets with "keep" validation action for a specific municipality
+pub async fn get_combined_streets_with_keep_action(
+    municipality_code: i32,
+) -> Result<Vec<CombinedStreet>> {
+    let pool = get_shared_pool(None).await;
+    let streets_table = get_full_combined_streets_table();
+    let validations_table = get_full_combined_street_validations_table();
+
+    let query = format!(
+        r#"
+        SELECT DISTINCT
+            s.id, s.uuid::TEXT as uuid, s.municipality_code, s.borough_code, s.corrected,
+            s.normalized, s.generic, s.generic_normalized, s.specific, s.specific_normalized,
+            s.determinant, s.determinant_normalized, s.orientation, s.orientation_normalized,
+            s.discriminator, s.discriminator_normalized,
+            s.postal_full_name, s.sign_name, s.postal_municipality_name, s.alt_names,
+            s.is_number, s."number", s.number_suffix, s.pr_name,
+            s.osm_name, s.aq_name, s.oda_name,
+            s.qo_name, s.dgeq_odonym_no_sequence, s.is_in_pr,
+            s.is_in_qo, s.is_in_osm, s.is_in_oda, s.is_in_dgeq,
+            s.is_in_aq, s.note,
+            s.is_ignored, s.ignored_reason, s.is_errored, s.error_reason, s.is_missing_discriminator
+        FROM {} s
+        INNER JOIN {} v ON s.id = v.combined_street_id
+        WHERE s.municipality_code = $1
+            AND v.action = 'keep'
+            AND s.is_ignored IS FALSE
+            AND s.is_errored IS FALSE
+            AND s.is_missing_discriminator IS FALSE
+        ORDER BY s.normalized
+        "#,
+        streets_table, validations_table
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .fetch_all(&pool)
+        .await?;
+
+    // Convert rows to CombinedStreet objects
+    let streets = rows
+        .into_iter()
+        .map(|row| CombinedStreet {
+            id: row.get("id"),
+            uuid: row.get("uuid"),
+            municipality_code: row.get("municipality_code"),
+            borough_code: row.get("borough_code"),
+            corrected: row.get("corrected"),
+            normalized: row.get("normalized"),
+            generic: row.get("generic"),
+            generic_normalized: row.get("generic_normalized"),
+            specific: row.get("specific"),
+            specific_normalized: row.get("specific_normalized"),
+            determinant: row.get("determinant"),
+            determinant_normalized: row.get("determinant_normalized"),
+            orientation: row.get("orientation"),
+            orientation_normalized: row.get("orientation_normalized"),
+            discriminator: row.get("discriminator"),
+            discriminator_normalized: row.get("discriminator_normalized"),
+            postal_full_name: row.get("postal_full_name"),
+            sign_name: row.get("sign_name"),
+            postal_municipality_name: row.get("postal_municipality_name"),
+            alt_names: row.get("alt_names"),
+            is_number: row.get("is_number"),
+            number: row.get("number"),
+            number_suffix: row.get("number_suffix"),
+            pr_name: row.get("pr_name"),
+            osm_name: row.get("osm_name"),
+            aq_name: row.get("aq_name"),
+            oda_name: row.get("oda_name"),
+            qo_name: row.get("qo_name"),
+            dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
+            is_in_pr: row.get("is_in_pr"),
+            is_in_qo: row.get("is_in_qo"),
+            is_in_osm: row.get("is_in_osm"),
+            is_in_oda: row.get("is_in_oda"),
+            is_in_dgeq: row.get("is_in_dgeq"),
+            is_in_aq: row.get("is_in_aq"),
+            note: row.get("note"),
+            is_ignored: row.get("is_ignored"),
+            ignored_reason: row.get("ignored_reason"),
+            is_errored: row.get("is_errored"),
+            error_reason: row.get("error_reason"),
+            is_missing_discriminator: row.get("is_missing_discriminator"),
+        })
+        .collect();
+
+    Ok(streets)
+}
