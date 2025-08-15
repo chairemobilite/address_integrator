@@ -34,7 +34,7 @@ const addressesViewName = 'dgeq_addresses';
 
 export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
-        CREATE OR REPLACE VIEW ${dgeqSchema}.${addressesViewName} AS
+        CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
             addr.no_sequence as no_sequence,
             o.no_sequence as no_sequence_odonym,
@@ -69,5 +69,5 @@ export const up = async function (knex: Knex): Promise<void> {
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    await knex.raw(`DROP VIEW IF EXISTS ${dgeqSchema}.${addressesViewName};`);
+    await knex.raw(`DROP VIEW IF EXISTS ${combinedSchema}.${addressesViewName};`);
 };

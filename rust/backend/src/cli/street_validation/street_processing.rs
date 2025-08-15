@@ -58,7 +58,7 @@ pub async fn process_perfect_matches(
                     );
 
                     // Collect all source-specific street names
-                    let (pr_name, osm_name, aq_name, stat_can_name, quebec_odonym_name, dgeq_no) =
+                    let (pr_name, osm_name, aq_name, stat_can_name, qo_name, dgeq_no) =
                         collect_source_names(
                             normalized,
                             all_parsed_streets_by_data_source,
@@ -73,7 +73,7 @@ pub async fn process_perfect_matches(
                         osm_name.as_deref(),
                         aq_name.as_deref(),
                         stat_can_name.as_deref(),
-                        quebec_odonym_name.as_deref(),
+                        qo_name.as_deref(),
                         dgeq_no,
                         Vec::new(),
                     )
@@ -130,14 +130,14 @@ fn collect_source_names(
     Option<String>, // openstreetmap_street
     Option<String>, // aq_route_street
     Option<String>, // stat_can_oda_street
-    Option<String>, // quebec_odonym_name
+    Option<String>, // qo_name
     Option<i32>,    // dgeq_odonym_no_sequence
 ) {
     let mut pr_name = None;
     let mut osm_name = None;
     let mut aq_name = None;
     let mut stat_can_name = None;
-    let mut quebec_odonym_name = None;
+    let mut qo_name = None;
     let mut dgeq_no = None;
 
     // Collect Property Registry name
@@ -171,7 +171,7 @@ fn collect_source_names(
     // Collect Quebec Odonym name
     if let Some(data_source) = all_parsed_streets_by_data_source.get("Quebec Odonyms") {
         if let Some(parsed_street) = data_source.get(normalized) {
-            quebec_odonym_name = Some(parsed_street.original.clone());
+            qo_name = Some(parsed_street.original.clone());
         }
     }
 
@@ -194,18 +194,11 @@ fn collect_source_names(
     if let Some(name) = &stat_can_name {
         all_names.push(name.clone());
     }
-    if let Some(name) = &quebec_odonym_name {
+    if let Some(name) = &qo_name {
         all_names.push(name.clone());
     }
 
-    (
-        pr_name,
-        osm_name,
-        aq_name,
-        stat_can_name,
-        quebec_odonym_name,
-        dgeq_no,
-    )
+    (pr_name, osm_name, aq_name, stat_can_name, qo_name, dgeq_no)
 }
 
 /// Find the original street name with proper capitalization and accents

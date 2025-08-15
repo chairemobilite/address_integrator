@@ -17,7 +17,7 @@ const streetNamesViewName = 'oda_street_names_by_municipality_code';
 
 export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
-        CREATE OR REPLACE VIEW ${odaSchema}.${addressesViewName} AS
+        CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
             oda.id as id,
             oda.original_id as original_id,
@@ -61,7 +61,7 @@ export const up = async function (knex: Knex): Promise<void> {
         LEFT JOIN ${odaSchema}.${streetNamesViewName} streets
             ON oda.id = ANY(streets.address_ids)
         LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c
-            ON oda.full_street_name = c.stat_can_oda_name
+            ON oda.full_street_name = c.oda_name
         WHERE oda.civic_number_with_suffix IS NOT NULL
             AND oda.civic_number_with_suffix != ''
             AND oda.civic_number_with_suffix ~ '^[0-9]+' -- Ensure civic number starts with a number
@@ -76,5 +76,5 @@ export const up = async function (knex: Knex): Promise<void> {
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    await knex.raw(`DROP VIEW IF EXISTS ${odaSchema}.${addressesViewName};`);
+    await knex.raw(`DROP VIEW IF EXISTS ${combinedSchema}.${addressesViewName};`);
 };

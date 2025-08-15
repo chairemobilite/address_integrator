@@ -220,17 +220,15 @@ pub async fn run_street_validator_cli(
             }
         };
 
-    // Update openstreetmap_name columns in combined_streets based on current OSM data (if user chose to import/update)
+    // Update osm_name columns in combined_streets based on current OSM data (if user chose to import/update)
     if should_import {
         println!();
         println!(
             "{}",
             "Updating OpenStreetMap data in combined streets...".cyan()
         );
-        match crate::db::combined::queries::update_openstreetmap_names_in_combined_streets(
-            municipality_code,
-        )
-        .await
+        match crate::db::combined::queries::update_osm_names_in_combined_streets(municipality_code)
+            .await
         {
             Ok((updated, cleared)) => {
                 if updated > 0 || cleared > 0 {

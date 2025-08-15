@@ -180,7 +180,7 @@ Each data source has its own schema with numbered migration files (YYYY_NNN_desc
 
 **Combined Streets Table** (`backend/src/db/combined/migrations/2025_002_createCombinedStreetsTables.ts`):
 - Consolidates validated street names from all sources
-- Tracks source presence with boolean flags (`in_property_registry`, `in_quebec_odonyms`, etc.)
+- Tracks source presence with boolean flags (`is_in_pr`, `is_in_qo`, etc.)
 - Stores parsed components (generic, specific, determinant, orientation, discriminator)
 - Links to source-specific foreign keys and names
 

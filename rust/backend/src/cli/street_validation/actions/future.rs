@@ -71,15 +71,15 @@ async fn create_combined_street_for_future(
     // Determine which sources this street appears in
     let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
 
-    let in_property_registry = sources.contains(&"Property Registry".to_string());
-    let in_quebec_odonyms = sources.contains(&"Quebec Odonyms".to_string());
-    let in_openstreetmap = sources.contains(&"OpenStreetMap".to_string());
-    let in_stat_can_oda = sources.contains(&"Statistics Canada ODA".to_string());
-    let in_dgeq = sources.contains(&"DGEQ".to_string());
-    let in_adresses_quebec = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_pr = sources.contains(&"Property Registry".to_string());
+    let is_in_qo = sources.contains(&"Quebec Odonyms".to_string());
+    let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
+    let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
+    let is_in_dgeq = sources.contains(&"DGEQ".to_string());
+    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
 
     // Collect source-specific field values
-    let property_registry_name = if in_property_registry {
+    let pr_name = if is_in_pr {
         all_parsed_streets_by_data_source
             .get("Property Registry")
             .and_then(|data| data.get(normalized))
@@ -88,7 +88,7 @@ async fn create_combined_street_for_future(
         None
     };
 
-    let openstreetmap_name = if in_openstreetmap {
+    let osm_name = if is_in_osm {
         all_parsed_streets_by_data_source
             .get("OpenStreetMap")
             .and_then(|data| data.get(normalized))
@@ -97,7 +97,7 @@ async fn create_combined_street_for_future(
         None
     };
 
-    let aq_route_name = if in_adresses_quebec {
+    let aq_name = if is_in_aq {
         all_parsed_streets_by_data_source
             .get("AQ Geo Routes")
             .and_then(|data| data.get(normalized))
@@ -106,7 +106,7 @@ async fn create_combined_street_for_future(
         None
     };
 
-    let stat_can_oda_name = if in_stat_can_oda {
+    let oda_name = if is_in_oda {
         all_parsed_streets_by_data_source
             .get("Statistics Canada ODA")
             .and_then(|data| data.get(normalized))
@@ -115,7 +115,7 @@ async fn create_combined_street_for_future(
         None
     };
 
-    let quebec_odonym_name = if in_quebec_odonyms {
+    let qo_name = if is_in_qo {
         all_parsed_streets_by_data_source
             .get("Quebec Odonyms")
             .and_then(|data| data.get(normalized))
@@ -124,7 +124,7 @@ async fn create_combined_street_for_future(
         None
     };
 
-    let dgeq_odonym_no_sequence = if in_dgeq {
+    let dgeq_odonym_no_sequence = if is_in_dgeq {
         all_streets_by_data_source
             .dgeq
             .get(normalized)
@@ -136,19 +136,14 @@ async fn create_combined_street_for_future(
     // Create the combined street with both source flags and source-specific data
     let new_street = CombinedStreet::new(parsed_street)
         .with_sources(
-            in_property_registry,
-            in_quebec_odonyms,
-            in_openstreetmap,
-            in_stat_can_oda,
-            in_dgeq,
-            in_adresses_quebec,
+            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
         )
         .with_source_names(
-            property_registry_name,
-            openstreetmap_name,
-            aq_route_name,
-            stat_can_oda_name,
-            quebec_odonym_name,
+            pr_name,
+            osm_name,
+            aq_name,
+            oda_name,
+            qo_name,
             dgeq_odonym_no_sequence,
         );
 
@@ -185,12 +180,12 @@ async fn create_future_validation(
     let parsed_street = parse_street(street_name, municipality_code)?;
 
     // Determine which sources this street appears in
-    let in_property_registry = sources.contains(&"Property Registry".to_string());
-    let in_quebec_odonyms = sources.contains(&"Quebec Odonyms".to_string());
-    let in_openstreetmap = sources.contains(&"OpenStreetMap".to_string());
-    let in_stat_can_oda = sources.contains(&"Statistics Canada ODA".to_string());
-    let in_dgeq = sources.contains(&"DGEQ".to_string());
-    let in_adresses_quebec = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_pr = sources.contains(&"Property Registry".to_string());
+    let is_in_qo = sources.contains(&"Quebec Odonyms".to_string());
+    let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
+    let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
+    let is_in_dgeq = sources.contains(&"DGEQ".to_string());
+    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
 
     // Create validation record using normalized name
     let validation = CombinedStreetValidation::new(
@@ -200,12 +195,7 @@ async fn create_future_validation(
         None,
     )
     .with_related_sources(
-        in_property_registry,
-        in_quebec_odonyms,
-        in_openstreetmap,
-        in_stat_can_oda,
-        in_dgeq,
-        in_adresses_quebec,
+        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
     )
     .with_action_details("Marked as proposed or under construction - recheck in the future")
     .with_combined_id(combined_street_id);

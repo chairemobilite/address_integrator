@@ -264,11 +264,11 @@ pub async fn save_street_validation(
 pub async fn save_perfect_match_combined_with_sources(
     street_name: &str,
     municipality_code: i32,
-    property_registry_name: Option<&str>,
-    openstreetmap_name: Option<&str>,
-    aq_route_name: Option<&str>,
-    stat_can_oda_name: Option<&str>,
-    quebec_odonym_name: Option<&str>,
+    pr_name: Option<&str>,
+    osm_name: Option<&str>,
+    aq_name: Option<&str>,
+    oda_name: Option<&str>,
+    qo_name: Option<&str>,
     dgeq_odonym_no_sequence: Option<i32>,
     alt_names: Vec<String>,
 ) -> Result<()> {
@@ -286,11 +286,11 @@ pub async fn save_perfect_match_combined_with_sources(
 
     // Add source-specific names
     new_combined = new_combined.with_source_names(
-        property_registry_name,
-        openstreetmap_name,
-        aq_route_name,
-        stat_can_oda_name,
-        quebec_odonym_name,
+        pr_name,
+        osm_name,
+        aq_name,
+        oda_name,
+        qo_name,
         dgeq_odonym_no_sequence,
     );
 
@@ -405,11 +405,11 @@ pub async fn save_errored_street(
     municipality_code: i32,
     _borough_code: Option<&str>, // Keep for API compatibility but not used in new approach
     reason: Option<&str>,
-    _property_registry_name: Option<&str>, // These source names are stored in the main combined_streets record
-    _openstreetmap_name: Option<&str>,
-    _aq_route_name: Option<&str>,
-    _stat_can_oda_name: Option<&str>,
-    _quebec_odonym_name: Option<&str>,
+    _pr_name: Option<&str>, // These source names are stored in the main combined_streets record
+    _osm_name: Option<&str>,
+    _aq_name: Option<&str>,
+    _oda_name: Option<&str>,
+    _qo_name: Option<&str>,
     _dgeq_odonym_no_sequence: Option<i32>,
     _sources: (bool, bool, bool, bool, bool, bool), // Source flags are in the main record
 ) -> Result<()> {

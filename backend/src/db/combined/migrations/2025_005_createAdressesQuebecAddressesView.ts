@@ -40,7 +40,7 @@ const addressesViewName = 'aq_addresses';
 
 export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
-        CREATE OR REPLACE VIEW ${aqSchema}.${addressesViewName} AS
+        CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
             addr.idadr,
             addr.idrte,
@@ -84,11 +84,11 @@ export const up = async function (knex: Knex): Promise<void> {
             c.corrected AS corrected_street_name,
             c.normalized AS normalized_street_name
         FROM ${aqSchema}.${aqAddressesTable} addr
-        JOIN ${aqSchema}.${aqPostalCodesTable} postal_codes_addresses ON addr.idadr::text = postal_codes_addresses.idadr::text
+        LEFT JOIN ${aqSchema}.${aqPostalCodesTable} postal_codes_addresses ON addr.idadr::text = postal_codes_addresses.idadr::text
         LEFT JOIN ${aqSchema}.${aqUnitsTable} units ON addr.idadr::text = units.idadr::text
-        JOIN ${aqSchema}.${aqPostalCodesTable} postal_codes_units ON units.idunite::text = postal_codes_units.idunite::text
+        LEFT JOIN ${aqSchema}.${aqPostalCodesTable} postal_codes_units ON units.idunite::text = postal_codes_units.idunite::text
         JOIN ${aqSchema}.${aqRoutesTable} routes ON addr.idrte::text = routes.idrte::text
-        LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c ON c.municipality_code = addr.codemun::integer AND c.aq_route_name::text =
+        LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c ON c.municipality_code = addr.codemun::integer AND c.aq_name::text =
             CASE
                 WHEN addr.coterte::text = 'G'::text THEN routes.street_name_left
                 WHEN addr.coterte::text = 'D'::text THEN routes.street_name_right
@@ -110,5 +110,5 @@ export const up = async function (knex: Knex): Promise<void> {
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    await knex.raw(`DROP VIEW IF EXISTS ${aqSchema}.${addressesViewName};`);
+    await knex.raw(`DROP VIEW IF EXISTS ${combinedSchema}.${addressesViewName};`);
 };

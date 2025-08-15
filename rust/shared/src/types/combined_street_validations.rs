@@ -80,12 +80,12 @@ pub struct CombinedStreetValidation {
     pub specific_similarity_percentage: Option<i16>,
     pub global_similarity_percentage: Option<i16>,
     pub municipality_code: i32,
-    pub related_to_property_registry: bool,
-    pub related_to_quebec_odonyms: bool,
-    pub related_to_openstreetmap: bool,
-    pub related_to_stat_can_oda: bool,
+    pub related_to_pr: bool,
+    pub related_to_qo: bool,
+    pub related_to_osm: bool,
+    pub related_to_oda: bool,
     pub related_to_dgeq: bool,
-    pub related_to_adresses_quebec: bool,
+    pub related_to_aq: bool,
     pub old_normalized: Option<String>,
     pub new_normalized: Option<String>,
 }
@@ -106,12 +106,12 @@ impl CombinedStreetValidation {
             specific_similarity_percentage: None,
             global_similarity_percentage: None,
             municipality_code,
-            related_to_property_registry: false,
-            related_to_quebec_odonyms: false,
-            related_to_openstreetmap: false,
-            related_to_stat_can_oda: false,
+            related_to_pr: false,
+            related_to_qo: false,
+            related_to_osm: false,
+            related_to_oda: false,
             related_to_dgeq: false,
-            related_to_adresses_quebec: false,
+            related_to_aq: false,
             old_normalized: old_normalized.map(|s| s.to_string()),
             new_normalized: new_normalized.map(|s| s.to_string()),
         }
@@ -127,12 +127,12 @@ impl CombinedStreetValidation {
         dgeq: bool,
         adresses_quebec: bool,
     ) -> Self {
-        self.related_to_property_registry = property_registry;
-        self.related_to_quebec_odonyms = quebec_odonyms;
-        self.related_to_openstreetmap = openstreetmap;
-        self.related_to_stat_can_oda = stat_can_oda;
+        self.related_to_pr = property_registry;
+        self.related_to_qo = quebec_odonyms;
+        self.related_to_osm = openstreetmap;
+        self.related_to_oda = stat_can_oda;
         self.related_to_dgeq = dgeq;
-        self.related_to_adresses_quebec = adresses_quebec;
+        self.related_to_aq = adresses_quebec;
         self
     }
 
@@ -246,11 +246,11 @@ mod tests {
         assert_eq!(record.specific_similarity_percentage, Some(86));
         assert_eq!(record.global_similarity_percentage, Some(72));
 
-        assert!(record.related_to_property_registry);
-        assert!(!record.related_to_quebec_odonyms);
-        assert!(record.related_to_openstreetmap);
-        assert!(!record.related_to_stat_can_oda);
+        assert!(record.related_to_pr);
+        assert!(!record.related_to_qo);
+        assert!(record.related_to_osm);
+        assert!(!record.related_to_oda);
         assert!(record.related_to_dgeq);
-        assert!(!record.related_to_adresses_quebec);
+        assert!(!record.related_to_aq);
     }
 }

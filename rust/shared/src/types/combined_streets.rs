@@ -41,18 +41,18 @@ pub struct CombinedStreet {
     pub is_number: bool,
     pub number: Option<i32>,
     pub number_suffix: Option<String>,
-    pub property_registry_name: Option<String>,
-    pub openstreetmap_name: Option<String>,
-    pub aq_route_name: Option<String>,
-    pub stat_can_oda_name: Option<String>,
-    pub quebec_odonym_name: Option<String>,
+    pub pr_name: Option<String>,
+    pub osm_name: Option<String>,
+    pub aq_name: Option<String>,
+    pub oda_name: Option<String>,
+    pub qo_name: Option<String>,
     pub dgeq_odonym_no_sequence: Option<i32>,
-    pub in_property_registry: bool,
-    pub in_quebec_odonyms: bool,
-    pub in_openstreetmap: bool,
-    pub in_stat_can_oda: bool,
-    pub in_dgeq: bool,
-    pub in_adresses_quebec: bool,
+    pub is_in_pr: bool,
+    pub is_in_qo: bool,
+    pub is_in_osm: bool,
+    pub is_in_oda: bool,
+    pub is_in_dgeq: bool,
+    pub is_in_aq: bool,
     pub note: Option<String>,
 
     // Status fields (consolidated from separate tables)
@@ -90,18 +90,18 @@ impl CombinedStreet {
             is_number: parsed_street.number.is_some(),
             number: parsed_street.number,
             number_suffix: parsed_street.number_suffix.clone(),
-            property_registry_name: None,
-            openstreetmap_name: None,
-            aq_route_name: None,
-            stat_can_oda_name: None,
-            quebec_odonym_name: None,
+            pr_name: None,
+            osm_name: None,
+            aq_name: None,
+            oda_name: None,
+            qo_name: None,
             dgeq_odonym_no_sequence: None,
-            in_property_registry: false,
-            in_quebec_odonyms: false,
-            in_openstreetmap: false,
-            in_stat_can_oda: false,
-            in_dgeq: false,
-            in_adresses_quebec: false,
+            is_in_pr: false,
+            is_in_qo: false,
+            is_in_osm: false,
+            is_in_oda: false,
+            is_in_dgeq: false,
+            is_in_aq: false,
             note: None,
             is_ignored: false,
             ignored_reason: None,
@@ -121,12 +121,12 @@ impl CombinedStreet {
         dgeq: bool,
         adresses_quebec: bool,
     ) -> Self {
-        self.in_property_registry = property_registry;
-        self.in_quebec_odonyms = quebec_odonyms;
-        self.in_openstreetmap = openstreetmap;
-        self.in_stat_can_oda = stat_can_oda;
-        self.in_dgeq = dgeq;
-        self.in_adresses_quebec = adresses_quebec;
+        self.is_in_pr = property_registry;
+        self.is_in_qo = quebec_odonyms;
+        self.is_in_osm = openstreetmap;
+        self.is_in_oda = stat_can_oda;
+        self.is_in_dgeq = dgeq;
+        self.is_in_aq = adresses_quebec;
         self
     }
 
@@ -140,11 +140,11 @@ impl CombinedStreet {
         quebec_odonym: Option<&str>,
         dgeq_odonym_no: Option<i32>,
     ) -> Self {
-        self.property_registry_name = property_registry.map(|s| s.to_string());
-        self.openstreetmap_name = openstreetmap.map(|s| s.to_string());
-        self.aq_route_name = aq_route.map(|s| s.to_string());
-        self.stat_can_oda_name = stat_can_oda.map(|s| s.to_string());
-        self.quebec_odonym_name = quebec_odonym.map(|s| s.to_string());
+        self.pr_name = property_registry.map(|s| s.to_string());
+        self.osm_name = openstreetmap.map(|s| s.to_string());
+        self.aq_name = aq_route.map(|s| s.to_string());
+        self.oda_name = stat_can_oda.map(|s| s.to_string());
+        self.qo_name = quebec_odonym.map(|s| s.to_string());
         self.dgeq_odonym_no_sequence = dgeq_odonym_no;
         self
     }

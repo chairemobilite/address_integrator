@@ -34,7 +34,7 @@ pub async fn process_error_action(
     };
 
     // Collect source information
-    let (pr_name, osm_name, aq_name, stat_can_name, quebec_odonym_name, dgeq_no, sources_flags) =
+    let (pr_name, osm_name, aq_name, stat_can_name, qo_name, dgeq_no, sources_flags) =
         collect_source_info(
             normalized,
             sources,
@@ -53,7 +53,7 @@ pub async fn process_error_action(
         osm_name.as_deref(),
         aq_name.as_deref(),
         stat_can_name.as_deref(),
-        quebec_odonym_name.as_deref(),
+        qo_name.as_deref(),
         dgeq_no,
         sources_flags,
     )
@@ -69,11 +69,11 @@ fn collect_source_info(
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> (
-    Option<String>,                       // property_registry_name
-    Option<String>,                       // openstreetmap_name
+    Option<String>,                       // pr_name
+    Option<String>,                       // osm_name
     Option<String>,                       // aq_name
     Option<String>,                       // stat_can_name
-    Option<String>,                       // quebec_odonym_name
+    Option<String>,                       // qo_name
     Option<i32>,                          // dgeq_no
     (bool, bool, bool, bool, bool, bool), // source flags
 ) {
@@ -81,7 +81,7 @@ fn collect_source_info(
     let mut osm_name = None;
     let mut aq_name = None;
     let mut stat_can_name = None;
-    let mut quebec_odonym_name = None;
+    let mut qo_name = None;
     let mut dgeq_no = None;
 
     // Determine which sources have this street
@@ -132,7 +132,7 @@ fn collect_source_info(
     if has_qo {
         if let Some(data_source) = all_parsed_streets_by_data_source.get("Quebec Odonyms") {
             if let Some(parsed_street) = data_source.get(normalized) {
-                quebec_odonym_name = Some(parsed_street.original.clone());
+                qo_name = Some(parsed_street.original.clone());
             }
         }
     }
@@ -149,7 +149,7 @@ fn collect_source_info(
         osm_name,
         aq_name,
         stat_can_name,
-        quebec_odonym_name,
+        qo_name,
         dgeq_no,
         (has_pr, has_qo, has_osm, has_oda, has_dgeq, has_aq),
     )

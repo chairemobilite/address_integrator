@@ -40,7 +40,7 @@ const combinedStreetsTable = process.env.DB_COMBINED_TABLE_STREETS;
 
 export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
-        CREATE OR REPLACE VIEW ${propertyRegistrySchema}.${addressesViewName} AS
+        CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
             pr.id_provinc as id_provinc,
             c.id as combined_id,
@@ -90,19 +90,19 @@ export const up = async function (knex: Knex): Promise<void> {
             c.corrected as corrected_street_name,
             c.normalized as normalized_street_name
         FROM ${propertyRegistrySchema}.${propertyRegistryTable} pr
-        JOIN ${addressesTableName} addr ON pr.id_provinc = addr.id_provinc
-        LEFT JOIN ${streetNamesViewName} streets
+        JOIN ${propertyRegistrySchema}.${addressesTableName} addr ON pr.id_provinc = addr.id_provinc
+        LEFT JOIN ${propertyRegistrySchema}.${streetNamesViewName} streets
             ON pr.code_int = streets.municipality_code
             AND pr.id_provinc = ANY(streets.id_provincs)
-        LEFT JOIN ${codeGeneriqueAdresseTableName} cga
+        LEFT JOIN ${propertyRegistrySchema}.${codeGeneriqueAdresseTableName} cga
             ON addr.code_generique_adresse = cga.code
-        LEFT JOIN ${codeLienAdresseTableName} cla
+        LEFT JOIN ${propertyRegistrySchema}.${codeLienAdresseTableName} cla
             ON addr.code_lien_adresse = cla.code
-        LEFT JOIN ${codeOrientationAdresseTableName} coa
+        LEFT JOIN ${propertyRegistrySchema}.${codeOrientationAdresseTableName} coa
             ON addr.code_orientation_adresse = coa.code
         LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c
             ON pr.code_int = c.municipality_code
-            AND c.property_registry_name = COALESCE(streets.street_name, addr.address_street_name)
+            AND c.pr_name = COALESCE(streets.street_name, addr.address_street_name)
         WHERE pr.code_int IS NOT NULL
             AND addr.address_street_name IS NOT NULL
             AND addr.address_street_name != ''
@@ -116,5 +116,5 @@ export const up = async function (knex: Knex): Promise<void> {
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    await knex.raw(`DROP VIEW IF EXISTS ${propertyRegistrySchema}.${addressesViewName};`);
+    await knex.raw(`DROP VIEW IF EXISTS ${combinedSchema}.${addressesViewName};`);
 };

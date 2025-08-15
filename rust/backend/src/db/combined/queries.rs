@@ -27,10 +27,10 @@ pub async fn insert_combined(
             discriminator, discriminator_normalized,
             postal_full_name, sign_name, postal_municipality_name, alt_names,
             is_number, number, number_suffix,
-            property_registry_name, openstreetmap_name, aq_route_name,
-            stat_can_oda_name, quebec_odonym_name, dgeq_odonym_no_sequence,
-            in_property_registry, in_quebec_odonyms, in_openstreetmap, in_stat_can_oda,
-            in_dgeq, in_adresses_quebec, note,
+            pr_name, osm_name, aq_name,
+            oda_name, qo_name, dgeq_odonym_no_sequence,
+            is_in_pr, is_in_qo, is_in_osm, is_in_oda,
+            is_in_dgeq, is_in_aq, note,
             is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
@@ -64,18 +64,18 @@ pub async fn insert_combined(
         .bind(street.is_number)
         .bind(street.number)
         .bind(&street.number_suffix)
-        .bind(&street.property_registry_name)
-        .bind(&street.openstreetmap_name)
-        .bind(&street.aq_route_name)
-        .bind(&street.stat_can_oda_name)
-        .bind(&street.quebec_odonym_name)
+        .bind(&street.pr_name)
+        .bind(&street.osm_name)
+        .bind(&street.aq_name)
+        .bind(&street.oda_name)
+        .bind(&street.qo_name)
         .bind(street.dgeq_odonym_no_sequence)
-        .bind(street.in_property_registry)
-        .bind(street.in_quebec_odonyms)
-        .bind(street.in_openstreetmap)
-        .bind(street.in_stat_can_oda)
-        .bind(street.in_dgeq)
-        .bind(street.in_adresses_quebec)
+        .bind(street.is_in_pr)
+        .bind(street.is_in_qo)
+        .bind(street.is_in_osm)
+        .bind(street.is_in_oda)
+        .bind(street.is_in_dgeq)
+        .bind(street.is_in_aq)
         .bind(&street.note)
         .bind(street.is_ignored)
         .bind(&street.ignored_reason)
@@ -97,9 +97,9 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
         r#"
         INSERT INTO {} (
             combined_street_id, action, action_details, specific_similarity_percentage,
-            global_similarity_percentage, municipality_code, related_to_property_registry,
-            related_to_quebec_odonyms, related_to_openstreetmap, related_to_stat_can_oda,
-            related_to_dgeq, related_to_adresses_quebec, old_normalized, new_normalized
+            global_similarity_percentage, municipality_code, related_to_pr,
+            related_to_qo, related_to_osm, related_to_oda,
+            related_to_dgeq, related_to_aq, old_normalized, new_normalized
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         RETURNING id
         "#,
@@ -113,12 +113,12 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
         .bind(action.specific_similarity_percentage)
         .bind(action.global_similarity_percentage)
         .bind(action.municipality_code)
-        .bind(action.related_to_property_registry)
-        .bind(action.related_to_quebec_odonyms)
-        .bind(action.related_to_openstreetmap)
-        .bind(action.related_to_stat_can_oda)
+        .bind(action.related_to_pr)
+        .bind(action.related_to_qo)
+        .bind(action.related_to_osm)
+        .bind(action.related_to_oda)
         .bind(action.related_to_dgeq)
-        .bind(action.related_to_adresses_quebec)
+        .bind(action.related_to_aq)
         .bind(&action.old_normalized)
         .bind(&action.new_normalized)
         .fetch_one(&pool)
@@ -159,12 +159,12 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
                 action_details = COALESCE($2, action_details),
                 specific_similarity_percentage = COALESCE($3, specific_similarity_percentage),
                 global_similarity_percentage = COALESCE($4, global_similarity_percentage),
-                related_to_property_registry = CASE WHEN $5 THEN TRUE ELSE related_to_property_registry END,
-                related_to_quebec_odonyms = CASE WHEN $6 THEN TRUE ELSE related_to_quebec_odonyms END,
-                related_to_openstreetmap = CASE WHEN $7 THEN TRUE ELSE related_to_openstreetmap END,
-                related_to_stat_can_oda = CASE WHEN $8 THEN TRUE ELSE related_to_stat_can_oda END,
+                related_to_pr = CASE WHEN $5 THEN TRUE ELSE related_to_pr END,
+                related_to_qo = CASE WHEN $6 THEN TRUE ELSE related_to_qo END,
+                related_to_osm = CASE WHEN $7 THEN TRUE ELSE related_to_osm END,
+                related_to_oda = CASE WHEN $8 THEN TRUE ELSE related_to_oda END,
                 related_to_dgeq = CASE WHEN $9 THEN TRUE ELSE related_to_dgeq END,
-                related_to_adresses_quebec = CASE WHEN $10 THEN TRUE ELSE related_to_adresses_quebec END,
+                related_to_aq = CASE WHEN $10 THEN TRUE ELSE related_to_aq END,
                 new_normalized = COALESCE($11, new_normalized)
             WHERE id = $12
             "#,
@@ -176,12 +176,12 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
             .bind(&action.action_details)
             .bind(action.specific_similarity_percentage)
             .bind(action.global_similarity_percentage)
-            .bind(action.related_to_property_registry)
-            .bind(action.related_to_quebec_odonyms)
-            .bind(action.related_to_openstreetmap)
-            .bind(action.related_to_stat_can_oda)
+            .bind(action.related_to_pr)
+            .bind(action.related_to_qo)
+            .bind(action.related_to_osm)
+            .bind(action.related_to_oda)
             .bind(action.related_to_dgeq)
-            .bind(action.related_to_adresses_quebec)
+            .bind(action.related_to_aq)
             .bind(&action.new_normalized)
             .bind(id)
             .execute(&pool)
@@ -281,10 +281,10 @@ pub async fn get_validations_by_old_normalized_by_municipality(
         r#"
         SELECT v.id, v.combined_street_id, v.action, v.action_details, 
         v.specific_similarity_percentage, v.global_similarity_percentage, 
-        v.municipality_code, v.related_to_property_registry,
-        v.related_to_quebec_odonyms, v.related_to_openstreetmap, 
-        v.related_to_stat_can_oda, v.related_to_dgeq, 
-        v.related_to_adresses_quebec, v.old_normalized, v.new_normalized,
+        v.municipality_code, v.related_to_pr,
+        v.related_to_qo, v.related_to_osm, 
+        v.related_to_oda, v.related_to_dgeq, 
+        v.related_to_aq, v.old_normalized, v.new_normalized,
         s.normalized
         FROM {} v
         LEFT JOIN {} s ON v.combined_street_id = s.id
@@ -313,12 +313,12 @@ pub async fn get_validations_by_old_normalized_by_municipality(
             specific_similarity_percentage: row.get("specific_similarity_percentage"),
             global_similarity_percentage: row.get("global_similarity_percentage"),
             municipality_code: row.get("municipality_code"),
-            related_to_property_registry: row.get("related_to_property_registry"),
-            related_to_quebec_odonyms: row.get("related_to_quebec_odonyms"),
-            related_to_openstreetmap: row.get("related_to_openstreetmap"),
-            related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
+            related_to_pr: row.get("related_to_pr"),
+            related_to_qo: row.get("related_to_qo"),
+            related_to_osm: row.get("related_to_osm"),
+            related_to_oda: row.get("related_to_oda"),
             related_to_dgeq: row.get("related_to_dgeq"),
-            related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
+            related_to_aq: row.get("related_to_aq"),
             old_normalized: row.get("old_normalized"),
             new_normalized: row.get("new_normalized"),
         };
@@ -361,10 +361,10 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
         r#"
         SELECT id, combined_street_id, action, action_details, 
         specific_similarity_percentage, global_similarity_percentage, 
-        municipality_code, related_to_property_registry,
-        related_to_quebec_odonyms, related_to_openstreetmap, 
-        related_to_stat_can_oda, related_to_dgeq, 
-        related_to_adresses_quebec, old_normalized, new_normalized
+        municipality_code, related_to_pr,
+        related_to_qo, related_to_osm, 
+        related_to_oda, related_to_dgeq, 
+        related_to_aq, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -382,12 +382,12 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
         specific_similarity_percentage: row.get("specific_similarity_percentage"),
         global_similarity_percentage: row.get("global_similarity_percentage"),
         municipality_code: row.get("municipality_code"),
-        related_to_property_registry: row.get("related_to_property_registry"),
-        related_to_quebec_odonyms: row.get("related_to_quebec_odonyms"),
-        related_to_openstreetmap: row.get("related_to_openstreetmap"),
-        related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
+        related_to_pr: row.get("related_to_pr"),
+        related_to_qo: row.get("related_to_qo"),
+        related_to_osm: row.get("related_to_osm"),
+        related_to_oda: row.get("related_to_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
-        related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
+        related_to_aq: row.get("related_to_aq"),
         old_normalized: row.get("old_normalized"),
         new_normalized: row.get("new_normalized"),
     });
@@ -403,10 +403,10 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
         r#"
         SELECT id, combined_street_id, action, action_details, 
         specific_similarity_percentage, global_similarity_percentage, 
-        municipality_code, related_to_property_registry,
-        related_to_quebec_odonyms, related_to_openstreetmap, 
-        related_to_stat_can_oda, related_to_dgeq, 
-        related_to_adresses_quebec, old_normalized, new_normalized
+        municipality_code, related_to_pr,
+        related_to_qo, related_to_osm, 
+        related_to_oda, related_to_dgeq, 
+        related_to_aq, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -424,12 +424,12 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
         specific_similarity_percentage: row.get("specific_similarity_percentage"),
         global_similarity_percentage: row.get("global_similarity_percentage"),
         municipality_code: row.get("municipality_code"),
-        related_to_property_registry: row.get("related_to_property_registry"),
-        related_to_quebec_odonyms: row.get("related_to_quebec_odonyms"),
-        related_to_openstreetmap: row.get("related_to_openstreetmap"),
-        related_to_stat_can_oda: row.get("related_to_stat_can_oda"),
+        related_to_pr: row.get("related_to_pr"),
+        related_to_qo: row.get("related_to_qo"),
+        related_to_osm: row.get("related_to_osm"),
+        related_to_oda: row.get("related_to_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
-        related_to_adresses_quebec: row.get("related_to_adresses_quebec"),
+        related_to_aq: row.get("related_to_aq"),
         old_normalized: row.get("old_normalized"),
         new_normalized: row.get("new_normalized"),
     });
@@ -501,11 +501,11 @@ pub async fn get_combined_streets_by_municipality(
             determinant, determinant_normalized, orientation, orientation_normalized,
             discriminator, discriminator_normalized,
             postal_full_name, sign_name, postal_municipality_name, alt_names,
-            is_number, "number", number_suffix, property_registry_name,
-            openstreetmap_name, aq_route_name, stat_can_oda_name,
-            quebec_odonym_name, dgeq_odonym_no_sequence, in_property_registry,
-            in_quebec_odonyms, in_openstreetmap, in_stat_can_oda, in_dgeq,
-            in_adresses_quebec, note,
+            is_number, "number", number_suffix, pr_name,
+            osm_name, aq_name, oda_name,
+            qo_name, dgeq_odonym_no_sequence, is_in_pr,
+            is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
+            is_in_aq, note,
             is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
         FROM {}
         WHERE municipality_code = $1
@@ -546,18 +546,18 @@ pub async fn get_combined_streets_by_municipality(
             is_number: row.get("is_number"),
             number: row.get("number"),
             number_suffix: row.get("number_suffix"),
-            property_registry_name: row.get("property_registry_name"),
-            openstreetmap_name: row.get("openstreetmap_name"),
-            aq_route_name: row.get("aq_route_name"),
-            stat_can_oda_name: row.get("stat_can_oda_name"),
-            quebec_odonym_name: row.get("quebec_odonym_name"),
+            pr_name: row.get("pr_name"),
+            osm_name: row.get("osm_name"),
+            aq_name: row.get("aq_name"),
+            oda_name: row.get("oda_name"),
+            qo_name: row.get("qo_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
-            in_property_registry: row.get("in_property_registry"),
-            in_quebec_odonyms: row.get("in_quebec_odonyms"),
-            in_openstreetmap: row.get("in_openstreetmap"),
-            in_stat_can_oda: row.get("in_stat_can_oda"),
-            in_dgeq: row.get("in_dgeq"),
-            in_adresses_quebec: row.get("in_adresses_quebec"),
+            is_in_pr: row.get("is_in_pr"),
+            is_in_qo: row.get("is_in_qo"),
+            is_in_osm: row.get("is_in_osm"),
+            is_in_oda: row.get("is_in_oda"),
+            is_in_dgeq: row.get("is_in_dgeq"),
+            is_in_aq: row.get("is_in_aq"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),
@@ -583,11 +583,11 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             determinant, determinant_normalized, orientation, orientation_normalized,
             discriminator, discriminator_normalized,
             postal_full_name, sign_name, postal_municipality_name, alt_names,
-            is_number, "number", number_suffix, property_registry_name,
-            openstreetmap_name, aq_route_name, stat_can_oda_name,
-            quebec_odonym_name, dgeq_odonym_no_sequence, in_property_registry,
-            in_quebec_odonyms, in_openstreetmap, in_stat_can_oda, in_dgeq,
-            in_adresses_quebec, note,
+            is_number, "number", number_suffix, pr_name,
+            osm_name, aq_name, oda_name,
+            qo_name, dgeq_odonym_no_sequence, is_in_pr,
+            is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
+            is_in_aq, note,
             is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
         FROM {}
         WHERE municipality_code IS NULL
@@ -625,18 +625,18 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             is_number: row.get("is_number"),
             number: row.get("number"),
             number_suffix: row.get("number_suffix"),
-            property_registry_name: row.get("property_registry_name"),
-            openstreetmap_name: row.get("openstreetmap_name"),
-            aq_route_name: row.get("aq_route_name"),
-            stat_can_oda_name: row.get("stat_can_oda_name"),
-            quebec_odonym_name: row.get("quebec_odonym_name"),
+            pr_name: row.get("pr_name"),
+            osm_name: row.get("osm_name"),
+            aq_name: row.get("aq_name"),
+            oda_name: row.get("oda_name"),
+            qo_name: row.get("qo_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
-            in_property_registry: row.get("in_property_registry"),
-            in_quebec_odonyms: row.get("in_quebec_odonyms"),
-            in_openstreetmap: row.get("in_openstreetmap"),
-            in_stat_can_oda: row.get("in_stat_can_oda"),
-            in_dgeq: row.get("in_dgeq"),
-            in_adresses_quebec: row.get("in_adresses_quebec"),
+            is_in_pr: row.get("is_in_pr"),
+            is_in_qo: row.get("is_in_qo"),
+            is_in_osm: row.get("is_in_osm"),
+            is_in_oda: row.get("is_in_oda"),
+            is_in_dgeq: row.get("is_in_dgeq"),
+            is_in_aq: row.get("is_in_aq"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),
@@ -695,18 +695,18 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
                 is_number = COALESCE($17, is_number),
                 "number" = COALESCE($18, "number"),
                 number_suffix = COALESCE($19, number_suffix),
-                property_registry_name = COALESCE($20, property_registry_name),
-                openstreetmap_name = COALESCE($21, openstreetmap_name),
-                aq_route_name = COALESCE($22, aq_route_name),
-                stat_can_oda_name = COALESCE($23, stat_can_oda_name),
-                quebec_odonym_name = COALESCE($24, quebec_odonym_name),
+                pr_name = COALESCE($20, pr_name),
+                osm_name = COALESCE($21, osm_name),
+                aq_name = COALESCE($22, aq_name),
+                oda_name = COALESCE($23, oda_name),
+                qo_name = COALESCE($24, qo_name),
                 dgeq_odonym_no_sequence = COALESCE($25, dgeq_odonym_no_sequence),
-                in_property_registry = CASE WHEN $26 THEN TRUE ELSE in_property_registry END,
-                in_quebec_odonyms = CASE WHEN $27 THEN TRUE ELSE in_quebec_odonyms END,
-                in_openstreetmap = CASE WHEN $28 THEN TRUE ELSE in_openstreetmap END,
-                in_stat_can_oda = CASE WHEN $29 THEN TRUE ELSE in_stat_can_oda END,
-                in_dgeq = CASE WHEN $30 THEN TRUE ELSE in_dgeq END,
-                in_adresses_quebec = CASE WHEN $31 THEN TRUE ELSE in_adresses_quebec END,
+                is_in_pr = CASE WHEN $26 THEN TRUE ELSE is_in_pr END,
+                is_in_qo = CASE WHEN $27 THEN TRUE ELSE is_in_qo END,
+                is_in_osm = CASE WHEN $28 THEN TRUE ELSE is_in_osm END,
+                is_in_oda = CASE WHEN $29 THEN TRUE ELSE is_in_oda END,
+                is_in_dgeq = CASE WHEN $30 THEN TRUE ELSE is_in_dgeq END,
+                is_in_aq = CASE WHEN $31 THEN TRUE ELSE is_in_aq END,
                 note = COALESCE($32, note),
                 is_ignored = COALESCE($33, is_ignored),
                 ignored_reason = COALESCE($34, ignored_reason),
@@ -738,18 +738,18 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
             .bind(street.is_number)
             .bind(street.number)
             .bind(&street.number_suffix)
-            .bind(&street.property_registry_name)
-            .bind(&street.openstreetmap_name)
-            .bind(&street.aq_route_name)
-            .bind(&street.stat_can_oda_name)
-            .bind(&street.quebec_odonym_name)
+            .bind(&street.pr_name)
+            .bind(&street.osm_name)
+            .bind(&street.aq_name)
+            .bind(&street.oda_name)
+            .bind(&street.qo_name)
             .bind(street.dgeq_odonym_no_sequence)
-            .bind(street.in_property_registry)
-            .bind(street.in_quebec_odonyms)
-            .bind(street.in_openstreetmap)
-            .bind(street.in_stat_can_oda)
-            .bind(street.in_dgeq)
-            .bind(street.in_adresses_quebec)
+            .bind(street.is_in_pr)
+            .bind(street.is_in_qo)
+            .bind(street.is_in_osm)
+            .bind(street.is_in_oda)
+            .bind(street.is_in_dgeq)
+            .bind(street.is_in_aq)
             .bind(&street.note)
             .bind(street.is_ignored)
             .bind(&street.ignored_reason)
@@ -1248,12 +1248,12 @@ pub async fn get_unmatched_global_ignores() -> Result<Vec<(String, Option<String
     Ok(unmatched)
 }
 
-/// Update openstreetmap_name columns in combined_streets based on current OSM data
+/// Update osm_name columns in combined_streets based on current OSM data
 /// This function:
-/// 1. Sets openstreetmap_name for combined_streets that match OSM data but don't have it set
-/// 2. Clears openstreetmap_name for combined_streets that no longer exist in OSM data
-/// 3. Updates in_openstreetmap flag accordingly
-pub async fn update_openstreetmap_names_in_combined_streets(
+/// 1. Sets osm_name for combined_streets that match OSM data but don't have it set
+/// 2. Clears osm_name for combined_streets that no longer exist in OSM data
+/// 3. Updates is_in_osm flag accordingly
+pub async fn update_osm_names_in_combined_streets(
     municipality_code: i32,
 ) -> Result<(usize, usize)> {
     let pool = get_shared_pool(None).await;
@@ -1278,17 +1278,17 @@ pub async fn update_openstreetmap_names_in_combined_streets(
         osm_normalized_to_name.insert(parsed_street.normalized, osm_street.street_name.clone());
     }
 
-    // 1. Update combined_streets that should have openstreetmap_name set
+    // 1. Update combined_streets that should have osm_name set
     let update_query = format!(
         r#"
         UPDATE {} 
         SET 
-            openstreetmap_name = $2,
-            in_openstreetmap = true
+            osm_name = $2,
+            is_in_osm = true
         WHERE 
             municipality_code = $1 
             AND normalized = $3
-            AND (openstreetmap_name IS NULL OR openstreetmap_name != $2 OR in_openstreetmap = false)
+            AND (osm_name IS NULL OR osm_name != $2 OR is_in_osm = false)
         "#,
         combined_table
     );
@@ -1306,7 +1306,7 @@ pub async fn update_openstreetmap_names_in_combined_streets(
         updated_count += rows_affected as usize;
     }
 
-    // 2. Clear openstreetmap_name for streets that no longer exist in OSM
+    // 2. Clear osm_name for streets that no longer exist in OSM
     // Only do this if we have OSM data (to avoid clearing due to import errors)
     let cleared_count = if !osm_normalized_to_name.is_empty() {
         let placeholders: Vec<String> = (0..osm_normalized_to_name.len())
@@ -1317,11 +1317,11 @@ pub async fn update_openstreetmap_names_in_combined_streets(
             r#"
             UPDATE {} 
             SET 
-                openstreetmap_name = NULL,
-                in_openstreetmap = false
+                osm_name = NULL,
+                is_in_osm = false
             WHERE 
                 municipality_code = $1 
-                AND openstreetmap_name IS NOT NULL
+                AND osm_name IS NOT NULL
                 AND normalized NOT IN ({})
             "#,
             combined_table,
@@ -1338,20 +1338,20 @@ pub async fn update_openstreetmap_names_in_combined_streets(
         0
     };
 
-    // Step 3: Update validation records to set related_to_openstreetmap = true
-    // for ALL streets that have in_openstreetmap = true but validation records don't reflect this
+    // Step 3: Update validation records to set related_to_osm = true
+    // for ALL streets that have is_in_osm = true but validation records don't reflect this
     let validations_table = get_full_combined_street_validations_table();
     let update_validations_query = format!(
         r#"
         UPDATE {} cv
         SET 
-            related_to_openstreetmap = true
+            related_to_osm = true
         FROM {} cs
         WHERE 
             cv.combined_street_id = cs.id
             AND cs.municipality_code = $1
-            AND cs.in_openstreetmap = true
-            AND cv.related_to_openstreetmap = false
+            AND cs.is_in_osm = true
+            AND cv.related_to_osm = false
         "#,
         validations_table, combined_table
     );
@@ -1427,12 +1427,12 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
         SELECT DISTINCT normalized
         FROM {} cs
         WHERE cs.municipality_code = $1
-            AND cs.in_openstreetmap = true
-            AND cs.in_dgeq = false
-            AND cs.in_property_registry = false
-            AND cs.in_adresses_quebec = false
-            AND cs.in_quebec_odonyms = false
-            AND cs.in_stat_can_oda = false
+            AND cs.is_in_osm = true
+            AND cs.is_in_dgeq = false
+            AND cs.is_in_pr = false
+            AND cs.is_in_aq = false
+            AND cs.is_in_qo = false
+            AND cs.is_in_oda = false
         ORDER BY normalized
         "#,
         combined_table
@@ -1465,12 +1465,12 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
         SELECT csv.id, csv.old_normalized, csv.action
         FROM {} csv
         WHERE csv.municipality_code = $1
-            AND csv.related_to_openstreetmap = true
+            AND csv.related_to_osm = true
             AND csv.related_to_dgeq = false
-            AND csv.related_to_property_registry = false
-            AND csv.related_to_adresses_quebec = false
-            AND csv.related_to_quebec_odonyms = false
-            AND csv.related_to_stat_can_oda = false
+            AND csv.related_to_pr = false
+            AND csv.related_to_aq = false
+            AND csv.related_to_qo = false
+            AND csv.related_to_oda = false
             AND csv.old_normalized IS NOT NULL
         ORDER BY csv.old_normalized
         "#,
@@ -1541,12 +1541,12 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
         r#"
         DELETE FROM {} cv
         WHERE cv.municipality_code = $1
-            AND cv.related_to_openstreetmap = true
+            AND cv.related_to_osm = true
             AND cv.related_to_dgeq = false
-            AND cv.related_to_property_registry = false
-            AND cv.related_to_adresses_quebec = false
-            AND cv.related_to_quebec_odonyms = false
-            AND cv.related_to_stat_can_oda = false
+            AND cv.related_to_pr = false
+            AND cv.related_to_aq = false
+            AND cv.related_to_qo = false
+            AND cv.related_to_oda = false
             AND cv.old_normalized NOT IN ({})
         "#,
         validations_table,
@@ -1568,12 +1568,12 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
         r#"
         DELETE FROM {} cs
         WHERE cs.municipality_code = $1
-            AND cs.in_openstreetmap = true
-            AND cs.in_dgeq = false
-            AND cs.in_property_registry = false
-            AND cs.in_adresses_quebec = false
-            AND cs.in_quebec_odonyms = false
-            AND cs.in_stat_can_oda = false
+            AND cs.is_in_osm = true
+            AND cs.is_in_dgeq = false
+            AND cs.is_in_pr = false
+            AND cs.is_in_aq = false
+            AND cs.is_in_qo = false
+            AND cs.is_in_oda = false
             AND cs.normalized NOT IN ({})
         "#,
         combined_table,

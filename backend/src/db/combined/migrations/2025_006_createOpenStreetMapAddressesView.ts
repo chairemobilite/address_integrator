@@ -21,10 +21,11 @@ const osmAddressesTable = process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES;
 const combinedSchema = process.env.DB_COMBINED_SCHEMA;
 const combinedStreetsTable = process.env.DB_COMBINED_TABLE_STREETS;
 const addressesViewName = 'osm_addresses';
+const streetNamesViewName = 'osm_street_names_by_municipality_code';
 
 export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
-        CREATE OR REPLACE VIEW ${osmSchema}.${addressesViewName} AS
+        CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
             addr.id as id,
             addr.osm_id as osm_id,
@@ -65,12 +66,12 @@ export const up = async function (knex: Knex): Promise<void> {
             c.corrected as corrected_street_name,
             c.normalized as normalized_street_name
         FROM ${osmSchema}.${osmAddressesTable} addr
-        LEFT JOIN ${osmSchema}.osm_street_names_by_municipality_code streets
+        LEFT JOIN ${osmSchema}.${streetNamesViewName} streets
             ON addr.municipality_code = streets.municipality_code
             AND addr.street = streets.street_name
         LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c
             ON addr.municipality_code = c.municipality_code
-            AND c.openstreetmap_name = COALESCE(streets.street_name, addr.street)
+            AND c.osm_name = COALESCE(streets.street_name, addr.street)
         WHERE addr.municipality_code IS NOT NULL
             AND addr.street IS NOT NULL 
             AND addr.street != ''
@@ -86,5 +87,5 @@ export const up = async function (knex: Knex): Promise<void> {
 };
 
 export const down = async function (knex: Knex): Promise<void> {
-    await knex.raw(`DROP VIEW IF EXISTS ${osmSchema}.${addressesViewName};`);
+    await knex.raw(`DROP VIEW IF EXISTS ${combinedSchema}.${addressesViewName};`);
 };

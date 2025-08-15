@@ -1,7 +1,7 @@
 mod common;
 use backend::cli::import_osm::check_existing_osm_data;
 use backend::db::combined::connection::get_full_combined_streets_table;
-use backend::db::combined::queries::update_openstreetmap_names_in_combined_streets;
+use backend::db::combined::queries::update_osm_names_in_combined_streets;
 use backend::db::openstreetmap::connection::{
     get_localized_tags_table, get_schema, get_streets_table,
 };
@@ -318,7 +318,7 @@ async fn insert_test_combined_street(
     let id: i32 = sqlx::query_scalar(&format!(
         r#"
         INSERT INTO {} (
-            municipality_code, corrected, normalized, openstreetmap_name, in_openstreetmap,
+            municipality_code, corrected, normalized, osm_name, is_in_osm,
             is_ignored, is_errored, is_missing_discriminator
         ) VALUES (
             $1, $2, $3, $4, $5, false, false, false
@@ -363,7 +363,7 @@ async fn cleanup_test_combined_streets(pool: &Pool<Postgres>) -> Result<(), sqlx
 }
 
 #[tokio::test]
-async fn test_update_openstreetmap_names_in_combined_streets() {
+async fn test_update_osm_names_in_combined_streets() {
     skip_if_no_integration_tests!();
 
     let pool = common::create_test_pool().await;
@@ -413,7 +413,7 @@ async fn test_update_openstreetmap_names_in_combined_streets() {
     .expect("Failed to insert combined street");
 
     // Run the update function
-    let result = update_openstreetmap_names_in_combined_streets(municipality_code).await;
+    let result = update_osm_names_in_combined_streets(municipality_code).await;
 
     // Cleanup test data
     cleanup_test_data(&pool)
@@ -439,7 +439,7 @@ async fn test_update_openstreetmap_names_in_combined_streets() {
 }
 
 #[tokio::test]
-async fn test_update_openstreetmap_names_empty_osm_data() {
+async fn test_update_osm_names_empty_osm_data() {
     skip_if_no_integration_tests!();
 
     let pool = common::create_test_pool().await;
@@ -465,7 +465,7 @@ async fn test_update_openstreetmap_names_empty_osm_data() {
     .expect("Failed to insert combined street");
 
     // Run the update function with empty OSM data
-    let result = update_openstreetmap_names_in_combined_streets(municipality_code).await;
+    let result = update_osm_names_in_combined_streets(municipality_code).await;
 
     // Cleanup
     cleanup_test_combined_streets(&pool)
@@ -569,7 +569,7 @@ async fn test_check_existing_osm_data_empty() {
 }
 
 #[tokio::test]
-async fn test_update_openstreetmap_names_multiple_streets() {
+async fn test_update_osm_names_multiple_streets() {
     skip_if_no_integration_tests!();
 
     let pool = common::create_test_pool().await;
@@ -642,7 +642,7 @@ async fn test_update_openstreetmap_names_multiple_streets() {
     .expect("Failed to insert second combined street");
 
     // Run the update function
-    let result = update_openstreetmap_names_in_combined_streets(municipality_code).await;
+    let result = update_osm_names_in_combined_streets(municipality_code).await;
 
     // Cleanup test data
     sqlx::query(&format!(

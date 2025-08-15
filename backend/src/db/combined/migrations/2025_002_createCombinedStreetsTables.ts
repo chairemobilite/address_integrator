@@ -9,7 +9,12 @@ if (!process.env.DB_COMBINED_TABLE_STREETS) {
     throw new Error('DB_COMBINED_TABLE_STREETS is not set');
 }
 
+if (!process.env.DB_COMBINED_TABLE_STREET_VALIDATIONS) {
+    throw new Error('DB_COMBINED_TABLE_STREET_VALIDATIONS is not set');
+}
+
 const combinedStreetsTableName = process.env.DB_COMBINED_TABLE_STREETS;
+const combinedStreetValidationsTableName = process.env.DB_COMBINED_TABLE_STREET_VALIDATIONS;
 
 if (!process.env.DB_DGEQ_SCHEMA) {
     throw new Error('DB_DGEQ_SCHEMA is not set');
@@ -68,11 +73,11 @@ export const up = async function (knex: Knex): Promise<void> {
         table.uuid('uuid').unique().notNullable().defaultTo(knex.raw('gen_random_uuid()'));
 
         // Basic street information
-        table.integer('municipality_code').notNullable();
+        table.integer('municipality_code').nullable(); // Nullable to support ignored/errored entries
         table.string('borough_code');
 
         // Original street information
-        table.string('corrected').notNullable(); // e.g. "Rue des Étoiles Ouest"
+        table.string('corrected').nullable(); // e.g. "Rue des Étoiles Ouest" - Nullable for ignored/errored entries
         table.string('normalized').notNullable(); // e.g. "rue des etoiles ouest"
 
         table.string('generic').nullable(); // e.g. "Rue"
@@ -98,21 +103,21 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('number_suffix').nullable(); // e.g. "e" in "100e Avenue"
 
         // Street names as foreign keys from the respective views
-        table.string('property_registry_name').nullable();
-        table.string('openstreetmap_name').nullable();
-        table.string('aq_route_name').nullable();
-        table.string('stat_can_oda_name').nullable();
-        table.string('quebec_odonym_name').nullable();
+        table.string('pr_name').nullable();
+        table.string('osm_name').nullable();
+        table.string('aq_name').nullable();
+        table.string('oda_name').nullable();
+        table.string('qo_name').nullable();
         // Other sources use IDs as foreign keys
         table.integer('dgeq_odonym_no_sequence').nullable();
 
         // Track which sources this street name appears in
-        table.boolean('in_property_registry').notNullable().defaultTo(false);
-        table.boolean('in_quebec_odonyms').notNullable().defaultTo(false);
-        table.boolean('in_openstreetmap').notNullable().defaultTo(false);
-        table.boolean('in_stat_can_oda').notNullable().defaultTo(false);
-        table.boolean('in_dgeq').notNullable().defaultTo(false);
-        table.boolean('in_adresses_quebec').notNullable().defaultTo(false);
+        table.boolean('is_in_pr').notNullable().defaultTo(false);
+        table.boolean('is_in_qo').notNullable().defaultTo(false);
+        table.boolean('is_in_osm').notNullable().defaultTo(false);
+        table.boolean('is_in_oda').notNullable().defaultTo(false);
+        table.boolean('is_in_dgeq').notNullable().defaultTo(false);
+        table.boolean('is_in_aq').notNullable().defaultTo(false);
 
         table
             .foreign('borough_code')
@@ -133,6 +138,13 @@ export const up = async function (knex: Knex): Promise<void> {
         // Note field
         table.string('note');
 
+        // Status tracking (consolidated from separate tables)
+        table.boolean('is_ignored').notNullable().defaultTo(false);
+        table.string('ignored_reason').nullable();
+        table.boolean('is_errored').notNullable().defaultTo(false);
+        table.string('error_reason').nullable();
+        table.boolean('is_missing_discriminator').notNullable().defaultTo(false);
+
         // Timestamps
         table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
         table.timestamp('updated_at');
@@ -143,26 +155,83 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('borough_code');
         table.index('normalized');
 
-        table.index('property_registry_name');
-        table.index('openstreetmap_name');
-        table.index('aq_route_name');
-        table.index('stat_can_oda_name');
+        table.index('pr_name');
+        table.index('osm_name');
+        table.index('aq_name');
+        table.index('oda_name');
         table.index('dgeq_odonym_no_sequence');
-        table.index('quebec_odonym_name');
+        table.index('qo_name');
 
-        table.index('in_property_registry');
-        table.index('in_quebec_odonyms');
-        table.index('in_openstreetmap');
-        table.index('in_stat_can_oda');
-        table.index('in_dgeq');
-        table.index('in_adresses_quebec');
+        table.index('is_in_pr');
+        table.index('is_in_qo');
+        table.index('is_in_osm');
+        table.index('is_in_oda');
+        table.index('is_in_dgeq');
+        table.index('is_in_aq');
+
+        // Status indexes
+        table.index('is_ignored');
+        table.index('is_errored');
+        table.index('is_missing_discriminator');
+    });
+
+    // Create combined street validations table
+    await knex.schema.createTable(combinedStreetValidationsTableName, (table) => {
+        table.increments('id').primary();
+        table
+            .integer('combined_street_id')
+            .unsigned()
+            .nullable()
+            .references('id')
+            .inTable(combinedStreetsTableName)
+            .onDelete('CASCADE');
+
+        // Validation action
+        table.string('action').notNullable(); // keep, replace, add_alternate, ignore_all, ignore_municipality, validate_later, edit
+        table.string('action_details').nullable(); // Additional details about the action (e.g., edited name)
+
+        // Similarity metrics at time of decision
+        table.smallint('specific_similarity_percentage').nullable();
+        table.smallint('global_similarity_percentage').nullable();
+
+        // Municipality info
+        table.integer('municipality_code').notNullable();
+
+        table.boolean('related_to_pr').notNullable().defaultTo(false);
+        table.boolean('related_to_qo').notNullable().defaultTo(false);
+        table.boolean('related_to_osm').notNullable().defaultTo(false);
+        table.boolean('related_to_oda').notNullable().defaultTo(false);
+        table.boolean('related_to_dgeq').notNullable().defaultTo(false);
+        table.boolean('related_to_aq').notNullable().defaultTo(false);
+
+        table.string('old_normalized').nullable();
+        table.string('new_normalized').nullable();
+
+        // Timestamps
+        table.timestamp('created_at').defaultTo(knex.raw('NOW()'));
+        table.timestamp('updated_at');
+
+        // Indexes
+        table.index('combined_street_id');
+        table.index('municipality_code');
+        table.index('related_to_pr');
+        table.index('related_to_qo');
+        table.index('related_to_osm');
+        table.index('related_to_oda');
+        table.index('related_to_dgeq');
+        table.index('related_to_aq');
+        table.index('old_normalized');
+        table.index('new_normalized');
+        table.index('action');
     });
 
     // Add update triggers to all tables
     await knex.raw(onUpdateTrigger(combinedStreetsTableName));
+    await knex.raw(onUpdateTrigger(combinedStreetValidationsTableName));
 };
 
 export const down = async function (knex: Knex): Promise<void> {
     // Drop tables in reverse order to handle foreign key constraints
-    await knex.schema.dropTable(combinedStreetsTableName);
+    await knex.schema.dropTableIfExists(combinedStreetValidationsTableName);
+    await knex.schema.dropTableIfExists(combinedStreetsTableName);
 };
