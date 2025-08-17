@@ -13,6 +13,8 @@ pub struct UniqueAddress {
     // Postal information from DGEQ (when available)
     pub postal_code: Option<String>,
     pub postal_municipality_name: Option<String>,
+    // Property Registry match type (when matched via advanced matching)
+    pub pr_match_type: Option<String>,
 }
 
 impl std::hash::Hash for UniqueAddress {
@@ -43,6 +45,7 @@ impl UniqueAddress {
             data_sources: HashSet::new(),
             postal_code: None,
             postal_municipality_name: None,
+            pr_match_type: None,
         }
     }
 
@@ -65,11 +68,17 @@ impl UniqueAddress {
             data_sources: HashSet::new(),
             postal_code,
             postal_municipality_name,
+            pr_match_type: None,
         }
     }
 
     pub fn add_data_source(&mut self, source: &str) {
         self.data_sources.insert(source.to_string());
+    }
+
+    /// Set the Property Registry match type for advanced matching scenarios
+    pub fn set_pr_match_type(&mut self, match_type: &str) {
+        self.pr_match_type = Some(match_type.to_string());
     }
 
     /// Get a unique key for this address combination

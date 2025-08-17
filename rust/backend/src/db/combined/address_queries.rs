@@ -3,7 +3,13 @@ use shared::types::address_validation::UniqueAddress;
 use sqlx::Row;
 use std::collections::HashMap;
 
-use super::connection::get_schema;
+use super::connection::{
+    get_full_aq_addresses_view, get_full_dgeq_addresses_view, get_full_oda_addresses_view,
+    get_full_osm_addresses_view, get_full_pr_addresses_view,
+};
+use super::property_registry_matching_helpers::{
+    apply_advanced_pr_matching, find_addresses_without_pr_match,
+};
 use crate::db::get_shared_pool;
 
 /// Helper function to extract unit_number from database row, handling both TEXT and INTEGER types
@@ -65,12 +71,55 @@ pub async fn fetch_addresses_for_street(
 
     for mut addr in pr_addresses {
         addr.add_data_source("Property Registry");
+        // Set match type for exact PR matches
+        addr.set_pr_match_type("exact_match");
         let key = addr.get_unique_key();
         if let Some(existing) = all_addresses.get_mut(&key) {
             existing.add_data_source("Property Registry");
+            existing.set_pr_match_type("exact_match");
             // Preserve postal info from DGEQ if PR doesn't have it
         } else {
             all_addresses.insert(key, addr);
+        }
+    }
+
+    // Apply sophisticated Property Registry matching for addresses without PR matches
+    let addresses_without_pr = find_addresses_without_pr_match(&all_addresses);
+    if !addresses_without_pr.is_empty() {
+        let pr_matches = apply_advanced_pr_matching(
+            addresses_without_pr,
+            municipality_code,
+            normalized_street_name,
+        )
+        .await?;
+
+        // Merge the matched addresses back
+        for (original_key, matched_addr) in pr_matches {
+            if let Some(existing) = all_addresses.get_mut(&original_key) {
+                existing.add_data_source("Property Registry");
+                // Set the Property Registry match type
+                if let Some(match_type) = matched_addr.get("match_type") {
+                    existing.set_pr_match_type(match_type);
+
+                    let display_match_type = if match_type == "match_civic_number_range" {
+                        "🏠 Range Match"
+                    } else if match_type == "match_without_unit" {
+                        "🏠 Unit-less Match"
+                    } else if match_type == "match_without_suffix" {
+                        "🏠 Suffix-less Match"
+                    } else {
+                        "🏠 PR Match"
+                    };
+
+                    println!(
+                        "    {}: {} {} ({})",
+                        display_match_type,
+                        existing.civic_number,
+                        existing.normalized_street_name,
+                        match_type
+                    );
+                }
+            }
         }
     }
 
@@ -114,7 +163,7 @@ async fn fetch_dgeq_addresses(
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
 
-    let schema = get_schema();
+    let dgeq_addresses_view = get_full_dgeq_addresses_view();
     let query = format!(
         r#"
         SELECT 
@@ -124,13 +173,13 @@ async fn fetch_dgeq_addresses(
             normalized_street_name,
             postal_code,
             municipality_name_postal
-        FROM "{}".dgeq_addresses
+        FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
         AND civic_number IS NOT NULL
         ORDER BY civic_number, unit_number
     "#,
-        schema
+        dgeq_addresses_view
     );
     let rows = sqlx::query(&query)
         .bind(municipality_code)
@@ -176,7 +225,7 @@ async fn fetch_property_registry_addresses(
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
 
-    let schema = get_schema();
+    let pr_addresses_view = get_full_pr_addresses_view();
     let query = format!(
         r#"
         SELECT 
@@ -184,13 +233,13 @@ async fn fetch_property_registry_addresses(
             unit_number,
             civic_number_suffix,
             normalized_street_name
-        FROM "{}".pr_addresses
+        FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
         AND civic_number IS NOT NULL
         ORDER BY civic_number, unit_number
     "#,
-        schema
+        pr_addresses_view
     );
 
     let rows = sqlx::query(&query)
@@ -226,7 +275,7 @@ async fn fetch_adresses_quebec_addresses(
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
 
-    let schema = get_schema();
+    let aq_addresses_view = get_full_aq_addresses_view();
     let query = format!(
         r#"
         SELECT 
@@ -234,13 +283,13 @@ async fn fetch_adresses_quebec_addresses(
             unit_number,
             civic_number_suffix,
             normalized_street_name
-        FROM "{}".aq_addresses
+        FROM {}
         WHERE address_municipality_code = $1
         AND normalized_street_name = $2
         AND civic_number IS NOT NULL
         ORDER BY civic_number, unit_number
     "#,
-        schema
+        aq_addresses_view
     );
 
     let rows = sqlx::query(&query)
@@ -277,7 +326,7 @@ async fn fetch_osm_addresses(
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
 
-    let schema = get_schema();
+    let osm_addresses_view = get_full_osm_addresses_view();
     let query = format!(
         r#"
         SELECT 
@@ -285,13 +334,13 @@ async fn fetch_osm_addresses(
             unit_number,
             civic_number_suffix,
             normalized_street_name
-        FROM "{}".osm_addresses
+        FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
         AND civic_number IS NOT NULL
         ORDER BY civic_number, unit_number
     "#,
-        schema
+        osm_addresses_view
     );
 
     let rows = sqlx::query(&query)
@@ -328,7 +377,7 @@ async fn fetch_stat_can_oda_addresses(
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
 
-    let schema = get_schema();
+    let oda_addresses_view = get_full_oda_addresses_view();
     let query = format!(
         r#"
         SELECT 
@@ -336,13 +385,13 @@ async fn fetch_stat_can_oda_addresses(
             unit_number,
             civic_number_suffix,
             normalized_street_name
-        FROM "{}".oda_addresses
+        FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
         AND civic_number IS NOT NULL
         ORDER BY civic_number, unit_number
     "#,
-        schema
+        oda_addresses_view
     );
 
     let rows = sqlx::query(&query)

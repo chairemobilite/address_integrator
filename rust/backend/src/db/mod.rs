@@ -37,6 +37,7 @@ pub mod property_registry {
 pub mod combined {
     pub mod address_queries;
     pub mod connection;
+    pub mod property_registry_matching_helpers;
     pub mod queries;
 }
 

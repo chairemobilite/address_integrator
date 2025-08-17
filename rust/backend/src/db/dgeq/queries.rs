@@ -2,8 +2,8 @@ use anyhow::Result;
 use sqlx::{Pool, Postgres, Row};
 
 use crate::db::dgeq::connection::{
-    get_full_addresses_table, get_full_municipalities_table, get_full_odonyms_table,
-    get_full_postal_codes_table,
+    get_full_addresses_table, get_full_dgeq_street_names_view, get_full_municipalities_table,
+    get_full_odonyms_table, get_full_postal_codes_table,
 };
 use crate::db::get_shared_pool;
 
@@ -203,33 +203,20 @@ pub struct DgeqStreet {
 pub async fn fetch_streets_by_municipality_code(municipality_code: i32) -> Result<Vec<DgeqStreet>> {
     let pool = get_shared_pool(None).await;
 
-    let odonyms_table = get_full_odonyms_table();
-    let municipalities_table = get_full_municipalities_table();
-
-    // Query to get distinct street names from DGEQ odonyms with address counts
-    // Join with municipalities to get the municipality code and addresses to get counts
-    let addresses_table =
-        std::env::var("DB_DGEQ_TABLE_ADDRESSES").unwrap_or_else(|_| "addresses".to_string());
-    let schema = std::env::var("DB_DGEQ_SCHEMA").unwrap_or_else(|_| "dgeq".to_string());
-    let full_addresses_table = format!("\"{}\".\"{}\"", schema, addresses_table);
+    let dgeq_street_names_view = get_full_dgeq_street_names_view();
 
     let query = format!(
         r#"
         SELECT
-            m.code_int as municipality_code,
-            o.full_name_normal as street_name,
-            o.no_sequence as dgeq_odonym_no_sequence,
-            COUNT(a.no_sequence)::INTEGER as address_count
-        FROM {} o
-        INNER JOIN {} m ON o.no_sequence_municipality = m.no_sequence
-        LEFT JOIN {} a ON o.no_sequence = a.no_sequence_odonym
-        WHERE m.code_int = $1 
-          AND o.full_name_normal IS NOT NULL 
-          AND o.full_name_normal != ''
-        GROUP BY m.code_int, o.full_name_normal, o.no_sequence
+            municipality_code,
+            street_name,
+            dgeq_odonym_no_sequence,
+            address_count
+        FROM {}
+        WHERE municipality_code = $1 
         ORDER BY street_name
         "#,
-        odonyms_table, municipalities_table, full_addresses_table
+        dgeq_street_names_view
     );
 
     let rows = sqlx::query(&query)

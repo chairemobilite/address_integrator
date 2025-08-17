@@ -79,10 +79,9 @@ pub async fn fetch_streets_by_municipality_code(
 
     let osm_ids_clause = if include_osm_ids { ", osm_ids" } else { "" };
 
-    // Use the new view for street names
-    let view_name = "osm_street_names_by_municipality_code";
+    let osm_street_names_view = openstreetmap::connection::get_full_osm_street_names_view();
 
-    // Query to get street names from the new view
+    // Query to get street names from the view
     let query = format!(
         r#"
         SELECT 
@@ -90,13 +89,11 @@ pub async fn fetch_streets_by_municipality_code(
             street_name,
             alt_names
             {}
-        FROM "{}"."{}"
+        FROM {}
         WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        osm_ids_clause,
-        openstreetmap::connection::get_schema(),
-        view_name
+        osm_ids_clause, osm_street_names_view
     );
 
     let rows = sqlx::query(&query)

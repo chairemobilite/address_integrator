@@ -6,7 +6,7 @@ use shared::types::adresses_quebec_routes::DbAdressesQuebecRouteRecordDb;
 use sqlx::{Pool, Postgres, Row};
 
 use crate::db::adresses_quebec::connection::{
-    get_full_addresses_table, get_full_routes_table, get_schema,
+    get_full_addresses_table, get_full_aq_street_names_view, get_full_routes_table, get_schema,
 };
 use crate::db::get_shared_pool;
 
@@ -290,8 +290,7 @@ pub async fn fetch_streets_by_municipality_code(
         None => &get_shared_pool(None).await,
     };
 
-    let schema = get_schema();
-    let view_name = "aq_street_names_by_municipality_code";
+    let aq_street_names_view = get_full_aq_street_names_view();
 
     let idrtes_clause = if include_idrtes { ", idrtes" } else { "" };
 
@@ -305,11 +304,11 @@ pub async fn fetch_streets_by_municipality_code(
             latitude,
             longitude
             {}
-        FROM {}.{}
+        FROM {}
         WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        idrtes_clause, schema, view_name
+        idrtes_clause, aq_street_names_view
     );
 
     let rows = sqlx::query(&query)

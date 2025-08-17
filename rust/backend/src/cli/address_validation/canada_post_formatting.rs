@@ -213,6 +213,7 @@ mod tests {
             data_sources: HashSet::new(),
             postal_code: Some("H2X 3Y7".to_string()),
             postal_municipality_name: Some("Montreal".to_string()),
+            pr_match_type: None,
         };
 
         // Note: This test would need a test database for full functionality

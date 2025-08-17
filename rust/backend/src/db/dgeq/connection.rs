@@ -142,6 +142,14 @@ pub fn get_full_administrative_regions_table() -> String {
     )
 }
 
+/// Get full view names with schema prefix (view names are fixed by migrations)
+pub fn get_full_dgeq_street_names_view() -> String {
+    format!(
+        "\"{}\".\"dgeq_street_names_by_municipality_code\"",
+        get_schema()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

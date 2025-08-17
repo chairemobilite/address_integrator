@@ -1,8 +1,9 @@
 //! Query functions for Property Registry database operations
 
+use crate::db::combined::connection::get_full_pr_addresses_view;
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
-    get_full_addresses_table, get_full_property_registry_table, get_schema,
+    get_full_addresses_table, get_full_pr_street_names_view, get_full_property_registry_table,
 };
 use anyhow::Result;
 use geo::point;
@@ -17,25 +18,145 @@ pub struct PropertyRegistryStreet {
     pub id_provincs: Option<Vec<String>>,
 }
 
-/// Property Registry Address record from database
+/// Property Registry Address record for matching (from pr_addresses view)
 #[derive(Debug, Clone)]
 pub struct DbPropertyRegistryAddressRecord {
     pub id: i32,
     pub id_provinc: String,
-    pub code_mun: Option<String>,
-    pub code_int: Option<i32>,
-    pub postal_code: Option<String>,
-    pub address_civic_number_start: Option<i32>,
-    pub address_civic_letter_start: Option<String>,
-    pub address_civic_number_end: Option<i32>,
-    pub address_civic_letter_end: Option<String>,
-    pub code_generique_adresse: Option<i16>,
-    pub code_lien_adresse: Option<i16>,
-    pub address_street_name: Option<String>,
-    pub code_orientation_adresse: Option<i16>,
-    pub address_app_number: Option<String>,
-    pub address_complement: Option<String>,
-    pub value_changed: Option<bool>,
+    pub municipality_code: i32,
+    pub civic_number_start: Option<i32>,
+    pub civic_number_end: Option<i32>,
+    pub civic_number_suffix_start: Option<String>,
+    pub civic_number_suffix_end: Option<String>,
+    pub unit_number: Option<String>,
+    pub property_registry_street_name: Option<String>,
+    pub normalized_street_name: String,
+}
+
+/// Fetch Property Registry exact addresses (non-ranges) for matching
+pub async fn fetch_pr_exact_addresses_for_matching(
+    municipality_code: i32,
+    street_name_normalized: &str,
+    pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<DbPropertyRegistryAddressRecord>, sqlx::Error> {
+    let db_pool = match pool {
+        Some(p) => p,
+        None => &get_shared_pool(None).await,
+    };
+
+    // Use the pr_addresses view which includes normalized street names
+    let pr_addresses_view = get_full_pr_addresses_view();
+    let query = format!(
+        r#"
+        SELECT 
+            pr.id,
+            pr.id_provinc, 
+            pr.municipality_code,
+            pr.civic_number_start,
+            pr.civic_number_end,
+            pr.civic_number_suffix_start,
+            pr.civic_number_suffix_end,
+            pr.unit_number,
+            pr.property_registry_street_name,
+            pr.normalized_street_name
+        FROM {} pr
+        WHERE pr.municipality_code = $1 
+        AND pr.normalized_street_name = $2
+        AND (
+            pr.civic_number_end IS NULL 
+            OR pr.civic_number_end = pr.civic_number_start
+        )
+        AND pr.property_registry_street_name IS NOT NULL
+        ORDER BY pr.civic_number_start, pr.civic_number_suffix_start
+        "#,
+        pr_addresses_view
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(street_name_normalized)
+        .fetch_all(db_pool)
+        .await?;
+
+    let mut records = Vec::new();
+    for row in rows {
+        records.push(DbPropertyRegistryAddressRecord {
+            id: row.get("id"),
+            id_provinc: row.get("id_provinc"),
+            municipality_code: row.get("municipality_code"),
+            civic_number_start: row.get("civic_number_start"),
+            civic_number_end: row.get("civic_number_end"),
+            civic_number_suffix_start: row.get("civic_number_suffix_start"),
+            civic_number_suffix_end: row.get("civic_number_suffix_end"),
+            unit_number: row.get("unit_number"),
+            property_registry_street_name: row.get("property_registry_street_name"),
+            normalized_street_name: row.get("normalized_street_name"),
+        });
+    }
+
+    Ok(records)
+}
+
+/// Fetch Property Registry ranges for matching
+pub async fn fetch_pr_ranges_for_matching(
+    municipality_code: i32,
+    street_name_normalized: &str,
+    pool: Option<&Pool<Postgres>>,
+) -> Result<Vec<DbPropertyRegistryAddressRecord>, sqlx::Error> {
+    let db_pool = match pool {
+        Some(p) => p,
+        None => &get_shared_pool(None).await,
+    };
+
+    // Use the pr_addresses view which includes normalized street names
+    let pr_addresses_view = get_full_pr_addresses_view();
+    let query = format!(
+        r#"
+        SELECT 
+            pr.id,
+            pr.id_provinc, 
+            pr.municipality_code,
+            pr.civic_number_start,
+            pr.civic_number_end,
+            pr.civic_number_suffix_start,
+            pr.civic_number_suffix_end,
+            pr.unit_number,
+            pr.property_registry_street_name,
+            pr.normalized_street_name
+        FROM {} pr
+        WHERE pr.municipality_code = $1 
+        AND pr.normalized_street_name = $2
+        AND pr.civic_number_end IS NOT NULL 
+        AND pr.civic_number_end != pr.civic_number_start
+        AND pr.property_registry_street_name IS NOT NULL
+        ORDER BY pr.civic_number_start, pr.civic_number_suffix_start
+        "#,
+        pr_addresses_view
+    );
+
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(street_name_normalized)
+        .fetch_all(db_pool)
+        .await?;
+
+    let mut records = Vec::new();
+    for row in rows {
+        records.push(DbPropertyRegistryAddressRecord {
+            id: row.get("id"),
+            id_provinc: row.get("id_provinc"),
+            municipality_code: row.get("municipality_code"),
+            civic_number_start: row.get("civic_number_start"),
+            civic_number_end: row.get("civic_number_end"),
+            civic_number_suffix_start: row.get("civic_number_suffix_start"),
+            civic_number_suffix_end: row.get("civic_number_suffix_end"),
+            unit_number: row.get("unit_number"),
+            property_registry_street_name: row.get("property_registry_street_name"),
+            normalized_street_name: row.get("normalized_street_name"),
+        });
+    }
+
+    Ok(records)
 }
 
 /// Fetch Property Registry records by municipality code
@@ -154,25 +275,24 @@ pub async fn fetch_streets_by_municipality_code(
         None => &get_shared_pool(None).await,
     };
 
-    let schema = get_schema();
-
     let id_provincs_clause = if include_id_provincs {
         ", id_provincs"
     } else {
         ""
     };
 
+    let pr_street_names_view = get_full_pr_street_names_view();
     let query = format!(
         r#"
         SELECT
             municipality_code,
             street_name
             {}
-        FROM {}.pr_street_names_by_municipality_code
+        FROM {}
         WHERE municipality_code = $1
         ORDER BY street_name
     "#,
-        id_provincs_clause, schema
+        id_provincs_clause, pr_street_names_view
     );
 
     let rows = sqlx::query(&query)
@@ -491,10 +611,14 @@ pub async fn fetch_pr_addresses_by_property_id(
     let table_name = get_full_addresses_table();
 
     let query = format!(
-        r#"SELECT id, id_provinc, code_mun, code_int, postal_code, address_civic_number_start,
-           address_civic_letter_start, address_civic_number_end, address_civic_letter_end,
-           code_generique_adresse, code_lien_adresse, address_street_name,
-           code_orientation_adresse, address_app_number, address_complement, value_changed
+        r#"SELECT id, id_provinc, code_int as municipality_code, 
+           address_civic_number_start as civic_number_start,
+           address_civic_number_end as civic_number_end,
+           address_civic_letter_start as civic_number_suffix_start,
+           address_civic_letter_end as civic_number_suffix_end,
+           address_app_number as unit_number,
+           address_street_name as property_registry_street_name,
+           address_street_name as normalized_street_name
            FROM {}
            WHERE id_provinc = $1
            ORDER BY id"#,
@@ -511,20 +635,14 @@ pub async fn fetch_pr_addresses_by_property_id(
         let address = DbPropertyRegistryAddressRecord {
             id: row.get("id"),
             id_provinc: row.get("id_provinc"),
-            code_mun: row.get("code_mun"),
-            code_int: row.get("code_int"),
-            postal_code: row.get("postal_code"),
-            address_civic_number_start: row.get("address_civic_number_start"),
-            address_civic_letter_start: row.get("address_civic_letter_start"),
-            address_civic_number_end: row.get("address_civic_number_end"),
-            address_civic_letter_end: row.get("address_civic_letter_end"),
-            code_generique_adresse: row.get("code_generique_adresse"),
-            code_lien_adresse: row.get("code_lien_adresse"),
-            address_street_name: row.get("address_street_name"),
-            code_orientation_adresse: row.get("code_orientation_adresse"),
-            address_app_number: row.get("address_app_number"),
-            address_complement: row.get("address_complement"),
-            value_changed: row.get("value_changed"),
+            municipality_code: row.get("municipality_code"),
+            civic_number_start: row.get("civic_number_start"),
+            civic_number_end: row.get("civic_number_end"),
+            civic_number_suffix_start: row.get("civic_number_suffix_start"),
+            civic_number_suffix_end: row.get("civic_number_suffix_end"),
+            unit_number: row.get("unit_number"),
+            property_registry_street_name: row.get("property_registry_street_name"),
+            normalized_street_name: row.get("normalized_street_name"),
         };
 
         addresses.push(address);

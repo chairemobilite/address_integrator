@@ -41,6 +41,14 @@ pub fn get_full_table_name() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_table_name())
 }
 
+/// Get full view names with schema prefix (view names are fixed by migrations)
+pub fn get_full_oda_street_names_view() -> String {
+    format!(
+        "\"{}\".\"oda_street_names_by_municipality_code\"",
+        get_schema()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

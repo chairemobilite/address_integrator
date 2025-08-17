@@ -42,6 +42,7 @@ export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
         CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
+            addr.id as id,
             pr.id_provinc as id_provinc,
             c.id as combined_id,
             c.uuid as combined_uuid,

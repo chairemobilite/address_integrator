@@ -86,6 +86,27 @@ pub fn get_full_combined_streets_ignored_table() -> String {
     )
 }
 
+/// Get full view names with schema prefix (view names are fixed by migrations)
+pub fn get_full_dgeq_addresses_view() -> String {
+    format!("\"{}\".\"dgeq_addresses\"", get_schema())
+}
+
+pub fn get_full_pr_addresses_view() -> String {
+    format!("\"{}\".\"pr_addresses\"", get_schema())
+}
+
+pub fn get_full_aq_addresses_view() -> String {
+    format!("\"{}\".\"aq_addresses\"", get_schema())
+}
+
+pub fn get_full_osm_addresses_view() -> String {
+    format!("\"{}\".\"osm_addresses\"", get_schema())
+}
+
+pub fn get_full_oda_addresses_view() -> String {
+    format!("\"{}\".\"oda_addresses\"", get_schema())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

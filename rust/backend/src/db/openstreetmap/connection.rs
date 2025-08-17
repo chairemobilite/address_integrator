@@ -71,6 +71,14 @@ pub fn get_full_localized_tags_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_localized_tags_table())
 }
 
+/// Get full view names with schema prefix (view names are fixed by migrations)
+pub fn get_full_osm_street_names_view() -> String {
+    format!(
+        "\"{}\".\"osm_street_names_by_municipality_code\"",
+        get_schema()
+    )
+}
+
 /// Create a database connection pool
 pub async fn get_pool() -> &'static Pool<Postgres> {
     DB_POOL.get_or_init(|| {

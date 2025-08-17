@@ -2,7 +2,6 @@ use anyhow::Result;
 use sqlx::{Pool, Postgres, Row};
 
 use crate::db::get_shared_pool;
-use crate::db::stat_can_oda::connection::get_schema;
 
 /// Simple street name record from Statistics Canada ODA
 #[derive(Debug, Clone)]
@@ -25,21 +24,21 @@ pub async fn fetch_streets_by_municipality_code(
         ""
     };
 
-    let schema = get_schema();
-    let view_name = "oda_street_names_by_municipality_code";
+    let oda_street_names_view =
+        crate::db::stat_can_oda::connection::get_full_oda_street_names_view();
 
-    // Query to get street names from the new view
+    // Query to get street names from the view
     let query = format!(
         r#"
         SELECT 
             municipality_code,
             street_name
             {}
-        FROM {}.{}
+        FROM {}
         WHERE municipality_code = $1
         ORDER BY street_name
         "#,
-        address_ids_clause, schema, view_name
+        address_ids_clause, oda_street_names_view
     );
 
     let rows = sqlx::query(&query)
@@ -76,8 +75,8 @@ pub async fn search_streets_by_pattern(
         None => &get_shared_pool(None).await,
     };
 
-    let schema = get_schema();
-    let view_name = "oda_street_names_by_municipality_code";
+    let oda_street_names_view =
+        crate::db::stat_can_oda::connection::get_full_oda_street_names_view();
     let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
 
     let (where_clause, bind_count) = if quebec_municipality_code.is_some() {
@@ -95,12 +94,12 @@ pub async fn search_streets_by_pattern(
             municipality_code,
             street_name,
             address_ids
-        FROM {}.{}
+        FROM {}
         {}
         ORDER BY street_name
         {}
         "#,
-        schema, view_name, &where_clause, limit_clause
+        oda_street_names_view, &where_clause, limit_clause
     );
 
     let search_pattern = format!("%{}%", name_pattern);
