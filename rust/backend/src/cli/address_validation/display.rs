@@ -185,16 +185,59 @@ pub fn display_overall_validation_summary(
     println!("{}", "✅ Canada Post queries completed!".bold().green());
 }
 
-/// Display a table of addresses for a street
+/// Check if an address meets criteria for saving (PR + DGEQ + CP)
+fn is_address_saveable(result: &AddressValidationResult) -> bool {
+    result.address.data_sources.contains("Property Registry")
+        && result.address.data_sources.contains("DGEQ")
+        && result.is_valid_in_canada_post
+}
+
+/// Get a description of what criteria an address is missing for saving
+fn get_save_criteria_status(result: &AddressValidationResult) -> String {
+    let has_pr = result.address.data_sources.contains("Property Registry");
+    let has_dgeq = result.address.data_sources.contains("DGEQ");
+    let has_cp = result.is_valid_in_canada_post;
+
+    if has_pr && has_dgeq && has_cp {
+        return "✅ Meets all criteria".green().to_string();
+    }
+
+    let mut missing = Vec::new();
+    if !has_pr {
+        missing.push("PR");
+    }
+    if !has_dgeq {
+        missing.push("DGEQ");
+    }
+    if !has_cp {
+        missing.push("CP");
+    }
+
+    format!("❌ Missing: {}", missing.join(", "))
+        .red()
+        .to_string()
+}
+
+/// Display a table of addresses for a street with saved/non-saved separation
 pub fn display_address_table(validation_results: &[AddressValidationResult], street_name: &str) {
-    if validation_results.is_empty() {
+    display_address_table_with_filtered(validation_results, street_name, &[])
+}
+
+/// Display a table of addresses for a street with saved/non-saved separation and filtered addresses
+pub fn display_address_table_with_filtered(
+    validation_results: &[AddressValidationResult],
+    street_name: &str,
+    filtered_addresses: &[shared::types::address_validation::UniqueAddress],
+) {
+    if validation_results.is_empty() && filtered_addresses.is_empty() {
         println!("   No addresses found for this street.");
         return;
     }
 
-    // Table header
+    // Table header - always show if we have any addresses (validation or filtered)
     println!(
-        "   {:<12} {:<8} {:<8} {:<25} {:<20} {:<12} {:<15} {:<45} {:<45}",
+        "   {:<4} {:<12} {:<8} {:<8} {:<25} {:<20} {:<12} {:<15} {:<45} {:<45}",
+        "Save".bold(),
         "Civic #".bold(),
         "Unit".bold(),
         "Suffix".bold(),
@@ -205,82 +248,192 @@ pub fn display_address_table(validation_results: &[AddressValidationResult], str
         "CP Sent".bold(),
         "CP Response".bold()
     );
-    println!("   {}", "─".repeat(200));
+    println!("   {}", "─".repeat(204));
 
-    // Sort addresses by civic number for better readability
-    let mut sorted_results = validation_results.to_vec();
-    sorted_results.sort_by_key(|r| r.address.civic_number);
+    // Separate addresses into saved and non-saved (only if we have validation results)
+    let (saved_addresses, non_saved_addresses): (Vec<_>, Vec<_>) = if !validation_results.is_empty()
+    {
+        let mut sorted_results = validation_results.to_vec();
+        sorted_results.sort_by_key(|r| r.address.civic_number);
 
-    // Table rows
-    for result in sorted_results {
-        let unit_display = result
-            .address
-            .unit_number
-            .map(|u| u.to_string())
-            .unwrap_or_else(|| "-".to_string());
+        sorted_results
+            .into_iter()
+            .partition(|r| is_address_saveable(r))
+    } else {
+        (Vec::new(), Vec::new())
+    };
 
-        let suffix_display = result
-            .address
-            .civic_number_suffix
-            .as_ref()
-            .map(|s| s.as_str())
-            .unwrap_or("-");
-
-        let street_name_display = street_name;
-
-        let postal_code_display = result.address.postal_code.as_deref().unwrap_or("-");
-
-        let pr_match_type_display = match result.address.pr_match_type.as_deref() {
-            Some("exact_match") => "Exact",
-            Some("match_without_unit") => "Unit-less",
-            Some("match_without_suffix") => "Suffix-less",
-            Some("match_civic_number_range") => "Range",
-            Some("match_suffix_range") => "Suffix Range",
-            Some(other) => other, // Fallback for any other match types
-            None => "-",
-        };
-
-        // Include Canada Post as a data source if there's a valid match
-        let mut sources = abbreviate_data_sources(result.address.data_sources.clone());
-        if result.is_valid_in_canada_post {
-            sources.push("CP".to_string());
+    // Display saved addresses first
+    if !saved_addresses.is_empty() {
+        println!("   Addresses that will be saved (PR + DGEQ + CP):",);
+        for result in &saved_addresses {
+            display_address_row(result, true, street_name);
         }
-        let sources_display = format_data_sources_consistent(&sources);
 
-        // Show CP details for all cases where Canada Post was contacted
-        let (cp_sent_display, cp_response_display) = if result.canada_post_response.is_some() {
-            let response_text = result
-                .canada_post_response
-                .as_deref()
-                .unwrap_or("No response");
+        // Add spacing between saved and non-saved if both exist
+        if !non_saved_addresses.is_empty() {
+            println!("   {}", "─".repeat(204));
+            println!("   Addresses that will NOT be saved (missing criteria):",);
+        }
+    } else if !non_saved_addresses.is_empty() {
+        println!("   No addresses meet save criteria (PR + DGEQ + CP required):",);
+    }
 
-            // Color the response based on match status
-            let colored_response = if result.is_valid_in_canada_post {
-                response_text.green().to_string()
-            } else {
-                response_text.red().to_string()
-            };
+    // Display non-saved addresses
+    for result in &non_saved_addresses {
+        display_address_row(result, false, street_name);
+    }
 
-            (result.formatted_address_sent.clone(), colored_response)
-        } else {
-            ("-".to_string(), "No response".white().to_string())
-        };
+    // Show filtered addresses (already saved) if any
+    if !filtered_addresses.is_empty() {
+        // Add separator if there are any validation results above
+        if !saved_addresses.is_empty() || !non_saved_addresses.is_empty() {
+            println!("   {}", "─".repeat(204));
+        }
+        println!("   Previously saved addresses (filtered from validation):",);
+        for addr in filtered_addresses {
+            display_filtered_address_row(addr, street_name);
+        }
+    }
 
-        println!(
-            "   {:<12} {:<8} {:<8} {:<25} {:<20} {:<12} {:<15} {:<45} {:<45}",
-            result.address.civic_number.to_string().cyan(),
-            unit_display.blue(),
-            suffix_display.magenta(),
-            street_name_display.bright_white(),
-            sources_display,
-            postal_code_display.bright_green(),
-            pr_match_type_display.bright_blue(),
-            cp_sent_display.bright_yellow(),
-            cp_response_display
-        );
+    // Show summary of why addresses aren't being saved
+    if !non_saved_addresses.is_empty() && saved_addresses.is_empty() {
+        println!();
+        println!("   Save criteria breakdown:");
+        for result in &non_saved_addresses {
+            let status = get_save_criteria_status(result);
+            println!(
+                "   • Civic {} {}: {}",
+                result.address.civic_number.to_string().cyan(),
+                result.address.civic_number_suffix.as_deref().unwrap_or(""),
+                status
+            );
+        }
     }
 
     println!();
+}
+
+/// Display a single address row in the table
+fn display_address_row(result: &AddressValidationResult, will_be_saved: bool, street_name: &str) {
+    let save_indicator = if will_be_saved {
+        "✅".to_string()
+    } else {
+        "-".to_string()
+    };
+
+    let unit_display = result
+        .address
+        .unit_number
+        .map(|u| u.to_string())
+        .unwrap_or_else(|| "-".to_string());
+
+    let suffix_display = result
+        .address
+        .civic_number_suffix
+        .as_ref()
+        .map(|s| s.as_str())
+        .unwrap_or("-");
+
+    let street_name_display = street_name;
+
+    let postal_code_display = result.address.postal_code.as_deref().unwrap_or("-");
+
+    let pr_match_type_display = match result.address.pr_match_type.as_deref() {
+        Some("exact_match") => "Exact",
+        Some("match_without_unit") => "Unit-less",
+        Some("match_without_suffix") => "Suffix-less",
+        Some("match_civic_number_range") => "Range",
+        Some("match_suffix_range") => "Suffix Range",
+        Some(other) => other, // Fallback for any other match types
+        None => "-",
+    };
+
+    // Include Canada Post as a data source if there's a valid match
+    let mut sources = abbreviate_data_sources(result.address.data_sources.clone());
+    if result.is_valid_in_canada_post {
+        sources.push("CP".to_string());
+    }
+    let sources_display = format_data_sources_consistent(&sources);
+
+    // Show CP details for all cases where Canada Post was contacted
+    let (cp_sent_display, cp_response_display) = if result.canada_post_response.is_some() {
+        let response_text = result
+            .canada_post_response
+            .as_deref()
+            .unwrap_or("No response");
+
+        // Color the response based on match status
+        let colored_response = if result.is_valid_in_canada_post {
+            response_text.green().to_string()
+        } else {
+            response_text.red().to_string()
+        };
+
+        (result.formatted_address_sent.clone(), colored_response)
+    } else {
+        ("-".to_string(), "No response".white().to_string())
+    };
+
+    println!(
+        "   {:<4} {:<12} {:<8} {:<8} {:<25} {:<20} {:<12} {:<15} {:<45} {:<45}",
+        save_indicator,
+        result.address.civic_number.to_string().cyan(),
+        unit_display.blue(),
+        suffix_display.magenta(),
+        street_name_display.bright_white(),
+        sources_display,
+        postal_code_display.bright_green(),
+        pr_match_type_display.bright_blue(),
+        cp_sent_display.bright_yellow(),
+        cp_response_display
+    );
+}
+
+/// Display a single filtered address row (already saved addresses)
+fn display_filtered_address_row(
+    addr: &shared::types::address_validation::UniqueAddress,
+    street_name: &str,
+) {
+    let save_indicator = "💾".to_string(); // Already saved indicator
+
+    let unit_display = addr
+        .unit_number
+        .map(|u| u.to_string())
+        .unwrap_or_else(|| "-".to_string());
+
+    let suffix_display = addr
+        .civic_number_suffix
+        .as_ref()
+        .map(|s| s.as_str())
+        .unwrap_or("-");
+
+    let street_name_display = street_name;
+
+    // Format data sources for display - filtered addresses should have PR+DGEQ+CP
+    let sources = abbreviate_data_sources(addr.data_sources.iter().cloned());
+    let mut sources_with_cp = sources;
+    sources_with_cp.push("CP".to_string()); // These were filtered because they had CP validation
+    let sources_display = format_data_sources_consistent(&sources_with_cp);
+
+    let postal_code_display = addr.postal_code.as_deref().unwrap_or("-");
+
+    // These addresses were saved, so they had exact PR matches
+    let pr_match_type_display = "Exact (Saved)";
+
+    println!(
+        "   {:<4} {:<12} {:<8} {:<8} {:<25} {:<20} {:<12} {:<15} {:<45} {:<45}",
+        save_indicator,
+        addr.civic_number.to_string().cyan(),
+        unit_display.blue(),
+        suffix_display.magenta(),
+        street_name_display.bright_white(),
+        sources_display,
+        postal_code_display.bright_green(),
+        pr_match_type_display.bright_blue(),
+        "Previously validated".bright_yellow(),
+        "Already saved".bright_green()
+    );
 }
 
 #[cfg(test)]

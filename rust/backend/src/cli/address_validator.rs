@@ -6,8 +6,9 @@ use indicatif::{ProgressBar, ProgressStyle};
 
 use crate::cli::address_validation::{
     count_canada_post_responses, display_municipality_info, display_overall_validation_summary,
-    display_street_validation_results, process_street_validation,
+    process_street_validation_with_filter,
 };
+use crate::db::combined::combined_addresses_queries;
 use crate::db::combined::queries;
 use crate::utils::canada_post::CanadaPostClient;
 
@@ -85,12 +86,49 @@ pub async fn run_address_validator_cli(
         return Ok(());
     }
 
-    // Step 2: Initialize Canada Post client
+    // Step 2: Fetch existing high-quality addresses (unless showing all addresses)
+    let existing_high_quality_addresses = if !stop_at_all_addresses {
+        println!(
+            "{}",
+            "📊 Fetching existing high-quality addresses to filter out...".yellow()
+        );
+
+        match combined_addresses_queries::get_existing_high_quality_addresses_for_municipality(
+            selected_municipality.code_int.unwrap_or(0),
+        )
+        .await
+        {
+            Ok(addresses) => {
+                println!(
+                    "   {} Found {} existing high-quality addresses (will be skipped)",
+                    "✓".green(),
+                    addresses.len()
+                );
+                Some(addresses)
+            }
+            Err(e) => {
+                println!(
+                    "   {} Warning: Could not fetch existing addresses ({}), proceeding without filtering",
+                    "⚠️".yellow(),
+                    e
+                );
+                None
+            }
+        }
+    } else {
+        println!(
+            "   {} Show-all-addresses mode: Will validate all addresses including existing ones",
+            "🔍".cyan()
+        );
+        None
+    };
+
+    // Step 3: Initialize Canada Post client
     println!("{}", "🇨🇦 Initializing Canada Post API client...".yellow());
     let canada_post_client = CanadaPostClient::new()?;
     println!("   {} Canada Post client ready", "✓".green());
 
-    // Step 3: Process each street
+    // Step 4: Process each street
     let pb = ProgressBar::new(combined_streets.len() as u64);
     pb.set_style(
         ProgressStyle::default_bar()
@@ -121,34 +159,20 @@ pub async fn run_address_validator_cli(
             street.corrected.as_deref().unwrap_or("Unknown")
         ));
 
-        // Process all addresses for this street
-        let (street_summary, validation_results) =
-            process_street_validation(street, &canada_post_client, &selected_municipality.name)
-                .await?;
-
-        if validation_results.is_empty() {
-            println!();
-            println!(
-                "🏠 [{}/{}] {} - No addresses found",
-                street_index + 1,
-                total_streets,
-                street.corrected.as_deref().unwrap_or("Unknown").bold()
-            );
-            pb.inc(1);
-            continue;
-        }
+        // Process all addresses for this street (includes display and confirmation)
+        let (_street_summary, validation_results) = process_street_validation_with_filter(
+            street,
+            &canada_post_client,
+            &selected_municipality.name,
+            existing_high_quality_addresses.as_ref(),
+            street_index + 1,
+            total_streets,
+        )
+        .await?;
 
         // Update counters
         total_addresses += validation_results.len();
         total_valid += count_canada_post_responses(&validation_results);
-
-        // Display results for this street immediately
-        display_street_validation_results(
-            &street_summary,
-            &validation_results,
-            street_index + 1,
-            total_streets,
-        );
 
         pb.inc(1);
     }

@@ -15,6 +15,17 @@ pub struct UniqueAddress {
     pub postal_municipality_name: Option<String>,
     // Property Registry match type (when matched via advanced matching)
     pub pr_match_type: Option<String>,
+    // Foreign key references to original data sources (1:1 relationships)
+    pub aq_idunite: Option<String>,
+    pub dgeq_no_sequence: Option<i32>,
+    pub stat_can_oda_id: Option<i32>,
+    pub stat_can_oda_original_id: Option<String>,
+    // Collections for many-to-many relationships (join tables)
+    pub pr_address_ids: Vec<i32>,
+    pub pr_id_provincs: Vec<String>,
+    pub aq_idadrs: Vec<String>,
+    pub osm_internal_ids: Vec<i32>,
+    pub osm_ids: Vec<String>,
 }
 
 impl std::hash::Hash for UniqueAddress {
@@ -46,6 +57,15 @@ impl UniqueAddress {
             postal_code: None,
             postal_municipality_name: None,
             pr_match_type: None,
+            aq_idunite: None,
+            dgeq_no_sequence: None,
+            stat_can_oda_id: None,
+            stat_can_oda_original_id: None,
+            pr_address_ids: Vec::new(),
+            pr_id_provincs: Vec::new(),
+            aq_idadrs: Vec::new(),
+            osm_internal_ids: Vec::new(),
+            osm_ids: Vec::new(),
         }
     }
 
@@ -69,6 +89,15 @@ impl UniqueAddress {
             postal_code,
             postal_municipality_name,
             pr_match_type: None,
+            aq_idunite: None,
+            dgeq_no_sequence: None,
+            stat_can_oda_id: None,
+            stat_can_oda_original_id: None,
+            pr_address_ids: Vec::new(),
+            pr_id_provincs: Vec::new(),
+            aq_idadrs: Vec::new(),
+            osm_internal_ids: Vec::new(),
+            osm_ids: Vec::new(),
         }
     }
 
@@ -79,6 +108,96 @@ impl UniqueAddress {
     /// Set the Property Registry match type for advanced matching scenarios
     pub fn set_pr_match_type(&mut self, match_type: &str) {
         self.pr_match_type = Some(match_type.to_string());
+    }
+
+    /// Add foreign key references for data source linking
+    pub fn add_dgeq_reference(&mut self, no_sequence: i32) {
+        self.dgeq_no_sequence = Some(no_sequence);
+    }
+
+    pub fn add_aq_unit_reference(&mut self, idunite: String) {
+        self.aq_idunite = Some(idunite);
+    }
+
+    pub fn add_aq_address_reference(&mut self, idadr: String) {
+        if !self.aq_idadrs.contains(&idadr) {
+            self.aq_idadrs.push(idadr);
+        }
+    }
+
+    pub fn add_pr_address_reference(&mut self, address_id: i32) {
+        if !self.pr_address_ids.contains(&address_id) {
+            self.pr_address_ids.push(address_id);
+        }
+    }
+
+    pub fn add_pr_id_provinc_reference(&mut self, id_provinc: String) {
+        if !self.pr_id_provincs.contains(&id_provinc) {
+            self.pr_id_provincs.push(id_provinc);
+        }
+    }
+
+    pub fn add_osm_internal_reference(&mut self, internal_id: i32) {
+        if !self.osm_internal_ids.contains(&internal_id) {
+            self.osm_internal_ids.push(internal_id);
+        }
+    }
+
+    pub fn add_osm_id_reference(&mut self, osm_id: String) {
+        if !self.osm_ids.contains(&osm_id) {
+            self.osm_ids.push(osm_id);
+        }
+    }
+
+    pub fn add_stat_can_oda_reference(&mut self, id: i32, original_id: Option<String>) {
+        self.stat_can_oda_id = Some(id);
+        if let Some(orig_id) = original_id {
+            self.stat_can_oda_original_id = Some(orig_id);
+        }
+    }
+
+    /// Merge foreign key data from another UniqueAddress
+    pub fn merge_foreign_keys(&mut self, other: &UniqueAddress) {
+        // Merge single foreign keys (only if this address doesn't have them)
+        if self.aq_idunite.is_none() && other.aq_idunite.is_some() {
+            self.aq_idunite = other.aq_idunite.clone();
+        }
+        if self.dgeq_no_sequence.is_none() && other.dgeq_no_sequence.is_some() {
+            self.dgeq_no_sequence = other.dgeq_no_sequence;
+        }
+        if self.stat_can_oda_id.is_none() && other.stat_can_oda_id.is_some() {
+            self.stat_can_oda_id = other.stat_can_oda_id;
+        }
+        if self.stat_can_oda_original_id.is_none() && other.stat_can_oda_original_id.is_some() {
+            self.stat_can_oda_original_id = other.stat_can_oda_original_id.clone();
+        }
+
+        // Merge many-to-many collections (append unique values)
+        for id in &other.pr_address_ids {
+            if !self.pr_address_ids.contains(id) {
+                self.pr_address_ids.push(*id);
+            }
+        }
+        for id in &other.pr_id_provincs {
+            if !self.pr_id_provincs.contains(id) {
+                self.pr_id_provincs.push(id.clone());
+            }
+        }
+        for id in &other.aq_idadrs {
+            if !self.aq_idadrs.contains(id) {
+                self.aq_idadrs.push(id.clone());
+            }
+        }
+        for id in &other.osm_internal_ids {
+            if !self.osm_internal_ids.contains(id) {
+                self.osm_internal_ids.push(*id);
+            }
+        }
+        for id in &other.osm_ids {
+            if !self.osm_ids.contains(id) {
+                self.osm_ids.push(id.clone());
+            }
+        }
     }
 
     /// Get a unique key for this address combination

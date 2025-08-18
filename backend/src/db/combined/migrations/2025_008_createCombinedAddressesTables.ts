@@ -110,6 +110,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.string('civic_number_suffix').nullable();
         table.integer('municipality_code').notNullable();
         table.string('postal_code').nullable();
+        table.string('postal_municipality_name').nullable();
 
         // Data source presence flags
         table.boolean('is_in_pr').notNullable().defaultTo(false);
@@ -117,7 +118,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.boolean('is_in_osm').notNullable().defaultTo(false);
         table.boolean('is_in_aq').notNullable().defaultTo(false);
         table.boolean('is_in_oda').notNullable().defaultTo(false);
-        table.boolean('in_canada_post').notNullable().defaultTo(false);
+        table.boolean('is_in_cp').notNullable().defaultTo(false);
 
         // Single foreign key references (1:1 relationships)
         table
@@ -162,7 +163,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('is_in_osm');
         table.index('is_in_aq');
         table.index('is_in_oda');
-        table.index('in_canada_post');
+        table.index('is_in_cp');
 
         // Indexes for foreign keys and common query columns
         table.index('uuid');
@@ -170,6 +171,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('municipality_code');
         table.index('civic_number');
         table.index('postal_code');
+        table.index('postal_municipality_name');
         table.index('aq_idunite');
         table.index('dgeq_no_sequence');
         table.index('stat_can_oda_id');

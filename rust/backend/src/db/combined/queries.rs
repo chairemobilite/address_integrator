@@ -1634,7 +1634,7 @@ pub async fn get_combined_streets_with_keep_action(
             AND s.is_ignored IS FALSE
             AND s.is_errored IS FALSE
             AND s.is_missing_discriminator IS FALSE
-        ORDER BY s.normalized
+        ORDER BY s.specific_normalized, s.normalized
         "#,
         streets_table, validations_table
     );

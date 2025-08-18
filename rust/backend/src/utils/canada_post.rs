@@ -291,12 +291,14 @@ impl CanadaPostClient {
     }
 
     /// Comprehensive address validation with 100% matching logic
-    /// Extracts street name from Canada Post response, normalizes it, and compares postal codes
+    /// Extracts street name from Canada Post response, normalizes it, and compares postal codes and civic numbers
     pub async fn validate_address_comprehensive(
         &self,
         formatted_address: &str,
         input_postal_code: Option<&str>,
         combined_street: &CombinedStreet,
+        input_civic_number: i32,
+        input_civic_suffix: Option<&str>,
     ) -> Result<CanadaPostValidationResult> {
         let response = self.validate_address_enhanced(formatted_address).await?;
 
@@ -328,9 +330,12 @@ impl CanadaPostClient {
                 // Compare normalized street names
                 street_name_match = normalized_extracted == combined_street.normalized;
 
-                // TODO: Add civic number comparison logic here
-                // For now, we'll set it to true if street names match
-                civic_number_match = street_name_match;
+                // Extract civic number and suffix from Canada Post response
+                civic_number_match = extract_and_compare_civic_number(
+                    street_address,
+                    input_civic_number,
+                    input_civic_suffix,
+                );
             }
         }
 
@@ -590,6 +595,51 @@ fn extract_street_name_from_canada_post_response(street_address: &str) -> Option
     None
 }
 
+/// Extract and compare civic number and suffix from Canada Post response
+/// Returns true only if both civic number and suffix match exactly
+fn extract_and_compare_civic_number(
+    canada_post_address: &str,
+    input_civic_number: i32,
+    input_civic_suffix: Option<&str>,
+) -> bool {
+    // Regex to extract civic number and suffix from Canada Post response
+    // Pattern: optional unit (digits + dash), then civic number, then optional suffix
+    // Examples: "123A", "456-789B", "100", "789-456"
+    let re = match Regex::new(r"^(?:\d+-)?(\d+)([A-Za-z]?)\s") {
+        Ok(regex) => regex,
+        Err(_) => return false,
+    };
+
+    if let Some(captures) = re.captures(canada_post_address.trim()) {
+        // Extract civic number
+        let canada_post_civic_str = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+        let canada_post_civic_number: i32 = match canada_post_civic_str.parse() {
+            Ok(num) => num,
+            Err(_) => return false,
+        };
+
+        // Extract suffix (empty string if none)
+        let canada_post_suffix = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+
+        // Compare civic numbers
+        if canada_post_civic_number != input_civic_number {
+            return false;
+        }
+
+        // Compare suffixes - both must be present or both must be absent
+        match (input_civic_suffix, canada_post_suffix.is_empty()) {
+            (None, true) => true, // Both have no suffix
+            (Some(input_suffix), false) => {
+                // Both have suffixes, compare them (case-insensitive)
+                input_suffix.trim().to_lowercase() == canada_post_suffix.trim().to_lowercase()
+            }
+            _ => false, // One has suffix, the other doesn't
+        }
+    } else {
+        false // Couldn't parse Canada Post address
+    }
+}
+
 /// Format postal code by adding space between 3-character parts
 /// Examples:
 /// - "H2X3Y7" -> "H2X 3Y7"
@@ -643,6 +693,85 @@ mod tests {
         assert_eq!(municipality, None);
         assert_eq!(province, None);
         assert_eq!(postal_code, Some("H2X 3Y7".to_string()));
+    }
+
+    #[test]
+    fn test_extract_and_compare_civic_number() {
+        // Test exact match - both have no suffix
+        assert!(extract_and_compare_civic_number(
+            "123 Rue Saint-Laurent",
+            123,
+            None
+        ));
+
+        // Test exact match - both have same suffix
+        assert!(extract_and_compare_civic_number(
+            "123A Rue Saint-Laurent",
+            123,
+            Some("A")
+        ));
+        assert!(extract_and_compare_civic_number(
+            "123B Rue Saint-Laurent",
+            123,
+            Some("b")
+        )); // Case insensitive
+
+        // Test mismatch - different civic numbers
+        assert!(!extract_and_compare_civic_number(
+            "456 Rue Saint-Laurent",
+            123,
+            None
+        ));
+
+        // Test mismatch - input has suffix, Canada Post doesn't (THIS IS THE BUG WE'RE FIXING)
+        assert!(!extract_and_compare_civic_number(
+            "8 Allée Conrad-Miousse",
+            8,
+            Some("B")
+        ));
+
+        // Test mismatch - Canada Post has suffix, input doesn't
+        assert!(!extract_and_compare_civic_number(
+            "123A Rue Saint-Laurent",
+            123,
+            None
+        ));
+
+        // Test mismatch - different suffixes
+        assert!(!extract_and_compare_civic_number(
+            "123A Rue Saint-Laurent",
+            123,
+            Some("B")
+        ));
+
+        // Test with unit numbers - both have no suffix
+        assert!(extract_and_compare_civic_number(
+            "456-123 Boul. de la Montagne",
+            123,
+            None
+        ));
+
+        // Test with unit numbers - both have same suffix
+        assert!(extract_and_compare_civic_number(
+            "456-123A Boul. de la Montagne",
+            123,
+            Some("A")
+        ));
+
+        // Test with unit numbers - input has suffix, Canada Post doesn't (SHOULD FAIL)
+        assert!(!extract_and_compare_civic_number(
+            "456-123 Boul. de la Montagne",
+            123,
+            Some("B")
+        ));
+
+        // Test malformed addresses
+        assert!(!extract_and_compare_civic_number(
+            "Rue Saint-Laurent",
+            123,
+            None
+        )); // No civic number
+        assert!(!extract_and_compare_civic_number("", 123, None)); // Empty string
     }
 
     #[test]

@@ -77,6 +77,7 @@ pub async fn fetch_addresses_for_street(
         if let Some(existing) = all_addresses.get_mut(&key) {
             existing.add_data_source("Property Registry");
             existing.set_pr_match_type("exact_match");
+            existing.merge_foreign_keys(&addr);
             // Preserve postal info from DGEQ if PR doesn't have it
         } else {
             all_addresses.insert(key, addr);
@@ -128,6 +129,7 @@ pub async fn fetch_addresses_for_street(
         let key = addr.get_unique_key();
         if let Some(existing) = all_addresses.get_mut(&key) {
             existing.add_data_source("Adresses Quebec");
+            existing.merge_foreign_keys(&addr);
         } else {
             all_addresses.insert(key, addr);
         }
@@ -138,6 +140,7 @@ pub async fn fetch_addresses_for_street(
         let key = addr.get_unique_key();
         if let Some(existing) = all_addresses.get_mut(&key) {
             existing.add_data_source("OpenStreetMap");
+            existing.merge_foreign_keys(&addr);
         } else {
             all_addresses.insert(key, addr);
         }
@@ -148,6 +151,7 @@ pub async fn fetch_addresses_for_street(
         let key = addr.get_unique_key();
         if let Some(existing) = all_addresses.get_mut(&key) {
             existing.add_data_source("Statistics Canada ODA");
+            existing.merge_foreign_keys(&addr);
         } else {
             all_addresses.insert(key, addr);
         }
@@ -172,7 +176,8 @@ async fn fetch_dgeq_addresses(
             civic_number_suffix,
             normalized_street_name,
             postal_code,
-            municipality_name_postal
+            municipality_name_postal,
+            no_sequence
         FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
@@ -202,8 +207,9 @@ async fn fetch_dgeq_addresses(
             let postal_code: Option<String> = row.try_get("postal_code")?;
             let postal_municipality_name: Option<String> =
                 row.try_get("municipality_name_postal")?;
+            let dgeq_no_sequence: Option<i32> = row.try_get("no_sequence")?;
 
-            addresses.push(UniqueAddress::new_with_postal(
+            let mut address = UniqueAddress::new_with_postal(
                 civic_number,
                 unit_number,
                 civic_suffix,
@@ -211,7 +217,12 @@ async fn fetch_dgeq_addresses(
                 municipality_code,
                 postal_code,
                 postal_municipality_name,
-            ));
+            );
+
+            // Set DGEQ foreign key
+            address.dgeq_no_sequence = dgeq_no_sequence;
+
+            addresses.push(address);
         }
     }
 
@@ -232,7 +243,9 @@ async fn fetch_property_registry_addresses(
             civic_number,
             unit_number,
             civic_number_suffix,
-            normalized_street_name
+            normalized_street_name,
+            id,
+            id_provinc
         FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
@@ -254,14 +267,26 @@ async fn fetch_property_registry_addresses(
             let unit_number: Option<i32> = extract_unit_number(&row)?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
             let normalized: String = row.try_get("normalized_street_name")?;
+            let pr_address_id: Option<i32> = row.try_get("id")?;
+            let pr_id_provinc: Option<String> = row.try_get("id_provinc")?;
 
-            addresses.push(UniqueAddress::new(
+            let mut address = UniqueAddress::new(
                 civic_number,
                 unit_number,
                 civic_suffix,
                 normalized,
                 municipality_code,
-            ));
+            );
+
+            // Set Property Registry foreign keys
+            if let Some(addr_id) = pr_address_id {
+                address.pr_address_ids.push(addr_id);
+            }
+            if let Some(id_prov) = pr_id_provinc {
+                address.pr_id_provincs.push(id_prov);
+            }
+
+            addresses.push(address);
         }
     }
 
@@ -282,7 +307,9 @@ async fn fetch_adresses_quebec_addresses(
             civic_number,
             unit_number,
             civic_number_suffix,
-            normalized_street_name
+            normalized_street_name,
+            idadr,
+            idunite
         FROM {}
         WHERE address_municipality_code = $1
         AND normalized_street_name = $2
@@ -303,16 +330,26 @@ async fn fetch_adresses_quebec_addresses(
         if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
             let unit_number: Option<i32> = row.try_get("unit_number")?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-
             let normalized: String = row.try_get("normalized_street_name")?;
+            let idadr: Option<String> = row.try_get("idadr")?;
+            let idunite: Option<String> = row.try_get("idunite")?;
 
-            addresses.push(UniqueAddress::new(
+            let mut address = UniqueAddress::new(
                 civic_number,
                 unit_number,
                 civic_suffix,
                 normalized,
                 municipality_code,
-            ));
+            );
+
+            // Set AQ foreign keys
+            address.aq_idunite = idunite;
+            // Add idadr to the join table collection
+            if let Some(adr_id) = idadr {
+                address.aq_idadrs.push(adr_id);
+            }
+
+            addresses.push(address);
         }
     }
 
@@ -333,7 +370,9 @@ async fn fetch_osm_addresses(
             civic_number,
             unit_number,
             civic_number_suffix,
-            normalized_street_name
+            normalized_street_name,
+            id,
+            osm_id
         FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
@@ -354,16 +393,27 @@ async fn fetch_osm_addresses(
         if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
             let unit_number: Option<i32> = row.try_get("unit_number")?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-
             let normalized: String = row.try_get("normalized_street_name")?;
+            let internal_id: Option<i32> = row.try_get("id")?;
+            let osm_id: Option<String> = row.try_get("osm_id")?;
 
-            addresses.push(UniqueAddress::new(
+            let mut address = UniqueAddress::new(
                 civic_number,
                 unit_number,
                 civic_suffix,
                 normalized,
                 municipality_code,
-            ));
+            );
+
+            // Set OSM foreign keys
+            if let Some(id) = internal_id {
+                address.osm_internal_ids.push(id);
+            }
+            if let Some(osm_id_str) = osm_id {
+                address.osm_ids.push(osm_id_str);
+            }
+
+            addresses.push(address);
         }
     }
 
@@ -384,7 +434,9 @@ async fn fetch_stat_can_oda_addresses(
             civic_number,
             unit_number,
             civic_number_suffix,
-            normalized_street_name
+            normalized_street_name,
+            id,
+            original_id
         FROM {}
         WHERE municipality_code = $1
         AND normalized_street_name = $2
@@ -405,16 +457,23 @@ async fn fetch_stat_can_oda_addresses(
         if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
             let unit_number: Option<i32> = row.try_get("unit_number")?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-
             let normalized: String = row.try_get("normalized_street_name")?;
+            let stat_can_oda_id: Option<i32> = row.try_get("id")?;
+            let original_id: Option<String> = row.try_get("original_id")?;
 
-            addresses.push(UniqueAddress::new(
+            let mut address = UniqueAddress::new(
                 civic_number,
                 unit_number,
                 civic_suffix,
                 normalized,
                 municipality_code,
-            ));
+            );
+
+            // Set Statistics Canada ODA foreign keys
+            address.stat_can_oda_id = stat_can_oda_id;
+            address.stat_can_oda_original_id = original_id;
+
+            addresses.push(address);
         }
     }
 

@@ -6,6 +6,7 @@ static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static DB_COMBINED_TABLE_STREETS: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_STREET_VALIDATIONS: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_STREETS_IGNORED: OnceCell<String> = OnceCell::new();
+static DB_COMBINED_TABLE_ADDRESSES: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
 
 pub async fn get_pool() -> Result<&'static Pool<Postgres>, sqlx::Error> {
@@ -58,6 +59,12 @@ pub fn get_combined_streets_ignored_table() -> &'static str {
     })
 }
 
+/// Get the combined addresses table name from environment variables
+pub fn get_combined_addresses_table() -> &'static str {
+    DB_COMBINED_TABLE_ADDRESSES
+        .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_ADDRESSES", "combined_addresses"))
+}
+
 /// Get the ignored streets table name from environment variables
 
 /// Get the database schema from environment variables
@@ -105,6 +112,14 @@ pub fn get_full_osm_addresses_view() -> String {
 
 pub fn get_full_oda_addresses_view() -> String {
     format!("\"{}\".\"oda_addresses\"", get_schema())
+}
+
+pub fn get_full_combined_addresses_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        get_combined_addresses_table()
+    )
 }
 
 #[cfg(test)]

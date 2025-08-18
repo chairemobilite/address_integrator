@@ -156,7 +156,6 @@ mod tests {
     use super::*;
     use shared::types::address_validation::UniqueAddress;
     use shared::types::combined_streets::CombinedStreet;
-    use std::collections::HashSet;
 
     #[tokio::test]
     async fn test_format_address_basic() {
@@ -204,17 +203,15 @@ mod tests {
             is_missing_discriminator: false,
         };
 
-        let address = UniqueAddress {
-            civic_number: 123,
-            unit_number: None,
-            civic_number_suffix: Some("A".to_string()),
-            normalized_street_name: "boulevard saint-laurent ouest".to_string(),
-            municipality_code: 1023,
-            data_sources: HashSet::new(),
-            postal_code: Some("H2X 3Y7".to_string()),
-            postal_municipality_name: Some("Montreal".to_string()),
-            pr_match_type: None,
-        };
+        let address = UniqueAddress::new_with_postal(
+            123,
+            None,
+            Some("A".to_string()),
+            "boulevard saint-laurent ouest".to_string(),
+            1023,
+            Some("H2X 3Y7".to_string()),
+            Some("Montreal".to_string()),
+        );
 
         // Note: This test would need a test database for full functionality
         // For now, it tests the structure without database connection

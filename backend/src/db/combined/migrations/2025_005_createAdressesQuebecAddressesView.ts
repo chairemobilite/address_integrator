@@ -53,16 +53,17 @@ export const up = async function (knex: Knex): Promise<void> {
             CAST(
                 CASE
                     WHEN units.nounite::text ~ '^[0-9]+'::text THEN substring(units.nounite::text, '^([0-9]+)'::text)
+                    WHEN addr.nocivqsuf ~ '^[0-9]+$'::text THEN addr.nocivqsuf
                     ELSE NULL
                 END AS INTEGER
             ) AS unit_number,
             addr.nocivq AS civic_number,
-            COALESCE(addr.nocivqsuf,
-                CASE
-                    WHEN units.nounite::text ~ '^[0-9]+[A-Za-z]'::text THEN substring(units.nounite::text, '^[0-9]+([A-Za-z]+)'::text)
-                    WHEN units.nounite::text ~ '^[A-Za-z]'::text THEN units.nounite::text
+            CASE
+                WHEN addr.nocivqsuf IS NOT NULL AND addr.nocivqsuf !~ '^[0-9]+$'::text THEN addr.nocivqsuf
+                WHEN units.nounite::text ~ '^[0-9]+[A-Za-z]'::text THEN substring(units.nounite::text, '^[0-9]+([A-Za-z]+)'::text)
+                WHEN units.nounite::text ~ '^[A-Za-z]'::text THEN units.nounite::text
                 ELSE NULL::text
-            END::character varying) AS civic_number_suffix,
+            END AS civic_number_suffix,
             routes.code_int_left AS street_municipality_code_left,
             routes.code_int_right AS street_municipality_code_right,
             addr.codemun::integer AS address_municipality_code,
