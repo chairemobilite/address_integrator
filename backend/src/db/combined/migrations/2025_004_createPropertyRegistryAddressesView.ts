@@ -46,6 +46,9 @@ export const up = async function (knex: Knex): Promise<void> {
             pr.id_provinc as id_provinc,
             c.id as combined_id,
             c.uuid as combined_uuid,
+			addr.address_street_name,
+			TRIM(BOTH FROM replace(replace(concat_ws(' '::text, cga.descriptio, cla.descriptio, addr.address_street_name, coa.descriptio), '’'::text, ''''::text), ''' '::text, ''''::text)) AS property_registry_street_name,
+
             -- Extract only the numeric part for unit_number (cast to INTEGER)
             CASE
                 WHEN addr.address_app_number IS NOT NULL AND addr.address_app_number ~ '^[0-9]+$' THEN
@@ -80,11 +83,10 @@ export const up = async function (knex: Knex): Promise<void> {
                     END
             END AS civic_number_suffix,
             pr.code_int as municipality_code,
-            streets.street_name as property_registry_street_name,
             c.corrected as corrected_street_name,
             c.normalized as normalized_street_name
-        FROM ${propertyRegistrySchema}.${propertyRegistryTable} pr
-        JOIN ${propertyRegistrySchema}.${addressesTableName} addr ON pr.id_provinc = addr.id_provinc
+        FROM ${propertyRegistrySchema}.${addressesTableName} addr
+        LEFT JOIN ${propertyRegistrySchema}.${propertyRegistryTable} pr ON pr.id_provinc = addr.id_provinc
         LEFT JOIN ${propertyRegistrySchema}.${streetNamesViewName} streets
             ON pr.code_int = streets.municipality_code
             AND pr.id_provinc = ANY(streets.id_provincs)
@@ -96,16 +98,15 @@ export const up = async function (knex: Knex): Promise<void> {
             ON addr.code_orientation_adresse = coa.code
         LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c
             ON pr.code_int = c.municipality_code
-            AND c.pr_name = COALESCE(streets.street_name, addr.address_street_name)
+            AND c.pr_name = TRIM(BOTH FROM replace(replace(concat_ws(' '::text, cga.descriptio, cla.descriptio, addr.address_street_name, coa.descriptio), '’'::text, ''''::text), ''' '::text, ''''::text))
         WHERE pr.code_int IS NOT NULL
             AND addr.address_street_name IS NOT NULL
             AND addr.address_street_name != ''
             AND (addr.address_civic_number_start IS NOT NULL OR addr.address_civic_number_end IS NOT NULL)
-        ORDER BY
+		ORDER BY
             pr.code_int,
-            streets.street_name,
-            addr.address_civic_number_start,
-            addr.address_app_number;
+            property_registry_street_name,
+            addr.address_civic_number_start;
     `);
 };
 
