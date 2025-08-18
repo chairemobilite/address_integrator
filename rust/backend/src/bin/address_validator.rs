@@ -20,6 +20,10 @@ struct Cli {
     /// Municipality code to validate (1-5 digits). If not provided, will prompt for municipality selection
     #[arg(short, long)]
     municipality_code: Option<i32>,
+
+    /// Start validation at streets beginning with this letter
+    #[arg(long)]
+    start_at: Option<char>,
 }
 
 #[tokio::main]
@@ -31,7 +35,13 @@ async fn main() -> Result<()> {
     let args = Cli::parse();
 
     // Run the address validation CLI
-    match run_address_validator_cli(args.stop_at_all_addresses, args.municipality_code).await {
+    match run_address_validator_cli(
+        args.stop_at_all_addresses,
+        args.municipality_code,
+        args.start_at,
+    )
+    .await
+    {
         Ok(_) => {
             println!("{}", "Address validation completed successfully".green());
         }

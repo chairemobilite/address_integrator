@@ -16,6 +16,7 @@ use crate::utils::canada_post::CanadaPostClient;
 pub async fn run_address_validator_cli(
     stop_at_all_addresses: bool,
     municipality_code: Option<i32>,
+    start_at: Option<char>,
 ) -> Result<()> {
     println!("{}", "\n\n\nAddress Validation CLI".bold().cyan());
     println!("{}", "======================".cyan());
@@ -55,6 +56,23 @@ pub async fn run_address_validator_cli(
             }
         }
     };
+
+    // Validate start_at parameter
+    if let Some(start_letter) = start_at {
+        if !start_letter.is_ascii_lowercase() {
+            eprintln!(
+                "{} The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
+                "❌".red(),
+                start_letter
+            );
+            std::process::exit(1);
+        }
+
+        println!(
+            "Starting validation at streets beginning with '{}'",
+            start_letter.to_string().yellow()
+        );
+    }
 
     // Display municipality information
     display_municipality_info(&selected_municipality, stop_at_all_addresses);
@@ -158,6 +176,22 @@ pub async fn run_address_validator_cli(
             "Processing: {}",
             street.corrected.as_deref().unwrap_or("Unknown")
         ));
+
+        // Skip streets before start_at letter if specified
+        if let Some(start_letter) = start_at {
+            // Get the specific part of the street name to check (similar to street validation)
+            let first_char = if let Some(specific_normalized) = &street.specific_normalized {
+                specific_normalized.chars().next().unwrap_or('z')
+            } else {
+                // Fallback to normalized name if no specific part found
+                street.normalized.chars().next().unwrap_or('z')
+            };
+
+            if first_char < start_letter {
+                pb.inc(1);
+                continue; // Skip this street
+            }
+        }
 
         // Process all addresses for this street (includes display and confirmation)
         let (_street_summary, validation_results) = process_street_validation_with_filter(
