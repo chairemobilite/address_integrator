@@ -2,12 +2,12 @@
 
 use anyhow::Result;
 use dialoguer::{theme::ColorfulTheme, Confirm};
+use futures;
 use shared::types::address_validation::{
     AddressValidationResult, StreetValidationSummary, UniqueAddress,
 };
 use shared::types::combined_streets::CombinedStreet;
 use std::collections::HashSet;
-use std::io;
 
 use super::display::{
     abbreviate_data_sources, display_address_table_with_filtered, format_data_sources_consistent,
@@ -39,10 +39,8 @@ async fn confirm_save_addresses(
     let save_count = count_addresses_to_save(validation_results);
 
     if save_count == 0 {
-        // Wait for user to press Enter to continue
-        println!("\n   Press Enter to continue to next street...");
-        let mut input = String::new();
-        std::io::stdin().read_line(&mut input)?;
+        // No addresses to save from current validation
+        println!("   ℹ️  No addresses from current validation meet save criteria. Continuing...");
         return Ok(false);
     }
 
@@ -134,16 +132,62 @@ pub async fn process_street_validation_with_filter(
         street.municipality_code.unwrap_or(0),
     );
 
-    // Validate each unique address with Canada Post
+    // Validate each unique address with Canada Post (in parallel for better performance)
     let mut validation_results = Vec::new();
 
-    for address in addresses {
-        let result =
-            validate_single_address(&address, street, canada_post_client, municipality_name)
-                .await?;
+    // Process addresses in chunks to avoid overwhelming Canada Post API
+    const CHUNK_SIZE: usize = 10; // Adjust based on API rate limits
 
-        street_summary.add_result(&result);
-        validation_results.push(result);
+    let total_addresses = addresses.len();
+    let total_chunks = (total_addresses + CHUNK_SIZE - 1) / CHUNK_SIZE; // Ceiling division
+
+    if total_addresses > 0 {
+        println!(
+            "    🔍 Validating {} addresses with Canada Post (in {} chunks of {})...",
+            total_addresses, total_chunks, CHUNK_SIZE
+        );
+    }
+
+    for (chunk_index, chunk) in addresses.chunks(CHUNK_SIZE).enumerate() {
+        let mut chunk_futures = Vec::new();
+
+        // Show progress for each chunk
+        if total_chunks > 1 {
+            print!(
+                "    📡 Processing chunk {}/{} ({} addresses)... ",
+                chunk_index + 1,
+                total_chunks,
+                chunk.len()
+            );
+            use std::io::{self, Write};
+            io::stdout().flush().unwrap();
+        }
+
+        for address in chunk {
+            let future =
+                validate_single_address(address, street, canada_post_client, municipality_name);
+            chunk_futures.push(future);
+        }
+
+        // Wait for all addresses in this chunk to complete
+        let chunk_results = futures::future::try_join_all(chunk_futures).await?;
+
+        for result in chunk_results {
+            street_summary.add_result(&result);
+            validation_results.push(result);
+        }
+
+        // Show completion for each chunk
+        if total_chunks > 1 {
+            println!("✅");
+        }
+    }
+
+    if total_addresses > 0 {
+        println!(
+            "    ✅ Canada Post validation completed for {} addresses",
+            total_addresses
+        );
     }
 
     // Display validation results table for this street
@@ -160,26 +204,22 @@ pub async fn process_street_validation_with_filter(
         // Ask user for confirmation before saving validated addresses (only if there are new addresses)
         if !validation_results.is_empty() {
             confirm_save_addresses(street, &validation_results).await?;
+        } else if !filtered_addresses.is_empty() {
+            // Only filtered addresses - all addresses already saved, skip automatically
+            println!("   ✅ All addresses for this street already validated and saved. Continuing automatically...");
         } else {
-            // Only filtered addresses, just wait for Enter
-            println!("\n   Press Enter to continue to next street...");
-            let mut input = String::new();
-            io::stdin().read_line(&mut input)?;
+            // No addresses at all - continue automatically
+            println!("   No addresses found for this street. Continuing...");
         }
     } else {
-        // Show street info even if no addresses found
+        // Show street info even if no addresses found - continue automatically
         println!();
         println!(
-            "🏠 [{}/{}] {} - No addresses found",
+            "[{}/{}] {} - No addresses found. Continuing...",
             street_index,
             total_streets,
             street.corrected.as_deref().unwrap_or("Unknown")
         );
-
-        // Wait for user to press Enter to continue
-        println!("\n   Press Enter to continue to next street...");
-        let mut input = String::new();
-        io::stdin().read_line(&mut input)?;
     }
 
     Ok((street_summary, validation_results))
@@ -208,26 +248,36 @@ pub async fn process_street_validation(
         street.municipality_code.unwrap_or(0),
     );
 
-    // Validate each unique address with Canada Post
+    // Validate each unique address with Canada Post (in parallel for better performance)
     let mut validation_results = Vec::new();
 
-    for address in addresses {
-        let result =
-            validate_single_address(&address, street, canada_post_client, municipality_name)
-                .await?;
+    // Process addresses in chunks to avoid overwhelming Canada Post API
+    const CHUNK_SIZE: usize = 10; // Adjust based on API rate limits
 
-        street_summary.add_result(&result);
-        validation_results.push(result);
+    for chunk in addresses.chunks(CHUNK_SIZE) {
+        let mut chunk_futures = Vec::new();
+
+        for address in chunk {
+            let future =
+                validate_single_address(address, street, canada_post_client, municipality_name);
+            chunk_futures.push(future);
+        }
+
+        // Wait for all addresses in this chunk to complete
+        let chunk_results = futures::future::try_join_all(chunk_futures).await?;
+
+        for result in chunk_results {
+            street_summary.add_result(&result);
+            validation_results.push(result);
+        }
     }
 
     // Ask user for confirmation before saving validated addresses
     if !validation_results.is_empty() {
         confirm_save_addresses(street, &validation_results).await?;
     } else {
-        // Wait for user to press Enter to continue
-        println!("\n   Press Enter to continue to next street...");
-        let mut input = String::new();
-        io::stdin().read_line(&mut input)?;
+        // No validation results - continue automatically (addresses might be filtered or none found)
+        println!("   No new addresses to validate for this street. Continuing...");
     }
 
     Ok((street_summary, validation_results))
@@ -252,6 +302,7 @@ pub async fn validate_single_address(
             street,
             address.civic_number,
             address.civic_number_suffix.as_deref(),
+            address.unit_number,
         )
         .await?;
 

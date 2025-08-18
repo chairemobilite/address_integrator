@@ -1,8 +1,11 @@
 use anyhow::{anyhow, Result};
+use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use shared::config;
+use shared::types::canada_post_cache::CanadaPostCacheEntry;
 use shared::types::combined_streets::CombinedStreet;
+use std::time::Instant;
 
 /// Enhanced Canada Post response with parsed components
 #[derive(Debug, Clone)]
@@ -299,8 +302,112 @@ impl CanadaPostClient {
         combined_street: &CombinedStreet,
         input_civic_number: i32,
         input_civic_suffix: Option<&str>,
+        input_unit_number: Option<i32>,
     ) -> Result<CanadaPostValidationResult> {
-        let response = self.validate_address_enhanced(formatted_address).await?;
+        // First, check cache for existing response
+        let cached_response = crate::db::combined::canada_post_cache_queries::get_cached_response(
+            formatted_address,
+            input_civic_number,
+            input_civic_suffix,
+        )
+        .await?;
+
+        let (response, _api_call_time_ms) = if let Some(cached) = cached_response {
+            // Use cached response
+            let combined_response = if cached.api_success {
+                cached
+                    .cp_response_text
+                    .clone()
+                    .unwrap_or_else(|| "No response".to_string())
+            } else {
+                cached
+                    .api_error_message
+                    .clone()
+                    .unwrap_or_else(|| "API Error".to_string())
+            };
+
+            let cached_response = CanadaPostAddressResponse {
+                street_address: cached.cp_response_text,
+                full_description: cached.cp_response_description,
+                municipality: None, // We don't cache parsed components yet
+                province: None,
+                postal_code: cached.cp_postal_code,
+                combined_response,
+            };
+            (cached_response, cached.api_response_time_ms)
+        } else {
+            // Make API call and cache the result
+            let start = Instant::now();
+            let api_response = self.validate_address_enhanced(formatted_address).await;
+            let api_call_duration = start.elapsed();
+            let api_call_time_ms = Some(api_call_duration.as_millis() as i32);
+
+            match api_response {
+                Ok(response) => {
+                    // Extract civic number and suffix from the response for caching
+                    let (cp_civic_number, cp_civic_suffix) =
+                        if let Some(street_address) = &response.street_address {
+                            extract_civic_components_for_cache(street_address)
+                        } else {
+                            (None, None)
+                        };
+
+                    // Create cache entry for successful response
+                    let cache_entry = CanadaPostCacheEntry::from_successful_response(
+                        formatted_address.to_string(),
+                        input_postal_code.map(|s| s.to_string()),
+                        input_civic_number,
+                        input_civic_suffix.map(|s| s.to_string()),
+                        response.street_address.clone(),
+                        response.full_description.clone(),
+                        false, // Will be updated after validation
+                        cp_civic_number,
+                        cp_civic_suffix,
+                        response.postal_code.clone(),
+                        api_call_time_ms,
+                    );
+
+                    // Save to cache (don't wait for result to avoid slowing down validation)
+                    tokio::spawn(async move {
+                        if let Err(e) =
+                            crate::db::combined::canada_post_cache_queries::insert_cache_entry(
+                                &cache_entry,
+                            )
+                            .await
+                        {
+                            eprintln!("Warning: Failed to cache Canada Post response: {}", e);
+                        }
+                    });
+
+                    (response, api_call_time_ms)
+                }
+                Err(e) => {
+                    // Create cache entry for failed response
+                    let cache_entry = CanadaPostCacheEntry::from_failed_response(
+                        formatted_address.to_string(),
+                        input_postal_code.map(|s| s.to_string()),
+                        input_civic_number,
+                        input_civic_suffix.map(|s| s.to_string()),
+                        e.to_string(),
+                        api_call_time_ms,
+                    );
+
+                    // Save error to cache
+                    tokio::spawn(async move {
+                        if let Err(e) =
+                            crate::db::combined::canada_post_cache_queries::insert_cache_entry(
+                                &cache_entry,
+                            )
+                            .await
+                        {
+                            eprintln!("Warning: Failed to cache Canada Post error: {}", e);
+                        }
+                    });
+
+                    return Err(e);
+                }
+            }
+        };
 
         let mut street_name_match = false;
         let mut civic_number_match = false;
@@ -317,24 +424,28 @@ impl CanadaPostClient {
             if let Some(extracted) = extract_street_name_from_canada_post_response(street_address) {
                 extracted_street_name = Some(extracted.clone());
 
-                // Use the street name parsing logic to normalize the extracted Canada Post street name
-                // We'll create a temporary parsed street just for normalization
-                use crate::utils::street_names::{correct_street_name, normalize_street_name};
-                let corrected_extracted = correct_street_name(&extracted);
-                let normalized_extracted = normalize_street_name(&corrected_extracted, true);
+                // Build abbreviated version of our input street (same as what we send to CP)
+                use crate::cli::address_validation::canada_post_formatting::build_abbreviated_street_name_for_comparison;
+                let abbreviated_input =
+                    build_abbreviated_street_name_for_comparison(combined_street);
+
+                // Normalize both using the street name normalizer function
+                use crate::utils::street_names::normalize_street_name;
+                let normalized_extracted = normalize_street_name(&extracted, false);
+                let normalized_abbreviated_input = normalize_street_name(&abbreviated_input, false);
+
                 normalized_canada_post_street = Some(normalized_extracted.clone());
+                normalized_input_street = Some(normalized_abbreviated_input.clone());
 
-                // Use the normalized street name from the combined_street object for comparison
-                normalized_input_street = Some(combined_street.normalized.clone());
-
-                // Compare normalized street names
-                street_name_match = normalized_extracted == combined_street.normalized;
+                // Compare normalized abbreviated street names
+                street_name_match = normalized_extracted == normalized_abbreviated_input;
 
                 // Extract civic number and suffix from Canada Post response
-                civic_number_match = extract_and_compare_civic_number(
+                civic_number_match = extract_and_compare_civic_number_with_unit(
                     street_address,
                     input_civic_number,
                     input_civic_suffix,
+                    input_unit_number,
                 );
             }
         }
@@ -370,6 +481,11 @@ impl CanadaPostClient {
                 "❌ NOT VALID"
             }
         );
+
+        // TODO: Update cache with final validation result if this was a fresh API call
+        // This would require storing the cache entry ID and updating it
+        // For now, we'll let the initial cache entry remain with is_valid_match = false
+        // and rely on cache expiration to refresh the data
 
         Ok(CanadaPostValidationResult {
             response,
@@ -596,33 +712,42 @@ fn extract_street_name_from_canada_post_response(street_address: &str) -> Option
 }
 
 /// Extract and compare civic number and suffix from Canada Post response
-/// Returns true only if both civic number and suffix match exactly
-fn extract_and_compare_civic_number(
+/// Returns true only if both civic number, suffix, and unit presence match exactly
+fn extract_and_compare_civic_number_with_unit(
     canada_post_address: &str,
     input_civic_number: i32,
     input_civic_suffix: Option<&str>,
+    input_unit_number: Option<i32>,
 ) -> bool {
-    // Regex to extract civic number and suffix from Canada Post response
+    // Regex to extract unit number, civic number and suffix from Canada Post response
     // Pattern: optional unit (digits + dash), then civic number, then optional suffix
     // Examples: "123A", "456-789B", "100", "789-456"
-    let re = match Regex::new(r"^(?:\d+-)?(\d+)([A-Za-z]?)\s") {
+    let re = match Regex::new(r"^(?:(\d+)-)?(\d+)([A-Za-z]?)\s") {
         Ok(regex) => regex,
         Err(_) => return false,
     };
 
     if let Some(captures) = re.captures(canada_post_address.trim()) {
-        // Extract civic number
-        let canada_post_civic_str = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+        // Extract unit number (group 1)
+        let canada_post_unit = captures.get(1).and_then(|m| m.as_str().parse::<i32>().ok());
+
+        // Extract civic number (group 2)
+        let canada_post_civic_str = captures.get(2).map(|m| m.as_str()).unwrap_or("");
         let canada_post_civic_number: i32 = match canada_post_civic_str.parse() {
             Ok(num) => num,
             Err(_) => return false,
         };
 
-        // Extract suffix (empty string if none)
-        let canada_post_suffix = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+        // Extract suffix (group 3, empty string if none)
+        let canada_post_suffix = captures.get(3).map(|m| m.as_str()).unwrap_or("");
 
         // Compare civic numbers
         if canada_post_civic_number != input_civic_number {
+            return false;
+        }
+
+        // Compare unit numbers - both must be present or both must be absent
+        if canada_post_unit != input_unit_number {
             return false;
         }
 
@@ -655,6 +780,27 @@ fn format_postal_code(postal_code: &str) -> String {
     } else {
         // Return as-is if not standard 6-character format
         postal_code.to_string()
+    }
+}
+
+/// Extract civic number and suffix from Canada Post response for caching
+fn extract_civic_components_for_cache(canada_post_response: &str) -> (Option<i32>, Option<String>) {
+    static CIVIC_REGEX: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r"^(\d+)([A-Za-z]?)\s+").expect("Civic component regex should be valid")
+    });
+
+    if let Some(captures) = CIVIC_REGEX.captures(canada_post_response) {
+        let civic_number = captures.get(1).and_then(|m| m.as_str().parse::<i32>().ok());
+
+        let civic_suffix = captures
+            .get(2)
+            .map(|m| m.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string());
+
+        (civic_number, civic_suffix)
+    } else {
+        (None, None)
     }
 }
 
@@ -696,82 +842,179 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_and_compare_civic_number() {
-        // Test exact match - both have no suffix
-        assert!(extract_and_compare_civic_number(
+    fn test_extract_and_compare_civic_number_with_unit() {
+        // Test exact match - no units, no suffixes
+        assert!(extract_and_compare_civic_number_with_unit(
             "123 Rue Saint-Laurent",
             123,
+            None,
             None
         ));
 
-        // Test exact match - both have same suffix
-        assert!(extract_and_compare_civic_number(
+        // Test exact match - both have same unit and no suffix
+        assert!(extract_and_compare_civic_number_with_unit(
+            "12-460 Ch Avila-Arseneau",
+            460,
+            None,
+            Some(12)
+        ));
+
+        // Test exact match - both have same unit and same suffix
+        assert!(extract_and_compare_civic_number_with_unit(
+            "12-460A Ch Avila-Arseneau",
+            460,
+            Some("A"),
+            Some(12)
+        ));
+
+        // Test mismatch - input has unit, Canada Post doesn't (THE BUG WE'RE FIXING)
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "460 Ch Avila-Arseneau",
+            460,
+            None,
+            Some(12)
+        ));
+
+        // Test mismatch - Canada Post has unit, input doesn't
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "12-460 Ch Avila-Arseneau",
+            460,
+            None,
+            None
+        ));
+
+        // Test mismatch - different unit numbers
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "15-460 Ch Avila-Arseneau",
+            460,
+            None,
+            Some(12)
+        ));
+
+        // Test mismatch - same unit, different civic numbers
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "12-456 Ch Avila-Arseneau",
+            460,
+            None,
+            Some(12)
+        ));
+
+        // Test mismatch - same unit and civic, different suffixes
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "12-460A Ch Avila-Arseneau",
+            460,
+            Some("B"),
+            Some(12)
+        ));
+
+        // Test case sensitivity for suffixes
+        assert!(extract_and_compare_civic_number_with_unit(
+            "12-460A Ch Avila-Arseneau",
+            460,
+            Some("a"),
+            Some(12)
+        ));
+
+        // Test malformed addresses
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "Ch Avila-Arseneau", // No civic number
+            460,
+            None,
+            Some(12)
+        ));
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "", // Empty string
+            460,
+            None,
+            Some(12)
+        ));
+    }
+
+    #[test]
+    fn test_extract_and_compare_civic_number_legacy_cases() {
+        // Test cases that were covered by the old function, now using the new function
+
+        // Test exact match - both have no suffix, no units
+        assert!(extract_and_compare_civic_number_with_unit(
+            "123 Rue Saint-Laurent",
+            123,
+            None,
+            None
+        ));
+
+        // Test exact match - both have same suffix, no units
+        assert!(extract_and_compare_civic_number_with_unit(
             "123A Rue Saint-Laurent",
             123,
-            Some("A")
+            Some("A"),
+            None
         ));
-        assert!(extract_and_compare_civic_number(
+        assert!(extract_and_compare_civic_number_with_unit(
             "123B Rue Saint-Laurent",
             123,
-            Some("b")
-        )); // Case insensitive
-
-        // Test mismatch - different civic numbers
-        assert!(!extract_and_compare_civic_number(
-            "456 Rue Saint-Laurent",
-            123,
+            Some("b"), // Case insensitive
             None
         ));
 
-        // Test mismatch - input has suffix, Canada Post doesn't (THIS IS THE BUG WE'RE FIXING)
-        assert!(!extract_and_compare_civic_number(
+        // Test mismatch - different civic numbers
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "456 Rue Saint-Laurent",
+            123,
+            None,
+            None
+        ));
+
+        // Test mismatch - input has suffix, Canada Post doesn't
+        assert!(!extract_and_compare_civic_number_with_unit(
             "8 Allée Conrad-Miousse",
             8,
-            Some("B")
+            Some("B"),
+            None
         ));
 
         // Test mismatch - Canada Post has suffix, input doesn't
-        assert!(!extract_and_compare_civic_number(
+        assert!(!extract_and_compare_civic_number_with_unit(
             "123A Rue Saint-Laurent",
             123,
+            None,
             None
         ));
 
         // Test mismatch - different suffixes
-        assert!(!extract_and_compare_civic_number(
+        assert!(!extract_and_compare_civic_number_with_unit(
             "123A Rue Saint-Laurent",
             123,
-            Some("B")
-        ));
-
-        // Test with unit numbers - both have no suffix
-        assert!(extract_and_compare_civic_number(
-            "456-123 Boul. de la Montagne",
-            123,
+            Some("B"),
             None
         ));
 
-        // Test with unit numbers - both have same suffix
-        assert!(extract_and_compare_civic_number(
-            "456-123A Boul. de la Montagne",
-            123,
-            Some("A")
-        ));
-
-        // Test with unit numbers - input has suffix, Canada Post doesn't (SHOULD FAIL)
-        assert!(!extract_and_compare_civic_number(
+        // Test with unit numbers in CP response but no units expected (should fail)
+        assert!(!extract_and_compare_civic_number_with_unit(
             "456-123 Boul. de la Montagne",
             123,
-            Some("B")
+            None,
+            None
+        ));
+
+        // Test with unit numbers in CP response but no suffix expected (should fail)
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "456-123A Boul. de la Montagne",
+            123,
+            Some("A"),
+            None
         ));
 
         // Test malformed addresses
-        assert!(!extract_and_compare_civic_number(
-            "Rue Saint-Laurent",
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "Rue Saint-Laurent", // No civic number
             123,
+            None,
             None
-        )); // No civic number
-        assert!(!extract_and_compare_civic_number("", 123, None)); // Empty string
+        ));
+        assert!(!extract_and_compare_civic_number_with_unit(
+            "", // Empty string
+            123, None, None
+        ));
     }
 
     #[test]

@@ -5,24 +5,23 @@ use shared::config::{
 use shared::types::address_validation::UniqueAddress;
 use shared::types::combined_streets::CombinedStreet;
 
+/// Build abbreviated street name for comparison (public version)
+/// This creates the same abbreviated format that we send to Canada Post for comparison
+pub fn build_abbreviated_street_name_for_comparison(street: &CombinedStreet) -> String {
+    build_abbreviated_street_name(street)
+}
+
 /// Build street name from parsed components, abbreviating only generic and orientation
 /// This is more precise than regex replacement on the whole street name
-/// Formats in title case and adds periods after abbreviated generics when different from original
+/// Formats without periods for Canada Post compatibility
 fn build_abbreviated_street_name(street: &CombinedStreet) -> String {
     let mut parts = Vec::new();
 
-    // Add generic (abbreviated if found in mapping, with period if abbreviated)
+    // Add generic (abbreviated if found in mapping, no periods for Canada Post)
     if let Some(generic) = &street.generic {
         let abbreviated_generic = CANADA_POST_STREET_GENERIC_ABBREVIATIONS
             .get(generic.as_str())
-            .map(|abbrev| {
-                // Add period if the abbreviation is different from the original
-                if abbrev != &generic {
-                    format!("{}.", abbrev)
-                } else {
-                    abbrev.to_string()
-                }
-            })
+            .map(|abbrev| abbrev.to_string())
             .unwrap_or_else(|| generic.clone());
         parts.push(abbreviated_generic);
     }
@@ -141,14 +140,25 @@ pub async fn format_address_for_canada_post(
         civic_part, abbreviated_street_name, municipality_name
     );
 
-    // Add postal code if available from DGEQ
+    // Add postal code if available from DGEQ (formatted with space)
     if let Some(postal_code) = &address.postal_code {
         if !postal_code.trim().is_empty() {
-            final_address.push_str(&format!(", {}", postal_code.trim()));
+            let formatted_postal = format_postal_code_with_space(postal_code.trim());
+            final_address.push_str(&format!(", {}", formatted_postal));
         }
     }
 
     Ok(final_address)
+}
+
+/// Format postal code with space (e.g., "G4T8A8" -> "G4T 8A8")
+fn format_postal_code_with_space(postal_code: &str) -> String {
+    let clean_postal = postal_code.replace(" ", "").to_uppercase();
+    if clean_postal.len() == 6 {
+        format!("{} {}", &clean_postal[0..3], &clean_postal[3..6])
+    } else {
+        postal_code.to_string() // Return as-is if not standard 6-character format
+    }
 }
 
 #[cfg(test)]
@@ -222,7 +232,7 @@ mod tests {
         let formatted = result.unwrap();
         assert!(formatted.contains("123A"));
         // Should contain abbreviated forms (French abbreviations for Quebec)
-        assert!(formatted.contains("Boul.")); // Boulevard -> Boul. (French with period)
+        assert!(formatted.contains("Boul")); // Boulevard -> Boul (French without period for CP)
         assert!(formatted.contains("O")); // Ouest -> O
         assert!(formatted.contains("QC"));
     }
@@ -275,9 +285,9 @@ mod tests {
 
         let abbreviated = build_abbreviated_street_name(&street);
 
-        // Should be: "Boul. Saint-Laurent O" (period added since "Boul" != "Boulevard")
-        assert_eq!(abbreviated, "Boul. Saint-Laurent O");
-        assert!(abbreviated.contains("Boul.")); // Generic abbreviated with period
+        // Should be: "Boul Saint-Laurent O" (no period for Canada Post compatibility)
+        assert_eq!(abbreviated, "Boul Saint-Laurent O");
+        assert!(abbreviated.contains("Boul")); // Generic abbreviated without period
         assert!(abbreviated.contains("Saint-Laurent")); // Specific unchanged
         assert!(abbreviated.contains("O")); // Orientation abbreviated
     }
@@ -338,9 +348,9 @@ mod tests {
     }
 
     #[test]
-    fn test_build_abbreviated_street_name_with_period_vs_no_period() {
-        // Test case where abbreviation gets a period (Boul != Boulevard)
-        let street_with_period = CombinedStreet {
+    fn test_build_abbreviated_street_name_consistency() {
+        // Test case with Boulevard abbreviation (no period for Canada Post)
+        let street_with_abbreviation = CombinedStreet {
             id: Some(1),
             uuid: Some("test-uuid".to_string()),
             municipality_code: Some(1023),
@@ -384,12 +394,12 @@ mod tests {
             is_missing_discriminator: false,
         };
 
-        let abbreviated_with_period = build_abbreviated_street_name(&street_with_period);
-        assert_eq!(abbreviated_with_period, "Boul. René-Lévesque");
-        assert!(abbreviated_with_period.contains("Boul.")); // Period added since abbreviation differs
+        let abbreviated_without_period = build_abbreviated_street_name(&street_with_abbreviation);
+        assert_eq!(abbreviated_without_period, "Boul René-Lévesque");
+        assert!(abbreviated_without_period.contains("Boul")); // No period for Canada Post compatibility
 
-        // Test case where no period is added (Place == Place)
-        let street_no_period = CombinedStreet {
+        // Test case where generic is not abbreviated (Place == Place)
+        let street_no_abbreviation = CombinedStreet {
             id: Some(1),
             uuid: Some("test-uuid".to_string()),
             municipality_code: Some(1023),
@@ -433,9 +443,9 @@ mod tests {
             is_missing_discriminator: false,
         };
 
-        let abbreviated_no_period = build_abbreviated_street_name(&street_no_period);
-        assert_eq!(abbreviated_no_period, "Place Ville-Marie");
-        assert!(abbreviated_no_period.contains("Place")); // No period since Place == Place
-        assert!(!abbreviated_no_period.contains(".")); // Confirm no period
+        let non_abbreviated = build_abbreviated_street_name(&street_no_abbreviation);
+        assert_eq!(non_abbreviated, "Place Ville-Marie");
+        assert!(non_abbreviated.contains("Place")); // Generic unchanged since Place == Place
+        assert!(!non_abbreviated.contains(".")); // Confirm no periods
     }
 }

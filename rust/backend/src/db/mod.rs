@@ -36,6 +36,7 @@ pub mod property_registry {
 
 pub mod combined {
     pub mod address_queries;
+    pub mod canada_post_cache_queries;
     pub mod combined_addresses_queries;
     pub mod connection;
     pub mod property_registry_matching_helpers;

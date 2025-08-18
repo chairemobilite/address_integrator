@@ -28,7 +28,7 @@ pub struct DbPropertyRegistryAddressRecord {
     pub civic_number_end: Option<i32>,
     pub civic_number_suffix_start: Option<String>,
     pub civic_number_suffix_end: Option<String>,
-    pub unit_number: Option<String>,
+    pub unit_number: Option<i32>,
     pub property_registry_street_name: Option<String>,
     pub normalized_street_name: String,
 }

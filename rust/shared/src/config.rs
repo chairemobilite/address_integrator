@@ -480,6 +480,46 @@ pub static CANADA_POST_STREET_GENERIC_ABBREVIATIONS: Lazy<HashMap<&str, &str>> =
     ])
 });
 
+/// Reverse map for expanding Canada Post street generic abbreviations back to full forms
+/// This is used to expand abbreviations like "Ch" back to "Chemin" for comparison
+pub static CANADA_POST_STREET_GENERIC_EXPANSIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        // French generics (reverse of CANADA_POST_STREET_GENERIC_ABBREVIATIONS)
+        ("Allée", "Allée"),
+        ("Av", "Avenue"),
+        ("Boul", "Boulevard"),
+        ("Car", "Carré"),
+        ("Carref", "Carrefour"),
+        ("C", "Centre"),
+        ("Cercle", "Cercle"),
+        ("Ch", "Chemin"),
+        ("Côte", "Côte"),
+        ("Cour", "Cour"),
+        ("Crois", "Croissant"),
+        ("Cds", "Cul-de-sac"),
+        ("Éch", "Échangeur"),
+        ("Espl", "Esplanade"),
+        ("Imp", "Impasse"),
+        ("Île", "Île"),
+        ("Montée", "Montée"),
+        ("Parc", "Parc"),
+        ("Pass", "Passage"),
+        ("Place", "Place"),
+        ("Plat", "Plateau"),
+        ("Pointe", "Pointe"),
+        ("Prom", "Promenade"),
+        ("Quai", "Quai"),
+        ("Rang", "Rang"),
+        ("Rte", "Route"),
+        ("Rue", "Rue"),
+        ("Rle", "Ruelle"),
+        ("Rdpt", "Rond-point"),
+        ("Sent", "Sentier"),
+        ("Tsse", "Terrasse"),
+        ("Voie", "Voie"),
+    ])
+});
+
 /// Canada Post abbreviations for orientations (cardinal directions)
 /// Reference: https://www.canadapost-postescanada.ca/scp/fr/soutien/sujet/directives-adressage/symboles-et-abreviations.page
 pub static CANADA_POST_ORIENTATION_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
