@@ -1628,12 +1628,12 @@ pub async fn get_combined_streets_with_keep_action(
             s.is_in_aq, s.note,
             s.is_ignored, s.ignored_reason, s.is_errored, s.error_reason, s.is_missing_discriminator
         FROM {} s
-        INNER JOIN {} v ON s.id = v.combined_street_id
+        LEFT JOIN {} v ON s.id = v.combined_street_id
         WHERE s.municipality_code = $1
-            AND v.action = 'keep'
+            AND (v.action = 'keep' OR (s.is_missing_discriminator IS TRUE AND v.action IS NULL))
             AND s.is_ignored IS FALSE
             AND s.is_errored IS FALSE
-            AND s.is_missing_discriminator IS FALSE
+            /* AND s.is_missing_discriminator IS FALSE */ /* For now we accept with missing discriminators since DGEQ will include the correct postal municipality name */
         ORDER BY s.specific_normalized, s.normalized
         "#,
         streets_table, validations_table

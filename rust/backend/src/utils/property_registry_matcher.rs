@@ -214,7 +214,7 @@ impl PropertyRegistryMatcher {
                 if address.civic_number_suffix.is_some() {
                     return Ok(Some(PropertyRegistryMatch::new(
                         PropertyRegistryMatchType::Suffixless,
-                        0.7,
+                        0.8,
                         pr_addr.clone(),
                         Some(
                             "Address has civic suffix, PR has exact civic number without suffix"
