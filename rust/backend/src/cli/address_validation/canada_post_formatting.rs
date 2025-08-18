@@ -54,7 +54,20 @@ fn build_abbreviated_street_name(street: &CombinedStreet) -> String {
     if parts.is_empty() {
         street.corrected.as_deref().unwrap_or("Unknown").to_string()
     } else {
-        parts.join(" ")
+        // Smart join: don't add space after parts ending with apostrophe
+        let mut result = String::new();
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                // Check if the previous part ends with an apostrophe
+                if let Some(prev_part) = parts.get(i - 1) {
+                    if !prev_part.ends_with('\'') {
+                        result.push(' ');
+                    }
+                }
+            }
+            result.push_str(part);
+        }
+        result
     }
 }
 
@@ -345,6 +358,60 @@ mod tests {
         assert!(abbreviated.contains("Rue")); // Generic not abbreviated
         assert!(abbreviated.contains("de la")); // Determinant unchanged
         assert!(abbreviated.contains("Montagne")); // Specific unchanged
+    }
+
+    #[test]
+    fn test_build_abbreviated_street_name_with_apostrophe() {
+        let street_with_apostrophe = CombinedStreet {
+            id: Some(1),
+            uuid: Some("test-uuid".to_string()),
+            municipality_code: Some(1023),
+            borough_code: None,
+            corrected: Some("Chemin de l'Istorlet".to_string()),
+            normalized: "chemin de l'istorlet".to_string(),
+            generic: Some("Chemin".to_string()),
+            generic_normalized: Some("chemin".to_string()),
+            specific: Some("Istorlet".to_string()),
+            specific_normalized: Some("istorlet".to_string()),
+            determinant: Some("de l'".to_string()),
+            determinant_normalized: Some("de l'".to_string()),
+            orientation: None,
+            orientation_normalized: None,
+            discriminator: None,
+            discriminator_normalized: None,
+            postal_full_name: None,
+            sign_name: None,
+            postal_municipality_name: None,
+            alt_names: None,
+            is_number: false,
+            number: None,
+            number_suffix: None,
+            pr_name: None,
+            osm_name: None,
+            aq_name: None,
+            oda_name: None,
+            qo_name: None,
+            dgeq_odonym_no_sequence: None,
+            is_in_pr: false,
+            is_in_qo: false,
+            is_in_osm: false,
+            is_in_oda: false,
+            is_in_dgeq: true,
+            is_in_aq: false,
+            note: None,
+            is_ignored: false,
+            ignored_reason: None,
+            is_errored: false,
+            error_reason: None,
+            is_missing_discriminator: false,
+        };
+
+        let abbreviated = build_abbreviated_street_name(&street_with_apostrophe);
+
+        // Should be: "Ch de l'Istorlet" (no space after apostrophe)
+        assert_eq!(abbreviated, "Ch de l'Istorlet");
+        assert!(abbreviated.contains("de l'Istorlet")); // No space after apostrophe
+        assert!(!abbreviated.contains("de l' Istorlet")); // Should NOT have space after apostrophe
     }
 
     #[test]

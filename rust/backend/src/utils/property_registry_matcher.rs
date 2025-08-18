@@ -201,19 +201,25 @@ impl PropertyRegistryMatcher {
         let pr_addresses = self.exact_cache.get(&cache_key).unwrap();
 
         for pr_addr in pr_addresses {
-            // Check if this PR entry has the same civic number but no suffix
+            // Suffix-less matching: Address has civic suffix, PR has exact civic number (no suffix, no range)
+            // PR can have units but must not have civic suffix and must not be a range
             if pr_addr.civic_number_start == Some(address.civic_number)
-                && pr_addr.civic_number_end.is_none()
-                && pr_addr.civic_letter_start.is_none()
+                && pr_addr.civic_number_end.is_none()  // Must be exact address, not range
+                && pr_addr.civic_letter_start.is_none() // PR must not have civic suffix
                 && pr_addr.civic_letter_end.is_none()
+            // PR must not have civic suffix
             {
                 // Address has suffix, PR doesn't - this is a valid suffixless match
+                // Note: PR can have units (e.g., 1-10 means unit 1 at civic 10)
                 if address.civic_number_suffix.is_some() {
                     return Ok(Some(PropertyRegistryMatch::new(
                         PropertyRegistryMatchType::Suffixless,
                         0.7,
                         pr_addr.clone(),
-                        Some("Address has suffix, PR doesn't".to_string()),
+                        Some(
+                            "Address has civic suffix, PR has exact civic number without suffix"
+                                .to_string(),
+                        ),
                     )));
                 }
             }
@@ -369,7 +375,8 @@ impl PropertyRegistryMatcher {
                 civic_number_end: record.civic_number_end,
                 civic_letter_start: record.civic_number_suffix_start,
                 civic_letter_end: record.civic_number_suffix_end,
-                postal_code: None, // Not available in pr_addresses view
+                unit_number: record.unit_number, // Now properly track PR unit numbers
+                postal_code: None,               // Not available in pr_addresses view
                 municipality_code,
                 street_name_normalized: record.normalized_street_name.clone(),
             });
@@ -399,7 +406,8 @@ impl PropertyRegistryMatcher {
                 civic_number_end: record.civic_number_end,
                 civic_letter_start: record.civic_number_suffix_start,
                 civic_letter_end: record.civic_number_suffix_end,
-                postal_code: None, // Not available in pr_addresses view
+                unit_number: record.unit_number, // Now properly track PR unit numbers
+                postal_code: None,               // Not available in pr_addresses view
                 municipality_code,
                 street_name_normalized: record.normalized_street_name.clone(),
             });
@@ -474,6 +482,7 @@ mod tests {
             civic_number_end: Some(108),
             civic_letter_start: None,
             civic_letter_end: None,
+            unit_number: None,
             postal_code: None,
             municipality_code: 66023,
             street_name_normalized: "rue saint-laurent".to_string(),
@@ -495,6 +504,7 @@ mod tests {
             civic_number_end: Some(109),
             civic_letter_start: None,
             civic_letter_end: None,
+            unit_number: None,
             postal_code: None,
             municipality_code: 66023,
             street_name_normalized: "rue saint-laurent".to_string(),
@@ -516,6 +526,7 @@ mod tests {
             civic_number_end: Some(105),
             civic_letter_start: None,
             civic_letter_end: None,
+            unit_number: None,
             postal_code: None,
             municipality_code: 66023,
             street_name_normalized: "rue saint-laurent".to_string(),
@@ -532,6 +543,53 @@ mod tests {
     }
 
     #[test]
+    fn test_suffixless_match_logic() {
+        // Test case: Address has suffix (10A), PR has exact civic number (no suffix, no range) but may have units
+        let address_with_suffix = UniqueAddress::new(
+            10,                    // civic_number
+            None,                  // unit_number (address doesn't have unit)
+            Some("A".to_string()), // civic_number_suffix
+            "rue test".to_string(),
+            66023,
+        );
+
+        // PR entry: exact civic number 10, no suffix, but has unit 1
+        let pr_exact_with_unit = PropertyRegistryRange {
+            id: 1,
+            civic_number_start: Some(10),
+            civic_number_end: None,   // Not a range - exact address
+            civic_letter_start: None, // No civic suffix in PR
+            civic_letter_end: None,   // No civic suffix in PR
+            unit_number: Some(1),     // PR has unit 1 at civic 10
+            postal_code: None,
+            municipality_code: 66023,
+            street_name_normalized: "rue test".to_string(),
+        };
+
+        // PR entry: range (should NOT match for suffix-less)
+        let pr_range = PropertyRegistryRange {
+            id: 2,
+            civic_number_start: Some(10),
+            civic_number_end: Some(20), // This is a range
+            civic_letter_start: None,
+            civic_letter_end: None,
+            unit_number: None,
+            postal_code: None,
+            municipality_code: 66023,
+            street_name_normalized: "rue test".to_string(),
+        };
+
+        let config = PropertyRegistryMatchingConfig::default();
+        let matcher = PropertyRegistryMatcher::with_config(config);
+
+        // Address 10A vs PR exact 10 (unit 1) → should be suffix-less match (not exact)
+        assert!(!matcher.is_exact_match(&address_with_suffix, &pr_exact_with_unit));
+
+        // Address 10A vs PR range 10-20 → should NOT be suffix-less match (ranges excluded)
+        assert!(!matcher.is_exact_match(&address_with_suffix, &pr_range));
+    }
+
+    #[test]
     fn test_unitless_match_logic() {
         let matcher = PropertyRegistryMatcher::new();
 
@@ -542,6 +600,7 @@ mod tests {
             civic_number_end: None,
             civic_letter_start: None,
             civic_letter_end: None,
+            unit_number: None,
             postal_code: None,
             municipality_code: 66023,
             street_name_normalized: "rue saint-laurent".to_string(),

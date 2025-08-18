@@ -14,6 +14,7 @@ pub struct PropertyRegistryRange {
     pub civic_number_end: Option<i32>,
     pub civic_letter_start: Option<String>,
     pub civic_letter_end: Option<String>,
+    pub unit_number: Option<i32>, // Added to track PR unit numbers separately from civic suffixes
     pub postal_code: Option<String>,
     pub municipality_code: i32,
     pub street_name_normalized: String,
@@ -128,6 +129,7 @@ impl PropertyRegistryMatch {
                 civic_number_end: None,
                 civic_letter_start: None,
                 civic_letter_end: None,
+                unit_number: None,
                 postal_code: None,
                 municipality_code: 0,
                 street_name_normalized: String::new(),
