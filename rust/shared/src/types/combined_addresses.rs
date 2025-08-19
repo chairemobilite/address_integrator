@@ -1,4 +1,5 @@
 use super::address_validation::UniqueAddress;
+use crate::utils::format_postal_code_with_space;
 use serde::{Deserialize, Serialize};
 
 /// Represents a record in the combined_addresses table
@@ -58,7 +59,10 @@ impl CombinedAddress {
             civic_number: unique_address.civic_number,
             civic_number_suffix: unique_address.civic_number_suffix.clone(),
             municipality_code: unique_address.municipality_code,
-            postal_code: unique_address.postal_code.clone(),
+            postal_code: unique_address
+                .postal_code
+                .as_ref()
+                .map(|pc| format_postal_code_with_space(pc)),
             postal_municipality_name: unique_address.postal_municipality_name.clone(),
 
             // Set data source flags based on the data_sources set

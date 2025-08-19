@@ -455,11 +455,13 @@ impl CanadaPostClient {
             (&response.postal_code, input_postal_code)
         {
             // Format Canada Post postal code (add space between 3-character parts)
-            let formatted_cp_postal = format_postal_code(canada_post_postal);
+            let formatted_cp_postal =
+                shared::utils::format_postal_code_with_space(canada_post_postal);
             formatted_canada_post_postal = Some(formatted_cp_postal.clone());
 
             // Format input postal code
-            let formatted_input_postal_str = format_postal_code(input_postal);
+            let formatted_input_postal_str =
+                shared::utils::format_postal_code_with_space(input_postal);
             formatted_input_postal = Some(formatted_input_postal_str.clone());
 
             // Compare formatted postal codes
@@ -765,24 +767,6 @@ fn extract_and_compare_civic_number_with_unit(
     }
 }
 
-/// Format postal code by adding space between 3-character parts
-/// Examples:
-/// - "H2X3Y7" -> "H2X 3Y7"
-/// - "H2X 3Y7" -> "H2X 3Y7" (already formatted)
-/// - "G4T0J5" -> "G4T 0J5"
-fn format_postal_code(postal_code: &str) -> String {
-    // Remove any existing spaces and convert to uppercase
-    let clean_postal = postal_code.replace(' ', "").to_uppercase();
-
-    // Canadian postal codes are always 6 characters: LNL NLN (Letter-Number-Letter Number-Letter-Number)
-    if clean_postal.len() == 6 {
-        format!("{} {}", &clean_postal[0..3], &clean_postal[3..6])
-    } else {
-        // Return as-is if not standard 6-character format
-        postal_code.to_string()
-    }
-}
-
 /// Extract civic number and suffix from Canada Post response for caching
 fn extract_civic_components_for_cache(canada_post_response: &str) -> (Option<i32>, Option<String>) {
     static CIVIC_REGEX: Lazy<Regex> = Lazy::new(|| {
@@ -1059,24 +1043,5 @@ mod tests {
             extract_street_name_from_canada_post_response("123"), // Only civic number
             None
         );
-    }
-
-    #[test]
-    fn test_format_postal_code() {
-        // Test unformatted postal code
-        assert_eq!(format_postal_code("H2X3Y7"), "H2X 3Y7");
-
-        // Test already formatted postal code
-        assert_eq!(format_postal_code("H2X 3Y7"), "H2X 3Y7");
-
-        // Test lowercase postal code
-        assert_eq!(format_postal_code("h2x3y7"), "H2X 3Y7");
-
-        // Test with extra spaces
-        assert_eq!(format_postal_code("H2X  3Y7"), "H2X 3Y7");
-
-        // Test invalid length (should return as-is)
-        assert_eq!(format_postal_code("H2X"), "H2X");
-        assert_eq!(format_postal_code("H2X3Y7A"), "H2X3Y7A");
     }
 }
