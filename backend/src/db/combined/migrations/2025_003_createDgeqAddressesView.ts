@@ -41,6 +41,14 @@ export const up = async function (knex: Knex): Promise<void> {
     await knex.raw(`
         CREATE OR REPLACE VIEW ${combinedSchema}.${addressesViewName} AS
         SELECT
+            DISTINCT ON (
+                m.code_int,
+                o.full_name_normal, 
+                addr.civic_number,
+                addr.unit_number,
+                addr.no_sequence,
+                addr.postal_code
+            )
             addr.no_sequence as no_sequence,
             o.no_sequence as no_sequence_odonym,
             c.id AS combined_id,
@@ -59,8 +67,8 @@ export const up = async function (knex: Knex): Promise<void> {
             c.corrected AS corrected_street_name,
             c.normalized AS normalized_street_name
         FROM ${dgeqSchema}.${dgeqAddressesTable} addr
-        JOIN ${dgeqSchema}.${dgeqOdonymsTable} o ON o.no_sequence = addr.no_sequence_odonym
-        INNER JOIN ${dgeqSchema}.${dgeqMunicipalitiesTable} m ON o.no_sequence_municipality = m.no_sequence
+        LEFT JOIN ${dgeqSchema}.${dgeqOdonymsTable} o ON o.no_sequence = addr.no_sequence_odonym
+        LEFT JOIN ${dgeqSchema}.${dgeqMunicipalitiesTable} m ON o.no_sequence_municipality = m.no_sequence
         LEFT JOIN ${dgeqSchema}.${dgeqPostalCodesTable} pc ON addr.postal_code = pc.postal_code
         LEFT JOIN ${combinedSchema}.${combinedStreetsTable} c
             ON m.code_int = c.municipality_code
@@ -74,7 +82,9 @@ export const up = async function (knex: Knex): Promise<void> {
             m.code_int,
             o.full_name_normal,
             addr.civic_number,
-            addr.unit_number;
+            addr.unit_number,
+            addr.no_sequence,
+            addr.postal_code;
     `);
 };
 
