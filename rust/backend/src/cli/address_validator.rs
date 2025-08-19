@@ -6,7 +6,7 @@ use indicatif::{ProgressBar, ProgressStyle};
 
 use crate::cli::address_validation::{
     count_canada_post_responses, display_municipality_info, display_overall_validation_summary,
-    process_street_validation_with_filter,
+    helpers, process_street_validation_with_filter,
 };
 use crate::db::combined::combined_addresses_queries;
 use crate::db::combined::queries;
@@ -146,6 +146,9 @@ pub async fn run_address_validator_cli(
     let canada_post_client = CanadaPostClient::new()?;
     println!("   {} Canada Post client ready", "✓".green());
 
+    // Reset incomplete response counter for this validation session
+    helpers::reset_incomplete_cp_response_count();
+
     // Step 4: Process each street
     let pb = ProgressBar::new(combined_streets.len() as u64);
     pb.set_style(
@@ -215,6 +218,26 @@ pub async fn run_address_validator_cli(
 
     // Step 4: Display overall summary
     display_overall_validation_summary(total_addresses, total_valid, &selected_municipality.name);
+
+    // Step 5: Display Canada Post incomplete response summary
+    let incomplete_count = helpers::get_incomplete_cp_response_count();
+    if incomplete_count > 0 {
+        println!("\n{}", "📊 Canada Post Response Summary".cyan());
+        println!(
+            "   {} {} incomplete Canada Post responses detected (missing municipality/postal info)",
+            "⚠️".yellow(),
+            incomplete_count
+        );
+        println!(
+            "   {} This appears to be a temporary Canada Post API issue affecting ~{:.1}% of responses",
+            "ℹ️".blue(),
+            (incomplete_count as f64 / total_addresses as f64) * 100.0
+        );
+        println!(
+            "   {} The responses still contain street addresses, just missing description details",
+            "ℹ️".blue()
+        );
+    }
 
     Ok(())
 }

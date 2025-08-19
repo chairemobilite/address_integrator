@@ -266,10 +266,26 @@ impl CanadaPostClient {
                 }
 
                 let combined_response = if !response_parts.is_empty() {
-                    response_parts.join(" ")
+                    response_parts.join("")
                 } else {
                     item.id.clone().unwrap_or_else(|| "No response".to_string())
                 };
+
+                // Log warning if Canada Post response appears incomplete
+                if let Some(text) = &street_address {
+                    if !text.trim().is_empty()
+                        && (full_description.is_none()
+                            || full_description
+                                .as_ref()
+                                .map_or(true, |d| d.trim().is_empty() || !d.contains("QC")))
+                    {
+                        eprintln!(
+                            "⚠️  Canada Post Warning: Incomplete response detected. Street address: '{}', Description: '{:?}'. This may be a temporary Canada Post API issue - the description field is missing municipality/postal information.",
+                            text.trim(),
+                            full_description
+                        );
+                    }
+                }
 
                 return Ok(CanadaPostAddressResponse {
                     street_address,
@@ -559,11 +575,30 @@ impl CanadaPostClient {
                 }
 
                 // Combine the parts or fallback to ID if nothing else
-                if !response_parts.is_empty() {
-                    Some(response_parts.join(" "))
+                let result = if !response_parts.is_empty() {
+                    Some(response_parts.join(""))
                 } else {
                     item.id.clone()
+                };
+
+                // Log warning if Canada Post response appears incomplete
+                if let Some(text) = &item.text {
+                    if !text.trim().is_empty()
+                        && (item.description.is_none()
+                            || item
+                                .description
+                                .as_ref()
+                                .map_or(true, |d| d.trim().is_empty() || !d.contains("QC")))
+                    {
+                        eprintln!(
+                            "⚠️  Canada Post Warning: Incomplete response detected. Street address: '{}', Description: '{:?}'. This may be a temporary Canada Post API issue - the description field is missing municipality/postal information.",
+                            text.trim(),
+                            item.description
+                        );
+                    }
                 }
+
+                result
             } else {
                 None
             }

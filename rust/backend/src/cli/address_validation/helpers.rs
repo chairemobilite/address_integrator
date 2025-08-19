@@ -283,6 +283,20 @@ pub async fn process_street_validation(
     Ok((street_summary, validation_results))
 }
 
+/// Count of incomplete Canada Post responses encountered during validation
+static INCOMPLETE_CP_RESPONSES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// Get the count of incomplete Canada Post responses
+pub fn get_incomplete_cp_response_count() -> usize {
+    INCOMPLETE_CP_RESPONSES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Reset the incomplete response counter
+pub fn reset_incomplete_cp_response_count() {
+    INCOMPLETE_CP_RESPONSES.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Validate a single address with Canada Post
 pub async fn validate_single_address(
     address: &UniqueAddress,
@@ -312,6 +326,14 @@ pub async fn validate_single_address(
     } else {
         Some(validation_result.response.combined_response.clone())
     };
+
+    // Check if Canada Post response appears incomplete and track it
+    if let Some(cp_response) = &canada_post_response {
+        // Check if response has street address but is missing municipality/postal info (no commas or QC)
+        if !cp_response.contains(",") || !cp_response.contains("QC") {
+            INCOMPLETE_CP_RESPONSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
 
     let is_valid = validation_result.is_valid;
 
