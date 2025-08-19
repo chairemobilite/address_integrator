@@ -43,8 +43,9 @@ export const up = async function (knex: Knex): Promise<void> {
         SELECT
             DISTINCT ON (
                 m.code_int,
-                o.full_name_normal, 
+                o.full_name_normal,
                 addr.civic_number,
+                addr.civic_number_suffix,
                 addr.unit_number,
                 addr.no_sequence,
                 addr.postal_code
@@ -82,6 +83,7 @@ export const up = async function (knex: Knex): Promise<void> {
             m.code_int,
             o.full_name_normal,
             addr.civic_number,
+            addr.civic_number_suffix,
             addr.unit_number,
             addr.no_sequence,
             addr.postal_code;

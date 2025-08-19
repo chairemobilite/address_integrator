@@ -261,7 +261,7 @@ impl CanadaPostClient {
 
                 if let Some(desc) = &full_description {
                     if !desc.trim().is_empty() {
-                        response_parts.push(format!("→ {}", desc.trim()));
+                        response_parts.push(format!(", {}", desc.trim()));
                     }
                 }
 
@@ -549,9 +549,9 @@ impl CanadaPostClient {
                         // Parse municipality and postal code from description if available
                         if description.contains(",") {
                             // Description often format: "Municipality, Province, PostalCode" or similar
-                            response_parts.push(format!("→ {}", description.trim()));
+                            response_parts.push(format!(", {}", description.trim()));
                         } else {
-                            response_parts.push(format!("→ {}", description.trim()));
+                            response_parts.push(format!(", {}", description.trim()));
                         }
                     }
                 }
