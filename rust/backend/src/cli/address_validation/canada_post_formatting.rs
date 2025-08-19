@@ -18,6 +18,15 @@ pub fn build_abbreviated_street_name_for_comparison(street: &CombinedStreet) -> 
 fn build_abbreviated_street_name(street: &CombinedStreet) -> String {
     let mut parts = Vec::new();
 
+    // Handle numbered streets (e.g., "3e Rang", "1re Avenue")
+    if street.is_number {
+        if let (Some(number), Some(suffix)) = (&street.number, &street.number_suffix) {
+            parts.push(format!("{}{}", number, suffix));
+        } else if let Some(number) = &street.number {
+            parts.push(number.to_string());
+        }
+    }
+
     // Add generic (abbreviated if found in mapping, no periods for Canada Post)
     if let Some(generic) = &street.generic {
         let abbreviated_generic = CANADA_POST_STREET_GENERIC_ABBREVIATIONS
@@ -403,6 +412,113 @@ mod tests {
         assert_eq!(abbreviated, "Ch de l'Istorlet");
         assert!(abbreviated.contains("de l'Istorlet")); // No space after apostrophe
         assert!(!abbreviated.contains("de l' Istorlet")); // Should NOT have space after apostrophe
+    }
+
+    #[test]
+    fn test_build_abbreviated_street_name_numbered_streets() {
+        // Test numbered street like "3e Rang"
+        let numbered_street = CombinedStreet {
+            id: Some(1),
+            uuid: Some("test-uuid".to_string()),
+            municipality_code: Some(1023),
+            borough_code: None,
+            corrected: Some("3e Rang".to_string()),
+            normalized: "3e rang".to_string(),
+            generic: Some("Rang".to_string()),
+            generic_normalized: Some("rang".to_string()),
+            specific: None, // Specific is empty because number was extracted
+            specific_normalized: None,
+            determinant: None,
+            determinant_normalized: None,
+            orientation: None,
+            orientation_normalized: None,
+            discriminator: None,
+            discriminator_normalized: None,
+            postal_full_name: None,
+            sign_name: None,
+            postal_municipality_name: None,
+            alt_names: None,
+            is_number: true, // This indicates it's a numbered street
+            number: Some(3), // The extracted number
+            number_suffix: Some("e".to_string()), // The extracted suffix
+            pr_name: None,
+            osm_name: None,
+            aq_name: None,
+            oda_name: None,
+            qo_name: None,
+            dgeq_odonym_no_sequence: None,
+            is_in_pr: false,
+            is_in_qo: false,
+            is_in_osm: false,
+            is_in_oda: false,
+            is_in_dgeq: true,
+            is_in_aq: false,
+            note: None,
+            is_ignored: false,
+            ignored_reason: None,
+            is_errored: false,
+            error_reason: None,
+            is_missing_discriminator: false,
+        };
+
+        let abbreviated = build_abbreviated_street_name(&numbered_street);
+
+        // Should be: "3e Rang" (number + suffix + generic)
+        assert_eq!(abbreviated, "3e Rang");
+        assert!(abbreviated.contains("3e")); // Number with suffix preserved
+        assert!(abbreviated.contains("Rang")); // Generic preserved
+
+        // Test another numbered street like "1re Avenue"
+        let numbered_avenue = CombinedStreet {
+            id: Some(2),
+            uuid: Some("test-uuid-2".to_string()),
+            municipality_code: Some(1023),
+            borough_code: None,
+            corrected: Some("1re Avenue".to_string()),
+            normalized: "1re avenue".to_string(),
+            generic: Some("Avenue".to_string()),
+            generic_normalized: Some("avenue".to_string()),
+            specific: None,
+            specific_normalized: None,
+            determinant: None,
+            determinant_normalized: None,
+            orientation: None,
+            orientation_normalized: None,
+            discriminator: None,
+            discriminator_normalized: None,
+            postal_full_name: None,
+            sign_name: None,
+            postal_municipality_name: None,
+            alt_names: None,
+            is_number: true,
+            number: Some(1),
+            number_suffix: Some("re".to_string()),
+            pr_name: None,
+            osm_name: None,
+            aq_name: None,
+            oda_name: None,
+            qo_name: None,
+            dgeq_odonym_no_sequence: None,
+            is_in_pr: false,
+            is_in_qo: false,
+            is_in_osm: false,
+            is_in_oda: false,
+            is_in_dgeq: true,
+            is_in_aq: false,
+            note: None,
+            is_ignored: false,
+            ignored_reason: None,
+            is_errored: false,
+            error_reason: None,
+            is_missing_discriminator: false,
+        };
+
+        let abbreviated_avenue = build_abbreviated_street_name(&numbered_avenue);
+
+        // Should be: "1re Av" (number + suffix + abbreviated generic)
+        assert_eq!(abbreviated_avenue, "1re Av");
+        assert!(abbreviated_avenue.contains("1re")); // Number with suffix preserved
+        assert!(abbreviated_avenue.contains("Av")); // Generic abbreviated
     }
 
     #[test]
