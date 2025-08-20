@@ -45,6 +45,14 @@ pub async fn apply_advanced_pr_matching(
 
                 match_metadata.insert("match_type".to_string(), match_type_str.to_string());
                 match_metadata.insert("confidence".to_string(), best_match.confidence.to_string());
+                match_metadata.insert(
+                    "pr_address_id".to_string(),
+                    best_match.pr_address.id.to_string(),
+                );
+                match_metadata.insert(
+                    "pr_id_provinc".to_string(),
+                    best_match.pr_address.id_provinc.clone(),
+                );
 
                 if let Some(notes) = &best_match.notes {
                     match_metadata.insert("notes".to_string(), notes.clone());

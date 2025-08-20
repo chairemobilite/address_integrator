@@ -139,6 +139,30 @@ pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
     Ok(row.get("count"))
 }
 
+/// Get all municipalities
+/// Returns all municipalities from the database
+pub async fn get_all_municipalities(pool: &sqlx::PgPool) -> Result<Vec<Municipality>> {
+    let table_name = get_full_municipalities_table();
+
+    let query = format!(
+        "SELECT id, code_int, name FROM {} ORDER BY name",
+        table_name
+    );
+
+    let rows = sqlx::query(&query).fetch_all(pool).await?;
+
+    let municipalities = rows
+        .into_iter()
+        .map(|row| Municipality {
+            id: row.get("id"),
+            code_int: row.get("code_int"),
+            name: row.get("name"),
+        })
+        .collect();
+
+    Ok(municipalities)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

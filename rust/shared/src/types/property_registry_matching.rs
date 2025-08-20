@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PropertyRegistryRange {
     pub id: i32,
+    pub id_provinc: String, // Property Registry unique identifier
     pub civic_number_start: Option<i32>,
     pub civic_number_end: Option<i32>,
     pub civic_letter_start: Option<String>,
@@ -125,6 +126,7 @@ impl PropertyRegistryMatch {
             confidence: 0.0,
             pr_address: PropertyRegistryRange {
                 id: 0,
+                id_provinc: String::new(),
                 civic_number_start: None,
                 civic_number_end: None,
                 civic_letter_start: None,

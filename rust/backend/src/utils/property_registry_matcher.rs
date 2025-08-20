@@ -216,10 +216,7 @@ impl PropertyRegistryMatcher {
                         PropertyRegistryMatchType::Suffixless,
                         0.8,
                         pr_addr.clone(),
-                        Some(
-                            "Address has civic suffix, PR has exact civic number without suffix"
-                                .to_string(),
-                        ),
+                        Some("Address has civic number without suffix".to_string()),
                     )));
                 }
             }
@@ -371,6 +368,7 @@ impl PropertyRegistryMatcher {
         for record in db_records {
             ranges.push(PropertyRegistryRange {
                 id: record.id,
+                id_provinc: record.id_provinc.clone(),
                 civic_number_start: record.civic_number_start,
                 civic_number_end: record.civic_number_end,
                 civic_letter_start: record.civic_number_suffix_start,
@@ -402,6 +400,7 @@ impl PropertyRegistryMatcher {
         for record in db_records {
             ranges.push(PropertyRegistryRange {
                 id: record.id,
+                id_provinc: record.id_provinc.clone(),
                 civic_number_start: record.civic_number_start,
                 civic_number_end: record.civic_number_end,
                 civic_letter_start: record.civic_number_suffix_start,
@@ -478,6 +477,7 @@ mod tests {
         // Test even range with even address (legacy logic)
         let pr_range_even = PropertyRegistryRange {
             id: 1,
+            id_provinc: "TEST001".to_string(),
             civic_number_start: Some(100),
             civic_number_end: Some(108),
             civic_letter_start: None,
@@ -500,6 +500,7 @@ mod tests {
         // Test odd range with odd address
         let pr_range_odd = PropertyRegistryRange {
             id: 2,
+            id_provinc: "TEST002".to_string(),
             civic_number_start: Some(101),
             civic_number_end: Some(109),
             civic_letter_start: None,
@@ -522,6 +523,7 @@ mod tests {
         // Test mixed range (rare case)
         let pr_range_mixed = PropertyRegistryRange {
             id: 3,
+            id_provinc: "TEST003".to_string(),
             civic_number_start: Some(100),
             civic_number_end: Some(105),
             civic_letter_start: None,
@@ -556,6 +558,7 @@ mod tests {
         // PR entry: exact civic number 10, no suffix, but has unit 1
         let pr_exact_with_unit = PropertyRegistryRange {
             id: 1,
+            id_provinc: "TEST001".to_string(),
             civic_number_start: Some(10),
             civic_number_end: None,   // Not a range - exact address
             civic_letter_start: None, // No civic suffix in PR
@@ -569,6 +572,7 @@ mod tests {
         // PR entry: range (should NOT match for suffix-less)
         let pr_range = PropertyRegistryRange {
             id: 2,
+            id_provinc: "TEST002".to_string(),
             civic_number_start: Some(10),
             civic_number_end: Some(20), // This is a range
             civic_letter_start: None,
@@ -596,6 +600,7 @@ mod tests {
         // PR entry without unit
         let pr_addr = PropertyRegistryRange {
             id: 1,
+            id_provinc: "TEST001".to_string(),
             civic_number_start: Some(123),
             civic_number_end: None,
             civic_letter_start: None,

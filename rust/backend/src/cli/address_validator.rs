@@ -6,7 +6,7 @@ use indicatif::{ProgressBar, ProgressStyle};
 
 use crate::cli::address_validation::{
     count_canada_post_responses, display_municipality_info, display_overall_validation_summary,
-    helpers, process_street_validation_with_filter,
+    helpers,
 };
 use crate::db::combined::combined_addresses_queries;
 use crate::db::combined::queries;
@@ -17,6 +17,7 @@ pub async fn run_address_validator_cli(
     stop_at_all_addresses: bool,
     municipality_code: Option<i32>,
     start_at: Option<char>,
+    confirm: bool,
 ) -> Result<()> {
     println!("{}", "\n\n\nAddress Validation CLI".bold().cyan());
     println!("{}", "======================".cyan());
@@ -196,14 +197,15 @@ pub async fn run_address_validator_cli(
             }
         }
 
-        // Process all addresses for this street (includes display and confirmation)
-        let (_street_summary, validation_results) = process_street_validation_with_filter(
+        // Process all addresses for this street
+        let (_street_summary, validation_results) = helpers::process_street_validation_with_filter(
             street,
             &canada_post_client,
             &selected_municipality.name,
             existing_high_quality_addresses.as_ref(),
             street_index + 1,
             total_streets,
+            confirm,
         )
         .await?;
 

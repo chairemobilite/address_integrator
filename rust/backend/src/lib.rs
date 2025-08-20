@@ -9,6 +9,7 @@ pub mod cli {
     pub mod import_stat_can_oda;
     pub mod osm;
     pub mod parse_street;
+    pub mod saguenay_address_matcher;
     pub mod street_validation;
     pub mod street_validator;
 }

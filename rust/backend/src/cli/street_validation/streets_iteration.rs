@@ -43,6 +43,9 @@ pub async fn iterate_for_validation(
     let mut processed_streets: HashSet<String> = HashSet::new();
     let mut iteration_count = 0;
 
+    // Capture the original total count at the beginning
+    let original_total_count = normalizeds_to_iterate.len();
+
     loop {
         // Filter out already processed streets from current iteration list
         current_normalizeds_to_iterate = current_normalizeds_to_iterate
@@ -61,8 +64,6 @@ pub async fn iterate_for_validation(
             println!("✅ All streets have been processed!");
             break;
         }
-
-        let total_count = normalizeds_to_iterate_sorted.len();
 
         // Get the next street to process
         let normalized1 = &normalizeds_to_iterate_sorted[0];
@@ -176,7 +177,7 @@ pub async fn iterate_for_validation(
         println!(
             "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
             iteration_count,
-            total_count,
+            original_total_count,
             parsed_street1.original.cyan(),
             parsed_street1.corrected.green(),
             normalized1.magenta().italic(),
@@ -336,7 +337,7 @@ pub async fn iterate_for_validation(
             let prompt_text = format!(
                 "({} of {}) Action for \"{}\"{}? ",
                 iteration_count,
-                total_count,
+                original_total_count,
                 normalized1,
                 if is_in_all_sources {
                     " (in all sources)"
@@ -416,7 +417,7 @@ pub async fn iterate_for_validation(
             let prompt_text = format!(
                 "({} of {}) Action for \"{}\"{}? ",
                 iteration_count,
-                total_count,
+                original_total_count,
                 normalized1,
                 if is_in_all_sources {
                     " (in all sources) "
@@ -477,7 +478,7 @@ pub async fn iterate_for_validation(
         // Debug: Print progress after each street
         println!(
             "Progress: {} of {} streets processed",
-            iteration_count, total_count,
+            iteration_count, original_total_count,
         );
     }
 

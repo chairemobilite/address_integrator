@@ -35,6 +35,7 @@ fn count_addresses_to_save(validation_results: &[AddressValidationResult]) -> us
 async fn confirm_save_addresses(
     street: &CombinedStreet,
     validation_results: &[AddressValidationResult],
+    confirm: bool,
 ) -> Result<bool> {
     let save_count = count_addresses_to_save(validation_results);
 
@@ -49,14 +50,25 @@ async fn confirm_save_addresses(
         save_count
     );
 
-    let theme = ColorfulTheme::default();
-    let confirmed = Confirm::with_theme(&theme)
-        .with_prompt("Save these validated addresses to combined_addresses table?")
-        .default(true)
-        .interact()?;
+    let confirmed = if confirm {
+        let theme = ColorfulTheme::default();
+        let user_confirmed = Confirm::with_theme(&theme)
+            .with_prompt("Save these validated addresses to combined_addresses table?")
+            .default(true)
+            .interact()?;
+
+        if !user_confirmed {
+            println!("   ⏭️  Skipping save - continuing to next street...");
+            return Ok(false);
+        }
+        true
+    } else {
+        // Auto-confirm when confirm=false
+        println!("   🔄 Auto-saving (confirmation disabled)...");
+        true
+    };
 
     if !confirmed {
-        println!("   ⏭️  Skipping save - continuing to next street...");
         return Ok(false);
     }
 
@@ -90,6 +102,7 @@ pub async fn process_street_validation_with_filter(
     existing_high_quality_addresses: Option<&HashSet<String>>,
     street_index: usize,
     total_streets: usize,
+    confirm: bool,
 ) -> Result<(StreetValidationSummary, Vec<AddressValidationResult>)> {
     // Fetch all addresses for this street from all data sources
     let mut addresses = address_queries::fetch_addresses_for_street(
@@ -203,7 +216,7 @@ pub async fn process_street_validation_with_filter(
 
         // Ask user for confirmation before saving validated addresses (only if there are new addresses)
         if !validation_results.is_empty() {
-            confirm_save_addresses(street, &validation_results).await?;
+            confirm_save_addresses(street, &validation_results, confirm).await?;
         } else if !filtered_addresses.is_empty() {
             // Only filtered addresses - all addresses already saved, skip automatically
             println!("   ✅ All addresses for this street already validated and saved. Continuing automatically...");
@@ -274,7 +287,7 @@ pub async fn process_street_validation(
 
     // Ask user for confirmation before saving validated addresses
     if !validation_results.is_empty() {
-        confirm_save_addresses(street, &validation_results).await?;
+        confirm_save_addresses(street, &validation_results, true).await?; // Always confirm in non-filtered mode
     } else {
         // No validation results - continue automatically (addresses might be filtered or none found)
         println!("   No new addresses to validate for this street. Continuing...");

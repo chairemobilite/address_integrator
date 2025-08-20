@@ -120,6 +120,16 @@ pub async fn fetch_addresses_for_street(
                         match_type
                     );
                 }
+
+                // Transfer PR foreign keys from the matched address
+                if let Some(pr_address_id) = matched_addr.get("pr_address_id") {
+                    if let Ok(addr_id) = pr_address_id.parse::<i32>() {
+                        existing.add_pr_address_reference(addr_id);
+                    }
+                }
+                if let Some(pr_id_provinc) = matched_addr.get("pr_id_provinc") {
+                    existing.add_pr_id_provinc_reference(pr_id_provinc.clone());
+                }
             }
         }
     }

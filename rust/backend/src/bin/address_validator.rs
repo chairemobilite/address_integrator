@@ -24,6 +24,10 @@ struct Cli {
     /// Start validation at streets beginning with this letter
     #[arg(long)]
     start_at: Option<char>,
+
+    /// Skip user confirmation prompts before saving addresses
+    #[arg(long)]
+    confirm: Option<bool>,
 }
 
 #[tokio::main]
@@ -39,6 +43,7 @@ async fn main() -> Result<()> {
         args.stop_at_all_addresses,
         args.municipality_code,
         args.start_at,
+        args.confirm.unwrap_or(true), // Default to true (ask for confirmation)
     )
     .await
     {
@@ -66,10 +71,14 @@ mod tests {
             "--stop-at-all-addresses",
             "--municipality-code",
             "66023",
+            "--start-at",
+            "a",
         ]);
 
         assert!(cli.stop_at_all_addresses);
         assert_eq!(cli.municipality_code, Some(66023));
+        assert_eq!(cli.start_at, Some('a'));
+        assert_eq!(cli.confirm, None);
     }
 
     #[test]
@@ -86,6 +95,8 @@ mod tests {
 
         assert!(!cli.stop_at_all_addresses);
         assert_eq!(cli.municipality_code, None);
+        assert_eq!(cli.start_at, None);
+        assert_eq!(cli.confirm, None);
     }
 
     #[test]
@@ -102,6 +113,24 @@ mod tests {
 
         assert!(cli.stop_at_all_addresses);
         assert_eq!(cli.municipality_code, None);
+    }
+
+    #[test]
+    fn test_cli_parse_confirm_false() {
+        let cli = Cli::parse_from(["address-validator", "--confirm", "false"]);
+
+        assert!(!cli.stop_at_all_addresses);
+        assert_eq!(cli.municipality_code, None);
+        assert_eq!(cli.confirm, Some(false));
+    }
+
+    #[test]
+    fn test_cli_parse_confirm_true() {
+        let cli = Cli::parse_from(["address-validator", "--confirm", "true"]);
+
+        assert!(!cli.stop_at_all_addresses);
+        assert_eq!(cli.municipality_code, None);
+        assert_eq!(cli.confirm, Some(true));
     }
 
     #[test]
