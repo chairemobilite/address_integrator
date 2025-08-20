@@ -441,20 +441,34 @@ impl CanadaPostClient {
                 extracted_street_name = Some(extracted.clone());
 
                 // Build abbreviated version of our input street (same as what we send to CP)
-                use crate::cli::address_validation::canada_post_formatting::build_abbreviated_street_name_for_comparison;
+                use crate::cli::address_validation::canada_post_formatting::{
+                    build_abbreviated_street_name_for_comparison,
+                    build_unabbreviated_street_name_for_comparison,
+                };
                 let abbreviated_input =
                     build_abbreviated_street_name_for_comparison(combined_street);
 
-                // Normalize both using the street name normalizer function
+                // Also build unabbreviated version for flexible matching
+                let unabbreviated_input = if let Some(corrected) = &combined_street.corrected {
+                    corrected.clone()
+                } else {
+                    // Fallback: build unabbreviated version from components
+                    build_unabbreviated_street_name_for_comparison(combined_street)
+                };
+
+                // Normalize all versions using the street name normalizer function
                 use crate::utils::street_names::normalize_street_name;
                 let normalized_extracted = normalize_street_name(&extracted, false);
                 let normalized_abbreviated_input = normalize_street_name(&abbreviated_input, false);
+                let normalized_unabbreviated_input =
+                    normalize_street_name(&unabbreviated_input, false);
 
                 normalized_canada_post_street = Some(normalized_extracted.clone());
                 normalized_input_street = Some(normalized_abbreviated_input.clone());
 
-                // Compare normalized abbreviated street names
-                street_name_match = normalized_extracted == normalized_abbreviated_input;
+                // Flexible comparison: try both abbreviated and unabbreviated versions
+                street_name_match = normalized_extracted == normalized_abbreviated_input
+                    || normalized_extracted == normalized_unabbreviated_input;
 
                 // Extract civic number and suffix from Canada Post response
                 civic_number_match = extract_and_compare_civic_number_with_unit(

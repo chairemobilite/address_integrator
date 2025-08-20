@@ -12,6 +12,12 @@ pub fn build_abbreviated_street_name_for_comparison(street: &CombinedStreet) -> 
     build_abbreviated_street_name(street)
 }
 
+/// Build unabbreviated street name for flexible comparison with Canada Post responses
+/// This creates the full version without abbreviations for cases where CP returns full names
+pub fn build_unabbreviated_street_name_for_comparison(street: &CombinedStreet) -> String {
+    build_unabbreviated_street_name(street)
+}
+
 /// Build street name from parsed components, abbreviating only generic and orientation
 /// This is more precise than regex replacement on the whole street name
 /// Formats without periods for Canada Post compatibility
@@ -53,6 +59,66 @@ fn build_abbreviated_street_name(street: &CombinedStreet) -> String {
             .map(|s| s.to_string())
             .unwrap_or_else(|| orientation.clone());
         parts.push(abbreviated_orientation);
+    }
+
+    // Add discriminator if present (no abbreviation)
+    if let Some(discriminator) = &street.discriminator {
+        parts.push(format!("({})", discriminator));
+    }
+
+    // If we couldn't build from components, fall back to corrected name
+    if parts.is_empty() {
+        street.corrected.as_deref().unwrap_or("Unknown").to_string()
+    } else {
+        // Smart join: don't add space after parts ending with apostrophe
+        let mut result = String::new();
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                // Check if the previous part ends with an apostrophe
+                if let Some(prev_part) = parts.get(i - 1) {
+                    if !prev_part.ends_with('\'') {
+                        result.push(' ');
+                    }
+                }
+            }
+            result.push_str(part);
+        }
+        result
+    }
+}
+
+/// Build street name from parsed components WITHOUT abbreviations
+/// This creates the full version for flexible comparison with Canada Post responses
+fn build_unabbreviated_street_name(street: &CombinedStreet) -> String {
+    let mut parts = Vec::new();
+
+    // Handle numbered streets (e.g., "3e Rang", "1re Avenue")
+    if street.is_number {
+        if let (Some(number), Some(suffix)) = (&street.number, &street.number_suffix) {
+            parts.push(format!("{}{}", number, suffix));
+        } else if let Some(number) = &street.number {
+            parts.push(number.to_string());
+        }
+    }
+
+    // Add generic WITHOUT abbreviation (use original case)
+    if let Some(generic) = &street.generic {
+        parts.push(generic.clone());
+    }
+
+    // Add determinant (no abbreviation, preserve original case)
+    if let Some(determinant) = &street.determinant {
+        parts.push(determinant.clone());
+    }
+
+    // Add specific (no abbreviation, preserve original case)
+    if let Some(specific) = &street.specific {
+        parts.push(specific.clone());
+    }
+
+    // Add orientation WITHOUT abbreviation (use original case)
+    if let Some(orientation) = &street.orientation {
+        parts.push(orientation.clone());
     }
 
     // Add discriminator if present (no abbreviation)
@@ -519,6 +585,68 @@ mod tests {
         assert_eq!(abbreviated_avenue, "1re Av");
         assert!(abbreviated_avenue.contains("1re")); // Number with suffix preserved
         assert!(abbreviated_avenue.contains("Av")); // Generic abbreviated
+    }
+
+    #[test]
+    fn test_build_unabbreviated_street_name() {
+        // Test numbered street like "3e Chemin" (unabbreviated)
+        let numbered_chemin = CombinedStreet {
+            id: Some(3),
+            uuid: Some("test-uuid-3".to_string()),
+            municipality_code: Some(1023),
+            borough_code: None,
+            corrected: Some("3e Chemin du Lac-Bouchard".to_string()),
+            normalized: "3e chemin du lac-bouchard".to_string(),
+            generic: Some("Chemin".to_string()),
+            generic_normalized: Some("chemin".to_string()),
+            specific: Some("Lac-Bouchard".to_string()),
+            specific_normalized: Some("lac-bouchard".to_string()),
+            determinant: Some("du".to_string()),
+            determinant_normalized: Some("du".to_string()),
+            orientation: None,
+            orientation_normalized: None,
+            discriminator: None,
+            discriminator_normalized: None,
+            postal_full_name: None,
+            sign_name: None,
+            postal_municipality_name: None,
+            alt_names: None,
+            is_number: true,
+            number: Some(3),
+            number_suffix: Some("e".to_string()),
+            pr_name: None,
+            osm_name: None,
+            aq_name: None,
+            oda_name: None,
+            qo_name: None,
+            dgeq_odonym_no_sequence: None,
+            is_in_pr: false,
+            is_in_qo: false,
+            is_in_osm: false,
+            is_in_oda: false,
+            is_in_dgeq: true,
+            is_in_aq: false,
+            note: None,
+            is_ignored: false,
+            ignored_reason: None,
+            is_errored: false,
+            error_reason: None,
+            is_missing_discriminator: false,
+        };
+
+        let unabbreviated = build_unabbreviated_street_name(&numbered_chemin);
+
+        // Should be: "3e Chemin du Lac-Bouchard" (number + suffix + full generic + determinant + specific)
+        assert_eq!(unabbreviated, "3e Chemin du Lac-Bouchard");
+        assert!(unabbreviated.contains("3e")); // Number with suffix preserved
+        assert!(unabbreviated.contains("Chemin")); // Generic NOT abbreviated
+        assert!(unabbreviated.contains("du")); // Determinant preserved
+        assert!(unabbreviated.contains("Lac-Bouchard")); // Specific preserved
+
+        // Compare with abbreviated version
+        let abbreviated = build_abbreviated_street_name(&numbered_chemin);
+        assert_eq!(abbreviated, "3e Ch du Lac-Bouchard"); // Should be abbreviated
+        assert_ne!(abbreviated, unabbreviated); // Should be different
     }
 
     #[test]
