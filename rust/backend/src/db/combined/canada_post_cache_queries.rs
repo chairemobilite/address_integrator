@@ -43,7 +43,7 @@ pub async fn get_cached_response(
         SELECT 
             id, uuid::TEXT as uuid, input_address, input_postal_code, input_civic_number, input_civic_suffix,
             cp_response_text, cp_response_description, is_valid_match,
-            cp_civic_number, cp_civic_suffix, cp_postal_code,
+            cp_civic_number, cp_civic_suffix, cp_postal_code, cp_municipality, cp_province,
             api_success, api_error_message, api_response_time_ms,
             cached_at, last_used_at, use_count
         FROM {}
@@ -78,6 +78,8 @@ pub async fn get_cached_response(
             cp_civic_number: row.get("cp_civic_number"),
             cp_civic_suffix: row.get("cp_civic_suffix"),
             cp_postal_code: row.get("cp_postal_code"),
+            cp_municipality: row.get("cp_municipality"),
+            cp_province: row.get("cp_province"),
             api_success: row.get("api_success"),
             api_error_message: row.get("api_error_message"),
             api_response_time_ms: row.get("api_response_time_ms"),
@@ -124,10 +126,10 @@ pub async fn insert_cache_entry(entry: &CanadaPostCacheEntry) -> Result<i32> {
         INSERT INTO {} (
             input_address, input_postal_code, input_civic_number, input_civic_suffix,
             cp_response_text, cp_response_description, is_valid_match,
-            cp_civic_number, cp_civic_suffix, cp_postal_code,
+            cp_civic_number, cp_civic_suffix, cp_postal_code, cp_municipality, cp_province,
             api_success, api_error_message, api_response_time_ms
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         RETURNING id
         "#,
         cache_table
@@ -144,6 +146,8 @@ pub async fn insert_cache_entry(entry: &CanadaPostCacheEntry) -> Result<i32> {
         .bind(entry.cp_civic_number)
         .bind(&entry.cp_civic_suffix)
         .bind(&entry.cp_postal_code)
+        .bind(&entry.cp_municipality)
+        .bind(&entry.cp_province)
         .bind(entry.api_success)
         .bind(&entry.api_error_message)
         .bind(entry.api_response_time_ms)
@@ -165,10 +169,10 @@ pub async fn insert_cache_entry_with_transaction(
         INSERT INTO {} (
             input_address, input_postal_code, input_civic_number, input_civic_suffix,
             cp_response_text, cp_response_description, is_valid_match,
-            cp_civic_number, cp_civic_suffix, cp_postal_code,
+            cp_civic_number, cp_civic_suffix, cp_postal_code, cp_municipality, cp_province,
             api_success, api_error_message, api_response_time_ms
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         RETURNING id
         "#,
         cache_table
@@ -185,6 +189,8 @@ pub async fn insert_cache_entry_with_transaction(
         .bind(entry.cp_civic_number)
         .bind(&entry.cp_civic_suffix)
         .bind(&entry.cp_postal_code)
+        .bind(&entry.cp_municipality)
+        .bind(&entry.cp_province)
         .bind(entry.api_success)
         .bind(&entry.api_error_message)
         .bind(entry.api_response_time_ms)

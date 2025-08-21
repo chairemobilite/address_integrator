@@ -42,7 +42,10 @@ export const up = async function (knex: Knex): Promise<void> {
         table.integer('use_count').notNullable().defaultTo(1); // How many times this cache entry has been used
 
         // Indexes for fast lookups
-        table.index(['input_address', 'input_civic_number', 'input_civic_suffix'], 'idx_cp_cache_lookup');
+        table.index(
+            ['input_address', 'input_civic_number', 'input_civic_suffix'],
+            'idx_cp_cache_lookup'
+        );
         table.index('input_postal_code');
         table.index('is_valid_match');
         table.index('api_success');
@@ -50,7 +53,10 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('last_used_at');
 
         // Composite index for cache key uniqueness
-        table.unique(['input_address', 'input_civic_number', 'input_civic_suffix'], 'unq_cp_cache_key');
+        table.unique(
+            ['input_address', 'input_civic_number', 'input_civic_suffix'],
+            'unq_cp_cache_key'
+        );
     });
 };
 

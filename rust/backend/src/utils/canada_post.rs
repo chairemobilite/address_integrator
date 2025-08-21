@@ -345,8 +345,8 @@ impl CanadaPostClient {
             let cached_response = CanadaPostAddressResponse {
                 street_address: cached.cp_response_text,
                 full_description: cached.cp_response_description,
-                municipality: None, // We don't cache parsed components yet
-                province: None,
+                municipality: cached.cp_municipality,
+                province: cached.cp_province,
                 postal_code: cached.cp_postal_code,
                 combined_response,
             };
@@ -380,6 +380,8 @@ impl CanadaPostClient {
                         cp_civic_number,
                         cp_civic_suffix,
                         response.postal_code.clone(),
+                        response.municipality.clone(),
+                        response.province.clone(),
                         api_call_time_ms,
                     );
 

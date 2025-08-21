@@ -24,6 +24,8 @@ pub struct CanadaPostCacheEntry {
     pub cp_civic_number: Option<i32>,
     pub cp_civic_suffix: Option<String>,
     pub cp_postal_code: Option<String>,
+    pub cp_municipality: Option<String>,
+    pub cp_province: Option<String>,
 
     // API metadata
     pub api_success: bool,
@@ -49,6 +51,8 @@ impl CanadaPostCacheEntry {
         cp_civic_number: Option<i32>,
         cp_civic_suffix: Option<String>,
         cp_postal_code: Option<String>,
+        cp_municipality: Option<String>,
+        cp_province: Option<String>,
         response_time_ms: Option<i32>,
     ) -> Self {
         Self {
@@ -64,6 +68,8 @@ impl CanadaPostCacheEntry {
             cp_civic_number,
             cp_civic_suffix,
             cp_postal_code,
+            cp_municipality,
+            cp_province,
             api_success: true,
             api_error_message: None,
             api_response_time_ms: response_time_ms,
@@ -95,6 +101,8 @@ impl CanadaPostCacheEntry {
             cp_civic_number: None,
             cp_civic_suffix: None,
             cp_postal_code: None,
+            cp_municipality: None,
+            cp_province: None,
             api_success: false,
             api_error_message: Some(error_message),
             api_response_time_ms: response_time_ms,
@@ -140,6 +148,8 @@ pub struct DbCanadaPostCacheEntry {
     pub cp_civic_number: Option<i32>,
     pub cp_civic_suffix: Option<String>,
     pub cp_postal_code: Option<String>,
+    pub cp_municipality: Option<String>,
+    pub cp_province: Option<String>,
     pub api_success: bool,
     pub api_error_message: Option<String>,
     pub api_response_time_ms: Option<i32>,
@@ -163,6 +173,8 @@ impl From<DbCanadaPostCacheEntry> for CanadaPostCacheEntry {
             cp_civic_number: db_entry.cp_civic_number,
             cp_civic_suffix: db_entry.cp_civic_suffix,
             cp_postal_code: db_entry.cp_postal_code,
+            cp_municipality: db_entry.cp_municipality,
+            cp_province: db_entry.cp_province,
             api_success: db_entry.api_success,
             api_error_message: db_entry.api_error_message,
             api_response_time_ms: db_entry.api_response_time_ms,
