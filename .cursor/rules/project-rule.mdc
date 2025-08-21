@@ -145,14 +145,14 @@ This approach ensures that the same physical street is recognized as identical a
 
 ### Primary Sources (8 total)
 
-1. **DGEQ (Directeur général des élections)** - Should include all addresses (residential/non-residential), even non-electors
-2. **Rôle foncier (Property Registry)** - Property assessment data via Chaire Mobilité, originally from Government of Quebec (Données Québec)
-3. **Adresses Québec (GéoBâti)** - Official provincial address database
-4. **OpenStreetMap** - Crowd-sourced geographic data (entrance addresses only are accepted in this tool for now)
-5. **Municipality Reference Data** - Official municipal boundaries and codes
-6. **Canada Post API** - Postal address validation services
-7. **Toponymie Québec Odonyms** - Official/desofficialized street names
-8. **Statistics Canada ODA** - National address database (still incomplete in Quebec)
+1. DGEQ • **DGEQ (Directeur général des élections)** - Should include all addresses (residential/non-residential), even non-electors
+2. PR • **Rôle foncier (Property Registry)** - Property assessment data via Chaire Mobilité, originally from Government of Quebec (Données Québec)
+3. AQ • **Adresses Québec (GéoBâti)** - Official provincial address database
+4. OSM • **OpenStreetMap** - Crowd-sourced geographic data (entrance addresses only are accepted in this tool for now)
+5. MUN • **Municipality Reference Data** - Official municipal boundaries and codes
+6. CP • **Canada Post API** - Postal address validation services
+7. QO • **Toponymie Québec Odonyms** - Official/desofficialized street names
+8. ODA • **Statistics Canada ODA** - National address database (still incomplete in Quebec)
 
 ## Database Architecture
 
