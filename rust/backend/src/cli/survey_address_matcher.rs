@@ -1,7 +1,7 @@
-//! Saguenay Address Matcher Implementation
+//! Survey Address Matcher Implementation
 //!
-//! This module provides functionality to match addresses from the Saguenay region
-//! CSV file with entries in the combined_addresses table.
+//! This module provides functionality to match addresses from survey region
+//! CSV files with entries in the combined_addresses table.
 
 use anyhow::Result;
 use colored::Colorize;
@@ -14,18 +14,19 @@ use std::path::PathBuf;
 use crate::db::{
     combined::connection::{get_full_combined_addresses_table, get_full_combined_streets_table},
     get_shared_pool,
-    quebec_municipalities::queries as qm_queries,
+    property_registry::connection::get_full_property_registry_table,
+    quebec_municipalities::{connection::get_full_municipalities_table, queries as qm_queries},
 };
 use crate::utils::street_names::parse_street;
-use shared::types::{ParsedSaguenayAddress, SaguenayAddressCsvRecord, SaguenayAddressMatchResult};
+use shared::types::{ParsedSurveyAddress, SurveyAddressCsvRecord, SurveyAddressMatchResult};
 
-/// Main function to run the Saguenay address matcher
-pub async fn run_saguenay_address_matcher(
+/// Main function to run the survey address matcher
+pub async fn run_survey_address_matcher(
     input_path: PathBuf,
     output_path: PathBuf,
     verbose: bool,
 ) -> Result<()> {
-    println!("{}", "🔍 Saguenay Address Matcher".bold().blue());
+    println!("{}", "🔍 Survey Address Matcher".bold().blue());
     println!("Input file: {}", input_path.display());
     println!("Output file: {}", output_path.display());
     println!();
@@ -72,13 +73,13 @@ async fn load_municipality_mapping() -> Result<HashMap<String, i32>> {
 }
 
 /// Read input CSV file
-fn read_input_csv(input_path: &PathBuf) -> Result<Vec<SaguenayAddressCsvRecord>> {
+fn read_input_csv(input_path: &PathBuf) -> Result<Vec<SurveyAddressCsvRecord>> {
     let file = File::open(input_path)?;
     let mut reader = Reader::from_reader(file);
 
     let mut records = Vec::new();
     for result in reader.deserialize() {
-        let record: SaguenayAddressCsvRecord = result?;
+        let record: SurveyAddressCsvRecord = result?;
         records.push(record);
     }
 
@@ -87,10 +88,10 @@ fn read_input_csv(input_path: &PathBuf) -> Result<Vec<SaguenayAddressCsvRecord>>
 
 /// Process all addresses and match them against combined_addresses
 async fn process_addresses(
-    input_records: Vec<SaguenayAddressCsvRecord>,
+    input_records: Vec<SurveyAddressCsvRecord>,
     municipality_map: &HashMap<String, i32>,
     verbose: bool,
-) -> Result<Vec<SaguenayAddressMatchResult>> {
+) -> Result<Vec<SurveyAddressMatchResult>> {
     let pool = get_shared_pool(None).await;
     let total = input_records.len();
 
@@ -111,14 +112,14 @@ async fn process_addresses(
         pb.set_position(index as u64);
 
         // Parse the address
-        let parsed_address = match ParsedSaguenayAddress::parse(record) {
+        let parsed_address = match ParsedSurveyAddress::parse(record) {
             Ok(addr) => addr,
             Err(e) => {
                 if verbose {
                     eprintln!("⚠️  Failed to parse address '{}': {}", record.address, e);
                 }
                 results.push(create_error_result(record, format!("Parse error: {}", e)));
-                stats.errors += 1;
+                stats.not_found += 1;
                 continue;
             }
         };
@@ -140,7 +141,7 @@ async fn process_addresses(
                         parsed_address.municipality_name
                     ),
                 ));
-                stats.errors += 1;
+                stats.not_found += 1;
                 continue;
             }
         };
@@ -160,7 +161,7 @@ async fn process_addresses(
                         record,
                         format!("Street normalization error: {}", e),
                     ));
-                    stats.errors += 1;
+                    stats.not_found += 1;
                     continue;
                 }
             };
@@ -193,8 +194,6 @@ async fn process_addresses(
         println!("\n📊 Processing Statistics:");
         println!("   Found: {}", stats.found);
         println!("   Not found: {}", stats.not_found);
-        println!("   Multiple matches: {}", stats.multiple);
-        println!("   Errors: {}", stats.errors);
     }
 
     Ok(results)
@@ -219,18 +218,36 @@ async fn match_address_in_database(
     unit_number: Option<i32>,
     postal_code: &str,
 ) -> Result<AddressMatchResult> {
-    // Query combined_addresses with join to combined_streets and pr join table
+    // Query combined_addresses with join to combined_streets, pr join table, and property registry for lat/lon
     let combined_addresses_table = get_full_combined_addresses_table();
     let combined_streets_table = get_full_combined_streets_table();
+    let municipalities_table = get_full_municipalities_table();
+    let property_registry_table = get_full_property_registry_table();
 
     let query = format!(
         r#"
         SELECT 
             ca.id as combined_address_id,
-            pr_join.pr_id_provinc
+            ca.combined_street_id,
+            pr_join.pr_id_provinc,
+            cs.municipality_code,
+            ca.unit_number,
+            ca.civic_number,
+            ca.civic_number_suffix,
+            cs.corrected as corrected_name,
+            ca.postal_municipality_name,
+            ca.postal_code,
+            ST_Y(pr.geog::geometry) as latitude,
+            ST_X(pr.geog::geometry) as longitude,
+            pr.geog_changed_entrance_aligned,
+            pr.geog_approximate,
+            pr.geog_approximate_max_error_distance_m,
+            qm.name as municipality_name
         FROM {} ca
         INNER JOIN {} cs ON ca.combined_street_id = cs.id
         LEFT JOIN "{}"."combined_addresses_pr_id_provincs" pr_join ON ca.id = pr_join.combined_address_id
+        LEFT JOIN {} pr ON pr_join.pr_id_provinc = pr.id_provinc
+        LEFT JOIN {} qm ON cs.municipality_code = qm.code_int
         WHERE cs.municipality_code = $1
           AND cs.normalized = $2
           AND ca.civic_number = $3
@@ -240,7 +257,9 @@ async fn match_address_in_database(
     "#,
         combined_addresses_table,
         combined_streets_table,
-        crate::db::combined::connection::get_schema()
+        crate::db::combined::connection::get_schema(),
+        property_registry_table,
+        municipalities_table
     );
 
     let rows = sqlx::query_as::<_, AddressMatchRow>(&query)
@@ -256,26 +275,20 @@ async fn match_address_in_database(
     match rows.len() {
         0 => Ok(AddressMatchResult::NotFound),
         1 => {
-            let row = &rows[0];
-            Ok(AddressMatchResult::Found {
-                combined_address_id: row.combined_address_id,
-                id_provinc: row.pr_id_provinc.clone(),
-            })
+            let row = rows.into_iter().next().unwrap();
+            Ok(AddressMatchResult::Found { row })
         }
         _ => {
             // Multiple matches - take the first one but note it
-            let row = &rows[0];
-            Ok(AddressMatchResult::Multiple {
-                combined_address_id: row.combined_address_id,
-                id_provinc: row.pr_id_provinc.clone(),
-                count: rows.len(),
-            })
+            let count = rows.len();
+            let row = rows.into_iter().next().unwrap();
+            Ok(AddressMatchResult::Multiple { row, count })
         }
     }
 }
 
 /// Write output CSV file
-fn write_output_csv(output_path: &PathBuf, results: &[SaguenayAddressMatchResult]) -> Result<()> {
+fn write_output_csv(output_path: &PathBuf, results: &[SurveyAddressMatchResult]) -> Result<()> {
     let file = File::create(output_path)?;
     let mut writer = Writer::from_writer(file);
 
@@ -288,18 +301,10 @@ fn write_output_csv(output_path: &PathBuf, results: &[SaguenayAddressMatchResult
 }
 
 /// Display processing summary
-fn display_summary(results: &[SaguenayAddressMatchResult]) {
+fn display_summary(results: &[SurveyAddressMatchResult]) {
     let total = results.len();
-    let found = results.iter().filter(|r| r.match_status == "FOUND").count();
-    let not_found = results
-        .iter()
-        .filter(|r| r.match_status == "NOT_FOUND")
-        .count();
-    let multiple = results
-        .iter()
-        .filter(|r| r.match_status == "MULTIPLE")
-        .count();
-    let errors = results.iter().filter(|r| r.match_status == "ERROR").count();
+    let found = results.iter().filter(|r| r.id_provinc.is_some()).count();
+    let not_found = results.iter().filter(|r| r.id_provinc.is_none()).count();
 
     println!("\n📊 {} Summary", "Final".bold().green());
     println!("   Total addresses: {}", total);
@@ -315,18 +320,6 @@ fn display_summary(results: &[SaguenayAddressMatchResult]) {
         not_found,
         (not_found as f64 / total as f64) * 100.0
     );
-    println!(
-        "   {} Multiple: {} ({:.1}%)",
-        "🔍".yellow(),
-        multiple,
-        (multiple as f64 / total as f64) * 100.0
-    );
-    println!(
-        "   {} Errors: {} ({:.1}%)",
-        "⚠️".red(),
-        errors,
-        (errors as f64 / total as f64) * 100.0
-    );
 }
 
 // Helper types and functions
@@ -335,8 +328,6 @@ fn display_summary(results: &[SaguenayAddressMatchResult]) {
 struct MatchingStats {
     found: usize,
     not_found: usize,
-    multiple: usize,
-    errors: usize,
 }
 
 impl MatchingStats {
@@ -344,103 +335,147 @@ impl MatchingStats {
         Self {
             found: 0,
             not_found: 0,
-            multiple: 0,
-            errors: 0,
         }
     }
 }
 
 #[derive(Debug)]
 enum AddressMatchResult {
-    Found {
-        combined_address_id: i32,
-        id_provinc: Option<String>,
-    },
-    Multiple {
-        combined_address_id: i32,
-        id_provinc: Option<String>,
-        count: usize,
-    },
+    Found { row: AddressMatchRow },
+    Multiple { row: AddressMatchRow, count: usize },
     NotFound,
 }
 
 #[derive(Debug, sqlx::FromRow)]
 struct AddressMatchRow {
     combined_address_id: i32,
+    combined_street_id: i32,
     pr_id_provinc: Option<String>,
+    municipality_code: i32,
+    unit_number: Option<i32>,
+    civic_number: i32,
+    civic_number_suffix: Option<String>,
+    corrected_name: String,
+    postal_municipality_name: Option<String>,
+    postal_code: Option<String>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    geog_changed_entrance_aligned: Option<bool>,
+    geog_approximate: Option<bool>,
+    geog_approximate_max_error_distance_m: Option<i32>,
+    municipality_name: String,
 }
 
 fn create_error_result(
-    record: &SaguenayAddressCsvRecord,
-    error_msg: String,
-) -> SaguenayAddressMatchResult {
-    SaguenayAddressMatchResult {
+    record: &SurveyAddressCsvRecord,
+    _error_msg: String,
+) -> SurveyAddressMatchResult {
+    SurveyAddressMatchResult {
         access_code: record.access_code.clone(),
-        address: record.address.clone(),
-        municipality_name: record.municipality_name.clone(),
-        postal_code: record.postal_code.clone(),
         strate: record.strate.clone(),
         combined_address_id: None,
+        combined_street_id: None,
         id_provinc: None,
-        match_status: "ERROR".to_string(),
-        match_details: Some(error_msg),
+        municipality_code: None,
+        unit_number: None,
+        civic_number: None,
+        civic_number_suffix: None,
+        corrected_name: None,
+        postal_municipality_name: None,
+        postal_code: None,
+        latitude: None,
+        longitude: None,
+        geog_changed_entrance_aligned: None,
+        geog_approximate: None,
+        geog_approximate_max_error_distance_m: None,
+        municipality_name: None,
+        original_address: record.address.clone(),
+        original_municipality_name: record.municipality_name.clone(),
+        original_postal_code: record.postal_code.clone(),
     }
 }
 
 fn create_match_result(
-    record: &SaguenayAddressCsvRecord,
+    record: &SurveyAddressCsvRecord,
     match_result: AddressMatchResult,
-) -> SaguenayAddressMatchResult {
+) -> SurveyAddressMatchResult {
     match match_result {
-        AddressMatchResult::Found {
-            combined_address_id,
-            id_provinc,
-        } => SaguenayAddressMatchResult {
+        AddressMatchResult::Found { row } => SurveyAddressMatchResult {
             access_code: record.access_code.clone(),
-            address: record.address.clone(),
-            municipality_name: record.municipality_name.clone(),
-            postal_code: record.postal_code.clone(),
             strate: record.strate.clone(),
-            combined_address_id: Some(combined_address_id),
-            id_provinc,
-            match_status: "FOUND".to_string(),
-            match_details: None,
+            combined_address_id: Some(row.combined_address_id),
+            combined_street_id: Some(row.combined_street_id),
+            id_provinc: row.pr_id_provinc,
+            municipality_code: Some(row.municipality_code),
+            unit_number: row.unit_number,
+            civic_number: Some(row.civic_number),
+            civic_number_suffix: row.civic_number_suffix,
+            corrected_name: Some(row.corrected_name),
+            postal_municipality_name: row.postal_municipality_name,
+            postal_code: row.postal_code,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            geog_changed_entrance_aligned: row.geog_changed_entrance_aligned,
+            geog_approximate: row.geog_approximate,
+            geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
+            municipality_name: Some(row.municipality_name),
+            original_address: record.address.clone(),
+            original_municipality_name: record.municipality_name.clone(),
+            original_postal_code: record.postal_code.clone(),
         },
-        AddressMatchResult::Multiple {
-            combined_address_id,
-            id_provinc,
-            count,
-        } => SaguenayAddressMatchResult {
+        AddressMatchResult::Multiple { row, count: _ } => SurveyAddressMatchResult {
             access_code: record.access_code.clone(),
-            address: record.address.clone(),
-            municipality_name: record.municipality_name.clone(),
-            postal_code: record.postal_code.clone(),
             strate: record.strate.clone(),
-            combined_address_id: Some(combined_address_id),
-            id_provinc,
-            match_status: "MULTIPLE".to_string(),
-            match_details: Some(format!("{} matches found, using first", count)),
+            combined_address_id: Some(row.combined_address_id),
+            combined_street_id: Some(row.combined_street_id),
+            id_provinc: row.pr_id_provinc,
+            municipality_code: Some(row.municipality_code),
+            unit_number: row.unit_number,
+            civic_number: Some(row.civic_number),
+            civic_number_suffix: row.civic_number_suffix,
+            corrected_name: Some(row.corrected_name),
+            postal_municipality_name: row.postal_municipality_name,
+            postal_code: row.postal_code,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            geog_changed_entrance_aligned: row.geog_changed_entrance_aligned,
+            geog_approximate: row.geog_approximate,
+            geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
+            municipality_name: Some(row.municipality_name),
+            original_address: record.address.clone(),
+            original_municipality_name: record.municipality_name.clone(),
+            original_postal_code: record.postal_code.clone(),
         },
-        AddressMatchResult::NotFound => SaguenayAddressMatchResult {
+        AddressMatchResult::NotFound => SurveyAddressMatchResult {
             access_code: record.access_code.clone(),
-            address: record.address.clone(),
-            municipality_name: record.municipality_name.clone(),
-            postal_code: record.postal_code.clone(),
             strate: record.strate.clone(),
             combined_address_id: None,
+            combined_street_id: None,
             id_provinc: None,
-            match_status: "NOT_FOUND".to_string(),
-            match_details: None,
+            municipality_code: None,
+            unit_number: None,
+            civic_number: None,
+            civic_number_suffix: None,
+            corrected_name: None,
+            postal_municipality_name: None,
+            postal_code: None,
+            latitude: None,
+            longitude: None,
+            geog_changed_entrance_aligned: None,
+            geog_approximate: None,
+            geog_approximate_max_error_distance_m: None,
+            municipality_name: None,
+            original_address: record.address.clone(),
+            original_municipality_name: record.municipality_name.clone(),
+            original_postal_code: record.postal_code.clone(),
         },
     }
 }
 
-fn update_stats(stats: &mut MatchingStats, result: &SaguenayAddressMatchResult) {
-    match result.match_status.as_str() {
-        "FOUND" => stats.found += 1,
-        "NOT_FOUND" => stats.not_found += 1,
-        "MULTIPLE" => stats.multiple += 1,
-        "ERROR" => stats.errors += 1,
-        _ => {}
+fn update_stats(stats: &mut MatchingStats, result: &SurveyAddressMatchResult) {
+    if result.id_provinc.is_some() {
+        stats.found += 1;
+    } else {
+        stats.not_found += 1;
     }
 }

@@ -15,8 +15,8 @@ pub mod property_registry;
 pub mod property_registry_matching;
 pub mod quebec_municipalities;
 pub mod quebec_odonyms;
-pub mod saguenay_address_matcher;
 pub mod stat_can_oda;
+pub mod survey_address_matcher;
 
 // Re-export all types
 pub use address_validation::*;
@@ -34,8 +34,8 @@ pub use property_registry::*;
 pub use property_registry_matching::*;
 pub use quebec_municipalities::*;
 pub use quebec_odonyms::*;
-pub use saguenay_address_matcher::*;
 pub use stat_can_oda::*;
+pub use survey_address_matcher::*;
 
 // Re-export types from openstreetmap_ids
 pub use openstreetmap_ids::{OsmElementType, OsmId};

@@ -1,12 +1,12 @@
-//! Types and parsers for the Saguenay address matching tool
+//! Types and parsers for the survey address matching tool
 
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-/// CSV record from the Saguenay region file
+/// CSV record from the survey address file
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SaguenayAddressCsvRecord {
+pub struct SurveyAddressCsvRecord {
     #[serde(rename = "access-code")]
     pub access_code: String,
     pub address: String,
@@ -15,9 +15,9 @@ pub struct SaguenayAddressCsvRecord {
     pub strate: String,
 }
 
-/// Parsed address components from the Saguenay CSV
+/// Parsed address components from the survey CSV
 #[derive(Debug, Clone)]
-pub struct ParsedSaguenayAddress {
+pub struct ParsedSurveyAddress {
     pub original_address: String,
     pub unit_number: Option<i32>,
     pub civic_number: i32,
@@ -29,19 +29,29 @@ pub struct ParsedSaguenayAddress {
 
 /// Output record with matched data
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SaguenayAddressMatchResult {
+pub struct SurveyAddressMatchResult {
     #[serde(rename = "access-code")]
     pub access_code: String,
-    pub address: String,
-    pub municipality_name: String,
-    pub postal_code: String,
     pub strate: String,
-
-    // Matched data from combined_addresses
     pub combined_address_id: Option<i32>,
+    pub combined_street_id: Option<i32>,
     pub id_provinc: Option<String>,
-    pub match_status: String, // "FOUND", "NOT_FOUND", "MULTIPLE", "ERROR"
-    pub match_details: Option<String>, // Additional details about the match
+    pub municipality_code: Option<i32>,
+    pub unit_number: Option<i32>,
+    pub civic_number: Option<i32>,
+    pub civic_number_suffix: Option<String>,
+    pub corrected_name: Option<String>, // from combined_streets table
+    pub postal_municipality_name: Option<String>,
+    pub postal_code: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub geog_changed_entrance_aligned: Option<bool>,
+    pub geog_approximate: Option<bool>,
+    pub geog_approximate_max_error_distance_m: Option<i32>,
+    pub municipality_name: Option<String>, // from quebec_municipalities table
+    pub original_address: String,          // from original CSV
+    pub original_municipality_name: String, // from original CSV
+    pub original_postal_code: String,      // from original CSV
 }
 
 // Regex patterns for address parsing
@@ -75,9 +85,9 @@ static SIMPLE_CIVIC_PATTERN: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"^(\d+)\s+(.+)$").unwrap()
 });
 
-impl ParsedSaguenayAddress {
-    /// Parse a Saguenay address string into components
-    pub fn parse(csv_record: &SaguenayAddressCsvRecord) -> Result<Self, String> {
+impl ParsedSurveyAddress {
+    /// Parse a survey address string into components
+    pub fn parse(csv_record: &SurveyAddressCsvRecord) -> Result<Self, String> {
         let address = &csv_record.address;
 
         // Try different patterns in order of specificity
@@ -93,7 +103,7 @@ impl ParsedSaguenayAddress {
                 .map_err(|e| format!("Invalid civic number: {}", e))?;
             let street_name = caps[4].to_string();
 
-            return Ok(ParsedSaguenayAddress {
+            return Ok(ParsedSurveyAddress {
                 original_address: address.clone(),
                 unit_number: Some(unit),
                 civic_number: civic,
@@ -115,7 +125,7 @@ impl ParsedSaguenayAddress {
             let suffix = caps[3].to_string();
             let street_name = caps[4].to_string();
 
-            return Ok(ParsedSaguenayAddress {
+            return Ok(ParsedSurveyAddress {
                 original_address: address.clone(),
                 unit_number: Some(unit),
                 civic_number: civic,
@@ -136,7 +146,7 @@ impl ParsedSaguenayAddress {
                 .map_err(|e| format!("Invalid civic number: {}", e))?;
             let street_name = caps[3].to_string();
 
-            return Ok(ParsedSaguenayAddress {
+            return Ok(ParsedSurveyAddress {
                 original_address: address.clone(),
                 unit_number: Some(unit),
                 civic_number: civic,
@@ -155,7 +165,7 @@ impl ParsedSaguenayAddress {
                 .map_err(|e| format!("Invalid civic number: {}", e))?;
             let street_name = caps[3].to_string();
 
-            return Ok(ParsedSaguenayAddress {
+            return Ok(ParsedSurveyAddress {
                 original_address: address.clone(),
                 unit_number: None,
                 civic_number: civic,
@@ -174,7 +184,7 @@ impl ParsedSaguenayAddress {
             let suffix = caps[2].to_string();
             let street_name = caps[3].to_string();
 
-            return Ok(ParsedSaguenayAddress {
+            return Ok(ParsedSurveyAddress {
                 original_address: address.clone(),
                 unit_number: None,
                 civic_number: civic,
@@ -192,7 +202,7 @@ impl ParsedSaguenayAddress {
                 .map_err(|e| format!("Invalid civic number: {}", e))?;
             let street_name = caps[2].to_string();
 
-            return Ok(ParsedSaguenayAddress {
+            return Ok(ParsedSurveyAddress {
                 original_address: address.clone(),
                 unit_number: None,
                 civic_number: civic,
@@ -211,8 +221,8 @@ impl ParsedSaguenayAddress {
 mod tests {
     use super::*;
 
-    fn create_test_record(address: &str) -> SaguenayAddressCsvRecord {
-        SaguenayAddressCsvRecord {
+    fn create_test_record(address: &str) -> SurveyAddressCsvRecord {
+        SurveyAddressCsvRecord {
             access_code: "test-123".to_string(),
             address: address.to_string(),
             municipality_name: "Saguenay".to_string(),
@@ -225,7 +235,7 @@ mod tests {
     fn test_parse_unit_suffix_civic() {
         // Pattern: "5B-123 Street Name" -> unit=5, civic=123, suffix=B
         let record = create_test_record("5B-123 Boulevard du Saguenay Est");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, Some(5));
         assert_eq!(parsed.civic_number, 123);
@@ -237,7 +247,7 @@ mod tests {
     fn test_parse_unit_civic_suffix() {
         // Pattern: "1-750A Street Name" -> unit=1, civic=750, suffix=A
         let record = create_test_record("1-750A Rue Georges-Vanier");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, Some(1));
         assert_eq!(parsed.civic_number, 750);
@@ -249,7 +259,7 @@ mod tests {
     fn test_parse_unit_civic() {
         // Pattern: "8-1139 Street Name" -> unit=8, civic=1139
         let record = create_test_record("8-1139 Rue des Roitelets");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, Some(8));
         assert_eq!(parsed.civic_number, 1139);
@@ -261,7 +271,7 @@ mod tests {
     fn test_parse_letter_civic() {
         // Pattern: "B-123 Street Name" -> civic=123, suffix=B
         let record = create_test_record("B-1169 Boulevard du Saguenay Est");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, None);
         assert_eq!(parsed.civic_number, 1169);
@@ -273,7 +283,7 @@ mod tests {
     fn test_parse_civic_suffix() {
         // Pattern: "123A Street Name" -> civic=123, suffix=A
         let record = create_test_record("756A Boulevard du Saguenay Est");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, None);
         assert_eq!(parsed.civic_number, 756);
@@ -285,7 +295,7 @@ mod tests {
     fn test_parse_simple_civic() {
         // Pattern: "123 Street Name" -> civic=123
         let record = create_test_record("736 Boulevard du Saguenay Est");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, None);
         assert_eq!(parsed.civic_number, 736);
@@ -297,7 +307,7 @@ mod tests {
     fn test_parse_complex_street_name() {
         // Test with more complex street names
         let record = create_test_record("2A-680 Rue Duberger (Chicoutimi)");
-        let parsed = ParsedSaguenayAddress::parse(&record).unwrap();
+        let parsed = ParsedSurveyAddress::parse(&record).unwrap();
 
         assert_eq!(parsed.unit_number, Some(2));
         assert_eq!(parsed.civic_number, 680);
@@ -308,7 +318,7 @@ mod tests {
     #[test]
     fn test_parse_invalid_address() {
         let record = create_test_record("Invalid Address Format");
-        let result = ParsedSaguenayAddress::parse(&record);
+        let result = ParsedSurveyAddress::parse(&record);
 
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Could not parse address"));

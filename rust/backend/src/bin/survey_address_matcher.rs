@@ -1,6 +1,6 @@
-//! Saguenay Address Matcher CLI Tool
+//! Survey Address Matcher CLI Tool
 //!
-//! This tool matches addresses from the Saguenay region CSV file with entries
+//! This tool matches addresses from survey CSV files with entries
 //! in the combined_addresses table, handling address format transformations
 //! and municipality name mapping.
 
@@ -8,10 +8,10 @@ use anyhow::Result;
 use clap::Parser;
 use std::path::PathBuf;
 
-/// Command line arguments for the Saguenay address matcher
+/// Command line arguments for the survey address matcher
 #[derive(Parser, Debug)]
-#[command(name = "saguenay-address-matcher")]
-#[command(about = "Match Saguenay region addresses with combined_addresses table")]
+#[command(name = "survey-address-matcher")]
+#[command(about = "Match survey addresses with combined_addresses table")]
 pub struct Cli {
     /// Input CSV file path
     #[arg(short, long)]
@@ -35,7 +35,7 @@ async fn main() -> Result<()> {
     }
 
     // Run the matcher
-    backend::cli::saguenay_address_matcher::run_saguenay_address_matcher(
+    backend::cli::survey_address_matcher::run_survey_address_matcher(
         args.input,
         args.output,
         args.verbose,
