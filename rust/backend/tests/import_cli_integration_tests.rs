@@ -234,17 +234,17 @@ async fn test_osm_query_building_with_municipality_codes() {
     // Test streets query building
     let streets_query_1 = build_streets_query_by_municipality_code(1234);
 
-    // Both should contain the municipality code in the query
-    assert!(streets_query_1.contains("\"1234\""));
-    assert!(streets_query_1.contains("ref:qc"));
+    // Should contain the regex pattern for municipality code (matches both padded and unpadded)
+    assert!(streets_query_1.contains("ref:qc'~"));
+    assert!(streets_query_1.contains(r#"^(0?1234)$"#));
     assert!(streets_query_1.contains("highway"));
 
     // Test addresses query building
     let addresses_query_1 = build_addresses_query_by_municipality_code(1234);
 
-    // Both should contain the municipality code in the query
-    assert!(addresses_query_1.contains("\"1234\""));
-    assert!(addresses_query_1.contains("ref:qc"));
+    // Should contain the regex pattern for municipality code (matches both padded and unpadded)
+    assert!(addresses_query_1.contains("ref:qc'~"));
+    assert!(addresses_query_1.contains(r#"^(0?1234)$"#));
     assert!(addresses_query_1.contains("entrance"));
     assert!(addresses_query_1.contains("addr:housenumber"));
 }
@@ -472,7 +472,8 @@ async fn test_overpass_query_structure() {
     // Should be valid Overpass QL
     assert!(streets_query.starts_with("[out:json];"));
     assert!(streets_query.contains("relation['admin_level'='8']"));
-    assert!(streets_query.contains(&format!("['ref:qc'=\"{}\"]", municipality_code)));
+    assert!(streets_query.contains("['ref:qc'~"));
+    assert!(streets_query.contains(&format!(r#"^(0?{})$"#, municipality_code)));
     assert!(streets_query.contains("map_to_area->.municipality;"));
     assert!(streets_query.contains("way(area.municipality)"));
     assert!(streets_query.contains("\"highway\""));
@@ -485,7 +486,8 @@ async fn test_overpass_query_structure() {
     // Should be valid Overpass QL
     assert!(addresses_query.starts_with("[out:json];"));
     assert!(addresses_query.contains("relation['admin_level'='8']"));
-    assert!(addresses_query.contains(&format!("['ref:qc'=\"{}\"]", municipality_code)));
+    assert!(addresses_query.contains("['ref:qc'~"));
+    assert!(addresses_query.contains(&format!(r#"^(0?{})$"#, municipality_code)));
     assert!(addresses_query.contains("map_to_area->.municipality;"));
     assert!(addresses_query.contains("node(area.municipality)"));
     assert!(addresses_query.contains("\"entrance\""));
@@ -553,7 +555,8 @@ async fn test_error_handling_for_invalid_municipality_codes() {
 
 #[tokio::test]
 async fn test_municipality_code_formats_in_queries() {
-    // Test that different municipality code formats generate appropriate queries
+    // Test that different municipality code formats generate appropriate regex patterns
+    // The regex pattern should match both padded (0####) and unpadded (####) formats
 
     let test_cases = vec![
         ("1", "1"),
@@ -561,26 +564,26 @@ async fn test_municipality_code_formats_in_queries() {
         ("123", "123"),
         ("1234", "1234"),
         ("12345", "12345"),
-        ("01234", "1234"), // Zero-padded should be preserved in query
+        ("01234", "1234"), // Zero-padded input is parsed as 1234, regex matches both 01234 and 1234
     ];
 
-    for (input_code, expected_in_query) in test_cases {
-        let streets_query =
-            build_streets_query_by_municipality_code(input_code.parse::<i32>().unwrap());
-        let addresses_query =
-            build_addresses_query_by_municipality_code(input_code.parse::<i32>().unwrap());
+    for (input_code, expected_code_in_regex) in test_cases {
+        let code = input_code.parse::<i32>().unwrap();
+        let streets_query = build_streets_query_by_municipality_code(code);
+        let addresses_query = build_addresses_query_by_municipality_code(code);
 
-        // The exact input should appear in the query (no normalization at query level)
+        // The regex pattern should match both padded and unpadded versions
+        let expected_regex = format!(r#"^(0?{})$"#, expected_code_in_regex);
         assert!(
-            streets_query.contains(&format!("\"{}\"", expected_in_query)),
-            "Streets query should contain '{}' for input '{}'",
-            expected_in_query,
+            streets_query.contains(&expected_regex),
+            "Streets query should contain regex pattern '{}' for input '{}'",
+            expected_regex,
             input_code
         );
         assert!(
-            addresses_query.contains(&format!("\"{}\"", expected_in_query)),
-            "Addresses query should contain '{}' for input '{}'",
-            expected_in_query,
+            addresses_query.contains(&expected_regex),
+            "Addresses query should contain regex pattern '{}' for input '{}'",
+            expected_regex,
             input_code
         );
     }

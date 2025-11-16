@@ -19,6 +19,7 @@ use crate::db::{
 };
 use crate::utils::street_names::parse_street;
 use shared::types::{ParsedSurveyAddress, SurveyAddressCsvRecord, SurveyAddressMatchResult};
+use shared::utils::format_unabbreviated_address_unit_civic_suffix_with_street_name;
 
 /// Main function to run the survey address matcher
 pub async fn run_survey_address_matcher(
@@ -389,6 +390,7 @@ fn create_error_result(
         geog_approximate: None,
         geog_approximate_max_error_distance_m: None,
         municipality_name: None,
+        full_street_address_line1: None,
         original_address: record.address.clone(),
         original_municipality_name: record.municipality_name.clone(),
         original_postal_code: record.postal_code.clone(),
@@ -409,8 +411,8 @@ fn create_match_result(
             municipality_code: Some(row.municipality_code),
             unit_number: row.unit_number,
             civic_number: Some(row.civic_number),
-            civic_number_suffix: row.civic_number_suffix,
-            corrected_name: Some(row.corrected_name),
+            civic_number_suffix: row.civic_number_suffix.clone(),
+            corrected_name: Some(row.corrected_name.clone()),
             postal_municipality_name: row.postal_municipality_name,
             postal_code: row.postal_code,
             latitude: row.latitude,
@@ -419,6 +421,13 @@ fn create_match_result(
             geog_approximate: row.geog_approximate,
             geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
             municipality_name: Some(row.municipality_name),
+            full_street_address_line1:
+                format_unabbreviated_address_unit_civic_suffix_with_street_name(
+                    row.unit_number,
+                    Some(row.civic_number),
+                    row.civic_number_suffix.as_deref(),
+                    Some(&row.corrected_name),
+                ),
             original_address: record.address.clone(),
             original_municipality_name: record.municipality_name.clone(),
             original_postal_code: record.postal_code.clone(),
@@ -432,8 +441,8 @@ fn create_match_result(
             municipality_code: Some(row.municipality_code),
             unit_number: row.unit_number,
             civic_number: Some(row.civic_number),
-            civic_number_suffix: row.civic_number_suffix,
-            corrected_name: Some(row.corrected_name),
+            civic_number_suffix: row.civic_number_suffix.clone(),
+            corrected_name: Some(row.corrected_name.clone()),
             postal_municipality_name: row.postal_municipality_name,
             postal_code: row.postal_code,
             latitude: row.latitude,
@@ -442,6 +451,13 @@ fn create_match_result(
             geog_approximate: row.geog_approximate,
             geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
             municipality_name: Some(row.municipality_name),
+            full_street_address_line1:
+                format_unabbreviated_address_unit_civic_suffix_with_street_name(
+                    row.unit_number,
+                    Some(row.civic_number),
+                    row.civic_number_suffix.as_deref(),
+                    Some(&row.corrected_name),
+                ),
             original_address: record.address.clone(),
             original_municipality_name: record.municipality_name.clone(),
             original_postal_code: record.postal_code.clone(),
@@ -465,6 +481,7 @@ fn create_match_result(
             geog_approximate: None,
             geog_approximate_max_error_distance_m: None,
             municipality_name: None,
+            full_street_address_line1: None,
             original_address: record.address.clone(),
             original_municipality_name: record.municipality_name.clone(),
             original_postal_code: record.postal_code.clone(),

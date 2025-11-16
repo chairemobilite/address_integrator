@@ -49,6 +49,7 @@ pub struct SurveyAddressMatchResult {
     pub geog_approximate: Option<bool>,
     pub geog_approximate_max_error_distance_m: Option<i32>,
     pub municipality_name: Option<String>, // from quebec_municipalities table
+    pub full_street_address_line1: Option<String>, // formatted address line 1
     pub original_address: String,          // from original CSV
     pub original_municipality_name: String, // from original CSV
     pub original_postal_code: String,      // from original CSV

@@ -136,8 +136,15 @@ async fn create_pool(test_mode: bool) -> Pool<Postgres> {
 /// # Example
 ///
 /// ```
-/// let pool = get_shared_pool(None).await;
-/// let result = sqlx::query("SELECT 1").fetch_one(&pool).await?;
+/// use tokio::runtime::Runtime;
+/// use backend::db::get_shared_pool;
+/// use sqlx;
+/// let rt = Runtime::new().unwrap();
+/// rt.block_on(async {
+///     let pool = get_shared_pool(None).await;
+///     let result = sqlx::query("SELECT 1").fetch_one(&pool).await?;
+///     Ok::<(), sqlx::Error>(())
+/// }).unwrap();
 /// ```
 pub async fn get_shared_pool(test_mode: Option<bool>) -> Pool<Postgres> {
     // Check if TEST_MODE environment variable is set to true

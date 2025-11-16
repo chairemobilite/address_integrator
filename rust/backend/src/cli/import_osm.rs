@@ -736,23 +736,29 @@ out body; >; out body;"#,
 
 /// Build an Overpass query to get streets by municipality code
 pub fn build_streets_query_by_municipality_code(code: i32) -> String {
+    // Use regex to match both padded (0####) and unpadded (####) municipality codes
+    let code_str = code.to_string();
+    let regex_pattern = format!(r"^(0?{})$", code_str);
     format!(
         r#"[out:json];
-relation['admin_level'='8']['ref:qc'="{}"];
+relation['admin_level'='8']['ref:qc'~"{}"];
 map_to_area->.municipality;
 (
   way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];
 );
 out body; >; out body;"#,
-        code
+        regex_pattern
     )
 }
 
 /// Build an Overpass query to get addresses by municipality code
 pub fn build_addresses_query_by_municipality_code(code: i32) -> String {
+    // Use regex to match both padded (0####) and unpadded (####) municipality codes
+    let code_str = code.to_string();
+    let regex_pattern = format!(r"^(0?{})$", code_str);
     format!(
         r#"[out:json];
-relation['admin_level'='8']['ref:qc'="{}"];
+relation['admin_level'='8']['ref:qc'~"{}"];
 map_to_area->.municipality;
 (
   // Nodes with entrance tag
@@ -761,7 +767,7 @@ map_to_area->.municipality;
   node(area.municipality)["routing:entrance"]["addr:housenumber"]["addr:street"];
 );
 out body; >; out body;"#,
-        code
+        regex_pattern
     )
 }
 
@@ -2138,13 +2144,15 @@ mod tests {
     #[test]
     fn test_build_streets_query_by_municipality_code() {
         let query = build_streets_query_by_municipality_code(12345);
-        assert!(query.contains("relation['admin_level'='8']['ref:qc'=\"12345\"]"));
+        assert!(query.contains("relation['admin_level'='8']['ref:qc'~"));
+        assert!(query.contains(r#"^(0?12345)$"#));
     }
 
     #[test]
     fn test_build_addresses_query_by_municipality_code() {
         let query = build_addresses_query_by_municipality_code(12345);
-        assert!(query.contains("relation['admin_level'='8']['ref:qc'=\"12345\"]"));
+        assert!(query.contains("relation['admin_level'='8']['ref:qc'~"));
+        assert!(query.contains(r#"^(0?12345)$"#));
     }
 
     #[test]

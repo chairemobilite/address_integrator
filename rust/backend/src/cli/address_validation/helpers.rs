@@ -238,6 +238,211 @@ pub async fn process_street_validation_with_filter(
     Ok((street_summary, validation_results))
 }
 
+/// Process a single street for address validation in resave mode (skip Canada Post, auto-save)
+pub async fn process_street_validation_resave_mode(
+    street: &CombinedStreet,
+    _municipality_name: &str,
+    existing_high_quality_addresses: Option<&HashSet<String>>,
+    street_index: usize,
+    total_streets: usize,
+) -> Result<(StreetValidationSummary, Vec<AddressValidationResult>)> {
+    // Fetch all addresses for this street from all data sources
+    let mut addresses = address_queries::fetch_addresses_for_street(
+        street.municipality_code.unwrap_or(0),
+        &street.normalized,
+    )
+    .await?;
+
+    // In resave mode, we want to process ALL addresses (including existing ones) to fix missing PR foreign keys
+    // But we'll still show filtered addresses separately for user information
+    let _filtered_addresses = if let Some(existing_keys) = existing_high_quality_addresses {
+        let combined_street_id = street.id.unwrap_or(0);
+        let _original_count = addresses.len();
+        let (filtered, remaining) = combined_addresses_queries::partition_existing_addresses(
+            addresses,
+            existing_keys,
+            combined_street_id,
+        );
+
+        // In resave mode, combine both filtered and remaining addresses for processing
+        addresses = filtered.clone();
+        addresses.extend(remaining);
+
+        let filtered_count = filtered.len();
+        if filtered_count > 0 {
+            println!(
+                "    🔄 Re-processing {} existing address(es) to fix missing PR foreign keys",
+                addresses.len()
+            );
+        }
+        filtered
+    } else {
+        Vec::new()
+    };
+
+    // Create street summary
+    let mut street_summary = StreetValidationSummary::new(
+        street
+            .corrected
+            .clone()
+            .unwrap_or_else(|| "Unknown".to_string()),
+        street.normalized.clone(),
+        street.municipality_code.unwrap_or(0),
+    );
+
+    println!(
+        "\n📍 {} ({}/{}) - {} addresses to re-process",
+        street.corrected.as_deref().unwrap_or("Unknown"),
+        street_index,
+        total_streets,
+        addresses.len()
+    );
+
+    // Process addresses without Canada Post validation but include all PR foreign keys
+    let mut validation_results = Vec::new();
+
+    // Count addresses with PR foreign keys BEFORE processing
+    let addresses_with_pr_fks: Vec<_> = addresses
+        .iter()
+        .filter(|addr| !addr.pr_address_ids.is_empty() || !addr.pr_id_provincs.is_empty())
+        .collect();
+
+    println!(
+        "    📊 Found {} addresses with PR foreign keys",
+        addresses_with_pr_fks.len()
+    );
+
+    for address in &addresses {
+        // Create a validation result with the address (which already has PR foreign keys from fetch_addresses_for_street)
+        let result = AddressValidationResult::new(
+            address.clone(),
+            false, // Skip Canada Post validation in resave mode
+            None,
+            "resave-mode".to_string(), // Placeholder for formatted address
+        );
+
+        street_summary.add_result(&result);
+        validation_results.push(result);
+    }
+
+    // Auto-save all addresses that have PR matches (skip user confirmation)
+    let pr_matched_addresses: Vec<_> = validation_results
+        .iter()
+        .filter(|result| result.address.data_sources.contains("Property Registry"))
+        .collect();
+
+    if !pr_matched_addresses.is_empty() {
+        println!(
+            "    💾 Auto-saving {} PR-matched addresses (resave mode)",
+            pr_matched_addresses.len()
+        );
+
+        // Save addresses that have PR matches - this will populate the join tables!
+        let pr_results: Vec<AddressValidationResult> =
+            pr_matched_addresses.into_iter().cloned().collect();
+        match save_pr_matched_addresses_resave_mode(street, &pr_results).await {
+            Ok(saved_count) => {
+                println!(
+                    "    ✅ Saved {} addresses to combined_addresses table",
+                    saved_count
+                );
+
+                // Count and report foreign keys that were saved
+                let total_pr_address_ids: usize = pr_results
+                    .iter()
+                    .map(|r| r.address.pr_address_ids.len())
+                    .sum();
+                let total_pr_id_provincs: usize = pr_results
+                    .iter()
+                    .map(|r| r.address.pr_id_provincs.len())
+                    .sum();
+
+                println!(
+                    "    📋 Saved {} PR address IDs and {} PR id_provincs to join tables",
+                    total_pr_address_ids, total_pr_id_provincs
+                );
+            }
+            Err(e) => {
+                println!("    ❌ Error saving addresses: {}", e);
+            }
+        }
+    } else {
+        println!("    ⚠️  No PR-matched addresses found for this street");
+    }
+
+    Ok((street_summary, validation_results))
+}
+
+/// Save addresses that have PR matches in resave mode (skip Canada Post requirement)
+async fn save_pr_matched_addresses_resave_mode(
+    street: &CombinedStreet,
+    validation_results: &[AddressValidationResult],
+) -> Result<usize> {
+    use crate::db::combined::combined_addresses_queries;
+    use crate::db::get_shared_pool;
+    use shared::types::combined_addresses::CombinedAddress;
+
+    let pool = get_shared_pool(None).await;
+    let mut transaction = pool.begin().await?;
+    let mut saved_count = 0;
+
+    // Get the combined street ID
+    let combined_street_id = match street.id {
+        Some(id) => id,
+        None => {
+            println!("   ⚠️  Warning: Combined street has no ID, cannot save addresses");
+            return Ok(0);
+        }
+    };
+
+    for result in validation_results {
+        // In resave mode, only require PR match (not DGEQ + CP)
+        if result.address.data_sources.contains("Property Registry") {
+            let combined_address = CombinedAddress::from_validation_result(
+                combined_street_id,
+                &result.address,
+                None, // No Canada Post response in resave mode
+            );
+
+            match combined_addresses_queries::insert_combined_address_with_transaction(
+                &combined_address,
+                &mut transaction,
+            )
+            .await
+            {
+                Ok(address_id) => {
+                    println!(
+                        "      ✅ Saved PR address: {} {} (ID: {})",
+                        result.address.civic_number,
+                        result
+                            .address
+                            .unit_number
+                            .map(|u| format!("Unit {}", u))
+                            .unwrap_or_else(|| "".to_string()),
+                        address_id
+                    );
+                    saved_count += 1;
+                }
+                Err(e) => {
+                    println!(
+                        "      ⚠️  Failed to save address {} {}: {}",
+                        result.address.civic_number,
+                        result
+                            .address
+                            .unit_number
+                            .map(|u| format!("Unit {}", u))
+                            .unwrap_or_else(|| "".to_string()),
+                        e
+                    );
+                }
+            }
+        }
+    }
+
+    transaction.commit().await?;
+    Ok(saved_count)
+}
+
 /// Process a single street for address validation (original function without filtering)
 pub async fn process_street_validation(
     street: &CombinedStreet,
