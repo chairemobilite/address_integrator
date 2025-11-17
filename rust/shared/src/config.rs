@@ -17,12 +17,16 @@ pub struct Config {
 }
 
 // Pre-compile regexes for saint/sainte abbreviations
-static SAINT_REGEXES: Lazy<[Regex; 8]> = Lazy::new(|| {
+static SAINT_REGEXES: Lazy<[Regex; 12]> = Lazy::new(|| {
     [
         Regex::new(r"(^|\s|-)St-").unwrap(),
         Regex::new(r"(^|\s|-)Ste-").unwrap(),
         Regex::new(r"(^|\s|-)St\.\s*").unwrap(),
         Regex::new(r"(^|\s|-)Ste\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-)ST-").unwrap(),
+        Regex::new(r"(^|\s|-)STE-").unwrap(),
+        Regex::new(r"(^|\s|-)ST\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-)STE\.\s*").unwrap(),
         Regex::new(r"(^|\s|-)st-").unwrap(),
         Regex::new(r"(^|\s|-)ste-").unwrap(),
         Regex::new(r"(^|\s|-)st\.\s*").unwrap(),
@@ -593,7 +597,7 @@ pub fn unabbreviate_saint(text: &str) -> String {
     // Apply replacements using pre-compiled regexes
     let mut result = text.to_string();
 
-    // Replace uppercase variants
+    // Replace mixed case variants (St-, Ste-)
     result = SAINT_REGEXES[0]
         .replace_all(&result, "${1}Saint-")
         .to_string();
@@ -607,17 +611,31 @@ pub fn unabbreviate_saint(text: &str) -> String {
         .replace_all(&result, "${1}Sainte-")
         .to_string();
 
-    // Replace lowercase variants
+    // Replace all-uppercase variants (ST-, STE-)
     result = SAINT_REGEXES[4]
-        .replace_all(&result, "${1}saint-")
+        .replace_all(&result, "${1}Saint-")
         .to_string();
     result = SAINT_REGEXES[5]
-        .replace_all(&result, "${1}sainte-")
+        .replace_all(&result, "${1}Sainte-")
         .to_string();
     result = SAINT_REGEXES[6]
-        .replace_all(&result, "${1}saint-")
+        .replace_all(&result, "${1}Saint-")
         .to_string();
     result = SAINT_REGEXES[7]
+        .replace_all(&result, "${1}Sainte-")
+        .to_string();
+
+    // Replace lowercase variants (st-, ste-)
+    result = SAINT_REGEXES[8]
+        .replace_all(&result, "${1}saint-")
+        .to_string();
+    result = SAINT_REGEXES[9]
+        .replace_all(&result, "${1}sainte-")
+        .to_string();
+    result = SAINT_REGEXES[10]
+        .replace_all(&result, "${1}saint-")
+        .to_string();
+    result = SAINT_REGEXES[11]
         .replace_all(&result, "${1}sainte-")
         .to_string();
 
@@ -909,11 +927,28 @@ mod tests {
 
     #[test]
     fn test_is_test_mode() {
-        // Backup existing value
+        // Backup existing values
         let original_value = env::var("TEST_MODE").ok();
+        let original_env_path = env::var("ENV_PATH").ok();
 
-        // Test default (false)
+        // Remove TEST_MODE first to ensure it's not set
         env::remove_var("TEST_MODE");
+
+        // Remove ENV_PATH to prevent .env file from being loaded
+        env::remove_var("ENV_PATH");
+
+        // Force init() to run now (if it hasn't already) by calling it directly
+        // This ensures that if init() hasn't been called yet, it won't find a .env file
+        // because ENV_PATH is removed. If init() was already called, call_once() prevents
+        // it from running again, so it won't reload the .env file.
+        init();
+
+        // Remove TEST_MODE again in case init() just loaded it from .env file
+        // (This can happen if init() was called for the first time just above)
+        env::remove_var("TEST_MODE");
+
+        // Test default (false) - TEST_MODE not set
+        // Since init() uses call_once(), it won't run again, so TEST_MODE stays removed
         assert_eq!(is_test_mode(), false);
 
         // Test true
@@ -932,10 +967,14 @@ mod tests {
         env::set_var("TEST_MODE", "1");
         assert_eq!(is_test_mode(), false);
 
-        // Restore original value
+        // Restore original values
         match original_value {
             Some(val) => env::set_var("TEST_MODE", val),
             None => env::remove_var("TEST_MODE"),
+        }
+        match original_env_path {
+            Some(val) => env::set_var("ENV_PATH", val),
+            None => env::remove_var("ENV_PATH"),
         }
     }
 
@@ -1068,6 +1107,28 @@ mod tests {
 
         // Test that it doesn't change "st" without dash or period
         assert_eq!(unabbreviate_saint("Rue st jean"), "Rue st jean");
+
+        // Test all-uppercase variants (common in Property Registry data)
+        assert_eq!(unabbreviate_saint("ST-PIERRE"), "Saint-PIERRE");
+        assert_eq!(unabbreviate_saint("STE-MARIE"), "Sainte-MARIE");
+        assert_eq!(
+            unabbreviate_saint("Chemin des ST-PIERRE"),
+            "Chemin des Saint-PIERRE"
+        );
+        assert_eq!(
+            unabbreviate_saint("Chemin des STE-MARIE"),
+            "Chemin des Sainte-MARIE"
+        );
+        assert_eq!(unabbreviate_saint("ST.PIERRE"), "Saint-PIERRE");
+        assert_eq!(unabbreviate_saint("STE.MARIE"), "Sainte-MARIE");
+        assert_eq!(
+            unabbreviate_saint(" Chemin des ST-PIERRE"),
+            " Chemin des Saint-PIERRE"
+        );
+        assert_eq!(
+            unabbreviate_saint("Gilles-ST-PIERRE"),
+            "Gilles-Saint-PIERRE"
+        );
     }
 
     #[test]
