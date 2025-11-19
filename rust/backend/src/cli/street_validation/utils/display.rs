@@ -570,6 +570,13 @@ pub fn display_search_links(
         osm_encoded_query
     );
 
+    // Toponymie Québec URL (uses only street name)
+    let toponymie_encoded_street = encode(original_street_name);
+    let toponymie_url = format!(
+        "https://toponymie.gouv.qc.ca/ct/ToposWeb/recherche.aspx?s={}",
+        toponymie_encoded_street
+    );
+
     println!();
     println!("      • Google: {}", google_search_url.blue().underline());
     println!(
@@ -579,6 +586,10 @@ pub fn display_search_links(
     println!(
         "      • OpenStreetMap: {}",
         osm_search_url.cyan().underline()
+    );
+    println!(
+        "      • Toponymie Québec: {}",
+        toponymie_url.magenta().underline()
     );
 
     // If coordinates are available, show direct map links
