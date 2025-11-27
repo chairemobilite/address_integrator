@@ -1,8 +1,11 @@
 use anyhow::Result;
 use colored::*;
+use dialoguer::{theme::ColorfulTheme, Select};
 use std::collections::HashSet;
 
-use crate::cli::street_validation::actions::menu::get_user_action;
+use crate::cli::street_validation::actions::menu::{
+    get_user_action, process_custom_street_edit_action,
+};
 use crate::cli::street_validation::combine_data_manager::{
     get_combined_group_for_municipality, CombinedStreetGroup,
 };
@@ -59,10 +62,70 @@ pub async fn iterate_for_validation(
         let normalizeds_to_iterate_sorted =
             sort_by_specific(&current_streets_vec, all_parsed_streets_by_data_source);
 
-        // If no more streets to process, break
+        // If no more streets to process, ask if user wants to edit a custom street
         if normalizeds_to_iterate_sorted.is_empty() {
             println!("✅ All streets have been processed!");
-            break;
+            println!();
+
+            let theme = ColorfulTheme::default();
+            let selection = Select::with_theme(&theme)
+                .with_prompt("No matching issues found. What would you like to do?")
+                .items(&["Edit a custom street", "Quit"])
+                .default(0)
+                .interact()?;
+
+            if selection == 0 {
+                // User chose to edit a custom street
+                match process_custom_street_edit_action(
+                    municipality_code,
+                    all_streets_by_data_source,
+                    all_parsed_streets_by_data_source,
+                    normalizeds_to_match_with,
+                    existing_combined_group,
+                )
+                .await
+                {
+                    Ok(_) => {
+                        // After editing, refresh the data and recalculate iteration list
+                        println!("  {} Refreshing street data...", "🔄".yellow());
+                        match get_combined_group_for_municipality(municipality_code).await {
+                            Ok(refreshed_data) => {
+                                *existing_combined_group = refreshed_data;
+                                println!("  {} Street data refreshed successfully", "✅".green());
+                            }
+                            Err(e) => {
+                                println!(
+                                    "  {} Warning: Failed to refresh street data: {}",
+                                    "⚠️".yellow(),
+                                    e
+                                );
+                                println!("  Continuing with existing data...");
+                            }
+                        }
+
+                        // Recalculate normalizeds_to_iterate after refresh
+                        let (_, new_normalizeds_to_iterate, _, _, _, _) = categorize_normalizeds(
+                            all_normalizeds,
+                            all_parsed_streets_by_data_source,
+                            existing_combined_group,
+                            stop_at_all_streets,
+                            exclude_empty_sources,
+                        );
+                        current_normalizeds_to_iterate = new_normalizeds_to_iterate;
+                        // Continue the loop to check if there are new streets to process
+                        continue;
+                    }
+                    Err(e) => {
+                        eprintln!("  {} Error editing custom street: {}", "❌".red(), e);
+                        println!("Exiting...");
+                        return Ok(());
+                    }
+                }
+            } else {
+                // User chose to quit
+                println!("Exiting...");
+                break;
+            }
         }
 
         // Get the next street to process

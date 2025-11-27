@@ -215,7 +215,18 @@ mod tests {
         env::remove_var("DATABASE_URL"); // Make sure we don't use this
         env::remove_var("TEST_MODE"); // Make sure we don't use this
 
-        // Just verify the environment variables were set correctly
+        // Verify the environment variables were set correctly BEFORE calling get_env_value
+        // (which might trigger init() and load .env file)
+        assert_eq!(env::var("DB_HOST").unwrap(), "testhost");
+        assert_eq!(env::var("DB_PORT").unwrap(), "5433");
+        assert_eq!(env::var("DB_USER").unwrap(), "testuser");
+        assert_eq!(env::var("DB_PASSWORD").unwrap(), "testpass");
+        assert_eq!(env::var("DB_NAME").unwrap(), "testdb");
+
+        // Now verify get_env_value returns the correct values
+        // Note: get_env_value calls init() which loads .env, but env::set_var should override
+        // However, if init() was already called by a previous test, the .env values might persist
+        // So we need to ensure our test values take precedence
         assert_eq!(config::get_env_value("DB_HOST", "default"), "testhost");
         assert_eq!(config::get_env_value("DB_PORT", "default"), "5433");
         assert_eq!(config::get_env_value("DB_USER", "default"), "testuser");

@@ -282,7 +282,7 @@ fn handle_number_input_with_backspace(first_digit: char) -> Result<String> {
 
 /// Process custom street edit action
 /// Allows user to search for any street and edit its validation status
-async fn process_custom_street_edit_action(
+pub async fn process_custom_street_edit_action(
     municipality_code: i32,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
