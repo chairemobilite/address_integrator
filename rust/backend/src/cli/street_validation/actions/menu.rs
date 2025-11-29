@@ -513,6 +513,19 @@ pub async fn process_custom_street_edit_action(
                 return Ok(true); // Return true to continue iteration, not exit
             }
 
+            // Clear all existing statuses and validation actions before applying new action
+            // (except for ignore actions which set their own status)
+            if !matches!(action.as_str(), "i" | "b" | "m") {
+                use crate::cli::street_validation::combine_data_manager::clear_all_street_statuses;
+                if let Err(e) = clear_all_street_statuses(normalized, municipality_code).await {
+                    println!(
+                        "  {} Warning: Failed to clear existing statuses: {}",
+                        "⚠️".yellow(),
+                        e
+                    );
+                }
+            }
+
             // Handle the action directly
             let action_result = match action.as_str() {
                 "k" => process_keep_action(

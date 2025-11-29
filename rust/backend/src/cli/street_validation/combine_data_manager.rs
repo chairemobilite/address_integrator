@@ -398,6 +398,48 @@ pub async fn save_ignored_street(
     Ok(())
 }
 
+/// Remove ignore status from a street (handles both global and municipality-specific ignores)
+pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i32>) -> Result<()> {
+    use crate::db::combined::queries::remove_ignore_status as db_remove_ignore_status;
+
+    let rows_affected = db_remove_ignore_status(normalized, municipality_code).await?;
+
+    if rows_affected > 0 {
+        if municipality_code.is_none() {
+            println!(
+                "  {} Removed global ignore status for street: {}",
+                "✓".green(),
+                normalized
+            );
+        } else {
+            println!(
+                "  {} Removed ignore status for street: {} (municipality: {})",
+                "✓".green(),
+                normalized,
+                municipality_code.unwrap()
+            );
+        }
+    }
+
+    Ok(())
+}
+
+/// Clear all statuses and validation actions for a street
+/// This removes ignore, error, missing discriminator statuses and all validation records
+pub async fn clear_all_street_statuses(normalized: &str, municipality_code: i32) -> Result<()> {
+    use crate::db::combined::queries::clear_all_street_statuses as db_clear_all_street_statuses;
+
+    db_clear_all_street_statuses(normalized, municipality_code).await?;
+
+    println!(
+        "  {} Cleared all statuses and validation actions for street: {}",
+        "✓".green(),
+        normalized
+    );
+
+    Ok(())
+}
+
 /// Save a street as errored (needs correction at data source level)
 pub async fn save_errored_street(
     street_name: &str,

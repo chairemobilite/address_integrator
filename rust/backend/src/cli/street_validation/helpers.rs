@@ -38,6 +38,155 @@ pub fn calculate_number_similarity(street1: &ParsedStreet, street2: &ParsedStree
     }
 }
 
+/// Check if two numbered streets have matching number, suffix, and generic
+/// This handles cases where the generic and number are in different positions
+/// (e.g., "Rang 4e" matches "4e Rang" on these components)
+/// Returns true if number, suffix, and generic all match
+pub fn numbered_streets_match_number_and_generic(
+    street1: &ParsedStreet,
+    street2: &ParsedStreet,
+) -> bool {
+    // Both must have numbers
+    let (Some(num1), Some(num2)) = (street1.number, street2.number) else {
+        return false;
+    };
+
+    // Numbers must match
+    if num1 != num2 {
+        return false;
+    }
+
+    // Number suffixes must match (if both have them)
+    match (&street1.number_suffix, &street2.number_suffix) {
+        (Some(suffix1), Some(suffix2)) => {
+            if suffix1 != suffix2 {
+                return false;
+            }
+        }
+        (None, None) => {
+            // Both have no suffix, that's fine
+        }
+        _ => {
+            // One has suffix, other doesn't - don't match
+            return false;
+        }
+    }
+
+    // Generics must match (if both have them)
+    match (&street1.generic_normalized, &street2.generic_normalized) {
+        (Some(gen1), Some(gen2)) => {
+            if gen1 != gen2 {
+                return false;
+            }
+        }
+        (None, None) => {
+            // Both have no generic, that's fine
+        }
+        _ => {
+            // One has generic, other doesn't - don't match
+            return false;
+        }
+    }
+
+    true
+}
+
+/// Calculate component-based similarity for numbered streets
+/// Returns a similarity score (0-100) based on matching components
+/// Only considers streets that have matching number + generic
+pub fn calculate_numbered_street_component_similarity(
+    street1: &ParsedStreet,
+    street2: &ParsedStreet,
+) -> i16 {
+    // Start with number+suffix+generic as one guaranteed matching component
+    let mut matching_components = 1;
+    let mut total_components = 1; // Number+suffix+generic counted as 1 component
+
+    // Determinant
+    total_components += 1;
+    match (
+        &street1.determinant_normalized,
+        &street2.determinant_normalized,
+    ) {
+        (Some(det1), Some(det2)) => {
+            if det1 == det2 {
+                matching_components += 1;
+            }
+        }
+        (None, None) => {
+            // Both have no determinant - count as match
+            matching_components += 1;
+        }
+        _ => {
+            // One has determinant, other doesn't - no match
+        }
+    }
+
+    // Specific
+    total_components += 1;
+    match (&street1.specific_normalized, &street2.specific_normalized) {
+        (Some(spec1), Some(spec2)) => {
+            if spec1 == spec2 {
+                matching_components += 1;
+            }
+        }
+        (None, None) => {
+            // Both have no specific - count as match
+            matching_components += 1;
+        }
+        _ => {
+            // One has specific, other doesn't - no match
+        }
+    }
+
+    // Orientation
+    total_components += 1;
+    match (
+        &street1.orientation_normalized,
+        &street2.orientation_normalized,
+    ) {
+        (Some(orient1), Some(orient2)) => {
+            if orient1 == orient2 {
+                matching_components += 1;
+            }
+        }
+        (None, None) => {
+            // Both have no orientation - count as match
+            matching_components += 1;
+        }
+        _ => {
+            // One has orientation, other doesn't - no match
+        }
+    }
+
+    // Discriminator
+    total_components += 1;
+    match (
+        &street1.discriminator_normalized,
+        &street2.discriminator_normalized,
+    ) {
+        (Some(disc1), Some(disc2)) => {
+            if disc1 == disc2 {
+                matching_components += 1;
+            }
+        }
+        (None, None) => {
+            // Both have no discriminator - count as match
+            matching_components += 1;
+        }
+        _ => {
+            // One has discriminator, other doesn't - no match
+        }
+    }
+
+    // Calculate percentage
+    if total_components > 0 {
+        ((matching_components as f64 / total_components as f64) * 100.0).round() as i16
+    } else {
+        0
+    }
+}
+
 /// Calculate specific similarity percentage between two parsed street names
 /// Returns similarity percentage based on the specific_normalized part of the street names
 pub fn calculate_specific_similarity(street1: &ParsedStreet, street2: &ParsedStreet) -> i16 {
@@ -257,15 +406,33 @@ pub fn calculate_potential_matches(
         };
 
         // Calculate similarities
-        let specific_similarity_percentage =
+        let (specific_similarity_percentage, global_similarity_percentage) =
             if parsed_street1.number.is_some() && parsed_street2.number.is_some() {
-                calculate_number_similarity(&parsed_street1, &parsed_street2)
+                // Both streets have numbers - check if they match based on number + generic
+                if numbered_streets_match_number_and_generic(&parsed_street1, &parsed_street2) {
+                    // Number, suffix, and generic match - calculate component-based similarity
+                    let component_sim = calculate_numbered_street_component_similarity(
+                        &parsed_street1,
+                        &parsed_street2,
+                    );
+                    // Use component similarity for specific, and a weighted average with global for overall
+                    let global_sim = calculate_global_similarity(parsed_street1, parsed_street2);
+                    // For global similarity, give more weight to component match but still consider string similarity
+                    let weighted_global =
+                        ((component_sim as f64 * 0.7) + (global_sim as f64 * 0.3)).round() as i16;
+                    (component_sim, weighted_global)
+                } else {
+                    // Numbers don't match or generics differ
+                    let num_sim = calculate_number_similarity(&parsed_street1, &parsed_street2);
+                    let global_sim = calculate_global_similarity(parsed_street1, parsed_street2);
+                    (num_sim, global_sim)
+                }
             } else {
-                calculate_specific_similarity(&parsed_street1, &parsed_street2)
+                // At least one doesn't have a number - use standard similarity calculations
+                let spec_sim = calculate_specific_similarity(&parsed_street1, &parsed_street2);
+                let global_sim = calculate_global_similarity(parsed_street1, parsed_street2);
+                (spec_sim, global_sim)
             };
-
-        let global_similarity_percentage =
-            calculate_global_similarity(parsed_street1, parsed_street2);
 
         // Apply threshold filter
         if specific_similarity_percentage < 25 || global_similarity_percentage < 25 {
