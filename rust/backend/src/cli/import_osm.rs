@@ -19,6 +19,14 @@ use crate::db::openstreetmap::connection::{
 };
 use shared::config;
 
+/// Required by overpass-api.de since ~Apr 2026: scripts must identify themselves with a
+/// non-stock User-Agent (<https://github.com/drolbr/Overpass-API/issues/791>).
+const OVERPASS_USER_AGENT: &str = concat!(
+    "address_integrator/",
+    env!("CARGO_PKG_VERSION"),
+    " (Quebec OSM streets/addresses import; open-source research tool)"
+);
+
 /// Options for importing OpenStreetMap data
 pub struct ImportOsmOptions {
     pub relation_id: Option<String>,
@@ -259,6 +267,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
     // Create a HTTP client for making Overpass API requests
     let client = Client::builder()
         .timeout(Duration::from_secs(options.timeout))
+        .user_agent(OVERPASS_USER_AGENT)
         .build()
         .context("Failed to create HTTP client")?;
 
