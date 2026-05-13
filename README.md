@@ -145,8 +145,8 @@ Postal address data including postal codes and delivery points.
 1. Clone the repository
 
     ```
-    git clone ssh://git@github.com/kaligrafy/address_integrator
-    cd address-integrator
+    git clone ssh://git@github.com/chairemobilite/address_integrator
+    cd address_integrator
     ```
 
 2. Install dependencies
