@@ -123,7 +123,10 @@ The OpenStreetMap streets table stores information about streets and roads from 
 - `alt_name`: Alternative name
 - `nickname`: Informal name
 - `proposed_name`: Proposed name
-- `geog`: Geography in WKT format (LINESTRING)
+
+Note: street geometry is intentionally **not** stored. Nothing in the street name validation
+pipeline consumes it, and OSM remains re-fetchable live via Overpass if a spatial need ever comes
+up. OSM addresses (below) still store their point geometry.
 
 ### Addresses Table
 
