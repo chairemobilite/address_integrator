@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use colored::Colorize;
-use geo_types::{Coord, LineString, Point};
+use geo_types::Point;
 use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::Client;
 use serde_json::{self, Value};
@@ -716,12 +716,14 @@ fn build_overpass_url(query: &str) -> String {
 
 /// Build an Overpass query to get streets by relation ID
 fn build_streets_query_by_relation_id(relation_id: &str) -> String {
+    // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
+    // since street geometry is intentionally not fetched/stored (see AUDIT_TODO.md section 1.1).
     format!(
         r#"[out:json];
 rel({});
 map_to_area->.municipality;
 (way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
-out body; >; out body;"#,
+out body;"#,
         relation_id
     )
 }
@@ -748,6 +750,8 @@ pub fn build_streets_query_by_municipality_code(code: i32) -> String {
     // Use regex to match both padded (0####) and unpadded (####) municipality codes
     let code_str = code.to_string();
     let regex_pattern = format!(r"^(0?{})$", code_str);
+    // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
+    // since street geometry is intentionally not fetched/stored (see AUDIT_TODO.md section 1.1).
     format!(
         r#"[out:json];
 relation['admin_level'='8']['ref:qc'~"{}"];
@@ -755,7 +759,7 @@ map_to_area->.municipality;
 (
   way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];
 );
-out body; >; out body;"#,
+out body;"#,
         regex_pattern
     )
 }
@@ -874,19 +878,9 @@ async fn process_streets_data(
 
     println!("Found {} street ways with names", streets.len());
 
-    // Extract nodes
-    let nodes: HashMap<i64, (f64, f64)> = elements
-        .iter()
-        .filter(|e| e["type"].as_str().unwrap_or("") == "node")
-        .filter_map(|node| {
-            let id = node["id"].as_i64()?;
-            let lat = node["lat"].as_f64()?;
-            let lon = node["lon"].as_f64()?;
-            Some((id, (lat, lon)))
-        })
-        .collect();
-
-    println!("Found {} nodes for geometry construction", nodes.len());
+    // Note: street geometry is intentionally not fetched/stored. Nothing in the street name
+    // validation pipeline consumes it, and OSM remains re-fetchable live via Overpass if a
+    // spatial need ever comes up (see AUDIT_TODO.md section 1.1).
 
     // Create a progress bar
     let progress_bar = create_progress_bar(streets.len() as u64, "Processing streets");
@@ -925,31 +919,9 @@ async fn process_streets_data(
         let empty_map = serde_json::Map::new();
         let tags_obj = street["tags"].as_object().unwrap_or(&empty_map).clone();
 
-        // Extract node references for geometry
-        let node_refs = match street["nodes"].as_array() {
-            Some(array) => array,
-            None => {
-                static EMPTY: &[serde_json::Value] = &[];
-                EMPTY
-            }
-        };
-        let points: Vec<(f64, f64)> = node_refs
-            .iter()
-            .filter_map(|node_id| {
-                let id = node_id.as_i64()?;
-                nodes.get(&id).copied()
-            })
-            .collect();
-
         // Create DB record
-        let db_record = create_street_record(
-            &osm_id,
-            "way",
-            element_id,
-            &tags_obj,
-            municipality_code,
-            &points,
-        );
+        let db_record =
+            create_street_record(&osm_id, "way", element_id, &tags_obj, municipality_code);
 
         // Add to batch
         db_records.push(db_record);
@@ -1106,8 +1078,7 @@ async fn insert_streets_batch(
         .push_str(" (osm_id, element_type, element_id, municipality_code, highway, name, name_left, name_right, ");
     query_builder
         .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
-    query_builder
-        .push_str("short_name, sorting_name, alt_name, nickname, proposed_name, geog) VALUES ");
+    query_builder.push_str("short_name, sorting_name, alt_name, nickname, proposed_name) VALUES ");
 
     // Build placeholders for each row
     let mut param_index = 1;
@@ -1115,7 +1086,7 @@ async fn insert_streets_batch(
 
     for _ in 0..records.len() {
         let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${})",
             param_index,
             param_index + 1,
             param_index + 2,
@@ -1136,10 +1107,9 @@ async fn insert_streets_batch(
             param_index + 17,
             param_index + 18,
             param_index + 19,
-            param_index + 20,
         );
         value_placeholders.push(placeholders);
-        param_index += 21;
+        param_index += 20;
     }
 
     query_builder.push_str(&value_placeholders.join(", "));
@@ -1163,8 +1133,7 @@ async fn insert_streets_batch(
     query_builder.push_str("sorting_name = EXCLUDED.sorting_name, ");
     query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
     query_builder.push_str("nickname = EXCLUDED.nickname, ");
-    query_builder.push_str("proposed_name = EXCLUDED.proposed_name, ");
-    query_builder.push_str("geog = EXCLUDED.geog ");
+    query_builder.push_str("proposed_name = EXCLUDED.proposed_name ");
 
     // Only update if at least one field is different
     query_builder.push_str("WHERE ");
@@ -1226,9 +1195,8 @@ async fn insert_streets_batch(
         "COALESCE(\"{}\".nickname, '') IS DISTINCT FROM COALESCE(EXCLUDED.nickname, '') OR ",
         table_name
     ));
-    query_builder.push_str(&format!("COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '') OR ", table_name));
     query_builder.push_str(&format!(
-        "NOT ST_Equals(\"{}\".geog::geometry, EXCLUDED.geog::geometry)",
+        "COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '')",
         table_name
     ));
 
@@ -1236,17 +1204,6 @@ async fn insert_streets_batch(
     let mut query = sqlx::query(&query_builder);
 
     for record in records.iter() {
-        // Convert geo::LineString to WKT format for PostgreSQL
-        let wkt = record.geog.as_ref().map(|linestring| {
-            let coords = linestring
-                .0
-                .iter()
-                .map(|coord| format!("{} {}", coord.x, coord.y))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("LINESTRING({})", coords)
-        });
-
         query = query
             .bind(&record.osm_id)
             .bind(&record.element_type)
@@ -1267,8 +1224,7 @@ async fn insert_streets_batch(
             .bind(&record.sorting_name)
             .bind(&record.alt_name)
             .bind(&record.nickname)
-            .bind(&record.proposed_name)
-            .bind(wkt);
+            .bind(&record.proposed_name);
     }
 
     let result = query.execute(&mut **transaction).await?;
@@ -1783,10 +1739,12 @@ fn build_streets_query_by_polygon(coordinates: &[(f64, f64)]) -> String {
         .join(" ");
 
     // Expand the highway types to include more road classifications
+    // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
+    // since street geometry is intentionally not fetched/stored (see AUDIT_TODO.md section 1.1).
     format!(
         r#"[out:json][timeout:90];
 (way(poly:"{}")["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
-out body; >; out body;"#,
+out body;"#,
         polygon_str
     )
 }
@@ -1879,25 +1837,16 @@ fn parse_housenumber_and_units(
 }
 
 /// Create a street record from OSM data
+///
+/// Note: street records have no geometry field. See AUDIT_TODO.md section 1.1 for why street
+/// geometry is not persisted (OSM addresses still keep theirs).
 fn create_street_record(
     osm_id: &str,
     element_type: &str,
     element_id: i64,
     tags: &serde_json::Map<String, Value>,
     municipality_code: Option<i32>,
-    points: &[(f64, f64)],
 ) -> DbOpenStreetMapStreetRecord {
-    // Create geometry as LineString
-    let geog = if !points.is_empty() {
-        let coords = points
-            .iter()
-            .map(|(lon, lat)| Coord { x: *lon, y: *lat })
-            .collect();
-        Some(LineString(coords))
-    } else {
-        None
-    };
-
     DbOpenStreetMapStreetRecord {
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
@@ -1967,7 +1916,6 @@ fn create_street_record(
             .get("proposed:name")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
-        geog,
     }
 }
 
@@ -2604,7 +2552,8 @@ mod tests {
         );
         assert!(query.contains("[\"highway\"~\"motorway|motorway_link"));
         assert!(query.contains("[\"name\"]"));
-        assert!(query.contains("out body; >; out body;"));
+        assert!(query.contains("out body;"));
+        assert!(!query.contains(">; out body;"));
     }
 
     #[test]

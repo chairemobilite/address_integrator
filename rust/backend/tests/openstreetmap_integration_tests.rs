@@ -47,11 +47,10 @@ async fn insert_test_street_with_osm_id(
         r#"
         INSERT INTO "{}"."{}" (
             osm_id, element_type, element_id, municipality_code, highway,
-            name, official_name, geog
+            name, official_name
         ) VALUES (
             $1, 'way', $2, $3, 'residential',
-            'Rue de Test', 'Rue de Test', 
-            ST_GeomFromText('LINESTRING(-73.5456 45.5088,-73.5432 45.5076)', 4326)
+            'Rue de Test', 'Rue de Test'
         ) RETURNING id
         "#,
         schema, streets_table
@@ -158,27 +157,6 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     // Test English tags
     let en_tags = street.localized_tags.get("en").unwrap();
     assert_eq!(en_tags.get("name").unwrap(), "Test Street");
-
-    // Test geometry - the geog field should be a LineString
-    assert!(street.geog.is_some(), "Geometry should be present");
-    let line_string = street.geog.as_ref().unwrap();
-    assert_eq!(line_string.0.len(), 2, "LineString should have 2 points");
-    assert!(
-        (line_string.0[0].x - (-73.5456)).abs() < 0.0001,
-        "First point x coordinate should be -73.5456"
-    );
-    assert!(
-        (line_string.0[0].y - 45.5088).abs() < 0.0001,
-        "First point y coordinate should be 45.5088"
-    );
-    assert!(
-        (line_string.0[1].x - (-73.5432)).abs() < 0.0001,
-        "Second point x coordinate should be -73.5432"
-    );
-    assert!(
-        (line_string.0[1].y - 45.5076).abs() < 0.0001,
-        "Second point y coordinate should be 45.5076"
-    );
 }
 
 #[tokio::test]

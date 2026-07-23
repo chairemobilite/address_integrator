@@ -22,7 +22,6 @@ pub async fn fetch_osm_streets_by_municipality_code(
             s.name, s.name_left, s.name_right, s.int_name, s.loc_name, s.nat_name,
             s.official_name, s.old_name, s.ref_name, s.reg_name, s.short_name,
             s.sorting_name, s.alt_name, s.nickname, s.proposed_name,
-            ST_AsText(s.geog::geometry) as geog,
             COALESCE(
                 JSON_AGG(
                     JSON_BUILD_OBJECT(
@@ -41,7 +40,7 @@ pub async fn fetch_osm_streets_by_municipality_code(
         GROUP BY s.id, s.osm_id, s.element_type, s.element_id, s.municipality_code, s.highway,
                  s.name, s.name_left, s.name_right, s.int_name, s.loc_name, s.nat_name,
                  s.official_name, s.old_name, s.ref_name, s.reg_name, s.short_name,
-                 s.sorting_name, s.alt_name, s.nickname, s.proposed_name, s.geog
+                 s.sorting_name, s.alt_name, s.nickname, s.proposed_name
         ORDER BY s.id
         "#,
         streets_table, localized_tags_table
@@ -121,8 +120,6 @@ pub async fn fetch_streets_by_municipality_code(
 
 #[cfg(test)]
 mod tests {
-    use geo_types::{Coord, LineString};
-
     // Note: Database integration tests are located in rust/backend/tests/
     // Run with: RUN_INTEGRATION_TESTS=true cargo test --test openstreetmap_integration_tests
 
@@ -153,7 +150,6 @@ mod tests {
             alt_name: Some("Sainte-Catherine".to_string()),
             nickname: None,
             proposed_name: None,
-            geog: Some("LINESTRING(-73.5456 45.5088,-73.5432 45.5076)".to_string()),
             localized_tags_json: Some(r#"[
                 {"id": 1, "street_id": 1001, "language": "fr", "tag": "name", "value": "Rue Sainte-Catherine"},
                 {"id": 2, "street_id": 1001, "language": "en", "tag": "name", "value": "Saint Catherine Street"},
@@ -181,20 +177,6 @@ mod tests {
         // Test English tags
         let en_tags = converted.localized_tags.get("en").unwrap();
         assert_eq!(en_tags.get("name").unwrap(), "Saint Catherine Street");
-
-        assert_eq!(
-            converted.geog,
-            Some(LineString::new(vec![
-                Coord {
-                    x: -73.5456,
-                    y: 45.5088
-                },
-                Coord {
-                    x: -73.5432,
-                    y: 45.5076
-                }
-            ]))
-        );
     }
 
     #[test]
@@ -224,7 +206,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: None,
             localized_tags_json: None, // No localized tags
         };
 
@@ -237,7 +218,6 @@ mod tests {
         assert_eq!(converted.highway, Some("primary".to_string()));
         assert_eq!(converted.name, Some("Boulevard René-Lévesque".to_string()));
         assert_eq!(converted.localized_tags.len(), 0); // No localized tags
-        assert_eq!(converted.geog, None);
     }
 
     #[test]
@@ -267,7 +247,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: None,
             localized_tags_json: Some("invalid json".to_string()), // Malformed JSON
         };
 
@@ -305,7 +284,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: None,
             localized_tags_json: Some(r#"[
                 {"id": 1, "street_id": 1004, "language": "fr", "tag": "name", "value": "Rue Multilingue"},
                 {"id": 2, "street_id": 1004, "language": "fr", "tag": "alt_name", "value": "Rue Multi"},
