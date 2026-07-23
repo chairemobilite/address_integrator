@@ -1,59 +1,17 @@
 //! Rust type definitions for OpenStreetMap streets data
 //!
-//! This module provides automatic GeoJSON serialization/deserialization for geometry fields.
-//! When working with PostGIS, you can now:
-//!
-//! 1. **Query with GeoJSON output**: Use `ST_AsGeoJSON()` in your SQL queries
-//! 2. **Insert with GeoJSON input**: Use `ST_GeomFromGeoJSON()` in your SQL statements
-//! 3. **Automatic conversion**: The `geog` field will automatically deserialize from GeoJSON
+//! Street records intentionally have no geometry field: OpenStreetMap remains the source of
+//! truth and can be re-fetched live via Overpass whenever spatial data is needed. Nothing in the
+//! street name validation pipeline consumes street geometry, so it is not persisted (see
+//! AUDIT_TODO.md section 1.1 for the rationale). OSM *addresses*, on the other hand, keep their
+//! `geog: Option<Point>` field in `openstreetmap_addresses.rs`.
 
 use crate::types::OsmId;
-use geo_types::LineString;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 #[cfg(feature = "database")]
 use sqlx::FromRow;
 use std::collections::HashMap;
-
-/// Custom deserializer for LineString from GeoJSON
-fn deserialize_optional_line_string<'de, D>(
-    deserializer: D,
-) -> Result<Option<LineString<f64>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    use geo_types::Geometry;
-    use serde::de::Error as DeError;
-
-    let geom: Option<Geometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
-
-    match geom {
-        Some(Geometry::LineString(line_string)) => Ok(Some(line_string)),
-        Some(_) => Err(D::Error::custom(
-            "Expected LineString geometry, got other geometry type",
-        )),
-        None => Ok(None),
-    }
-}
-
-/// Custom serializer for LineString to GeoJSON
-fn serialize_optional_line_string<S>(
-    line_string: &Option<LineString<f64>>,
-    serializer: S,
-) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    use geo_types::Geometry;
-
-    match line_string {
-        Some(line_string) => {
-            let geometry = Geometry::LineString(line_string.clone());
-            geojson::ser::serialize_geometry(&geometry, serializer)
-        }
-        None => serializer.serialize_none(),
-    }
-}
 
 /// Represents a name in a specific language
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,13 +26,6 @@ pub struct LocalizedName {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenStreetMapStreetRecord {
     pub osm_id: OsmId,
-    #[serde(
-        deserialize_with = "deserialize_optional_line_string",
-        serialize_with = "serialize_optional_line_string",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    pub geog: Option<LineString<f64>>,
 
     // Highway type
     #[serde(rename = "highway")]
@@ -168,14 +119,6 @@ pub struct DbOpenStreetMapStreetRecord {
     pub nickname: Option<String>,
     #[serde(rename = "proposed:name")]
     pub proposed_name: Option<String>,
-
-    #[serde(
-        deserialize_with = "deserialize_optional_line_string",
-        serialize_with = "serialize_optional_line_string",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    pub geog: Option<LineString<f64>>,
 }
 
 /// Street data from OpenStreetMap with database ID and localized tags
@@ -211,15 +154,6 @@ pub struct OsmStreetWithIdAndTags {
     pub nickname: Option<String>,
     pub proposed_name: Option<String>,
 
-    // Geography field
-    #[serde(
-        deserialize_with = "deserialize_optional_line_string",
-        serialize_with = "serialize_optional_line_string",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    pub geog: Option<LineString<f64>>,
-
     /// Localized tags organized by language code, then by tag type
     /// Example: {"fr": {"name": "Rue Sainte-Catherine", "alt_name": "Ste-Catherine"}, "en": {"name": "Saint Catherine Street"}}
     pub localized_tags: HashMap<String, HashMap<String, String>>,
@@ -249,13 +183,6 @@ pub struct OsmStreetWithId {
     pub alt_name: Option<String>,
     pub nickname: Option<String>,
     pub proposed_name: Option<String>,
-    #[serde(
-        deserialize_with = "deserialize_optional_line_string",
-        serialize_with = "serialize_optional_line_string",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    pub geog: Option<LineString<f64>>,
 }
 
 /// OpenStreetMap localized tag
@@ -268,73 +195,16 @@ pub struct OsmLocalizedTag {
     pub value: String,
 }
 
-/// Parse a WKT LineString string into a LineString
-pub fn parse_wkt_linestring(wkt: &str) -> Option<LineString<f64>> {
-    if wkt.starts_with("LINESTRING(") && wkt.ends_with(")") {
-        let coords_str = &wkt[11..wkt.len() - 1];
-        let point_strs: Vec<&str> = coords_str.split(',').collect();
-
-        let mut coords = Vec::new();
-        for point_str in point_strs {
-            let point_parts: Vec<&str> = point_str.trim().split_whitespace().collect();
-            if point_parts.len() == 2 {
-                if let (Ok(x), Ok(y)) =
-                    (point_parts[0].parse::<f64>(), point_parts[1].parse::<f64>())
-                {
-                    coords.push(geo_types::Coord { x, y });
-                } else {
-                    return None; // Failed to parse coordinates
-                }
-            } else {
-                return None; // Invalid coordinate format
-            }
-        }
-
-        if !coords.is_empty() {
-            return Some(LineString(coords));
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::types::{OsmElementType, OsmId};
-    use geo::{coord, line_string};
     use serde_json;
 
     #[test]
-    fn test_parse_wkt_linestring() {
-        // Test valid WKT LineString
-        let wkt_str = "LINESTRING(-73.5456 45.5088,-73.5432 45.5076)";
-        let line_string = parse_wkt_linestring(wkt_str);
-
-        assert!(line_string.is_some());
-        let line_string = line_string.unwrap();
-        assert_eq!(line_string.0.len(), 2);
-        assert_eq!(line_string.0[0].x, -73.5456);
-        assert_eq!(line_string.0[0].y, 45.5088);
-        assert_eq!(line_string.0[1].x, -73.5432);
-        assert_eq!(line_string.0[1].y, 45.5076);
-
-        // Test invalid WKT
-        let invalid_wkt = "INVALID(-73.5456 45.5088,-73.5432 45.5076)";
-        let invalid_line_string = parse_wkt_linestring(invalid_wkt);
-        assert!(invalid_line_string.is_none());
-    }
-
-    #[test]
     fn test_openstreetmap_street_record() {
-        let sample_line_string = line_string![
-            coord! { x: -73.5456, y: 45.5088 },
-            coord! { x: -73.5432, y: 45.5076 },
-            coord! { x: -73.5401, y: 45.506 },
-        ];
-
         let record = OpenStreetMapStreetRecord {
             osm_id: OsmId::new(OsmElementType::Way, 12345),
-            geog: Some(sample_line_string),
             highway: Some("residential".to_string()),
             name: Some("Rue Sainte-Catherine".to_string()),
             name_left: None,
@@ -357,23 +227,10 @@ mod tests {
         assert_eq!(record.osm_id.to_string(), "way/12345");
         assert_eq!(record.highway, Some("residential".to_string()));
         assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
-
-        if let Some(line_string) = &record.geog {
-            assert_eq!(line_string.0.len(), 3);
-            assert_eq!(line_string.0[0].x, -73.5456);
-            assert_eq!(line_string.0[0].y, 45.5088);
-        } else {
-            panic!("Expected a LineString geometry");
-        }
     }
 
     #[test]
     fn test_db_openstreetmap_street_record() {
-        let sample_line_string = line_string![
-            coord! { x: -73.5456, y: 45.5088 },
-            coord! { x: -73.5432, y: 45.5076 },
-        ];
-
         let db_record = DbOpenStreetMapStreetRecord {
             osm_id: "way/12345".to_string(),
             element_type: "way".to_string(),
@@ -395,7 +252,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: Some(sample_line_string),
         };
 
         assert_eq!(db_record.osm_id, "way/12345");
@@ -404,72 +260,27 @@ mod tests {
         assert_eq!(db_record.municipality_code, Some(66023));
         assert_eq!(db_record.highway, Some("residential".to_string()));
         assert_eq!(db_record.name, Some("Rue Sainte-Catherine".to_string()));
-
-        if let Some(line_string) = &db_record.geog {
-            assert_eq!(line_string.0.len(), 2);
-            assert_eq!(line_string.0[0].x, -73.5456);
-            assert_eq!(line_string.0[0].y, 45.5088);
-        } else {
-            panic!("Expected a LineString geometry");
-        }
     }
 
     #[test]
-    fn test_geojson_deserialization() {
-        // Test that we can deserialize GeoJSON directly into our record
-        let json_with_geojson = r#"{
+    fn test_json_deserialization() {
+        // Records coming from the Overpass client no longer carry any geometry field
+        let json = r#"{
             "osm_id": "way/12345",
             "element_type": "way",
             "element_id": 12345,
             "highway": "residential",
-            "name": "Rue Sainte-Catherine",
-            "geog": {
-                "type": "LineString",
-                "coordinates": [
-                    [-73.5456, 45.5088],
-                    [-73.5432, 45.5076]
-                ]
-            }
+            "name": "Rue Sainte-Catherine"
         }"#;
 
-        let record: DbOpenStreetMapStreetRecord = serde_json::from_str(json_with_geojson).unwrap();
+        let record: DbOpenStreetMapStreetRecord = serde_json::from_str(json).unwrap();
 
         assert_eq!(record.osm_id, "way/12345");
         assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
-
-        if let Some(line_string) = &record.geog {
-            assert_eq!(line_string.0.len(), 2);
-            assert_eq!(line_string.0[0].x, -73.5456);
-            assert_eq!(line_string.0[0].y, 45.5088);
-        } else {
-            panic!("Expected a LineString geometry from GeoJSON");
-        }
-    }
-
-    #[test]
-    fn test_null_geometry_deserialization() {
-        // Test that null geometry deserializes correctly
-        let json_with_null_geog = r#"{
-            "osm_id": "way/12345",
-            "element_type": "way",
-            "element_id": 12345,
-            "highway": "residential",
-            "name": "Rue Sainte-Catherine",
-            "geog": null
-        }"#;
-
-        let record: DbOpenStreetMapStreetRecord =
-            serde_json::from_str(json_with_null_geog).unwrap();
-        assert!(record.geog.is_none());
     }
 
     #[test]
     fn test_osm_street_with_id() {
-        let sample_line_string = line_string![
-            coord! { x: -73.5456, y: 45.5088 },
-            coord! { x: -73.5432, y: 45.5076 },
-        ];
-
         let street = OsmStreetWithId {
             id: 1,
             osm_id: "way/12345".to_string(),
@@ -492,7 +303,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: Some(sample_line_string),
         };
 
         assert_eq!(street.id, 1);
@@ -502,11 +312,6 @@ mod tests {
 
     #[test]
     fn test_osm_street_with_id_serialization() {
-        let sample_line_string = line_string![
-            coord! { x: -73.5456, y: 45.5088 },
-            coord! { x: -73.5432, y: 45.5076 },
-        ];
-
         let street = OsmStreetWithId {
             id: 1,
             osm_id: "way/12345".to_string(),
@@ -529,7 +334,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: Some(sample_line_string),
         };
 
         let json = serde_json::to_string(&street).unwrap();
@@ -541,14 +345,6 @@ mod tests {
         assert_eq!(deserialized.id, 1);
         assert_eq!(deserialized.osm_id, "way/12345");
         assert_eq!(deserialized.name, Some("Rue Sainte-Catherine".to_string()));
-
-        if let Some(line_string) = &deserialized.geog {
-            assert_eq!(line_string.0.len(), 2);
-            assert_eq!(line_string.0[0].x, -73.5456);
-            assert_eq!(line_string.0[0].y, 45.5088);
-        } else {
-            panic!("Expected a LineString geometry");
-        }
     }
 
     #[test]
@@ -627,7 +423,6 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
-            geog: None,
             localized_tags: tags,
         };
 
@@ -679,7 +474,6 @@ pub struct OsmStreetWithIdAndTagsDb {
     pub alt_name: Option<String>,
     pub nickname: Option<String>,
     pub proposed_name: Option<String>,
-    pub geog: Option<String>,
     // Array-aggregated localized tags as JSON
     pub localized_tags_json: Option<String>,
 }
@@ -712,7 +506,6 @@ pub struct OsmStreetWithIdDb {
     pub alt_name: Option<String>,
     pub nickname: Option<String>,
     pub proposed_name: Option<String>,
-    pub geog: Option<String>,
 }
 
 /// Database representation for OsmLocalizedTag
@@ -749,9 +542,6 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
             }
         }
 
-        // Parse WKT to LineString if available
-        let geog = db.geog.as_deref().and_then(parse_wkt_linestring);
-
         Self {
             id: db.id,
             osm_id: db.osm_id,
@@ -774,7 +564,6 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
             alt_name: db.alt_name,
             nickname: db.nickname,
             proposed_name: db.proposed_name,
-            geog,
             localized_tags,
         }
     }
@@ -782,9 +571,6 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
 
 impl From<OsmStreetWithIdDb> for OsmStreetWithId {
     fn from(db: OsmStreetWithIdDb) -> Self {
-        // Parse WKT to LineString if available
-        let geog = db.geog.as_deref().and_then(parse_wkt_linestring);
-
         OsmStreetWithId {
             id: db.id,
             osm_id: db.osm_id,
@@ -807,7 +593,6 @@ impl From<OsmStreetWithIdDb> for OsmStreetWithId {
             alt_name: db.alt_name,
             nickname: db.nickname,
             proposed_name: db.proposed_name,
-            geog,
         }
     }
 }
