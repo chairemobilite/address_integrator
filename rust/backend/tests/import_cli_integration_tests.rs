@@ -48,11 +48,10 @@ async fn insert_test_osm_data(
         r#"
         INSERT INTO "{}"."{}" (
             osm_id, element_type, element_id, municipality_code, highway,
-            name, official_name, geog
+            name, official_name
         ) VALUES (
             $1, 'way', $2, $3, 'residential',
-            'Test Street', 'Test Street Official', 
-            ST_GeomFromText('LINESTRING(-73.5456 45.5088,-73.5432 45.5076)', 4326)
+            'Test Street', 'Test Street Official'
         ) RETURNING id
         "#,
         schema, streets_table
@@ -478,7 +477,9 @@ async fn test_overpass_query_structure() {
     assert!(streets_query.contains("way(area.municipality)"));
     assert!(streets_query.contains("\"highway\""));
     assert!(streets_query.contains("\"name\""));
-    assert!(streets_query.ends_with("out body; >; out body;"));
+    // No node recursion: street geometry is intentionally not fetched/stored.
+    assert!(streets_query.ends_with("out body;"));
+    assert!(!streets_query.contains(">; out body;"));
 
     // Test addresses query
     let addresses_query = build_addresses_query_by_municipality_code(municipality_code);
