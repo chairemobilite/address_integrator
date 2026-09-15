@@ -4,7 +4,7 @@ use anyhow::Result;
 use dialoguer::{theme::ColorfulTheme, Confirm};
 use futures;
 use shared::types::address_validation::{
-    AddressValidationResult, StreetValidationSummary, UniqueAddress,
+    save_criteria_label, AddressValidationResult, StreetValidationSummary, UniqueAddress,
 };
 use shared::types::combined_streets::CombinedStreet;
 use std::collections::HashSet;
@@ -19,35 +19,39 @@ use crate::db::combined::address_queries;
 use crate::db::combined::combined_addresses_queries;
 use crate::utils::canada_post::CanadaPostClient;
 
-/// Check how many addresses would be saved as high-quality (PR + DGEQ + CP)
-fn count_addresses_to_save(validation_results: &[AddressValidationResult]) -> usize {
+fn count_addresses_to_save(
+    validation_results: &[AddressValidationResult],
+    require_canada_post: bool,
+) -> usize {
     validation_results
         .iter()
         .filter(|result| {
-            result.address.data_sources.contains("Property Registry")
-                && result.address.data_sources.contains("DGEQ")
-                && result.is_valid_in_canada_post
+            result
+                .address
+                .meets_save_criteria(require_canada_post, result.is_valid_in_canada_post)
         })
         .count()
 }
 
-/// Ask user for confirmation to save high-quality addresses
+/// Disabled while the first slice auto-saves all-source RQA matches.
+#[allow(dead_code)]
 async fn confirm_save_addresses(
     street: &CombinedStreet,
     validation_results: &[AddressValidationResult],
     confirm: bool,
+    require_canada_post: bool,
 ) -> Result<bool> {
-    let save_count = count_addresses_to_save(validation_results);
+    let save_count = count_addresses_to_save(validation_results, require_canada_post);
 
     if save_count == 0 {
-        // No addresses to save from current validation
         println!("   ℹ️  No addresses from current validation meet save criteria. Continuing...");
         return Ok(false);
     }
 
     println!(
-        "\n   📋 {} address(es) meet high-quality criteria (PR + DGEQ + CP) and can be saved.",
-        save_count
+        "\n   📋 {} address(es) meet high-quality criteria ({}) and can be saved.",
+        save_count,
+        save_criteria_label(require_canada_post)
     );
 
     let confirmed = if confirm {
@@ -74,7 +78,13 @@ async fn confirm_save_addresses(
 
     // Proceed with saving using a transaction for the entire street
     println!("    🔄 Saving addresses in a single transaction...");
-    match combined_addresses_queries::save_validated_addresses(street, validation_results).await {
+    match combined_addresses_queries::save_validated_addresses(
+        street,
+        validation_results,
+        require_canada_post,
+    )
+    .await
+    {
         Ok(saved_count) => {
             if saved_count > 0 {
                 println!(
@@ -94,16 +104,18 @@ async fn confirm_save_addresses(
     }
 }
 
-/// Process a single street for address validation with optional filtering
+/// Disabled: previous Canada Post / confirm flow. First slice uses rqa_first.
+#[allow(dead_code)]
 pub async fn process_street_validation_with_filter(
     street: &CombinedStreet,
-    canada_post_client: &CanadaPostClient,
+    canada_post_client: Option<&CanadaPostClient>,
     municipality_name: &str,
     existing_high_quality_addresses: Option<&HashSet<String>>,
     street_index: usize,
     total_streets: usize,
     confirm: bool,
 ) -> Result<(StreetValidationSummary, Vec<AddressValidationResult>)> {
+    let require_canada_post = canada_post_client.is_some();
     // Fetch all addresses for this street from all data sources
     let mut addresses = address_queries::fetch_addresses_for_street(
         street.municipality_code.unwrap_or(0),
@@ -145,62 +157,74 @@ pub async fn process_street_validation_with_filter(
         street.municipality_code.unwrap_or(0),
     );
 
-    // Validate each unique address with Canada Post (in parallel for better performance)
     let mut validation_results = Vec::new();
-
-    // Process addresses in chunks to avoid overwhelming Canada Post API
-    const CHUNK_SIZE: usize = 10; // Adjust based on API rate limits
-
     let total_addresses = addresses.len();
-    let total_chunks = (total_addresses + CHUNK_SIZE - 1) / CHUNK_SIZE; // Ceiling division
 
-    if total_addresses > 0 {
-        println!(
-            "    🔍 Validating {} addresses with Canada Post (in {} chunks of {})...",
-            total_addresses, total_chunks, CHUNK_SIZE
-        );
-    }
+    if let Some(canada_post_client) = canada_post_client {
+        const CHUNK_SIZE: usize = 10;
+        let total_chunks = (total_addresses + CHUNK_SIZE - 1) / CHUNK_SIZE;
 
-    for (chunk_index, chunk) in addresses.chunks(CHUNK_SIZE).enumerate() {
-        let mut chunk_futures = Vec::new();
-
-        // Show progress for each chunk
-        if total_chunks > 1 {
-            print!(
-                "    📡 Processing chunk {}/{} ({} addresses)... ",
-                chunk_index + 1,
-                total_chunks,
-                chunk.len()
+        if total_addresses > 0 {
+            println!(
+                "    🔍 Validating {} addresses with Canada Post (in {} chunks of {})...",
+                total_addresses, total_chunks, CHUNK_SIZE
             );
-            use std::io::{self, Write};
-            io::stdout().flush().unwrap();
         }
 
-        for address in chunk {
-            let future =
-                validate_single_address(address, street, canada_post_client, municipality_name);
-            chunk_futures.push(future);
+        for (chunk_index, chunk) in addresses.chunks(CHUNK_SIZE).enumerate() {
+            let mut chunk_futures = Vec::new();
+
+            if total_chunks > 1 {
+                print!(
+                    "    📡 Processing chunk {}/{} ({} addresses)... ",
+                    chunk_index + 1,
+                    total_chunks,
+                    chunk.len()
+                );
+                use std::io::{self, Write};
+                io::stdout().flush().unwrap();
+            }
+
+            for address in chunk {
+                chunk_futures.push(validate_single_address(
+                    address,
+                    street,
+                    canada_post_client,
+                    municipality_name,
+                ));
+            }
+
+            let chunk_results = futures::future::try_join_all(chunk_futures).await?;
+
+            for result in chunk_results {
+                street_summary.add_result(&result);
+                validation_results.push(result);
+            }
+
+            if total_chunks > 1 {
+                println!("✅");
+            }
         }
 
-        // Wait for all addresses in this chunk to complete
-        let chunk_results = futures::future::try_join_all(chunk_futures).await?;
+        if total_addresses > 0 {
+            println!(
+                "    ✅ Canada Post validation completed for {} addresses",
+                total_addresses
+            );
+        }
+    } else {
+        if total_addresses > 0 {
+            println!(
+                "    📬 Using RQA/DGEQ postal codes for {} addresses (Canada Post disabled)",
+                total_addresses
+            );
+        }
 
-        for result in chunk_results {
+        for address in addresses {
+            let result = AddressValidationResult::new(address, false, None, String::new());
             street_summary.add_result(&result);
             validation_results.push(result);
         }
-
-        // Show completion for each chunk
-        if total_chunks > 1 {
-            println!("✅");
-        }
-    }
-
-    if total_addresses > 0 {
-        println!(
-            "    ✅ Canada Post validation completed for {} addresses",
-            total_addresses
-        );
     }
 
     // Display validation results table for this street
@@ -212,11 +236,17 @@ pub async fn process_street_validation_with_filter(
             &filtered_addresses,
             street_index,
             total_streets,
+            require_canada_post,
         );
 
-        // Ask user for confirmation before saving validated addresses (only if there are new addresses)
         if !validation_results.is_empty() {
-            confirm_save_addresses(street, &validation_results, confirm).await?;
+            confirm_save_addresses(
+                street,
+                &validation_results,
+                confirm,
+                require_canada_post,
+            )
+            .await?;
         } else if !filtered_addresses.is_empty() {
             // Only filtered addresses - all addresses already saved, skip automatically
             println!("   ✅ All addresses for this street already validated and saved. Continuing automatically...");
@@ -238,7 +268,8 @@ pub async fn process_street_validation_with_filter(
     Ok((street_summary, validation_results))
 }
 
-/// Process a single street for address validation in resave mode (skip Canada Post, auto-save)
+/// Disabled while the first address-validator slice is RQA-first.
+#[allow(dead_code)]
 pub async fn process_street_validation_resave_mode(
     street: &CombinedStreet,
     _municipality_name: &str,
@@ -443,7 +474,8 @@ async fn save_pr_matched_addresses_resave_mode(
     Ok(saved_count)
 }
 
-/// Process a single street for address validation (original function without filtering)
+/// Disabled while the first address-validator slice is RQA-first.
+#[allow(dead_code)]
 pub async fn process_street_validation(
     street: &CombinedStreet,
     canada_post_client: &CanadaPostClient,
@@ -492,7 +524,7 @@ pub async fn process_street_validation(
 
     // Ask user for confirmation before saving validated addresses
     if !validation_results.is_empty() {
-        confirm_save_addresses(street, &validation_results, true).await?; // Always confirm in non-filtered mode
+        confirm_save_addresses(street, &validation_results, true, true).await?;
     } else {
         // No validation results - continue automatically (addresses might be filtered or none found)
         println!("   No new addresses to validate for this street. Continuing...");
@@ -579,8 +611,13 @@ fn display_street_header_and_table(
     filtered_addresses: &[UniqueAddress],
     street_index: usize,
     total_streets: usize,
+    require_canada_post: bool,
 ) {
-    let rate = street_summary.get_validation_rate() * 100.0;
+    let rate = if require_canada_post {
+        street_summary.get_validation_rate() * 100.0
+    } else {
+        street_summary.get_source_postal_rate() * 100.0
+    };
     let rate_color = if rate >= 90.0 {
         rate.to_string().green()
     } else if rate >= 70.0 {
@@ -600,15 +637,27 @@ fn display_street_header_and_table(
     let filtered_count = filtered_addresses.len();
     let total_for_street = validation_results.len() + filtered_count;
 
-    println!(
-        "   Summary: {} total addresses | {} new to validate | {} already saved | {} found | {} not found | {}% found rate",
-        total_for_street.to_string().cyan(),
-        validation_results.len().to_string().bright_blue(),
-        filtered_count.to_string().bright_cyan(),
-        street_summary.valid_in_canada_post.to_string().green(),
-        street_summary.invalid_in_canada_post.to_string().red(),
-        rate_color
-    );
+    if require_canada_post {
+        println!(
+            "   Summary: {} total addresses | {} new to validate | {} already saved | {} found | {} not found | {}% found rate",
+            total_for_street.to_string().cyan(),
+            validation_results.len().to_string().bright_blue(),
+            filtered_count.to_string().bright_cyan(),
+            street_summary.valid_in_canada_post.to_string().green(),
+            street_summary.invalid_in_canada_post.to_string().red(),
+            rate_color
+        );
+    } else {
+        println!(
+            "   Summary: {} total addresses | {} new | {} already saved | {} with postal | {} without postal | {}% postal rate",
+            total_for_street.to_string().cyan(),
+            validation_results.len().to_string().bright_blue(),
+            filtered_count.to_string().bright_cyan(),
+            street_summary.with_source_postal.to_string().green(),
+            street_summary.without_source_postal.to_string().red(),
+            rate_color
+        );
+    }
 
     // Show data sources
     let sources = abbreviate_data_sources(street_summary.data_sources.clone());
@@ -623,6 +672,7 @@ fn display_street_header_and_table(
         validation_results,
         &street_summary.street_name,
         filtered_addresses,
+        require_canada_post,
     );
 }
 

@@ -25,9 +25,13 @@ struct Cli {
     #[arg(long)]
     start_at: Option<char>,
 
-    /// Skip user confirmation prompts before saving addresses
+    /// Pause after each street so results can be reviewed (default: true). Use --confirm false to skip.
     #[arg(long)]
     confirm: Option<bool>,
+
+    /// Query the paid Canada Post AddressComplete API. Off by default; postal codes come from RQA and/or DGEQ.
+    #[arg(long, default_value_t = false)]
+    canada_post: bool,
 }
 
 #[tokio::main]
@@ -44,6 +48,7 @@ async fn main() -> Result<()> {
         args.municipality_code,
         args.start_at,
         args.confirm.unwrap_or(true), // Default to true (ask for confirmation)
+        args.canada_post,
     )
     .await
     {
@@ -79,6 +84,7 @@ mod tests {
         assert_eq!(cli.municipality_code, Some(66023));
         assert_eq!(cli.start_at, Some('a'));
         assert_eq!(cli.confirm, None);
+        assert!(!cli.canada_post);
     }
 
     #[test]
@@ -97,6 +103,7 @@ mod tests {
         assert_eq!(cli.municipality_code, None);
         assert_eq!(cli.start_at, None);
         assert_eq!(cli.confirm, None);
+        assert!(!cli.canada_post);
     }
 
     #[test]
@@ -148,7 +155,14 @@ mod tests {
         assert!(help_text.contains("address-validator"));
         assert!(help_text.contains("stop-at-all-addresses"));
         assert!(help_text.contains("municipality-code"));
+        assert!(help_text.contains("canada-post"));
         assert!(help_text.contains("Validate and analyze addresses"));
+    }
+
+    #[test]
+    fn test_cli_parse_canada_post() {
+        let cli = Cli::parse_from(["address-validator", "--canada-post"]);
+        assert!(cli.canada_post);
     }
 
     #[test]

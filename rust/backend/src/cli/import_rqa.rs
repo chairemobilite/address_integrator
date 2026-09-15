@@ -148,7 +148,7 @@ pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
 
     if options.truncate {
         confirm_truncate(&schema, &table_name, options.yes)?;
-        // CASCADE: combined_addresses_rqa_ids (and any later FKs) reference this table
+        // CASCADE: combined_addresses.rqa_id (and any later FKs) reference this table
         let truncate_sql = format!("TRUNCATE TABLE \"{}\".\"{}\" CASCADE", schema, table_name);
         sqlx::query(&truncate_sql)
             .execute(&pool)

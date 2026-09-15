@@ -34,9 +34,10 @@ pub async fn insert_combined_address_with_transaction(
             municipality_code, postal_code, postal_municipality_name, is_in_pr, is_in_dgeq, is_in_osm,
             is_in_rqa, is_in_oda, is_in_cp, dgeq_no_sequence,
             stat_can_oda_id, stat_can_oda_original_id, canada_post_id,
-            canada_post_full_address
+            canada_post_full_address, geog, updated_at, rqa_id
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+            ST_GeogFromText($19), NULL, $20
         )
         RETURNING id
         "#,
@@ -62,6 +63,8 @@ pub async fn insert_combined_address_with_transaction(
         .bind(&address.stat_can_oda_original_id)
         .bind(&address.canada_post_id)
         .bind(&address.canada_post_full_address)
+        .bind(&address.geog)
+        .bind(&address.rqa_id)
         .fetch_one(&mut **transaction)
         .await?;
 
@@ -136,25 +139,6 @@ async fn insert_join_table_records_with_transaction(
             .await?;
     }
 
-    // Insert RQA idadrs
-    for rqa_id in &address.rqa_ids {
-        let rqa_ids_table = format!("{}_rqa_ids", combined_addresses_table);
-        let query = format!(
-            r#"
-            INSERT INTO "{}"."{}" (combined_address_id, rqa_id)
-            VALUES ($1, $2)
-            ON CONFLICT (combined_address_id, rqa_id) DO NOTHING
-            "#,
-            schema, rqa_ids_table
-        );
-
-        sqlx::query(&query)
-            .bind(combined_address_id)
-            .bind(rqa_id)
-            .execute(&mut **transaction)
-            .await?;
-    }
-
     // Insert OSM internal IDs
     for osm_internal_id in &address.osm_internal_ids {
         let osm_int_ids_table = format!("{}_osm_int_ids", combined_addresses_table);
@@ -210,7 +194,9 @@ pub async fn get_existing_combined_addresses_for_street(
         SELECT 
             id, uuid, combined_street_id, unit_number, civic_number,
             civic_number_suffix, municipality_code, postal_code, postal_municipality_name,
-            is_in_pr, is_in_dgeq, is_in_osm, is_in_rqa, is_in_oda, is_in_cp
+            is_in_pr, is_in_dgeq, is_in_osm, is_in_rqa, is_in_oda, is_in_cp,
+            ST_Y(geog::geometry) AS latitude,
+            ST_X(geog::geometry) AS longitude
         FROM {}
         WHERE municipality_code = $1 AND combined_street_id = $2
         ORDER BY civic_number, unit_number
@@ -242,6 +228,8 @@ pub async fn get_existing_combined_addresses_for_street(
             is_in_rqa: row.get("is_in_rqa"),
             is_in_oda: row.get("is_in_oda"),
             is_in_cp: row.get("is_in_cp"),
+            latitude: row.try_get::<Option<f64>, _>("latitude").ok().flatten(),
+            longitude: row.try_get::<Option<f64>, _>("longitude").ok().flatten(),
         });
     }
 
@@ -261,10 +249,9 @@ pub async fn get_existing_high_quality_addresses_for_municipality(
         SELECT 
             ca.combined_street_id, ca.unit_number, ca.civic_number, ca.civic_number_suffix
         FROM {} ca
-        WHERE ca.municipality_code = $1 
-        AND ca.is_in_pr = true 
-        AND ca.is_in_dgeq = true 
-        AND ca.is_in_cp = true
+        WHERE ca.municipality_code = $1
+        AND ca.is_in_pr = true
+        AND ca.is_in_rqa = true
         "#,
         table_name
     );
@@ -300,12 +287,17 @@ pub async fn get_existing_high_quality_addresses_for_municipality(
 pub async fn save_validated_addresses(
     street: &CombinedStreet,
     validation_results: &[AddressValidationResult],
+    require_canada_post: bool,
 ) -> Result<usize> {
     let pool = get_shared_pool(None).await;
     let mut transaction = pool.begin().await?;
-    let result =
-        save_validated_addresses_with_transaction(street, validation_results, &mut transaction)
-            .await?;
+    let result = save_validated_addresses_with_transaction(
+        street,
+        validation_results,
+        require_canada_post,
+        &mut transaction,
+    )
+    .await?;
     transaction.commit().await?;
     Ok(result)
 }
@@ -314,6 +306,7 @@ pub async fn save_validated_addresses(
 pub async fn save_validated_addresses_with_transaction(
     street: &CombinedStreet,
     validation_results: &[AddressValidationResult],
+    require_canada_post: bool,
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     let mut saved_count = 0;
@@ -328,10 +321,9 @@ pub async fn save_validated_addresses_with_transaction(
     };
 
     for result in validation_results {
-        // Check if this address meets our validation criteria (PR + DGEQ + CP)
-        if result.address.data_sources.contains("Property Registry")
-            && result.address.data_sources.contains("DGEQ")
-            && result.is_valid_in_canada_post
+        if result
+            .address
+            .meets_save_criteria(require_canada_post, result.is_valid_in_canada_post)
         {
             let combined_address = CombinedAddress::from_validation_result(
                 combined_street_id,
@@ -372,6 +364,34 @@ pub async fn save_validated_addresses_with_transaction(
     Ok(saved_count)
 }
 
+/// Overwrite geog on already-saved rows (null or different from current PR).
+pub async fn update_combined_address_geogs(updates: &[(i32, String)]) -> Result<usize> {
+    if updates.is_empty() {
+        return Ok(0);
+    }
+
+    let pool = get_shared_pool(None).await;
+    let mut transaction = pool.begin().await?;
+    let table_name = get_full_combined_addresses_table();
+    let query = format!(
+        "UPDATE {} SET geog = ST_GeogFromText($1) WHERE id = $2",
+        table_name
+    );
+    let mut updated = 0;
+
+    for (id, wkt) in updates {
+        let result = sqlx::query(&query)
+            .bind(wkt)
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+        updated += result.rows_affected() as usize;
+    }
+
+    transaction.commit().await?;
+    Ok(updated)
+}
+
 /// Filter out addresses that already exist in combined_addresses for a given street
 pub fn filter_existing_addresses(
     addresses: Vec<UniqueAddress>,
@@ -383,6 +403,18 @@ pub fn filter_existing_addresses(
     remaining
 }
 
+pub fn existing_combined_key(addr: &UniqueAddress, combined_street_id: i32) -> String {
+    format!(
+        "{}-{}-{}-{}",
+        addr.civic_number,
+        addr.unit_number
+            .map(|u| u.to_string())
+            .unwrap_or_else(|| "".to_string()),
+        addr.civic_number_suffix.as_deref().unwrap_or(""),
+        combined_street_id
+    )
+}
+
 /// Partition addresses into already existing and remaining to validate
 pub fn partition_existing_addresses(
     addresses: Vec<UniqueAddress>,
@@ -390,15 +422,6 @@ pub fn partition_existing_addresses(
     combined_street_id: i32,
 ) -> (Vec<UniqueAddress>, Vec<UniqueAddress>) {
     addresses.into_iter().partition(|addr| {
-        let key = format!(
-            "{}-{}-{}-{}",
-            addr.civic_number,
-            addr.unit_number
-                .map(|u| u.to_string())
-                .unwrap_or_else(|| "".to_string()),
-            addr.civic_number_suffix.as_deref().unwrap_or(""),
-            combined_street_id
-        );
-        existing_combined_keys.contains(&key)
+        existing_combined_keys.contains(&existing_combined_key(addr, combined_street_id))
     })
 }

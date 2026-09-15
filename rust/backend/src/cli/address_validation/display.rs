@@ -1,7 +1,9 @@
 //! Display utilities for the address validator CLI
 
 use colored::*;
-use shared::types::address_validation::{AddressValidationResult, StreetValidationSummary};
+use shared::types::address_validation::{
+    save_criteria_label, AddressValidationResult, StreetValidationSummary,
+};
 
 /// Format data sources in consistent order with fixed spacing
 /// Order: PR | DGEQ | RQA | OSM | ODA | CP
@@ -56,6 +58,7 @@ where
 pub fn display_municipality_info(
     municipality: &crate::db::quebec_municipalities::queries::Municipality,
     stop_at_all_addresses: bool,
+    use_canada_post: bool,
 ) {
     println!("{}", "Municipality Information".bold().green());
     println!("{}", "========================".green());
@@ -97,6 +100,20 @@ pub fn display_municipality_info(
             "Will auto-process perfect matches without prompts".yellow()
         );
     }
+    println!(
+        "{}: {}",
+        "Canada Post API".bold(),
+        if use_canada_post {
+            "Yes (paid)".yellow()
+        } else {
+            "No (postal from RQA/DGEQ)".green()
+        }
+    );
+    println!(
+        "{}: {}",
+        "Save criteria".bold(),
+        save_criteria_label(use_canada_post).cyan()
+    );
 }
 
 /// Display validation results for a single street immediately after processing
@@ -139,7 +156,7 @@ pub fn display_street_validation_results(
     println!();
 
     // Display detailed address table
-    display_address_table(validation_results, &street_summary.street_name);
+    display_address_table(validation_results, &street_summary.street_name, true);
 }
 
 /// Display overall validation summary at the end
@@ -147,6 +164,7 @@ pub fn display_overall_validation_summary(
     total_addresses: usize,
     total_valid: usize,
     municipality_name: &str,
+    use_canada_post: bool,
 ) {
     let overall_rate = if total_addresses == 0 {
         0.0
@@ -155,8 +173,13 @@ pub fn display_overall_validation_summary(
     };
 
     println!();
-    println!("{}", "Overall Canada Post Query Summary".bold().green());
-    println!("{}", "===================================".green());
+    if use_canada_post {
+        println!("{}", "Overall Canada Post Query Summary".bold().green());
+        println!("{}", "===================================".green());
+    } else {
+        println!("{}", "Overall Address Matching Summary".bold().green());
+        println!("{}", "================================".green());
+    }
     println!();
 
     println!("{}: {}", "Municipality".bold(), municipality_name.cyan());
@@ -165,40 +188,68 @@ pub fn display_overall_validation_summary(
         "Total Addresses".bold(),
         total_addresses.to_string().cyan()
     );
-    println!(
-        "{}: {}",
-        "Found in Canada Post".bold(),
-        total_valid.to_string().green()
-    );
-    println!(
-        "{}: {}",
-        "Not Found in Canada Post".bold(),
-        (total_addresses - total_valid).to_string().red()
-    );
-    println!(
-        "{}: {:.1}%",
-        "Overall Found Rate".bold(),
-        overall_rate.to_string().cyan()
-    );
-
-    println!();
-    println!("{}", "✅ Canada Post queries completed!".bold().green());
+    if use_canada_post {
+        println!(
+            "{}: {}",
+            "Found in Canada Post".bold(),
+            total_valid.to_string().green()
+        );
+        println!(
+            "{}: {}",
+            "Not Found in Canada Post".bold(),
+            (total_addresses - total_valid).to_string().red()
+        );
+        println!(
+            "{}: {:.1}%",
+            "Overall Found Rate".bold(),
+            overall_rate.to_string().cyan()
+        );
+        println!();
+        println!("{}", "✅ Canada Post queries completed!".bold().green());
+    } else {
+        println!(
+            "{}: {}",
+            "With RQA/DGEQ postal code".bold(),
+            total_valid.to_string().green()
+        );
+        println!(
+            "{}: {}",
+            "Without postal code".bold(),
+            (total_addresses - total_valid).to_string().red()
+        );
+        println!(
+            "{}: {:.1}%",
+            "Overall Postal Rate".bold(),
+            overall_rate.to_string().cyan()
+        );
+        println!();
+        println!("{}", "✅ Address matching completed!".bold().green());
+    }
 }
 
-/// Check if an address meets criteria for saving (PR + DGEQ + CP)
-fn is_address_saveable(result: &AddressValidationResult) -> bool {
-    result.address.data_sources.contains("Property Registry")
-        && result.address.data_sources.contains("DGEQ")
-        && result.is_valid_in_canada_post
+fn is_address_saveable(result: &AddressValidationResult, require_canada_post: bool) -> bool {
+    result
+        .address
+        .meets_save_criteria(require_canada_post, result.is_valid_in_canada_post)
 }
 
-/// Get a description of what criteria an address is missing for saving
-fn get_save_criteria_status(result: &AddressValidationResult) -> String {
+fn get_save_criteria_status(
+    result: &AddressValidationResult,
+    require_canada_post: bool,
+) -> String {
     let has_pr = result.address.data_sources.contains("Property Registry");
     let has_dgeq = result.address.data_sources.contains("DGEQ");
+    let has_rqa = result.address.data_sources.contains("RQA");
     let has_cp = result.is_valid_in_canada_post;
+    let has_postal = result.address.has_source_postal_code();
 
-    if has_pr && has_dgeq && has_cp {
+    let extra_ok = if require_canada_post {
+        has_cp
+    } else {
+        has_postal
+    };
+
+    if has_pr && has_dgeq && has_rqa && extra_ok {
         return "✅ Meets all criteria".green().to_string();
     }
 
@@ -209,8 +260,14 @@ fn get_save_criteria_status(result: &AddressValidationResult) -> String {
     if !has_dgeq {
         missing.push("DGEQ");
     }
-    if !has_cp {
+    if !has_rqa {
+        missing.push("RQA");
+    }
+    if require_canada_post && !has_cp {
         missing.push("CP");
+    }
+    if !require_canada_post && !has_postal {
+        missing.push("postal");
     }
 
     format!("❌ Missing: {}", missing.join(", "))
@@ -219,8 +276,17 @@ fn get_save_criteria_status(result: &AddressValidationResult) -> String {
 }
 
 /// Display a table of addresses for a street with saved/non-saved separation
-pub fn display_address_table(validation_results: &[AddressValidationResult], street_name: &str) {
-    display_address_table_with_filtered(validation_results, street_name, &[])
+pub fn display_address_table(
+    validation_results: &[AddressValidationResult],
+    street_name: &str,
+    require_canada_post: bool,
+) {
+    display_address_table_with_filtered(
+        validation_results,
+        street_name,
+        &[],
+        require_canada_post,
+    )
 }
 
 /// Display a table of addresses for a street with saved/non-saved separation and filtered addresses
@@ -228,6 +294,7 @@ pub fn display_address_table_with_filtered(
     validation_results: &[AddressValidationResult],
     street_name: &str,
     filtered_addresses: &[shared::types::address_validation::UniqueAddress],
+    require_canada_post: bool,
 ) {
     if validation_results.is_empty() && filtered_addresses.is_empty() {
         println!("   No addresses found for this street.");
@@ -258,14 +325,17 @@ pub fn display_address_table_with_filtered(
 
         sorted_results
             .into_iter()
-            .partition(|r| is_address_saveable(r))
+            .partition(|r| is_address_saveable(r, require_canada_post))
     } else {
         (Vec::new(), Vec::new())
     };
 
     // Display saved addresses first
     if !saved_addresses.is_empty() {
-        println!("   Addresses that will be saved (PR + DGEQ + CP):",);
+        println!(
+            "   Addresses that will be saved ({}):",
+            save_criteria_label(require_canada_post)
+        );
         for result in &saved_addresses {
             display_address_row(result, true, street_name);
         }
@@ -276,7 +346,10 @@ pub fn display_address_table_with_filtered(
             println!("   Addresses that will NOT be saved (missing criteria):",);
         }
     } else if !non_saved_addresses.is_empty() {
-        println!("   No addresses meet save criteria (PR + DGEQ + CP required):",);
+        println!(
+            "   No addresses meet save criteria ({} required):",
+            save_criteria_label(require_canada_post)
+        );
     }
 
     // Display non-saved addresses
@@ -292,7 +365,7 @@ pub fn display_address_table_with_filtered(
         }
         println!("   Previously saved addresses (filtered from validation):",);
         for addr in filtered_addresses {
-            display_filtered_address_row(addr, street_name);
+            display_filtered_address_row(addr, street_name, require_canada_post);
         }
     }
 
@@ -301,7 +374,7 @@ pub fn display_address_table_with_filtered(
         println!();
         println!("   Save criteria breakdown:");
         for result in &non_saved_addresses {
-            let status = get_save_criteria_status(result);
+            let status = get_save_criteria_status(result, require_canada_post);
             println!(
                 "   • Civic {} {}: {}",
                 result.address.civic_number.to_string().cyan(),
@@ -394,6 +467,7 @@ fn display_address_row(result: &AddressValidationResult, will_be_saved: bool, st
 fn display_filtered_address_row(
     addr: &shared::types::address_validation::UniqueAddress,
     street_name: &str,
+    require_canada_post: bool,
 ) {
     let save_indicator = "💾".to_string(); // Already saved indicator
 
@@ -411,10 +485,11 @@ fn display_filtered_address_row(
     let street_name_display = street_name;
 
     // Format data sources for display - filtered addresses should have PR+DGEQ+CP
-    let sources = abbreviate_data_sources(addr.data_sources.iter().cloned());
-    let mut sources_with_cp = sources;
-    sources_with_cp.push("CP".to_string()); // These were filtered because they had CP validation
-    let sources_display = format_data_sources_consistent(&sources_with_cp);
+    let mut sources = abbreviate_data_sources(addr.data_sources.iter().cloned());
+    if require_canada_post {
+        sources.push("CP".to_string());
+    }
+    let sources_display = format_data_sources_consistent(&sources);
 
     let postal_code_display = addr.postal_code.as_deref().unwrap_or("-");
 

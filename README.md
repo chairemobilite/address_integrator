@@ -246,6 +246,7 @@ For detailed usage instructions, see the [Street Name Validation CLI README](rus
 | `import-dgeq`                  | Import electoral addresses                        | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                   | Import OpenStreetMap data                         | `cargo run --bin import-osm`                                         |
 | `import-rqa`                   | Import RQA address points from GPKG               | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
+| `address-validator`            | Match unique addresses after streets are kept     | `cargo run --bin address-validator -- --municipality-code 1023`      |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
 
