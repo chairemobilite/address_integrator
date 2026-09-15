@@ -19,12 +19,11 @@ pub struct CombinedAddress {
     pub is_in_pr: bool,
     pub is_in_dgeq: bool,
     pub is_in_osm: bool,
-    pub is_in_aq: bool,
+    pub is_in_rqa: bool,
     pub is_in_oda: bool,
     pub is_in_cp: bool,
 
     // Foreign key references
-    pub aq_idunite: Option<String>,
     pub dgeq_no_sequence: Option<i32>,
     pub stat_can_oda_id: Option<i32>,
     pub stat_can_oda_original_id: Option<String>,
@@ -39,7 +38,7 @@ pub struct CombinedAddress {
     // Collections for many-to-many relationships (not stored in main table, but used for join tables)
     pub pr_address_ids: Vec<i32>,
     pub pr_id_provincs: Vec<String>,
-    pub aq_idadrs: Vec<String>,
+    pub rqa_ids: Vec<String>,
     pub osm_internal_ids: Vec<i32>,
     pub osm_ids: Vec<String>,
 }
@@ -69,14 +68,13 @@ impl CombinedAddress {
             is_in_pr: unique_address.data_sources.contains("Property Registry"),
             is_in_dgeq: unique_address.data_sources.contains("DGEQ"),
             is_in_osm: unique_address.data_sources.contains("OpenStreetMap"),
-            is_in_aq: unique_address.data_sources.contains("Adresses Quebec"),
+            is_in_rqa: unique_address.data_sources.contains("RQA"),
             is_in_oda: unique_address
                 .data_sources
                 .contains("Statistics Canada ODA"),
             is_in_cp: canada_post_response.is_some(),
 
             // Foreign key references from the original data sources
-            aq_idunite: unique_address.aq_idunite.clone(),
             dgeq_no_sequence: unique_address.dgeq_no_sequence,
             stat_can_oda_id: unique_address.stat_can_oda_id,
             stat_can_oda_original_id: unique_address.stat_can_oda_original_id.clone(),
@@ -91,7 +89,7 @@ impl CombinedAddress {
             // Copy join table collections from the unique address
             pr_address_ids: unique_address.pr_address_ids.clone(),
             pr_id_provincs: unique_address.pr_id_provincs.clone(),
-            aq_idadrs: unique_address.aq_idadrs.clone(),
+            rqa_ids: unique_address.rqa_ids.clone(),
             osm_internal_ids: unique_address.osm_internal_ids.clone(),
             osm_ids: unique_address.osm_ids.clone(),
         }
@@ -132,7 +130,7 @@ pub struct DbCombinedAddress {
     pub is_in_pr: bool,
     pub is_in_dgeq: bool,
     pub is_in_osm: bool,
-    pub is_in_aq: bool,
+    pub is_in_rqa: bool,
     pub is_in_oda: bool,
     pub is_in_cp: bool,
 }

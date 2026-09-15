@@ -3,11 +3,11 @@ use colored::*;
 use std::collections::HashMap;
 
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::db::adresses_quebec::queries::fetch_streets_by_municipality_code as fetch_aq_streets;
 use crate::db::dgeq::queries::fetch_streets_by_municipality_code as fetch_dgeq_streets;
 use crate::db::openstreetmap::queries::fetch_streets_by_municipality_code as fetch_osm_streets;
 use crate::db::property_registry::queries::fetch_streets_by_municipality_code as fetch_property_registry_streets;
 use crate::db::quebec_odonyms::queries::fetch_streets_by_municipality_code as fetch_odonym_streets;
+use crate::db::rqa::queries::fetch_streets_by_municipality_code as fetch_rqa_streets;
 use crate::db::stat_can_oda::queries::fetch_streets_by_municipality_code as fetch_stat_can_oda_streets;
 use crate::utils::street_names::parse_street;
 
@@ -32,7 +32,7 @@ pub async fn fetch_all_streets_from_sources(
         openstreetmap: HashMap::new(),
         stat_can_oda: HashMap::new(),
         dgeq: HashMap::new(),
-        aq_geo_routes: HashMap::new(),
+        rqa: HashMap::new(),
     };
     let mut all_parsed_streets_by_data_source: AllParsedStreetsByDataSource = HashMap::new();
 
@@ -182,14 +182,11 @@ pub async fn fetch_all_streets_from_sources(
         Err(e) => eprintln!("Error fetching DGEQ: {}", e),
     }
 
-    // Fetch Adresses Quebec Geo Routes
-    match fetch_aq_streets(municipality_code, false, None).await {
+    // Fetch RQA
+    match fetch_rqa_streets(municipality_code, false, None).await {
         Ok(street_names) => {
             if !street_names.is_empty() {
-                println!(
-                    "   • Adresses Quebec Geo Routes: {} street names",
-                    street_names.len()
-                );
+                println!("   • RQA: {} street names", street_names.len());
 
                 let mut source_parsed_streets = HashMap::new();
                 for street_name in street_names {
@@ -203,7 +200,7 @@ pub async fn fetch_all_streets_from_sources(
                             }
 
                             source_parsed_streets.insert(normalized.clone(), parsed);
-                            all_streets.aq_geo_routes.insert(normalized, street_name);
+                            all_streets.rqa.insert(normalized, street_name);
                         }
                         Err(e) => {
                             eprintln!(
@@ -214,11 +211,10 @@ pub async fn fetch_all_streets_from_sources(
                     }
                 }
 
-                all_parsed_streets_by_data_source
-                    .insert("AQ Geo Routes".to_string(), source_parsed_streets);
+                all_parsed_streets_by_data_source.insert("RQA".to_string(), source_parsed_streets);
             }
         }
-        Err(e) => eprintln!("Error fetching Adresses Quebec Geo Routes: {}", e),
+        Err(e) => eprintln!("Error fetching RQA: {}", e),
     }
 
     // Fetch Property Registry

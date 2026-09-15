@@ -250,11 +250,11 @@ async fn create_add_alternate_validation(
     let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources.contains(&"DGEQ".to_string());
-    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources.contains(&"RQA".to_string());
 
     // Create source tuple for the save function (same as keep.rs)
     let sources_tuple = (
-        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
     );
 
     // Create validation record using normalized names
@@ -319,7 +319,7 @@ async fn create_combined_street_for_match(
     let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources.contains(&"DGEQ".to_string());
-    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources.contains(&"RQA".to_string());
 
     // Collect source-specific field values
     let pr_name = if is_in_pr {
@@ -340,9 +340,9 @@ async fn create_combined_street_for_match(
         None
     };
 
-    let aq_name = if is_in_aq {
+    let rqa_name = if is_in_rqa {
         all_parsed_streets_by_data_source
-            .get("AQ Geo Routes")
+            .get("RQA")
             .and_then(|data| data.get(normalized))
             .map(|parsed| parsed.original.as_str())
     } else {
@@ -379,12 +379,12 @@ async fn create_combined_street_for_match(
     // Create the combined street with both source flags and source-specific data
     let new_street = CombinedStreet::new(parsed_street)
         .with_sources(
-            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
         )
         .with_source_names(
             pr_name,
             osm_name,
-            aq_name,
+            rqa_name,
             oda_name,
             qo_name,
             dgeq_odonym_no_sequence,
@@ -431,7 +431,7 @@ async fn create_keep_validation_for_match(
     let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources.contains(&"DGEQ".to_string());
-    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources.contains(&"RQA".to_string());
 
     // Create validation record using normalized name
     let validation = CombinedStreetValidation::new(
@@ -441,7 +441,7 @@ async fn create_keep_validation_for_match(
         None,
     )
     .with_related_sources(
-        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
     )
     .with_action_details("Created as base street for add alternate to match")
     .with_combined_id(combined_street_id);

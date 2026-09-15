@@ -10,8 +10,8 @@
 2. **Rôle foncier (Property Registry)**
    Sourced from Données ouvertes Québec, the enhanced version by Chaire Mobilité, Polytechnique Montréal provides property-level address data stored in PostGIS and is required.
 
-3. **Adresses Québec (GéoBâti)**
-   Official provincial roads and address database stored in PostGIS by Chaire Mobilité, Polytechnique Montréal, containing building-level address information, with postal code (need the GéoBâti version, which is not yet available publicy).
+3. **Référentiel québécois des adresses (RQA)**
+   Official provincial address-point database (MRNF), monthly GPKG/CSV flat file. Stored in PostGIS. Replaces the former Adresses Québec / GéoBâti source.
 
 4. **OpenStreetMap**
    Streets and addresses are imported from OSM using overpass API.

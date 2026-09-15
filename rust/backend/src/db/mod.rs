@@ -4,10 +4,6 @@ use std::env;
 use std::time::Duration;
 use tokio::sync::OnceCell;
 
-pub mod adresses_quebec {
-    pub mod connection;
-    pub mod queries;
-}
 pub mod stat_can_oda {
     pub mod connection;
     pub mod queries;
@@ -26,6 +22,10 @@ pub mod dgeq {
     pub mod queries;
 }
 pub mod openstreetmap {
+    pub mod connection;
+    pub mod queries;
+}
+pub mod rqa {
     pub mod connection;
     pub mod queries;
 }

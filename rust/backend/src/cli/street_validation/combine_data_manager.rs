@@ -180,7 +180,7 @@ pub async fn save_street_validation(
                 sources.2, // openstreetmap
                 sources.3, // stat_can_oda
                 sources.4, // dgeq
-                sources.5, // adresses_quebec
+                sources.5, // rqa
             );
 
             // Insert or update the street
@@ -224,7 +224,7 @@ pub async fn save_street_validation(
         sources.2, // openstreetmap
         sources.3, // stat_can_oda
         sources.4, // dgeq
-        sources.5, // adresses_quebec
+        sources.5, // rqa
     );
 
     // Add action details if provided
@@ -266,7 +266,7 @@ pub async fn save_perfect_match_combined_with_sources(
     municipality_code: i32,
     pr_name: Option<&str>,
     osm_name: Option<&str>,
-    aq_name: Option<&str>,
+    rqa_name: Option<&str>,
     oda_name: Option<&str>,
     qo_name: Option<&str>,
     dgeq_odonym_no_sequence: Option<i32>,
@@ -281,14 +281,14 @@ pub async fn save_perfect_match_combined_with_sources(
         true, // openstreetmap
         true, // stat_can_oda
         true, // dgeq
-        true, // adresses_quebec
+        true, // rqa
     );
 
     // Add source-specific names
     new_combined = new_combined.with_source_names(
         pr_name,
         osm_name,
-        aq_name,
+        rqa_name,
         oda_name,
         qo_name,
         dgeq_odonym_no_sequence,
@@ -449,7 +449,7 @@ pub async fn save_errored_street(
     reason: Option<&str>,
     _pr_name: Option<&str>, // These source names are stored in the main combined_streets record
     _osm_name: Option<&str>,
-    _aq_name: Option<&str>,
+    _rqa_name: Option<&str>,
     _oda_name: Option<&str>,
     _qo_name: Option<&str>,
     _dgeq_odonym_no_sequence: Option<i32>,

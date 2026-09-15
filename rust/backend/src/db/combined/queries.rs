@@ -27,10 +27,10 @@ pub async fn insert_combined(
             discriminator, discriminator_normalized,
             postal_full_name, sign_name, postal_municipality_name, alt_names,
             is_number, number, number_suffix,
-            pr_name, osm_name, aq_name,
+            pr_name, osm_name, rqa_name,
             oda_name, qo_name, dgeq_odonym_no_sequence,
             is_in_pr, is_in_qo, is_in_osm, is_in_oda,
-            is_in_dgeq, is_in_aq, note,
+            is_in_dgeq, is_in_rqa, note,
             is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
@@ -66,7 +66,7 @@ pub async fn insert_combined(
         .bind(&street.number_suffix)
         .bind(&street.pr_name)
         .bind(&street.osm_name)
-        .bind(&street.aq_name)
+        .bind(&street.rqa_name)
         .bind(&street.oda_name)
         .bind(&street.qo_name)
         .bind(street.dgeq_odonym_no_sequence)
@@ -75,7 +75,7 @@ pub async fn insert_combined(
         .bind(street.is_in_osm)
         .bind(street.is_in_oda)
         .bind(street.is_in_dgeq)
-        .bind(street.is_in_aq)
+        .bind(street.is_in_rqa)
         .bind(&street.note)
         .bind(street.is_ignored)
         .bind(&street.ignored_reason)
@@ -99,7 +99,7 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
             combined_street_id, action, action_details, specific_similarity_percentage,
             global_similarity_percentage, municipality_code, related_to_pr,
             related_to_qo, related_to_osm, related_to_oda,
-            related_to_dgeq, related_to_aq, old_normalized, new_normalized
+            related_to_dgeq, related_to_rqa, old_normalized, new_normalized
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         RETURNING id
         "#,
@@ -118,7 +118,7 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
         .bind(action.related_to_osm)
         .bind(action.related_to_oda)
         .bind(action.related_to_dgeq)
-        .bind(action.related_to_aq)
+        .bind(action.related_to_rqa)
         .bind(&action.old_normalized)
         .bind(&action.new_normalized)
         .fetch_one(&pool)
@@ -164,7 +164,7 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
                 related_to_osm = CASE WHEN $7 THEN TRUE ELSE related_to_osm END,
                 related_to_oda = CASE WHEN $8 THEN TRUE ELSE related_to_oda END,
                 related_to_dgeq = CASE WHEN $9 THEN TRUE ELSE related_to_dgeq END,
-                related_to_aq = CASE WHEN $10 THEN TRUE ELSE related_to_aq END,
+                related_to_rqa = CASE WHEN $10 THEN TRUE ELSE related_to_rqa END,
                 new_normalized = COALESCE($11, new_normalized)
             WHERE id = $12
             "#,
@@ -181,7 +181,7 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
             .bind(action.related_to_osm)
             .bind(action.related_to_oda)
             .bind(action.related_to_dgeq)
-            .bind(action.related_to_aq)
+            .bind(action.related_to_rqa)
             .bind(&action.new_normalized)
             .bind(id)
             .execute(&pool)
@@ -284,7 +284,7 @@ pub async fn get_validations_by_old_normalized_by_municipality(
         v.municipality_code, v.related_to_pr,
         v.related_to_qo, v.related_to_osm, 
         v.related_to_oda, v.related_to_dgeq, 
-        v.related_to_aq, v.old_normalized, v.new_normalized,
+        v.related_to_rqa, v.old_normalized, v.new_normalized,
         s.normalized
         FROM {} v
         LEFT JOIN {} s ON v.combined_street_id = s.id
@@ -318,7 +318,7 @@ pub async fn get_validations_by_old_normalized_by_municipality(
             related_to_osm: row.get("related_to_osm"),
             related_to_oda: row.get("related_to_oda"),
             related_to_dgeq: row.get("related_to_dgeq"),
-            related_to_aq: row.get("related_to_aq"),
+            related_to_rqa: row.get("related_to_rqa"),
             old_normalized: row.get("old_normalized"),
             new_normalized: row.get("new_normalized"),
         };
@@ -364,7 +364,7 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
         municipality_code, related_to_pr,
         related_to_qo, related_to_osm, 
         related_to_oda, related_to_dgeq, 
-        related_to_aq, old_normalized, new_normalized
+        related_to_rqa, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -387,7 +387,7 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
         related_to_osm: row.get("related_to_osm"),
         related_to_oda: row.get("related_to_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
-        related_to_aq: row.get("related_to_aq"),
+        related_to_rqa: row.get("related_to_rqa"),
         old_normalized: row.get("old_normalized"),
         new_normalized: row.get("new_normalized"),
     });
@@ -406,7 +406,7 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
         municipality_code, related_to_pr,
         related_to_qo, related_to_osm, 
         related_to_oda, related_to_dgeq, 
-        related_to_aq, old_normalized, new_normalized
+        related_to_rqa, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -429,7 +429,7 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
         related_to_osm: row.get("related_to_osm"),
         related_to_oda: row.get("related_to_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
-        related_to_aq: row.get("related_to_aq"),
+        related_to_rqa: row.get("related_to_rqa"),
         old_normalized: row.get("old_normalized"),
         new_normalized: row.get("new_normalized"),
     });
@@ -502,10 +502,10 @@ pub async fn get_combined_streets_by_municipality(
             discriminator, discriminator_normalized,
             postal_full_name, sign_name, postal_municipality_name, alt_names,
             is_number, "number", number_suffix, pr_name,
-            osm_name, aq_name, oda_name,
+            osm_name, rqa_name, oda_name,
             qo_name, dgeq_odonym_no_sequence, is_in_pr,
             is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
-            is_in_aq, note,
+            is_in_rqa, note,
             is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
         FROM {}
         WHERE municipality_code = $1
@@ -548,7 +548,7 @@ pub async fn get_combined_streets_by_municipality(
             number_suffix: row.get("number_suffix"),
             pr_name: row.get("pr_name"),
             osm_name: row.get("osm_name"),
-            aq_name: row.get("aq_name"),
+            rqa_name: row.get("rqa_name"),
             oda_name: row.get("oda_name"),
             qo_name: row.get("qo_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
@@ -557,7 +557,7 @@ pub async fn get_combined_streets_by_municipality(
             is_in_osm: row.get("is_in_osm"),
             is_in_oda: row.get("is_in_oda"),
             is_in_dgeq: row.get("is_in_dgeq"),
-            is_in_aq: row.get("is_in_aq"),
+            is_in_rqa: row.get("is_in_rqa"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),
@@ -584,10 +584,10 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             discriminator, discriminator_normalized,
             postal_full_name, sign_name, postal_municipality_name, alt_names,
             is_number, "number", number_suffix, pr_name,
-            osm_name, aq_name, oda_name,
+            osm_name, rqa_name, oda_name,
             qo_name, dgeq_odonym_no_sequence, is_in_pr,
             is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
-            is_in_aq, note,
+            is_in_rqa, note,
             is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
         FROM {}
         WHERE municipality_code IS NULL
@@ -627,7 +627,7 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             number_suffix: row.get("number_suffix"),
             pr_name: row.get("pr_name"),
             osm_name: row.get("osm_name"),
-            aq_name: row.get("aq_name"),
+            rqa_name: row.get("rqa_name"),
             oda_name: row.get("oda_name"),
             qo_name: row.get("qo_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
@@ -636,7 +636,7 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             is_in_osm: row.get("is_in_osm"),
             is_in_oda: row.get("is_in_oda"),
             is_in_dgeq: row.get("is_in_dgeq"),
-            is_in_aq: row.get("is_in_aq"),
+            is_in_rqa: row.get("is_in_rqa"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),
@@ -697,7 +697,7 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
                 number_suffix = COALESCE($19, number_suffix),
                 pr_name = COALESCE($20, pr_name),
                 osm_name = COALESCE($21, osm_name),
-                aq_name = COALESCE($22, aq_name),
+                rqa_name = COALESCE($22, rqa_name),
                 oda_name = COALESCE($23, oda_name),
                 qo_name = COALESCE($24, qo_name),
                 dgeq_odonym_no_sequence = COALESCE($25, dgeq_odonym_no_sequence),
@@ -706,7 +706,7 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
                 is_in_osm = CASE WHEN $28 THEN TRUE ELSE is_in_osm END,
                 is_in_oda = CASE WHEN $29 THEN TRUE ELSE is_in_oda END,
                 is_in_dgeq = CASE WHEN $30 THEN TRUE ELSE is_in_dgeq END,
-                is_in_aq = CASE WHEN $31 THEN TRUE ELSE is_in_aq END,
+                is_in_rqa = CASE WHEN $31 THEN TRUE ELSE is_in_rqa END,
                 note = COALESCE($32, note),
                 is_ignored = COALESCE($33, is_ignored),
                 ignored_reason = COALESCE($34, ignored_reason),
@@ -740,7 +740,7 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
             .bind(&street.number_suffix)
             .bind(&street.pr_name)
             .bind(&street.osm_name)
-            .bind(&street.aq_name)
+            .bind(&street.rqa_name)
             .bind(&street.oda_name)
             .bind(&street.qo_name)
             .bind(street.dgeq_odonym_no_sequence)
@@ -749,7 +749,7 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
             .bind(street.is_in_osm)
             .bind(street.is_in_oda)
             .bind(street.is_in_dgeq)
-            .bind(street.is_in_aq)
+            .bind(street.is_in_rqa)
             .bind(&street.note)
             .bind(street.is_ignored)
             .bind(&street.ignored_reason)
@@ -1541,7 +1541,7 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
             AND cs.is_in_osm = true
             AND cs.is_in_dgeq = false
             AND cs.is_in_pr = false
-            AND cs.is_in_aq = false
+            AND cs.is_in_rqa = false
             AND cs.is_in_qo = false
             AND cs.is_in_oda = false
         ORDER BY normalized
@@ -1579,7 +1579,7 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
             AND csv.related_to_osm = true
             AND csv.related_to_dgeq = false
             AND csv.related_to_pr = false
-            AND csv.related_to_aq = false
+            AND csv.related_to_rqa = false
             AND csv.related_to_qo = false
             AND csv.related_to_oda = false
             AND csv.old_normalized IS NOT NULL
@@ -1655,7 +1655,7 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
             AND cv.related_to_osm = true
             AND cv.related_to_dgeq = false
             AND cv.related_to_pr = false
-            AND cv.related_to_aq = false
+            AND cv.related_to_rqa = false
             AND cv.related_to_qo = false
             AND cv.related_to_oda = false
             AND cv.old_normalized NOT IN ({})
@@ -1682,7 +1682,7 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
             AND cs.is_in_osm = true
             AND cs.is_in_dgeq = false
             AND cs.is_in_pr = false
-            AND cs.is_in_aq = false
+            AND cs.is_in_rqa = false
             AND cs.is_in_qo = false
             AND cs.is_in_oda = false
             AND cs.normalized NOT IN ({})
@@ -1733,10 +1733,10 @@ pub async fn get_combined_streets_with_keep_action(
             s.discriminator, s.discriminator_normalized,
             s.postal_full_name, s.sign_name, s.postal_municipality_name, s.alt_names,
             s.is_number, s."number", s.number_suffix, s.pr_name,
-            s.osm_name, s.aq_name, s.oda_name,
+            s.osm_name, s.rqa_name, s.oda_name,
             s.qo_name, s.dgeq_odonym_no_sequence, s.is_in_pr,
             s.is_in_qo, s.is_in_osm, s.is_in_oda, s.is_in_dgeq,
-            s.is_in_aq, s.note,
+            s.is_in_rqa, s.note,
             s.is_ignored, s.ignored_reason, s.is_errored, s.error_reason, s.is_missing_discriminator
         FROM {} s
         LEFT JOIN {} v ON s.id = v.combined_street_id
@@ -1784,7 +1784,7 @@ pub async fn get_combined_streets_with_keep_action(
             number_suffix: row.get("number_suffix"),
             pr_name: row.get("pr_name"),
             osm_name: row.get("osm_name"),
-            aq_name: row.get("aq_name"),
+            rqa_name: row.get("rqa_name"),
             oda_name: row.get("oda_name"),
             qo_name: row.get("qo_name"),
             dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
@@ -1793,7 +1793,7 @@ pub async fn get_combined_streets_with_keep_action(
             is_in_osm: row.get("is_in_osm"),
             is_in_oda: row.get("is_in_oda"),
             is_in_dgeq: row.get("is_in_dgeq"),
-            is_in_aq: row.get("is_in_aq"),
+            is_in_rqa: row.get("is_in_rqa"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),

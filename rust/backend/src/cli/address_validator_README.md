@@ -13,7 +13,7 @@ A command-line interface for validating addresses in Quebec municipalities acros
     - OpenStreetMap
     - Statistics Canada ODA
     - DGEQ (Directeur général des élections du Québec)
-    - Adresses Québec
+    - RQA
 - **Smart Similarity Detection**: Uses address normalization and similarity metrics
 - **Interactive Decision Making**: Guides users through resolving address discrepancies
 - **Database Integration**: Connects to multiple Quebec data sources
@@ -100,7 +100,7 @@ For addresses with potential variants:
 
 ```
 --- Match Group ---
-Likely Correct Address: '123 rue Maple' (Sources: Property Registry, Quebec Odonyms, DGEQ, AQ Geo Routes)
+Likely Correct Address: '123 rue Maple' (Sources: Property Registry, Quebec Odonyms, DGEQ, RQA)
   -> Potential Variant: '123 avenue Maple' (Core Similarity: 95.00%, Sources: OpenStreetMap, Statistics Canada ODA)
 
 (1 of 42) The address "123 avenue Maple" seems to be a variant of "123 rue Maple". What do you want to do?

@@ -131,7 +131,7 @@ async fn update_existing_combined_street(
     let is_in_osm = sources_for_normalized.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources_for_normalized.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources_for_normalized.contains(&"DGEQ".to_string());
-    let is_in_aq = sources_for_normalized.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources_for_normalized.contains(&"RQA".to_string());
 
     // Get original names from sources for the source-specific fields
     let pr_name = if is_in_pr {
@@ -152,9 +152,9 @@ async fn update_existing_combined_street(
         None
     };
 
-    let aq_name = if is_in_aq {
+    let rqa_name = if is_in_rqa {
         all_parsed_streets_by_data_source
-            .get("AQ Geo Routes")
+            .get("RQA")
             .and_then(|data| data.get(original_normalized))
             .map(|parsed| parsed.original.as_str())
     } else {
@@ -186,12 +186,12 @@ async fn update_existing_combined_street(
     // Create updated combined street with corrected parsed data
     let mut updated_street = CombinedStreet::new(corrected_parsed)
         .with_sources(
-            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
         )
         .with_source_names(
             pr_name,
             osm_name,
-            aq_name,
+            rqa_name,
             oda_name,
             qo_name,
             dgeq_odonym_no_sequence,
@@ -234,7 +234,7 @@ async fn create_combined_street_with_corrected_name(
     let is_in_osm = sources_for_normalized.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources_for_normalized.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources_for_normalized.contains(&"DGEQ".to_string());
-    let is_in_aq = sources_for_normalized.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources_for_normalized.contains(&"RQA".to_string());
 
     // Get original names from sources for the source-specific fields
     let pr_name = if is_in_pr {
@@ -255,9 +255,9 @@ async fn create_combined_street_with_corrected_name(
         None
     };
 
-    let aq_name = if is_in_aq {
+    let rqa_name = if is_in_rqa {
         all_parsed_streets_by_data_source
-            .get("AQ Geo Routes")
+            .get("RQA")
             .and_then(|data| data.get(original_normalized))
             .map(|parsed| parsed.original.as_str())
     } else {
@@ -288,12 +288,12 @@ async fn create_combined_street_with_corrected_name(
     // Create new combined street with corrected parsed data
     let new_street = CombinedStreet::new(corrected_parsed)
         .with_sources(
-            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
         )
         .with_source_names(
             pr_name,
             osm_name,
-            aq_name,
+            rqa_name,
             oda_name,
             qo_name,
             dgeq_odonym_no_sequence,
@@ -339,7 +339,7 @@ async fn create_edit_validation(
     let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources.contains(&"DGEQ".to_string());
-    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources.contains(&"RQA".to_string());
 
     // Create validation record using normalized names
     let validation = CombinedStreetValidation::new(
@@ -349,7 +349,7 @@ async fn create_edit_validation(
         Some(&corrected_parsed.normalized),
     )
     .with_related_sources(
-        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
     )
     .with_action_details(&format!(
         "User manually edited: {} -> {}",

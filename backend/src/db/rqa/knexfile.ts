@@ -1,13 +1,10 @@
 import { Knex } from 'knex';
 import '../../dotenv.config.js';
 
-// Determine if we're in test mode
 const isTestMode = process.env.TEST_MODE === 'true';
 
-// land role schema and table should not be created here, it should already exist. No migration needed.
-
-if (process.env.DB_ADRESSES_QUEBEC_SCHEMA === undefined) {
-    throw new Error('env variable DB_ADRESSES_QUEBEC_SCHEMA is not set');
+if (process.env.DB_RQA_SCHEMA === undefined) {
+    throw new Error('env variable DB_RQA_SCHEMA is not set');
 }
 
 const config: { [key: string]: Knex.Config } = {
@@ -25,10 +22,10 @@ const config: { [key: string]: Knex.Config } = {
             max: 10,
         },
         migrations: {
-            tableName: 'knex_migrations_adresses_quebec',
+            tableName: 'knex_migrations_rqa',
             directory: './migrations',
         },
-        searchPath: [process.env.DB_ADRESSES_QUEBEC_SCHEMA, 'public'],
+        searchPath: [process.env.DB_RQA_SCHEMA, 'public'],
     },
 };
 

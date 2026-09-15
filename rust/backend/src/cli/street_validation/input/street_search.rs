@@ -540,7 +540,7 @@ mod tests {
             openstreetmap: HashMap::new(),
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
-            aq_geo_routes: HashMap::new(),
+            rqa: HashMap::new(),
         };
 
         // Create test normalizeds_to_match_with set

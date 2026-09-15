@@ -32,11 +32,11 @@ pub async fn insert_combined_address_with_transaction(
         INSERT INTO {} (
             combined_street_id, unit_number, civic_number, civic_number_suffix,
             municipality_code, postal_code, postal_municipality_name, is_in_pr, is_in_dgeq, is_in_osm,
-            is_in_aq, is_in_oda, is_in_cp, aq_idunite, dgeq_no_sequence,
+            is_in_rqa, is_in_oda, is_in_cp, dgeq_no_sequence,
             stat_can_oda_id, stat_can_oda_original_id, canada_post_id,
             canada_post_full_address
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
         )
         RETURNING id
         "#,
@@ -54,10 +54,9 @@ pub async fn insert_combined_address_with_transaction(
         .bind(address.is_in_pr)
         .bind(address.is_in_dgeq)
         .bind(address.is_in_osm)
-        .bind(address.is_in_aq)
+        .bind(address.is_in_rqa)
         .bind(address.is_in_oda)
         .bind(address.is_in_cp)
-        .bind(&address.aq_idunite)
         .bind(address.dgeq_no_sequence)
         .bind(address.stat_can_oda_id)
         .bind(&address.stat_can_oda_original_id)
@@ -137,21 +136,21 @@ async fn insert_join_table_records_with_transaction(
             .await?;
     }
 
-    // Insert Adresses Quebec idadrs
-    for aq_idadr in &address.aq_idadrs {
-        let aq_idadr_table = format!("{}_aq_idadr", combined_addresses_table);
+    // Insert RQA idadrs
+    for rqa_id in &address.rqa_ids {
+        let rqa_ids_table = format!("{}_rqa_ids", combined_addresses_table);
         let query = format!(
             r#"
-            INSERT INTO "{}"."{}" (combined_address_id, aq_idadr)
+            INSERT INTO "{}"."{}" (combined_address_id, rqa_id)
             VALUES ($1, $2)
-            ON CONFLICT (combined_address_id, aq_idadr) DO NOTHING
+            ON CONFLICT (combined_address_id, rqa_id) DO NOTHING
             "#,
-            schema, aq_idadr_table
+            schema, rqa_ids_table
         );
 
         sqlx::query(&query)
             .bind(combined_address_id)
-            .bind(aq_idadr)
+            .bind(rqa_id)
             .execute(&mut **transaction)
             .await?;
     }
@@ -211,7 +210,7 @@ pub async fn get_existing_combined_addresses_for_street(
         SELECT 
             id, uuid, combined_street_id, unit_number, civic_number,
             civic_number_suffix, municipality_code, postal_code, postal_municipality_name,
-            is_in_pr, is_in_dgeq, is_in_osm, is_in_aq, is_in_oda, is_in_cp
+            is_in_pr, is_in_dgeq, is_in_osm, is_in_rqa, is_in_oda, is_in_cp
         FROM {}
         WHERE municipality_code = $1 AND combined_street_id = $2
         ORDER BY civic_number, unit_number
@@ -240,7 +239,7 @@ pub async fn get_existing_combined_addresses_for_street(
             is_in_pr: row.get("is_in_pr"),
             is_in_dgeq: row.get("is_in_dgeq"),
             is_in_osm: row.get("is_in_osm"),
-            is_in_aq: row.get("is_in_aq"),
+            is_in_rqa: row.get("is_in_rqa"),
             is_in_oda: row.get("is_in_oda"),
             is_in_cp: row.get("is_in_cp"),
         });

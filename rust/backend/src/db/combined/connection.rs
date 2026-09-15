@@ -102,8 +102,8 @@ pub fn get_full_pr_addresses_view() -> String {
     format!("\"{}\".\"pr_addresses\"", get_schema())
 }
 
-pub fn get_full_aq_addresses_view() -> String {
-    format!("\"{}\".\"aq_addresses\"", get_schema())
+pub fn get_full_rqa_addresses_view() -> String {
+    format!("\"{}\".\"rqa_addresses\"", get_schema())
 }
 
 pub fn get_full_osm_addresses_view() -> String {

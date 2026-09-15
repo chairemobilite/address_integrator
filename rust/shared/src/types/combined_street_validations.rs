@@ -85,7 +85,7 @@ pub struct CombinedStreetValidation {
     pub related_to_osm: bool,
     pub related_to_oda: bool,
     pub related_to_dgeq: bool,
-    pub related_to_aq: bool,
+    pub related_to_rqa: bool,
     pub old_normalized: Option<String>,
     pub new_normalized: Option<String>,
 }
@@ -111,7 +111,7 @@ impl CombinedStreetValidation {
             related_to_osm: false,
             related_to_oda: false,
             related_to_dgeq: false,
-            related_to_aq: false,
+            related_to_rqa: false,
             old_normalized: old_normalized.map(|s| s.to_string()),
             new_normalized: new_normalized.map(|s| s.to_string()),
         }
@@ -125,14 +125,14 @@ impl CombinedStreetValidation {
         openstreetmap: bool,
         stat_can_oda: bool,
         dgeq: bool,
-        adresses_quebec: bool,
+        rqa: bool,
     ) -> Self {
         self.related_to_pr = property_registry;
         self.related_to_qo = quebec_odonyms;
         self.related_to_osm = openstreetmap;
         self.related_to_oda = stat_can_oda;
         self.related_to_dgeq = dgeq;
-        self.related_to_aq = adresses_quebec;
+        self.related_to_rqa = rqa;
         self
     }
 
@@ -251,6 +251,6 @@ mod tests {
         assert!(record.related_to_osm);
         assert!(!record.related_to_oda);
         assert!(record.related_to_dgeq);
-        assert!(!record.related_to_aq);
+        assert!(!record.related_to_rqa);
     }
 }

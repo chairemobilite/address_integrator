@@ -1,11 +1,11 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
-use crate::db::adresses_quebec::queries::AdressesQuebecStreet;
 use crate::db::dgeq::queries::DgeqStreet;
 use crate::db::openstreetmap::queries::OsmStreet;
 use crate::db::property_registry::queries::PropertyRegistryStreet;
 use crate::db::quebec_odonyms::queries::QuebecOdonymStreet;
+use crate::db::rqa::queries::RqaStreet;
 use crate::db::stat_can_oda::queries::StatCanOdaStreet;
 use shared::types::parsed_street::ParsedStreet;
 
@@ -72,9 +72,9 @@ pub const DATA_SOURCES: &[DataSourceNames] = &[
         abbreviation: "DGEQ",
     },
     DataSourceNames {
-        lowercase: "aq_geo_routes",
-        normal: "AQ Geo Routes",
-        abbreviation: "AQ",
+        lowercase: "rqa",
+        normal: "RQA",
+        abbreviation: "RQA",
     },
 ];
 
@@ -108,7 +108,7 @@ pub const DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
         ("OpenStreetMap", "OSM"),
         ("Statistics Canada ODA", "ODA"),
         ("DGEQ", "DGEQ"),
-        ("AQ Geo Routes", "AQ"),
+        ("RQA", "RQA"),
     ])
 });
 
@@ -119,7 +119,7 @@ pub struct AllStreetsByDataSource {
     pub openstreetmap: HashMap<String, OsmStreet>,
     pub stat_can_oda: HashMap<String, StatCanOdaStreet>,
     pub dgeq: HashMap<String, DgeqStreet>,
-    pub aq_geo_routes: HashMap<String, AdressesQuebecStreet>,
+    pub rqa: HashMap<String, RqaStreet>,
 }
 
 // Root key: data source name, inner key = normalized street name, value = parsed street name
@@ -230,21 +230,21 @@ pub async fn display_street_info(
     let mut address_count_info = Vec::new();
 
     // Get coordinates from AQ data if available
-    let aq_coordinates = all_streets_by_data_source
-        .aq_geo_routes
+    let rqa_coordinates = all_streets_by_data_source
+        .rqa
         .get(normalized)
         .and_then(
-            |aq_street| match (aq_street.latitude, aq_street.longitude) {
+            |rqa_street| match (rqa_street.latitude, rqa_street.longitude) {
                 (Some(lat), Some(lon)) => Some((lat, lon)),
                 _ => None,
             },
         );
 
     // Check AQ address count
-    if sources.iter().any(|s| s == "AQ Geo Routes") {
-        if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized) {
-            if let Some(count) = aq_street.address_count {
-                address_count_info.push(format!("AQ:{}", count));
+    if sources.iter().any(|s| s == "RQA") {
+        if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized) {
+            if let Some(count) = rqa_street.address_count {
+                address_count_info.push(format!("RQA:{}", count));
             }
         }
     }
@@ -294,7 +294,7 @@ pub async fn display_street_info(
     }
 
     // Display search links// Display search links
-    display_search_links(&parsed_street.original, municipality_name, aq_coordinates);
+    display_search_links(&parsed_street.original, municipality_name, rqa_coordinates);
 
     // Display street components
     display_street_components(&parsed_street);

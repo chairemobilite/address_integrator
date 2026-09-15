@@ -34,7 +34,7 @@ pub async fn process_error_action(
     };
 
     // Collect source information
-    let (pr_name, osm_name, aq_name, stat_can_name, qo_name, dgeq_no, sources_flags) =
+    let (pr_name, osm_name, rqa_name, stat_can_name, qo_name, dgeq_no, sources_flags) =
         collect_source_info(
             normalized,
             sources,
@@ -51,7 +51,7 @@ pub async fn process_error_action(
         reason,
         pr_name.as_deref(),
         osm_name.as_deref(),
-        aq_name.as_deref(),
+        rqa_name.as_deref(),
         stat_can_name.as_deref(),
         qo_name.as_deref(),
         dgeq_no,
@@ -71,7 +71,7 @@ fn collect_source_info(
 ) -> (
     Option<String>,                       // pr_name
     Option<String>,                       // osm_name
-    Option<String>,                       // aq_name
+    Option<String>,                       // rqa_name
     Option<String>,                       // stat_can_name
     Option<String>,                       // qo_name
     Option<i32>,                          // dgeq_no
@@ -79,7 +79,7 @@ fn collect_source_info(
 ) {
     let mut pr_name = None;
     let mut osm_name = None;
-    let mut aq_name = None;
+    let mut rqa_name = None;
     let mut stat_can_name = None;
     let mut qo_name = None;
     let mut dgeq_no = None;
@@ -90,7 +90,7 @@ fn collect_source_info(
     let has_osm = sources.contains(&"OpenStreetMap".to_string());
     let has_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let has_dgeq = sources.contains(&"DGEQ".to_string());
-    let has_aq = sources.contains(&"AQ Geo Routes".to_string());
+    let has_rqa = sources.contains(&"RQA".to_string());
 
     // Collect Property Registry name
     if has_pr {
@@ -110,11 +110,11 @@ fn collect_source_info(
         }
     }
 
-    // Collect Adresses Quebec name
-    if has_aq {
-        if let Some(data_source) = all_parsed_streets_by_data_source.get("AQ Geo Routes") {
+    // Collect RQA name
+    if has_rqa {
+        if let Some(data_source) = all_parsed_streets_by_data_source.get("RQA") {
             if let Some(parsed_street) = data_source.get(normalized) {
-                aq_name = Some(parsed_street.original.clone());
+                rqa_name = Some(parsed_street.original.clone());
             }
         }
     }
@@ -147,10 +147,10 @@ fn collect_source_info(
     (
         pr_name,
         osm_name,
-        aq_name,
+        rqa_name,
         stat_can_name,
         qo_name,
         dgeq_no,
-        (has_pr, has_qo, has_osm, has_oda, has_dgeq, has_aq),
+        (has_pr, has_qo, has_osm, has_oda, has_dgeq, has_rqa),
     )
 }

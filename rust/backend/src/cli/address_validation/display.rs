@@ -4,11 +4,11 @@ use colored::*;
 use shared::types::address_validation::{AddressValidationResult, StreetValidationSummary};
 
 /// Format data sources in consistent order with fixed spacing
-/// Order: PR | DGEQ | AQ | OSM | ODA | CP
-/// Spacing: PR(2) | DGEQ(4) | AQ(2) | OSM(3) | ODA(3) | CP(2)
+/// Order: PR | DGEQ | RQA | OSM | ODA | CP
+/// Spacing: PR(2) | DGEQ(4) | RQA(3) | OSM(3) | ODA(3) | CP(2)
 pub fn format_data_sources_consistent(sources: &[String]) -> String {
-    let source_order = ["PR", "DGEQ", "AQ", "OSM", "ODA", "CP"];
-    let source_widths = [2, 4, 2, 3, 3, 2]; // Fixed widths for alignment
+    let source_order = ["PR", "DGEQ", "RQA", "OSM", "ODA", "CP"];
+    let source_widths = [2, 4, 3, 3, 3, 2]; // Fixed widths for alignment
 
     let mut formatted_parts = Vec::new();
 
@@ -41,7 +41,7 @@ where
         .map(|s| match s.as_str() {
             // Full names that need abbreviation
             "Property Registry" => "PR".to_string(),
-            "Adresses Quebec" => "AQ".to_string(),
+            "RQA" => "RQA".to_string(),
             "OpenStreetMap" => "OSM".to_string(),
             "Statistics Canada ODA" => "ODA".to_string(),
             // Already abbreviated names (pass through)
@@ -446,7 +446,7 @@ mod tests {
         let all_sources = vec![
             "PR".to_string(),
             "DGEQ".to_string(),
-            "AQ".to_string(),
+            "RQA".to_string(),
             "OSM".to_string(),
             "ODA".to_string(),
             "CP".to_string(),
@@ -455,14 +455,14 @@ mod tests {
         println!("All sources: '{}'", result);
 
         // Test with partial sources (like your screenshot)
-        let partial_sources = vec!["AQ".to_string(), "DGEQ".to_string(), "PR".to_string()];
+        let partial_sources = vec!["RQA".to_string(), "DGEQ".to_string(), "PR".to_string()];
         let result = format_data_sources_consistent(&partial_sources);
-        println!("AQ,DGEQ,PR: '{}'", result);
+        println!("RQA,DGEQ,PR: '{}'", result);
 
         // Test with different order input
-        let different_order = vec!["DGEQ".to_string(), "PR".to_string(), "AQ".to_string()];
+        let different_order = vec!["DGEQ".to_string(), "PR".to_string(), "RQA".to_string()];
         let result = format_data_sources_consistent(&different_order);
-        println!("DGEQ,PR,AQ: '{}'", result);
+        println!("DGEQ,PR,RQA: '{}'", result);
 
         // Test with just Canada Post
         let cp_only = vec!["CP".to_string()];
@@ -481,11 +481,11 @@ mod tests {
         let sources = vec![
             "Property Registry".to_string(),
             "DGEQ".to_string(),
-            "Adresses Quebec".to_string(),
+            "RQA".to_string(),
             "OpenStreetMap".to_string(),
             "Statistics Canada ODA".to_string(),
         ];
         let abbreviated = abbreviate_data_sources(sources);
-        assert_eq!(abbreviated, vec!["PR", "DGEQ", "AQ", "OSM", "ODA"]);
+        assert_eq!(abbreviated, vec!["PR", "DGEQ", "RQA", "OSM", "ODA"]);
     }
 }

@@ -14,7 +14,7 @@ A command-line interface for validating street names (odonyms) in Quebec municip
     - OpenStreetMap
     - Statistics Canada ODA
     - DGEQ (Directeur général des élections du Québec)
-    - Adresses Québec
+    - RQA
 - **Smart Similarity Detection**: Uses both full name and core name similarity metrics
 - **Interactive Decision Making**: Guides users through resolving street name discrepancies
 - **Database Integration**: Connects to multiple Quebec data sources
@@ -101,7 +101,7 @@ For streets with potential variants:
 
 ```
 --- Match Group ---
-Likely Correct Street: 'avenue maple' (Sources: Property Registry, Quebec Odonyms, DGEQ, AQ Geo Routes)
+Likely Correct Street: 'avenue maple' (Sources: Property Registry, Quebec Odonyms, DGEQ, RQA)
   -> Potential Variant: 'rue maple' (Core Similarity: 100.00%, Sources: OpenStreetMap, Statistics Canada ODA)
 
 (1 of 42) The street "rue maple" seems to be a variant of "avenue maple". What do you want to do?
@@ -145,7 +145,7 @@ cargo test street_name_validator
 This CLI is the foundation for street name validation functionality that will include:
 
 - Querying street names from multiple data sources
-- Comparing street names across OpenStreetMap and Adresses Québec
+- Comparing street names across OpenStreetMap and RQA
 - Validation and normalization of street names
 - Geometry display when available
 - Export capabilities for validation results

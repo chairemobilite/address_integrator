@@ -44,7 +44,7 @@ pub async fn process_perfect_matches(
             // Find the original street name from sources
             // This will get the original name from first data source having this street
             // except for Property Registry, which have uppercase street names,
-            // and AQ Geo Routes, which have lowercase street names.
+            // and RQA, which have lowercase street names.
             match find_original_name(normalized, all_parsed_streets_by_data_source) {
                 Ok(original_street) => {
                     // Process streets with proper names
@@ -58,7 +58,7 @@ pub async fn process_perfect_matches(
                     );
 
                     // Collect all source-specific street names
-                    let (pr_name, osm_name, aq_name, stat_can_name, qo_name, dgeq_no) =
+                    let (pr_name, osm_name, rqa_name, stat_can_name, qo_name, dgeq_no) =
                         collect_source_names(
                             normalized,
                             all_parsed_streets_by_data_source,
@@ -71,7 +71,7 @@ pub async fn process_perfect_matches(
                         municipality_code,
                         pr_name.as_deref(),
                         osm_name.as_deref(),
-                        aq_name.as_deref(),
+                        rqa_name.as_deref(),
                         stat_can_name.as_deref(),
                         qo_name.as_deref(),
                         dgeq_no,
@@ -135,7 +135,7 @@ fn collect_source_names(
 ) {
     let mut pr_name = None;
     let mut osm_name = None;
-    let mut aq_name = None;
+    let mut rqa_name = None;
     let mut stat_can_name = None;
     let mut qo_name = None;
     let mut dgeq_no = None;
@@ -154,10 +154,10 @@ fn collect_source_names(
         }
     }
 
-    // Collect Adresses Quebec name
-    if let Some(data_source) = all_parsed_streets_by_data_source.get("AQ Geo Routes") {
+    // Collect RQA name
+    if let Some(data_source) = all_parsed_streets_by_data_source.get("RQA") {
         if let Some(parsed_street) = data_source.get(normalized) {
-            aq_name = Some(parsed_street.original.clone());
+            rqa_name = Some(parsed_street.original.clone());
         }
     }
 
@@ -188,7 +188,7 @@ fn collect_source_names(
     if let Some(name) = &osm_name {
         all_names.push(name.clone());
     }
-    if let Some(name) = &aq_name {
+    if let Some(name) = &rqa_name {
         all_names.push(name.clone());
     }
     if let Some(name) = &stat_can_name {
@@ -198,11 +198,11 @@ fn collect_source_names(
         all_names.push(name.clone());
     }
 
-    (pr_name, osm_name, aq_name, stat_can_name, qo_name, dgeq_no)
+    (pr_name, osm_name, rqa_name, stat_can_name, qo_name, dgeq_no)
 }
 
 /// Find the original street name with proper capitalization and accents
-/// Uses priority order: QO (Quebec Odonyms), AQ (AQ Geo Routes), OSM (OpenStreetMap),
+/// Uses priority order: QO (Quebec Odonyms), AQ (RQA), OSM (OpenStreetMap),
 /// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
 pub fn find_original_name(
     normalized_street: &str,

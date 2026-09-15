@@ -110,7 +110,7 @@ pub fn display_pre_validation_stats(
         && all_streets_by_data_source.openstreetmap.is_empty()
         && all_streets_by_data_source.stat_can_oda.is_empty()
         && all_streets_by_data_source.dgeq.is_empty()
-        && all_streets_by_data_source.aq_geo_routes.is_empty()
+        && all_streets_by_data_source.rqa.is_empty()
         && all_streets_by_data_source.property_registry.is_empty()
     {
         return Err(anyhow::anyhow!(
@@ -229,15 +229,9 @@ pub fn display_pre_validation_stats(
     );
     println!(
         "      • {} ({}): {} unique street names",
-        "AQ Geo Routes".cyan(),
-        get_abbreviation_from_normal("AQ Geo Routes")
-            .unwrap()
-            .cyan(),
-        all_streets_by_data_source
-            .aq_geo_routes
-            .len()
-            .to_string()
-            .cyan()
+        "RQA".cyan(),
+        get_abbreviation_from_normal("RQA").unwrap().cyan(),
+        all_streets_by_data_source.rqa.len().to_string().cyan()
     );
 
     Ok(())
@@ -461,16 +455,16 @@ pub fn display_potential_matches(
         let display_original_name = prioritized_name.as_deref().unwrap_or(normalized2);
 
         // Get address counts for AQ and DGEQ sources if available
-        let address_counts_text = if match_sources.iter().any(|s| s == "AQ Geo Routes")
+        let address_counts_text = if match_sources.iter().any(|s| s == "RQA")
             || match_sources.iter().any(|s| s == "DGEQ")
         {
             let mut counts = Vec::new();
 
             // Check AQ address count
-            if match_sources.iter().any(|s| s == "AQ Geo Routes") {
-                if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized2) {
-                    if let Some(count) = aq_street.address_count {
-                        counts.push(format!("AQ:{}", count));
+            if match_sources.iter().any(|s| s == "RQA") {
+                if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized2) {
+                    if let Some(count) = rqa_street.address_count {
+                        counts.push(format!("RQA:{}", count));
                     }
                 }
             }

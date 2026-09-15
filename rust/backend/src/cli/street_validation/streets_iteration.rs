@@ -214,10 +214,10 @@ pub async fn iterate_for_validation(
         let mut address_count_info = Vec::new();
 
         // Check AQ address count
-        if sources.iter().any(|s| s == "AQ Geo Routes") {
-            if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized1) {
-                if let Some(count) = aq_street.address_count {
-                    address_count_info.push(format!("AQ:{}", count));
+        if sources.iter().any(|s| s == "RQA") {
+            if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized1) {
+                if let Some(count) = rqa_street.address_count {
+                    address_count_info.push(format!("RQA:{}", count));
                 }
             }
         }
@@ -337,18 +337,19 @@ pub async fn iterate_for_validation(
         display_street_components(&parsed_street1);
 
         // Get coordinates from AQ data if available
-        let aq_coordinates = all_streets_by_data_source
-            .aq_geo_routes
-            .get(normalized1)
-            .and_then(
-                |aq_street| match (aq_street.latitude, aq_street.longitude) {
-                    (Some(lat), Some(lon)) => Some((lat, lon)),
-                    _ => None,
-                },
-            );
+        let rqa_coordinates =
+            all_streets_by_data_source
+                .rqa
+                .get(normalized1)
+                .and_then(
+                    |rqa_street| match (rqa_street.latitude, rqa_street.longitude) {
+                        (Some(lat), Some(lon)) => Some((lat, lon)),
+                        _ => None,
+                    },
+                );
 
         // Display search links for the current street
-        display_search_links(&parsed_street1.original, municipality_name, aq_coordinates);
+        display_search_links(&parsed_street1.original, municipality_name, rqa_coordinates);
 
         // Show alt_names if available for OpenStreetMap streets
         if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized1) {

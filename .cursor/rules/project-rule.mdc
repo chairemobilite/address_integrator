@@ -143,11 +143,11 @@ This approach ensures that the same physical street is recognized as identical a
 
 ## Data Sources Integration
 
-### Primary Sources (8 total)
+### Primary Sources (8 total; RQA replaced AQ)
 
 1. DGEQ • **DGEQ (Directeur général des élections)** - Should include all addresses (residential/non-residential), even non-electors
 2. PR • **Rôle foncier (Property Registry)** - Property assessment data via Chaire Mobilité, originally from Government of Quebec (Données Québec)
-3. AQ • **Adresses Québec (GéoBâti)** - Official provincial address database
+3. RQA • **Référentiel québécois des adresses** - Official provincial address points (GPKG)
 4. OSM • **OpenStreetMap** - Crowd-sourced geographic data (entrance addresses only are accepted in this tool for now)
 5. MUN • **Municipality Reference Data** - Official municipal boundaries and codes
 6. CP • **Canada Post API** - Postal address validation services
@@ -162,7 +162,7 @@ This approach ensures that the same physical street is recognized as identical a
 - `combined/` - Main consolidated tables
 - `dgeq/` - DGEQ adresses data
 - `propertyRegistry/` - Property assessment roll data
-- `adressesQuebec/` - Provincial addresses/streets & roads data
+- `rqa/` - Référentiel québécois des adresses
 - `openStreetMap/` - OSM street/entrance address data
 - `quebecMunicipalities/` - Municipal reference data
 - `quebecOdonyms/` - Official street names
@@ -238,6 +238,7 @@ cargo run --bin parse-street
 - `import-stat-can-oda` - Statistics Canada addresses
 - `import-dgeq` - Electoral addresses
 - `import-osm` - OpenStreetMap data
+- `import-rqa` - Référentiel québécois des adresses (GPKG)
 
 ## Key Source Code Files
 
@@ -247,6 +248,7 @@ cargo run --bin parse-street
 - `combined_street_validations.rs` - Validation actions and decision history
 - `*_streets.rs` - Source-specific street structures
 - `*_addresses.rs` - Source-specific address structures
+- `rqa.rs` - Référentiel québécois des adresses records
 
 ### Database Queries (`rust/backend/src/db/*/queries.rs`)
 - Street retrieval and manipulation for each data source
@@ -291,7 +293,7 @@ address_integrator/
 │   ├── combined/               # Main consolidated tables
 │   ├── dgeq/                  # DGEQ data
 │   ├── propertyRegistry/      # Property data
-│   ├── adressesQuebec/        # Provincial addresses/routes
+│   ├── rqa/                   # Référentiel québécois des adresses
 │   ├── openStreetMap/         # OSM data
 │   ├── quebecMunicipalities/  # Municipal reference
 │   ├── quebecOdonyms/         # Official street names

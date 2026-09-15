@@ -77,12 +77,9 @@ pub fn export_to_csv(
     }
     dgeq_writer.flush()?;
 
-    let aq_filename = format!(
-        "{}/{}_streets_adresses_quebec.csv",
-        tmp_dir, municipality_code
-    );
-    let mut aq_writer = Writer::from_path(&aq_filename)?;
-    aq_writer.write_record(&[
+    let rqa_filename = format!("{}/{}_streets_rqa.csv", tmp_dir, municipality_code);
+    let mut rqa_writer = Writer::from_path(&rqa_filename)?;
+    rqa_writer.write_record(&[
         "original_name",
         "normalized",
         "latitude",
@@ -90,21 +87,21 @@ pub fn export_to_csv(
         "address_count",
     ])?;
     for (normalized, parsed_street) in all_parsed_streets_by_data_source
-        .get("AQ Geo Routes")
+        .get("RQA")
         .unwrap_or(&HashMap::new())
     {
         // Get coordinate data from AllStreetsByDataSource
         let (lat_str, lng_str, count_str) =
-            if let Some(aq_street) = all_streets_by_data_source.aq_geo_routes.get(normalized) {
-                let lat = aq_street
+            if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized) {
+                let lat = rqa_street
                     .latitude
                     .map(|l| l.to_string())
                     .unwrap_or_else(|| "".to_string());
-                let lng = aq_street
+                let lng = rqa_street
                     .longitude
                     .map(|l| l.to_string())
                     .unwrap_or_else(|| "".to_string());
-                let count = aq_street
+                let count = rqa_street
                     .address_count
                     .map(|c| c.to_string())
                     .unwrap_or_else(|| "".to_string());
@@ -113,7 +110,7 @@ pub fn export_to_csv(
                 ("".to_string(), "".to_string(), "".to_string())
             };
 
-        aq_writer.write_record(&[
+        rqa_writer.write_record(&[
             &parsed_street.original,
             &parsed_street.normalized,
             &lat_str,
@@ -121,7 +118,7 @@ pub fn export_to_csv(
             &count_str,
         ])?;
     }
-    aq_writer.flush()?;
+    rqa_writer.flush()?;
 
     println!("   Exported data to CSV files:");
     println!("      • Property Registry: {}", pr_filename.cyan());
@@ -132,10 +129,7 @@ pub fn export_to_csv(
         stat_can_oda_filename.cyan()
     );
     println!("      • DGEQ: {}", dgeq_filename.cyan());
-    println!(
-        "      • Adresses Quebec (with lat/lng/count): {}",
-        aq_filename.cyan()
-    );
+    println!("      • RQA (with lat/lng/count): {}", rqa_filename.cyan());
 
     Ok(())
 }
@@ -143,11 +137,11 @@ pub fn export_to_csv(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::adresses_quebec::queries::AdressesQuebecStreet;
     use crate::db::dgeq::queries::DgeqStreet;
     use crate::db::openstreetmap::queries::OsmStreet;
     use crate::db::property_registry::queries::PropertyRegistryStreet;
     use crate::db::quebec_odonyms::queries::QuebecOdonymStreet;
+    use crate::db::rqa::queries::RqaStreet;
     use crate::db::stat_can_oda::queries::StatCanOdaStreet;
     use shared::types::parsed_street::ParsedStreet;
     use std::collections::HashMap;
@@ -222,13 +216,13 @@ mod tests {
         );
         all_parsed.insert("DGEQ".to_string(), dgeq_streets);
 
-        // AQ Geo Routes
-        let mut aq_streets = HashMap::new();
-        aq_streets.insert(
+        // RQA
+        let mut rqa_streets = HashMap::new();
+        rqa_streets.insert(
             "rue sherbrooke".to_string(),
             create_test_parsed_street("Rue Sherbrooke", "rue sherbrooke"),
         );
-        all_parsed.insert("AQ Geo Routes".to_string(), aq_streets);
+        all_parsed.insert("RQA".to_string(), rqa_streets);
 
         all_parsed
     }
@@ -296,14 +290,14 @@ mod tests {
                 );
                 dgeq
             },
-            aq_geo_routes: {
+            rqa: {
                 let mut aq = HashMap::new();
                 aq.insert(
                     "rue sherbrooke".to_string(),
-                    AdressesQuebecStreet {
+                    RqaStreet {
                         municipality_code: 99999,
                         street_name: "rue sherbrooke".to_string(),
-                        idrtes: Some(vec!["RTES123".to_string()]),
+                        address_ids: Some(vec!["RTES123".to_string()]),
                         address_count: Some(150),
                         latitude: Some(45.5017),
                         longitude: Some(-73.5673),
@@ -321,7 +315,7 @@ mod tests {
             format!("tmp/{}_streets_osm.csv", municipality_code),
             format!("tmp/{}_streets_stat_can_oda.csv", municipality_code),
             format!("tmp/{}_streets_dgeq.csv", municipality_code),
-            format!("tmp/{}_streets_adresses_quebec.csv", municipality_code),
+            format!("tmp/{}_streets_rqa.csv", municipality_code),
         ];
 
         for file in files {
@@ -367,7 +361,7 @@ mod tests {
             format!("tmp/{}_streets_osm.csv", municipality_code),
             format!("tmp/{}_streets_stat_can_oda.csv", municipality_code),
             format!("tmp/{}_streets_dgeq.csv", municipality_code),
-            format!("tmp/{}_streets_adresses_quebec.csv", municipality_code),
+            format!("tmp/{}_streets_rqa.csv", municipality_code),
         ];
 
         for file in &expected_files {
@@ -409,14 +403,11 @@ mod tests {
         .expect("Should read QO CSV");
         assert_eq!(qo_content[0], vec!["original_name", "normalized"]);
 
-        // Test Adresses Quebec headers (should include lat/lng/count)
-        let aq_content = read_csv_content(&format!(
-            "tmp/{}_streets_adresses_quebec.csv",
-            municipality_code
-        ))
-        .expect("Should read AQ CSV");
+        // Test RQA headers (should include lat/lng/count)
+        let rqa_content = read_csv_content(&format!("tmp/{}_streets_rqa.csv", municipality_code))
+            .expect("Should read AQ CSV");
         assert_eq!(
-            aq_content[0],
+            rqa_content[0],
             vec![
                 "original_name",
                 "normalized",
@@ -454,16 +445,13 @@ mod tests {
             .any(|row| row.len() >= 2 && row[0] == "Rue Test" && row[1] == "rue test");
         assert!(has_test_street, "Should contain test street data");
 
-        // Test Adresses Quebec content with coordinates
-        let aq_content = read_csv_content(&format!(
-            "tmp/{}_streets_adresses_quebec.csv",
-            municipality_code
-        ))
-        .expect("Should read AQ CSV");
-        assert!(aq_content.len() >= 2); // Headers + at least 1 data row
+        // Test RQA content with coordinates
+        let rqa_content = read_csv_content(&format!("tmp/{}_streets_rqa.csv", municipality_code))
+            .expect("Should read AQ CSV");
+        assert!(rqa_content.len() >= 2); // Headers + at least 1 data row
 
         // Should contain coordinates and address count
-        let has_sherbrooke = aq_content.iter().any(|row| {
+        let has_sherbrooke = rqa_content.iter().any(|row| {
             row.len() >= 5
                 && row[0] == "Rue Sherbrooke"
                 && row[1] == "rue sherbrooke"
@@ -489,7 +477,7 @@ mod tests {
             openstreetmap: HashMap::new(),
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
-            aq_geo_routes: HashMap::new(),
+            rqa: HashMap::new(),
         };
 
         cleanup_test_files(municipality_code);
@@ -515,12 +503,12 @@ mod tests {
 
         // Create parsed streets with AQ data
         let mut all_parsed = HashMap::new();
-        let mut aq_streets = HashMap::new();
-        aq_streets.insert(
+        let mut rqa_streets = HashMap::new();
+        rqa_streets.insert(
             "rue without coords".to_string(),
             create_test_parsed_street("Rue Without Coords", "rue without coords"),
         );
-        all_parsed.insert("AQ Geo Routes".to_string(), aq_streets);
+        all_parsed.insert("RQA".to_string(), rqa_streets);
 
         // Create AllStreetsByDataSource without the corresponding AQ street data
         let all_streets = AllStreetsByDataSource {
@@ -529,7 +517,7 @@ mod tests {
             openstreetmap: HashMap::new(),
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
-            aq_geo_routes: HashMap::new(), // Empty - no coordinate data
+            rqa: HashMap::new(), // Empty - no coordinate data
         };
 
         cleanup_test_files(municipality_code);
@@ -538,14 +526,11 @@ mod tests {
         assert!(result.is_ok());
 
         // Check that missing coordinate data results in empty strings
-        let aq_content = read_csv_content(&format!(
-            "tmp/{}_streets_adresses_quebec.csv",
-            municipality_code
-        ))
-        .expect("Should read AQ CSV");
+        let rqa_content = read_csv_content(&format!("tmp/{}_streets_rqa.csv", municipality_code))
+            .expect("Should read AQ CSV");
 
-        assert!(aq_content.len() >= 2);
-        let data_row = &aq_content[1];
+        assert!(rqa_content.len() >= 2);
+        let data_row = &rqa_content[1];
         assert_eq!(data_row[0], "Rue Without Coords");
         assert_eq!(data_row[1], "rue without coords");
         assert_eq!(data_row[2], ""); // Empty latitude

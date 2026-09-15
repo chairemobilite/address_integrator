@@ -4,8 +4,8 @@ use sqlx::Row;
 use std::collections::HashMap;
 
 use super::connection::{
-    get_full_aq_addresses_view, get_full_dgeq_addresses_view, get_full_oda_addresses_view,
-    get_full_osm_addresses_view, get_full_pr_addresses_view,
+    get_full_dgeq_addresses_view, get_full_oda_addresses_view, get_full_osm_addresses_view,
+    get_full_pr_addresses_view, get_full_rqa_addresses_view,
 };
 use super::property_registry_matching_helpers::{
     apply_advanced_pr_matching, find_addresses_without_pr_match,
@@ -47,18 +47,17 @@ pub async fn fetch_addresses_for_street(
     let dgeq_addresses = fetch_dgeq_addresses(municipality_code, normalized_street_name).await?;
     let pr_addresses =
         fetch_property_registry_addresses(municipality_code, normalized_street_name).await?;
-    let aq_addresses =
-        fetch_adresses_quebec_addresses(municipality_code, normalized_street_name).await?;
+    let rqa_addresses = fetch_rqa_addresses(municipality_code, normalized_street_name).await?;
     let osm_addresses = fetch_osm_addresses(municipality_code, normalized_street_name).await?;
     let oda_addresses =
         fetch_stat_can_oda_addresses(municipality_code, normalized_street_name).await?;
 
     println!(
-        "    Addresses count: ODA: {} | DGEQ: {} | PR: {} | AQ: {} | OSM: {}",
+        "    Addresses count: ODA: {} | DGEQ: {} | PR: {} | RQA: {} | OSM: {}",
         oda_addresses.len(),
         dgeq_addresses.len(),
         pr_addresses.len(),
-        aq_addresses.len(),
+        rqa_addresses.len(),
         osm_addresses.len()
     );
 
@@ -134,11 +133,11 @@ pub async fn fetch_addresses_for_street(
         }
     }
 
-    for mut addr in aq_addresses {
-        addr.add_data_source("Adresses Quebec");
+    for mut addr in rqa_addresses {
+        addr.add_data_source("RQA");
         let key = addr.get_unique_key();
         if let Some(existing) = all_addresses.get_mut(&key) {
-            existing.add_data_source("Adresses Quebec");
+            existing.add_data_source("RQA");
             existing.merge_foreign_keys(&addr);
         } else {
             all_addresses.insert(key, addr);
@@ -303,30 +302,29 @@ async fn fetch_property_registry_addresses(
     Ok(addresses)
 }
 
-/// Fetch Adresses Quebec addresses for a street
-async fn fetch_adresses_quebec_addresses(
+/// Fetch RQA addresses for a street
+async fn fetch_rqa_addresses(
     municipality_code: i32,
     normalized_street_name: &str,
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
 
-    let aq_addresses_view = get_full_aq_addresses_view();
+    let rqa_addresses_view = get_full_rqa_addresses_view();
     let query = format!(
         r#"
-        SELECT 
+        SELECT
             civic_number,
             unit_number,
             civic_number_suffix,
             normalized_street_name,
-            idadr,
-            idunite
+            rqa_id
         FROM {}
         WHERE address_municipality_code = $1
         AND normalized_street_name = $2
         AND civic_number IS NOT NULL
         ORDER BY civic_number, unit_number
     "#,
-        aq_addresses_view
+        rqa_addresses_view
     );
 
     let rows = sqlx::query(&query)
@@ -341,8 +339,7 @@ async fn fetch_adresses_quebec_addresses(
             let unit_number: Option<i32> = row.try_get("unit_number")?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
             let normalized: String = row.try_get("normalized_street_name")?;
-            let idadr: Option<String> = row.try_get("idadr")?;
-            let idunite: Option<String> = row.try_get("idunite")?;
+            let rqa_id: Option<String> = row.try_get("rqa_id")?;
 
             let mut address = UniqueAddress::new(
                 civic_number,
@@ -352,11 +349,8 @@ async fn fetch_adresses_quebec_addresses(
                 municipality_code,
             );
 
-            // Set AQ foreign keys
-            address.aq_idunite = idunite;
-            // Add idadr to the join table collection
-            if let Some(adr_id) = idadr {
-                address.aq_idadrs.push(adr_id);
+            if let Some(id) = rqa_id {
+                address.add_rqa_id(id);
             }
 
             addresses.push(address);

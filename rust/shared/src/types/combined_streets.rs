@@ -43,7 +43,7 @@ pub struct CombinedStreet {
     pub number_suffix: Option<String>,
     pub pr_name: Option<String>,
     pub osm_name: Option<String>,
-    pub aq_name: Option<String>,
+    pub rqa_name: Option<String>,
     pub oda_name: Option<String>,
     pub qo_name: Option<String>,
     pub dgeq_odonym_no_sequence: Option<i32>,
@@ -52,7 +52,7 @@ pub struct CombinedStreet {
     pub is_in_osm: bool,
     pub is_in_oda: bool,
     pub is_in_dgeq: bool,
-    pub is_in_aq: bool,
+    pub is_in_rqa: bool,
     pub note: Option<String>,
 
     // Status fields (consolidated from separate tables)
@@ -92,7 +92,7 @@ impl CombinedStreet {
             number_suffix: parsed_street.number_suffix.clone(),
             pr_name: None,
             osm_name: None,
-            aq_name: None,
+            rqa_name: None,
             oda_name: None,
             qo_name: None,
             dgeq_odonym_no_sequence: None,
@@ -101,7 +101,7 @@ impl CombinedStreet {
             is_in_osm: false,
             is_in_oda: false,
             is_in_dgeq: false,
-            is_in_aq: false,
+            is_in_rqa: false,
             note: None,
             is_ignored: false,
             ignored_reason: None,
@@ -119,14 +119,14 @@ impl CombinedStreet {
         openstreetmap: bool,
         stat_can_oda: bool,
         dgeq: bool,
-        adresses_quebec: bool,
+        rqa: bool,
     ) -> Self {
         self.is_in_pr = property_registry;
         self.is_in_qo = quebec_odonyms;
         self.is_in_osm = openstreetmap;
         self.is_in_oda = stat_can_oda;
         self.is_in_dgeq = dgeq;
-        self.is_in_aq = adresses_quebec;
+        self.is_in_rqa = rqa;
         self
     }
 
@@ -142,7 +142,7 @@ impl CombinedStreet {
     ) -> Self {
         self.pr_name = property_registry.map(|s| s.to_string());
         self.osm_name = openstreetmap.map(|s| s.to_string());
-        self.aq_name = aq_route.map(|s| s.to_string());
+        self.rqa_name = aq_route.map(|s| s.to_string());
         self.oda_name = stat_can_oda.map(|s| s.to_string());
         self.qo_name = quebec_odonym.map(|s| s.to_string());
         self.dgeq_odonym_no_sequence = dgeq_odonym_no;

@@ -5,7 +5,7 @@ Data sources include:
 
 - Statistics Canada Open Database of Addresses (ODA)
 - Property Assessment Roll (Rôle foncier du Québec)
-- Adresses Québec AQ Géo/AQ Routes (Streets/Roads) + AQ GéoBâti (Addresses)
+- Référentiel québécois des adresses (RQA) — official provincial address points (GPKG)
 - Odonymes officiels et désofficialisés (Québec) (Streets/Roads)
 - Quebec Municipalities, MRCs, and Arrondissements (Répertoire des municipalités du Québec)
 - OpenStreetMap (OSM)
@@ -77,12 +77,12 @@ For detailed information about the data sources, normalization methodology, and 
 
 ## Features
 
-- Data import tools for each supported data source (except property assessment roll and Adresses Québec, which must be imported separately)
+- Data import tools for each supported data source (except the property assessment roll, which must be imported separately)
 - **Interactive Street Name Validation**: Command-line tool for validating and consolidating street names across multiple data sources with human oversight for ambiguous cases
 - Normalization of road and street names with ability to correct/manually join data with different names for the same entity
 - Normalization of address components across different formats with error detection
 - **Street Name Component Parsing**: Advanced parsing of Quebec street names into semantic components (generic, specific, determinant, orientation, etc.)
-- **Multi-Source Integration**: Consolidates street names from Property Registry, Quebec Odonyms, OpenStreetMap, Statistics Canada ODA, DGEQ, and Adresses Québec
+- **Multi-Source Integration**: Consolidates street names from Property Registry, Quebec Odonyms, OpenStreetMap, Statistics Canada ODA, DGEQ, and the Référentiel québécois des adresses (RQA)
 - Spatial analysis of address and road network data (in a future version)
 - API for street names and address lookup (in a future version)
 
@@ -96,13 +96,11 @@ The [Open Database of Addresses](https://www.statcan.gc.ca/en/lode/databases/oda
 
 Contains property assessment information including addresses for properties in Quebec municipalities (no postal code). Available for free at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/roles-d-evaluation-fonciere-du-quebec)
 
-### Adresses Québec (AQ Géo - AQ Routes)
+### Référentiel québécois des adresses (RQA)
 
-Provides comprehensive road network data covering Quebec, including highways, local roads, and street names. Free version available at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/adresses-quebec). Paid version (needed for validation) available at [Ministère des Ressources naturelles et des Forêts](https://mrnf.gouv.qc.ca/repertoire-geographique/adresses-quebec-reseau-routier/)
+Official provincial address-point database (MRNF), published monthly as a GPKG/CSV flat file on [Données Québec](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses). Each row is a complete address with odonym components already split. Import with `import-rqa` after `yarn migrate:rqa`.
 
-### Adresses Québec (AQ GéoBâti)
-
-Contains address points across Quebec (postal code available in paid version). Free version available at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/adresses-quebec). Paid version (needed for validation) available at [Ministère des Ressources naturelles et des Forêts](https://mrnf.gouv.qc.ca/repertoire-geographique/adresses-quebec-reseau-routier/)
+See [import_rqa_README.md](rust/backend/src/cli/import_rqa_README.md).
 
 ### Odonymes officiels et desofficialisés (Québec)
 
@@ -172,8 +170,7 @@ Postal address data including postal codes and delivery points.
 
 5. Run database migrations (it will setup db too)
 
-    Note that Property assessment roll and Adresses Quebec databases are not created with this tool. They must be installed and imported separately.
-    See [Adresses Quebec setup](backend/src/db/adressesQuebec/setupAdressesQuebec.md) and [Rôle foncier setup](backend/src/db/propertyRegistry/setupPropertyRegistry.md) for details
+    Note that the property assessment roll is not imported by this tool. See [Rôle foncier setup](backend/src/db/propertyRegistry/setupPropertyRegistry.md). RQA is imported with `import-rqa` after `yarn migrate:rqa`.
 
     ```
     yarn migrate
@@ -195,11 +192,11 @@ Postal address data including postal codes and delivery points.
     - [Import Quebec Municipalities, MRCs, and Arrondissements](rust/backend/src/cli/import_quebec_municipalities_README.md)
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
+    - [Import RQA](rust/backend/src/cli/import_rqa_README.md)
 
-    **Note**: Property Assessment Roll and Adresses Quebec databases require separate setup:
+    **Note**: Property Assessment Roll requires separate setup:
 
     - [Property Registry Setup Guide](backend/src/db/propertyRegistry/setupPropertyRegistry.md)
-    - [Adresses Quebec Setup Guide](backend/src/db/adressesQuebec/setupAdressesQuebec.md)
 
 ## Usage
 
@@ -248,6 +245,7 @@ For detailed usage instructions, see the [Street Name Validation CLI README](rus
 | `import-stat-can-oda`          | Import Statistics Canada addresses                | `cargo run --bin import-stat-can-oda`                                |
 | `import-dgeq`                  | Import electoral addresses                        | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                   | Import OpenStreetMap data                         | `cargo run --bin import-osm`                                         |
+| `import-rqa`                   | Import RQA address points from GPKG               | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
 

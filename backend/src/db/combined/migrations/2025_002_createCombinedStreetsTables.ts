@@ -28,14 +28,6 @@ if (!process.env.DB_QUEBEC_ODONYMS_TABLE_OFFICIAL) {
     throw new Error('DB_QUEBEC_ODONYMS_TABLE_OFFICIAL is not set');
 }
 
-if (!process.env.DB_ADRESSES_QUEBEC_SCHEMA) {
-    throw new Error('DB_ADRESSES_QUEBEC_SCHEMA is not set');
-}
-
-if (!process.env.DB_ADRESSES_QUEBEC_TABLE_STREETS) {
-    throw new Error('DB_ADRESSES_QUEBEC_TABLE_STREETS is not set');
-}
-
 if (!process.env.DB_DGEQ_TABLE_ODONYMS) {
     throw new Error('DB_DGEQ_TABLE_ODONYMS is not set');
 }
@@ -105,7 +97,7 @@ export const up = async function (knex: Knex): Promise<void> {
         // Street names as foreign keys from the respective views
         table.string('pr_name').nullable();
         table.string('osm_name').nullable();
-        table.string('aq_name').nullable();
+        table.string('rqa_name').nullable();
         table.string('oda_name').nullable();
         table.string('qo_name').nullable();
         // Other sources use IDs as foreign keys
@@ -117,7 +109,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.boolean('is_in_osm').notNullable().defaultTo(false);
         table.boolean('is_in_oda').notNullable().defaultTo(false);
         table.boolean('is_in_dgeq').notNullable().defaultTo(false);
-        table.boolean('is_in_aq').notNullable().defaultTo(false);
+        table.boolean('is_in_rqa').notNullable().defaultTo(false);
 
         table
             .foreign('borough_code')
@@ -157,7 +149,7 @@ export const up = async function (knex: Knex): Promise<void> {
 
         table.index('pr_name');
         table.index('osm_name');
-        table.index('aq_name');
+        table.index('rqa_name');
         table.index('oda_name');
         table.index('dgeq_odonym_no_sequence');
         table.index('qo_name');
@@ -167,7 +159,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('is_in_osm');
         table.index('is_in_oda');
         table.index('is_in_dgeq');
-        table.index('is_in_aq');
+        table.index('is_in_rqa');
 
         // Status indexes
         table.index('is_ignored');
@@ -202,7 +194,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.boolean('related_to_osm').notNullable().defaultTo(false);
         table.boolean('related_to_oda').notNullable().defaultTo(false);
         table.boolean('related_to_dgeq').notNullable().defaultTo(false);
-        table.boolean('related_to_aq').notNullable().defaultTo(false);
+        table.boolean('related_to_rqa').notNullable().defaultTo(false);
 
         table.string('old_normalized').nullable();
         table.string('new_normalized').nullable();
@@ -219,7 +211,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('related_to_osm');
         table.index('related_to_oda');
         table.index('related_to_dgeq');
-        table.index('related_to_aq');
+        table.index('related_to_rqa');
         table.index('old_normalized');
         table.index('new_normalized');
         table.index('action');

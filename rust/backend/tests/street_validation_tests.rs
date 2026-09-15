@@ -8,11 +8,11 @@ use backend::cli::street_validation::models::{
 use backend::cli::street_validation::street_processing::{
     find_original_name, process_perfect_matches,
 };
-use backend::db::adresses_quebec::queries::AdressesQuebecStreet;
 use backend::db::dgeq::queries::DgeqStreet;
 use backend::db::openstreetmap::queries::OsmStreet;
 use backend::db::property_registry::queries::PropertyRegistryStreet;
 use backend::db::quebec_odonyms::queries::QuebecOdonymStreet;
+use backend::db::rqa::queries::RqaStreet;
 use backend::db::stat_can_oda::queries::StatCanOdaStreet;
 use backend::utils::street_names::parse_street;
 
@@ -66,7 +66,7 @@ async fn test_process_perfect_matches() {
     let mut street_data = AllStreetsByDataSource {
         property_registry: HashMap::new(),
         openstreetmap: HashMap::new(),
-        aq_geo_routes: HashMap::new(),
+        rqa: HashMap::new(),
         stat_can_oda: HashMap::new(),
         quebec_odonyms: HashMap::new(),
         dgeq: HashMap::new(),
@@ -147,24 +147,24 @@ async fn test_process_perfect_matches() {
         },
     );
 
-    // Adresses Quebec
-    street_data.aq_geo_routes.insert(
+    // RQA
+    street_data.rqa.insert(
         "rue sainte-catherine".to_string(),
-        AdressesQuebecStreet {
+        RqaStreet {
             municipality_code,
             street_name: "Rue Sainte-Catherine".to_string(),
-            idrtes: None,
+            address_ids: None,
             address_count: None,
             latitude: None,
             longitude: None,
         },
     );
-    street_data.aq_geo_routes.insert(
+    street_data.rqa.insert(
         "boulevard rene-levesque".to_string(),
-        AdressesQuebecStreet {
+        RqaStreet {
             municipality_code,
             street_name: "Boulevard René-Lévesque".to_string(),
-            idrtes: Some(vec!["1234567890".to_string()]),
+            address_ids: Some(vec!["1234567890".to_string()]),
             address_count: None,
             latitude: Some(45.5),
             longitude: Some(-75.5),
@@ -195,7 +195,7 @@ async fn test_process_perfect_matches() {
     let all_streets_by_data_source = AllStreetsByDataSource {
         property_registry: street_data.property_registry.clone(),
         openstreetmap: street_data.openstreetmap.clone(),
-        aq_geo_routes: street_data.aq_geo_routes.clone(),
+        rqa: street_data.rqa.clone(),
         stat_can_oda: street_data.stat_can_oda.clone(),
         quebec_odonyms: street_data.quebec_odonyms.clone(),
         dgeq: street_data.dgeq.clone(),
@@ -216,10 +216,7 @@ async fn test_process_perfect_matches() {
             &street_data.quebec_odonyms as &dyn std::any::Any,
         ),
         ("DGEQ", &street_data.dgeq as &dyn std::any::Any),
-        (
-            "AQ Geo Routes",
-            &street_data.aq_geo_routes as &dyn std::any::Any,
-        ),
+        ("RQA", &street_data.rqa as &dyn std::any::Any),
         (
             "Statistics Canada ODA",
             &street_data.stat_can_oda as &dyn std::any::Any,
@@ -234,7 +231,7 @@ async fn test_process_perfect_matches() {
                 "OpenStreetMap" => "Rue Sainte-Catherine",
                 "Quebec Odonyms" => "Rue Sainte-Catherine",
                 "DGEQ" => "Rue Sainte-Catherine",
-                "AQ Geo Routes" => "Rue Sainte-Catherine",
+                "RQA" => "Rue Sainte-Catherine",
                 "Statistics Canada ODA" => "Rue Sainte-Catherine",
                 _ => "Rue Sainte-Catherine",
             };

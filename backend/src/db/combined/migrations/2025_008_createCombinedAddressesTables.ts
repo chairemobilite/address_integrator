@@ -34,16 +34,12 @@ if (!process.env.DB_DGEQ_TABLE_ADDRESSES) {
     throw new Error('DB_DGEQ_TABLE_ADDRESSES is not set');
 }
 
-if (!process.env.DB_ADRESSES_QUEBEC_SCHEMA) {
-    throw new Error('DB_ADRESSES_QUEBEC_SCHEMA is not set');
+if (!process.env.DB_RQA_SCHEMA) {
+    throw new Error('DB_RQA_SCHEMA is not set');
 }
 
-if (!process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES) {
-    throw new Error('DB_ADRESSES_QUEBEC_TABLE_ADDRESSES is not set');
-}
-
-if (!process.env.DB_ADRESSES_QUEBEC_TABLE_UNITS) {
-    throw new Error('DB_ADRESSES_QUEBEC_TABLE_UNITS is not set');
+if (!process.env.DB_RQA_TABLE_ADDRESSES) {
+    throw new Error('DB_RQA_TABLE_ADDRESSES is not set');
 }
 
 if (!process.env.DB_OPENSTREETMAP_SCHEMA) {
@@ -72,9 +68,8 @@ const prTable = process.env.DB_PROPERTY_REGISTRY_TABLE;
 const prAddressesTable = process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES;
 const dgeqSchema = process.env.DB_DGEQ_SCHEMA;
 const dgeqAddressesTable = process.env.DB_DGEQ_TABLE_ADDRESSES;
-const aqSchema = process.env.DB_ADRESSES_QUEBEC_SCHEMA;
-const aqAddressesTable = process.env.DB_ADRESSES_QUEBEC_TABLE_ADDRESSES;
-const aqUnitsTable = process.env.DB_ADRESSES_QUEBEC_TABLE_UNITS;
+const rqaSchema = process.env.DB_RQA_SCHEMA;
+const rqaAddressesTable = process.env.DB_RQA_TABLE_ADDRESSES;
 const osmSchema = process.env.DB_OPENSTREETMAP_SCHEMA;
 const osmAddressesTable = process.env.DB_OPENSTREETMAP_TABLE_ADDRESSES;
 const odaSchema = process.env.DB_STAT_CAN_ODA_SCHEMA;
@@ -83,7 +78,7 @@ const odaTable = process.env.DB_STAT_CAN_ODA_TABLE;
 // Join tablenames
 const prIdsJoinTable = `${combinedAddressesTable}_pr_ids`;
 const prIdProvincsJoinTable = `${combinedAddressesTable}_pr_id_provincs`;
-const aqIdadrJoinTable = `${combinedAddressesTable}_aq_idadr`;
+const rqaIdsJoinTable = `${combinedAddressesTable}_rqa_ids`;
 const osmIntIdsJoinTable = `${combinedAddressesTable}_osm_int_ids`;
 const osmIdsJoinTable = `${combinedAddressesTable}_osm_ids`;
 
@@ -116,17 +111,11 @@ export const up = async function (knex: Knex): Promise<void> {
         table.boolean('is_in_pr').notNullable().defaultTo(false);
         table.boolean('is_in_dgeq').notNullable().defaultTo(false);
         table.boolean('is_in_osm').notNullable().defaultTo(false);
-        table.boolean('is_in_aq').notNullable().defaultTo(false);
+        table.boolean('is_in_rqa').notNullable().defaultTo(false);
         table.boolean('is_in_oda').notNullable().defaultTo(false);
         table.boolean('is_in_cp').notNullable().defaultTo(false);
 
         // Single foreign key references (1:1 relationships)
-        table
-            .string('aq_idunite')
-            .nullable()
-            .references('idunite')
-            .inTable(`${aqSchema}.${aqUnitsTable}`)
-            .onDelete('SET NULL');
         table
             .integer('dgeq_no_sequence')
             .nullable()
@@ -161,7 +150,7 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('is_in_pr');
         table.index('is_in_dgeq');
         table.index('is_in_osm');
-        table.index('is_in_aq');
+        table.index('is_in_rqa');
         table.index('is_in_oda');
         table.index('is_in_cp');
 
@@ -172,7 +161,6 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('civic_number');
         table.index('postal_code');
         table.index('postal_municipality_name');
-        table.index('aq_idunite');
         table.index('dgeq_no_sequence');
         table.index('stat_can_oda_id');
         table.index('stat_can_oda_original_id');
@@ -230,8 +218,8 @@ export const up = async function (knex: Knex): Promise<void> {
         table.index('pr_id_provinc');
     });
 
-    // Create join table for Adresses Quebec idadr (multiple units can share same address)
-    await knex.schema.createTable(aqIdadrJoinTable, (table) => {
+    // Join table for RQA address identifiers (one combined address can match several points)
+    await knex.schema.createTable(rqaIdsJoinTable, (table) => {
         table.increments('id').primary();
         table
             .integer('combined_address_id')
@@ -240,18 +228,15 @@ export const up = async function (knex: Knex): Promise<void> {
             .inTable(`${combinedSchema}.${combinedAddressesTable}`)
             .onDelete('CASCADE');
         table
-            .string('aq_idadr', 32)
+            .string('rqa_id')
             .notNullable()
-            .references('idadr')
-            .inTable(`${aqSchema}.${aqAddressesTable}`)
+            .references('identifiant_unique_adresse')
+            .inTable(`${rqaSchema}.${rqaAddressesTable}`)
             .onDelete('CASCADE');
 
-        // Unique constraint to prevent duplicates
-        table.unique(['combined_address_id', 'aq_idadr']);
-
-        // Indexes
+        table.unique(['combined_address_id', 'rqa_id']);
         table.index('combined_address_id');
-        table.index('aq_idadr');
+        table.index('rqa_id');
     });
 
     // Create join table for OpenStreetMap internal IDs
@@ -305,7 +290,7 @@ export const down = async function (knex: Knex): Promise<void> {
     // Drop join tables in reverse order to handle foreign key constraints
     await knex.schema.dropTableIfExists(osmIdsJoinTable);
     await knex.schema.dropTableIfExists(osmIntIdsJoinTable);
-    await knex.schema.dropTableIfExists(aqIdadrJoinTable);
+    await knex.schema.dropTableIfExists(rqaIdsJoinTable);
     await knex.schema.dropTableIfExists(prIdProvincsJoinTable);
     await knex.schema.dropTableIfExists(prIdsJoinTable);
 

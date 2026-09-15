@@ -16,14 +16,13 @@ pub struct UniqueAddress {
     // Property Registry match type (when matched via advanced matching)
     pub pr_match_type: Option<String>,
     // Foreign key references to original data sources (1:1 relationships)
-    pub aq_idunite: Option<String>,
     pub dgeq_no_sequence: Option<i32>,
     pub stat_can_oda_id: Option<i32>,
     pub stat_can_oda_original_id: Option<String>,
     // Collections for many-to-many relationships (join tables)
     pub pr_address_ids: Vec<i32>,
     pub pr_id_provincs: Vec<String>,
-    pub aq_idadrs: Vec<String>,
+    pub rqa_ids: Vec<String>,
     pub osm_internal_ids: Vec<i32>,
     pub osm_ids: Vec<String>,
 }
@@ -57,13 +56,12 @@ impl UniqueAddress {
             postal_code: None,
             postal_municipality_name: None,
             pr_match_type: None,
-            aq_idunite: None,
             dgeq_no_sequence: None,
             stat_can_oda_id: None,
             stat_can_oda_original_id: None,
             pr_address_ids: Vec::new(),
             pr_id_provincs: Vec::new(),
-            aq_idadrs: Vec::new(),
+            rqa_ids: Vec::new(),
             osm_internal_ids: Vec::new(),
             osm_ids: Vec::new(),
         }
@@ -89,13 +87,12 @@ impl UniqueAddress {
             postal_code,
             postal_municipality_name,
             pr_match_type: None,
-            aq_idunite: None,
             dgeq_no_sequence: None,
             stat_can_oda_id: None,
             stat_can_oda_original_id: None,
             pr_address_ids: Vec::new(),
             pr_id_provincs: Vec::new(),
-            aq_idadrs: Vec::new(),
+            rqa_ids: Vec::new(),
             osm_internal_ids: Vec::new(),
             osm_ids: Vec::new(),
         }
@@ -115,13 +112,9 @@ impl UniqueAddress {
         self.dgeq_no_sequence = Some(no_sequence);
     }
 
-    pub fn add_aq_unit_reference(&mut self, idunite: String) {
-        self.aq_idunite = Some(idunite);
-    }
-
-    pub fn add_aq_address_reference(&mut self, idadr: String) {
-        if !self.aq_idadrs.contains(&idadr) {
-            self.aq_idadrs.push(idadr);
+    pub fn add_rqa_id(&mut self, rqa_id: String) {
+        if !self.rqa_ids.contains(&rqa_id) {
+            self.rqa_ids.push(rqa_id);
         }
     }
 
@@ -159,9 +152,6 @@ impl UniqueAddress {
     /// Merge foreign key data from another UniqueAddress
     pub fn merge_foreign_keys(&mut self, other: &UniqueAddress) {
         // Merge single foreign keys (only if this address doesn't have them)
-        if self.aq_idunite.is_none() && other.aq_idunite.is_some() {
-            self.aq_idunite = other.aq_idunite.clone();
-        }
         if self.dgeq_no_sequence.is_none() && other.dgeq_no_sequence.is_some() {
             self.dgeq_no_sequence = other.dgeq_no_sequence;
         }
@@ -183,9 +173,9 @@ impl UniqueAddress {
                 self.pr_id_provincs.push(id.clone());
             }
         }
-        for id in &other.aq_idadrs {
-            if !self.aq_idadrs.contains(id) {
-                self.aq_idadrs.push(id.clone());
+        for id in &other.rqa_ids {
+            if !self.rqa_ids.contains(id) {
+                self.rqa_ids.push(id.clone());
             }
         }
         for id in &other.osm_internal_ids {

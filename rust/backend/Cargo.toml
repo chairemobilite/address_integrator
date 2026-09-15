@@ -69,6 +69,10 @@ name = "import-osm"
 path = "src/bin/import_osm.rs"
 
 [[bin]]
+name = "import-rqa"
+path = "src/bin/import_rqa.rs"
+
+[[bin]]
 name = "street-validator"
 path = "src/bin/street_validator.rs"
 
@@ -83,7 +87,3 @@ path = "src/bin/parse_street.rs"
 [[bin]]
 name = "survey-address-matcher"
 path = "src/bin/survey_address_matcher.rs"
-
-[[test]]
-name = "adresses_quebec_db_tests"
-path = "tests/adresses_quebec_db_tests.rs"

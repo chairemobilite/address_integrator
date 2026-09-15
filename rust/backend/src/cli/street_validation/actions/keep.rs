@@ -31,7 +31,7 @@ pub async fn process_keep_action(
     let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
     let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
     let is_in_dgeq = sources.contains(&"DGEQ".to_string());
-    let is_in_aq = sources.contains(&"AQ Geo Routes".to_string());
+    let is_in_rqa = sources.contains(&"RQA".to_string());
 
     // Check if combined street already exists
     let combined_street_id =
@@ -60,9 +60,9 @@ pub async fn process_keep_action(
                 None
             };
 
-            let aq_name = if is_in_aq {
+            let rqa_name = if is_in_rqa {
                 all_parsed_streets_by_data_source
-                    .get("AQ Geo Routes")
+                    .get("RQA")
                     .and_then(|data| data.get(normalized))
                     .map(|parsed| parsed.original.as_str())
             } else {
@@ -99,12 +99,12 @@ pub async fn process_keep_action(
             // Create the combined street with both source flags and source-specific data
             let new_street = CombinedStreet::new(&parsed_street)
                 .with_sources(
-                    is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+                    is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
                 )
                 .with_source_names(
                     pr_name,
                     osm_name,
-                    aq_name,
+                    rqa_name,
                     oda_name,
                     qo_name,
                     dgeq_odonym_no_sequence,
@@ -137,7 +137,7 @@ pub async fn process_keep_action(
         None,
     )
     .with_related_sources(
-        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_aq,
+        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
     )
     .with_action_details("User selected to keep this street name")
     .with_combined_id(combined_street_id);

@@ -230,7 +230,7 @@ pub fn get_osm_alt_names(
 }
 
 /// Find the original street name with proper priority order for display
-/// Priority order: QO (Quebec Odonyms), AQ (AQ Geo Routes), OSM (OpenStreetMap),
+/// Priority order: QO (Quebec Odonyms), AQ (RQA), OSM (OpenStreetMap),
 /// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
 pub fn find_original_name_with_priority(
     normalized_street: &str,
@@ -239,7 +239,7 @@ pub fn find_original_name_with_priority(
     // Define priority order of data sources
     let priority_sources = [
         "Quebec Odonyms",
-        "AQ Geo Routes",
+        "RQA",
         "OpenStreetMap",
         "Statistics Canada ODA",
         "DGEQ",
@@ -708,7 +708,7 @@ mod tests {
             number_suffix: None,
             pr_name: None,
             osm_name: None,
-            aq_name: None,
+            rqa_name: None,
             oda_name: None,
             qo_name: None,
             dgeq_odonym_no_sequence: None,
@@ -717,7 +717,7 @@ mod tests {
             is_in_osm: false,
             is_in_oda: false,
             is_in_dgeq: false,
-            is_in_aq: false,
+            is_in_rqa: false,
             note: None,
             is_ignored: true,
             ignored_reason: Some("ignored street".to_string()),

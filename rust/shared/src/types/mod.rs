@@ -1,6 +1,4 @@
 pub mod address_validation;
-pub mod adresses_quebec_addresses;
-pub mod adresses_quebec_routes;
 pub mod canada_post_cache;
 pub mod combined_addresses;
 pub mod combined_street_validations;
@@ -15,13 +13,12 @@ pub mod property_registry;
 pub mod property_registry_matching;
 pub mod quebec_municipalities;
 pub mod quebec_odonyms;
+pub mod rqa;
 pub mod stat_can_oda;
 pub mod survey_address_matcher;
 
 // Re-export all types
 pub use address_validation::*;
-pub use adresses_quebec_addresses::*;
-pub use adresses_quebec_routes::*;
 pub use canada_post_cache::*;
 pub use combined_addresses::*;
 pub use combined_street_validations::*;
@@ -34,6 +31,7 @@ pub use property_registry::*;
 pub use property_registry_matching::*;
 pub use quebec_municipalities::*;
 pub use quebec_odonyms::*;
+pub use rqa::*;
 pub use stat_can_oda::*;
 pub use survey_address_matcher::*;
 
