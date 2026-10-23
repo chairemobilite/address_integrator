@@ -1,10 +1,10 @@
--- Sync the MRCs, municipalities and arrondissements tables with the "Découpages administratifs" GPKG layers
--- (mrc_s, munic_s, arron_s), which are the source of truth for the list of territories and their boundaries.
+-- Sync the MRCs, municipalities, arrondissements, regions and metropolitan communities tables with the
+-- "Découpages administratifs" GPKG layers (mrc_s, munic_s, arron_s, regio_s, comet_s), which are the source of truth for the list of territories and their boundaries.
 -- Columns filled only by the Répertoire des municipalités CSV import (contacts, officials, etc.) are kept.
 -- Territories absent from the GPKG are deleted (ex: merged municipalities), cascading to their combined streets.
 -- A territory can span several rows in a layer: all its parts are merged (holes are kept).
 --
--- Usage: psql -1 -v schema=... -v staging=... -v mrcs=... -v municipalities=... -v boroughs=... -f syncFromBoundaries.sql
+-- Usage: psql -1 -v schema=... -v staging=... -v mrcs=... -v municipalities=... -v boroughs=... -v regions=... -v metropolitan_communities=... -f syncFromBoundaries.sql
 -- (staging is the schema where the GPKG layers were loaded)
 
 SET search_path = :"staging", :"schema", public;
@@ -63,7 +63,22 @@ RETURNING 'deleted municipality: ' || m.code || ' ' || m.name AS change;
 DELETE FROM :"mrcs" r WHERE r.code LIKE 'AR%' AND NOT EXISTS (SELECT 1 FROM gpkg_mrcs g WHERE g.code = r.code)
 RETURNING 'deleted MRC: ' || r.code || ' ' || r.name AS change;
 
-SELECT (SELECT count(*) FROM :"mrcs" WHERE geographic_code IS NOT NULL) AS mrcs,
+-- Regions and metropolitan communities: independent from the other tables (no foreign keys)
+INSERT INTO :"regions" (code, name, geog)
+SELECT res_co_reg, min(res_nm_reg), ST_Multi(ST_Union(geom))::geography FROM regio_s GROUP BY res_co_reg
+ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, geog = EXCLUDED.geog;
+DELETE FROM :"regions" r WHERE NOT EXISTS (SELECT 1 FROM regio_s g WHERE g.res_co_reg = r.code)
+RETURNING 'deleted region: ' || r.code || ' ' || r.name AS change;
+
+INSERT INTO :"metropolitan_communities" (code, name, geog)
+SELECT cms_co_com, min(cms_nm_com), ST_Multi(ST_Union(geom))::geography FROM comet_s GROUP BY cms_co_com
+ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, geog = EXCLUDED.geog;
+DELETE FROM :"metropolitan_communities" c WHERE NOT EXISTS (SELECT 1 FROM comet_s g WHERE g.cms_co_com = c.code)
+RETURNING 'deleted metropolitan community: ' || c.code || ' ' || c.name AS change;
+
+SELECT (SELECT count(*) FROM :"regions") AS regions,
+    (SELECT count(*) FROM :"metropolitan_communities") AS metropolitan_communities,
+    (SELECT count(*) FROM :"mrcs" WHERE geographic_code IS NOT NULL) AS mrcs,
     (SELECT count(*) FROM :"municipalities") AS municipalities,
     (SELECT count(*) FROM :"boroughs") AS arrondissements;
 
