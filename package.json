@@ -26,6 +26,7 @@
         "setup:rqa:test": "TEST_MODE=true yarn run setup:rqa",
         "setup:propertyRegistry": "yarn workspace backend node dist/db/propertyRegistry/setup.js",
         "setup:propertyRegistry:test": "TEST_MODE=true yarn run setup:propertyRegistry",
+        "replace:propertyRegistry": "bash backend/src/db/propertyRegistry/replaceFromDump.sh",
         "setup:quebecMunicipalities": "yarn workspace backend node dist/db/quebecMunicipalities/setup.js",
         "setup:quebecMunicipalities:test": "TEST_MODE=true yarn run setup:quebecMunicipalities",
         "setup:quebecOdonyms": "yarn workspace backend node dist/db/quebecOdonyms/setup.js",

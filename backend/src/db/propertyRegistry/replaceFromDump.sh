@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Replace the property registry schema (DB_PROPERTY_REGISTRY_SCHEMA) with a new plain-SQL pg_dump.
+# The dump is loaded as-is in its own schema (ex: "2026"), columns are compared with the current
+# schema (warning only, the dump is the source of truth), then schemas are swapped by renaming. The previous schema is kept as <schema>_old_<timestamp>.
+#
+# Usage: backend/src/db/propertyRegistry/replaceFromDump.sh /path/to/property_registry_quebec_YYYY_*.sql
+set -euo pipefail
+
+DUMP_FILE="${1:?Usage: $0 <dump.sql>}"
+ROOT_DIR="$(cd "$(dirname "$0")/../../../.." && pwd)"
+set -a
+# shellcheck disable=SC1091
+source "$ROOT_DIR/.env"
+set +a
+export PGPASSWORD="${DB_PASSWORD:-}"
+PSQL=(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -v ON_ERROR_STOP=1 -q)
+TARGET="${DB_PROPERTY_REGISTRY_SCHEMA:?DB_PROPERTY_REGISTRY_SCHEMA is not set}"
+
+# The dump creates its own schema, ex: CREATE SCHEMA "2026";
+SOURCE=$(head -n 200 "$DUMP_FILE" | sed -n 's/^CREATE SCHEMA "\{0,1\}\([^";]*\)"\{0,1\};$/\1/p' | head -n 1)
+[ -n "$SOURCE" ] || { echo "❌ No CREATE SCHEMA found in dump header"; exit 1; }
+[ "$SOURCE" != "$TARGET" ] || { echo "❌ Dump schema is the same as target schema ($TARGET)"; exit 1; }
+if [ -n "$("${PSQL[@]}" -tAc "SELECT 1 FROM pg_namespace WHERE nspname = '$SOURCE'")" ]; then
+    echo "❌ Schema \"$SOURCE\" already exists, drop it first"; exit 1
+fi
+
+echo "⏳ Loading $DUMP_FILE into schema \"$SOURCE\"..."
+"${PSQL[@]}" -f "$DUMP_FILE"
+
+# Columns (name + type) present in one schema but not the other, for tables existing in the target
+DIFF=$("${PSQL[@]}" -tAc "
+    WITH cols AS (
+        SELECT table_schema, table_name, column_name, data_type, udt_name
+        FROM information_schema.columns WHERE table_schema IN ('$SOURCE', '$TARGET')
+    ),
+    src AS (SELECT table_name, column_name, data_type, udt_name FROM cols WHERE table_schema = '$SOURCE'),
+    tgt AS (SELECT table_name, column_name, data_type, udt_name FROM cols WHERE table_schema = '$TARGET')
+    SELECT format('missing in new: %s.%s (%s)', table_name, column_name, udt_name)
+    FROM (SELECT * FROM tgt EXCEPT SELECT * FROM src) t
+    UNION ALL
+    SELECT format('added in new: %s.%s (%s)', table_name, column_name, udt_name)
+    FROM (SELECT * FROM src EXCEPT SELECT * FROM tgt) s")
+# The dump is the source of truth: differences are reported, not blocking.
+if [ -n "$DIFF" ]; then
+    echo "⚠️  Column differences with previous schema (check Rust/TS code compatibility):"
+    echo "$DIFF"
+fi
+
+BACKUP="${TARGET}_old_$(date +%Y%m%dT%H%M%S)"
+if [ -n "$("${PSQL[@]}" -tAc "SELECT 1 FROM pg_namespace WHERE nspname = '$TARGET'")" ]; then
+    echo "⏳ Swapping schemas: \"$TARGET\" → \"$BACKUP\", \"$SOURCE\" → \"$TARGET\""
+    "${PSQL[@]}" -c "BEGIN; ALTER SCHEMA \"$TARGET\" RENAME TO \"$BACKUP\"; ALTER SCHEMA \"$SOURCE\" RENAME TO \"$TARGET\"; COMMIT;"
+else
+    BACKUP=""
+    "${PSQL[@]}" -c "ALTER SCHEMA \"$SOURCE\" RENAME TO \"$TARGET\";"
+fi
+"${PSQL[@]}" -c "ANALYZE \"$TARGET\".property_registry; ANALYZE \"$TARGET\".property_registry_addresses;"
+
+echo "✅ Done. Row counts:"
+"${PSQL[@]}" -tAc "SELECT 'property_registry: ' || count(*) FROM \"$TARGET\".property_registry
+    UNION ALL SELECT 'property_registry_addresses: ' || count(*) FROM \"$TARGET\".property_registry_addresses"
+[ -z "$BACKUP" ] || echo "Previous schema kept. When validated: DROP SCHEMA \"$BACKUP\" CASCADE;"

@@ -170,7 +170,7 @@ Postal address data including postal codes and delivery points.
 
 5. Run database migrations (it will setup db too)
 
-    Note that the property assessment roll is not imported by this tool. See [Rôle foncier setup](backend/src/db/propertyRegistry/setupPropertyRegistry.md). RQA is imported with `import-rqa` after `yarn migrate:rqa`.
+    Note that the property assessment roll is not imported by this tool. It is loaded from a `pg_dump` with `yarn replace:propertyRegistry` (see below). RQA is imported with `import-rqa` after `yarn migrate:rqa`.
 
     ```
     yarn migrate
@@ -194,9 +194,14 @@ Postal address data including postal codes and delivery points.
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
     - [Import RQA](rust/backend/src/cli/import_rqa_README.md)
 
-    **Note**: Property Assessment Roll requires separate setup:
+    **Note**: Property Assessment Roll requires separate setup. To load or replace the property registry schema (`DB_PROPERTY_REGISTRY_SCHEMA`) with a newer plain-SQL `pg_dump` (requires `psql` in `PATH`, ex: with Postgres.app on macOS):
 
-    - [Property Registry Setup Guide](backend/src/db/propertyRegistry/setupPropertyRegistry.md)
+    ```
+    export PATH=/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH
+    yarn replace:propertyRegistry /path/to/property_registry_quebec_YYYY_*.sql
+    ```
+
+    The dump is the source of truth: column differences are only reported as warnings. The previous schema is kept as `<schema>_old_<timestamp>` until you drop it manually.
 
 ## Usage
 
