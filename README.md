@@ -189,8 +189,7 @@ Postal address data including postal codes and delivery points.
 
     - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README.md)
     - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README.md)
-    - [Import Quebec Municipalities, MRCs, and Arrondissements](rust/backend/src/cli/import_quebec_municipalities_quebec_README.md)
-    - [Import administrative boundaries (municipalities, MRCs, arrondissements, regions, etc.)](rust/backend/src/cli/import_quebec_municipalities_geography_README.md): `yarn import:quebecMunicipalities:boundaries`
+    - [Import Quebec administrative boundaries (regions, MRCs, municipalities, arrondissements, etc.)](backend/src/db/quebecMunicipalities/README.md): `yarn import:quebecMunicipalities:boundaries`
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
     - [Import RQA](rust/backend/src/cli/import_rqa_README.md)
@@ -246,7 +245,6 @@ For detailed usage instructions, see the [Street Name Validation CLI README](rus
 | ------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------- |
 | `street-validator`             | Interactive street name validation across sources | `cargo run --bin street-validator --municipality-code 66023`         |
 | `parse-street`                 | Parse individual street names into components     | `cargo run --bin parse-street -- --street "Rue de la Montagne Nord"` |
-| `import-quebec-municipalities` | Import municipal reference data                   | `cargo run --bin import-quebec-municipalities`                       |
 | `import-quebec-odonyms`        | Import official street names                      | `cargo run --bin import-quebec-odonyms`                              |
 | `import-stat-can-oda`          | Import Statistics Canada addresses                | `cargo run --bin import-stat-can-oda`                                |
 | `import-dgeq`                  | Import electoral addresses                        | `cargo run --bin import-dgeq`                                        |

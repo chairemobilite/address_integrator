@@ -14,7 +14,6 @@ pub mod quebec_odonyms {
 }
 pub mod quebec_municipalities {
     pub mod connection;
-    pub mod mappers;
     pub mod queries;
 }
 pub mod dgeq {

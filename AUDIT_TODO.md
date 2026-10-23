@@ -219,7 +219,6 @@ ni helper commun. Découpage proposé:
 | ------------------------------------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------- |
 | `shared/src/config.rs`                                        |      1154 | `config/street_generics.rs`, `determinants.rs`, `orientations.rs`, `canada_post_abbrevs.rs`, `latin.rs`, `env.rs` + `mod.rs` |
 | `utils/canada_post.rs`                                        |      1098 | `canada_post/client.rs`, `parsing.rs`, `types.rs`, `tests.rs`                                                                |
-| `cli/import_quebec_municipalities.rs`                         |      1043 | séparer parsing CSV / géométrie / insertion DB                                                                               |
 | `cli/import_quebec_odonyms.rs`                                |       811 | idem                                                                                                                         |
 | `cli/import_stat_can_oda.rs`                                  |       865 | idem                                                                                                                         |
 | `types/quebec_municipalities.rs` / `openstreetmap_streets.rs` | 881 / 825 | séparer types CSV / DB / géométrie                                                                                           |

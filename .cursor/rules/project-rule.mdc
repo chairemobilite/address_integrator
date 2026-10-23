@@ -233,7 +233,7 @@ cargo run --bin parse-street
 ```
 
 ### Data Import CLIs
-- `import-quebec-municipalities` - Municipal reference data
+- `yarn import:quebecMunicipalities:boundaries` - Municipal reference data and boundaries (Données Québec GPKG, see `backend/src/db/quebecMunicipalities/README.md`)
 - `import-quebec-odonyms` - Official street names
 - `import-stat-can-oda` - Statistics Canada addresses
 - `import-dgeq` - Electoral addresses

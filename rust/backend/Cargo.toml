@@ -53,10 +53,6 @@ name = "import-statcan-oda"
 path = "src/bin/import_stat_can_oda.rs"
 
 [[bin]]
-name = "import-quebec-municipalities"
-path = "src/bin/import_quebec_municipalities.rs"
-
-[[bin]]
 name = "import-quebec-odonyms"
 path = "src/bin/import_quebec_odonyms.rs"
 
