@@ -17,6 +17,16 @@ The dataset includes administrative boundaries for:
 - Municipalities, unorganized territories, and Indigenous territories (Municipalités, territoires non organisés et territoires autochtones)
 - Administrative regions, metropolitan communities, and MRCs (Régions administratives, communautés métropolitaines, et MRC)
 
+## Automatic Import
+
+Downloads the latest 1/20 000 GPKG, imports the polygon layers (`arron_s`, `comet_s`, `mrc_s`, `munic_s`, `regio_s`) in 2D EPSG:4326 into a temporary staging schema (dropped at the end), then syncs the MRCs, municipalities and arrondissements tables with these layers ([`syncFromBoundaries.sql`](../../../../backend/src/db/quebecMunicipalities/syncFromBoundaries.sql)): names, MRC links and merged boundaries are updated, new territories are added and territories absent from the GPKG (such as merged municipalities) are deleted, cascading to their combined streets. The Répertoire des municipalités CSV import is then optional (contacts, officials, population, etc.). Finally, municipalities dissolved by MRC are compared with MRC boundaries: differences point to municipal boundaries to fix. Requires `ogr2ogr` in `PATH` (included with Postgres.app on macOS):
+
+```bash
+yarn import:quebecMunicipalities:boundaries [path/to/SDA.gpkg(.zip)]
+```
+
+The manual steps below describe the same process.
+
 ## Prerequisites
 
 ### Software Requirements

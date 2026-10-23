@@ -189,7 +189,8 @@ Postal address data including postal codes and delivery points.
 
     - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README.md)
     - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README.md)
-    - [Import Quebec Municipalities, MRCs, and Arrondissements](rust/backend/src/cli/import_quebec_municipalities_README.md)
+    - [Import Quebec Municipalities, MRCs, and Arrondissements](rust/backend/src/cli/import_quebec_municipalities_quebec_README.md)
+    - [Import administrative boundaries (municipalities, MRCs, arrondissements, regions, etc.)](rust/backend/src/cli/import_quebec_municipalities_geography_README.md): `yarn import:quebecMunicipalities:boundaries`
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
     - [Import RQA](rust/backend/src/cli/import_rqa_README.md)
