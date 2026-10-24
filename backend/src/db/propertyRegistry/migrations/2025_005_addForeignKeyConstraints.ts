@@ -31,34 +31,78 @@ const codeOrientationAdresseTableName = tableNamePrefix + 'code_orientation_adre
 //const codeZonageAgricoleTableName = tableNamePrefix + 'code_zonage_agricole';
 const codeUtilisationTableName = tableNamePrefix + 'code_utilisation';
 
+/**
+ * Add a foreign key unless the column already has one (schemas loaded from a
+ * property registry dump already define most of them, under other names).
+ * @param {Knex} knex
+ * @param {string} table Referencing table
+ * @param {string} column Referencing column
+ * @param {string} refTable Referenced table
+ * @param {string} refColumn Referenced column
+ */
+const addForeignKeyIfMissing = async (
+    knex: Knex,
+    table: string,
+    column: string,
+    refTable: string,
+    refColumn: string
+): Promise<void> => {
+    const existing = await knex.raw(
+        `SELECT 1 FROM pg_constraint c
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+         WHERE c.contype = 'f' AND c.conrelid = ?::regclass AND a.attname = ?`,
+        [table, column]
+    );
+    if (existing.rows.length > 0) {
+        return;
+    }
+    await knex.schema.alterTable(table, (t) => {
+        t.foreign(column).references(refColumn).inTable(refTable);
+    });
+};
+
 export const up = async function (knex: Knex): Promise<void> {
-    // Add foreign key constraint from role_foncier to code_utilisation
-    await knex.schema.alterTable(tableName, (table) => {
-        table.foreign('code_utilisation').references('code').inTable(codeUtilisationTableName);
-    });
+    // Dumps define the code_lien_physique lookup code as varchar, while the referencing column is smallint
+    await knex.raw(
+        `ALTER TABLE ${codeLienPhysiqueTableName} ALTER COLUMN code TYPE smallint USING code::smallint`
+    );
 
-    // Add foreign key constraint from role_foncier to code_lien_physique
-    await knex.schema.alterTable(tableName, (table) => {
-        table.foreign('code_lien_physique').references('code').inTable(codeLienPhysiqueTableName);
-    });
-
-    // Add foreign key constraints from role_foncier_adresses to lookup tables
-    await knex.schema.alterTable(addressesTableName, (table) => {
-        table.foreign('code_lien_adresse').references('code').inTable(codeLienAdresseTableName);
-        table
-            .foreign('code_orientation_adresse')
-            .references('code')
-            .inTable(codeOrientationAdresseTableName);
-        table
-            .foreign('code_generique_adresse')
-            .references('code')
-            .inTable(codeGeneriqueAdresseTableName);
-    });
-
-    // Add foreign key constraint from role_foncier_adresses to role_foncier
-    await knex.schema.alterTable(addressesTableName, (table) => {
-        table.foreign('id_provinc').references('id_provinc').inTable(tableName);
-    });
+    await addForeignKeyIfMissing(
+        knex,
+        tableName,
+        'code_utilisation',
+        codeUtilisationTableName,
+        'code'
+    );
+    await addForeignKeyIfMissing(
+        knex,
+        tableName,
+        'code_lien_physique',
+        codeLienPhysiqueTableName,
+        'code'
+    );
+    await addForeignKeyIfMissing(
+        knex,
+        addressesTableName,
+        'code_lien_adresse',
+        codeLienAdresseTableName,
+        'code'
+    );
+    await addForeignKeyIfMissing(
+        knex,
+        addressesTableName,
+        'code_orientation_adresse',
+        codeOrientationAdresseTableName,
+        'code'
+    );
+    await addForeignKeyIfMissing(
+        knex,
+        addressesTableName,
+        'code_generique_adresse',
+        codeGeneriqueAdresseTableName,
+        'code'
+    );
+    await addForeignKeyIfMissing(knex, addressesTableName, 'id_provinc', tableName, 'id_provinc');
 
     // Create trigger function for geog changes (this is from the original schema)
     await knex.raw(`
@@ -75,7 +119,7 @@ export const up = async function (knex: Knex): Promise<void> {
 
     // Create trigger on role_foncier for geog changes
     await knex.raw(`
-        CREATE TRIGGER tr_property_registry_update_geog
+        CREATE OR REPLACE TRIGGER tr_property_registry_update_geog
         BEFORE INSERT OR UPDATE OF geog ON ${tableName}
         FOR EACH ROW EXECUTE FUNCTION set_geog_changed_entrance_aligned_to_true();
     `);
@@ -87,16 +131,22 @@ export const down = async function (knex: Knex): Promise<void> {
     await knex.raw('DROP FUNCTION IF EXISTS set_geog_changed_entrance_aligned_to_true()');
 
     // Drop foreign key constraints from role_foncier_adresses
-    await knex.schema.alterTable(addressesTableName, (table) => {
-        table.dropForeign(['id_provinc']);
-        table.dropForeign(['code_lien_adresse']);
-        table.dropForeign(['code_orientation_adresse']);
-        table.dropForeign(['code_generique_adresse']);
-    });
+    // IF EXISTS: up skips foreign keys already defined by a dump, under other names
+    for (const column of [
+        'id_provinc',
+        'code_lien_adresse',
+        'code_orientation_adresse',
+        'code_generique_adresse',
+    ]) {
+        await knex.raw(
+            `ALTER TABLE ${addressesTableName} DROP CONSTRAINT IF EXISTS ${addressesTableName}_${column}_foreign`
+        );
+    }
 
     // Drop foreign key constraints from role_foncier
-    await knex.schema.alterTable(tableName, (table) => {
-        table.dropForeign(['code_utilisation']);
-        table.dropForeign(['code_lien_physique']);
-    });
+    for (const column of ['code_utilisation', 'code_lien_physique']) {
+        await knex.raw(
+            `ALTER TABLE ${tableName} DROP CONSTRAINT IF EXISTS ${tableName}_${column}_foreign`
+        );
+    }
 };
