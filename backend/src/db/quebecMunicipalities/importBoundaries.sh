@@ -45,6 +45,8 @@ echo "⏳ Syncing \"$SCHEMA\" tables with the GPKG layers..."
 "${PSQL[@]}" -1 \
     -v schema="$SCHEMA" \
     -v staging="$STAGING" \
+    -v combined_schema="${DB_COMBINED_SCHEMA:?DB_COMBINED_SCHEMA is not set}" \
+    -v combined_streets="${DB_COMBINED_TABLE_STREETS:?DB_COMBINED_TABLE_STREETS is not set}" \
     -v mrcs="${DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS:?DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS is not set}" \
     -v municipalities="${DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES:?DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES is not set}" \
     -v boroughs="${DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS:?DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS is not set}" \

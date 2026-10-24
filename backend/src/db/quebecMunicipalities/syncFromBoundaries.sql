@@ -1,10 +1,10 @@
 -- Sync the MRCs, municipalities, arrondissements, regions and metropolitan communities tables with the
 -- "Découpages administratifs" GPKG layers (mrc_s, munic_s, arron_s, regio_s, comet_s), which are the source of truth for the list of territories and their boundaries.
 -- Columns filled only by the Répertoire des municipalités CSV import (contacts, officials, etc.) are kept.
--- Territories absent from the GPKG are deleted (ex: merged municipalities), cascading to their combined streets.
+-- Territories absent from the GPKG are deleted (ex: merged municipalities), unless combined streets still reference them.
 -- A territory can span several rows in a layer: all its parts are merged (holes are kept).
 --
--- Usage: psql -1 -v schema=... -v staging=... -v mrcs=... -v municipalities=... -v boroughs=... -v regions=... -v metropolitan_communities=... -f syncFromBoundaries.sql
+-- Usage: psql -1 -v schema=... -v staging=... -v combined_schema=... -v combined_streets=... -v mrcs=... -v municipalities=... -v boroughs=... -v regions=... -v metropolitan_communities=... -f syncFromBoundaries.sql
 -- (staging is the schema where the GPKG layers were loaded)
 
 SET search_path = :"staging", :"schema", public;
@@ -52,11 +52,25 @@ FROM gpkg_boroughs g LEFT JOIN :"municipalities" m ON m.code = g.municipality_co
 ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, municipality_code = EXCLUDED.municipality_code,
     municipality_name = EXCLUDED.municipality_name, municipality_id = EXCLUDED.municipality_id, geog = EXCLUDED.geog;
 
+-- Territories absent from the GPKG but still referenced by combined streets are kept: their streets
+-- must first be moved to the new territory (ex: municipal merger)
+SELECT 'kept arrondissement (has combined streets): ' || b.code || ' ' || b.name AS change
+FROM :"boroughs" b
+WHERE NOT EXISTS (SELECT 1 FROM gpkg_boroughs g WHERE g.code = b.code)
+    AND EXISTS (SELECT 1 FROM :"combined_schema".:"combined_streets" s WHERE s.borough_code = b.code);
+
+SELECT 'kept municipality (has combined streets): ' || m.code || ' ' || m.name AS change
+FROM :"municipalities" m
+WHERE NOT EXISTS (SELECT 1 FROM gpkg_municipalities g WHERE g.code = m.code)
+    AND EXISTS (SELECT 1 FROM :"combined_schema".:"combined_streets" s WHERE s.municipality_code = m.code_int);
+
 -- Deletions after upserts, from children to parents, so that foreign keys are reassigned first
 DELETE FROM :"boroughs" b WHERE NOT EXISTS (SELECT 1 FROM gpkg_boroughs g WHERE g.code = b.code)
+    AND NOT EXISTS (SELECT 1 FROM :"combined_schema".:"combined_streets" s WHERE s.borough_code = b.code)
 RETURNING 'deleted arrondissement: ' || b.code || ' ' || b.name AS change;
 
 DELETE FROM :"municipalities" m WHERE NOT EXISTS (SELECT 1 FROM gpkg_municipalities g WHERE g.code = m.code)
+    AND NOT EXISTS (SELECT 1 FROM :"combined_schema".:"combined_streets" s WHERE s.municipality_code = m.code_int)
 RETURNING 'deleted municipality: ' || m.code || ' ' || m.name AS change;
 
 -- Only MRCs (AR codes) are synced: other rows of the CSV (ex: metropolitan communities CM...) are kept
