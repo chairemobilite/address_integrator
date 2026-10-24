@@ -348,6 +348,15 @@ This tool provides:
 
 For detailed usage instructions, see the [Street Name Validation CLI README](rust/backend/src/cli/street_validator_README.md).
 
+### Validation Web Interface
+
+The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it.
+
+```bash
+cd rust && cargo run --release --bin api-server  # terminal 1
+yarn build:dev                                    # terminal 2, then open the URL printed by Vite
+```
+
 ### CLI Tools Reference
 
 | Tool                           | Purpose                                           | Example Usage                                                        |

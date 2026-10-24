@@ -1,21 +1,17 @@
 {
     "compilerOptions": {
         "jsx": "react-jsx",
-        "target": "ESNext",
-        "module": "ESNext",
-        "lib": ["ES2022", "DOM"],
-        "outDir": "./dist",
-        "rootDir": "./src",
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["vite/client"],
+        "noEmit": true,
         "strict": true,
         "esModuleInterop": true,
         "skipLibCheck": true,
         "forceConsistentCasingInFileNames": true,
-        "moduleResolution": "bundler",
-        "resolveJsonModule": true,
-        "paths": {
-            "@root/*": ["./*"]
-        }
+        "resolveJsonModule": true
     },
-    "include": ["src/**/*"],
-    "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.spec.ts", "src/**/__tests__/*"]
+    "include": ["src/**/*", "vite.config.ts"]
 }
