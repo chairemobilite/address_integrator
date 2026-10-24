@@ -1,0 +1,289 @@
+//! Street validation session of one municipality, without terminal I/O (used by the web interface).
+//! Applies the same selection, ordering and similarity rules as the CLI.
+
+use anyhow::{anyhow, Result};
+use serde::Serialize;
+use shared::types::parsed_street::ParsedStreet;
+use shared::types::{CombinedStreet, CombinedStreetValidationSimplified};
+use std::collections::HashSet;
+
+use crate::cli::street_validation::combine_data_manager::{
+    get_combined_group_for_municipality, CombinedStreetGroup,
+};
+use crate::cli::street_validation::data_fetcher::fetch_all_streets_from_sources;
+use crate::cli::street_validation::helpers::{
+    calculate_potential_matches, categorize_normalizeds, find_original_name_with_priority,
+    get_osm_alt_names, get_sources_for_normalized,
+};
+use crate::cli::street_validation::input::street_search::search_streets_by_name;
+use crate::cli::street_validation::models::{
+    sort_by_specific, AllParsedStreetsByDataSource, AllStreetsByDataSource, DATA_SOURCES,
+};
+use crate::cli::street_validation::service::ValidationData;
+use crate::cli::street_validation::street_processing::process_perfect_matches;
+
+/// Maximum number of potential matches sent for a street
+const MAX_CANDIDATES: usize = 25;
+
+/// Street of the validation queue or of a search result
+#[derive(Debug, Serialize)]
+pub struct StreetSummary {
+    pub normalized: String,
+    pub name: String,
+    /// Source abbreviations (PR, QO, OSM, ODA, DGEQ, RQA)
+    pub sources: Vec<&'static str>,
+}
+
+/// Name of the street in one source
+#[derive(Debug, Serialize)]
+pub struct SourceName {
+    pub source: &'static str,
+    pub name: String,
+}
+
+/// Potential match of a street, by decreasing core similarity
+#[derive(Debug, Serialize)]
+pub struct Candidate {
+    #[serde(flatten)]
+    pub street: StreetSummary,
+    pub core_similarity: i16,
+    pub global_similarity: i16,
+}
+
+/// Everything shown to validate one street
+#[derive(Debug, Serialize)]
+pub struct StreetDetail {
+    #[serde(flatten)]
+    pub street: StreetSummary,
+    pub parsed: ParsedStreet,
+    pub names_by_source: Vec<SourceName>,
+    pub rqa_address_count: Option<i32>,
+    pub dgeq_address_count: Option<i32>,
+    /// [longitude, latitude] of a RQA address of the street
+    pub position: Option<[f64; 2]>,
+    pub osm_alt_names: Vec<String>,
+    pub combined: Option<CombinedStreet>,
+    pub validations: Vec<CombinedStreetValidationSimplified>,
+    pub candidates: Vec<Candidate>,
+}
+
+/// Validation progress of the municipality
+#[derive(Debug, Serialize)]
+pub struct SessionSummary {
+    pub municipality_code: i32,
+    /// Streets in all sources and not saved yet (saved with `save_perfect_matches`)
+    pub perfect_matches_to_save: usize,
+    /// Streets left to validate, in validation order
+    pub queue: Vec<StreetSummary>,
+}
+
+/// Source data and saved decisions of one municipality, kept while it is validated
+pub struct ValidationSession {
+    pub municipality_code: i32,
+    existing_data: CombinedStreetGroup,
+    all_streets_by_data_source: AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: AllParsedStreetsByDataSource,
+    /// Streets postponed in this session (validate later, keep current status)
+    postponed: HashSet<String>,
+}
+
+/// Categorized normalized names, see `categorize_normalizeds`
+struct Categories {
+    to_iterate: HashSet<String>,
+    to_match_with: HashSet<String>,
+    with_all_sources: HashSet<String>,
+}
+
+impl ValidationSession {
+    /// Load the streets of all sources and the saved decisions of a municipality
+    pub async fn load(municipality_code: i32) -> Result<Self> {
+        let (all_streets_by_data_source, all_parsed_streets_by_data_source) =
+            fetch_all_streets_from_sources(municipality_code).await?;
+        Ok(Self {
+            municipality_code,
+            existing_data: get_combined_group_for_municipality(municipality_code).await?,
+            all_streets_by_data_source,
+            all_parsed_streets_by_data_source,
+            postponed: HashSet::new(),
+        })
+    }
+
+    /// Reload the saved decisions, after an action
+    pub async fn reload(&mut self) -> Result<()> {
+        self.existing_data = get_combined_group_for_municipality(self.municipality_code).await?;
+        Ok(())
+    }
+
+    /// Data needed by the validation actions
+    pub fn data(&self) -> ValidationData<'_> {
+        ValidationData {
+            municipality_code: self.municipality_code,
+            existing_data: &self.existing_data,
+            all_streets_by_data_source: &self.all_streets_by_data_source,
+            all_parsed_streets_by_data_source: &self.all_parsed_streets_by_data_source,
+        }
+    }
+
+    /// Hide a street until the session ends, without saving anything
+    pub fn postpone(&mut self, normalized: &str) {
+        self.postponed.insert(normalized.to_string());
+    }
+
+    fn categories(&self) -> Categories {
+        let all_normalizeds: HashSet<String> = self
+            .all_parsed_streets_by_data_source
+            .values()
+            .flat_map(|streets| streets.keys().cloned())
+            .collect();
+        let (_, to_iterate, to_match_with, with_all_sources, _, _) = categorize_normalizeds(
+            &all_normalizeds,
+            &self.all_parsed_streets_by_data_source,
+            &self.existing_data,
+            false,
+            true,
+        );
+        Categories {
+            to_iterate,
+            to_match_with,
+            with_all_sources,
+        }
+    }
+
+    fn summary_of(&self, normalized: &str) -> StreetSummary {
+        let sources =
+            get_sources_for_normalized(normalized, &self.all_parsed_streets_by_data_source);
+        StreetSummary {
+            normalized: normalized.to_string(),
+            name: find_original_name_with_priority(
+                normalized,
+                &self.all_parsed_streets_by_data_source,
+            )
+            .unwrap_or_else(|| normalized.to_string()),
+            // DATA_SOURCES order, so that the abbreviations are always listed in the same order
+            sources: DATA_SOURCES
+                .iter()
+                .filter(|ds| sources.iter().any(|s| s == ds.normal))
+                .map(|ds| ds.abbreviation)
+                .collect(),
+        }
+    }
+
+    fn perfect_matches_to_save(&self, categories: &Categories) -> Vec<String> {
+        categories
+            .with_all_sources
+            .iter()
+            .filter(|normalized| !self.existing_data.has_combined(normalized))
+            .cloned()
+            .collect()
+    }
+
+    /// Validation progress and queue of streets left to validate
+    pub fn summary(&self) -> SessionSummary {
+        let categories = self.categories();
+        let to_iterate: Vec<String> = categories
+            .to_iterate
+            .iter()
+            .filter(|normalized| !self.postponed.contains(*normalized))
+            .cloned()
+            .collect();
+        SessionSummary {
+            municipality_code: self.municipality_code,
+            perfect_matches_to_save: self.perfect_matches_to_save(&categories).len(),
+            queue: sort_by_specific(&to_iterate, &self.all_parsed_streets_by_data_source)
+                .iter()
+                .map(|normalized| self.summary_of(normalized))
+                .collect(),
+        }
+    }
+
+    /// Save the streets present in all sources (keep), as the CLI does at start
+    pub async fn save_perfect_matches(&mut self) -> Result<()> {
+        let to_save: HashSet<String> = self
+            .perfect_matches_to_save(&self.categories())
+            .into_iter()
+            .collect();
+        process_perfect_matches(
+            &to_save,
+            &self.all_parsed_streets_by_data_source,
+            &self.all_streets_by_data_source,
+            self.municipality_code,
+            &self.existing_data,
+        )
+        .await?;
+        self.reload().await
+    }
+
+    /// Streets whose name in any source contains `query`, among the possible match targets
+    pub fn search(&self, query: &str) -> Vec<StreetSummary> {
+        search_streets_by_name(
+            query,
+            &self.all_parsed_streets_by_data_source,
+            &self.all_streets_by_data_source,
+            &self.categories().to_match_with,
+        )
+        .iter()
+        .map(|result| self.summary_of(&result.normalized))
+        .collect()
+    }
+
+    /// Everything shown to validate one street
+    pub fn street(&self, normalized: &str) -> Result<StreetDetail> {
+        let parsed = self
+            .all_parsed_streets_by_data_source
+            .values()
+            .find_map(|streets| streets.get(normalized))
+            .ok_or_else(|| anyhow!("Unknown street: {normalized}"))?
+            .clone();
+        let names_by_source = DATA_SOURCES
+            .iter()
+            .filter_map(|ds| {
+                let street = self
+                    .all_parsed_streets_by_data_source
+                    .get(ds.normal)?
+                    .get(normalized)?;
+                Some(SourceName {
+                    source: ds.abbreviation,
+                    name: street.original.clone(),
+                })
+            })
+            .collect();
+        let rqa = self.all_streets_by_data_source.rqa.get(normalized);
+        let candidates = calculate_potential_matches(
+            normalized,
+            &self.categories().to_match_with,
+            &self.all_parsed_streets_by_data_source,
+        )
+        .into_iter()
+        .take(MAX_CANDIDATES)
+        .map(|(candidate, core, global)| Candidate {
+            street: self.summary_of(&candidate),
+            core_similarity: core,
+            global_similarity: global,
+        })
+        .collect();
+
+        Ok(StreetDetail {
+            street: self.summary_of(normalized),
+            parsed,
+            names_by_source,
+            rqa_address_count: rqa.and_then(|street| street.address_count),
+            dgeq_address_count: self
+                .all_streets_by_data_source
+                .dgeq
+                .get(normalized)
+                .and_then(|street| street.address_count),
+            position: rqa.and_then(|street| Some([street.longitude?, street.latitude?])),
+            osm_alt_names: get_osm_alt_names(
+                normalized,
+                &self.all_streets_by_data_source.openstreetmap,
+            ),
+            combined: self.existing_data.get_combined_street(normalized).cloned(),
+            validations: self
+                .existing_data
+                .get_validations_simplified_for_old_normalized(normalized)
+                .cloned()
+                .unwrap_or_default(),
+            candidates,
+        })
+    }
+}

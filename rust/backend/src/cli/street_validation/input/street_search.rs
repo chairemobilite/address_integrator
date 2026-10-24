@@ -198,7 +198,7 @@ pub async fn get_street_search_input(
 
 /// Search for streets by name pattern across all data sources
 /// Returns a vector of matching streets with their information
-fn search_streets_by_name(
+pub fn search_streets_by_name(
     search_term: &str,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     _all_streets_by_data_source: &AllStreetsByDataSource,

@@ -1,4 +1,4 @@
-#[derive(Debug, Default, PartialEq, Eq, Clone)]
+#[derive(Debug, Default, PartialEq, Eq, Clone, serde::Serialize)]
 pub struct ParsedStreet {
     pub municipality_code: i32,
     pub original: String,
