@@ -1,22 +1,19 @@
 use anyhow::Result;
 use colored::*;
-use shared::types::CombinedStreetValidationType;
 use std::io::{self, Write};
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::helpers::get_sources_for_normalized;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::db::combined::queries::{upsert_combined, upsert_validation};
-use shared::types::combined_streets::CombinedStreet;
+use crate::cli::street_validation::service::ValidationData;
 
 /// Process "edit" action for a street - allows user to manually correct the street name
 pub async fn process_edit_action(
     street_name: &str,
     normalized: &str,
-    sources: &Vec<String>,
+    _sources: &Vec<String>,
     municipality_code: i32,
     existing_data: &CombinedStreetGroup,
-    _all_streets_by_data_source: &AllStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> Result<()> {
     println!("\n--- Edit Street Name ---");
@@ -64,314 +61,18 @@ pub async fn process_edit_action(
         corrected_parsed.normalized.dimmed()
     );
 
-    // Check if there's already a combined street for this normalized name
-    if let Some(existing_combined_street) = existing_data.get_combined_street(normalized) {
-        // Case 1: Combined street already exists - update it
-        println!("  Updating existing combined street");
-
-        update_existing_combined_street(
-            existing_combined_street.id.unwrap(),
-            &corrected_parsed,
-            all_parsed_streets_by_data_source,
-            normalized,
-        )
-        .await?;
-
-        // Create edit validation
-        create_edit_validation(
-            street_name,
-            &corrected_name,
-            existing_combined_street.id.unwrap(),
-            municipality_code,
-            sources,
-        )
-        .await?;
-    } else {
-        // Case 2: Combined street doesn't exist - create a new one
-        println!(
-            "  {} Creating new combined street with corrected name",
-            "🆕".yellow()
-        );
-
-        let combined_street_id = create_combined_street_with_corrected_name(
-            &corrected_parsed,
-            all_parsed_streets_by_data_source,
-            normalized,
-        )
-        .await?;
-
-        // Create edit validation
-        create_edit_validation(
-            street_name,
-            &corrected_name,
-            combined_street_id,
-            municipality_code,
-            sources,
-        )
-        .await?;
-    }
-
-    println!("  {} Edit action completed successfully", "✅".green());
-    Ok(())
-}
-
-/// Update an existing combined street with the corrected name
-async fn update_existing_combined_street(
-    combined_street_id: i32,
-    corrected_parsed: &shared::types::parsed_street::ParsedStreet,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    original_normalized: &str,
-) -> Result<()> {
-    // Determine which sources this street appears in
-    let sources_for_normalized =
-        get_sources_for_normalized(original_normalized, all_parsed_streets_by_data_source);
-
-    let is_in_pr = sources_for_normalized.contains(&"Property Registry".to_string());
-    let is_in_qo = sources_for_normalized.contains(&"Quebec Odonyms".to_string());
-    let is_in_osm = sources_for_normalized.contains(&"OpenStreetMap".to_string());
-    let is_in_oda = sources_for_normalized.contains(&"Statistics Canada ODA".to_string());
-    let is_in_dgeq = sources_for_normalized.contains(&"DGEQ".to_string());
-    let is_in_rqa = sources_for_normalized.contains(&"RQA".to_string());
-
-    // Get original names from sources for the source-specific fields
-    let pr_name = if is_in_pr {
-        all_parsed_streets_by_data_source
-            .get("Property Registry")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let osm_name = if is_in_osm {
-        all_parsed_streets_by_data_source
-            .get("OpenStreetMap")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let rqa_name = if is_in_rqa {
-        all_parsed_streets_by_data_source
-            .get("RQA")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let oda_name = if is_in_oda {
-        all_parsed_streets_by_data_source
-            .get("Statistics Canada ODA")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let qo_name = if is_in_qo {
-        all_parsed_streets_by_data_source
-            .get("Quebec Odonyms")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    // Note: DGEQ odonym_no_sequence would need to be fetched from all_streets_by_data_source
-    // but we don't have access to it in this function. For now, we'll leave it as None.
-    let dgeq_odonym_no_sequence = None;
-
-    // Create updated combined street with corrected parsed data
-    let mut updated_street = CombinedStreet::new(corrected_parsed)
-        .with_sources(
-            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
-        )
-        .with_source_names(
-            pr_name,
-            osm_name,
-            rqa_name,
-            oda_name,
-            qo_name,
-            dgeq_odonym_no_sequence,
-        );
-
-    // Set the ID for updating existing record
-    updated_street.id = Some(combined_street_id);
-
-    // Update the street
-    let (combined_id, operation) = upsert_combined(&updated_street).await?;
-
-    let operation_verb = match operation {
-        "insert" => "created",
-        "update" => "updated",
-        _ => "processed",
-    };
-
-    println!(
-        "    {} Combined street {} with ID: {}",
-        "✓".green(),
-        operation_verb,
-        combined_id
-    );
-
-    Ok(())
-}
-
-/// Create a new combined street with the corrected name
-async fn create_combined_street_with_corrected_name(
-    corrected_parsed: &shared::types::parsed_street::ParsedStreet,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    original_normalized: &str,
-) -> Result<i32> {
-    // Determine which sources this street appears in
-    let sources_for_normalized =
-        get_sources_for_normalized(original_normalized, all_parsed_streets_by_data_source);
-
-    let is_in_pr = sources_for_normalized.contains(&"Property Registry".to_string());
-    let is_in_qo = sources_for_normalized.contains(&"Quebec Odonyms".to_string());
-    let is_in_osm = sources_for_normalized.contains(&"OpenStreetMap".to_string());
-    let is_in_oda = sources_for_normalized.contains(&"Statistics Canada ODA".to_string());
-    let is_in_dgeq = sources_for_normalized.contains(&"DGEQ".to_string());
-    let is_in_rqa = sources_for_normalized.contains(&"RQA".to_string());
-
-    // Get original names from sources for the source-specific fields
-    let pr_name = if is_in_pr {
-        all_parsed_streets_by_data_source
-            .get("Property Registry")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let osm_name = if is_in_osm {
-        all_parsed_streets_by_data_source
-            .get("OpenStreetMap")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let rqa_name = if is_in_rqa {
-        all_parsed_streets_by_data_source
-            .get("RQA")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let oda_name = if is_in_oda {
-        all_parsed_streets_by_data_source
-            .get("Statistics Canada ODA")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    let qo_name = if is_in_qo {
-        all_parsed_streets_by_data_source
-            .get("Quebec Odonyms")
-            .and_then(|data| data.get(original_normalized))
-            .map(|parsed| parsed.original.as_str())
-    } else {
-        None
-    };
-
-    // Note: DGEQ odonym_no_sequence would need to be fetched from all_streets_by_data_source
-    let dgeq_odonym_no_sequence = None;
-
-    // Create new combined street with corrected parsed data
-    let new_street = CombinedStreet::new(corrected_parsed)
-        .with_sources(
-            is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
-        )
-        .with_source_names(
-            pr_name,
-            osm_name,
-            rqa_name,
-            oda_name,
-            qo_name,
-            dgeq_odonym_no_sequence,
-        );
-
-    // Insert the street
-    let (street_id, operation) = upsert_combined(&new_street).await?;
-
-    let operation_verb = match operation {
-        "insert" => "created",
-        "update" => "updated",
-        _ => "processed",
-    };
-
-    println!(
-        "    {} Combined street {} with ID: {}",
-        "✓".green(),
-        operation_verb,
-        street_id
-    );
-
-    Ok(street_id)
-}
-
-/// Create an edit validation action
-async fn create_edit_validation(
-    original_street_name: &str,
-    corrected_street_name: &str,
-    combined_street_id: i32,
-    municipality_code: i32,
-    sources: &Vec<String>,
-) -> Result<()> {
-    use crate::utils::street_names::parse_street;
-    use shared::types::combined_street_validations::CombinedStreetValidation;
-
-    // Parse both street names to get their normalized forms
-    let original_parsed = parse_street(original_street_name, municipality_code)?;
-    let corrected_parsed = parse_street(corrected_street_name, municipality_code)?;
-
-    // Determine which sources this street appears in
-    let is_in_pr = sources.contains(&"Property Registry".to_string());
-    let is_in_qo = sources.contains(&"Quebec Odonyms".to_string());
-    let is_in_osm = sources.contains(&"OpenStreetMap".to_string());
-    let is_in_oda = sources.contains(&"Statistics Canada ODA".to_string());
-    let is_in_dgeq = sources.contains(&"DGEQ".to_string());
-    let is_in_rqa = sources.contains(&"RQA".to_string());
-
-    // Create validation record using normalized names
-    let validation = CombinedStreetValidation::new(
-        CombinedStreetValidationType::Edit,
+    let data = ValidationData {
         municipality_code,
-        Some(&original_parsed.normalized),
-        Some(&corrected_parsed.normalized),
-    )
-    .with_related_sources(
-        is_in_pr, is_in_qo, is_in_osm, is_in_oda, is_in_dgeq, is_in_rqa,
-    )
-    .with_action_details(&format!(
-        "User manually edited: {} -> {}",
-        original_street_name, corrected_street_name
-    ))
-    .with_combined_id(combined_street_id);
-
-    // Save the validation
-    let (validation_id, query_operation) = upsert_validation(&validation).await?;
-
-    let validation_verb = match query_operation {
-        "insert" => "saved",
-        "update" => "updated",
-        _ => "processed",
+        existing_data,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
     };
+    let combined_street_id = data.edit(normalized, &corrected_name).await?;
 
     println!(
-        "    {} Edit validation {} with ID: {}",
-        "✓".green(),
-        validation_verb,
-        validation_id
+        "  {} Edit action completed successfully (combined street ID: {})",
+        "✅".green(),
+        combined_street_id
     );
-
     Ok(())
 }
