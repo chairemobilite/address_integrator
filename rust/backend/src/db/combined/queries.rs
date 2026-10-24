@@ -2,7 +2,7 @@ use anyhow::Result;
 use dialoguer::{theme::ColorfulTheme, Confirm};
 use shared::types::combined_street_validations::CombinedStreetValidation;
 use shared::types::{CombinedStreet, CombinedStreetSimplified, CombinedStreetValidationSimplified};
-use sqlx::postgres::PgRow;
+use sqlx::postgres::{PgConnection, PgRow};
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 
@@ -12,10 +12,7 @@ use crate::db::combined::connection::{
 use crate::db::get_shared_pool;
 
 /// Insert a new combined street record into the database
-pub async fn insert_combined(
-    street: &CombinedStreet,
-    pool: &sqlx::Pool<sqlx::Postgres>,
-) -> Result<i32> {
+pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -> Result<i32> {
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -82,16 +79,18 @@ pub async fn insert_combined(
         .bind(street.is_errored)
         .bind(&street.error_reason)
         .bind(street.is_missing_discriminator)
-        .fetch_one(pool)
+        .fetch_one(conn)
         .await?;
 
     Ok(record.get("id"))
 }
 
 /// Record a street validation action in the database
-pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32> {
+pub async fn insert_validation(
+    action: &CombinedStreetValidation,
+    conn: &mut PgConnection,
+) -> Result<i32> {
     let table = get_full_combined_street_validations_table();
-    let pool = get_shared_pool(None).await;
 
     let query = format!(
         r#"
@@ -121,7 +120,7 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
         .bind(action.related_to_rqa)
         .bind(&action.old_normalized)
         .bind(&action.new_normalized)
-        .fetch_one(&pool)
+        .fetch_one(conn)
         .await?;
 
     Ok(record.get("id"))
@@ -129,8 +128,16 @@ pub async fn insert_validation(action: &CombinedStreetValidation) -> Result<i32>
 
 /// Insert or update a validation record
 pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32, &'static str)> {
+    let mut conn = get_shared_pool(None).await.acquire().await?;
+    upsert_validation_with_connection(action, &mut conn).await
+}
+
+/// Insert or update a validation record on the given connection (or transaction)
+pub async fn upsert_validation_with_connection(
+    action: &CombinedStreetValidation,
+    conn: &mut PgConnection,
+) -> Result<(i32, &'static str)> {
     let table = get_full_combined_street_validations_table();
-    let pool = get_shared_pool(None).await;
 
     // Check if validation already exists for this combination
     let check_query = format!(
@@ -146,7 +153,7 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
         .bind(action.combined_street_id)
         .bind(action.municipality_code)
         .bind(&action.old_normalized)
-        .fetch_optional(&pool)
+        .fetch_optional(&mut *conn)
         .await?;
 
     if let Some(row) = maybe_existing {
@@ -184,13 +191,13 @@ pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32
             .bind(action.related_to_rqa)
             .bind(&action.new_normalized)
             .bind(id)
-            .execute(&pool)
+            .execute(&mut *conn)
             .await?;
 
         Ok((id, "update"))
     } else {
         // Validation doesn't exist, insert new
-        let id = insert_validation(action).await?;
+        let id = insert_validation(action, conn).await?;
         Ok((id, "insert"))
     }
 }
@@ -651,7 +658,15 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
 
 /// Insert or update a combined street record
 pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static str)> {
-    let pool = get_shared_pool(None).await;
+    let mut conn = get_shared_pool(None).await.acquire().await?;
+    upsert_combined_with_connection(street, &mut conn).await
+}
+
+/// Insert or update a combined street record on the given connection (or transaction)
+pub async fn upsert_combined_with_connection(
+    street: &CombinedStreet,
+    conn: &mut PgConnection,
+) -> Result<(i32, &'static str)> {
     let table = get_full_combined_streets_table();
 
     // Check if street already exists for this municipality and normalized name
@@ -667,7 +682,7 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
     let maybe_existing = sqlx::query(&check_query)
         .bind(street.municipality_code)
         .bind(&street.normalized)
-        .fetch_optional(&pool)
+        .fetch_optional(&mut *conn)
         .await?;
 
     if let Some(row) = maybe_existing {
@@ -757,13 +772,13 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
             .bind(&street.error_reason)
             .bind(street.is_missing_discriminator)
             .bind(id)
-            .execute(&pool)
+            .execute(&mut *conn)
             .await?;
 
         Ok((id, "update"))
     } else {
         // Street doesn't exist, insert new
-        let id = insert_combined(street, &pool).await?;
+        let id = insert_combined(street, conn).await?;
         Ok((id, "insert"))
     }
 }
