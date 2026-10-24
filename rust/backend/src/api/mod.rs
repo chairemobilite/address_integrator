@@ -1,4 +1,5 @@
 pub mod municipalities;
+pub mod street_validation;
 
 use axum::Router;
 use serde::Serialize;
@@ -33,6 +34,7 @@ pub fn router() -> Router {
     let (layer, io) = SocketIo::new_layer();
     io.ns("/", async |socket: SocketRef| {
         municipalities::register(&socket);
+        street_validation::register(&socket);
     });
     Router::new().layer(layer)
 }
