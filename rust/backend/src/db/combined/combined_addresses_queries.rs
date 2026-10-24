@@ -33,11 +33,11 @@ pub async fn insert_combined_address_with_transaction(
             combined_street_id, unit_number, civic_number, civic_number_suffix,
             municipality_code, postal_code, postal_municipality_name, is_in_pr, is_in_dgeq, is_in_osm,
             is_in_rqa, is_in_oda, is_in_cp, dgeq_no_sequence,
-            stat_can_oda_id, stat_can_oda_original_id, canada_post_id,
+            stat_can_oda_original_id, canada_post_id,
             canada_post_full_address, geog, updated_at, rqa_id
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-            ST_GeogFromText($19), NULL, $20
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+            ST_GeogFromText($18), NULL, $19
         )
         RETURNING id
         "#,
@@ -59,7 +59,6 @@ pub async fn insert_combined_address_with_transaction(
         .bind(address.is_in_oda)
         .bind(address.is_in_cp)
         .bind(address.dgeq_no_sequence)
-        .bind(address.stat_can_oda_id)
         .bind(&address.stat_can_oda_original_id)
         .bind(&address.canada_post_id)
         .bind(&address.canada_post_full_address)
@@ -101,25 +100,6 @@ async fn insert_join_table_records_with_transaction(
     let combined_addresses_table =
         config::get_env_value("DB_COMBINED_TABLE_ADDRESSES", "combined_addresses");
 
-    // Insert Property Registry address IDs
-    for pr_address_id in &address.pr_address_ids {
-        let pr_ids_table = format!("{}_pr_ids", combined_addresses_table);
-        let query = format!(
-            r#"
-            INSERT INTO "{}"."{}" (combined_address_id, pr_address_id)
-            VALUES ($1, $2)
-            ON CONFLICT (combined_address_id, pr_address_id) DO NOTHING
-            "#,
-            schema, pr_ids_table
-        );
-
-        sqlx::query(&query)
-            .bind(combined_address_id)
-            .bind(pr_address_id)
-            .execute(&mut **transaction)
-            .await?;
-    }
-
     // Insert Property Registry id_provincs
     for pr_id_provinc in &address.pr_id_provincs {
         let pr_id_provincs_table = format!("{}_pr_id_provincs", combined_addresses_table);
@@ -135,25 +115,6 @@ async fn insert_join_table_records_with_transaction(
         sqlx::query(&query)
             .bind(combined_address_id)
             .bind(pr_id_provinc)
-            .execute(&mut **transaction)
-            .await?;
-    }
-
-    // Insert OSM internal IDs
-    for osm_internal_id in &address.osm_internal_ids {
-        let osm_int_ids_table = format!("{}_osm_int_ids", combined_addresses_table);
-        let query = format!(
-            r#"
-            INSERT INTO "{}"."{}" (combined_address_id, osm_internal_id)
-            VALUES ($1, $2)
-            ON CONFLICT (combined_address_id, osm_internal_id) DO NOTHING
-            "#,
-            schema, osm_int_ids_table
-        );
-
-        sqlx::query(&query)
-            .bind(combined_address_id)
-            .bind(osm_internal_id)
             .execute(&mut **transaction)
             .await?;
     }

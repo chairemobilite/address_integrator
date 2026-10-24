@@ -18,13 +18,10 @@ pub struct UniqueAddress {
     pub pr_match_type: Option<String>,
     // Foreign key references to original data sources (1:1 relationships)
     pub dgeq_no_sequence: Option<i32>,
-    pub stat_can_oda_id: Option<i32>,
     pub stat_can_oda_original_id: Option<String>,
     // Collections for many-to-many relationships (join tables)
-    pub pr_address_ids: Vec<i32>,
     pub pr_id_provincs: Vec<String>,
     pub rqa_ids: Vec<String>,
-    pub osm_internal_ids: Vec<i32>,
     pub osm_ids: Vec<String>,
     pub rqa_latitude: Option<f64>,
     pub rqa_longitude: Option<f64>,
@@ -66,12 +63,9 @@ impl UniqueAddress {
             postal_municipality_name: None,
             pr_match_type: None,
             dgeq_no_sequence: None,
-            stat_can_oda_id: None,
             stat_can_oda_original_id: None,
-            pr_address_ids: Vec::new(),
             pr_id_provincs: Vec::new(),
             rqa_ids: Vec::new(),
-            osm_internal_ids: Vec::new(),
             osm_ids: Vec::new(),
             rqa_latitude: None,
             rqa_longitude: None,
@@ -103,12 +97,9 @@ impl UniqueAddress {
             postal_municipality_name,
             pr_match_type: None,
             dgeq_no_sequence: None,
-            stat_can_oda_id: None,
             stat_can_oda_original_id: None,
-            pr_address_ids: Vec::new(),
             pr_id_provincs: Vec::new(),
             rqa_ids: Vec::new(),
-            osm_internal_ids: Vec::new(),
             osm_ids: Vec::new(),
             rqa_latitude: None,
             rqa_longitude: None,
@@ -139,34 +130,15 @@ impl UniqueAddress {
         }
     }
 
-    pub fn add_pr_address_reference(&mut self, address_id: i32) {
-        if !self.pr_address_ids.contains(&address_id) {
-            self.pr_address_ids.push(address_id);
-        }
-    }
-
     pub fn add_pr_id_provinc_reference(&mut self, id_provinc: String) {
         if !self.pr_id_provincs.contains(&id_provinc) {
             self.pr_id_provincs.push(id_provinc);
         }
     }
 
-    pub fn add_osm_internal_reference(&mut self, internal_id: i32) {
-        if !self.osm_internal_ids.contains(&internal_id) {
-            self.osm_internal_ids.push(internal_id);
-        }
-    }
-
     pub fn add_osm_id_reference(&mut self, osm_id: String) {
         if !self.osm_ids.contains(&osm_id) {
             self.osm_ids.push(osm_id);
-        }
-    }
-
-    pub fn add_stat_can_oda_reference(&mut self, id: i32, original_id: Option<String>) {
-        self.stat_can_oda_id = Some(id);
-        if let Some(orig_id) = original_id {
-            self.stat_can_oda_original_id = Some(orig_id);
         }
     }
 
@@ -260,11 +232,7 @@ impl UniqueAddress {
         )
     }
 
-    pub fn can_auto_save(
-        &self,
-        require_canada_post: bool,
-        is_valid_in_canada_post: bool,
-    ) -> bool {
+    pub fn can_auto_save(&self, require_canada_post: bool, is_valid_in_canada_post: bool) -> bool {
         self.meets_save_criteria(require_canada_post, is_valid_in_canada_post)
             && self.is_within_auto_save_distance()
     }
@@ -321,19 +289,11 @@ impl UniqueAddress {
         if self.dgeq_no_sequence.is_none() && other.dgeq_no_sequence.is_some() {
             self.dgeq_no_sequence = other.dgeq_no_sequence;
         }
-        if self.stat_can_oda_id.is_none() && other.stat_can_oda_id.is_some() {
-            self.stat_can_oda_id = other.stat_can_oda_id;
-        }
         if self.stat_can_oda_original_id.is_none() && other.stat_can_oda_original_id.is_some() {
             self.stat_can_oda_original_id = other.stat_can_oda_original_id.clone();
         }
 
         // Merge many-to-many collections (append unique values)
-        for id in &other.pr_address_ids {
-            if !self.pr_address_ids.contains(id) {
-                self.pr_address_ids.push(*id);
-            }
-        }
         for id in &other.pr_id_provincs {
             if !self.pr_id_provincs.contains(id) {
                 self.pr_id_provincs.push(id.clone());
@@ -342,11 +302,6 @@ impl UniqueAddress {
         for id in &other.rqa_ids {
             if !self.rqa_ids.contains(id) {
                 self.rqa_ids.push(id.clone());
-            }
-        }
-        for id in &other.osm_internal_ids {
-            if !self.osm_internal_ids.contains(id) {
-                self.osm_internal_ids.push(*id);
             }
         }
         for id in &other.osm_ids {
@@ -544,10 +499,7 @@ pub fn save_criteria_label(_require_canada_post: bool) -> &'static str {
 mod tests {
     use super::*;
 
-    fn address_with_sources(
-        postal_code: Option<&str>,
-        sources: &[&str],
-    ) -> UniqueAddress {
+    fn address_with_sources(postal_code: Option<&str>, sources: &[&str]) -> UniqueAddress {
         let mut address = UniqueAddress::new_with_postal(
             10,
             None,

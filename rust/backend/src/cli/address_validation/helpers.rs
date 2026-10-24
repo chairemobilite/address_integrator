@@ -240,13 +240,8 @@ pub async fn process_street_validation_with_filter(
         );
 
         if !validation_results.is_empty() {
-            confirm_save_addresses(
-                street,
-                &validation_results,
-                confirm,
-                require_canada_post,
-            )
-            .await?;
+            confirm_save_addresses(street, &validation_results, confirm, require_canada_post)
+                .await?;
         } else if !filtered_addresses.is_empty() {
             // Only filtered addresses - all addresses already saved, skip automatically
             println!("   ✅ All addresses for this street already validated and saved. Continuing automatically...");
@@ -335,7 +330,7 @@ pub async fn process_street_validation_resave_mode(
     // Count addresses with PR foreign keys BEFORE processing
     let addresses_with_pr_fks: Vec<_> = addresses
         .iter()
-        .filter(|addr| !addr.pr_address_ids.is_empty() || !addr.pr_id_provincs.is_empty())
+        .filter(|addr| !addr.pr_id_provincs.is_empty())
         .collect();
 
     println!(
@@ -379,18 +374,14 @@ pub async fn process_street_validation_resave_mode(
                 );
 
                 // Count and report foreign keys that were saved
-                let total_pr_address_ids: usize = pr_results
-                    .iter()
-                    .map(|r| r.address.pr_address_ids.len())
-                    .sum();
                 let total_pr_id_provincs: usize = pr_results
                     .iter()
                     .map(|r| r.address.pr_id_provincs.len())
                     .sum();
 
                 println!(
-                    "    📋 Saved {} PR address IDs and {} PR id_provincs to join tables",
-                    total_pr_address_ids, total_pr_id_provincs
+                    "    📋 Saved {} PR id_provincs to join tables",
+                    total_pr_id_provincs
                 );
             }
             Err(e) => {

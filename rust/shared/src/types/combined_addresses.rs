@@ -25,7 +25,6 @@ pub struct CombinedAddress {
 
     // Foreign key references
     pub dgeq_no_sequence: Option<i32>,
-    pub stat_can_oda_id: Option<i32>,
     pub stat_can_oda_original_id: Option<String>,
 
     // Canada Post data
@@ -37,9 +36,7 @@ pub struct CombinedAddress {
 
     // Collections for many-to-many relationships (not stored in main table, but used for join tables)
     pub rqa_id: Option<String>,
-    pub pr_address_ids: Vec<i32>,
     pub pr_id_provincs: Vec<String>,
-    pub osm_internal_ids: Vec<i32>,
     pub osm_ids: Vec<String>,
 }
 
@@ -76,7 +73,6 @@ impl CombinedAddress {
 
             // Foreign key references from the original data sources
             dgeq_no_sequence: unique_address.dgeq_no_sequence,
-            stat_can_oda_id: unique_address.stat_can_oda_id,
             stat_can_oda_original_id: unique_address.stat_can_oda_original_id.clone(),
 
             // Canada Post data
@@ -86,9 +82,7 @@ impl CombinedAddress {
             geog: unique_address.pr_geog_wkt(),
             rqa_id: unique_address.rqa_ids.first().cloned(),
 
-            pr_address_ids: unique_address.pr_address_ids.clone(),
             pr_id_provincs: unique_address.pr_id_provincs.clone(),
-            osm_internal_ids: unique_address.osm_internal_ids.clone(),
             osm_ids: unique_address.osm_ids.clone(),
         }
     }
@@ -199,15 +193,12 @@ mod tests {
             is_in_oda,
             is_in_cp,
             dgeq_no_sequence: None,
-            stat_can_oda_id: None,
             stat_can_oda_original_id: None,
             canada_post_id: None,
             canada_post_full_address: None,
             geog: None,
             rqa_id: None,
-            pr_address_ids: vec![],
             pr_id_provincs: vec![],
-            osm_internal_ids: vec![],
             osm_ids: vec![],
         }
     }

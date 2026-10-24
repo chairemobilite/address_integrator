@@ -142,7 +142,10 @@ pub async fn fetch_rqa_first_unitless_addresses_for_street(
     let mut addresses: Vec<UniqueAddress> = all_addresses.into_values().collect();
     addresses.sort_by_key(|addr| (addr.civic_number, addr.civic_number_suffix.clone()));
 
-    let with_exact_pr = addresses.iter().filter(|addr| addr.has_exact_pr_match()).count();
+    let with_exact_pr = addresses
+        .iter()
+        .filter(|addr| addr.has_exact_pr_match())
+        .count();
     let with_all_sources = addresses
         .iter()
         .filter(|addr| addr.has_all_required_sources())
@@ -254,11 +257,6 @@ pub async fn fetch_addresses_for_street(
                 }
 
                 // Transfer PR foreign keys from the matched address
-                if let Some(pr_address_id) = matched_addr.get("pr_address_id") {
-                    if let Ok(addr_id) = pr_address_id.parse::<i32>() {
-                        existing.add_pr_address_reference(addr_id);
-                    }
-                }
                 if let Some(pr_id_provinc) = matched_addr.get("pr_id_provinc") {
                     existing.add_pr_id_provinc_reference(pr_id_provinc.clone());
                 }
@@ -415,7 +413,6 @@ async fn fetch_property_registry_addresses(
             let unit_number: Option<i32> = extract_unit_number(&row)?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
             let normalized: String = row.try_get("normalized_street_name")?;
-            let pr_address_id: Option<i32> = row.try_get("id")?;
             let pr_id_provinc: Option<String> = row.try_get("id_provinc")?;
 
             let mut address = UniqueAddress::new(
@@ -430,9 +427,6 @@ async fn fetch_property_registry_addresses(
             address.pr_geog_changed_entrance_aligned =
                 optional_bool(&row, "geog_changed_entrance_aligned");
 
-            if let Some(addr_id) = pr_address_id {
-                address.pr_address_ids.push(addr_id);
-            }
             if let Some(id_prov) = pr_id_provinc {
                 address.pr_id_provincs.push(id_prov);
             }
@@ -536,7 +530,6 @@ async fn fetch_osm_addresses(
             unit_number,
             civic_number_suffix,
             normalized_street_name,
-            id,
             osm_id
         FROM {}
         WHERE municipality_code = $1
@@ -559,7 +552,6 @@ async fn fetch_osm_addresses(
             let unit_number: Option<i32> = row.try_get("unit_number")?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
             let normalized: String = row.try_get("normalized_street_name")?;
-            let internal_id: Option<i32> = row.try_get("id")?;
             let osm_id: Option<String> = row.try_get("osm_id")?;
 
             let mut address = UniqueAddress::new(
@@ -571,9 +563,6 @@ async fn fetch_osm_addresses(
             );
 
             // Set OSM foreign keys
-            if let Some(id) = internal_id {
-                address.osm_internal_ids.push(id);
-            }
             if let Some(osm_id_str) = osm_id {
                 address.osm_ids.push(osm_id_str);
             }
@@ -600,7 +589,6 @@ async fn fetch_stat_can_oda_addresses(
             unit_number,
             civic_number_suffix,
             normalized_street_name,
-            id,
             original_id
         FROM {}
         WHERE municipality_code = $1
@@ -623,7 +611,6 @@ async fn fetch_stat_can_oda_addresses(
             let unit_number: Option<i32> = row.try_get("unit_number")?;
             let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
             let normalized: String = row.try_get("normalized_street_name")?;
-            let stat_can_oda_id: Option<i32> = row.try_get("id")?;
             let original_id: Option<String> = row.try_get("original_id")?;
 
             let mut address = UniqueAddress::new(
@@ -635,7 +622,6 @@ async fn fetch_stat_can_oda_addresses(
             );
 
             // Set Statistics Canada ODA foreign keys
-            address.stat_can_oda_id = stat_can_oda_id;
             address.stat_can_oda_original_id = original_id;
 
             addresses.push(address);
