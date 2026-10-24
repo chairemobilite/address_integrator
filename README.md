@@ -240,7 +240,7 @@ Postal address data including postal codes and delivery points.
 
 ### Prerequisites
 
-- Node.js (v22+) and yarn
+- Node.js (v22+) with Corepack enabled (`corepack enable`), which provides the Yarn version pinned in `package.json` (`packageManager`)
 - PostgreSQL (v15+) with PostGIS extension
 - Rust (latest stable version)
 - Access to the data sources (some may require licensing)

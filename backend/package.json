@@ -5,7 +5,7 @@
     "type": "module",
     "scripts": {
         "build": "tsc -p ../tsconfig.build.json",
-        "start:debug": "DEBUG=express:* node dist/server.js",
+        "start:debug": "DEBUG='express:*' node dist/server.js",
         "test": "vitest",
         "compile": "yarn run clean && tsc -p tsconfig.build.json",
         "format": "prettier --write \"src/**/*.ts\"",

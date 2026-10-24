@@ -16,7 +16,7 @@
         "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
         "lint": "eslint \"**/*.{ts,tsx}\" --fix",
         "lint:check": "eslint \"**/*.{ts,tsx,json,md}\"",
-        "test": "yarn workspaces run vitest run && cd rust && RUN_INTEGRATION_TESTS=false cargo test --tests -- --test-threads=1",
+        "test": "yarn workspaces foreach -Av --exclude qc-address-validator exec vitest run && cd rust && RUN_INTEGRATION_TESTS=false cargo test --tests -- --test-threads=1",
         "test:integration": "TEST_MODE=true cd rust && RUN_INTEGRATION_TESTS=true cargo test --tests -- --test-threads=1",
         "setup:db": "yarn run setup:statCanOda && yarn run setup:rqa && yarn run setup:propertyRegistry && yarn run setup:quebecMunicipalities && yarn run setup:quebecOdonyms && yarn run setup:dgeq && yarn run setup:openStreetMap && yarn run setup:combined",
         "setup:db:test": "TEST_MODE=true yarn run setup:statCanOda:test && yarn run setup:rqa:test && yarn run setup:propertyRegistry:test && yarn run setup:quebecMunicipalities:test && yarn run setup:quebecOdonyms:test && yarn run setup:dgeq:test && yarn run setup:openStreetMap:test && yarn run setup:combined:test",
@@ -72,12 +72,14 @@
         "format": "yarn run format:rust && yarn run format:ts"
     },
     "devDependencies": {
-        "concurrently": "^9.2.0",
-        "prettier": "^3.6.2",
-        "eslint": "^9.33.0",
         "@eslint/js": "^9.33.0",
-        "globals": "^16.3.0",
         "@typescript-eslint/eslint-plugin": "^8.39.1",
-        "@typescript-eslint/parser": "^8.39.1"
-    }
+        "@typescript-eslint/parser": "^8.39.1",
+        "concurrently": "^9.2.0",
+        "eslint": "^9.33.0",
+        "globals": "^16.3.0",
+        "prettier": "^3.6.2",
+        "typescript": "^5.8.3"
+    },
+    "packageManager": "yarn@4.18.1"
 }
