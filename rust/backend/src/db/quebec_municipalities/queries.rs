@@ -5,7 +5,7 @@ use super::connection::get_full_municipalities_table;
 use crate::db::get_shared_pool;
 
 /// A municipality record for CLI display and operations
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Municipality {
     pub id: i32,
     pub code_int: Option<i32>,
@@ -93,6 +93,20 @@ pub async fn get_municipality_by_code(code_int: i32) -> Result<Option<Municipali
         code_int: row.get("code_int"),
         name: row.get("name"),
     }))
+}
+
+/// Get the municipality boundary as a GeoJSON MultiPolygon geometry (WGS84), if it exists
+pub async fn get_municipality_boundary_geojson(code_int: i32) -> Result<Option<String>> {
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        "SELECT ST_AsGeoJSON(geog::geometry, 6) AS geojson FROM {} WHERE code_int = $1 AND geog IS NOT NULL",
+        get_full_municipalities_table()
+    );
+    let row = sqlx::query(&query)
+        .bind(code_int)
+        .fetch_optional(&pool)
+        .await?;
+    Ok(row.map(|row| row.get("geojson")))
 }
 
 /// Get municipality by ID

@@ -15,6 +15,7 @@ pub mod cli {
     pub mod survey_address_matcher;
 }
 
+pub mod api;
 // Use the db module with its submodules defined in mod.rs
 pub mod db;
 pub mod mappers;
