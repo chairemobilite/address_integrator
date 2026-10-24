@@ -24,9 +24,10 @@ static NUMBER_SUFFIX_REGEXES: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| 
     map
 });
 
-// Pre-compile regex for discriminator extraction
+// Pre-compile regex for discriminator extraction: text in parentheses, at the end or before the
+// orientation (ex: RQA "Boulevard Dagenais (Fabreville) Ouest")
 static DISCRIMINATOR_REGEX: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"^(.+?)\s*\(([^)]+)\)\s*$").expect("Failed to compile discriminator regex")
+    Regex::new(r"\s*\(([^)]+)\)\s*").expect("Failed to compile discriminator regex")
 });
 
 /// Detects the language context (French vs English) based on street components
@@ -305,25 +306,24 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
 
     // Street name correction and normalization
     let corrected_name = correct_street_name(original_name);
-    // Always normalize the full name (including discriminator with parentheses)
-    let normalized = normalize_street_name(&corrected_name, true);
-
     // Extract discriminator first (before further processing)
     if let Some(captures) = DISCRIMINATOR_REGEX.captures(&corrected_name) {
-        let discriminator_part = captures.get(2).unwrap().as_str().trim();
+        let discriminator_part = captures.get(1).unwrap().as_str().trim();
         discriminator = Some(discriminator_part.to_string());
         discriminator_normalized = Some(normalize_street_name(discriminator_part, false));
     }
 
     // For parsing components, extract main part without discriminator
-    let working_corrected_name = if discriminator.is_some() {
-        if let Some(captures) = DISCRIMINATOR_REGEX.captures(&corrected_name) {
-            captures.get(1).unwrap().as_str().trim().to_string()
-        } else {
-            corrected_name.clone()
-        }
-    } else {
-        corrected_name.clone()
+    let working_corrected_name = DISCRIMINATOR_REGEX
+        .replace(&corrected_name, " ")
+        .trim()
+        .to_string();
+
+    // The normalized full name always ends with the discriminator in parentheses, wherever it is
+    // in the original name, so that all sources share the same key
+    let normalized = match &discriminator {
+        Some(d) => normalize_street_name(&format!("{} ({})", working_corrected_name, d), true),
+        None => normalize_street_name(&corrected_name, true),
     };
 
     // Word splitting - use the main part without discriminator for component parsing
