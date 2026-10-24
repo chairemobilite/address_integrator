@@ -1,0 +1,378 @@
+//! Street validation actions without terminal I/O, shared by the CLI and the web interface.
+//! Each action runs in one transaction.
+
+use anyhow::{anyhow, Result};
+use shared::types::combined_street_validations::CombinedStreetValidation;
+use shared::types::parsed_street::ParsedStreet;
+use shared::types::{CombinedStreet, CombinedStreetValidationType};
+use sqlx::PgConnection;
+
+use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
+use crate::cli::street_validation::helpers::get_sources_for_normalized;
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::street_processing::collect_source_names;
+use crate::db::combined::queries::{
+    upsert_combined_with_connection, upsert_validation_with_connection,
+};
+use crate::db::get_shared_pool;
+use crate::utils::street_names::parse_street;
+
+/// How a street is linked to another (target) street
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkKind {
+    /// The street name is wrong and is replaced by the target name
+    Replace,
+    /// The street name is an alternate name of the target street
+    AddAlternate,
+}
+
+/// Data of one municipality validation session needed to save actions
+pub struct ValidationData<'a> {
+    pub municipality_code: i32,
+    pub existing_data: &'a CombinedStreetGroup,
+    pub all_streets_by_data_source: &'a AllStreetsByDataSource,
+    pub all_parsed_streets_by_data_source: &'a AllParsedStreetsByDataSource,
+}
+
+/// Source presence flags in the order (PR, QO, OSM, ODA, DGEQ, RQA)
+type SourceFlags = (bool, bool, bool, bool, bool, bool);
+
+impl ValidationData<'_> {
+    /// Which sources contain this normalized street name
+    fn source_flags(&self, normalized: &str) -> SourceFlags {
+        let sources =
+            get_sources_for_normalized(normalized, self.all_parsed_streets_by_data_source);
+        let has = |source: &str| sources.iter().any(|s| s == source);
+        (
+            has("Property Registry"),
+            has("Quebec Odonyms"),
+            has("OpenStreetMap"),
+            has("Statistics Canada ODA"),
+            has("DGEQ"),
+            has("RQA"),
+        )
+    }
+
+    /// Parsed street of a normalized name, from the first source that contains it
+    fn parsed_street(&self, normalized: &str) -> Result<&ParsedStreet> {
+        self.all_parsed_streets_by_data_source
+            .values()
+            .find_map(|streets| streets.get(normalized))
+            .ok_or_else(|| anyhow!("Could not find parsed street for: {normalized}"))
+    }
+
+    /// Combined street named after `parsed`, with the source flags and names of `source_normalized`
+    pub fn combined_street(
+        &self,
+        source_normalized: &str,
+        parsed: &ParsedStreet,
+    ) -> CombinedStreet {
+        let (pr, qo, osm, oda, dgeq, rqa) = self.source_flags(source_normalized);
+        let (pr_name, osm_name, rqa_name, oda_name, qo_name, dgeq_no) = collect_source_names(
+            source_normalized,
+            self.all_parsed_streets_by_data_source,
+            self.all_streets_by_data_source,
+        );
+        CombinedStreet::new(parsed)
+            .with_sources(pr, qo, osm, oda, dgeq, rqa)
+            .with_source_names(
+                pr_name.as_deref(),
+                osm_name.as_deref(),
+                rqa_name.as_deref(),
+                oda_name.as_deref(),
+                qo_name.as_deref(),
+                dgeq_no,
+            )
+    }
+
+    /// Validation record of `old_normalized`, related to the sources of `old_normalized`
+    fn validation(
+        &self,
+        action: CombinedStreetValidationType,
+        old_normalized: &str,
+        new_normalized: Option<&str>,
+        combined_street_id: i32,
+        details: &str,
+    ) -> CombinedStreetValidation {
+        let (pr, qo, osm, oda, dgeq, rqa) = self.source_flags(old_normalized);
+        CombinedStreetValidation::new(
+            action,
+            self.municipality_code,
+            Some(old_normalized),
+            new_normalized,
+        )
+        .with_related_sources(pr, qo, osm, oda, dgeq, rqa)
+        .with_action_details(details)
+        .with_combined_id(combined_street_id)
+    }
+
+    /// Id of the existing combined street, or of a new one created from the sources
+    async fn ensure_combined(
+        &self,
+        normalized: &str,
+        conn: &mut PgConnection,
+    ) -> Result<(i32, bool)> {
+        if let Some(id) = self
+            .existing_data
+            .get_combined_street(normalized)
+            .and_then(|street| street.id)
+        {
+            return Ok((id, false));
+        }
+        let street = self.combined_street(normalized, self.parsed_street(normalized)?);
+        let (id, _) = upsert_combined_with_connection(&street, conn).await?;
+        Ok((id, true))
+    }
+
+    /// Keep the street name as is
+    /// Returns the combined street id
+    pub async fn keep(&self, normalized: &str) -> Result<i32> {
+        self.save_on_own_street(
+            normalized,
+            CombinedStreetValidationType::Keep,
+            "User selected to keep this street name",
+        )
+        .await
+    }
+
+    /// Mark the street as proposed or under construction, to recheck in the future
+    /// Returns the combined street id
+    pub async fn future(&self, normalized: &str) -> Result<i32> {
+        self.save_on_own_street(
+            normalized,
+            CombinedStreetValidationType::Future,
+            "Marked as proposed or under construction - recheck in the future",
+        )
+        .await
+    }
+
+    async fn save_on_own_street(
+        &self,
+        normalized: &str,
+        action: CombinedStreetValidationType,
+        details: &str,
+    ) -> Result<i32> {
+        let mut tx = get_shared_pool(None).await.begin().await?;
+        let (id, _) = self.ensure_combined(normalized, &mut tx).await?;
+        let validation = self.validation(action, normalized, None, id, details);
+        upsert_validation_with_connection(&validation, &mut tx).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    /// Link the street to a target street (replace or add alternate). A target without
+    /// combined street is created and kept first.
+    /// `similarity`: (core, global) similarity percentages, when chosen among potential matches
+    /// `via_search`: Whether the target was found with a name search (stored in the details)
+    /// Returns the target combined street id
+    pub async fn link(
+        &self,
+        normalized: &str,
+        target_normalized: &str,
+        kind: LinkKind,
+        similarity: Option<(i16, i16)>,
+        via_search: bool,
+    ) -> Result<i32> {
+        let (action, label, base_label) = match kind {
+            LinkKind::Replace => (
+                CombinedStreetValidationType::Replace,
+                "replacement",
+                "replacement",
+            ),
+            LinkKind::AddAlternate => (
+                CombinedStreetValidationType::AddAlternate,
+                "add alternate",
+                "add alternate to",
+            ),
+        };
+        let old_name = &self.parsed_street(normalized)?.original;
+        let target_name = &self.parsed_street(target_normalized)?.original;
+
+        let mut tx = get_shared_pool(None).await.begin().await?;
+        let (target_id, created) = self.ensure_combined(target_normalized, &mut tx).await?;
+        if created {
+            let base_details = if via_search {
+                "Created as base street for search match".to_string()
+            } else {
+                format!("Created as base street for {base_label} match")
+            };
+            let keep = self.validation(
+                CombinedStreetValidationType::Keep,
+                target_normalized,
+                None,
+                target_id,
+                &base_details,
+            );
+            upsert_validation_with_connection(&keep, &mut tx).await?;
+        }
+        let verb = if via_search {
+            "searched and selected"
+        } else {
+            "selected"
+        };
+        let validation = self
+            .validation(
+                action,
+                normalized,
+                Some(target_normalized),
+                target_id,
+                &format!("User {verb} {label}: {old_name} -> {target_name}"),
+            )
+            .with_similarity(similarity.map(|s| s.0), similarity.map(|s| s.1));
+        upsert_validation_with_connection(&validation, &mut tx).await?;
+        tx.commit().await?;
+        Ok(target_id)
+    }
+
+    /// Save a manually corrected name for the street
+    /// Returns the combined street id
+    pub async fn edit(&self, normalized: &str, corrected_name: &str) -> Result<i32> {
+        let corrected_name = corrected_name.trim();
+        let corrected = parse_street(corrected_name, self.municipality_code)?;
+        let old_name = &self.parsed_street(normalized)?.original;
+
+        let mut tx = get_shared_pool(None).await.begin().await?;
+        let street = self.combined_street(normalized, &corrected);
+        let (new_id, _) = upsert_combined_with_connection(&street, &mut tx).await?;
+        // The validation stays attached to the existing combined street of the old name
+        let id = self
+            .existing_data
+            .get_combined_street(normalized)
+            .and_then(|street| street.id)
+            .unwrap_or(new_id);
+        let validation = self.validation(
+            CombinedStreetValidationType::Edit,
+            normalized,
+            Some(&corrected.normalized),
+            id,
+            &format!("User manually edited: {old_name} -> {corrected_name}"),
+        );
+        upsert_validation_with_connection(&validation, &mut tx).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::dgeq::queries::DgeqStreet;
+    use std::collections::HashMap;
+
+    const NORMALIZED: &str = "rue des pins";
+
+    /// Session data where NORMALIZED is in the given sources, named "Rue des Pins (<source>)"
+    fn data_in_sources(sources: &[&str]) -> (AllStreetsByDataSource, AllParsedStreetsByDataSource) {
+        let mut streets = AllStreetsByDataSource {
+            property_registry: HashMap::new(),
+            quebec_odonyms: HashMap::new(),
+            openstreetmap: HashMap::new(),
+            stat_can_oda: HashMap::new(),
+            dgeq: HashMap::new(),
+            rqa: HashMap::new(),
+        };
+        let mut parsed = AllParsedStreetsByDataSource::new();
+        for source in sources {
+            let street = ParsedStreet {
+                municipality_code: 66023,
+                original: format!("Rue des Pins ({source})"),
+                normalized: NORMALIZED.to_string(),
+                ..Default::default()
+            };
+            parsed
+                .entry(source.to_string())
+                .or_default()
+                .insert(NORMALIZED.to_string(), street);
+            if *source == "DGEQ" {
+                let dgeq = DgeqStreet {
+                    municipality_code: 66023,
+                    street_name: "Rue des Pins".to_string(),
+                    dgeq_odonym_no_sequence: 42,
+                    address_count: None,
+                };
+                streets.dgeq.insert(NORMALIZED.to_string(), dgeq);
+            }
+        }
+        (streets, parsed)
+    }
+
+    #[test]
+    fn test_combined_street_and_validation_use_sources_of_normalized() {
+        // (sources, expected flags in the order PR, QO, OSM, ODA, DGEQ, RQA)
+        let cases: Vec<(Vec<&str>, SourceFlags)> = vec![
+            (vec![], (false, false, false, false, false, false)),
+            (
+                vec!["Quebec Odonyms"],
+                (false, true, false, false, false, false),
+            ),
+            (
+                vec!["Property Registry", "OpenStreetMap", "RQA"],
+                (true, false, true, false, false, true),
+            ),
+            (
+                vec!["Statistics Canada ODA", "DGEQ"],
+                (false, false, false, true, true, false),
+            ),
+        ];
+        let corrected = parse_street("Rue des Pins Nord", 66023).unwrap();
+        for (sources, (pr, qo, osm, oda, dgeq, rqa)) in cases {
+            let (streets, parsed) = data_in_sources(&sources);
+            let group = CombinedStreetGroup::new(66023);
+            let data = ValidationData {
+                municipality_code: 66023,
+                existing_data: &group,
+                all_streets_by_data_source: &streets,
+                all_parsed_streets_by_data_source: &parsed,
+            };
+            let name_in = |source: &str| {
+                sources
+                    .contains(&source)
+                    .then(|| format!("Rue des Pins ({source})"))
+            };
+
+            let street = data.combined_street(NORMALIZED, &corrected);
+            assert_eq!(street.normalized, corrected.normalized, "{sources:?}");
+            assert_eq!(
+                (
+                    street.is_in_pr,
+                    street.is_in_qo,
+                    street.is_in_osm,
+                    street.is_in_oda,
+                    street.is_in_dgeq,
+                    street.is_in_rqa
+                ),
+                (pr, qo, osm, oda, dgeq, rqa),
+                "{sources:?}"
+            );
+            assert_eq!(street.pr_name, name_in("Property Registry"), "{sources:?}");
+            assert_eq!(street.qo_name, name_in("Quebec Odonyms"), "{sources:?}");
+            assert_eq!(
+                street.dgeq_odonym_no_sequence,
+                dgeq.then_some(42),
+                "{sources:?}"
+            );
+
+            let validation = data.validation(
+                CombinedStreetValidationType::Keep,
+                NORMALIZED,
+                None,
+                7,
+                "details",
+            );
+            assert_eq!(
+                (
+                    validation.related_to_pr,
+                    validation.related_to_qo,
+                    validation.related_to_osm,
+                    validation.related_to_oda,
+                    validation.related_to_dgeq,
+                    validation.related_to_rqa
+                ),
+                (pr, qo, osm, oda, dgeq, rqa),
+                "{sources:?}"
+            );
+            assert_eq!(validation.combined_street_id, Some(7));
+            assert_eq!(validation.old_normalized.as_deref(), Some(NORMALIZED));
+        }
+    }
+}

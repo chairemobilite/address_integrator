@@ -121,7 +121,7 @@ pub async fn process_perfect_matches(
 }
 
 /// Collect all source-specific street names for a given normalized street name
-fn collect_source_names(
+pub fn collect_source_names(
     normalized: &str,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     all_streets_by_data_source: &AllStreetsByDataSource,
