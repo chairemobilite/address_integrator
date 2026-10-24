@@ -252,6 +252,7 @@ For detailed usage instructions, see the [Street Name Validation CLI README](rus
 | `import-osm`                   | Import OpenStreetMap data                         | `cargo run --bin import-osm`                                         |
 | `import-rqa`                   | Import RQA address points from GPKG               | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
 | `address-validator`            | Match unique addresses after streets are kept     | `cargo run --bin address-validator -- --municipality-code 1023`      |
+| `report-qo-renamed-streets`    | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv` |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
 

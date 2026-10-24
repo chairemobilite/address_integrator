@@ -9,6 +9,7 @@ pub mod cli {
     pub mod import_stat_can_oda;
     pub mod osm;
     pub mod parse_street;
+    pub mod qo_renamed_streets;
     pub mod street_validation;
     pub mod street_validator;
     pub mod survey_address_matcher;

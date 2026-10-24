@@ -81,5 +81,9 @@ name = "parse-street"
 path = "src/bin/parse_street.rs"
 
 [[bin]]
+name = "report-qo-renamed-streets"
+path = "src/bin/report_qo_renamed_streets.rs"
+
+[[bin]]
 name = "survey-address-matcher"
 path = "src/bin/survey_address_matcher.rs"
