@@ -766,6 +766,23 @@ test_cases:
     number: null
     number_suffix: null
 
+  - original: "Rue Sainte-Geneviève (Ste-Geneviève)"
+    municipality_code: 66023
+    corrected: "Rue Sainte-Geneviève (Sainte-Geneviève)"
+    normalized: "rue sainte-genevieve (sainte-genevieve)"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Sainte-Geneviève"
+    specific_normalized: "sainte-genevieve"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: "Sainte-Geneviève"
+    discriminator_normalized: "sainte-genevieve"
+    number: null
+    number_suffix: null
+
   - original: "Boulevard Dagenais Ouest (Fabreville)"
     municipality_code: 65005
     corrected: "Boulevard Dagenais Ouest (Fabreville)"

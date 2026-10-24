@@ -16,21 +16,21 @@ pub struct Config {
     pub test_database_url: Option<String>,
 }
 
-// Pre-compile regexes for saint/sainte abbreviations
+// Pre-compile regexes for saint/sainte abbreviations (also inside discriminators, ex: "(Ste-Geneviève)")
 static SAINT_REGEXES: Lazy<[Regex; 12]> = Lazy::new(|| {
     [
-        Regex::new(r"(^|\s|-)St-").unwrap(),
-        Regex::new(r"(^|\s|-)Ste-").unwrap(),
-        Regex::new(r"(^|\s|-)St\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-)Ste\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-)ST-").unwrap(),
-        Regex::new(r"(^|\s|-)STE-").unwrap(),
-        Regex::new(r"(^|\s|-)ST\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-)STE\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-)st-").unwrap(),
-        Regex::new(r"(^|\s|-)ste-").unwrap(),
-        Regex::new(r"(^|\s|-)st\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-)ste\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()St-").unwrap(),
+        Regex::new(r"(^|\s|-|\()Ste-").unwrap(),
+        Regex::new(r"(^|\s|-|\()St\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()Ste\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()ST-").unwrap(),
+        Regex::new(r"(^|\s|-|\()STE-").unwrap(),
+        Regex::new(r"(^|\s|-|\()ST\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()STE\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()st-").unwrap(),
+        Regex::new(r"(^|\s|-|\()ste-").unwrap(),
+        Regex::new(r"(^|\s|-|\()st\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()ste\.\s*").unwrap(),
     ]
 });
 
