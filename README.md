@@ -102,6 +102,10 @@ Official provincial address-point database (MRNF), published monthly as a GPKG/C
 
 See [import_rqa_README.md](rust/backend/src/cli/import_rqa_README.md).
 
+### Référentiel québécois du réseau routier (RQRR)
+
+Official provincial road network (MRNF), published monthly as a GPKG on [Données Québec](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-du-reseau-routier). Each road segment has an odonym and a municipality on each side, which shows where a street changes name or crosses a municipality limit, and locates streets with a discriminator. `yarn import:rqrr` (after `yarn migrate:rqrr`) downloads it and replaces the road segments table (geometry, keys, odonym/municipality, traffic rule, speed limit and structure attributes). Links with the RQA: `identifiant_unique_reseau_routier` = RQA `identifiant_reseau_routier`, and `seqodo_gauche`/`seqodo_droite` = RQA `seqodo`. The `seqodo` is the MRNF odonym key, not the Commission de toponymie odonym id.
+
 ### Odonymes officiels et desofficialisés (Québec)
 
 Official and former street names in Quebec, maintained by the [Commission de toponymie du Québec](https://toponymie.gouv.qc.ca/ct/accueil.aspx). For more information on how to use the uppercase or lowercase for prepositions inside street names (odonyms), see this [webpage](https://vitrinelinguistique.oqlf.gouv.qc.ca/21323/la-typographie/majuscules/emploi-de-la-majuscule-pour-des-types-de-denominations/majuscule-aux-noms-de-voies-de-communication)
