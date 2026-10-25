@@ -1,6 +1,7 @@
 import React, { JSX } from 'react';
 import type { Geometry } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
+import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
@@ -62,33 +63,35 @@ const App = (): JSX.Element => {
         <div className="app">
             <aside className="side-panel">
                 <h1>Address Validator</h1>
-                <div className="municipality-selection">
-                    <MunicipalitySearch onSelect={addMunicipality} />
-                    <WaButton
-                        size="s"
-                        variant={selectingOnMap && canSelectOnMap ? 'brand' : 'neutral'}
-                        disabled={!canSelectOnMap}
-                        title={
-                            canSelectOnMap
-                                ? undefined
-                                : `Zoomer au niveau ${MIN_MUNICIPALITIES_ZOOM} ou plus`
-                        }
-                        onClick={() => setSelectingOnMap(!selectingOnMap)}
-                    >
-                        {selectingOnMap ? 'Terminer la sélection' : 'Sélectionner sur la carte'}
-                    </WaButton>
-                </div>
-                <div className="selected-municipalities">
-                    {municipalities.map((m) => (
-                        <WaTag
-                            key={m.code_int}
-                            withRemove
-                            onWaRemove={() => removeMunicipality(m.code_int)}
+                <WaDetails summary={`Municipalités (${municipalities.length})`} open>
+                    <div className="municipality-selection">
+                        <MunicipalitySearch onSelect={addMunicipality} />
+                        <WaButton
+                            size="s"
+                            variant={selectingOnMap && canSelectOnMap ? 'brand' : 'neutral'}
+                            disabled={!canSelectOnMap}
+                            title={
+                                canSelectOnMap
+                                    ? undefined
+                                    : `Zoomer au niveau ${MIN_MUNICIPALITIES_ZOOM} ou plus`
+                            }
+                            onClick={() => setSelectingOnMap(!selectingOnMap)}
                         >
-                            {m.name} ({m.code_int})
-                        </WaTag>
-                    ))}
-                </div>
+                            {selectingOnMap ? 'Terminer la sélection' : 'Sélectionner sur la carte'}
+                        </WaButton>
+                    </div>
+                    <div className="selected-municipalities">
+                        {municipalities.map((m) => (
+                            <WaTag
+                                key={m.code_int}
+                                withRemove
+                                onWaRemove={() => removeMunicipality(m.code_int)}
+                            >
+                                {m.name} ({m.code_int})
+                            </WaTag>
+                        ))}
+                    </div>
+                </WaDetails>
                 {error && <p className="error">{error}</p>}
             </aside>
             <main className="map-panel">
