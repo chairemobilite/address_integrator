@@ -109,6 +109,38 @@ pub async fn get_municipality_boundary_geojson(code_int: i32) -> Result<Option<S
     Ok(row.map(|row| row.get("geojson")))
 }
 
+/// Get the municipalities whose bounding box intersects the given bounds, as a GeoJSON FeatureCollection
+/// (WGS84) with the `Municipality` fields as properties. Geometries are simplified with `tolerance` degrees
+/// to limit the payload size.
+pub async fn get_municipalities_in_bounds_geojson(
+    [west, south, east, north]: [f64; 4],
+    tolerance: f64,
+) -> Result<String> {
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        r#"
+        SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
+            'type', 'Feature',
+            'id', code_int,
+            'properties', json_build_object('id', id, 'code_int', code_int, 'name', name),
+            'geometry', ST_AsGeoJSON(ST_SimplifyPreserveTopology(geog::geometry, $5), 6)::json
+        )), '[]'))::text AS geojson
+        FROM {}
+        WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography
+        "#,
+        get_full_municipalities_table()
+    );
+    let row = sqlx::query(&query)
+        .bind(west)
+        .bind(south)
+        .bind(east)
+        .bind(north)
+        .bind(tolerance)
+        .fetch_one(&pool)
+        .await?;
+    Ok(row.get("geojson"))
+}
+
 /// Get municipality by ID
 /// Returns the municipality with the specified ID, if it exists
 pub async fn get_municipality_by_id(id: i32) -> Result<Option<Municipality>> {

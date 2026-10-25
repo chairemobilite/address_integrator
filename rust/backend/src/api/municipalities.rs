@@ -1,13 +1,24 @@
-use anyhow::Context;
+use anyhow::{ensure, Context};
+use serde::Deserialize;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
 use crate::db::quebec_municipalities::queries::{
-    get_municipality_boundary_geojson, get_municipality_by_code, search_municipalities,
-    Municipality,
+    get_municipalities_in_bounds_geojson, get_municipality_boundary_geojson,
+    get_municipality_by_code, search_municipalities, Municipality,
 };
 
 const SEARCH_LIMIT: usize = 20;
+/// Below this map zoom, the municipalities in a view are too many and too large to send
+pub const MIN_IN_BOUNDS_ZOOM: f64 = 8.0;
+
+/// Map view sent by `municipalities.inBounds`
+#[derive(Debug, Deserialize)]
+struct MapView {
+    /// [west, south, east, north] in WGS84 degrees
+    bounds: [f64; 4],
+    zoom: f64,
+}
 
 /// Register the municipality socket events on a connected socket
 pub fn register(socket: &SocketRef) {
@@ -21,6 +32,12 @@ pub fn register(socket: &SocketRef) {
         "municipalities.boundary",
         async |Data(code): Data<i32>, ack: AckSender| {
             ack.send(&Status::from(boundary(code).await)).ok();
+        },
+    );
+    socket.on(
+        "municipalities.inBounds",
+        async |Data(view): Data<MapView>, ack: AckSender| {
+            ack.send(&Status::from(in_bounds(view).await)).ok();
         },
     );
 }
@@ -40,4 +57,17 @@ async fn boundary(code: i32) -> anyhow::Result<Option<serde_json::Value>> {
         .await?
         .map(|geojson| serde_json::from_str(&geojson).context("Invalid boundary GeoJSON"))
         .transpose()
+}
+
+/// Municipalities intersecting the map view as a GeoJSON FeatureCollection, simplified to about half a
+/// pixel at the view zoom (MapLibre 512 px tiles)
+async fn in_bounds(view: MapView) -> anyhow::Result<serde_json::Value> {
+    ensure!(
+        view.zoom >= MIN_IN_BOUNDS_ZOOM,
+        "Zoom {} is below {MIN_IN_BOUNDS_ZOOM}",
+        view.zoom
+    );
+    let tolerance = 360.0 / (512.0 * 2f64.powf(view.zoom)) / 2.0;
+    let geojson = get_municipalities_in_bounds_geojson(view.bounds, tolerance).await?;
+    serde_json::from_str(&geojson).context("Invalid municipalities GeoJSON")
 }

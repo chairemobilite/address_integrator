@@ -7,6 +7,7 @@ import App from '../App.js';
 // jsdom provides neither WebGL (MapLibre) nor ElementInternals (Web Awesome form controls)
 vi.mock('../components/MunicipalityMap.js', () => ({ default: () => null }));
 vi.mock('../components/MunicipalitySearch.js', () => ({ default: () => null }));
+vi.mock('@awesome.me/webawesome/dist/react/button/index.js', () => ({ default: () => null }));
 vi.mock('../socket.js', () => ({ request: vi.fn() }));
 
 describe('App', () => {

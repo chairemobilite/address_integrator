@@ -55,6 +55,18 @@ body,
     background: var(--wa-color-neutral-fill-quiet, #eee);
 }
 
+.municipality-selection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.municipality-selection .municipality-search {
+    flex: 1;
+    min-width: 12rem;
+}
+
 .selected-municipalities {
     display: flex;
     flex-wrap: wrap;

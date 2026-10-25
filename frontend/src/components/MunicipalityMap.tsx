@@ -12,6 +12,8 @@ import type { FeatureCollection, Geometry, Position } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
+import MunicipalitiesInView from './MunicipalitiesInView.js';
+import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
 
 /** Initial view: Quebec province */
@@ -35,10 +37,26 @@ const getBounds = (geometries: Geometry[]): LngLatBounds => {
     return bounds;
 };
 
-type Props = { boundaries: Geometry[] };
+type Props = {
+    boundaries: Geometry[];
+    /** Clicking a municipality of the map calls `onMunicipalityClick`, with `shift` true for a shift-click */
+    selectable: boolean;
+    onMunicipalityClick: (municipality: Municipality, shift: boolean) => void;
+    onZoomChange: (zoom: number) => void;
+    onError: (message: string) => void;
+};
 
-/** Map showing the selected municipality boundaries, with the basemap selection menu */
-const MunicipalityMap: React.FC<Props> = ({ boundaries }) => {
+/**
+ * Map showing the municipalities in view and the selected municipality boundaries, with the basemap
+ * selection menu
+ */
+const MunicipalityMap: React.FC<Props> = ({
+    boundaries,
+    selectable,
+    onMunicipalityClick,
+    onZoomChange,
+    onError,
+}) => {
     const mapRef = React.useRef<MapRef>(null);
     const [baseMap, setBaseMap] = React.useState('osm');
     const [zoom, setZoom] = React.useState(INITIAL_VIEW.zoom);
@@ -51,8 +69,9 @@ const MunicipalityMap: React.FC<Props> = ({ boundaries }) => {
         [boundaries]
     );
 
+    // No fit while selecting on the map: it would zoom out of the municipalities being clicked
     React.useEffect(() => {
-        if (boundaries.length > 0) {
+        if (boundaries.length > 0 && !selectable) {
             mapRef.current?.fitBounds(getBounds(boundaries), { padding: 40 });
         }
     }, [boundaries.length]);
@@ -61,11 +80,21 @@ const MunicipalityMap: React.FC<Props> = ({ boundaries }) => {
         <Map
             ref={mapRef}
             initialViewState={INITIAL_VIEW}
+            // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities
+            boxZoom={!selectable}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
-            onZoom={(e: ViewStateChangeEvent) => setZoom(e.viewState.zoom)}
+            onZoom={(e: ViewStateChangeEvent) => {
+                setZoom(e.viewState.zoom);
+                onZoomChange(e.viewState.zoom);
+            }}
         >
             <NavigationControl position="top-right" />
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />
+            <MunicipalitiesInView
+                selectable={selectable}
+                onClick={onMunicipalityClick}
+                onError={onError}
+            />
             {boundaries.length > 0 && (
                 <Source id="municipality-boundary" type="geojson" data={selected}>
                     <Layer
