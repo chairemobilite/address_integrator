@@ -93,6 +93,7 @@ const App = (): JSX.Element => {
             </aside>
             <main className="map-panel">
                 <MunicipalityMap
+                    municipalityCodes={municipalities.map((m) => m.code_int)}
                     boundaries={Object.values(boundaries)}
                     selectable={selectingOnMap && canSelectOnMap}
                     onMunicipalityClick={clickMunicipality}

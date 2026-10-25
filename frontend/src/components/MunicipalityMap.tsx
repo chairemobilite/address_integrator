@@ -13,6 +13,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
+import RqrrRoadSegments from './RqrrRoadSegments.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
 
@@ -38,6 +39,8 @@ const getBounds = (geometries: Geometry[]): LngLatBounds => {
 };
 
 type Props = {
+    /** Codes of the selected municipalities, whose RQRR road segments are shown */
+    municipalityCodes: number[];
     boundaries: Geometry[];
     /** Clicking a municipality of the map calls `onMunicipalityClick`, with `shift` true for a shift-click */
     selectable: boolean;
@@ -47,10 +50,11 @@ type Props = {
 };
 
 /**
- * Map showing the municipalities in view and the selected municipality boundaries, with the basemap
- * selection menu
+ * Map showing the municipalities in view, the selected municipality boundaries and their RQRR road
+ * segments, with the basemap selection menu
  */
 const MunicipalityMap: React.FC<Props> = ({
+    municipalityCodes,
     boundaries,
     selectable,
     onMunicipalityClick,
@@ -109,6 +113,7 @@ const MunicipalityMap: React.FC<Props> = ({
                     />
                 </Source>
             )}
+            <RqrrRoadSegments municipalityCodes={municipalityCodes} onError={onError} />
         </Map>
     );
 };

@@ -1,4 +1,5 @@
 pub mod municipalities;
+pub mod rqrr;
 pub mod street_validation;
 
 use axum::Router;
@@ -34,6 +35,7 @@ pub fn router() -> Router {
     let (layer, io) = SocketIo::new_layer();
     io.ns("/", async |socket: SocketRef| {
         municipalities::register(&socket);
+        rqrr::register(&socket);
         street_validation::register(&socket);
     });
     Router::new().layer(layer)

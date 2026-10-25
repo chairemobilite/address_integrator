@@ -28,6 +28,10 @@ pub mod rqa {
     pub mod connection;
     pub mod queries;
 }
+pub mod rqrr {
+    pub mod connection;
+    pub mod queries;
+}
 pub mod property_registry {
     pub mod connection;
     pub mod queries;
