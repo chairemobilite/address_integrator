@@ -55,6 +55,13 @@ body,
     background: var(--wa-color-neutral-fill-quiet, #eee);
 }
 
+.selected-municipalities {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0.5rem 0;
+}
+
 .error {
     color: var(--wa-color-danger-on-quiet, #b00020);
 }
