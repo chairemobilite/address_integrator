@@ -191,6 +191,8 @@ The RQA uses the discriminator only for streets whose name is really duplicated,
 
 All 23 Laval RQA streets with a discriminator have `odonyme_officiel_ctop = 'D'`. Across Quebec, this RQA field is `O` for 5 046 239 addresses, `N` for 180 137 and `D` for 108 859. `D` probably means that the name differs from the official odonym because a discriminator was added (to be confirmed in the RQA documentation). The former municipality of duplicated civic numbers can be checked with the administrative boundaries.
 
+`N` marks names used in addresses but not official for the Commission de toponymie (6 764 RQA odonyms), ex: `Boulevard Céline-Dion` in Charlemagne (60005), absent from Quebec odonyms, while Canada Post addresses use it. The RQA, the RQRR (`odonyme_officiel_ctop_gauche/droite`, with `numero_route` when the street is also a numbered route) and the "Odonymes et renvois" CSV of the RQRR dataset are therefore a directory of these non-official address names, without querying Canada Post.
+
 **Names appearing more than once in the same municipality:**
 
 | Case                                                                               | Names | Odonyms |
