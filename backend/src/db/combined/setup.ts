@@ -6,6 +6,8 @@ export const setupCombinedStreetsDatabase = async (knex: Knex): Promise<void> =>
         // Enable PostGIS extension
         await knex.raw('CREATE EXTENSION IF NOT EXISTS postgis');
         await knex.raw('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"');
+        // Accent insensitive street name searches
+        await knex.raw('CREATE EXTENSION IF NOT EXISTS unaccent');
 
         // Create schema
         const schema = process.env.DB_COMBINED_SCHEMA || 'public';
