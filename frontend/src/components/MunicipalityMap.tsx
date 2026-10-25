@@ -16,6 +16,7 @@ import MunicipalitiesInView from './MunicipalitiesInView.js';
 import RqrrRoadSegments from './RqrrRoadSegments.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
+import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
 
 /** Initial view: Quebec province */
 const INITIAL_VIEW = { longitude: -71.5, latitude: 47.5, zoom: 5 };
@@ -84,6 +85,7 @@ const MunicipalityMap: React.FC<Props> = ({
         <Map
             ref={mapRef}
             initialViewState={INITIAL_VIEW}
+            locale={MAPLIBRE_LOCALE}
             // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities
             boxZoom={!selectable}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}

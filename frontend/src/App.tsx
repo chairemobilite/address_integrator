@@ -62,7 +62,7 @@ const App = (): JSX.Element => {
     return (
         <div className="app">
             <aside className="side-panel">
-                <h1>Address Validator</h1>
+                <h1>Validateur d'odonymes et d'adresses</h1>
                 <WaDetails summary={`Municipalités (${municipalities.length})`} open>
                     <div className="municipality-selection">
                         <MunicipalitySearch onSelect={addMunicipality} />

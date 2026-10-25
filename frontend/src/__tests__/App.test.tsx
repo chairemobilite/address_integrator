@@ -13,6 +13,6 @@ vi.mock('../socket.js', () => ({ request: vi.fn() }));
 describe('App', () => {
     test('renders without crashing', () => {
         render(<App />);
-        expect(screen.getByText(/Address Validator/i)).toBeDefined();
+        expect(screen.getByText(/Validateur d'odonymes et d'adresses/i)).toBeDefined();
     });
 });
