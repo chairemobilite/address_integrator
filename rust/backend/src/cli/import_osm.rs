@@ -5,27 +5,18 @@ use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::Client;
 use serde_json::{self, Value};
 use shared::types::openstreetmap_addresses::DbOpenStreetMapAddressRecord;
-use shared::types::openstreetmap_streets::DbOpenStreetMapStreetRecord;
-use sqlx::{Pool, Postgres, Row, Transaction};
-use std::collections::HashMap;
+use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
-use url;
 
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };
-use shared::config;
-
-/// Required by overpass-api.de since ~Apr 2026: scripts must identify themselves with a
-/// non-stock User-Agent (<https://github.com/drolbr/Overpass-API/issues/791>).
-const OVERPASS_USER_AGENT: &str = concat!(
-    "address_integrator/",
-    env!("CARGO_PKG_VERSION"),
-    " (Quebec OSM streets/addresses import; open-source research tool)"
-);
+use crate::db::openstreetmap::streets_import::{
+    build_overpass_url, fetch_overpass, insert_streets, parse_streets, OVERPASS_USER_AGENT,
+};
 
 /// Options for importing OpenStreetMap data
 pub struct ImportOsmOptions {
@@ -320,9 +311,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             &streets_url,
             options.batch_size,
             options.dry_run || options.skip_db,
-            &streets_table,
-            &localized_tags_table,
-            &schema,
             db_pool.as_ref(),
             options
                 .output_file
@@ -702,18 +690,6 @@ async fn delete_data_for_municipality_code(
     Ok(())
 }
 
-/// Build an Overpass URL from a query
-fn build_overpass_url(query: &str) -> String {
-    // Get the base URL from environment variable, or use default if not set
-    let base_url = config::get_env_value(
-        "OVERPASS_API_URL",
-        "https://overpass-api.de/api/interpreter",
-    );
-
-    let escaped_query = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
-    format!("{}?data={}", base_url, escaped_query)
-}
-
 /// Build an Overpass query to get streets by relation ID
 fn build_streets_query_by_relation_id(relation_id: &str) -> String {
     // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
@@ -814,37 +790,11 @@ async fn process_streets_data(
     url: &str,
     batch_size: usize,
     dry_run: bool,
-    streets_table: &str,
-    localized_tags_table: &str,
-    schema: &str,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
     municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
-    // Fetch data from Overpass API
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .context("Failed to send request to Overpass API")?;
-
-    // Check if the request was successful
-    if !response.status().is_success() {
-        let error_body = response
-            .text()
-            .await
-            .unwrap_or_else(|_| "Could not read error response".to_string());
-        return Err(anyhow::anyhow!(
-            "Overpass API request failed: {}",
-            error_body
-        ));
-    }
-
-    // Parse the response as JSON
-    let response_text = response
-        .text()
-        .await
-        .context("Failed to read Overpass API response")?;
+    let response_text = fetch_overpass(client, url).await?;
 
     // Add response size debug output
     println!("Streets response: received {} bytes", response_text.len());
@@ -860,379 +810,23 @@ async fn process_streets_data(
         }
     }
 
-    let response_json: serde_json::Value = serde_json::from_str(&response_text)
-        .context("Failed to parse Overpass API response as JSON")?;
-
-    // Extract elements from the JSON
-    let elements = response_json["elements"]
-        .as_array()
-        .ok_or_else(|| anyhow::anyhow!("No elements found in Overpass API response"))?;
-
-    println!("Found {} OSM elements in response", elements.len());
-
-    // Extract ways (streets)
-    let streets: Vec<&serde_json::Value> = elements
-        .iter()
-        .filter(|e| e["type"].as_str().unwrap_or("") == "way" && e["tags"]["name"].is_string())
-        .collect();
-
+    let streets = parse_streets(&response_text, municipality_code)?;
     println!("Found {} street ways with names", streets.len());
 
-    // Note: street geometry is intentionally not fetched/stored. Nothing in the street name
-    // validation pipeline consumes it, and OSM remains re-fetchable live via Overpass if a
-    // spatial need ever comes up (see AUDIT_TODO.md section 1.1).
-
-    // Create a progress bar
-    let progress_bar = create_progress_bar(streets.len() as u64, "Processing streets");
-
-    // Process streets
-    let mut total_processed = 0;
-    let mut total_inserted = 0;
-    let mut db_records: Vec<DbOpenStreetMapStreetRecord> = Vec::new();
-    let mut localized_tags: Vec<(i32, String, String, String)> = Vec::new(); // (street_id, language, tag, value)
-
-    // Begin database transaction if not in dry run mode
-    let mut transaction = if !dry_run && pool.is_some() {
-        if let Some(p) = pool {
-            Some(
-                p.begin()
-                    .await
-                    .context("Failed to start database transaction")?,
-            )
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    // Track inserted street IDs for localized tags
-    let mut inserted_street_ids: HashMap<String, i32> = HashMap::new();
-
-    for (i, street) in streets.iter().enumerate() {
-        // Update progress
-        progress_bar.set_position(i as u64 + 1);
-
-        // Extract street data
-        let osm_id = format!("way/{}", street["id"].as_i64().unwrap_or(0));
-        let element_id = street["id"].as_i64().unwrap_or(0);
-        let empty_map = serde_json::Map::new();
-        let tags_obj = street["tags"].as_object().unwrap_or(&empty_map).clone();
-
-        // Create DB record
-        let db_record =
-            create_street_record(&osm_id, "way", element_id, &tags_obj, municipality_code);
-
-        // Add to batch
-        db_records.push(db_record);
-        total_processed += 1;
-
-        // Extract localized name tags - look for any tags with language codes like "name:fr", "old_name:en", etc.
-        if !dry_run && transaction.is_some() {
-            for (key, value) in tags_obj.iter() {
-                // Check if this is a localized tag (e.g., "name:fr", "old_name:en")
-                if let Some(tag_parts) = key.split_once(':') {
-                    let tag_type = tag_parts.0;
-                    let language = tag_parts.1;
-
-                    // We want any tag with a language code
-                    if language.len() == 2 && value.is_string() {
-                        localized_tags.push((
-                            element_id as i32, // We'll replace this with actual street_id after insertion
-                            language.to_string(),
-                            tag_type.to_string(),
-                            value.as_str().unwrap_or("").to_string(),
-                        ));
-                    }
-                }
-            }
-        }
-
-        // Insert batch if needed
-        if db_records.len() >= batch_size {
-            if let Some(tx) = transaction.as_mut() {
-                if !dry_run {
-                    let inserted =
-                        insert_streets_batch(&mut db_records, streets_table, schema, tx).await?;
-                    total_inserted += inserted;
-                }
-            }
-            db_records.clear();
-        }
+    let mut inserted = 0;
+    if let (false, Some(pool)) = (dry_run, pool) {
+        let mut transaction = pool
+            .begin()
+            .await
+            .context("Failed to start database transaction")?;
+        inserted = insert_streets(&mut transaction, &streets, batch_size).await?;
+        transaction
+            .commit()
+            .await
+            .context("Failed to commit transaction")?;
     }
 
-    // Insert any remaining records
-    if !db_records.is_empty() && !dry_run {
-        if let Some(tx) = transaction.as_mut() {
-            let inserted = insert_streets_batch(&mut db_records, streets_table, schema, tx).await?;
-            total_inserted += inserted;
-        }
-    }
-
-    // Get street IDs for localized tags
-    if !localized_tags.is_empty() && !dry_run {
-        if let Some(tx) = transaction.as_mut() {
-            // Query for the street IDs using the OSM IDs
-            let query = format!(
-                "SELECT id, osm_id FROM \"{}\".\"{}\"",
-                schema, streets_table
-            );
-
-            let rows = sqlx::query(&query)
-                .fetch_all(&mut **tx)
-                .await
-                .context("Failed to query street IDs")?;
-
-            // Create mapping from osm_id to database id
-            for row in rows {
-                let id: i32 = row.get("id");
-                let osm_id: String = row.get("osm_id");
-                inserted_street_ids.insert(osm_id, id);
-            }
-
-            // Now insert the localized tags, replacing the element_id with the actual street_id
-            for batch in localized_tags.chunks(batch_size) {
-                let mut tag_query = format!(
-                    "INSERT INTO \"{}\".\"{}\" (street_id, language, tag, value) VALUES ",
-                    schema, localized_tags_table
-                );
-
-                let mut values = Vec::new();
-                let mut street_ids = Vec::new();
-                let mut langs = Vec::new();
-                let mut tags = Vec::new();
-                let mut vals = Vec::new();
-                let mut param_index = 1;
-
-                for (element_id, language, tag, value) in batch {
-                    // Create the osm_id to look up the street_id
-                    let osm_id = format!("way/{}", element_id);
-
-                    // Skip if we couldn't find the street_id
-                    if let Some(street_id) = inserted_street_ids.get(&osm_id) {
-                        values.push(format!(
-                            "(${}, ${}, ${}, ${})",
-                            param_index,
-                            param_index + 1,
-                            param_index + 2,
-                            param_index + 3
-                        ));
-
-                        street_ids.push(*street_id);
-                        langs.push(language.clone());
-                        tags.push(tag.clone());
-                        vals.push(value.clone());
-
-                        param_index += 4;
-                    }
-                }
-
-                if !values.is_empty() {
-                    tag_query.push_str(&values.join(", "));
-                    tag_query.push_str(" ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value");
-
-                    let mut query = sqlx::query(&tag_query);
-
-                    // Bind parameters in correct order
-                    for i in 0..street_ids.len() {
-                        query = query.bind(street_ids[i]);
-                        query = query.bind(&langs[i]);
-                        query = query.bind(&tags[i]);
-                        query = query.bind(&vals[i]);
-                    }
-
-                    query
-                        .execute(&mut **tx)
-                        .await
-                        .context("Failed to insert localized tags")?;
-                }
-            }
-        }
-    }
-
-    // Commit transaction
-    if let Some(tx) = transaction {
-        tx.commit().await.context("Failed to commit transaction")?;
-    }
-
-    // Finish progress bar
-    progress_bar.finish_with_message(format!("Processed {} streets", total_processed));
-
-    Ok((total_processed, total_inserted))
-}
-
-/// Insert a batch of streets records
-async fn insert_streets_batch(
-    records: &mut Vec<DbOpenStreetMapStreetRecord>,
-    table_name: &str,
-    schema: &str,
-    transaction: &mut Transaction<'_, Postgres>,
-) -> Result<usize> {
-    if records.is_empty() {
-        return Ok(0);
-    }
-
-    // Create a multi-row insert query
-    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
-    query_builder
-        .push_str(" (osm_id, element_type, element_id, municipality_code, highway, name, name_left, name_right, ");
-    query_builder
-        .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
-    query_builder.push_str("short_name, sorting_name, alt_name, nickname, proposed_name) VALUES ");
-
-    // Build placeholders for each row
-    let mut param_index = 1;
-    let mut value_placeholders = Vec::new();
-
-    for _ in 0..records.len() {
-        let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${})",
-            param_index,
-            param_index + 1,
-            param_index + 2,
-            param_index + 3,
-            param_index + 4,
-            param_index + 5,
-            param_index + 6,
-            param_index + 7,
-            param_index + 8,
-            param_index + 9,
-            param_index + 10,
-            param_index + 11,
-            param_index + 12,
-            param_index + 13,
-            param_index + 14,
-            param_index + 15,
-            param_index + 16,
-            param_index + 17,
-            param_index + 18,
-            param_index + 19,
-        );
-        value_placeholders.push(placeholders);
-        param_index += 20;
-    }
-
-    query_builder.push_str(&value_placeholders.join(", "));
-
-    // Add on conflict clause to avoid duplicate OSM IDs
-    // Only update if at least one field has changed
-    query_builder.push_str(" ON CONFLICT (osm_id) DO UPDATE SET ");
-    query_builder.push_str("municipality_code = EXCLUDED.municipality_code, ");
-    query_builder.push_str("highway = EXCLUDED.highway, ");
-    query_builder.push_str("name = EXCLUDED.name, ");
-    query_builder.push_str("name_left = EXCLUDED.name_left, ");
-    query_builder.push_str("name_right = EXCLUDED.name_right, ");
-    query_builder.push_str("int_name = EXCLUDED.int_name, ");
-    query_builder.push_str("loc_name = EXCLUDED.loc_name, ");
-    query_builder.push_str("nat_name = EXCLUDED.nat_name, ");
-    query_builder.push_str("official_name = EXCLUDED.official_name, ");
-    query_builder.push_str("old_name = EXCLUDED.old_name, ");
-    query_builder.push_str("ref_name = EXCLUDED.ref_name, ");
-    query_builder.push_str("reg_name = EXCLUDED.reg_name, ");
-    query_builder.push_str("short_name = EXCLUDED.short_name, ");
-    query_builder.push_str("sorting_name = EXCLUDED.sorting_name, ");
-    query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
-    query_builder.push_str("nickname = EXCLUDED.nickname, ");
-    query_builder.push_str("proposed_name = EXCLUDED.proposed_name ");
-
-    // Only update if at least one field is different
-    query_builder.push_str("WHERE ");
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".municipality_code, 0) IS DISTINCT FROM COALESCE(EXCLUDED.municipality_code, 0) OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".highway, '') IS DISTINCT FROM COALESCE(EXCLUDED.highway, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".name, '') IS DISTINCT FROM COALESCE(EXCLUDED.name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".name_left, '') IS DISTINCT FROM COALESCE(EXCLUDED.name_left, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".name_right, '') IS DISTINCT FROM COALESCE(EXCLUDED.name_right, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".int_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.int_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".loc_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.loc_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".nat_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.nat_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!("COALESCE(\"{}\".official_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.official_name, '') OR ", table_name));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".old_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.old_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".ref_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.ref_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".reg_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.reg_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".short_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.short_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!("COALESCE(\"{}\".sorting_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.sorting_name, '') OR ", table_name));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".alt_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.alt_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".nickname, '') IS DISTINCT FROM COALESCE(EXCLUDED.nickname, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '')",
-        table_name
-    ));
-
-    // Build query and bind parameters
-    let mut query = sqlx::query(&query_builder);
-
-    for record in records.iter() {
-        query = query
-            .bind(&record.osm_id)
-            .bind(&record.element_type)
-            .bind(record.element_id)
-            .bind(&record.municipality_code)
-            .bind(&record.highway)
-            .bind(&record.name)
-            .bind(&record.name_left)
-            .bind(&record.name_right)
-            .bind(&record.int_name)
-            .bind(&record.loc_name)
-            .bind(&record.nat_name)
-            .bind(&record.official_name)
-            .bind(&record.old_name)
-            .bind(&record.ref_name)
-            .bind(&record.reg_name)
-            .bind(&record.short_name)
-            .bind(&record.sorting_name)
-            .bind(&record.alt_name)
-            .bind(&record.nickname)
-            .bind(&record.proposed_name);
-    }
-
-    let result = query.execute(&mut **transaction).await?;
-    let inserted = result.rows_affected() as usize;
-
-    records.clear(); // Clear the vector after insertion
-
-    Ok(inserted)
+    Ok((streets.len(), inserted))
 }
 
 /// Process addresses data from OSM Overpass API
@@ -1834,89 +1428,6 @@ fn parse_housenumber_and_units(
     // For multiple housenumbers with matching units count, use as-is
     // For mismatches, the calling code will handle ignoring units
     (housenumbers, raw_units, mismatch)
-}
-
-/// Create a street record from OSM data
-///
-/// Note: street records have no geometry field. See AUDIT_TODO.md section 1.1 for why street
-/// geometry is not persisted (OSM addresses still keep theirs).
-fn create_street_record(
-    osm_id: &str,
-    element_type: &str,
-    element_id: i64,
-    tags: &serde_json::Map<String, Value>,
-    municipality_code: Option<i32>,
-) -> DbOpenStreetMapStreetRecord {
-    DbOpenStreetMapStreetRecord {
-        osm_id: osm_id.to_string(),
-        element_type: element_type.to_string(),
-        element_id,
-        municipality_code,
-        highway: tags
-            .get("highway")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        name: tags
-            .get("name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        name_left: tags
-            .get("name:left")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        name_right: tags
-            .get("name:right")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        int_name: tags
-            .get("int_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        loc_name: tags
-            .get("loc_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        nat_name: tags
-            .get("nat_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        official_name: tags
-            .get("official_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        old_name: tags
-            .get("old_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        ref_name: tags
-            .get("ref")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        reg_name: tags
-            .get("reg_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        short_name: tags
-            .get("short_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        sorting_name: tags
-            .get("sorting_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        alt_name: tags
-            .get("alt_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        nickname: tags
-            .get("nickname")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        proposed_name: tags
-            .get("proposed:name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-    }
 }
 
 /// Create an address record from OSM data
