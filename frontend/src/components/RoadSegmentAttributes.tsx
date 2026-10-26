@@ -1,7 +1,7 @@
 import React from 'react';
-import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 
 import { request } from '../socket.js';
+import AttributesTable from './AttributesTable.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 
@@ -71,18 +71,10 @@ const RoadSegmentAttributes: React.FC<Props> = ({ segmentId, onStreetSelect, onE
                     </React.Fragment>
                 );
             })}
-            <WaDetails summary="Attributs du segment RQRR" open>
-                <table className="attributes">
-                    <tbody>
-                        {segment?.attributes.map(([column, value]) => (
-                            <tr key={column}>
-                                <th>{column}</th>
-                                <td>{value === null ? '' : String(value)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </WaDetails>
+            <AttributesTable
+                summary="Attributs du segment RQRR"
+                attributes={segment?.attributes ?? []}
+            />
         </>
     );
 };

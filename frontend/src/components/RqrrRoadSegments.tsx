@@ -1,26 +1,12 @@
 import React from 'react';
 import { Source, Layer, useMap } from 'react-map-gl/maplibre';
-import type { ExpressionSpecification, MapLayerMouseEvent } from 'maplibre-gl';
+import type { MapLayerMouseEvent } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
+import { widthByZoom } from '../map/widthByZoom.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
-
-/**
- * Line width growing with the zoom
- * @param z10 Width in pixels at zoom 10
- * @param z16 Width in pixels at zoom 16
- */
-const widthByZoom = (z10: number, z16: number): ExpressionSpecification => [
-    'interpolate',
-    ['exponential', 1.5],
-    ['zoom'],
-    10,
-    z10,
-    16,
-    z16,
-];
 
 /** Widest visible layer, used to click on the segments */
 const CLICK_LAYER = 'rqrr-road-segments-casing';
