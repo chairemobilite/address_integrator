@@ -7,6 +7,7 @@ import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { osmHighlightedStreets } from './osmHighlightedStreets.js';
+import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 
 /** Layer of the OSM streets lines, also used to click on them */
 export const OSM_STREETS_LAYER = 'osm-streets-line';
@@ -21,8 +22,8 @@ type Props = {
 };
 
 /**
- * OSM streets of the selected municipalities, downloaded with the OSM button: orange lines thinner than the RQRR
- * road segments, drawn over them. The selected street and the streets with the same name are highlighted with
+ * OSM streets of the selected municipalities, downloaded with the OSM button: orange lines with a small drop shadow,
+ * thinner than the RQRR road segments and drawn over them. The selected street and the streets with the same name are highlighted with
  * arrows moving in the OSM way direction.
  * Must be a child of the react-map-gl `Map`.
  */
@@ -55,6 +56,18 @@ const OsmStreets: React.FC<Props> = ({ municipalityCodes, version, selectedId, o
         <>
             <Source id="osm-streets" type="geojson" data={streets ?? EMPTY_FEATURE_COLLECTION}>
                 <Layer
+                    id="osm-streets-shadow"
+                    type="line"
+                    layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                    paint={{
+                        'line-color': '#000',
+                        'line-opacity': 0.35,
+                        'line-width': widthByZoom(2, 4.5),
+                        'line-blur': 1.5,
+                        'line-translate': [1, 1],
+                    }}
+                />
+                <Layer
                     id={OSM_STREETS_LAYER}
                     type="line"
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
@@ -65,6 +78,7 @@ const OsmStreets: React.FC<Props> = ({ municipalityCodes, version, selectedId, o
                 id="osm-streets-highlighted"
                 features={highlighted}
                 widthPx={6}
+                halo={SELECTED_SHADOW}
                 arrowDarkness={0.25}
             />
         </>

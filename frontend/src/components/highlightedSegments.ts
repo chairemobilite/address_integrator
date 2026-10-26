@@ -86,7 +86,7 @@ const inTrafficDirection = (segment: Feature): Feature =>
 
 /**
  * Selected feature and the features related to it, with their highlight color in the `color` property, and
- * `arrows` false for the two-way features, whose color pulses instead (see `AnimatedArrowPaths`)
+ * `arrows` false for the two-way features, drawn in a darker plain color instead (see `AnimatedArrowPaths`)
  * @param features Line features of the map layer
  * @param selectedId Id of the selected feature
  * @param relatedColor Highlight color of a feature compared to the selected one, undefined when not related

@@ -51,7 +51,7 @@ const hexToRgbArray = (color: unknown, defaultColor: string): [number, number, n
 /**
  * Floats per segment in `PathInstances.segments`: previous point x, y, start x, y, end x, y,
  * next point x, y, distances of the start and end from the path start, and 1 when the path has
- * arrows, 0 when its color pulses instead
+ * arrows, 0 when it has a darker plain color instead
  */
 export const SEGMENT_FLOATS = 11;
 
@@ -128,7 +128,7 @@ const simplifyPoints = (points: Position[], toleranceMercator: number): Position
  * Features that are not line strings, or have fewer than 2 distinct points, are skipped.
  *
  * @param features GeoJSON features, LineStrings with an optional `color` property (`#rrggbb` or `#rrggbbaa` string)
- * and an optional `arrows` property, `false` to pulse the color instead of drawing arrows
+ * and an optional `arrows` property, `false` to draw a darker plain color instead of arrows
  * @param simplifyTolerance Details smaller than this distance, in pixels at zoom 0, are removed.
  * Distances along the paths stay those of the original geometry. Defaults to 0, no simplification.
  * @returns The instance data, with the origin at the center of the bounding box of all paths (see

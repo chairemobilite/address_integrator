@@ -7,8 +7,9 @@ import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
+import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 
-/** Widest visible layer, used to click on the segments */
+/** Invisible layer wider than the lines, used to click on the segments */
 export const RQRR_CLICK_LAYER = 'rqrr-road-segments-casing';
 
 type Props = {
@@ -20,7 +21,7 @@ type Props = {
 
 /**
  * Road segments of the RQRR (Référentiel québécois du réseau routier) in the selected municipalities: light
- * blue lines with a white casing and a black drop shadow. The selected segment and the related ones (see
+ * blue lines with a small drop shadow. The selected segment and the related ones (see
  * `highlightedSegments`) are highlighted with arrows moving in their traffic direction.
  * Must be a child of the react-map-gl `Map`.
  */
@@ -62,9 +63,9 @@ const RqrrRoadSegments: React.FC<Props> = ({ municipalityCodes, selectedId, onEr
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{
                         'line-color': '#000',
-                        'line-opacity': 0.5,
-                        'line-width': widthByZoom(4, 12),
-                        'line-blur': 2,
+                        'line-opacity': 0.35,
+                        'line-width': widthByZoom(2.5, 8),
+                        'line-blur': 1.5,
                         'line-translate': [1, 1],
                     }}
                 />
@@ -72,7 +73,7 @@ const RqrrRoadSegments: React.FC<Props> = ({ municipalityCodes, selectedId, onEr
                     id={RQRR_CLICK_LAYER}
                     type="line"
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-color': '#fff', 'line-width': widthByZoom(3, 10) }}
+                    paint={{ 'line-opacity': 0, 'line-width': widthByZoom(3, 10) }}
                 />
                 <Layer
                     id="rqrr-road-segments-line"
@@ -85,6 +86,7 @@ const RqrrRoadSegments: React.FC<Props> = ({ municipalityCodes, selectedId, onEr
                 id="rqrr-road-segments-highlighted"
                 features={highlighted}
                 widthPx={8}
+                halo={SELECTED_SHADOW}
                 arrowDarkness={0.25}
             />
         </>

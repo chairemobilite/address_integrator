@@ -22,7 +22,7 @@ const reverseAgainstWay = (street: Feature): Feature =>
 /**
  * Selected OSM street and the streets of its municipality sharing one of its names (`name`, `name:left` or
  * `name:right`), with their highlight color in the `color` property. Only the one-way streets have arrows, in
- * their traffic direction (see `get_osm_streets_geojson`); the color of the others pulses.
+ * their traffic direction (see `get_osm_streets_geojson`); the others have a darker plain color.
  * @param streets OSM streets, see `get_osm_streets_geojson`
  * @param selectedId Id of the selected street
  * @returns The highlighted streets, the selected one last so it is drawn on top

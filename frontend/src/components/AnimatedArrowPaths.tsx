@@ -11,7 +11,7 @@ type Props = {
     id: string;
     /**
      * LineString features, drawn in order, with a `color` property (`#rrggbb` or `#rrggbbaa`) and an optional
-     * `arrows` property, `false` to pulse the color instead of drawing arrows
+     * `arrows` property, `false` to draw a darker plain color instead of arrows
      */
     features: Feature[];
     /** Line width in CSS pixels from zoom 12, narrower below */
