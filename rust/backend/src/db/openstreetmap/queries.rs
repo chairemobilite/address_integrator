@@ -323,7 +323,7 @@ mod tests {
 }
 
 /// Get the OSM streets of the municipalities that have a geometry, as a GeoJSON FeatureCollection (WGS84) with
-/// the street id, the OSM way id, its highway type and its main name tags as properties
+/// the street id, the OSM way id, its highway type, traffic direction and main name tags as properties
 pub async fn get_osm_streets_geojson(municipality_codes: &[i32]) -> Result<String> {
     let pool = get_shared_pool(None).await;
     let query = format!(
@@ -334,6 +334,7 @@ pub async fn get_osm_streets_geojson(municipality_codes: &[i32]) -> Result<Strin
             'properties', json_build_object(
                 'osm_id', osm_id,
                 'highway', highway,
+                'oneway', oneway,
                 'name', name,
                 'name_left', name_left,
                 'name_right', name_right,

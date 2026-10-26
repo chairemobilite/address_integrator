@@ -51,6 +51,8 @@ pub struct OsmStreet {
     pub localized_tags: Vec<(String, String, String)>,
     /// WKT LineString of the way (Overpass `out geom`), None without at least 2 points
     pub wkt: Option<String>,
+    /// Traffic direction, see `way_direction`
+    pub oneway: i16,
 }
 
 /// Create an HTTP client identified with `OVERPASS_USER_AGENT`
@@ -119,9 +121,28 @@ pub fn parse_streets(
                 ),
                 localized_tags: localized_tags(tags),
                 wkt: line_wkt(&way["geometry"]),
+                oneway: way_direction(tags),
             }
         })
         .collect())
+}
+
+/// Traffic direction of a way: 1 one-way in the way direction, -1 one-way against it, 0 two-way
+/// (`reversible` and `alternating` included). Without `oneway` tag, roundabouts and motorways are one-way,
+/// as implied by OSM.
+fn way_direction(tags: &serde_json::Map<String, Value>) -> i16 {
+    let tag = |key: &str| tags.get(key).and_then(|v| v.as_str());
+    match tag("oneway") {
+        Some("yes" | "true" | "1") => 1,
+        Some("-1" | "reverse") => -1,
+        Some(_) => 0,
+        None if matches!(tag("junction"), Some("roundabout" | "circular"))
+            || matches!(tag("highway"), Some("motorway" | "motorway_link")) =>
+        {
+            1
+        }
+        None => 0,
+    }
 }
 
 /// WKT LineString of the `geometry` array of an Overpass way (`[{"lat": .., "lon": ..}, ..]`)
@@ -276,8 +297,9 @@ async fn insert_streets_batch(
         .push_str(" (osm_id, element_type, element_id, municipality_code, highway, name, name_left, name_right, ");
     query_builder
         .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
-    query_builder
-        .push_str("short_name, sorting_name, alt_name, nickname, proposed_name, geog) VALUES ");
+    query_builder.push_str(
+        "short_name, sorting_name, alt_name, nickname, proposed_name, geog, oneway) VALUES ",
+    );
 
     // Build placeholders for each row
     let mut param_index = 1;
@@ -285,7 +307,7 @@ async fn insert_streets_batch(
 
     for _ in 0..streets.len() {
         let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326), ${})",
             param_index,
             param_index + 1,
             param_index + 2,
@@ -307,9 +329,10 @@ async fn insert_streets_batch(
             param_index + 18,
             param_index + 19,
             param_index + 20,
+            param_index + 21,
         );
         value_placeholders.push(placeholders);
-        param_index += 21;
+        param_index += 22;
     }
 
     query_builder.push_str(&value_placeholders.join(", "));
@@ -334,7 +357,8 @@ async fn insert_streets_batch(
     query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
     query_builder.push_str("nickname = EXCLUDED.nickname, ");
     query_builder.push_str("proposed_name = EXCLUDED.proposed_name, ");
-    query_builder.push_str("geog = EXCLUDED.geog ");
+    query_builder.push_str("geog = EXCLUDED.geog, ");
+    query_builder.push_str("oneway = EXCLUDED.oneway ");
 
     // Only update if at least one field is different
     query_builder.push_str("WHERE ");
@@ -401,7 +425,11 @@ async fn insert_streets_batch(
         table_name
     ));
     query_builder.push_str(&format!(
-        "\"{}\".geog IS DISTINCT FROM EXCLUDED.geog",
+        "\"{}\".geog IS DISTINCT FROM EXCLUDED.geog OR ",
+        table_name
+    ));
+    query_builder.push_str(&format!(
+        "\"{}\".oneway IS DISTINCT FROM EXCLUDED.oneway",
         table_name
     ));
 
@@ -431,7 +459,8 @@ async fn insert_streets_batch(
             .bind(&record.alt_name)
             .bind(&record.nickname)
             .bind(&record.proposed_name)
-            .bind(&street.wkt);
+            .bind(&street.wkt)
+            .bind(street.oneway);
     }
 
     let result = query.execute(&mut **transaction).await?;
@@ -552,6 +581,27 @@ mod tests {
                 .collect();
             expected.sort();
             assert_eq!(actual, expected, "tags: {}", tags);
+        }
+    }
+
+    #[test]
+    fn test_way_direction() {
+        let cases = [
+            (json!({"highway": "residential"}), 0),
+            (json!({"oneway": "yes"}), 1),
+            (json!({"oneway": "-1"}), -1),
+            (json!({"oneway": "no", "highway": "motorway"}), 0),
+            (json!({"oneway": "reversible"}), 0),
+            (json!({"junction": "roundabout"}), 1),
+            (json!({"highway": "motorway_link"}), 1),
+        ];
+        for (tags, expected) in cases {
+            assert_eq!(
+                way_direction(tags.as_object().unwrap()),
+                expected,
+                "tags: {}",
+                tags
+            );
         }
     }
 
