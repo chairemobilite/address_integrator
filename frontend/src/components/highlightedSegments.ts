@@ -2,11 +2,14 @@ import type { Feature, GeoJsonProperties, LineString } from 'geojson';
 
 const SIDES = ['gauche', 'droite'];
 
-/** Highlight colors of the segments related to the selected one, translucent so the selected one stands out */
-export const HIGHLIGHT_COLORS = {
-    selected: '#ffd400',
+/**
+ * Highlight colors of the RQRR segments related to the selected one, translucent so the selected one stands out.
+ * The selected one is a slightly darker blue than the RQRR segments line.
+ */
+export const RQRR_HIGHLIGHT_COLORS = {
+    selected: '#4ba3ef',
     /** Same name in the same municipality, discriminator included */
-    sameName: '#fff0a099',
+    sameName: '#cfe8ff99',
     /** Same name in the same municipality, but another discriminator or none */
     otherDiscriminator: '#e5393599',
 };
@@ -20,7 +23,7 @@ export const HIGHLIGHT_COLORS = {
 const highlight = (
     properties: GeoJsonProperties,
     selected: GeoJsonProperties
-): keyof typeof HIGHLIGHT_COLORS | undefined => {
+): keyof typeof RQRR_HIGHLIGHT_COLORS | undefined => {
     const pairs = SIDES.flatMap((selectedSide) =>
         SIDES.map((side) => ({
             name: properties?.[`odonyme_${side}`],
@@ -58,38 +61,67 @@ const highlight = (
 const AGAINST_DIGITIZATION = '2';
 
 /**
- * Segment drawn with a highlight color, in its traffic direction for the arrows
+ * RQRR segment in its traffic direction, for the arrows
  * @param segment RQRR road segment, see `get_road_segments_geojson`
- * @param color Highlight color
  */
-const toHighlight = (segment: Feature, color: string): Feature => {
-    const highlighted = { ...segment, properties: { color } };
+const inTrafficDirection = (segment: Feature): Feature => {
     if (
         segment.properties?.sens_circulation !== AGAINST_DIGITIZATION ||
         segment.geometry.type !== 'LineString'
     ) {
-        return highlighted;
+        return segment;
     }
     const coordinates = [...(segment.geometry as LineString).coordinates].reverse();
-    return { ...highlighted, geometry: { type: 'LineString', coordinates } };
+    return { ...segment, geometry: { type: 'LineString', coordinates } };
 };
 
 /**
- * Selected segment and the segments related to it, with their highlight color in the `color` property, and the
- * one-way segments against the digitization direction reversed so the arrows follow the traffic
+ * Selected feature and the features related to it, with their highlight color in the `color` property
+ * @param features Line features of the map layer
+ * @param selectedId Id of the selected feature
+ * @param relatedColor Highlight color of a feature compared to the selected one, undefined when not related
+ * @param selectedColor Highlight color of the selected feature
+ * @param direction Feature drawn in the direction of its arrows, the feature itself by default
+ * @returns The highlighted features, the selected one last so it is drawn on top
+ */
+export const highlightRelated = (
+    features: Feature[],
+    selectedId: number | undefined,
+    relatedColor: (feature: Feature, selected: Feature) => string | undefined,
+    selectedColor: string,
+    direction: (feature: Feature) => Feature = (feature) => feature
+): Feature[] => {
+    const selected = features.find((feature) => feature.id === selectedId);
+    if (!selected) {
+        return [];
+    }
+    const toHighlight = (feature: Feature, color: string): Feature => ({
+        ...direction(feature),
+        properties: { color },
+    });
+    const related = features.flatMap((feature) => {
+        const color = feature === selected ? undefined : relatedColor(feature, selected);
+        return color ? [toHighlight(feature, color)] : [];
+    });
+    return [...related, toHighlight(selected, selectedColor)];
+};
+
+/**
+ * Selected RQRR segment and the segments related to it (see `highlight`), with their highlight color in the
+ * `color` property, and the one-way segments against the digitization direction reversed so the arrows follow the
+ * traffic
  * @param segments RQRR road segments, see `get_road_segments_geojson`
  * @param selectedId Id of the selected segment
  * @returns The highlighted segments, the selected one last so it is drawn on top
  */
-export const highlightedSegments = (segments: Feature[], selectedId?: number): Feature[] => {
-    const selected = segments.find((segment) => segment.id === selectedId);
-    if (!selected) {
-        return [];
-    }
-    const related = segments.flatMap((segment) => {
-        const found =
-            segment === selected ? undefined : highlight(segment.properties, selected.properties);
-        return found ? [toHighlight(segment, HIGHLIGHT_COLORS[found])] : [];
-    });
-    return [...related, toHighlight(selected, HIGHLIGHT_COLORS.selected)];
-};
+export const highlightedSegments = (segments: Feature[], selectedId?: number): Feature[] =>
+    highlightRelated(
+        segments,
+        selectedId,
+        (segment, selected) => {
+            const found = highlight(segment.properties, selected.properties);
+            return found && RQRR_HIGHLIGHT_COLORS[found];
+        },
+        RQRR_HIGHLIGHT_COLORS.selected,
+        inTrafficDirection
+    );

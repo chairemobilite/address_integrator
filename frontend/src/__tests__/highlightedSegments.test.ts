@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Feature } from 'geojson';
 
-import { HIGHLIGHT_COLORS, highlightedSegments } from '../components/highlightedSegments.js';
+import { RQRR_HIGHLIGHT_COLORS, highlightedSegments } from '../components/highlightedSegments.js';
 
 /** Segment with the same street name on both sides */
 const segment = (id: number, name: string, discriminator: string | null, code = 65005): Feature => {
@@ -30,17 +30,17 @@ describe('highlightedSegments', () => {
         [
             'same name and discriminator',
             segment(2, 'Rue Saint-Louis', 'Lachine'),
-            HIGHLIGHT_COLORS.sameName,
+            RQRR_HIGHLIGHT_COLORS.sameName,
         ],
         [
             'other discriminator',
             segment(2, 'Rue Saint-Louis', 'Pierrefonds'),
-            HIGHLIGHT_COLORS.otherDiscriminator,
+            RQRR_HIGHLIGHT_COLORS.otherDiscriminator,
         ],
         [
             'no discriminator',
             segment(2, 'Rue Saint-Louis', null),
-            HIGHLIGHT_COLORS.otherDiscriminator,
+            RQRR_HIGHLIGHT_COLORS.otherDiscriminator,
         ],
         ['other municipality', segment(2, 'Rue Saint-Louis', 'Lachine', 66023), undefined],
         ['other name', segment(2, 'Rue Saint-Paul', 'Lachine'), undefined],
@@ -49,7 +49,7 @@ describe('highlightedSegments', () => {
         expect(highlighted.find((s) => s.id === 2)?.properties?.color).toEqual(color);
         expect(highlighted[highlighted.length - 1]).toMatchObject({
             id: 1,
-            properties: { color: HIGHLIGHT_COLORS.selected },
+            properties: { color: RQRR_HIGHLIGHT_COLORS.selected },
         });
     });
 
