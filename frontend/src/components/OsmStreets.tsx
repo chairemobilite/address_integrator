@@ -1,0 +1,74 @@
+import React from 'react';
+import { Source, Layer } from 'react-map-gl/maplibre';
+import type { FeatureCollection } from 'geojson';
+
+import { request } from '../socket.js';
+import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
+import { widthByZoom } from '../map/widthByZoom.js';
+import AnimatedArrowPaths from './AnimatedArrowPaths.js';
+import { osmHighlightedStreets } from './osmHighlightedStreets.js';
+
+/** Layer of the OSM streets lines, also used to click on them */
+export const OSM_STREETS_LAYER = 'osm-streets-line';
+
+type Props = {
+    municipalityCodes: number[];
+    /** Changed after each OSM streets download, to fetch the streets again */
+    version: number;
+    /** Id of the highlighted street */
+    selectedId?: number;
+    onError: (message: string) => void;
+};
+
+/**
+ * OSM streets of the selected municipalities, downloaded with the OSM button: orange lines thinner than the RQRR
+ * road segments, drawn over them. The selected street and the streets with the same name are highlighted with
+ * arrows moving in the OSM way direction.
+ * Must be a child of the react-map-gl `Map`.
+ */
+const OsmStreets: React.FC<Props> = ({ municipalityCodes, version, selectedId, onError }) => {
+    const [streets, setStreets] = React.useState<FeatureCollection>();
+    // Stable dependency: the array itself is new at each render of the parent
+    const codesKey = municipalityCodes.join(',');
+
+    React.useEffect(() => {
+        if (municipalityCodes.length === 0) {
+            setStreets(undefined);
+            return;
+        }
+        // Ignore responses of selections replaced by a newer one
+        let current = true;
+        request<FeatureCollection>('osm.streets', municipalityCodes)
+            .then((found) => current && setStreets(found))
+            .catch((e: Error) => onError(e.message));
+        return () => {
+            current = false;
+        };
+    }, [codesKey, version, onError]);
+
+    const highlighted = React.useMemo(
+        () => osmHighlightedStreets(streets?.features ?? [], selectedId),
+        [streets, selectedId]
+    );
+
+    return (
+        <>
+            <Source id="osm-streets" type="geojson" data={streets ?? EMPTY_FEATURE_COLLECTION}>
+                <Layer
+                    id={OSM_STREETS_LAYER}
+                    type="line"
+                    layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                    paint={{ 'line-color': '#ffa726', 'line-width': widthByZoom(1, 3) }}
+                />
+            </Source>
+            <AnimatedArrowPaths
+                id="osm-streets-highlighted"
+                features={highlighted}
+                widthPx={6}
+                arrowDarkness={0.25}
+            />
+        </>
+    );
+};
+
+export default OsmStreets;

@@ -9,6 +9,7 @@ import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
+import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
 import type { ReplacedStreets } from './components/OsmStreetsDownloadControl.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
@@ -33,13 +34,25 @@ const App = (): JSX.Element => {
     const [selectingOnMap, setSelectingOnMap] = React.useState(false);
     // Id of the RQRR road segment clicked on the map or found by the street search
     const [segmentId, setSegmentId] = React.useState<number>();
+    // Id of the OSM street clicked on the map, only one of the RQRR segment or the OSM street is selected
+    const [osmStreetId, setOsmStreetId] = React.useState<number>();
     // Extent of the street found by the street search, fitted by the map
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
+    const selectSegment = (id: number) => {
+        setSegmentId(id);
+        setOsmStreetId(undefined);
+    };
+
+    const selectOsmStreet = (id: number) => {
+        setOsmStreetId(id);
+        setSegmentId(undefined);
+    };
+
     // Select a segment of the street and fit the map to all its segments
     const selectStreet = (street: StreetNameLocation) => {
-        setSegmentId(street.segment_id);
+        selectSegment(street.segment_id);
         setStreetBounds(street.bounds);
     };
 
@@ -136,6 +149,9 @@ const App = (): JSX.Element => {
                         onSelect={selectStreet}
                     />
                 )}
+                {osmStreetId !== undefined && (
+                    <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
+                )}
                 {segmentId !== undefined && (
                     <RoadSegmentAttributes
                         segmentId={segmentId}
@@ -164,7 +180,9 @@ const App = (): JSX.Element => {
                     onMunicipalityClick={clickMunicipality}
                     onZoomChange={setZoom}
                     selectedSegmentId={segmentId}
-                    onSegmentClick={setSegmentId}
+                    onSegmentClick={selectSegment}
+                    selectedOsmStreetId={osmStreetId}
+                    onOsmStreetClick={selectOsmStreet}
                     focusBounds={streetBounds}
                     onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                     onError={setError}

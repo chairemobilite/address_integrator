@@ -48,10 +48,15 @@ const AnimatedArrowPaths: React.FC<Props> = ({ id, features, widthPx, halo, arro
         } catch {
             // Style not loaded yet
         }
-        // Layers added later by react-map-gl go above, so the layer is moved back on top
+        // Layers added later by react-map-gl go above, so the layer is moved back on top. Other custom layers, like
+        // other arrow paths, may stay above: moving above them too would make them move back endlessly.
         const keepOnTop = () => {
             const order = map.getLayersOrder();
-            if (map.getLayer(id) && order[order.length - 1] !== id) {
+            const above = order.slice(order.indexOf(id) + 1);
+            if (
+                map.getLayer(id) &&
+                above.some((layerId) => map.getLayer(layerId)?.type !== 'custom')
+            ) {
                 map.moveLayer(id);
             }
         };

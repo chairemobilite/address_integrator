@@ -1,6 +1,5 @@
 import React from 'react';
-import { Source, Layer, useMap } from 'react-map-gl/maplibre';
-import type { MapLayerMouseEvent } from 'maplibre-gl';
+import { Source, Layer } from 'react-map-gl/maplibre';
 import type { FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
@@ -10,15 +9,12 @@ import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
 
 /** Widest visible layer, used to click on the segments */
-const CLICK_LAYER = 'rqrr-road-segments-casing';
+export const RQRR_CLICK_LAYER = 'rqrr-road-segments-casing';
 
 type Props = {
     municipalityCodes: number[];
     /** Id of the highlighted segment */
     selectedId?: number;
-    /** Clicking a segment calls `onClick` with its id */
-    clickable: boolean;
-    onClick: (id: number) => void;
     onError: (message: string) => void;
 };
 
@@ -28,14 +24,7 @@ type Props = {
  * `highlightedSegments`) are highlighted with arrows moving in their traffic direction.
  * Must be a child of the react-map-gl `Map`.
  */
-const RqrrRoadSegments: React.FC<Props> = ({
-    municipalityCodes,
-    selectedId,
-    clickable,
-    onClick,
-    onError,
-}) => {
-    const { current: map } = useMap();
+const RqrrRoadSegments: React.FC<Props> = ({ municipalityCodes, selectedId, onError }) => {
     const [segments, setSegments] = React.useState<FeatureCollection>();
     // Stable dependency: the array itself is new at each render of the parent
     const codesKey = municipalityCodes.join(',');
@@ -54,22 +43,6 @@ const RqrrRoadSegments: React.FC<Props> = ({
             current = false;
         };
     }, [codesKey, onError]);
-
-    React.useEffect(() => {
-        if (!map || !clickable) {
-            return;
-        }
-        const click = (e: MapLayerMouseEvent) => {
-            const id = e.features?.[0]?.id;
-            if (typeof id === 'number') {
-                onClick(id);
-            }
-        };
-        map.on('click', CLICK_LAYER, click);
-        return () => {
-            map.off('click', CLICK_LAYER, click);
-        };
-    }, [map, clickable, onClick]);
 
     const highlighted = React.useMemo(
         () => highlightedSegments(segments?.features ?? [], selectedId),
@@ -96,7 +69,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
                     }}
                 />
                 <Layer
-                    id={CLICK_LAYER}
+                    id={RQRR_CLICK_LAYER}
                     type="line"
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{ 'line-color': '#fff', 'line-width': widthByZoom(3, 10) }}

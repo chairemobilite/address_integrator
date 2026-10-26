@@ -16,7 +16,8 @@ import BaseMapControl from './BaseMapControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
-import RqrrRoadSegments from './RqrrRoadSegments.js';
+import OsmStreets, { OSM_STREETS_LAYER } from './OsmStreets.js';
+import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
 import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
@@ -54,6 +55,10 @@ type Props = {
     selectedSegmentId?: number;
     /** Clicking an RQRR road segment calls `onSegmentClick` with its id, except while selecting municipalities */
     onSegmentClick: (id: number) => void;
+    /** Id of the highlighted OSM street */
+    selectedOsmStreetId?: number;
+    /** Clicking an OSM street calls `onOsmStreetClick` with its id, except while selecting municipalities */
+    onOsmStreetClick: (id: number) => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
@@ -61,8 +66,8 @@ type Props = {
 };
 
 /**
- * Map showing the municipalities in view, the selected municipality boundaries and their RQRR road
- * segments, with the basemap selection menu, the OSM streets download button and a context menu of
+ * Map showing the municipalities in view, the selected municipality boundaries, their RQRR road
+ * segments and OSM streets, with the basemap selection menu, the OSM streets download button and a context menu of
  * external links (right-click)
  */
 const MunicipalityMap: React.FC<Props> = ({
@@ -73,6 +78,8 @@ const MunicipalityMap: React.FC<Props> = ({
     onZoomChange,
     selectedSegmentId,
     onSegmentClick,
+    selectedOsmStreetId,
+    onOsmStreetClick,
     focusBounds,
     onOsmStreetsDownloaded,
     onError,
@@ -82,6 +89,8 @@ const MunicipalityMap: React.FC<Props> = ({
     const [zoom, setZoom] = React.useState(INITIAL_VIEW.zoom);
     // Point of the last right-click, where the context menu is shown
     const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
+    // Incremented after each OSM streets download, so the OSM streets are fetched again
+    const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
 
     const selected: FeatureCollection = React.useMemo(
         () => ({
@@ -112,6 +121,19 @@ const MunicipalityMap: React.FC<Props> = ({
             // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities
             boxZoom={!selectable}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
+            // The OSM streets are drawn over the RQRR road segments, so a click selects the OSM street first
+            interactiveLayerIds={selectable ? [] : [OSM_STREETS_LAYER, RQRR_CLICK_LAYER]}
+            onClick={(e: MapLayerMouseEvent) => {
+                const feature = e.features?.[0];
+                if (typeof feature?.id !== 'number') {
+                    return;
+                }
+                if (feature.layer.id === OSM_STREETS_LAYER) {
+                    onOsmStreetClick(feature.id);
+                } else {
+                    onSegmentClick(feature.id);
+                }
+            }}
             onZoom={(e: ViewStateChangeEvent) => {
                 setZoom(e.viewState.zoom);
                 onZoomChange(e.viewState.zoom);
@@ -128,7 +150,10 @@ const MunicipalityMap: React.FC<Props> = ({
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />
             <OsmStreetsDownloadControl
                 municipalityCodes={municipalityCodes}
-                onDownloaded={onOsmStreetsDownloaded}
+                onDownloaded={(replaced) => {
+                    setOsmStreetsVersion((version) => version + 1);
+                    onOsmStreetsDownloaded(replaced);
+                }}
                 onError={onError}
             />
             <MunicipalitiesInView
@@ -151,8 +176,12 @@ const MunicipalityMap: React.FC<Props> = ({
             <RqrrRoadSegments
                 municipalityCodes={municipalityCodes}
                 selectedId={selectedSegmentId}
-                clickable={!selectable}
-                onClick={onSegmentClick}
+                onError={onError}
+            />
+            <OsmStreets
+                municipalityCodes={municipalityCodes}
+                version={osmStreetsVersion}
+                selectedId={selectedOsmStreetId}
                 onError={onError}
             />
         </Map>
