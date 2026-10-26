@@ -4,6 +4,7 @@ use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
+use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, EndpointGap};
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
     get_road_segments_geojson, search_street_names, StreetNameLocation,
@@ -30,6 +31,23 @@ pub fn register(socket: &SocketRef) {
             ack.send(&Status::from(street_names(search).await)).ok();
         },
     );
+    socket.on(
+        "rqrr.osmEndpointGaps",
+        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+            ack.send(&Status::from(osm_endpoint_gaps(&codes).await))
+                .ok();
+        },
+    );
+}
+
+/// Street ends differing between RQRR and OSM in each municipality, largest distance first
+async fn osm_endpoint_gaps(codes: &[i32]) -> anyhow::Result<Vec<EndpointGap>> {
+    let mut gaps = Vec::new();
+    for &code in codes {
+        gaps.extend(get_endpoint_gaps(code).await?);
+    }
+    gaps.sort_by(|a, b| b.distance_meters.total_cmp(&a.distance_meters));
+    Ok(gaps)
 }
 
 /// Maximum number of street names returned by a search

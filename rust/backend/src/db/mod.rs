@@ -32,6 +32,7 @@ pub mod rqa {
 }
 pub mod rqrr {
     pub mod connection;
+    pub mod osm_endpoint_gaps;
     pub mod queries;
 }
 pub mod property_registry {

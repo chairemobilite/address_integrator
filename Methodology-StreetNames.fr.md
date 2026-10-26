@@ -182,6 +182,24 @@ OSM) donne :
   l'inverse);
 - les noms et les ruelles présents seulement dans OSM : légitimes ou non, décidé au cas par cas.
 
+**Extrémités des rues.** Une zone tampon ne contient jamais complètement l'autre source, car les
+alignements du RQRR et d'OSM diffèrent souvent de quelques mètres. On compare donc plutôt les
+extrémités de chaque rue : pour chaque source, les segments d'une rue (même clé normalisée, noms RQRR
+sans discriminant) sont fusionnés, et ses extrémités sont les bouts des lignes fusionnées qui ne sont
+pas des intersections; une rue avec des branches a donc plus de deux extrémités. Chaque extrémité à
+plus de 10 m (`ENDPOINT_GAP_TOLERANCE_METERS`) de l'extrémité la plus proche de la même rue dans
+l'autre source est listée dans l'interface (« Extrémités RQRR / OSM »), de la plus grande distance à
+la plus petite, pour une vérification manuelle ou une correction dans OSM : une rue plus longue ou
+plus courte dans une source, ou un nom qui change à un autre endroit. Les rues sont comparées au
+complet, sans découpage à la limite municipale, et seulement celles présentes dans les deux sources
+(les noms différents relèvent de l'étape 1). Les rues ayant un discriminant dans le RQRR sont
+exclues : les rues homonymes des anciennes municipalités ont la même clé sans leur discriminant, et
+les discriminants sont validés séparément. La comparaison est calculée à la demande (environ 0,2 s
+pour Westmount, 30 s pour Montréal); les chaussées séparées et les bretelles d'autoroute donnent des écarts attendus. Chaque écart indique le nom de la rue de
+l'autre source à l'extrémité lorsqu'il diffère (souvent une différence de nom plutôt qu'un écart
+géométrique) et, lorsque l'extrémité la plus proche est à plus de 50 m, pointe vers le point le plus
+proche de la même rue plutôt que vers cette extrémité.
+
 Après la correction d'un odonyme dans OSM, les trottoirs et pistes cyclables adjacents
 (`footway=sidewalk`, `highway=cycleway` séparés) doivent aussi être mis à jour.
 
@@ -276,6 +294,7 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 | Téléchargement des rues OSM depuis l'interface            | En cours (géométrie à rajouter)                           |
 | RQRR dans `combined_streets` (`is_in_rqrr`, nom)          | Pas encore                                                |
 | Tables de jointure vers les clés des sources (ways OSM…)  | Pas encore : clés des sources retirées (`2026_014/015`)   |
+| Comparaison des extrémités des rues RQRR et OSM           | Fait (liste du panneau latéral et marqueurs sur la carte) |
 | Appariement géométrique (zone tampon)                     | Pas encore                                                |
 | Vérification du découpage aux limites                     | Pas encore                                                |
 | Modifications OSM depuis l'interface                      | Pas encore (liens vers l'éditeur OSM configuré seulement) |

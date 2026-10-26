@@ -174,6 +174,22 @@ A buffer around the RQRR segments and the OSM ways (geometry stored by the OSM s
 - OSM ways split at the wrong place (a name change in RQRR inside one OSM way, or the opposite);
 - names and alleys (`ruelles`) only in OSM: legitimate or not, decided case by case.
 
+**Street ends.** A buffer never contains the other source completely, since the alignments of RQRR
+and OSM often differ by a few meters. The ends of each street are therefore compared instead: for
+each source, the segments of a street (same normalized key, RQRR names without discriminator) are
+merged, and its ends are the merged line ends that are not junctions, so a street with branches has
+more than two ends. Each end farther than 10 m (`ENDPOINT_GAP_TOLERANCE_METERS`) from the nearest end
+of the same street in the other source is listed in the UI ("Extrémités RQRR / OSM"), largest
+distance first, for a manual check or a correction in OSM: a street longer or shorter in one source,
+or a name changing at another place. The streets are compared whole, without clipping at the
+municipal boundary, and only those present in both sources (the differing names are step 1). The streets with a discriminator in RQRR
+are skipped: the homonymous streets of the former municipalities share the same key without their
+discriminator, and the discriminators are validated separately. The
+comparison is computed on demand (about 0.2 s for Westmount, 30 s for Montréal); dual carriageways
+and highway ramps give expected gaps. Each gap shows the name of the street of the other source at
+the end when it differs (often a name difference rather than a geometric one), and, when the nearest
+end is more than 50 m away, points to the closest point of the same street instead of that end.
+
 After a street name is corrected in OSM, its adjacent sidewalks and cycleways
 (`footway=sidewalk`, separate `highway=cycleway`) must be updated as well.
 
@@ -260,6 +276,7 @@ replayed after each source import.
 | OSM streets download from the UI                     | In progress (geometry to add again)                |
 | RQRR in `combined_streets` (`is_in_rqrr`, name)      | Not yet                                            |
 | Join tables to the source keys (OSM way ids…)        | Not yet: source keys were removed (`2026_014/015`) |
+| Street ends compared between RQRR and OSM            | Done (side panel list and map markers)             |
 | Geometric matching (buffer)                          | Not yet                                            |
 | Boundary split check                                 | Not yet                                            |
 | OSM edits from the UI                                | Not yet (links to the configured OSM editor only)  |

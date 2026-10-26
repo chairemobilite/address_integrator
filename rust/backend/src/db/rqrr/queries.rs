@@ -7,7 +7,7 @@ use crate::db::get_shared_pool;
 
 /// SQL expression of the recomposed odonym of a side without its " (discriminator)"
 /// * `side` - "gauche" or "droite"
-fn name_without_discriminator_sql(side: &str) -> String {
+pub(super) fn name_without_discriminator_sql(side: &str) -> String {
     format!(
         "COALESCE(REPLACE(odonyme_recompose_normal_{side}, ' (' || discriminant_odonyme_{side} || ')', ''), \
          odonyme_recompose_normal_{side})"
@@ -16,7 +16,7 @@ fn name_without_discriminator_sql(side: &str) -> String {
 
 /// SQL condition true when the odonym of a side is a placeholder for an unnamed road
 /// * `side` - "gauche" or "droite"
-fn is_unnamed_sql(side: &str) -> String {
+pub(super) fn is_unnamed_sql(side: &str) -> String {
     let names = RQRR_UNNAMED_ODONYMS
         .iter()
         .map(|name| format!("'{}'", name.replace('\'', "''")))
