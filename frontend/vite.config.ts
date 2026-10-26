@@ -6,6 +6,9 @@ const apiPort = process.env.API_PORT ?? '3001';
 
 export default defineConfig({
     plugins: [react()],
+    // The root .env is shared with the backend: only the variables with these prefixes reach the browser
+    envDir: '..',
+    envPrefix: ['VITE_', 'EDIT_OSM_IN_ID_EDITOR_URL'],
     // MapLibre loads its worker (maplibre-gl-worker.mjs) relative to its own module URL,
     // which does not exist in Vite's pre-bundled dependencies directory
     optimizeDeps: { exclude: ['maplibre-gl'] },

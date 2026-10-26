@@ -4,6 +4,7 @@ import {
     Source,
     Layer,
     NavigationControl,
+    type MapLayerMouseEvent,
     type MapRef,
     type ViewStateChangeEvent,
 } from 'react-map-gl/maplibre';
@@ -12,6 +13,7 @@ import type { FeatureCollection, Geometry, Position } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
+import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import RqrrRoadSegments from './RqrrRoadSegments.js';
 import type { Municipality } from './MunicipalitySearch.js';
@@ -47,12 +49,18 @@ type Props = {
     selectable: boolean;
     onMunicipalityClick: (municipality: Municipality, shift: boolean) => void;
     onZoomChange: (zoom: number) => void;
+    /** Id of the highlighted RQRR road segment */
+    selectedSegmentId?: number;
+    /** Clicking an RQRR road segment calls `onSegmentClick` with its id, except while selecting municipalities */
+    onSegmentClick: (id: number) => void;
+    /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
+    focusBounds?: [number, number, number, number];
     onError: (message: string) => void;
 };
 
 /**
  * Map showing the municipalities in view, the selected municipality boundaries and their RQRR road
- * segments, with the basemap selection menu
+ * segments, with the basemap selection menu and a context menu of external links (right-click)
  */
 const MunicipalityMap: React.FC<Props> = ({
     municipalityCodes,
@@ -60,11 +68,16 @@ const MunicipalityMap: React.FC<Props> = ({
     selectable,
     onMunicipalityClick,
     onZoomChange,
+    selectedSegmentId,
+    onSegmentClick,
+    focusBounds,
     onError,
 }) => {
     const mapRef = React.useRef<MapRef>(null);
     const [baseMap, setBaseMap] = React.useState('osm');
     const [zoom, setZoom] = React.useState(INITIAL_VIEW.zoom);
+    // Point of the last right-click, where the context menu is shown
+    const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
 
     const selected: FeatureCollection = React.useMemo(
         () => ({
@@ -81,6 +94,12 @@ const MunicipalityMap: React.FC<Props> = ({
         }
     }, [boundaries.length]);
 
+    React.useEffect(() => {
+        if (focusBounds) {
+            mapRef.current?.fitBounds(focusBounds, { padding: 40, maxZoom: 17 });
+        }
+    }, [focusBounds]);
+
     return (
         <Map
             ref={mapRef}
@@ -93,7 +112,14 @@ const MunicipalityMap: React.FC<Props> = ({
                 setZoom(e.viewState.zoom);
                 onZoomChange(e.viewState.zoom);
             }}
+            onContextMenu={(e: MapLayerMouseEvent) => {
+                e.preventDefault();
+                setContextMenu({ longitude: e.lngLat.lng, latitude: e.lngLat.lat });
+            }}
         >
+            {contextMenu && (
+                <MapContextMenu {...contextMenu} onClose={() => setContextMenu(undefined)} />
+            )}
             <NavigationControl position="top-right" />
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />
             <MunicipalitiesInView
@@ -115,7 +141,13 @@ const MunicipalityMap: React.FC<Props> = ({
                     />
                 </Source>
             )}
-            <RqrrRoadSegments municipalityCodes={municipalityCodes} onError={onError} />
+            <RqrrRoadSegments
+                municipalityCodes={municipalityCodes}
+                selectedId={selectedSegmentId}
+                clickable={!selectable}
+                onClick={onSegmentClick}
+                onError={onError}
+            />
         </Map>
     );
 };

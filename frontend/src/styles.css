@@ -6,12 +6,13 @@ body,
 }
 
 .app {
-    display: flex;
     height: 100%;
+    --min: 16rem;
+    --max: 60%;
 }
 
 .side-panel {
-    width: 22rem;
+    height: 100%;
     padding: 1rem;
     overflow-y: auto;
     box-sizing: border-box;
@@ -23,7 +24,7 @@ body,
 }
 
 .map-panel {
-    flex: 1;
+    height: 100%;
     position: relative;
 }
 
@@ -74,6 +75,98 @@ body,
     margin: 0.5rem 0;
 }
 
+.attributes {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+}
+
+.attributes th,
+.attributes td {
+    padding: 0.15rem 0.25rem;
+    border-bottom: 1px solid var(--wa-color-neutral-border-quiet, #ddd);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.attributes th {
+    font-weight: normal;
+    color: var(--wa-color-text-quiet, #666);
+}
+
 .error {
     color: var(--wa-color-danger-on-quiet, #b00020);
+}
+
+/* Scrolls horizontally when the side panel is too narrow for all the columns */
+.street-components {
+    margin-bottom: 0.75rem;
+    overflow-x: auto;
+}
+
+.street-components table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+}
+
+.street-components th,
+.street-components td {
+    padding: 0.2rem 0.3rem;
+    text-align: left;
+    border-bottom: 1px solid var(--wa-color-neutral-border-quiet, #ddd);
+}
+
+.street-components th {
+    font-weight: normal;
+    font-size: 0.7rem;
+}
+
+.street-components caption {
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--wa-color-text-quiet, #666);
+}
+
+/* Same colors as display_street_components in the CLI, darkened for a light background */
+.street-component-generic {
+    color: #00838f;
+}
+
+.street-component-determinant {
+    color: #ad1457;
+}
+
+.street-component-specific {
+    color: #2e7d32;
+}
+
+.street-component-number {
+    color: #b8860b;
+}
+
+.street-component-number_suffix {
+    color: #c62828;
+    font-style: italic;
+}
+
+.street-component-orientation {
+    color: #1565c0;
+}
+
+.street-component-discriminator {
+    color: #e65100;
+}
+
+.map-context-menu {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.map-context-menu a {
+    display: block;
+    padding: 0.25rem 0;
+    white-space: nowrap;
 }

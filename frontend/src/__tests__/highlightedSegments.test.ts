@@ -1,0 +1,107 @@
+import { describe, expect, test } from 'vitest';
+import type { Feature } from 'geojson';
+
+import { HIGHLIGHT_COLORS, highlightedSegments } from '../components/highlightedSegments.js';
+
+/** Segment with the same street name on both sides */
+const segment = (id: number, name: string, discriminator: string | null, code = 65005): Feature => {
+    const side = {
+        odonyme: discriminator ? `${name} (${discriminator})` : name,
+        odonyme_sans_discriminant: name,
+        discriminant: discriminator,
+        municipality_code: code,
+    };
+    return {
+        type: 'Feature',
+        id,
+        geometry: { type: 'LineString', coordinates: [] },
+        properties: Object.fromEntries(
+            ['gauche', 'droite'].flatMap((s) =>
+                Object.entries(side).map(([key, value]) => [`${key}_${s}`, value])
+            )
+        ),
+    };
+};
+
+const selected = segment(1, 'Rue Saint-Louis', 'Lachine');
+
+describe('highlightedSegments', () => {
+    test.each([
+        [
+            'same name and discriminator',
+            segment(2, 'Rue Saint-Louis', 'Lachine'),
+            HIGHLIGHT_COLORS.sameName,
+        ],
+        [
+            'other discriminator',
+            segment(2, 'Rue Saint-Louis', 'Pierrefonds'),
+            HIGHLIGHT_COLORS.otherDiscriminator,
+        ],
+        [
+            'no discriminator',
+            segment(2, 'Rue Saint-Louis', null),
+            HIGHLIGHT_COLORS.otherDiscriminator,
+        ],
+        ['other municipality', segment(2, 'Rue Saint-Louis', 'Lachine', 66023), undefined],
+        ['other name', segment(2, 'Rue Saint-Paul', 'Lachine'), undefined],
+    ])('%s', (_case, other, color) => {
+        const highlighted = highlightedSegments([selected, other], 1);
+        expect(highlighted.find((s) => s.id === 2)?.properties?.color).toEqual(color);
+        expect(highlighted[highlighted.length - 1]).toMatchObject({
+            id: 1,
+            properties: { color: HIGHLIGHT_COLORS.selected },
+        });
+    });
+
+    test('no discriminator on the selected segment: no other discriminator highlight', () => {
+        const highlighted = highlightedSegments(
+            [segment(1, 'Rue Saint-Louis', null), segment(2, 'Rue Saint-Louis', 'Lachine')],
+            1
+        );
+        expect(highlighted.map((s) => s.id)).toEqual([1]);
+    });
+
+    test.each([
+        [
+            '0',
+            [
+                [0, 0],
+                [1, 1],
+            ],
+        ],
+        [
+            '1',
+            [
+                [0, 0],
+                [1, 1],
+            ],
+        ],
+        [
+            '2',
+            [
+                [1, 1],
+                [0, 0],
+            ],
+        ],
+    ])('sens_circulation %s: drawn in the traffic direction', (sensCirculation, coordinates) => {
+        const oneWay: Feature = {
+            ...selected,
+            geometry: {
+                type: 'LineString',
+                coordinates: [
+                    [0, 0],
+                    [1, 1],
+                ],
+            },
+            properties: { ...selected.properties, sens_circulation: sensCirculation },
+        };
+        expect(highlightedSegments([oneWay], 1)[0].geometry).toEqual({
+            type: 'LineString',
+            coordinates,
+        });
+    });
+
+    test('no selected segment', () => {
+        expect(highlightedSegments([selected], undefined)).toEqual([]);
+    });
+});

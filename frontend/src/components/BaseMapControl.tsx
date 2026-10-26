@@ -43,7 +43,7 @@ const BaseMapControl: React.FC<Props> = ({ current, zoom, onChange }) => {
             placement="bottom-end"
             onWaSelect={(e) => onChange((e.detail.item as WaDropdownItemElement).value)}
         >
-            <WaButton slot="trigger" size="s" appearance="outlined" title="Fond de carte">
+            <WaButton slot="trigger" size="s" appearance="filled-outlined" title="Fond de carte">
                 <WaIcon name="gear" label="Fond de carte" />
             </WaButton>
             {BASE_MAP_LAYERS.map((layer) => {

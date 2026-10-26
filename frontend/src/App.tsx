@@ -2,21 +2,43 @@ import React, { JSX } from 'react';
 import type { Geometry } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
+import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js';
+import type SplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
+import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
+import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { request } from './socket.js';
 
+/** localStorage key of the side panel width in pixels */
+const SIDE_PANEL_WIDTH_KEY = 'sidePanelWidth';
+const DEFAULT_SIDE_PANEL_WIDTH = 352;
+
 const App = (): JSX.Element => {
+    // Controlled, otherwise the split panel goes back to its initial width at each render
+    const [sidePanelWidth, setSidePanelWidth] = React.useState(
+        () => Number(localStorage.getItem(SIDE_PANEL_WIDTH_KEY)) || DEFAULT_SIDE_PANEL_WIDTH
+    );
     const [municipalities, setMunicipalities] = React.useState<Municipality[]>([]);
     // Boundaries of the selected municipalities, by municipality code
     const [boundaries, setBoundaries] = React.useState<Record<number, Geometry>>({});
     const [error, setError] = React.useState<string>();
     const [zoom, setZoom] = React.useState(0);
     const [selectingOnMap, setSelectingOnMap] = React.useState(false);
+    // Id of the RQRR road segment clicked on the map or found by the street search
+    const [segmentId, setSegmentId] = React.useState<number>();
+    // Extent of the street found by the street search, fitted by the map
+    const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
+
+    // Select a segment of the street and fit the map to all its segments
+    const selectStreet = (street: StreetNameLocation) => {
+        setSegmentId(street.segment_id);
+        setStreetBounds(street.bounds);
+    };
 
     const addMunicipality = (selected: Municipality) => {
         if (municipalities.some((m) => m.code_int === selected.code_int)) {
@@ -60,8 +82,21 @@ const App = (): JSX.Element => {
     };
 
     return (
-        <div className="app">
-            <aside className="side-panel">
+        <WaSplitPanel
+            className="app"
+            primary="start"
+            positionInPixels={sidePanelWidth}
+            onWaReposition={(e) => {
+                // Also receives the bubbling wa-reposition events of the popups inside the panels
+                if (e.target !== e.currentTarget) {
+                    return;
+                }
+                const width = Math.round((e.target as SplitPanel).positionInPixels);
+                setSidePanelWidth(width);
+                localStorage.setItem(SIDE_PANEL_WIDTH_KEY, String(width));
+            }}
+        >
+            <aside slot="start" className="side-panel">
                 <h1>Validateur d'odonymes et d'adresses</h1>
                 <WaDetails summary={`Municipalités (${municipalities.length})`} open>
                     <div className="municipality-selection">
@@ -92,19 +127,35 @@ const App = (): JSX.Element => {
                         ))}
                     </div>
                 </WaDetails>
+                {municipalities.length > 0 && (
+                    <StreetSearch
+                        municipalityCodes={municipalities.map((m) => m.code_int)}
+                        onSelect={selectStreet}
+                    />
+                )}
+                {segmentId !== undefined && (
+                    <RoadSegmentAttributes
+                        segmentId={segmentId}
+                        onStreetSelect={selectStreet}
+                        onError={setError}
+                    />
+                )}
                 {error && <p className="error">{error}</p>}
             </aside>
-            <main className="map-panel">
+            <main slot="end" className="map-panel">
                 <MunicipalityMap
                     municipalityCodes={municipalities.map((m) => m.code_int)}
                     boundaries={Object.values(boundaries)}
                     selectable={selectingOnMap && canSelectOnMap}
                     onMunicipalityClick={clickMunicipality}
                     onZoomChange={setZoom}
+                    selectedSegmentId={segmentId}
+                    onSegmentClick={setSegmentId}
+                    focusBounds={streetBounds}
                     onError={setError}
                 />
             </main>
-        </div>
+        </WaSplitPanel>
     );
 };
 
