@@ -5,6 +5,7 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, EndpointGap};
+use crate::db::rqrr::osm_mismatches::{get_osm_mismatches, OsmMismatches};
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
     get_road_segments_geojson, search_street_names, StreetNameLocation,
@@ -38,6 +39,23 @@ pub fn register(socket: &SocketRef) {
                 .ok();
         },
     );
+    socket.on(
+        "rqrr.osmMismatches",
+        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+            ack.send(&Status::from(osm_mismatches(&codes).await)).ok();
+        },
+    );
+}
+
+/// RQRR road segments and OSM streets differing from the other source in the municipalities
+async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<OsmMismatches> {
+    let mut mismatches = OsmMismatches::default();
+    for &code in codes {
+        let found = get_osm_mismatches(code).await?;
+        mismatches.rqrr_ids.extend(found.rqrr_ids);
+        mismatches.osm_ids.extend(found.osm_ids);
+    }
+    Ok(mismatches)
 }
 
 /// Street ends differing between RQRR and OSM in each municipality, largest distance first

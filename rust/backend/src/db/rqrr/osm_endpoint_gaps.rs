@@ -25,9 +25,9 @@ const NEAREST_END_MAX_METERS: f64 = 50.0;
 #[derive(Debug, Serialize)]
 pub struct EndpointGap {
     /// `rqrr` or `osm`: the source of `end`
-    pub source: String,
+    source: String,
     /// Street name in that source, without the RQRR discriminator
-    pub name: String,
+    name: String,
     /// `[lon, lat]` of the end
     pub end: [f64; 2],
     /// `[lon, lat]` of the nearest end of the same street in the other source, or of the closest point
@@ -42,7 +42,7 @@ pub struct EndpointGap {
 
 /// Matching key of a street name: the normalized name of the parser (see Methodology-StreetNames.md),
 /// or the plain normalized name when it cannot be parsed
-fn street_key(name: &str, municipality_code: i32) -> String {
+pub(super) fn street_key(name: &str, municipality_code: i32) -> String {
     parse_street(name, municipality_code)
         .map(|parsed| parsed.normalized)
         .unwrap_or_else(|_| normalize_street_name(name, false))
@@ -51,9 +51,9 @@ fn street_key(name: &str, municipality_code: i32) -> String {
 /// A distinct street name of the municipality in a source
 struct SourceStreetName {
     /// `rqrr` or `osm`
-    source: String,
+    pub source: String,
     /// Without the RQRR discriminator
-    name: String,
+    pub name: String,
     /// Whether the RQRR name has a discriminator
     has_discriminator: bool,
 }
@@ -93,16 +93,8 @@ async fn street_names(municipality_code: i32) -> Result<Vec<SourceStreetName>> {
         .collect())
 }
 
-/// Ends of the RQRR and OSM streets of the municipality more than `ENDPOINT_GAP_TOLERANCE_METERS`
-/// away from the nearest end of the same street in the other source, largest distance first.
-///
-/// The segments of each street are merged per source; its ends are the merged line ends that are not
-/// junctions (seen only once), so a street with branches has more than two ends. The streets are
-/// compared whole, not clipped at the municipal boundary, and only the streets present in both
-/// sources: the names differing between the sources are reviewed separately. The streets with a
-/// discriminator in RQRR are skipped: the homonymous streets of the former municipalities share the
-/// same key without their discriminator, and the discriminators are validated separately.
-pub async fn get_endpoint_gaps(municipality_code: i32) -> Result<Vec<EndpointGap>> {
+/// Fail when OSM streets of the municipality have no geometry, which would make them all differ from RQRR
+pub(super) async fn ensure_osm_geometries(municipality_code: i32) -> Result<()> {
     let pool = get_shared_pool(None).await;
     let without_geometry: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM {} WHERE municipality_code = $1 AND geog IS NULL",
@@ -115,7 +107,21 @@ pub async fn get_endpoint_gaps(municipality_code: i32) -> Result<Vec<EndpointGap
         without_geometry == 0,
         "{without_geometry} OSM streets of municipality {municipality_code} have no geometry: download them again"
     );
+    Ok(())
+}
 
+/// Ends of the RQRR and OSM streets of the municipality more than `ENDPOINT_GAP_TOLERANCE_METERS`
+/// away from the nearest end of the same street in the other source, largest distance first.
+///
+/// The segments of each street are merged per source; its ends are the merged line ends that are not
+/// junctions (seen only once), so a street with branches has more than two ends. The streets are
+/// compared whole, not clipped at the municipal boundary, and only the streets present in both
+/// sources: the names differing between the sources are reviewed separately. The streets with a
+/// discriminator in RQRR are skipped: the homonymous streets of the former municipalities share the
+/// same key without their discriminator, and the discriminators are validated separately.
+pub async fn get_endpoint_gaps(municipality_code: i32) -> Result<Vec<EndpointGap>> {
+    ensure_osm_geometries(municipality_code).await?;
+    let pool = get_shared_pool(None).await;
     let keyed_names: Vec<(SourceStreetName, String)> = street_names(municipality_code)
         .await?
         .into_iter()

@@ -1,0 +1,112 @@
+//! RQRR road segments and OSM streets that differ between the two sources: a segment or a street
+//! matches when it lies entirely within `ENDPOINT_GAP_TOLERANCE_METERS` of the streets with the same
+//! name in the other source. A different name, a missing street or a street longer in one source
+//! (see `osm_endpoint_gaps`) all make it differ. The names must also be spelled exactly the same, e.g.
+//! the case of the determinant: `De Lorimier` for a person, `du Moulin` for a place.
+
+use anyhow::Result;
+use serde::Serialize;
+use sqlx::Row;
+use std::collections::BTreeSet;
+
+use super::connection::get_full_table_name;
+use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
+use super::queries::is_unnamed_sql;
+use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::get_full_streets_table;
+
+/// Ids of the RQRR road segments and of the OSM streets of a municipality differing from the other source
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OsmMismatches {
+    /// RQRR road segments with a named side in the municipality that differs from OSM
+    pub rqrr_ids: Vec<i32>,
+    /// OSM streets of the municipality that differ from RQRR
+    pub osm_ids: Vec<i32>,
+}
+
+/// RQRR road segments and OSM streets of the municipality differing from the other source.
+///
+/// The names are compared by their key (see `street_key`), RQRR discriminator included, with the OSM
+/// `ref_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
+/// a discriminator in RQRR differ until their `ref_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
+pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches> {
+    ensure_osm_geometries(municipality_code).await?;
+    let pool = get_shared_pool(None).await;
+    let rqrr_side = |side: &str| {
+        format!(
+            "SELECT id, odonyme_recompose_normal_{side} AS name, geog FROM {} \
+             WHERE municipality_code_{side} = $1 AND NOT {}",
+            get_full_table_name(),
+            is_unnamed_sql(side)
+        )
+    };
+    let (gauche, droite, osm) = (
+        rqrr_side("gauche"),
+        rqrr_side("droite"),
+        get_full_streets_table(),
+    );
+
+    let names_query = format!(
+        "SELECT 'rqrr', name FROM ({gauche} UNION ALL {droite}) AS sides \
+         UNION SELECT 'osm', COALESCE(ref_name, name) FROM {osm} WHERE municipality_code = $1"
+    );
+    let names: BTreeSet<(String, String)> = sqlx::query(&names_query)
+        .bind(municipality_code)
+        .fetch_all(&pool)
+        .await?
+        .iter()
+        .filter_map(|row| Some((row.get(0), row.get::<Option<String>, _>(1)?)))
+        .collect();
+    let (mut sources, mut source_names, mut keys) = (Vec::new(), Vec::new(), Vec::new());
+    for (source, name) in names {
+        keys.push(street_key(&name, municipality_code));
+        sources.push(source);
+        source_names.push(name);
+    }
+
+    let query = format!(
+        r#"
+        WITH keys AS (
+            SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS k(source, name, key)
+        ), lines AS (
+            SELECT 'rqrr' AS source, s.id, s.name, k.key, ST_Transform(s.geog::geometry, 32198) AS geom
+            FROM ({gauche} UNION ALL {droite}) AS s
+            LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
+            UNION ALL
+            SELECT 'osm', o.id, COALESCE(o.ref_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
+            FROM {osm} o
+            LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.ref_name, o.name)
+            WHERE o.municipality_code = $1
+        ), corridors AS (
+            SELECT source, key, ST_Buffer(ST_Union(geom), $5) AS area, array_agg(DISTINCT name) AS names
+            FROM lines WHERE key IS NOT NULL
+            GROUP BY source, key
+        )
+        SELECT DISTINCT l.source, l.id FROM lines l
+        WHERE NOT EXISTS (
+            SELECT 1 FROM corridors c
+            WHERE c.source <> l.source AND c.key = l.key AND l.name = ANY(c.names)
+                AND ST_Covers(c.area, l.geom)
+        )
+        ORDER BY l.source, l.id
+        "#
+    );
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(&sources)
+        .bind(&source_names)
+        .bind(&keys)
+        .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+        .fetch_all(&pool)
+        .await?;
+    let mut mismatches = OsmMismatches::default();
+    for row in rows {
+        let id: i32 = row.get("id");
+        match row.get::<&str, _>("source") {
+            "rqrr" => mismatches.rqrr_ids.push(id),
+            _ => mismatches.osm_ids.push(id),
+        }
+    }
+    Ok(mismatches)
+}
