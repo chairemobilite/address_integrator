@@ -160,9 +160,18 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
 - **Desofficialized names** (Odonymie Québec) go to `old_name` when still known by the population.
   TODO: how to decide that a name is still known, and whether `old_name` is the right tag, is still to
   be discussed with the Quebec OSM community.
-- **Discriminator**: see open questions; no OSM tag is documented for it. The abbreviated
-  discriminators of Odonymie Québec for the cities merged before the 2000s mergers
-  (e.g. `1re Avenue (P.-a.-T.)`) are accepted as is: they are rare exceptions, not searched for.
+- **Discriminator**: never in `name`, which stays the name on the signs. The full RQRR odonym with
+  its discriminator goes to `ref_name`, the unique name of the street in an external system
+  (e.g. `name=Boulevard des Laurentides`, `ref_name=Boulevard des Laurentides (Chomedey)`). The
+  import matches the RQRR name with `ref_name` when present, otherwise with `name`. Only the
+  discriminators of RQRR or Odonymie Québec go to OSM: the postal municipality that distinguishes
+  the addresses of a street without discriminator goes to the `addr:city` of each address, and the
+  discriminators added by this project stay in its database. The homogenized name is not stored in OSM: it is computed from `name` by the
+  parser, so a parser change must be checked against the saved keys (see open questions). The abbreviated
+  discriminators of Odonymie Québec for the cities merged before the 2000s mergers follow the same
+  rule: the discriminator goes to `ref_name` without being expanded, and is removed from `name`
+  (e.g. `name=1re Avenue`, `ref_name=1re Avenue (P.-a.-T.)`). They are rare exceptions, not
+  searched for.
 - **Proposed and under construction streets** (`highway=proposed`/`construction`) are not modified:
   OSM contributors usually add them quickly.
 
@@ -239,18 +248,20 @@ replayed after each source import.
 ## Open questions and decisions to take
 
 1. **Discriminator tag.** The OSM wiki documents no tag for it (no `Key:name:disambiguation`,
-   taginfo: one use of `disambiguator` worldwide). Closest documented tag: `name:suffix`, for a part
-   of the address that is not part of the street name (used for the directional suffixes in the US).
-   Options:
-    - `name:suffix=(Pointe-aux-Trembles)`: documented semantics, but probably not searchable;
-    - a new key documented on the Quebec wiki page (e.g. `name:discriminator`);
-    - the full odonym with the discriminator in a searchable tag (`official_name` or `alt_name`).
-      Which name tags the search engines (Nominatim, Photon) index must be verified before choosing.
-2. **English street names of the article 29.1 territories.** Odonymie Québec `linguistic_origin` is the origin of the specific part
+   taginfo: one use of `disambiguator` worldwide). [`ref_name`](https://wiki.openstreetmap.org/wiki/Key:ref_name)
+   is chosen (see step 1) rather than `name:suffix` (documented for the directional suffixes in the
+   US) or a new key: it is meant for a name that is ambiguous in a search (e.g. `Main Street`).
+   Its status is undefined and it is mostly used for public transport stops: the usage will be
+   documented on the Quebec wiki page, with the two municipalities of Les Îles-de-la-Madeleine as
+   examples.
+2. **Stability of the homogenized keys.** The keys linking the OSM streets to the database are
+   computed by the parser: a change of the parser or of `rust/shared/src/config.rs` can change keys
+   and break these links. A tool must detect the changed keys before such a change is merged.
+3. **English street names of the article 29.1 territories.** Odonymie Québec `linguistic_origin` is the origin of the specific part
    (e.g. "Anglais"), not a bilingual designation. Westmount has 1 officialized odonym in Odonymie
    Québec against 127 names in RQRR, and RQRR has a single (French generic) name per side. Another
    source (municipal by-laws, the Commission de toponymie) must be found.
-3. **RQRR `sens_circulation` codes** 3 to 8: meaning to confirm with the MTMD (see TODO.md).
+4. **RQRR `sens_circulation` codes** 3 to 8: meaning to confirm with the MTMD (see TODO.md).
 
 ## Other cases to cover
 

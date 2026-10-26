@@ -165,10 +165,20 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
 - **Noms désofficialisés** (Odonymie Québec) : vont dans `old_name` lorsqu'ils sont encore connus de
   la population. TODO : comment décider qu'un nom est encore connu, et si `old_name` est le bon tag,
   reste à discuter avec la communauté OSM du Québec.
-- **Discriminant** : voir les questions ouvertes; aucun tag OSM n'est documenté pour cela. Les
+- **Discriminant** : jamais dans `name`, qui reste le nom des panneaux. L'odonyme RQRR complet
+  avec son discriminant va dans `ref_name`, le nom unique de la rue dans un système externe
+  (p. ex. `name=Boulevard des Laurentides`, `ref_name=Boulevard des Laurentides (Chomedey)`).
+  L'import apparie le nom RQRR avec `ref_name` lorsqu'il existe, sinon avec `name`. Seuls les
+  discriminants du RQRR ou d'Odonymie Québec vont dans OSM : la municipalité postale qui distingue
+  les adresses d'une rue sans discriminant va dans le `addr:city` de chaque adresse, et les
+  discriminants ajoutés par ce projet restent dans sa base de données. Le nom
+  homogénéisé n'est pas stocké dans OSM : il est calculé à partir de `name` par le parseur; un
+  changement du parseur doit donc être vérifié contre les clés enregistrées (voir les questions
+  ouvertes). Les
   discriminants abrégés d'Odonymie Québec pour les villes fusionnées avant les fusions des années
-  2000 (p. ex. `1re Avenue (P.-a.-T.)`) sont acceptés tels quels : ce sont de rares exceptions, non
-  recherchées.
+  2000 suivent la même règle : le discriminant va dans `ref_name` sans être désabrégé, et il est
+  retiré de `name` (p. ex. `name=1re Avenue`, `ref_name=1re Avenue (P.-a.-T.)`). Ce sont de rares
+  exceptions, non recherchées.
 - **Rues projetées et en construction** (`highway=proposed`/`construction`) : non modifiées; les
   contributeurs OSM les ajoutent habituellement rapidement.
 
@@ -251,21 +261,22 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 ## Questions ouvertes et décisions à prendre
 
 1. **Tag du discriminant.** Le wiki OSM ne documente aucun tag pour cela (pas de
-   `Key:name:disambiguation`; taginfo : une seule utilisation de `disambiguator` dans le monde). Le
-   tag documenté le plus proche est `name:suffix`, pour une partie de l'adresse qui ne fait pas
-   partie de l'odonyme (utilisé pour les suffixes directionnels aux États-Unis). Options :
-    - `name:suffix=(Pointe-aux-Trembles)` : sémantique documentée, mais probablement non
-      cherchable;
-    - une nouvelle clé documentée sur la page wiki du Québec (p. ex. `name:discriminator`);
-    - l'odonyme complet avec le discriminant dans un tag cherchable (`official_name` ou
-      `alt_name`). Il faut vérifier quels tags de nom les moteurs de recherche (Nominatim, Photon)
-      indexent avant de choisir.
-2. **Odonymes anglais des territoires de l'article 29.1.** Le champ `linguistic_origin`
+   `Key:name:disambiguation`; taginfo : une seule utilisation de `disambiguator` dans le monde).
+   [`ref_name`](https://wiki.openstreetmap.org/wiki/Key:ref_name) est retenu (voir l'étape 1) plutôt
+   que `name:suffix` (documenté pour les suffixes directionnels aux États-Unis) ou une nouvelle
+   clé : il est prévu pour un nom ambigu dans une recherche (p. ex. `Main Street`). Son statut est
+   indéfini et il sert surtout aux arrêts de transport en commun : l'usage sera documenté sur la
+   page wiki du Québec, avec les deux municipalités des Îles-de-la-Madeleine comme exemples.
+2. **Stabilité des clés homogénéisées.** Les clés qui relient les rues OSM à la base de données sont
+   calculées par le parseur : un changement du parseur ou de `rust/shared/src/config.rs` peut
+   changer des clés et briser ces liens. Un outil doit détecter les clés changées avant qu'un tel
+   changement soit fusionné.
+3. **Odonymes anglais des territoires de l'article 29.1.** Le champ `linguistic_origin`
    d'Odonymie Québec est l'origine de la partie spécifique (p. ex. « Anglais »), et non une
    désignation bilingue. Westmount a 1 odonyme officialisé dans Odonymie Québec contre 127 noms dans
    le RQRR, et le RQRR n'a qu'un seul nom (générique français) par côté. Une autre source
    (règlements municipaux, Commission de toponymie) doit être trouvée.
-3. **Codes `sens_circulation` du RQRR** 3 à 8 : signification à confirmer avec le MTMD (voir
+4. **Codes `sens_circulation` du RQRR** 3 à 8 : signification à confirmer avec le MTMD (voir
    TODO.md).
 
 ## Autres cas à couvrir
