@@ -2,21 +2,113 @@
 
 [Version française](Methodology-StreetNames.fr.md)
 
-This document describes how the street names of a Quebec municipality are validated across sources,
-corrected in OpenStreetMap (OSM) and saved in `combined_streets`. The normalization rules themselves
-(components, abbreviations, normalized key) are described in [Methodology.md](Methodology.md).
-Addresses are validated afterwards, with their own methodology.
+This document describes how the street names of a Quebec municipality are parsed and normalized,
+validated across sources, corrected in OpenStreetMap (OSM) and saved in `combined_streets`.
+Addresses are validated afterwards, with their own methodology ([Methodology.md](Methodology.md)).
 
 ## Goal and principles
 
 - **Final base**: OSM ways carry the complete and correct street names and tags. `combined_streets`
   is the registry of all validated odonyms of each municipality, linked to the keys of every source.
-- **Matching key**: the normalized street name (see Methodology.md) links all the sources. It cannot
+- **Matching key**: the normalized street name (see below) links all the sources. It cannot
   be stored in OSM, so `combined_streets` keeps the link to the OSM ways in a join table.
 - **Manual work only where needed**: everything that can be detected automatically is; the user
   decides only the ambiguous cases, in the web UI.
 - **Traceability**: every decision is kept (validation table) so the method and its results can be
   described and reproduced in a scientific paper.
+
+## Street Name Components and Normalization
+
+### Components of a Street Name
+
+Street names in Quebec are parsed into several components to enable proper normalization and comparison:
+
+- **Generic**: The type of street (e.g., "Rue", "Avenue", "Boulevard", "Chemin")
+- **Specific**: The distinctive part of the street name (e.g., "Pins" for "Rue des Pins", "Laurier", "Saint-Laurent"). Some would include the determinant but we do not.
+- **Determinant**: Articles or prepositions that may precede the specific part (e.g., "de la", "du", "des") In french: "particule de liaison"
+- **Orientation**: Direction indicators that typically appear at the end (e.g., "Nord", "Sud", "Est", "Ouest", "Nord-Ouest" ...) also called direction
+- **Discriminator**: Additional qualifiers to distinguish similar streets within a municipality (around parentheses)
+- **Number**: For numbered streets (e.g., "1" in "1re Avenue", "100" in "100e Rue")
+- **Number Suffix**: The suffix following a number (e.g., "e" in "100e", "re" in "1re")
+
+### Examples
+
+1. "Boulevard Saint-Laurent Nord"
+
+    - Generic: "Boulevard"
+    - Specific: "Saint-Laurent"
+    - Determinant: none
+    - Orientation: "Nord"
+    - Number: none
+    - Number Suffix: none
+
+2. "Rue de la Montagne"
+
+    - Generic: "Rue"
+    - Specific: "Montagne"
+    - Determinant: "de la"
+    - Orientation: none
+    - Number: none
+    - Number Suffix: none
+
+3. "100e Avenue Ouest"
+
+    - Generic: "Avenue"
+    - Specific: none
+    - Determinant: none
+    - Orientation: "Ouest"
+    - Number: 100
+    - Number Suffix: "e"
+
+4. "Route 132"
+    - Generic: "Route"
+    - Specific: "132"
+    - Determinant: none
+    - Orientation: none
+    - Number: none (Note: "132" is treated as specific, not as a number)
+    - Number Suffix: none
+
+### Special Cases
+
+- **Numbered Streets**: Streets with numbers like "1re Avenue" or "100e Rue" are parsed with the number and suffix separated from the generic part.
+- **Highways**: Roads like "Route 132" or "Autoroute 20" keep the number as part of the specific name.
+- **Determinants with Numbers**: In cases like "Rang des 21", the number remains part of the specific name when preceded by a determinant.
+
+### Normalization Process
+
+Each street name component undergoes normalization:
+
+- **Corrected**: Remove abbreviations like "st/ste" → "saint/e" and "ième" → "e"
+- **Normalized**: Convert to lowercase, remove accents, standardize spacing and punctuation
+- **Component-specific normalization**: Each component (generic, specific, determinant, orientation, discriminator) has its own normalized version
+
+## Street Validation System
+
+The system includes an interactive CLI tool for validating and consolidating street names across multiple data sources:
+
+### Validation Actions
+
+Users can choose from the following actions when resolving street name discrepancies:
+
+- **(k) Keep**: Keep the street name as is as a separate entry
+- **(r/#) Replace**: Replace with a similar name found in other sources (can select by number)
+- **(a) Add Alternate**: Add as an alternate name to an existing street
+- **(i) Ignore All**: Ignore this street name for all municipalities
+- **(b) Ignore Boundary**: Ignore because street touches boundary but is not in municipality
+- **(m) Ignore Municipality**: Ignore only for this specific municipality
+- **(v) Validate Later**: Add to investigate/validate later list
+- **(e) Edit**: Manually edit/correct the street name
+- **(f) Future**: Mark as proposed or under construction (recheck in the future)
+
+### Combined Street Records
+
+The system maintains combined street records that include:
+
+- **Source Information**: Tracks which data sources contain each street name
+- **Source-Specific Names**: Preserves original names from each source
+- **Parsed Components**: All normalized components for comparison
+- **Validation History**: Tracks all validation decisions made
+- **Alternative Names**: OSM alternative names and user-defined alternates
 
 ## Sources and their role
 

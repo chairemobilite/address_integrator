@@ -2,23 +2,116 @@
 
 [English version](Methodology-StreetNames.md)
 
-Ce document décrit comment les noms de rues d'une municipalité québécoise sont validés entre les
-sources, corrigés dans OpenStreetMap (OSM) et enregistrés dans `combined_streets`. Les règles de
-normalisation elles-mêmes (composantes, abréviations, clé normalisée) sont décrites dans
-[Methodology.md](Methodology.md). Les adresses sont validées ensuite, avec leur propre méthodologie.
+Ce document décrit comment les noms de rues d'une municipalité québécoise sont décomposés et
+normalisés, validés entre les sources, corrigés dans OpenStreetMap (OSM) et enregistrés dans
+`combined_streets`. Les adresses sont validées ensuite, avec leur propre méthodologie
+([Methodology.md](Methodology.md)).
 
 ## Objectif et principes
 
 - **Base finale** : les ways OSM portent les noms de rues et les tags complets et corrects.
   `combined_streets` est le registre de tous les odonymes validés de chaque municipalité, lié aux
   clés de chaque source.
-- **Clé d'appariement** : le nom de rue normalisé (voir Methodology.md) relie toutes les sources. Il
+- **Clé d'appariement** : le nom de rue normalisé (voir plus bas) relie toutes les sources. Il
   ne peut pas être stocké dans OSM, donc `combined_streets` conserve le lien vers les ways OSM dans
   une table de jointure.
 - **Travail manuel seulement là où c'est nécessaire** : tout ce qui peut être détecté
   automatiquement l'est; l'utilisateur ne tranche que les cas ambigus, dans l'interface web.
 - **Traçabilité** : chaque décision est conservée (table de validation) afin que la méthode et ses
   résultats puissent être décrits et reproduits dans un article scientifique.
+
+## Composantes et normalisation des noms de rues
+
+### Composantes d'un nom de rue
+
+Les noms de rues du Québec sont décomposés en plusieurs composantes afin de pouvoir les normaliser et les comparer :
+
+- **Générique** : le type de voie (p. ex. « Rue », « Avenue », « Boulevard », « Chemin »)
+- **Spécifique** : la partie distinctive du nom (p. ex. « Pins » pour « Rue des Pins », « Laurier », « Saint-Laurent »). Certains y incluent le déterminant, mais pas nous.
+- **Déterminant** : les articles ou prépositions qui peuvent précéder la partie spécifique (p. ex. « de la », « du », « des »), aussi appelés « particule de liaison »
+- **Orientation** : les indicateurs de direction, habituellement à la fin (p. ex. « Nord », « Sud », « Est », « Ouest », « Nord-Ouest »…), aussi appelés direction
+- **Discriminant** : qualificatif additionnel, entre parenthèses, pour distinguer des rues semblables dans une même municipalité
+- **Numéro** : pour les rues numérotées (p. ex. « 1 » dans « 1re Avenue », « 100 » dans « 100e Rue »)
+- **Suffixe du numéro** : le suffixe qui suit le numéro (p. ex. « e » dans « 100e », « re » dans « 1re »)
+
+### Exemples
+
+1. « Boulevard Saint-Laurent Nord »
+
+    - Générique : « Boulevard »
+    - Spécifique : « Saint-Laurent »
+    - Déterminant : aucun
+    - Orientation : « Nord »
+    - Numéro : aucun
+    - Suffixe du numéro : aucun
+
+2. « Rue de la Montagne »
+
+    - Générique : « Rue »
+    - Spécifique : « Montagne »
+    - Déterminant : « de la »
+    - Orientation : aucune
+    - Numéro : aucun
+    - Suffixe du numéro : aucun
+
+3. « 100e Avenue Ouest »
+
+    - Générique : « Avenue »
+    - Spécifique : aucun
+    - Déterminant : aucun
+    - Orientation : « Ouest »
+    - Numéro : 100
+    - Suffixe du numéro : « e »
+
+4. « Route 132 »
+    - Générique : « Route »
+    - Spécifique : « 132 »
+    - Déterminant : aucun
+    - Orientation : aucune
+    - Numéro : aucun (note : « 132 » est traité comme spécifique, et non comme numéro)
+    - Suffixe du numéro : aucun
+
+### Cas particuliers
+
+- **Rues numérotées** : les rues comme « 1re Avenue » ou « 100e Rue » sont décomposées avec le numéro et le suffixe séparés du générique.
+- **Routes et autoroutes** : les routes comme « Route 132 » ou « Autoroute 20 » gardent le numéro dans le spécifique.
+- **Déterminants suivis d'un nombre** : dans des cas comme « Rang des 21 », le nombre reste dans le spécifique lorsqu'il est précédé d'un déterminant.
+
+### Processus de normalisation
+
+Chaque composante du nom de rue est normalisée :
+
+- **Corrigé** : retrait des abréviations, comme « st/ste » → « saint/e » et « ième » → « e »
+- **Normalisé** : mise en minuscules, retrait des accents, uniformisation des espaces et de la ponctuation
+- **Normalisation par composante** : chaque composante (générique, spécifique, déterminant, orientation, discriminant) a sa propre version normalisée
+
+## Système de validation des rues
+
+Le système comprend un outil CLI interactif pour valider et consolider les noms de rues de plusieurs sources :
+
+### Actions de validation
+
+L'utilisateur peut choisir parmi les actions suivantes pour résoudre les divergences de noms de rues :
+
+- **(k) Keep** : conserver le nom tel quel, comme entrée distincte
+- **(r/#) Replace** : remplacer par un nom semblable trouvé dans d'autres sources (sélection possible par numéro)
+- **(a) Add Alternate** : ajouter comme nom alternatif d'une rue existante
+- **(i) Ignore All** : ignorer ce nom de rue pour toutes les municipalités
+- **(b) Ignore Boundary** : ignorer, car la rue touche la limite sans être dans la municipalité
+- **(m) Ignore Municipality** : ignorer seulement pour cette municipalité
+- **(v) Validate Later** : ajouter à la liste des cas à examiner/valider plus tard
+- **(e) Edit** : modifier/corriger manuellement le nom de rue
+- **(f) Future** : marquer comme projetée ou en construction (à revérifier plus tard)
+
+### Enregistrements des rues combinées
+
+Le système conserve des enregistrements de rues combinées qui comprennent :
+
+- **Information sur les sources** : quelles sources contiennent chaque nom de rue
+- **Noms propres à chaque source** : les noms originaux de chaque source sont conservés
+- **Composantes décomposées** : toutes les composantes normalisées, pour la comparaison
+- **Historique de validation** : toutes les décisions de validation prises
+- **Noms alternatifs** : noms alternatifs OSM et alternatifs définis par l'utilisateur
 
 ## Sources et leur rôle
 
