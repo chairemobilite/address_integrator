@@ -6,6 +6,7 @@ import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js
 import type SplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
+import BilingualTerritories from './components/BilingualTerritories.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
@@ -142,6 +143,10 @@ const App = (): JSX.Element => {
                             </WaTag>
                         ))}
                     </div>
+                    <BilingualTerritories
+                        municipalityCodes={municipalities.map((m) => m.code_int)}
+                        onError={setError}
+                    />
                 </WaDetails>
                 {municipalities.length > 0 && (
                     <StreetSearch
