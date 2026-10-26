@@ -21,6 +21,8 @@ type Props = {
     selectedId?: number;
     /** Ids of the streets differing from RQRR, drawn in red: something must be corrected */
     differingIds?: number[];
+    /** Whether only the differing streets are shown */
+    differingOnly?: boolean;
     onError: (message: string) => void;
 };
 
@@ -35,6 +37,7 @@ const OsmStreets: React.FC<Props> = ({
     version,
     selectedId,
     differingIds,
+    differingOnly = false,
     onError,
 }) => {
     const [streets, setStreets] = React.useState<FeatureCollection>();
@@ -61,10 +64,17 @@ const OsmStreets: React.FC<Props> = ({
         [streets, selectedId]
     );
 
-    const color: ExpressionSpecification = React.useMemo(
-        () => ['case', ['in', ['id'], ['literal', differingIds ?? []]], '#e53935', '#ffa726'],
+    const isDiffering: ExpressionSpecification = React.useMemo(
+        () => ['in', ['id'], ['literal', differingIds ?? []]],
         [differingIds]
     );
+    const color: ExpressionSpecification = React.useMemo(
+        () => ['case', isDiffering, '#e53935', '#ffa726'],
+        [isDiffering]
+    );
+
+    // All the streets until the differing ones are known
+    const filter = differingOnly && differingIds ? isDiffering : true;
 
     return (
         <>
@@ -72,6 +82,7 @@ const OsmStreets: React.FC<Props> = ({
                 <Layer
                     id="osm-streets-shadow"
                     type="line"
+                    filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{
                         'line-color': '#000',
@@ -84,6 +95,7 @@ const OsmStreets: React.FC<Props> = ({
                 <Layer
                     id={OSM_STREETS_LAYER}
                     type="line"
+                    filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{ 'line-color': color, 'line-width': widthByZoom(1, 3) }}
                 />

@@ -14,6 +14,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
 import EndpointGapMarkers from './EndpointGapMarkers.js';
+import ErrorsOnlyControl from './ErrorsOnlyControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
@@ -94,6 +95,7 @@ const MunicipalityMap: React.FC<Props> = ({
     const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
     // Incremented after each OSM streets download, so the OSM streets are fetched again
     const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
+    const [errorsOnly, setErrorsOnly] = React.useState(true);
     // Only one of the RQRR segment or the OSM street is selected
     const selectedStreet: { source: 'rqrr' | 'osm'; id: number } | undefined =
         selectedOsmStreetId !== undefined
@@ -168,6 +170,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 }}
                 onError={onError}
             />
+            <ErrorsOnlyControl errorsOnly={errorsOnly} onChange={setErrorsOnly} />
             <MunicipalitiesInView
                 selectable={selectable}
                 onClick={onMunicipalityClick}
@@ -196,6 +199,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 version={osmStreetsVersion}
                 selectedId={selectedOsmStreetId}
                 differingIds={mismatches?.osmIds}
+                differingOnly={errorsOnly}
                 onError={onError}
             />
             <RqaStreetAddresses street={selectedStreet} onError={onError} />
