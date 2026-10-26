@@ -16,7 +16,7 @@ pub(super) fn name_without_discriminator_sql(side: &str) -> String {
 
 /// SQL condition true when the odonym of a side is a placeholder for an unnamed road
 /// * `side` - "gauche" or "droite"
-pub(super) fn is_unnamed_sql(side: &str) -> String {
+pub(crate) fn is_unnamed_sql(side: &str) -> String {
     let names = RQRR_UNNAMED_ODONYMS
         .iter()
         .map(|name| format!("'{}'", name.replace('\'', "''")))

@@ -42,7 +42,7 @@ pub struct EndpointGap {
 
 /// Matching key of a street name: the normalized name of the parser (see Methodology-StreetNames.md),
 /// or the plain normalized name when it cannot be parsed
-pub(super) fn street_key(name: &str, municipality_code: i32) -> String {
+pub(crate) fn street_key(name: &str, municipality_code: i32) -> String {
     parse_street(name, municipality_code)
         .map(|parsed| parsed.normalized)
         .unwrap_or_else(|_| normalize_street_name(name, false))

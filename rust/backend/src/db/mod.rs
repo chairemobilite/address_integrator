@@ -29,6 +29,7 @@ pub mod openstreetmap {
 pub mod rqa {
     pub mod connection;
     pub mod queries;
+    pub mod street_addresses;
 }
 pub mod rqrr {
     pub mod connection;

@@ -1,5 +1,6 @@
 pub mod municipalities;
 pub mod openstreetmap;
+pub mod rqa;
 pub mod rqrr;
 pub mod street_validation;
 
@@ -46,6 +47,7 @@ pub fn router() -> Router {
     io.ns("/", async |socket: SocketRef| {
         municipalities::register(&socket);
         openstreetmap::register(&socket);
+        rqa::register(&socket);
         rqrr::register(&socket);
         street_validation::register(&socket);
     });
