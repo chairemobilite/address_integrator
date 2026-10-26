@@ -3,8 +3,9 @@ use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
-use super::Status;
+use super::{SelectedStreet, Status};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, EndpointGap};
+use crate::db::rqrr::osm_mismatch_reason::get_osm_mismatch_reasons;
 use crate::db::rqrr::osm_mismatches::{get_osm_mismatches, OsmMismatches};
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
@@ -43,6 +44,15 @@ pub fn register(socket: &SocketRef) {
         "rqrr.osmMismatches",
         async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(osm_mismatches(&codes).await)).ok();
+        },
+    );
+    socket.on(
+        "rqrr.osmMismatch",
+        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(
+                get_osm_mismatch_reasons(street.source, street.id).await,
+            ))
+            .ok();
         },
     );
 }

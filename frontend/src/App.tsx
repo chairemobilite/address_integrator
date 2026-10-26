@@ -11,6 +11,7 @@ import EndpointGaps, { type EndpointGap } from './components/EndpointGaps.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
+import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
 import type { ReplacedStreets } from './components/OsmStreetsDownloadControl.js';
@@ -178,7 +179,23 @@ const App = (): JSX.Element => {
                     />
                 )}
                 {osmStreetId !== undefined && (
-                    <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
+                    <>
+                        <OsmMismatchReasons
+                            source="osm"
+                            id={osmStreetId}
+                            osmStreetsVersion={osmStreetsDownloaded}
+                            onError={setError}
+                        />
+                        <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
+                    </>
+                )}
+                {segmentId !== undefined && (
+                    <OsmMismatchReasons
+                        source="rqrr"
+                        id={segmentId}
+                        osmStreetsVersion={osmStreetsDownloaded}
+                        onError={setError}
+                    />
                 )}
                 {segmentId !== undefined && (
                     <RoadSegmentAttributes

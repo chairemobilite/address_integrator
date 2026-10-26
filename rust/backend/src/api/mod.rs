@@ -4,8 +4,10 @@ pub mod rqrr;
 pub mod street_validation;
 
 use axum::Router;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use socketioxide::{extract::SocketRef, SocketIo};
+
+use crate::db::rqrr::osm_mismatch_reason::StreetSource;
 
 /// Acknowledgement payload sent back to the client for every socket event,
 /// e.g. `{ "status": "ok", "result": ... }` or `{ "status": "error", "error": "..." }`
@@ -28,6 +30,13 @@ impl<T: Serialize> From<anyhow::Result<T>> for Status<T> {
             }
         }
     }
+}
+
+/// A RQRR road segment or an OSM street selected on the map
+#[derive(Deserialize)]
+pub struct SelectedStreet {
+    pub source: StreetSource,
+    pub id: i32,
 }
 
 /// Socket.IO server used by the validation web interface (`frontend/`).
