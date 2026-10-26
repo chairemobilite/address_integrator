@@ -15,6 +15,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import BaseMapControl from './BaseMapControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
+import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
 import RqrrRoadSegments from './RqrrRoadSegments.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
@@ -55,12 +56,14 @@ type Props = {
     onSegmentClick: (id: number) => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
+    onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
     onError: (message: string) => void;
 };
 
 /**
  * Map showing the municipalities in view, the selected municipality boundaries and their RQRR road
- * segments, with the basemap selection menu and a context menu of external links (right-click)
+ * segments, with the basemap selection menu, the OSM streets download button and a context menu of
+ * external links (right-click)
  */
 const MunicipalityMap: React.FC<Props> = ({
     municipalityCodes,
@@ -71,6 +74,7 @@ const MunicipalityMap: React.FC<Props> = ({
     selectedSegmentId,
     onSegmentClick,
     focusBounds,
+    onOsmStreetsDownloaded,
     onError,
 }) => {
     const mapRef = React.useRef<MapRef>(null);
@@ -122,6 +126,11 @@ const MunicipalityMap: React.FC<Props> = ({
             )}
             <NavigationControl position="top-right" />
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />
+            <OsmStreetsDownloadControl
+                municipalityCodes={municipalityCodes}
+                onDownloaded={onOsmStreetsDownloaded}
+                onError={onError}
+            />
             <MunicipalitiesInView
                 selectable={selectable}
                 onClick={onMunicipalityClick}

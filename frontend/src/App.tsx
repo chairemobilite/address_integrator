@@ -10,6 +10,7 @@ import MunicipalitySearch, { type Municipality } from './components/Municipality
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
+import type { ReplacedStreets } from './components/OsmStreetsDownloadControl.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { request } from './socket.js';
 
@@ -26,6 +27,8 @@ const App = (): JSX.Element => {
     // Boundaries of the selected municipalities, by municipality code
     const [boundaries, setBoundaries] = React.useState<Record<number, Geometry>>({});
     const [error, setError] = React.useState<string>();
+    // Result of the last OSM streets download
+    const [osmStreetsDownloaded, setOsmStreetsDownloaded] = React.useState<ReplacedStreets[]>();
     const [zoom, setZoom] = React.useState(0);
     const [selectingOnMap, setSelectingOnMap] = React.useState(false);
     // Id of the RQRR road segment clicked on the map or found by the street search
@@ -140,6 +143,17 @@ const App = (): JSX.Element => {
                         onError={setError}
                     />
                 )}
+                {osmStreetsDownloaded && (
+                    <p>
+                        Rues OSM téléchargées :{' '}
+                        {osmStreetsDownloaded
+                            .map(
+                                ({ municipalityCode, streets }) =>
+                                    `${streets} (${municipalityCode})`
+                            )
+                            .join(', ')}
+                    </p>
+                )}
                 {error && <p className="error">{error}</p>}
             </aside>
             <main slot="end" className="map-panel">
@@ -152,6 +166,7 @@ const App = (): JSX.Element => {
                     selectedSegmentId={segmentId}
                     onSegmentClick={setSegmentId}
                     focusBounds={streetBounds}
+                    onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                     onError={setError}
                 />
             </main>
