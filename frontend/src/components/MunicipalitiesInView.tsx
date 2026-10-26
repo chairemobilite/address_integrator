@@ -4,6 +4,7 @@ import type { MapLayerMouseEvent } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
+import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import type { Municipality } from './MunicipalitySearch.js';
 
 /** Minimum zoom to show and select municipalities on the map, same as `MIN_IN_BOUNDS_ZOOM` in the api-server */
@@ -74,11 +75,12 @@ const MunicipalitiesInView: React.FC<Props> = ({ selectable, onClick, onError })
         };
     }, [map, selectable, onClick]);
 
-    if (!municipalities) {
-        return null;
-    }
     return (
-        <Source id="municipalities-in-view" type="geojson" data={municipalities}>
+        <Source
+            id="municipalities-in-view"
+            type="geojson"
+            data={municipalities ?? EMPTY_FEATURE_COLLECTION}
+        >
             {/* The fill is also needed to click inside the municipalities */}
             <Layer
                 id={FILL_LAYER}

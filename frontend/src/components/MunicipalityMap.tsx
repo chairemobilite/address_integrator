@@ -136,20 +136,18 @@ const MunicipalityMap: React.FC<Props> = ({
                 onClick={onMunicipalityClick}
                 onError={onError}
             />
-            {boundaries.length > 0 && (
-                <Source id="municipality-boundary" type="geojson" data={selected}>
-                    <Layer
-                        id="municipality-fill"
-                        type="fill"
-                        paint={{ 'fill-color': '#0078d4', 'fill-opacity': 0.1 }}
-                    />
-                    <Layer
-                        id="municipality-outline"
-                        type="line"
-                        paint={{ 'line-color': '#0078d4', 'line-width': 2 }}
-                    />
-                </Source>
-            )}
+            <Source id="municipality-boundary" type="geojson" data={selected}>
+                <Layer
+                    id="municipality-fill"
+                    type="fill"
+                    paint={{ 'fill-color': '#0078d4', 'fill-opacity': 0.1 }}
+                />
+                <Layer
+                    id="municipality-outline"
+                    type="line"
+                    paint={{ 'line-color': '#0078d4', 'line-width': 2 }}
+                />
+            </Source>
             <RqrrRoadSegments
                 municipalityCodes={municipalityCodes}
                 selectedId={selectedSegmentId}

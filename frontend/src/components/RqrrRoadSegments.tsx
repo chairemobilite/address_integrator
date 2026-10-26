@@ -4,6 +4,7 @@ import type { MapLayerMouseEvent } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
+import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
@@ -75,12 +76,13 @@ const RqrrRoadSegments: React.FC<Props> = ({
         [segments, selectedId]
     );
 
-    if (!segments) {
-        return null;
-    }
     return (
         <>
-            <Source id="rqrr-road-segments" type="geojson" data={segments}>
+            <Source
+                id="rqrr-road-segments"
+                type="geojson"
+                data={segments ?? EMPTY_FEATURE_COLLECTION}
+            >
                 <Layer
                     id="rqrr-road-segments-shadow"
                     type="line"
