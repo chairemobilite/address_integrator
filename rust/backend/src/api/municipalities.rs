@@ -4,8 +4,9 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
 use crate::db::quebec_municipalities::queries::{
-    get_municipalities_in_bounds_geojson, get_municipality_boundary_geojson,
-    get_municipality_by_code, search_municipalities, Municipality,
+    get_bilingual_territory_names, get_municipalities_in_bounds_geojson,
+    get_municipality_boundary_geojson, get_municipality_by_code, search_municipalities,
+    Municipality,
 };
 
 const SEARCH_LIMIT: usize = 20;
@@ -32,6 +33,13 @@ pub fn register(socket: &SocketRef) {
         "municipalities.boundary",
         async |Data(code): Data<i32>, ack: AckSender| {
             ack.send(&Status::from(boundary(code).await)).ok();
+        },
+    );
+    socket.on(
+        "municipalities.bilingual",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_bilingual_territory_names(code).await))
+                .ok();
         },
     );
     socket.on(

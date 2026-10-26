@@ -1,7 +1,9 @@
 use anyhow::Result;
 use sqlx::Row;
 
-use super::connection::get_full_municipalities_table;
+use super::connection::{
+    get_full_bilingual_territories_table, get_full_boroughs_table, get_full_municipalities_table,
+};
 use crate::db::get_shared_pool;
 
 /// A municipality record for CLI display and operations
@@ -69,6 +71,27 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
         .collect();
 
     Ok(municipalities)
+}
+
+/// Names of the bilingual territories (article 29.1) of a municipality: the municipality itself and its
+/// arrondissements. Empty when the municipality and all its arrondissements are French only.
+pub async fn get_bilingual_territory_names(code_int: i32) -> Result<Vec<String>> {
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        "SELECT t.name FROM {territories} t
+         JOIN {municipalities} m ON m.code_int = $1
+         LEFT JOIN {boroughs} a ON a.code = t.code AND a.municipality_code = m.code
+         WHERE (t.territory_type = 'municipalite' AND t.code = m.code)
+            OR (t.territory_type = 'arrondissement' AND a.code IS NOT NULL)
+         ORDER BY t.territory_type DESC, t.name",
+        territories = get_full_bilingual_territories_table(),
+        municipalities = get_full_municipalities_table(),
+        boroughs = get_full_boroughs_table(),
+    );
+    Ok(sqlx::query_scalar(&query)
+        .bind(code_int)
+        .fetch_all(&pool)
+        .await?)
 }
 
 /// Get municipality by exact code

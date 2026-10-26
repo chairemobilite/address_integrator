@@ -97,9 +97,13 @@ in the municipality containing at least half of its length, until it is split.
 
 ### 5. Bilingual municipalities
 
-In some municipalities (e.g. Westmount, Mont-Royal), streets also have an English name. When an
-official source gives the bilingual designation, all the streets of the municipality get `name`
-(French by default), `name:fr` and `name:en`. See open questions: no such source is identified yet.
+In some municipalities (e.g. Westmount, Mont-Royal), streets also have an English name. The
+municipalities and arrondissements recognized under
+[article 29.1](https://toponymie.gouv.qc.ca/ct/toponymie-municipale/municipalites-arrondissements/article-29-1.aspx)
+of the Charte de la langue française are stored in the `territoires_bilingues` table (filled by its
+migration, with the MRCs of the list) and shown by the validator when they are selected. Their
+streets get `name` (French by default), `name:fr` and `name:en`. See open questions: the source of
+the English name of each street is not identified yet.
 
 ### 6. Saving the results
 
@@ -117,7 +121,7 @@ replayed after each source import.
     - a new key documented on the Quebec wiki page (e.g. `name:discriminator`);
     - the full odonym with the discriminator in a searchable tag (`official_name` or `alt_name`).
       Which name tags the search engines (Nominatim, Photon) index must be verified before choosing.
-2. **Bilingual designation.** Odonymie Québec `linguistic_origin` is the origin of the specific part
+2. **English street names of the article 29.1 territories.** Odonymie Québec `linguistic_origin` is the origin of the specific part
    (e.g. "Anglais"), not a bilingual designation. Westmount has 1 officialized odonym in Odonymie
    Québec against 127 names in RQRR, and RQRR has a single (French generic) name per side. Another
    source (municipal by-laws, the Commission de toponymie) must be found.
