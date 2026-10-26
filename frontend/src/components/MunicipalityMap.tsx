@@ -20,6 +20,7 @@ import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
 import OsmStreets, { OSM_STREETS_LAYER } from './OsmStreets.js';
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
+import { useOsmMismatches } from './useOsmMismatches.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
 import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
@@ -96,6 +97,8 @@ const MunicipalityMap: React.FC<Props> = ({
     const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
     // Incremented after each OSM streets download, so the OSM streets are fetched again
     const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
+    // Only the RQRR road segments differing from OSM are shown, under the OSM streets
+    const mismatches = useOsmMismatches(municipalityCodes, osmStreetsVersion, onError);
 
     const selected: FeatureCollection = React.useMemo(
         () => ({
@@ -181,12 +184,14 @@ const MunicipalityMap: React.FC<Props> = ({
             <RqrrRoadSegments
                 municipalityCodes={municipalityCodes}
                 selectedId={selectedSegmentId}
+                visibleIds={mismatches?.rqrrIds}
                 onError={onError}
             />
             <OsmStreets
                 municipalityCodes={municipalityCodes}
                 version={osmStreetsVersion}
                 selectedId={selectedOsmStreetId}
+                differingIds={mismatches?.osmIds}
                 onError={onError}
             />
             <EndpointGapMarkers gap={endpointGap} />

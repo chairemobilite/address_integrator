@@ -1,6 +1,7 @@
 import React from 'react';
 import { Source, Layer } from 'react-map-gl/maplibre';
 import type { FeatureCollection } from 'geojson';
+import type { ExpressionSpecification } from 'maplibre-gl';
 
 import { request } from '../socket.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
@@ -18,16 +19,24 @@ type Props = {
     version: number;
     /** Id of the highlighted street */
     selectedId?: number;
+    /** Ids of the streets differing from RQRR, drawn in red: something must be corrected */
+    differingIds?: number[];
     onError: (message: string) => void;
 };
 
 /**
  * OSM streets of the selected municipalities, downloaded with the OSM button: orange lines with a small drop shadow,
- * thinner than the RQRR road segments and drawn over them. The selected street and the streets with the same name are highlighted with
+ * red when they differ from RQRR, thinner than the RQRR road segments and drawn over them. The selected street and the streets with the same name are highlighted with
  * arrows moving in the OSM way direction.
  * Must be a child of the react-map-gl `Map`.
  */
-const OsmStreets: React.FC<Props> = ({ municipalityCodes, version, selectedId, onError }) => {
+const OsmStreets: React.FC<Props> = ({
+    municipalityCodes,
+    version,
+    selectedId,
+    differingIds,
+    onError,
+}) => {
     const [streets, setStreets] = React.useState<FeatureCollection>();
     // Stable dependency: the array itself is new at each render of the parent
     const codesKey = municipalityCodes.join(',');
@@ -52,6 +61,11 @@ const OsmStreets: React.FC<Props> = ({ municipalityCodes, version, selectedId, o
         [streets, selectedId]
     );
 
+    const color: ExpressionSpecification = React.useMemo(
+        () => ['case', ['in', ['id'], ['literal', differingIds ?? []]], '#e53935', '#ffa726'],
+        [differingIds]
+    );
+
     return (
         <>
             <Source id="osm-streets" type="geojson" data={streets ?? EMPTY_FEATURE_COLLECTION}>
@@ -71,7 +85,7 @@ const OsmStreets: React.FC<Props> = ({ municipalityCodes, version, selectedId, o
                     id={OSM_STREETS_LAYER}
                     type="line"
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-color': '#ffa726', 'line-width': widthByZoom(1, 3) }}
+                    paint={{ 'line-color': color, 'line-width': widthByZoom(1, 3) }}
                 />
             </Source>
             <AnimatedArrowPaths
