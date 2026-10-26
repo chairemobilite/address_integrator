@@ -34,12 +34,6 @@ fn overpass_api_url() -> String {
     )
 }
 
-/// Build an Overpass URL from a query
-pub fn build_overpass_url(query: &str) -> String {
-    let escaped_query = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
-    format!("{}?data={}", overpass_api_url(), escaped_query)
-}
-
 /// Overpass request timeout and insert batch size used by `replace_osm_streets`
 const REPLACE_TIMEOUT_SECONDS: u64 = 120;
 const REPLACE_BATCH_SIZE: usize = 1000;

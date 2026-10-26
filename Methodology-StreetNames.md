@@ -101,9 +101,14 @@ boundary (within a small tolerance), and lists the ways crossing a boundary with
 Every crossing way must be split, so that after the validation the only badly split ways are those of
 new changesets, easy to fix one by one.
 
-The OSM streets are downloaded by the municipal boundaries of our database (Données Québec), not by the
-OSM `admin_level=8` relations, which are not all corrected yet. A way crossing a boundary is stored once,
-in the municipality containing at least half of its length, until it is split.
+The OSM streets and entrance addresses are downloaded by the municipal boundaries of our database
+(Données Québec), not by the OSM `admin_level=8` relations, which are not all corrected yet, in the UI
+and in the `import-osm` CLI. A way crossing a boundary is stored in the municipality containing at
+least half of its length. This must not happen anymore once the crossing ways are split in OSM.
+
+The OSM streets table is a temporary, read-only snapshot of OSM: it is only replaced by a new
+download (UI button or CLI), never edited locally. Every correction is made in OSM, then downloaded
+again.
 
 ### 5. Bilingual municipalities
 

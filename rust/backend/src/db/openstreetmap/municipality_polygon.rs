@@ -75,6 +75,47 @@ pub fn build_streets_query_by_polygons(rings: &[Vec<(f64, f64)>]) -> String {
     format!("[out:json][timeout:90];\n(\n{});\nout geom;", ways)
 }
 
+/// Overpass query of the entrance nodes with an address within any of the rings of `(lon, lat)` points
+pub fn build_addresses_query_by_polygons(rings: &[Vec<(f64, f64)>]) -> String {
+    let nodes: String = rings
+        .iter()
+        .flat_map(|ring| {
+            let poly = overpass_poly(ring);
+            ["entrance", "routing:entrance"].map(|tag| {
+                format!(
+                    "  node(poly:\"{poly}\")[\"{tag}\"][\"addr:housenumber\"][\"addr:street\"];\n"
+                )
+            })
+        })
+        .collect();
+    format!("[out:json][timeout:90];\n(\n{});\nout body;", nodes)
+}
+
+/// Whether each `(lon, lat)` point is within the exact municipality boundary, holes included
+pub async fn points_in_municipality(
+    points: &[(f64, f64)],
+    municipality_code: i32,
+) -> Result<Vec<bool>> {
+    let (lons, lats): (Vec<f64>, Vec<f64>) = points.iter().copied().unzip();
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        r#"
+        SELECT COALESCE(array_agg(ST_Covers(m.geog::geometry, ST_Point(p.lon, p.lat, 4326)) ORDER BY p.index),
+            '{{}}') AS inside
+        FROM {} m, unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, index)
+        WHERE m.code_int = $1
+        "#,
+        get_full_municipalities_table()
+    );
+    let row = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(&lons)
+        .bind(&lats)
+        .fetch_one(&pool)
+        .await?;
+    Ok(row.get("inside"))
+}
+
 /// Keep the streets with at least half of their length within the exact municipality boundary, holes
 /// included. A way crossing a boundary thus belongs to a single municipality, as required by the
 /// unique `osm_id` of the OSM streets table, and the ways only touching the boundary are left to
@@ -139,5 +180,18 @@ mod tests {
         assert!(query.contains("way(poly:\"46 -74 46.1 -74.1 46 -74\")"));
         assert!(query.contains(STREET_HIGHWAYS));
         assert!(query.ends_with("out geom;"));
+    }
+
+    #[test]
+    fn test_build_addresses_query_by_polygons_has_both_entrance_tags_per_ring() {
+        let query = build_addresses_query_by_polygons(&[
+            vec![(-73.6, 45.48), (-73.59, 45.49), (-73.6, 45.48)],
+            vec![(-74.0, 46.0), (-74.1, 46.1), (-74.0, 46.0)],
+        ]);
+        for tag in ["entrance", "routing:entrance"] {
+            let filter = format!("[\"{tag}\"][\"addr:housenumber\"][\"addr:street\"];");
+            assert_eq!(query.matches(&filter).count(), 2, "{tag}");
+        }
+        assert!(query.contains("node(poly:\"46 -74 46.1 -74.1 46 -74\")"));
     }
 }

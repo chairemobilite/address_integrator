@@ -15,11 +15,12 @@ use crate::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };
 use crate::db::openstreetmap::municipality_polygon::{
-    build_streets_query_by_polygons, keep_streets_in_municipality, municipality_outer_rings,
-    overpass_poly, STREET_HIGHWAYS,
+    build_addresses_query_by_polygons, build_streets_query_by_polygons,
+    keep_streets_in_municipality, municipality_outer_rings, points_in_municipality,
+    STREET_HIGHWAYS,
 };
 use crate::db::openstreetmap::streets_import::{
-    build_overpass_url, fetch_overpass, insert_streets, parse_streets, OVERPASS_USER_AGENT,
+    fetch_overpass, insert_streets, parse_streets, OVERPASS_USER_AGENT,
 };
 
 /// Options for importing OpenStreetMap data
@@ -275,11 +276,12 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             build_addresses_query_by_relation_id(relation_id),
         )
     } else if let Some(municipality_code) = options.municipality_code {
-        // Streets by the municipality boundary of our database, addresses by the OSM boundary
+        // By the municipality boundary of our database, not by the OSM boundary
         println!("Using municipality code query for {}", municipality_code);
+        let rings = municipality_outer_rings(municipality_code).await?;
         (
-            build_streets_query_by_polygons(&municipality_outer_rings(municipality_code).await?),
-            build_addresses_query_by_municipality_code(municipality_code),
+            build_streets_query_by_polygons(&rings),
+            build_addresses_query_by_polygons(&rings),
         )
     } else if let Some(geojson_file) = &options.geojson_polygon_file {
         // Use GeoJSON polygon query
@@ -294,7 +296,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         println!("Extracted polygon with {} points", coordinates.len());
         (
             build_streets_query_by_polygons(&[coordinates.clone()]),
-            build_addresses_query_by_polygon(&coordinates),
+            build_addresses_query_by_polygons(&[coordinates]),
         )
     } else {
         return Err(anyhow::anyhow!(
@@ -332,11 +334,9 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
     if options.import_addresses {
         println!("Fetching OpenStreetMap addresses data...");
-        let addresses_url = build_overpass_url(&addresses_query);
-
         let (processed, inserted) = process_addresses_data(
             &client,
-            &addresses_url,
+            &addresses_query,
             options.batch_size,
             options.dry_run || options.skip_db,
             &addresses_table,
@@ -722,26 +722,6 @@ out body; >; out body;"#,
     )
 }
 
-/// Build an Overpass query to get addresses by municipality code
-pub fn build_addresses_query_by_municipality_code(code: i32) -> String {
-    // Use regex to match both padded (0####) and unpadded (####) municipality codes
-    let code_str = code.to_string();
-    let regex_pattern = format!(r"^(0?{})$", code_str);
-    format!(
-        r#"[out:json];
-relation['admin_level'='8']['ref:qc'~"{}"];
-map_to_area->.municipality;
-(
-  // Nodes with entrance tag
-  node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"];
-  // Nodes with routing:entrance tag
-  node(area.municipality)["routing:entrance"]["addr:housenumber"]["addr:street"];
-);
-out body; >; out body;"#,
-        regex_pattern
-    )
-}
-
 /// Format time in hours:minutes:seconds
 fn format_time(seconds: f64) -> String {
     let hours = (seconds / 3600.0).floor() as u32;
@@ -817,7 +797,7 @@ async fn process_streets_data(
 /// Process addresses data from OSM Overpass API
 async fn process_addresses_data(
     client: &Client,
-    url: &str,
+    query: &str,
     batch_size: usize,
     dry_run: bool,
     addresses_table: &str,
@@ -830,30 +810,7 @@ async fn process_addresses_data(
     let data_output_path = output_file.clone();
     let error_log_path = output_file.map(|path| format!("{}_errors.log", path));
 
-    // Fetch data from Overpass API
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .context("Failed to send request to Overpass API")?;
-
-    // Check if the request was successful
-    if !response.status().is_success() {
-        let error_body = response
-            .text()
-            .await
-            .unwrap_or_else(|_| "Could not read error response".to_string());
-        return Err(anyhow::anyhow!(
-            "Overpass API request failed: {}",
-            error_body
-        ));
-    }
-
-    // Parse the response as JSON
-    let response_text = response
-        .text()
-        .await
-        .context("Failed to read Overpass API response")?;
+    let response_text = fetch_overpass(client, query).await?;
 
     // Add response size debug output
     println!("Addresses response: received {} bytes", response_text.len());
@@ -880,7 +837,7 @@ async fn process_addresses_data(
     println!("Found {} OSM elements in response", elements.len());
 
     // Extract nodes with address tags
-    let addresses: Vec<&serde_json::Value> = elements
+    let mut addresses: Vec<&serde_json::Value> = elements
         .iter()
         .filter(|e| {
             e["type"].as_str().unwrap_or("") == "node"
@@ -889,6 +846,21 @@ async fn process_addresses_data(
                 && (e["tags"]["entrance"].is_string() || e["tags"]["routing:entrance"].is_string())
         })
         .collect();
+
+    // The rings sent to Overpass are buffered and have no holes: keep the entrances within the exact boundary
+    if let Some(code) = municipality_code {
+        let points: Vec<(f64, f64)> = addresses
+            .iter()
+            .map(|e| {
+                (
+                    e["lon"].as_f64().unwrap_or(0.0),
+                    e["lat"].as_f64().unwrap_or(0.0),
+                )
+            })
+            .collect();
+        let mut inside = points_in_municipality(&points, code).await?.into_iter();
+        addresses.retain(|_| inside.next().unwrap_or(false));
+    }
 
     println!(
         "Found {} addresses with housenumber, street, and either entrance or routing:entrance tags",
@@ -1308,24 +1280,6 @@ fn read_geojson_polygon(file_path: &str) -> Result<Vec<(f64, f64)>> {
     Ok(coordinates)
 }
 
-/// Build an Overpass query to get addresses by polygon
-fn build_addresses_query_by_polygon(coordinates: &[(f64, f64)]) -> String {
-    let polygon_str = overpass_poly(coordinates);
-
-    format!(
-        r#"[out:json];
-// Get all nodes with either entrance or routing:entrance tag that have address information
-(
-  // Nodes with entrance tag
-  node(poly:"{}")["entrance"]["addr:housenumber"]["addr:street"];
-  // Nodes with routing:entrance tag
-  node(poly:"{}")["routing:entrance"]["addr:housenumber"]["addr:street"];
-);
-out body; >; out body;"#,
-        polygon_str, polygon_str
-    )
-}
-
 /// Utility function to parse housenumbers and units and determine how records should be created
 fn parse_housenumber_and_units(
     housenumber_str: &str,
@@ -1520,39 +1474,6 @@ mod tests {
     }
 
     #[test]
-    fn test_build_overpass_url() {
-        use std::env;
-
-        // Backup existing env var
-        let original_url = env::var("OVERPASS_API_URL").ok();
-
-        // Test with default URL when no env var is set
-        env::remove_var("OVERPASS_API_URL");
-        let query = "[out:json];area[name=\"Test\"];";
-        let url = build_overpass_url(query);
-        assert!(url.contains("overpass-api.de"));
-        assert!(url.contains("%5Bout%3Ajson%5D"));
-
-        // Test with custom URL from environment variable
-        env::set_var(
-            "OVERPASS_API_URL",
-            "https://custom-overpass.example.com/api",
-        );
-        let url = build_overpass_url(query);
-        assert!(url.contains("custom-overpass.example.com"));
-        assert!(!url.contains("overpass-api.de"));
-
-        // We'll skip the .env test as it requires more complex setup
-        // and it's already tested in the env_utils module tests
-
-        // Restore original env var
-        match original_url {
-            Some(val) => env::set_var("OVERPASS_API_URL", val),
-            None => env::remove_var("OVERPASS_API_URL"),
-        }
-    }
-
-    #[test]
     fn test_build_streets_query_by_relation_id() {
         let query = build_streets_query_by_relation_id("12345");
         assert!(query.contains("rel(12345);"));
@@ -1567,13 +1488,6 @@ mod tests {
         assert!(query.contains("map_to_area->.municipality;"));
         assert!(query
             .contains(r#"node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"]"#));
-    }
-
-    #[test]
-    fn test_build_addresses_query_by_municipality_code() {
-        let query = build_addresses_query_by_municipality_code(12345);
-        assert!(query.contains("relation['admin_level'='8']['ref:qc'~"));
-        assert!(query.contains(r#"^(0?12345)$"#));
     }
 
     #[test]
@@ -1996,29 +1910,6 @@ mod tests {
         // 2. Insert the streets data
         // 3. Insert the localized tags
         // 4. Verify the database contains all expected tags
-    }
-
-    #[test]
-    fn test_build_addresses_query_by_polygon() {
-        let coordinates = vec![
-            (-73.6, 45.5),
-            (-73.6, 45.6),
-            (-73.5, 45.6),
-            (-73.5, 45.5),
-            (-73.6, 45.5),
-        ];
-
-        let query = build_addresses_query_by_polygon(&coordinates);
-
-        assert!(query.contains("[out:json];"));
-        // Check that the coordinates string format is correct
-        let expected_poly_string = "45.5 -73.6 45.6 -73.6 45.6 -73.5 45.5 -73.5 45.5 -73.6";
-        assert!(query.contains(&format!("node(poly:\"{}\")", expected_poly_string)));
-        assert!(query.contains("[\"entrance\"]"));
-        assert!(query.contains("[\"addr:housenumber\"]"));
-        assert!(query.contains("[\"addr:street\"]"));
-        assert!(query.contains("[\"routing:entrance\"]"));
-        assert!(query.contains("out body; >; out body;"));
     }
 
     #[test]

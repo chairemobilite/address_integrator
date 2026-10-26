@@ -1,8 +1,7 @@
 mod common;
 
 use backend::cli::import_osm::{
-    build_addresses_query_by_municipality_code, check_existing_osm_data, delete_existing_osm_data,
-    ImportOsmOptions,
+    check_existing_osm_data, delete_existing_osm_data, ImportOsmOptions,
 };
 use backend::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
@@ -227,20 +226,6 @@ async fn test_municipality_code_validation_in_import_cli() {
 }
 
 #[tokio::test]
-async fn test_osm_query_building_with_municipality_codes() {
-    // Test that OSM query building functions work with different municipality code formats
-
-    // Test addresses query building
-    let addresses_query_1 = build_addresses_query_by_municipality_code(1234);
-
-    // Should contain the regex pattern for municipality code (matches both padded and unpadded)
-    assert!(addresses_query_1.contains("ref:qc'~"));
-    assert!(addresses_query_1.contains(r#"^(0?1234)$"#));
-    assert!(addresses_query_1.contains("entrance"));
-    assert!(addresses_query_1.contains("addr:housenumber"));
-}
-
-#[tokio::test]
 async fn test_check_existing_osm_data_integration() {
     skip_if_no_integration_tests!();
 
@@ -452,28 +437,6 @@ async fn test_import_osm_options_validation() {
 }
 
 #[tokio::test]
-async fn test_overpass_query_structure() {
-    // Test that the generated Overpass queries have the correct structure
-
-    let municipality_code = 12345;
-
-    // Test addresses query
-    let addresses_query = build_addresses_query_by_municipality_code(municipality_code);
-
-    // Should be valid Overpass QL
-    assert!(addresses_query.starts_with("[out:json];"));
-    assert!(addresses_query.contains("relation['admin_level'='8']"));
-    assert!(addresses_query.contains("['ref:qc'~"));
-    assert!(addresses_query.contains(&format!(r#"^(0?{})$"#, municipality_code)));
-    assert!(addresses_query.contains("map_to_area->.municipality;"));
-    assert!(addresses_query.contains("node(area.municipality)"));
-    assert!(addresses_query.contains("\"entrance\""));
-    assert!(addresses_query.contains("\"addr:housenumber\""));
-    assert!(addresses_query.contains("\"addr:street\""));
-    assert!(addresses_query.ends_with("out body; >; out body;"));
-}
-
-#[tokio::test]
 async fn test_error_handling_for_invalid_municipality_codes() {
     // Test how the system handles invalid municipality codes
 
@@ -527,34 +490,5 @@ async fn test_error_handling_for_invalid_municipality_codes() {
                 );
             }
         }
-    }
-}
-
-#[tokio::test]
-async fn test_municipality_code_formats_in_queries() {
-    // Test that different municipality code formats generate appropriate regex patterns
-    // The regex pattern should match both padded (0####) and unpadded (####) formats
-
-    let test_cases = vec![
-        ("1", "1"),
-        ("12", "12"),
-        ("123", "123"),
-        ("1234", "1234"),
-        ("12345", "12345"),
-        ("01234", "1234"), // Zero-padded input is parsed as 1234, regex matches both 01234 and 1234
-    ];
-
-    for (input_code, expected_code_in_regex) in test_cases {
-        let code = input_code.parse::<i32>().unwrap();
-        let addresses_query = build_addresses_query_by_municipality_code(code);
-
-        // The regex pattern should match both padded and unpadded versions
-        let expected_regex = format!(r#"^(0?{})$"#, expected_code_in_regex);
-        assert!(
-            addresses_query.contains(&expected_regex),
-            "Addresses query should contain regex pattern '{}' for input '{}'",
-            expected_regex,
-            input_code
-        );
     }
 }
