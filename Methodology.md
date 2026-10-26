@@ -1,5 +1,8 @@
 # Address Normalization Methodology for Quebec Province
 
+The validation of the street names across the sources and their correction in OpenStreetMap are
+described in [Methodology-StreetNames.md](Methodology-StreetNames.md).
+
 ## Data Sources Overview
 
 ### Primary Sources
