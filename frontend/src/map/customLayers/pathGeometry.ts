@@ -50,9 +50,10 @@ const hexToRgbArray = (color: unknown, defaultColor: string): [number, number, n
 };
 /**
  * Floats per segment in `PathInstances.segments`: previous point x, y, start x, y, end x, y,
- * next point x, y, distances of the start and end from the path start
+ * next point x, y, distances of the start and end from the path start, and 1 when the path has
+ * arrows, 0 when its color pulses instead
  */
-export const SEGMENT_FLOATS = 10;
+export const SEGMENT_FLOATS = 11;
 
 /**
  * The segments of all the paths to draw, as typed arrays ready to copy in the GPU buffers.
@@ -71,7 +72,7 @@ export type PathInstances = {
     /**
      * `SEGMENT_FLOATS` values per segment: Mercator previous point, start, end and next point,
      * relative to `origin`, then the distances from the start of its path to the segment start and
-     * end, along the path before simplification, in pixels at zoom 0. The previous point of the
+     * end, along the path before simplification, in pixels at zoom 0, then the arrows flag. The previous point of the
      * first segment is its start, and the next point of the last segment is its end: there is no
      * join at the ends of the path.
      */
@@ -127,6 +128,7 @@ const simplifyPoints = (points: Position[], toleranceMercator: number): Position
  * Features that are not line strings, or have fewer than 2 distinct points, are skipped.
  *
  * @param features GeoJSON features, LineStrings with an optional `color` property (`#rrggbb` or `#rrggbbaa` string)
+ * and an optional `arrows` property, `false` to pulse the color instead of drawing arrows
  * @param simplifyTolerance Details smaller than this distance, in pixels at zoom 0, are removed.
  * Distances along the paths stay those of the original geometry. Defaults to 0, no simplification.
  * @returns The instance data, with the origin at the center of the bounding box of all paths (see
@@ -141,6 +143,7 @@ export const buildPathInstances = (features: Feature[], simplifyTolerance = 0): 
                 simplifyTolerance / TILE_SIZE
             ),
             color: hexToRgbArray(feature.properties?.color, DEFAULT_COLOR_HEX),
+            arrows: feature.properties?.arrows !== false,
         }))
         .filter((path) => path.points.length >= 2);
     const count = paths.reduce((total, path) => total + path.points.length - 1, 0);
@@ -173,6 +176,7 @@ export const buildPathInstances = (features: Feature[], simplifyTolerance = 0): 
             segments[offset + 7] = next[1] - origin[1];
             segments[offset + 8] = start[2] * TILE_SIZE;
             segments[offset + 9] = end[2] * TILE_SIZE;
+            segments[offset + 10] = path.arrows ? 1 : 0;
             colors.set(path.color, segmentIndex * 4);
             segmentIndex++;
         }

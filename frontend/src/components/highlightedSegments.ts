@@ -59,28 +59,39 @@ const highlight = (
  * digitization direction of 93% of the code 2 divided road segments, as expected with right-hand traffic.
  */
 const AGAINST_DIGITIZATION = '2';
+/**
+ * `sens_circulation` of the one-way segments, in the digitization direction and against it. 0 is two-way, and the
+ * rare codes 3 to 8 are not documented: they are shown as two-way.
+ */
+const ONE_WAY = ['1', AGAINST_DIGITIZATION];
+
+/**
+ * LineString feature drawn in the other direction, other features unchanged
+ * @param feature Line feature
+ */
+export const reversed = (feature: Feature): Feature => {
+    if (feature.geometry.type !== 'LineString') {
+        return feature;
+    }
+    const coordinates = [...(feature.geometry as LineString).coordinates].reverse();
+    return { ...feature, geometry: { type: 'LineString', coordinates } };
+};
 
 /**
  * RQRR segment in its traffic direction, for the arrows
  * @param segment RQRR road segment, see `get_road_segments_geojson`
  */
-const inTrafficDirection = (segment: Feature): Feature => {
-    if (
-        segment.properties?.sens_circulation !== AGAINST_DIGITIZATION ||
-        segment.geometry.type !== 'LineString'
-    ) {
-        return segment;
-    }
-    const coordinates = [...(segment.geometry as LineString).coordinates].reverse();
-    return { ...segment, geometry: { type: 'LineString', coordinates } };
-};
+const inTrafficDirection = (segment: Feature): Feature =>
+    segment.properties?.sens_circulation === AGAINST_DIGITIZATION ? reversed(segment) : segment;
 
 /**
- * Selected feature and the features related to it, with their highlight color in the `color` property
+ * Selected feature and the features related to it, with their highlight color in the `color` property, and
+ * `arrows` false for the two-way features, whose color pulses instead (see `AnimatedArrowPaths`)
  * @param features Line features of the map layer
  * @param selectedId Id of the selected feature
  * @param relatedColor Highlight color of a feature compared to the selected one, undefined when not related
  * @param selectedColor Highlight color of the selected feature
+ * @param isOneWay Whether the feature is one-way, so drawn with arrows
  * @param direction Feature drawn in the direction of its arrows, the feature itself by default
  * @returns The highlighted features, the selected one last so it is drawn on top
  */
@@ -89,6 +100,7 @@ export const highlightRelated = (
     selectedId: number | undefined,
     relatedColor: (feature: Feature, selected: Feature) => string | undefined,
     selectedColor: string,
+    isOneWay: (feature: Feature) => boolean,
     direction: (feature: Feature) => Feature = (feature) => feature
 ): Feature[] => {
     const selected = features.find((feature) => feature.id === selectedId);
@@ -97,7 +109,7 @@ export const highlightRelated = (
     }
     const toHighlight = (feature: Feature, color: string): Feature => ({
         ...direction(feature),
-        properties: { color },
+        properties: { color, arrows: isOneWay(feature) },
     });
     const related = features.flatMap((feature) => {
         const color = feature === selected ? undefined : relatedColor(feature, selected);
@@ -123,5 +135,6 @@ export const highlightedSegments = (segments: Feature[], selectedId?: number): F
             return found && RQRR_HIGHLIGHT_COLORS[found];
         },
         RQRR_HIGHLIGHT_COLORS.selected,
+        (segment) => ONE_WAY.includes(segment.properties?.sens_circulation),
         inTrafficDirection
     );

@@ -1,6 +1,6 @@
 import type { Feature, GeoJsonProperties } from 'geojson';
 
-import { highlightRelated } from './highlightedSegments.js';
+import { highlightRelated, reversed } from './highlightedSegments.js';
 
 /**
  * Highlight colors of the selected OSM street and of the streets with the same name, translucent so the selected
@@ -15,10 +15,14 @@ export const OSM_HIGHLIGHT_COLORS = {
 const names = (properties: GeoJsonProperties): string[] =>
     ['name', 'name_left', 'name_right'].flatMap((tag) => properties?.[tag] ?? []);
 
+/** OSM street in its traffic direction, for the arrows: reversed when `oneway=-1` */
+const reverseAgainstWay = (street: Feature): Feature =>
+    street.properties?.oneway === -1 ? reversed(street) : street;
+
 /**
  * Selected OSM street and the streets of its municipality sharing one of its names (`name`, `name:left` or
- * `name:right`), with their highlight color in the `color` property. The arrows follow the OSM way direction, to
- * which `name:left` and `name:right` are relative.
+ * `name:right`), with their highlight color in the `color` property. Only the one-way streets have arrows, in
+ * their traffic direction (see `get_osm_streets_geojson`); the color of the others pulses.
  * @param streets OSM streets, see `get_osm_streets_geojson`
  * @param selectedId Id of the selected street
  * @returns The highlighted streets, the selected one last so it is drawn on top
@@ -34,5 +38,7 @@ export const osmHighlightedStreets = (streets: Feature[], selectedId?: number): 
                 names(street.properties).some((name) => selectedNames.includes(name));
             return sameName ? OSM_HIGHLIGHT_COLORS.sameName : undefined;
         },
-        OSM_HIGHLIGHT_COLORS.selected
+        OSM_HIGHLIGHT_COLORS.selected,
+        (street) => street.properties?.oneway === 1 || street.properties?.oneway === -1,
+        reverseAgainstWay
     );

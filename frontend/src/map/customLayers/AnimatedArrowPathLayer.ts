@@ -91,6 +91,10 @@ const NEXT_LOCATION = 4;
 const START_DISTANCE_LOCATION = 5;
 const END_DISTANCE_LOCATION = 6;
 const COLOR_LOCATION = 7;
+const ARROWS_LOCATION = 8;
+
+/** Duration of one dark to light and back cycle of the paths without arrows */
+const PULSE_PERIOD_MS = 1500;
 
 /**
  * The 4 corners of the quad drawn for each segment (see the class description), as a triangle
@@ -119,6 +123,8 @@ layout(location = ${NEXT_LOCATION}) in vec2 a_next;
 layout(location = ${START_DISTANCE_LOCATION}) in float a_startDistance;
 layout(location = ${END_DISTANCE_LOCATION}) in float a_endDistance;
 layout(location = ${COLOR_LOCATION}) in vec4 a_color;
+layout(location = ${ARROWS_LOCATION}) in float a_arrows;
+flat out float v_arrows;
 // Position from the segment start: x along the segment, y across, in physical pixels
 out vec2 v_segmentPx;
 out float v_segmentLengthPx;
@@ -168,6 +174,7 @@ void main() {
     v_startDistancePx = a_startDistance * u_distanceScale;
     v_distancePerPx = lengthPx > 0.0 ? (a_endDistance - a_startDistance) * u_distanceScale / lengthPx : 1.0;
     v_color = a_color;
+    v_arrows = a_arrows;
     v_startBisector = joinBisector(toScreenPx(u_matrix * vec4(a_previous, 0.0, 1.0)), startPx, direction, normal);
     v_endBisector = joinBisector(endPx, toScreenPx(u_matrix * vec4(a_next, 0.0, 1.0)), direction, normal);
 }
@@ -197,6 +204,9 @@ uniform vec3 u_currentPattern;
 uniform float u_patternBlend;
 // Darkest mix of black in the arrows, from 0 (no black) to 1
 uniform float u_arrowDarkness;
+// Paths without arrows: 0 for the darkest color of the arrows, 1 for the lightest
+uniform float u_pulse;
+flat in float v_arrows;
 in vec2 v_segmentPx;
 in float v_segmentLengthPx;
 in float v_startDistancePx;
@@ -248,7 +258,10 @@ void main() {
     // percentFromCenter * 2.0 makes the arrow twice as pointy, scaled to keep its angle on narrow lines.
     float distanceSoFar = (v_startDistancePx + along * v_distancePerPx) / u_patternUnitPx
         + percentFromCenter * 2.0 * u_halfWidthPx / u_patternUnitPx;
-    vec3 finalColor = u_patternBlend < 1.0
+    // Without arrows, the whole path pulses between the darkest and lightest colors of the arrows
+    vec3 finalColor = v_arrows < 0.5
+        ? mix(mix(v_color.rgb, vec3(0.0), u_arrowDarkness), mix(v_color.rgb, vec3(1.0), 0.75), u_pulse)
+        : u_patternBlend < 1.0
         ? mix(arrowColor(distanceSoFar, u_previousPattern), arrowColor(distanceSoFar, u_currentPattern), u_patternBlend)
         : arrowColor(distanceSoFar, u_currentPattern);
 
@@ -296,6 +309,7 @@ type GlResources = {
         currentPattern: WebGLUniformLocation;
         patternBlend: WebGLUniformLocation;
         arrowDarkness: WebGLUniformLocation;
+        pulse: WebGLUniformLocation;
     };
 };
 
@@ -465,6 +479,11 @@ export default class AnimatedArrowPathLayer implements AnimatedCustomLayer {
         gl.uniform3fv(resources.uniforms.currentPattern, this.arrowPattern(arrowLevel, zoom));
         gl.uniform1f(resources.uniforms.patternBlend, patternBlend);
         gl.uniform1f(resources.uniforms.arrowDarkness, this.arrowDarkness);
+        // Static at the darkest color when the animation is disabled
+        const pulse = this.animationEnabled
+            ? 0.5 - 0.5 * Math.cos((2 * Math.PI * performance.now()) / PULSE_PERIOD_MS)
+            : 0;
+        gl.uniform1f(resources.uniforms.pulse, pulse);
 
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -601,6 +620,7 @@ export default class AnimatedArrowPathLayer implements AnimatedCustomLayer {
             [NEXT_LOCATION, 2, 6],
             [START_DISTANCE_LOCATION, 1, 8],
             [END_DISTANCE_LOCATION, 1, 9],
+            [ARROWS_LOCATION, 1, 10],
         ];
         for (const [location, size, offsetFloats] of segmentAttributes) {
             gl.enableVertexAttribArray(location);
@@ -641,6 +661,7 @@ export default class AnimatedArrowPathLayer implements AnimatedCustomLayer {
                 currentPattern: getUniformLocation(gl, program, 'u_currentPattern'),
                 patternBlend: getUniformLocation(gl, program, 'u_patternBlend'),
                 arrowDarkness: getUniformLocation(gl, program, 'u_arrowDarkness'),
+                pulse: getUniformLocation(gl, program, 'u_pulse'),
             },
         };
     }

@@ -6,7 +6,7 @@ import {
     osmHighlightedStreets,
 } from '../components/osmHighlightedStreets.js';
 
-const street = (id: number, tags: Record<string, string>, code = 66032): Feature => ({
+const street = (id: number, tags: Record<string, unknown>, code = 66032): Feature => ({
     type: 'Feature',
     id,
     geometry: {
@@ -39,6 +39,40 @@ describe('osmHighlightedStreets', () => {
             properties: { color: OSM_HIGHLIGHT_COLORS.selected },
             geometry: selected.geometry,
         });
+    });
+
+    test.each([
+        [
+            'two-way',
+            0,
+            false,
+            [
+                [0, 0],
+                [1, 1],
+            ],
+        ],
+        [
+            'one-way in the way direction',
+            1,
+            true,
+            [
+                [0, 0],
+                [1, 1],
+            ],
+        ],
+        [
+            'one-way against the way direction',
+            -1,
+            true,
+            [
+                [1, 1],
+                [0, 0],
+            ],
+        ],
+    ])('%s', (_case, oneway, arrows, coordinates) => {
+        const [highlighted] = osmHighlightedStreets([street(1, { name: 'Rue A', oneway })], 1);
+        expect(highlighted.properties?.arrows).toBe(arrows);
+        expect(highlighted.geometry).toEqual({ type: 'LineString', coordinates });
     });
 
     test('no selected street', () => {

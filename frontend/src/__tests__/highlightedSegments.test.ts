@@ -101,6 +101,19 @@ describe('highlightedSegments', () => {
         });
     });
 
+    test.each([
+        ['0', false],
+        ['1', true],
+        ['2', true],
+        ['3', false],
+    ])('sens_circulation %s: arrows %s', (sensCirculation, arrows) => {
+        const segment: Feature = {
+            ...selected,
+            properties: { ...selected.properties, sens_circulation: sensCirculation },
+        };
+        expect(highlightedSegments([segment], 1)[0].properties?.arrows).toBe(arrows);
+    });
+
     test('no selected segment', () => {
         expect(highlightedSegments([selected], undefined)).toEqual([]);
     });
