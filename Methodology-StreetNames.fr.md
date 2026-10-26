@@ -1,0 +1,188 @@
+# Méthodologie de validation des noms de rues (odonymes)
+
+[English version](Methodology-StreetNames.md)
+
+Ce document décrit comment les noms de rues d'une municipalité québécoise sont validés entre les
+sources, corrigés dans OpenStreetMap (OSM) et enregistrés dans `combined_streets`. Les règles de
+normalisation elles-mêmes (composantes, abréviations, clé normalisée) sont décrites dans
+[Methodology.md](Methodology.md). Les adresses sont validées ensuite, avec leur propre méthodologie.
+
+## Objectif et principes
+
+- **Base finale** : les ways OSM portent les noms de rues et les tags complets et corrects.
+  `combined_streets` est le registre de tous les odonymes validés de chaque municipalité, lié aux
+  clés de chaque source.
+- **Clé d'appariement** : le nom de rue normalisé (voir Methodology.md) relie toutes les sources. Il
+  ne peut pas être stocké dans OSM, donc `combined_streets` conserve le lien vers les ways OSM dans
+  une table de jointure.
+- **Travail manuel seulement là où c'est nécessaire** : tout ce qui peut être détecté
+  automatiquement l'est; l'utilisateur ne tranche que les cas ambigus, dans l'interface web.
+- **Traçabilité** : chaque décision est conservée (table de validation) afin que la méthode et ses
+  résultats puissent être décrits et reproduits dans un article scientifique.
+
+## Sources et leur rôle
+
+| Source                        | Rôle pour les noms de rues                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| RQRR (réseau routier du MTMD) | Nom officiel de chaque segment routier, par côté, avec la géométrie                      |
+| Odonymie Québec (CTQ)         | Odonymes officialisés et désofficialisés, numéros de route (`mtq_number`)                |
+| OSM                           | Noms actuels sur la carte, noms non officiels, géométrie; corrigé ici                    |
+| Rôle foncier, DGEQ, ODA, RQA  | Noms utilisés dans les adresses, pour trouver les odonymes absents des sources routières |
+| Limites municipales (MRNF)    | Limites officielles `admin_level=8`, utilisées pour vérifier le découpage des ways       |
+
+**Segments RQRR sans nom.** Le RQRR nomme `Voie` les chemins privés et les bretelles d'échangeurs
+autoroutiers, sans partie spécifique (17 773 segments dans 625 municipalités en 2026). Les segments
+nommés `Voie` des deux côtés restent dans la table RQRR, mais sont exclus de la carte et de toute
+analyse (`RQRR_UNNAMED_ODONYMS` dans `rust/shared/src/config.rs`); un segment ayant un vrai nom d'un
+côté est conservé. Les noms génériques plus rares (`Chemin Privé`, `Rue Privée`, `Rue Sans Nom`,
+etc., de 2 à 39 segments chacun) peuvent être de vrais noms et sont vérifiés au cas par cas. Odonymie
+Québec n'a aucun nom de ce type : tous ses odonymes officiels et désofficialisés de 2026 ont une
+partie spécifique, `Voie` seul n'est jamais officiel, et les noms contenant `Sans Nom`, `Privé` ou
+`Voie` sont de vrais noms (`Lac-Sans-Nom, Chemin du`, `Privé, Chemin des` à Sainte-Hedwidge,
+`Voie, Rue de la` à Lévis).
+
+## Étapes
+
+### 1. Noms OSM comparés au RQRR et à Odonymie Québec
+
+Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariement) :
+
+- `name` est le **nom actuel (usuel)**, celui des panneaux et de la population.
+  Le nom officiel va dans `official_name` lorsqu'il diffère.
+- **Numéros de route** : lorsque le nom officiel RQRR est une route (p. ex. `Route 344`), le numéro
+  va dans `ref`. Si la municipalité utilise un autre nom pour ce tronçon, c'est le `name` et la route
+  va dans `official_name` (p. ex. `name=Boulevard Céline-Dion`, `official_name=Route 344`,
+  `ref=344`). Sinon, la route est aussi le `name` (p. ex. la périphérie de la rue principale d'un
+  village, nommée `Route 132` avant de devenir `Rue Principale` au centre : `name=Route 132`,
+  `ref=132`).
+- **Ways sans nom** : les carrefours giratoires et certaines bretelles (vers les autoroutes ou entre
+  des boulevards à plusieurs voies) n'ont normalement pas de nom.
+- **Typographie** : `œ` dans `name`, avec la forme `oe` dans `alt_name`; lorsque le way a déjà un
+  `alt_name` différent, il est signalé pour que l'utilisateur tranche. Toujours l'apostrophe ASCII
+  `'`, jamais l'apostrophe typographique `’`, que les anciens moteurs de recherche ne gèrent pas.
+- **Aucune abréviation** dans les tags de nom (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, etc.).
+  Le parseur détecte déjà les abréviations listées dans `rust/shared/src/config.rs`.
+- **Les rues numérotées** sont la seule exception : leur ordinal est toujours abrégé, `1re`, `2e`,
+  `3e`, `100e`, jamais `1ère`, `1ière`, `2ième` ou `2ème` (p. ex. `1re Avenue`, `2e Rue`).
+- **Noms différents de chaque côté** (noms gauche/droite RQRR différents, p. ex. La Pocatière) :
+  `name:left` et `name:right`, relativement au sens du way OSM. Les côtés RQRR sont relatifs au sens
+  de numérisation RQRR; ils sont donc inversés lorsque le way OSM est tracé dans l'autre sens.
+- **Noms non officiels** présents seulement dans OSM : conservés lorsqu'ils sont légitimes, dans le
+  tag approprié (`alt_name`, `loc_name`, `old_name`, `short_name`), au cas par cas.
+- **Noms désofficialisés** (Odonymie Québec) : vont dans `old_name` lorsqu'ils sont encore connus de
+  la population. TODO : comment décider qu'un nom est encore connu, et si `old_name` est le bon tag,
+  reste à discuter avec la communauté OSM du Québec.
+- **Discriminant** : voir les questions ouvertes; aucun tag OSM n'est documenté pour cela. Les
+  discriminants abrégés d'Odonymie Québec pour les villes fusionnées avant les fusions des années
+  2000 (p. ex. `1re Avenue (P.-a.-T.)`) sont acceptés tels quels : ce sont de rares exceptions, non
+  recherchées.
+- **Rues projetées et en construction** (`highway=proposed`/`construction`) : non modifiées; les
+  contributeurs OSM les ajoutent habituellement rapidement.
+
+### 2. Appariement géométrique des segments RQRR et des ways OSM
+
+Une zone tampon autour des segments RQRR et des ways OSM (géométrie stockée par l'import des rues
+OSM) donne :
+
+- les segments RQRR sans way OSM (routes manquantes dans OSM);
+- les ways OSM coupés au mauvais endroit (un changement de nom RQRR à l'intérieur d'un way OSM, ou
+  l'inverse);
+- les noms et les ruelles présents seulement dans OSM : légitimes ou non, décidé au cas par cas.
+
+Après la correction d'un nom de rue dans OSM, les trottoirs et pistes cyclables adjacents
+(`footway=sidewalk`, `highway=cycleway` séparés) doivent aussi être mis à jour.
+
+### 3. Odonymes présents seulement dans les sources d'adresses
+
+Les noms trouvés seulement dans le Rôle foncier, le DGEQ, l'ODA ou Odonymie Québec sont revus
+manuellement, avec les actions de validation existantes :
+
+- **conserver** : odonyme légitime, à ajouter dans OSM si la route existe;
+- **ignorer** (globalement ou pour la municipalité);
+- **associer** à un odonyme déjà combiné (remplacer);
+- **ajouter comme alternatif** : le nom devient un `alt_name` de la rue combinée, et du way OSM.
+
+### 4. Découpage aux limites municipales
+
+Les ways OSM doivent être coupés exactement aux limites officielles `admin_level=8` (MRNF,
+maintenues dans OSM par un autre membre de la communauté). L'outil vérifie que le nœud qui coupe un
+way à une limite est sur la limite (à une petite tolérance près), et liste les ways qui traversent
+une limite sans y être coupés. Tout way qui traverse une limite doit être coupé, afin qu'après la
+validation, les seuls ways mal coupés soient ceux de nouveaux changesets, faciles à corriger à la
+pièce.
+
+Les rues OSM et les adresses d'entrées sont téléchargées selon les limites municipales de notre base
+de données (Données Québec), et non selon les relations OSM `admin_level=8`, qui ne sont pas encore
+toutes corrigées, dans l'interface comme dans le CLI `import-osm`. Un way qui traverse une limite est
+stocké dans la municipalité qui contient au moins la moitié de sa longueur. Cela ne doit plus arriver
+une fois les ways qui traversent une limite coupés dans OSM.
+
+La table des rues OSM est un instantané temporaire et en lecture seule d'OSM : elle est seulement
+remplacée par un nouveau téléchargement (bouton de l'interface ou CLI), jamais modifiée localement.
+Toute correction est faite dans OSM, puis téléchargée de nouveau.
+
+### 5. Municipalités bilingues
+
+Dans certaines municipalités (p. ex. Westmount, Mont-Royal), les rues ont aussi un nom anglais. Les
+municipalités et arrondissements reconnus en vertu de
+l'[article 29.1](https://toponymie.gouv.qc.ca/ct/toponymie-municipale/municipalites-arrondissements/article-29-1.aspx)
+de la Charte de la langue française sont stockés dans la table `territoires_bilingues` (remplie par
+sa migration, avec les MRC de la liste) et affichés par le validateur lorsqu'ils sont sélectionnés.
+Leurs rues reçoivent `name` (français par défaut), `name:fr` et `name:en`. Voir les questions
+ouvertes : la source du nom anglais de chaque rue n'est pas encore identifiée.
+
+### 6. Enregistrement des résultats
+
+Les odonymes validés sont enregistrés dans `combined_streets`, avec la présence de chaque source et
+leurs clés (identifiants des ways OSM, des segments RQRR, odonyme DGEQ, etc.) dans des tables de
+jointure, afin que la validation puisse être rejouée après chaque import de source.
+
+## Questions ouvertes et décisions à prendre
+
+1. **Tag du discriminant.** Le wiki OSM ne documente aucun tag pour cela (pas de
+   `Key:name:disambiguation`; taginfo : une seule utilisation de `disambiguator` dans le monde). Le
+   tag documenté le plus proche est `name:suffix`, pour une partie de l'adresse qui ne fait pas
+   partie du nom de rue (utilisé pour les suffixes directionnels aux États-Unis). Options :
+    - `name:suffix=(Pointe-aux-Trembles)` : sémantique documentée, mais probablement non
+      cherchable;
+    - une nouvelle clé documentée sur la page wiki du Québec (p. ex. `name:discriminator`);
+    - l'odonyme complet avec le discriminant dans un tag cherchable (`official_name` ou
+      `alt_name`). Il faut vérifier quels tags de nom les moteurs de recherche (Nominatim, Photon)
+      indexent avant de choisir.
+2. **Noms de rues anglais des territoires de l'article 29.1.** Le champ `linguistic_origin`
+   d'Odonymie Québec est l'origine de la partie spécifique (p. ex. « Anglais »), et non une
+   désignation bilingue. Westmount a 1 odonyme officialisé dans Odonymie Québec contre 127 noms dans
+   le RQRR, et le RQRR n'a qu'un seul nom (générique français) par côté. Une autre source
+   (règlements municipaux, Commission de toponymie) doit être trouvée.
+3. **Codes `sens_circulation` du RQRR** 3 à 8 : signification à confirmer avec le MTMD (voir
+   TODO.md).
+
+## Autres cas à couvrir
+
+- `noname=yes` sur les ways OSM dont le segment RQRR n'a pas de nom (sauf les ways sans nom
+  ci-dessus).
+- Ponts et tunnels : `name` de la route, `bridge:name`/`tunnel:name` pour la structure.
+- Chaussées séparées : le nom est sur chaque way de chaussée.
+- Tag `source` des changesets (à finaliser) : RQRR, RQA, Rôle d'évaluation foncière et Chaire
+  Mobilité (`combined_streets` et `combined_addresses`); Odonymie Québec sert seulement à la
+  validation, sans import direct; le DGEQ seulement pour certaines rues manquantes, ajoutées
+  manuellement.
+- Phase des adresses : les adresses sont liées à `combined_streets`, donc leur `addr:street` suit
+  les noms validés.
+
+## État de l'implémentation
+
+| Élément                                                   | État                                                      |
+| --------------------------------------------------------- | --------------------------------------------------------- |
+| Clé normalisée, parsing, expansion des abréviations       | Fait (`street_names.rs`, `config.rs`)                     |
+| `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait                                                      |
+| Apostrophe typographique `’` remplacée par `'`            | Fait                                                      |
+| Forme `oe` ajoutée à `alt_name`, signalement de conflit   | Pas encore                                                |
+| Actions de validation (conserver, remplacer, alternatif…) | Fait dans le CLI, interface web en cours                  |
+| Import RQRR et inspection des segments dans l'interface   | Fait                                                      |
+| Téléchargement des rues OSM depuis l'interface            | En cours (géométrie à rajouter)                           |
+| RQRR dans `combined_streets` (`is_in_rqrr`, nom)          | Pas encore                                                |
+| Tables de jointure vers les clés des sources (ways OSM…)  | Pas encore : clés des sources retirées (`2026_014/015`)   |
+| Appariement géométrique (zone tampon)                     | Pas encore                                                |
+| Vérification du découpage aux limites                     | Pas encore                                                |
+| Modifications OSM depuis l'interface                      | Pas encore (liens vers l'éditeur OSM configuré seulement) |

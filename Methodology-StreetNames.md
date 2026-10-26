@@ -1,5 +1,7 @@
 # Street Names (Odonyms) Validation Methodology
 
+[Version française](Methodology-StreetNames.fr.md)
+
 This document describes how the street names of a Quebec municipality are validated across sources,
 corrected in OpenStreetMap (OSM) and saved in `combined_streets`. The normalization rules themselves
 (components, abbreviations, normalized key) are described in [Methodology.md](Methodology.md).
