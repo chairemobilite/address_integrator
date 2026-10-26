@@ -44,14 +44,18 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
 - **Typography**: `œ` in `name`, with the `oe` form in `alt_name`; when the way already has a
   different `alt_name`, it is flagged for the user to decide. Always the ASCII apostrophe `'`, never
   the typographic `’`, which older search engines do not handle.
-- **No abbreviations** in any name tag (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, ordinals in `ième`, etc.).
+- **No abbreviations** in any name tag (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, etc.).
   The parser already detects the abbreviations listed in `rust/shared/src/config.rs`.
+- **Numbered streets** are the only exception: their ordinal is always abbreviated, `1re`, `2e`, `3e`,
+  `100e`, never `1ère`, `1ière`, `2ième` or `2ème` (e.g. `1re Avenue`, `2e Rue`).
 - **Different names on each side** (RQRR left/right names differ, e.g. La Pocatière): `name:left` and
   `name:right`, relative to the OSM way direction. The RQRR sides are relative to the RQRR
   digitization direction, so they are swapped when the OSM way is drawn the other way.
 - **Unofficial names** present only in OSM are kept when legitimate, in the appropriate tag
   (`alt_name`, `loc_name`, `old_name`, `short_name`), case by case.
 - **Desofficialized names** (Odonymie Québec) go to `old_name` when still known by the population.
+  TODO: how to decide that a name is still known, and whether `old_name` is the right tag, is still to
+  be discussed with the Quebec OSM community.
 - **Discriminator**: see open questions; no OSM tag is documented for it. The abbreviated
   discriminators of Odonymie Québec for the cities merged before the 2000s mergers
   (e.g. `1re Avenue (P.-a.-T.)`) are accepted as is: they are rare exceptions, not searched for.
