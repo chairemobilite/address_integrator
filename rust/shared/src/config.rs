@@ -816,8 +816,19 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    /// Environment variables are global to the process and tests run in parallel, so the tests
+    /// changing them must hold this lock
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn lock_env() -> std::sync::MutexGuard<'static, ()> {
+        ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[test]
     fn test_get_env_value() {
+        let _env = lock_env();
         // Backup existing value
         let original_value = env::var("TEST_CONFIG_KEY").ok();
 
@@ -839,6 +850,7 @@ mod tests {
 
     #[test]
     fn test_env_file_loading() {
+        let _env = lock_env();
         // Generate a unique test ID
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -884,6 +896,7 @@ mod tests {
 
     #[test]
     fn test_environment_priority() {
+        let _env = lock_env();
         // Generate a unique test ID
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -927,6 +940,7 @@ mod tests {
 
     #[test]
     fn test_is_test_mode() {
+        let _env = lock_env();
         // Backup existing values
         let original_value = env::var("TEST_MODE").ok();
         let original_env_path = env::var("ENV_PATH").ok();
@@ -980,6 +994,7 @@ mod tests {
 
     #[test]
     fn test_get_env_value_with_test_mode() {
+        let _env = lock_env();
         // Use unique variable names to avoid conflicts with .env file
         let test_key = "TEST_CONFIG_UNIQUE_VAR";
         let regular_key = "CONFIG_UNIQUE_VAR";
