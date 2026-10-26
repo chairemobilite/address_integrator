@@ -41,6 +41,10 @@ CONFLICT` sans `geog`, requêtes Overpass simplifiées sans `>; out body;`),
 `backend/src/db/openStreetMap/migrations/2025_005_dropStreetsGeography.ts` (drop colonne). Les
 adresses OSM (`Point`) ne sont pas touchées.
 
+**Géométrie rétablie** pour la validation géographique avec le RQRR (migration
+`2026_006_addStreetsGeography.ts`): l'import demande `out geom` à Overpass et écrit le WKT en
+ordre `lon lat` (`line_wkt` dans `rust/backend/src/db/openstreetmap/streets_import.rs`, testé).
+
 **Fichier:** `rust/backend/src/cli/import_osm.rs`
 
 Le HashMap de nœuds est construit `(lat, lon)`:

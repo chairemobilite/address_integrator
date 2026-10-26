@@ -478,8 +478,7 @@ async fn test_overpass_query_structure() {
     assert!(streets_query.contains("\"highway\""));
     assert!(streets_query.contains("\"name\""));
     // No node recursion: street geometry is intentionally not fetched/stored.
-    assert!(streets_query.ends_with("out body;"));
-    assert!(!streets_query.contains(">; out body;"));
+    assert!(streets_query.ends_with("out geom;"));
 
     // Test addresses query
     let addresses_query = build_addresses_query_by_municipality_code(municipality_code);

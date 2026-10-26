@@ -45,6 +45,8 @@ pub struct OsmStreet {
     pub record: DbOpenStreetMapStreetRecord,
     /// (language, tag, value), e.g. ("fr", "name", "Rue Principale") for `name:fr`
     pub localized_tags: Vec<(String, String, String)>,
+    /// WKT LineString of the way (Overpass `out geom`), None without at least 2 points
+    pub wkt: Option<String>,
 }
 
 /// Create an HTTP client identified with `OVERPASS_USER_AGENT`
@@ -105,9 +107,20 @@ pub fn parse_streets(
                     municipality_code,
                 ),
                 localized_tags: localized_tags(tags),
+                wkt: line_wkt(&way["geometry"]),
             }
         })
         .collect())
+}
+
+/// WKT LineString of the `geometry` array of an Overpass way (`[{"lat": .., "lon": ..}, ..]`)
+fn line_wkt(geometry: &Value) -> Option<String> {
+    let points: Vec<String> = geometry
+        .as_array()?
+        .iter()
+        .filter_map(|p| Some(format!("{} {}", p["lon"].as_f64()?, p["lat"].as_f64()?)))
+        .collect();
+    (points.len() >= 2).then(|| format!("LINESTRING({})", points.join(", ")))
 }
 
 /// Tags with a 2-letter language code, like `name:fr` or `old_name:en`
@@ -136,8 +149,7 @@ pub async fn insert_streets(
 ) -> Result<usize> {
     let mut inserted = 0;
     for batch in streets.chunks(batch_size) {
-        let records: Vec<&DbOpenStreetMapStreetRecord> = batch.iter().map(|s| &s.record).collect();
-        inserted += insert_streets_batch(&records, transaction).await?;
+        inserted += insert_streets_batch(batch, transaction).await?;
     }
     insert_localized_tags(transaction, streets, batch_size).await?;
     Ok(inserted)
@@ -236,12 +248,12 @@ pub async fn replace_osm_streets(municipality_code: i32) -> Result<usize> {
 
 /// Insert a batch of streets records
 async fn insert_streets_batch(
-    records: &[&DbOpenStreetMapStreetRecord],
+    streets: &[OsmStreet],
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     let schema = get_schema();
     let table_name = get_streets_table();
-    if records.is_empty() {
+    if streets.is_empty() {
         return Ok(0);
     }
 
@@ -251,15 +263,16 @@ async fn insert_streets_batch(
         .push_str(" (osm_id, element_type, element_id, municipality_code, highway, name, name_left, name_right, ");
     query_builder
         .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
-    query_builder.push_str("short_name, sorting_name, alt_name, nickname, proposed_name) VALUES ");
+    query_builder
+        .push_str("short_name, sorting_name, alt_name, nickname, proposed_name, geog) VALUES ");
 
     // Build placeholders for each row
     let mut param_index = 1;
     let mut value_placeholders = Vec::new();
 
-    for _ in 0..records.len() {
+    for _ in 0..streets.len() {
         let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${})",
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326))",
             param_index,
             param_index + 1,
             param_index + 2,
@@ -280,9 +293,10 @@ async fn insert_streets_batch(
             param_index + 17,
             param_index + 18,
             param_index + 19,
+            param_index + 20,
         );
         value_placeholders.push(placeholders);
-        param_index += 20;
+        param_index += 21;
     }
 
     query_builder.push_str(&value_placeholders.join(", "));
@@ -306,7 +320,8 @@ async fn insert_streets_batch(
     query_builder.push_str("sorting_name = EXCLUDED.sorting_name, ");
     query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
     query_builder.push_str("nickname = EXCLUDED.nickname, ");
-    query_builder.push_str("proposed_name = EXCLUDED.proposed_name ");
+    query_builder.push_str("proposed_name = EXCLUDED.proposed_name, ");
+    query_builder.push_str("geog = EXCLUDED.geog ");
 
     // Only update if at least one field is different
     query_builder.push_str("WHERE ");
@@ -369,14 +384,19 @@ async fn insert_streets_batch(
         table_name
     ));
     query_builder.push_str(&format!(
-        "COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '')",
+        "COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '') OR ",
+        table_name
+    ));
+    query_builder.push_str(&format!(
+        "\"{}\".geog IS DISTINCT FROM EXCLUDED.geog",
         table_name
     ));
 
     // Build query and bind parameters
     let mut query = sqlx::query(&query_builder);
 
-    for record in records.iter() {
+    for street in streets {
+        let record = &street.record;
         query = query
             .bind(&record.osm_id)
             .bind(&record.element_type)
@@ -397,7 +417,8 @@ async fn insert_streets_batch(
             .bind(&record.sorting_name)
             .bind(&record.alt_name)
             .bind(&record.nickname)
-            .bind(&record.proposed_name);
+            .bind(&record.proposed_name)
+            .bind(&street.wkt);
     }
 
     let result = query.execute(&mut **transaction).await?;
@@ -408,8 +429,6 @@ async fn insert_streets_batch(
 
 /// Create a street record from OSM data
 ///
-/// Note: street records have no geometry field. See AUDIT_TODO.md section 1.1 for why street
-/// geometry is not persisted (OSM addresses still keep theirs).
 fn create_street_record(
     osm_id: &str,
     element_type: &str,
@@ -540,6 +559,22 @@ mod tests {
         assert_eq!(record.name.as_deref(), Some("Rue A"));
         assert_eq!(record.highway.as_deref(), Some("residential"));
         assert_eq!(streets[0].localized_tags.len(), 1);
+    }
+
+    #[test]
+    fn test_line_wkt() {
+        let cases = [
+            (
+                json!([{"lat": 45.5, "lon": -73.6}, {"lat": 45.6, "lon": -73.5}]),
+                Some("LINESTRING(-73.6 45.5, -73.5 45.6)"),
+            ),
+            (json!([{"lat": 45.5, "lon": -73.6}]), None),
+            (json!([{"lat": 45.5, "lon": -73.6}, {"lat": 45.6}]), None),
+            (json!(null), None),
+        ];
+        for (geometry, expected) in cases {
+            assert_eq!(line_wkt(&geometry).as_deref(), expected, "{}", geometry);
+        }
     }
 
     #[test]

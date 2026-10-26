@@ -692,14 +692,13 @@ async fn delete_data_for_municipality_code(
 
 /// Build an Overpass query to get streets by relation ID
 fn build_streets_query_by_relation_id(relation_id: &str) -> String {
-    // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
-    // since street geometry is intentionally not fetched/stored (see AUDIT_TODO.md section 1.1).
+    // `out geom` gives the coordinates of each way, without a recursion on its member nodes
     format!(
         r#"[out:json];
 rel({});
 map_to_area->.municipality;
 (way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
-out body;"#,
+out geom;"#,
         relation_id
     )
 }
@@ -726,8 +725,7 @@ pub fn build_streets_query_by_municipality_code(code: i32) -> String {
     // Use regex to match both padded (0####) and unpadded (####) municipality codes
     let code_str = code.to_string();
     let regex_pattern = format!(r"^(0?{})$", code_str);
-    // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
-    // since street geometry is intentionally not fetched/stored (see AUDIT_TODO.md section 1.1).
+    // `out geom` gives the coordinates of each way, without a recursion on its member nodes
     format!(
         r#"[out:json];
 relation['admin_level'='8']['ref:qc'~"{}"];
@@ -735,7 +733,7 @@ map_to_area->.municipality;
 (
   way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];
 );
-out body;"#,
+out geom;"#,
         regex_pattern
     )
 }
@@ -1333,12 +1331,11 @@ fn build_streets_query_by_polygon(coordinates: &[(f64, f64)]) -> String {
         .join(" ");
 
     // Expand the highway types to include more road classifications
-    // No trailing `>; out body;` node recursion: we only need way tags, not their member nodes,
-    // since street geometry is intentionally not fetched/stored (see AUDIT_TODO.md section 1.1).
+    // `out geom` gives the coordinates of each way, without a recursion on its member nodes
     format!(
         r#"[out:json][timeout:90];
 (way(poly:"{}")["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
-out body;"#,
+out geom;"#,
         polygon_str
     )
 }
@@ -2063,8 +2060,7 @@ mod tests {
         );
         assert!(query.contains("[\"highway\"~\"motorway|motorway_link"));
         assert!(query.contains("[\"name\"]"));
-        assert!(query.contains("out body;"));
-        assert!(!query.contains(">; out body;"));
+        assert!(query.ends_with("out geom;"));
     }
 
     #[test]
