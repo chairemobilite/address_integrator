@@ -13,6 +13,8 @@ import type { FeatureCollection, Geometry, Position } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
+import EndpointGapMarkers from './EndpointGapMarkers.js';
+import type { EndpointGap } from './EndpointGaps.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
@@ -61,6 +63,8 @@ type Props = {
     onOsmStreetClick: (id: number) => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
+    /** Street end gap between RQRR and OSM marked on the map */
+    endpointGap?: EndpointGap;
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
     onError: (message: string) => void;
 };
@@ -81,6 +85,7 @@ const MunicipalityMap: React.FC<Props> = ({
     selectedOsmStreetId,
     onOsmStreetClick,
     focusBounds,
+    endpointGap,
     onOsmStreetsDownloaded,
     onError,
 }) => {
@@ -184,6 +189,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 selectedId={selectedOsmStreetId}
                 onError={onError}
             />
+            <EndpointGapMarkers gap={endpointGap} />
         </Map>
     );
 };
