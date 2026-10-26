@@ -1,8 +1,12 @@
+use anyhow::Context;
 use serde::Serialize;
+use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
+use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
 use crate::db::openstreetmap::streets_import::replace_osm_streets;
+use crate::utils::street_names::parse_street;
 
 /// Register the OpenStreetMap socket events on a connected socket
 pub fn register(socket: &SocketRef) {
@@ -12,6 +16,75 @@ pub fn register(socket: &SocketRef) {
             ack.send(&Status::from(replace_streets(&codes).await)).ok();
         },
     );
+    socket.on(
+        "osm.streets",
+        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+            ack.send(&Status::from(streets(&codes).await)).ok();
+        },
+    );
+    socket.on("osm.street", async |Data(id): Data<i32>, ack: AckSender| {
+        ack.send(&Status::from(street(id).await)).ok();
+    });
+}
+
+/// OSM streets of the municipalities as a GeoJSON FeatureCollection
+async fn streets(codes: &[i32]) -> anyhow::Result<serde_json::Value> {
+    let geojson = get_osm_streets_geojson(codes).await?;
+    serde_json::from_str(&geojson).context("Invalid OSM streets GeoJSON")
+}
+
+/// Parsed street name of an OSM name tag
+#[derive(Serialize)]
+struct TaggedStreet {
+    /// OSM tag, e.g. `name:left`
+    tag: &'static str,
+    street: ParsedStreet,
+}
+
+/// OSM street attributes and its parsed name tags
+#[derive(Serialize)]
+struct OsmStreet {
+    /// `[column, value]` pairs in the table column order
+    attributes: Vec<(String, serde_json::Value)>,
+    streets: Vec<TaggedStreet>,
+}
+
+/// Name tags of an OSM way parsed for display, with their column in the OSM streets table
+const NAME_TAGS: [(&str, &str); 3] = [
+    ("name", "name"),
+    ("name:left", "name_left"),
+    ("name:right", "name_right"),
+];
+
+/// OSM street with its `name`, `name:left` and `name:right` parsed, `None` when the id is unknown
+async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
+    let Some(json) = get_osm_street_attributes_json(id).await? else {
+        return Ok(None);
+    };
+    let attributes: Vec<(String, serde_json::Value)> =
+        serde_json::from_str(&json).context("Invalid OSM street JSON")?;
+    let attribute = |column: &str| {
+        attributes
+            .iter()
+            .find(|(key, _)| key == column)
+            .map(|(_, value)| value)
+    };
+    let code = attribute("municipality_code")
+        .and_then(|v| v.as_i64())
+        .unwrap_or_default() as i32;
+    let mut streets = Vec::new();
+    for (tag, column) in NAME_TAGS {
+        if let Some(name) = attribute(column).and_then(|v| v.as_str()) {
+            streets.push(TaggedStreet {
+                tag,
+                street: parse_street(name, code)?,
+            });
+        }
+    }
+    Ok(Some(OsmStreet {
+        attributes,
+        streets,
+    }))
 }
 
 /// Number of OSM streets downloaded for a municipality

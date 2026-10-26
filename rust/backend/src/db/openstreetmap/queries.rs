@@ -321,3 +321,54 @@ mod tests {
         assert_eq!(es_tags.get("name").unwrap(), "Calle Multilingüe");
     }
 }
+
+/// Get the OSM streets of the municipalities that have a geometry, as a GeoJSON FeatureCollection (WGS84) with
+/// the street id, the OSM way id, its highway type and its main name tags as properties
+pub async fn get_osm_streets_geojson(municipality_codes: &[i32]) -> Result<String> {
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        r#"
+        SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
+            'type', 'Feature',
+            'id', id,
+            'properties', json_build_object(
+                'osm_id', osm_id,
+                'highway', highway,
+                'name', name,
+                'name_left', name_left,
+                'name_right', name_right,
+                'municipality_code', municipality_code
+            ),
+            'geometry', ST_AsGeoJSON(geog::geometry, 7)::json
+        )), '[]'))::text AS geojson
+        FROM {}
+        WHERE municipality_code = ANY($1) AND geog IS NOT NULL
+        "#,
+        openstreetmap::connection::get_full_streets_table()
+    );
+    let row = sqlx::query(&query)
+        .bind(municipality_codes)
+        .fetch_one(&pool)
+        .await?;
+    Ok(row.get("geojson"))
+}
+
+/// Get all the attributes of an OSM street except its geometry, as a JSON array of `[column, value]` pairs in
+/// the table column order, `None` when the id is unknown
+pub async fn get_osm_street_attributes_json(id: i32) -> Result<Option<String>> {
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        r#"
+        SELECT (
+            SELECT json_agg(json_build_array(key, value) ORDER BY position)
+            FROM json_each(row_to_json(s)) WITH ORDINALITY AS attribute(key, value, position)
+            WHERE key <> 'geog'
+        )::text AS attributes
+        FROM {} s
+        WHERE id = $1
+        "#,
+        openstreetmap::connection::get_full_streets_table()
+    );
+    let row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
+    Ok(row.map(|row| row.get("attributes")))
+}
