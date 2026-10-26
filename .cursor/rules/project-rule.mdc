@@ -279,9 +279,12 @@ cargo run --bin parse-street
 ## Documentation Files
 
 - [`README.md`](README.md) - Main project documentation with setup instructions
-- [`Methodology.md`](Methodology.md) - Detailed normalization methodology
+- [`Methodology.md`](Methodology.md) - Address methodology (data sources, address rules)
+- [`Methodology-StreetNames.md`](Methodology-StreetNames.md) / [`Methodology-StreetNames.fr.md`](Methodology-StreetNames.fr.md) - Street names methodology: components, normalization, validation, OSM corrections (English / French)
 - CLI-specific README files in respective `rust/backend/src/cli/` directories
 - Data source setup guides in `backend/src/db/*/setup*.md` files
+
+**Bilingual documentation**: documentation must exist in English and French. A French version is named `NAME.fr.md` next to `NAME.md`, each linking to the other at the top. Any change to one version must be made in the other in the same commit.
 
 ## Project Structure
 
