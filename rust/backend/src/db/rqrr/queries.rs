@@ -4,8 +4,18 @@ use sqlx::Row;
 use super::connection::get_full_table_name;
 use crate::db::get_shared_pool;
 
+/// SQL expression of the recomposed odonym of a side without its " (discriminator)"
+/// * `side` - "gauche" or "droite"
+fn name_without_discriminator_sql(side: &str) -> String {
+    format!(
+        "COALESCE(REPLACE(odonyme_recompose_normal_{side}, ' (' || discriminant_odonyme_{side} || ')', ''), \
+         odonyme_recompose_normal_{side})"
+    )
+}
+
 /// Get the road segments with a side in one of the municipalities, as a GeoJSON FeatureCollection (WGS84,
-/// not simplified) with the segment key, the odonyms and the municipalities of each side as properties
+/// not simplified) with the segment key, the odonyms (with and without discriminator) and the municipalities of
+/// each side, and the one-way direction (`sens_circulation`) as properties
 pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<String> {
     let pool = get_shared_pool(None).await;
     let query = format!(
@@ -21,14 +31,19 @@ pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<Str
                 'odonyme_droite', odonyme_recompose_normal_droite,
                 'discriminant_gauche', discriminant_odonyme_gauche,
                 'discriminant_droite', discriminant_odonyme_droite,
+                'odonyme_sans_discriminant_gauche', {},
+                'odonyme_sans_discriminant_droite', {},
                 'municipality_code_gauche', municipality_code_gauche,
-                'municipality_code_droite', municipality_code_droite
+                'municipality_code_droite', municipality_code_droite,
+                'sens_circulation', sens_circulation
             ),
             'geometry', ST_AsGeoJSON(geog::geometry, 6)::json
         )), '[]'))::text AS geojson
         FROM {}
         WHERE municipality_code_gauche = ANY($1) OR municipality_code_droite = ANY($1)
         "#,
+        name_without_discriminator_sql("gauche"),
+        name_without_discriminator_sql("droite"),
         get_full_table_name()
     );
     let row = sqlx::query(&query)
@@ -36,4 +51,127 @@ pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<Str
         .fetch_one(&pool)
         .await?;
     Ok(row.get("geojson"))
+}
+
+/// Get all the attributes of a road segment except its geometry, as a JSON array of `[column, value]`
+/// pairs in the table column order, `None` when the id is unknown
+pub async fn get_road_segment_attributes_json(id: i32) -> Result<Option<String>> {
+    let pool = get_shared_pool(None).await;
+    let query = format!(
+        r#"
+        SELECT (
+            SELECT json_agg(json_build_array(key, value) ORDER BY position)
+            FROM json_each(row_to_json(s)) WITH ORDINALITY AS attribute(key, value, position)
+            WHERE key <> 'geog'
+        )::text AS attributes
+        FROM {} s
+        WHERE id = $1
+        "#,
+        get_full_table_name()
+    );
+    let row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
+    Ok(row.map(|row| row.get("attributes")))
+}
+
+/// A distinct street name of a municipality in the RQRR, with where to find it on the map
+#[derive(Debug, serde::Serialize)]
+pub struct StreetNameLocation {
+    /// Recomposed odonym, discriminator included
+    pub name: String,
+    pub municipality_code: i32,
+    /// Smallest id of the segments having this name on a side
+    pub segment_id: i32,
+    /// Extent of these segments: `[west, south, east, north]` in WGS84
+    pub bounds: [f64; 4],
+}
+
+/// Query of the distinct street names of the segment sides matching `condition`, sorted by `order`
+/// * `condition` - SQL condition on the side columns `name`, `name_without_discriminator`, `discriminator`
+///   and `code` (municipality code)
+/// * `order` - SQL ORDER BY expressions on `name` and `code`
+fn street_name_locations_query(condition: &str, order: &str) -> String {
+    let side = |side: &str| {
+        format!(
+            "SELECT id, geog, odonyme_recompose_normal_{side} AS name, {} AS name_without_discriminator, \
+             discriminant_odonyme_{side} AS discriminator, municipality_code_{side} AS code FROM {}",
+            name_without_discriminator_sql(side),
+            get_full_table_name()
+        )
+    };
+    format!(
+        r#"
+        WITH sides AS ({gauche} UNION ALL {droite}), found AS (
+            SELECT name, code, MIN(id) AS segment_id, ST_Extent(geog::geometry) AS extent
+            FROM sides
+            WHERE {condition}
+            GROUP BY name, code
+        )
+        SELECT name, code, segment_id,
+            ST_XMin(extent) AS west, ST_YMin(extent) AS south, ST_XMax(extent) AS east, ST_YMax(extent) AS north
+        FROM found
+        ORDER BY {order}
+        "#,
+        gauche = side("gauche"),
+        droite = side("droite"),
+    )
+}
+
+/// Map a row of `street_name_locations_query`
+fn street_name_location(row: &sqlx::postgres::PgRow) -> StreetNameLocation {
+    StreetNameLocation {
+        name: row.get("name"),
+        municipality_code: row.get("code"),
+        segment_id: row.get("segment_id"),
+        bounds: [
+            row.get("west"),
+            row.get("south"),
+            row.get("east"),
+            row.get("north"),
+        ],
+    }
+}
+
+/// Get the distinct street names of the municipality only differing from `name` by their discriminator
+/// (another one or none), sorted by name
+/// * `name` - Recomposed odonym, including `discriminator` in parentheses
+pub async fn get_names_differing_by_discriminator(
+    municipality_code: i32,
+    name: &str,
+    discriminator: Option<&str>,
+) -> Result<Vec<StreetNameLocation>> {
+    let pool = get_shared_pool(None).await;
+    let query = street_name_locations_query(
+        "code = $1
+            AND name_without_discriminator = COALESCE(REPLACE($2, ' (' || $3 || ')', ''), $2)
+            AND discriminator IS DISTINCT FROM $3",
+        "name",
+    );
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(name)
+        .bind(discriminator)
+        .fetch_all(&pool)
+        .await?;
+    Ok(rows.iter().map(street_name_location).collect())
+}
+
+/// Search the distinct street names of the municipalities containing `search_term` (case insensitive), the
+/// names starting with it first, then by name
+pub async fn search_street_names(
+    municipality_codes: &[i32],
+    search_term: &str,
+    limit: i64,
+) -> Result<Vec<StreetNameLocation>> {
+    let pool = get_shared_pool(None).await;
+    let query = street_name_locations_query(
+        "code = ANY($1) AND name ILIKE '%' || $2 || '%'",
+        "name NOT ILIKE $2 || '%', name, code LIMIT $3",
+    );
+    let rows = sqlx::query(&query)
+        .bind(municipality_codes)
+        .bind(search_term)
+        .bind(limit)
+        .fetch_all(&pool)
+        .await?;
+    Ok(rows.iter().map(street_name_location).collect())
 }

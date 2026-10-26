@@ -1,8 +1,14 @@
 use anyhow::Context;
+use serde::{Deserialize, Serialize};
+use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
-use crate::db::rqrr::queries::get_road_segments_geojson;
+use crate::db::rqrr::queries::{
+    get_names_differing_by_discriminator, get_road_segment_attributes_json,
+    get_road_segments_geojson, search_street_names, StreetNameLocation,
+};
+use crate::utils::street_names::parse_street;
 
 /// Register the RQRR (Référentiel québécois du réseau routier) socket events on a connected socket
 pub fn register(socket: &SocketRef) {
@@ -12,10 +18,120 @@ pub fn register(socket: &SocketRef) {
             ack.send(&Status::from(road_segments(&codes).await)).ok();
         },
     );
+    socket.on(
+        "rqrr.roadSegment",
+        async |Data(id): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(road_segment(id).await)).ok();
+        },
+    );
+    socket.on(
+        "rqrr.streetNames",
+        async |Data(search): Data<StreetNameSearch>, ack: AckSender| {
+            ack.send(&Status::from(street_names(search).await)).ok();
+        },
+    );
+}
+
+/// Maximum number of street names returned by a search
+const STREET_NAMES_SEARCH_LIMIT: i64 = 50;
+
+/// Search of street names in municipalities
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StreetNameSearch {
+    municipality_codes: Vec<i32>,
+    query: String,
+}
+
+/// Street names of the municipalities containing the query, empty for a blank query
+async fn street_names(search: StreetNameSearch) -> anyhow::Result<Vec<StreetNameLocation>> {
+    let query = search.query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    search_street_names(&search.municipality_codes, query, STREET_NAMES_SEARCH_LIMIT).await
 }
 
 /// Road segments of the municipalities as a GeoJSON FeatureCollection
 async fn road_segments(codes: &[i32]) -> anyhow::Result<serde_json::Value> {
     let geojson = get_road_segments_geojson(codes).await?;
     serde_json::from_str(&geojson).context("Invalid road segments GeoJSON")
+}
+
+/// Parsed street name with where to find it on the map
+#[derive(Serialize)]
+struct LocatedStreet {
+    location: StreetNameLocation,
+    street: ParsedStreet,
+}
+
+/// Street name of a side of a road segment
+#[derive(Serialize)]
+struct SideStreet {
+    /// "gauche" or "droite", the first one when both sides have the same street name
+    side: &'static str,
+    municipality_code: i32,
+    street: ParsedStreet,
+    /// Other street names of the municipality only differing by their discriminator
+    other_discriminators: Vec<LocatedStreet>,
+}
+
+/// A road segment with its attributes and its parsed street names
+#[derive(Serialize)]
+struct RoadSegment {
+    /// `[column, value]` pairs in the table column order
+    attributes: Vec<(String, serde_json::Value)>,
+    /// Distinct left and right street names
+    streets: Vec<SideStreet>,
+}
+
+/// Road segment with its parsed street names, `None` when the id is unknown
+async fn road_segment(id: i32) -> anyhow::Result<Option<RoadSegment>> {
+    let Some(json) = get_road_segment_attributes_json(id).await? else {
+        return Ok(None);
+    };
+    let attributes: Vec<(String, serde_json::Value)> =
+        serde_json::from_str(&json).context("Invalid road segment JSON")?;
+    let attribute = |column: String| {
+        attributes
+            .iter()
+            .find(|(key, _)| *key == column)
+            .map(|(_, value)| value)
+    };
+    let mut streets: Vec<SideStreet> = Vec::new();
+    for side in ["gauche", "droite"] {
+        let name = attribute(format!("odonyme_recompose_normal_{side}")).and_then(|v| v.as_str());
+        let code = attribute(format!("municipality_code_{side}")).and_then(|v| v.as_i64());
+        let Some((name, code)) = name.zip(code.map(|code| code as i32)) else {
+            continue;
+        };
+        if streets
+            .iter()
+            .any(|s| s.street.original == name && s.municipality_code == code)
+        {
+            continue;
+        }
+        let discriminator =
+            attribute(format!("discriminant_odonyme_{side}")).and_then(|v| v.as_str());
+        let other_discriminators = get_names_differing_by_discriminator(code, name, discriminator)
+            .await?
+            .into_iter()
+            .map(|location| {
+                Ok(LocatedStreet {
+                    street: parse_street(&location.name, code)?,
+                    location,
+                })
+            })
+            .collect::<anyhow::Result<_>>()?;
+        streets.push(SideStreet {
+            side,
+            municipality_code: code,
+            street: parse_street(name, code)?,
+            other_discriminators,
+        });
+    }
+    Ok(Some(RoadSegment {
+        attributes,
+        streets,
+    }))
 }
