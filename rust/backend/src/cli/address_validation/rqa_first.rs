@@ -63,8 +63,9 @@ pub async fn process_street_rqa_first(
     let geog_refresh: HashMap<String, (i32, String)> = addresses
         .iter()
         .filter_map(|addr| {
-            let existing = existing_by_key
-                .get(&combined_addresses_queries::existing_combined_key(addr, street_id))?;
+            let existing = existing_by_key.get(
+                &combined_addresses_queries::existing_combined_key(addr, street_id),
+            )?;
             let wkt = addr.pr_geog_wkt()?;
             needs_geog_update(
                 existing.latitude,

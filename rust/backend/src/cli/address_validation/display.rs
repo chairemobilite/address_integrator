@@ -233,10 +233,7 @@ fn is_address_saveable(result: &AddressValidationResult, require_canada_post: bo
         .meets_save_criteria(require_canada_post, result.is_valid_in_canada_post)
 }
 
-fn get_save_criteria_status(
-    result: &AddressValidationResult,
-    require_canada_post: bool,
-) -> String {
+fn get_save_criteria_status(result: &AddressValidationResult, require_canada_post: bool) -> String {
     let has_pr = result.address.data_sources.contains("Property Registry");
     let has_dgeq = result.address.data_sources.contains("DGEQ");
     let has_rqa = result.address.data_sources.contains("RQA");
@@ -281,12 +278,7 @@ pub fn display_address_table(
     street_name: &str,
     require_canada_post: bool,
 ) {
-    display_address_table_with_filtered(
-        validation_results,
-        street_name,
-        &[],
-        require_canada_post,
-    )
+    display_address_table_with_filtered(validation_results, street_name, &[], require_canada_post)
 }
 
 /// Display a table of addresses for a street with saved/non-saved separation and filtered addresses

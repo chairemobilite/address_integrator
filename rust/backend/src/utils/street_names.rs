@@ -26,9 +26,8 @@ static NUMBER_SUFFIX_REGEXES: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| 
 
 // Pre-compile regex for discriminator extraction: text in parentheses, at the end or before the
 // orientation (ex: RQA "Boulevard Dagenais (Fabreville) Ouest")
-static DISCRIMINATOR_REGEX: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"\s*\(([^)]+)\)\s*").expect("Failed to compile discriminator regex")
-});
+static DISCRIMINATOR_REGEX: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\s*\(([^)]+)\)\s*").expect("Failed to compile discriminator regex"));
 
 /// Detects the language context (French vs English) based on street components
 #[derive(Debug, PartialEq)]
