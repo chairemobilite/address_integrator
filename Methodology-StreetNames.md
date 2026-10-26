@@ -26,6 +26,16 @@ Addresses are validated afterwards, with their own methodology.
 | Rôle foncier, DGEQ, ODA, RQA | Names used in addresses, to find odonyms missing from the road sources |
 | Municipal boundaries (MRNF)  | Official `admin_level=8` boundaries, used to check the splits of ways  |
 
+**Unnamed RQRR segments.** RQRR names the private roads and highway interchange ramps `Voie`, without
+a specific part (17 773 segments in 625 municipalities in 2026). The segments named `Voie` on both
+sides stay in the RQRR table but are excluded from the map and from every analysis
+(`RQRR_UNNAMED_ODONYMS` in `rust/shared/src/config.rs`); a segment with a real name on one side is
+kept. Rarer generic-only names (`Chemin Privé`, `Rue Privée`, `Rue Sans Nom`, etc., 2 to 39 segments
+each) may be real names and are checked case by case. Odonymie Québec has no such placeholder: all its
+2026 official and desofficialized odonyms have a specific part, `Voie` alone is never official, and the
+names containing `Sans Nom`, `Privé` or `Voie` are real names (`Lac-Sans-Nom, Chemin du`,
+`Privé, Chemin des` in Sainte-Hedwidge, `Voie, Rue de la` in Lévis).
+
 ## Steps
 
 ### 1. OSM names against RQRR and Odonymie Québec

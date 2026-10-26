@@ -549,6 +549,16 @@ pub static CANADA_POST_ORIENTATION_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = La
     ])
 });
 
+/// Lowercase RQRR odonyms that are only a placeholder for an unnamed road (private road, highway
+/// interchange ramp, etc.). A segment with a placeholder on both sides is not a street: it stays in the
+/// RQRR table but is excluded from the map and from the analyses. Names containing one of them
+/// ("Voie Camillien-Houde") are real names. The rare "Chemin Privé", "Rue Privée", "Allée Sans nom",
+/// "Rue Sans Nom" and "Ruelle Sans-nom" (2 to 39 segments each in RQRR 2026) may be real names: they
+/// are checked case by case.
+pub static RQRR_UNNAMED_ODONYMS: [&str; 1] = [
+    "voie", // RQRR 2026: 17 773 segments, in 625 municipalities
+];
+
 pub static STREET_NUMBER_SUFFIXES: [&str; 7] = [
     "e", "er", "re", // French
     "th", "st", "nd", "rd", // English

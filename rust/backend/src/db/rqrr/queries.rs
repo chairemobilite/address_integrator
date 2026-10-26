@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shared::config::RQRR_UNNAMED_ODONYMS;
 use sqlx::Row;
 
 use super::connection::get_full_table_name;
@@ -13,7 +14,18 @@ fn name_without_discriminator_sql(side: &str) -> String {
     )
 }
 
-/// Get the road segments with a side in one of the municipalities, as a GeoJSON FeatureCollection (WGS84,
+/// SQL condition true when the odonym of a side is a placeholder for an unnamed road
+/// * `side` - "gauche" or "droite"
+fn is_unnamed_sql(side: &str) -> String {
+    let names = RQRR_UNNAMED_ODONYMS
+        .iter()
+        .map(|name| format!("'{}'", name.replace('\'', "''")))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("LOWER(odonyme_recompose_normal_{side}) IN ({names})")
+}
+
+/// Get the road segments with a side in one of the municipalities, except those unnamed on both sides, as a GeoJSON FeatureCollection (WGS84,
 /// not simplified) with the segment key, the odonyms (with and without discriminator) and the municipalities of
 /// each side, and the one-way direction (`sens_circulation`) as properties
 pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<String> {
@@ -40,11 +52,14 @@ pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<Str
             'geometry', ST_AsGeoJSON(geog::geometry, 6)::json
         )), '[]'))::text AS geojson
         FROM {}
-        WHERE municipality_code_gauche = ANY($1) OR municipality_code_droite = ANY($1)
+        WHERE (municipality_code_gauche = ANY($1) OR municipality_code_droite = ANY($1))
+            AND NOT ({} AND {})
         "#,
         name_without_discriminator_sql("gauche"),
         name_without_discriminator_sql("droite"),
-        get_full_table_name()
+        get_full_table_name(),
+        is_unnamed_sql("gauche"),
+        is_unnamed_sql("droite"),
     );
     let row = sqlx::query(&query)
         .bind(municipality_codes)
@@ -93,9 +108,11 @@ fn street_name_locations_query(condition: &str, order: &str) -> String {
     let side = |side: &str| {
         format!(
             "SELECT id, geog, odonyme_recompose_normal_{side} AS name, {} AS name_without_discriminator, \
-             discriminant_odonyme_{side} AS discriminator, municipality_code_{side} AS code FROM {}",
+             discriminant_odonyme_{side} AS discriminator, municipality_code_{side} AS code FROM {} \
+             WHERE NOT {}",
             name_without_discriminator_sql(side),
-            get_full_table_name()
+            get_full_table_name(),
+            is_unnamed_sql(side)
         )
     };
     format!(
