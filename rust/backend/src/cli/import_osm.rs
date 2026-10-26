@@ -14,6 +14,10 @@ use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };
+use crate::db::openstreetmap::municipality_polygon::{
+    build_streets_query_by_polygons, keep_streets_in_municipality, municipality_outer_rings,
+    overpass_poly, STREET_HIGHWAYS,
+};
 use crate::db::openstreetmap::streets_import::{
     build_overpass_url, fetch_overpass, insert_streets, parse_streets, OVERPASS_USER_AGENT,
 };
@@ -271,10 +275,10 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             build_addresses_query_by_relation_id(relation_id),
         )
     } else if let Some(municipality_code) = options.municipality_code {
-        // Use municipality code query
+        // Streets by the municipality boundary of our database, addresses by the OSM boundary
         println!("Using municipality code query for {}", municipality_code);
         (
-            build_streets_query_by_municipality_code(municipality_code),
+            build_streets_query_by_polygons(&municipality_outer_rings(municipality_code).await?),
             build_addresses_query_by_municipality_code(municipality_code),
         )
     } else if let Some(geojson_file) = &options.geojson_polygon_file {
@@ -289,7 +293,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
         println!("Extracted polygon with {} points", coordinates.len());
         (
-            build_streets_query_by_polygon(&coordinates),
+            build_streets_query_by_polygons(&[coordinates.clone()]),
             build_addresses_query_by_polygon(&coordinates),
         )
     } else {
@@ -304,11 +308,9 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
     if options.import_streets {
         println!("Fetching OpenStreetMap streets data...");
-        let streets_url = build_overpass_url(&streets_query);
-
         let (processed, inserted) = process_streets_data(
             &client,
-            &streets_url,
+            &streets_query,
             options.batch_size,
             options.dry_run || options.skip_db,
             db_pool.as_ref(),
@@ -697,9 +699,9 @@ fn build_streets_query_by_relation_id(relation_id: &str) -> String {
         r#"[out:json];
 rel({});
 map_to_area->.municipality;
-(way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
+(way(area.municipality)["highway"~"{}"]["name"];);
 out geom;"#,
-        relation_id
+        relation_id, STREET_HIGHWAYS
     )
 }
 
@@ -717,24 +719,6 @@ map_to_area->.municipality;
 );
 out body; >; out body;"#,
         relation_id
-    )
-}
-
-/// Build an Overpass query to get streets by municipality code
-pub fn build_streets_query_by_municipality_code(code: i32) -> String {
-    // Use regex to match both padded (0####) and unpadded (####) municipality codes
-    let code_str = code.to_string();
-    let regex_pattern = format!(r"^(0?{})$", code_str);
-    // `out geom` gives the coordinates of each way, without a recursion on its member nodes
-    format!(
-        r#"[out:json];
-relation['admin_level'='8']['ref:qc'~"{}"];
-map_to_area->.municipality;
-(
-  way(area.municipality)["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];
-);
-out geom;"#,
-        regex_pattern
     )
 }
 
@@ -785,14 +769,14 @@ fn create_progress_bar(total: u64, message: &str) -> ProgressBar {
 /// Process streets data from OSM Overpass API
 async fn process_streets_data(
     client: &Client,
-    url: &str,
+    query: &str,
     batch_size: usize,
     dry_run: bool,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
     municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
-    let response_text = fetch_overpass(client, url).await?;
+    let response_text = fetch_overpass(client, query).await?;
 
     // Add response size debug output
     println!("Streets response: received {} bytes", response_text.len());
@@ -808,7 +792,10 @@ async fn process_streets_data(
         }
     }
 
-    let streets = parse_streets(&response_text, municipality_code)?;
+    let mut streets = parse_streets(&response_text, municipality_code)?;
+    if let Some(code) = municipality_code {
+        streets = keep_streets_in_municipality(streets, code).await?;
+    }
     println!("Found {} street ways with names", streets.len());
 
     let mut inserted = 0;
@@ -1321,33 +1308,9 @@ fn read_geojson_polygon(file_path: &str) -> Result<Vec<(f64, f64)>> {
     Ok(coordinates)
 }
 
-/// Build an Overpass query to get streets by polygon
-fn build_streets_query_by_polygon(coordinates: &[(f64, f64)]) -> String {
-    // Format coordinates for Overpass
-    let polygon_str = coordinates
-        .iter()
-        .map(|(lon, lat)| format!("{} {}", lat, lon))
-        .collect::<Vec<_>>()
-        .join(" ");
-
-    // Expand the highway types to include more road classifications
-    // `out geom` gives the coordinates of each way, without a recursion on its member nodes
-    format!(
-        r#"[out:json][timeout:90];
-(way(poly:"{}")["highway"~"motorway|motorway_link|trunk|trunk_link|primary|primary_link|tertiary|tertiary_link|secondary|secondary_link|residential|unclassified|service|track|construction|pedestrian|living_street"]["name"];);
-out geom;"#,
-        polygon_str
-    )
-}
-
 /// Build an Overpass query to get addresses by polygon
 fn build_addresses_query_by_polygon(coordinates: &[(f64, f64)]) -> String {
-    // Format coordinates for Overpass
-    let polygon_str = coordinates
-        .iter()
-        .map(|(lon, lat)| format!("{} {}", lat, lon))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let polygon_str = overpass_poly(coordinates);
 
     format!(
         r#"[out:json];
@@ -1604,13 +1567,6 @@ mod tests {
         assert!(query.contains("map_to_area->.municipality;"));
         assert!(query
             .contains(r#"node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"]"#));
-    }
-
-    #[test]
-    fn test_build_streets_query_by_municipality_code() {
-        let query = build_streets_query_by_municipality_code(12345);
-        assert!(query.contains("relation['admin_level'='8']['ref:qc'~"));
-        assert!(query.contains(r#"^(0?12345)$"#));
     }
 
     #[test]
@@ -2040,27 +1996,6 @@ mod tests {
         // 2. Insert the streets data
         // 3. Insert the localized tags
         // 4. Verify the database contains all expected tags
-    }
-
-    #[test]
-    fn test_build_streets_query_by_polygon() {
-        let coordinates = vec![
-            (-73.6, 45.5),
-            (-73.6, 45.6),
-            (-73.5, 45.6),
-            (-73.5, 45.5),
-            (-73.6, 45.5),
-        ];
-
-        let query = build_streets_query_by_polygon(&coordinates);
-
-        assert!(query.contains("[out:json][timeout:90];"));
-        assert!(
-            query.contains("(way(poly:\"45.5 -73.6 45.6 -73.6 45.6 -73.5 45.5 -73.5 45.5 -73.6\")")
-        );
-        assert!(query.contains("[\"highway\"~\"motorway|motorway_link"));
-        assert!(query.contains("[\"name\"]"));
-        assert!(query.ends_with("out geom;"));
     }
 
     #[test]

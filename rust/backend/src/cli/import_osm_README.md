@@ -31,7 +31,7 @@ Or directly after installation:
 ## Options
 
 - `--relation-id <id>`: OSM relation ID to import (e.g., municipality boundary relation)
-- `--municipality-code <code>`: Municipality code to import
+- `--municipality-code <code>`: Municipality code to import. The streets are downloaded by the municipal boundary of our database (Données Québec), each way being kept in the municipality containing at least half of its length; the addresses still use the OSM `admin_level=8` boundary
 - `--geojson-polygon-file <file>`: Path to a GeoJSON file containing a polygon for the area to import
 - `--streets`: Import streets data
 - `--addresses`: Import addresses data

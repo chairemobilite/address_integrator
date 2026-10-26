@@ -10,10 +10,12 @@ use sqlx::{Postgres, Row, Transaction};
 use std::collections::HashMap;
 use std::time::Duration;
 
-use crate::cli::import_osm::build_streets_query_by_municipality_code;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
     get_localized_tags_table, get_schema, get_streets_table,
+};
+use crate::db::openstreetmap::municipality_polygon::{
+    build_streets_query_by_polygons, keep_streets_in_municipality, municipality_outer_rings,
 };
 
 /// Required by overpass-api.de since ~Apr 2026: scripts must identify themselves with a
@@ -24,16 +26,18 @@ pub const OVERPASS_USER_AGENT: &str = concat!(
     " (Quebec OSM streets/addresses import; open-source research tool)"
 );
 
-/// Build an Overpass URL from a query
-pub fn build_overpass_url(query: &str) -> String {
-    // Get the base URL from environment variable, or use default if not set
-    let base_url = config::get_env_value(
+/// Overpass API URL, from the `OVERPASS_API_URL` environment variable or overpass-api.de
+fn overpass_api_url() -> String {
+    config::get_env_value(
         "OVERPASS_API_URL",
         "https://overpass-api.de/api/interpreter",
-    );
+    )
+}
 
+/// Build an Overpass URL from a query
+pub fn build_overpass_url(query: &str) -> String {
     let escaped_query = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
-    format!("{}?data={}", base_url, escaped_query)
+    format!("{}?data={}", overpass_api_url(), escaped_query)
 }
 
 /// Overpass request timeout and insert batch size used by `replace_osm_streets`
@@ -58,10 +62,17 @@ pub fn overpass_client(timeout_seconds: u64) -> Result<Client> {
         .context("Failed to create HTTP client")
 }
 
-/// Send an Overpass request and return the response body
-pub async fn fetch_overpass(client: &Client, url: &str) -> Result<String> {
+/// Send an Overpass query and return the response body. The query is posted, since the polygons of
+/// large municipalities make it too long for a URL.
+pub async fn fetch_overpass(client: &Client, query: &str) -> Result<String> {
+    let body = format!(
+        "data={}",
+        url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>()
+    );
     let response = client
-        .get(url)
+        .post(overpass_api_url())
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(body)
         .send()
         .await
         .context("Failed to send request to Overpass API")?;
@@ -220,16 +231,18 @@ async fn insert_localized_tags(
     Ok(())
 }
 
-/// Download the OSM streets of a municipality and replace its streets (and, by the cascading
-/// foreign key, their localized tags) in one transaction. OSM addresses are not modified.
-/// Returns the number of streets downloaded.
+/// Download the OSM streets of a municipality, within its boundary of our database, and replace its
+/// streets (and, by the cascading foreign key, their localized tags) in one transaction. OSM addresses
+/// are not modified. Returns the number of streets downloaded.
 pub async fn replace_osm_streets(municipality_code: i32) -> Result<usize> {
     let client = overpass_client(REPLACE_TIMEOUT_SECONDS)?;
-    let url = build_overpass_url(&build_streets_query_by_municipality_code(municipality_code));
+    let query =
+        build_streets_query_by_polygons(&municipality_outer_rings(municipality_code).await?);
     let streets = parse_streets(
-        &fetch_overpass(&client, &url).await?,
+        &fetch_overpass(&client, &query).await?,
         Some(municipality_code),
     )?;
+    let streets = keep_streets_in_municipality(streets, municipality_code).await?;
 
     let pool = get_shared_pool(None).await;
     let mut transaction = pool.begin().await?;

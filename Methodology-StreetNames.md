@@ -88,6 +88,12 @@ existing validation actions:
 OSM ways must be split exactly at the official `admin_level=8` boundaries (MRNF, maintained in OSM by
 another community member). The tool checks that the node splitting a way at a boundary is on the
 boundary (within a small tolerance), and lists the ways crossing a boundary without being split.
+Every crossing way must be split, so that after the validation the only badly split ways are those of
+new changesets, easy to fix one by one.
+
+The OSM streets are downloaded by the municipal boundaries of our database (Données Québec), not by the
+OSM `admin_level=8` relations, which are not all corrected yet. A way crossing a boundary is stored once,
+in the municipality containing at least half of its length, until it is split.
 
 ### 5. Bilingual municipalities
 
