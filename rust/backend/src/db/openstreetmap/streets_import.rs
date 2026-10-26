@@ -149,11 +149,11 @@ fn line_wkt(geometry: &Value) -> Option<String> {
     (points.len() >= 2).then(|| format!("LINESTRING({})", points.join(", ")))
 }
 
-/// Tags with a 2-letter language code, like `name:fr` or `old_name:en`
+/// Tags with a 2-letter language code, like `name:fr`, `old_name:en` or `bridge:name:fr`
 fn localized_tags(tags: &serde_json::Map<String, Value>) -> Vec<(String, String, String)> {
     tags.iter()
         .filter_map(|(key, value)| {
-            let (tag, language) = key.split_once(':')?;
+            let (tag, language) = key.rsplit_once(':')?;
             if language.len() != 2 {
                 return None;
             }
@@ -292,7 +292,7 @@ async fn insert_streets_batch(
     query_builder
         .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
     query_builder.push_str(
-        "short_name, sorting_name, alt_name, nickname, proposed_name, geog, oneway) VALUES ",
+        "short_name, sorting_name, alt_name, nickname, proposed_name, full_name, bridge_name, tunnel_name, ref, geog, oneway) VALUES ",
     );
 
     // Build placeholders for each row
@@ -301,7 +301,7 @@ async fn insert_streets_batch(
 
     for _ in 0..streets.len() {
         let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326), ${})",
+            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326), ${})",
             param_index,
             param_index + 1,
             param_index + 2,
@@ -324,9 +324,13 @@ async fn insert_streets_batch(
             param_index + 19,
             param_index + 20,
             param_index + 21,
+            param_index + 22,
+            param_index + 23,
+            param_index + 24,
+            param_index + 25,
         );
         value_placeholders.push(placeholders);
-        param_index += 22;
+        param_index += 26;
     }
 
     query_builder.push_str(&value_placeholders.join(", "));
@@ -351,6 +355,10 @@ async fn insert_streets_batch(
     query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
     query_builder.push_str("nickname = EXCLUDED.nickname, ");
     query_builder.push_str("proposed_name = EXCLUDED.proposed_name, ");
+    query_builder.push_str("full_name = EXCLUDED.full_name, ");
+    query_builder.push_str("bridge_name = EXCLUDED.bridge_name, ");
+    query_builder.push_str("tunnel_name = EXCLUDED.tunnel_name, ");
+    query_builder.push_str("ref = EXCLUDED.ref, ");
     query_builder.push_str("geog = EXCLUDED.geog, ");
     query_builder.push_str("oneway = EXCLUDED.oneway ");
 
@@ -418,6 +426,11 @@ async fn insert_streets_batch(
         "COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '') OR ",
         table_name
     ));
+    for column in ["full_name", "bridge_name", "tunnel_name", "ref"] {
+        query_builder.push_str(&format!(
+            "\"{table_name}\".{column} IS DISTINCT FROM EXCLUDED.{column} OR "
+        ));
+    }
     query_builder.push_str(&format!(
         "\"{}\".geog IS DISTINCT FROM EXCLUDED.geog OR ",
         table_name
@@ -453,6 +466,10 @@ async fn insert_streets_batch(
             .bind(&record.alt_name)
             .bind(&record.nickname)
             .bind(&record.proposed_name)
+            .bind(&record.full_name)
+            .bind(&record.bridge_name)
+            .bind(&record.tunnel_name)
+            .bind(&record.r#ref)
             .bind(&street.wkt)
             .bind(street.oneway);
     }
@@ -514,7 +531,7 @@ fn create_street_record(
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
         ref_name: tags
-            .get("ref")
+            .get("ref_name")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
         reg_name: tags
@@ -539,6 +556,23 @@ fn create_street_record(
             .map(|s| s.to_string()),
         proposed_name: tags
             .get("proposed:name")
+            .or_else(|| tags.get("proposed_name"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        full_name: tags
+            .get("full_name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        bridge_name: tags
+            .get("bridge:name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        tunnel_name: tags
+            .get("tunnel:name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        r#ref: tags
+            .get("ref")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
     }
@@ -559,6 +593,10 @@ mod tests {
                     ("fr", "name", "Rue Principale"),
                     ("en", "old_name", "Old Street"),
                 ],
+            ),
+            (
+                json!({"bridge:name:fr": "Pont Champlain"}),
+                vec![("fr", "bridge:name", "Pont Champlain")],
             ),
             // Not a language code, or not a string value
             (
@@ -597,6 +635,33 @@ mod tests {
                 tags
             );
         }
+    }
+
+    #[test]
+    fn test_create_street_record_name_tags() {
+        let tags = json!({
+            "ref": "344",
+            "ref_name": "Boulevard des Laurentides (Chomedey)",
+            "proposed_name": "Rue B",
+            "bridge:name": "Pont Pie-IX",
+        });
+        let record = create_street_record("way/1", "way", 1, tags.as_object().unwrap(), None);
+        for (field, actual, expected) in [
+            ("ref", &record.r#ref, Some("344")),
+            (
+                "ref_name",
+                &record.ref_name,
+                Some("Boulevard des Laurentides (Chomedey)"),
+            ),
+            ("proposed_name", &record.proposed_name, Some("Rue B")),
+            ("bridge_name", &record.bridge_name, Some("Pont Pie-IX")),
+            ("tunnel_name", &record.tunnel_name, None),
+        ] {
+            assert_eq!(actual.as_deref(), expected, "{field}");
+        }
+        let both = json!({"proposed:name": "Rue A", "proposed_name": "Rue B"});
+        let record = create_street_record("way/1", "way", 1, both.as_object().unwrap(), None);
+        assert_eq!(record.proposed_name.as_deref(), Some("Rue A"));
     }
 
     #[test]

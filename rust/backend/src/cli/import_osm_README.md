@@ -116,17 +116,23 @@ The OpenStreetMap streets table stores information about streets and roads from 
 - `nat_name`: National name
 - `official_name`: Official name
 - `old_name`: Historical name
-- `ref_name`: Reference name/number
+- `ref_name`: Unique name in an external system, e.g. the RQRR odonym with its discriminator
 - `reg_name`: Regional name
 - `short_name`: Abbreviated name
 - `sorting_name`: Name used for sorting
 - `alt_name`: Alternative name
 - `nickname`: Informal name
-- `proposed_name`: Proposed name
+- `proposed_name`: Proposed name (`proposed:name`, or `proposed_name` when absent)
+- `full_name`: Full name
+- `bridge_name`: Name of the bridge (`bridge:name`)
+- `tunnel_name`: Name of the tunnel (`tunnel:name`)
+- `ref`: Route number, e.g. `344` for `Route 344`
+- `geog`: Way geometry (LineString), compared with the RQRR road segments
+- `oneway`: Traffic direction: 1 in the way direction, -1 against it, 0 for two-way streets
 
-Note: street geometry is intentionally **not** stored. Nothing in the street name validation
-pipeline consumes it, and OSM remains re-fetchable live via Overpass if a spatial need ever comes
-up. OSM addresses (below) still store their point geometry.
+These are the name keys of the [OSM wiki Names page](https://wiki.openstreetmap.org/wiki/Names).
+Their translations (any tag with a 2-letter language suffix, e.g. `name:fr`, `old_name:en`,
+`bridge:name:fr`) are stored in the localized tags table.
 
 ### Addresses Table
 

@@ -119,6 +119,15 @@ pub struct DbOpenStreetMapStreetRecord {
     pub nickname: Option<String>,
     #[serde(rename = "proposed:name")]
     pub proposed_name: Option<String>,
+    #[serde(rename = "full_name")]
+    pub full_name: Option<String>,
+    #[serde(rename = "bridge:name")]
+    pub bridge_name: Option<String>,
+    #[serde(rename = "tunnel:name")]
+    pub tunnel_name: Option<String>,
+    /// Route number, e.g. `344` for `Route 344`
+    #[serde(rename = "ref")]
+    pub r#ref: Option<String>,
 }
 
 /// Street data from OpenStreetMap with database ID and localized tags
@@ -252,6 +261,10 @@ mod tests {
             alt_name: None,
             nickname: None,
             proposed_name: None,
+            full_name: None,
+            bridge_name: None,
+            tunnel_name: None,
+            r#ref: None,
         };
 
         assert_eq!(db_record.osm_id, "way/12345");
