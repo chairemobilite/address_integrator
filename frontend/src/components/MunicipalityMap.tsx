@@ -14,7 +14,6 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
 import EndpointGapMarkers from './EndpointGapMarkers.js';
-import type { EndpointGap } from './EndpointGaps.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
@@ -65,8 +64,6 @@ type Props = {
     onOsmStreetClick: (id: number) => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
-    /** Street end gap between RQRR and OSM marked on the map */
-    endpointGap?: EndpointGap;
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
     onError: (message: string) => void;
 };
@@ -87,7 +84,6 @@ const MunicipalityMap: React.FC<Props> = ({
     selectedOsmStreetId,
     onOsmStreetClick,
     focusBounds,
-    endpointGap,
     onOsmStreetsDownloaded,
     onError,
 }) => {
@@ -98,6 +94,13 @@ const MunicipalityMap: React.FC<Props> = ({
     const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
     // Incremented after each OSM streets download, so the OSM streets are fetched again
     const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
+    // Only one of the RQRR segment or the OSM street is selected
+    const selectedStreet: { source: 'rqrr' | 'osm'; id: number } | undefined =
+        selectedOsmStreetId !== undefined
+            ? { source: 'osm', id: selectedOsmStreetId }
+            : selectedSegmentId !== undefined
+              ? { source: 'rqrr', id: selectedSegmentId }
+              : undefined;
     // Only the RQRR road segments differing from OSM are shown, under the OSM streets
     const mismatches = useOsmMismatches(municipalityCodes, osmStreetsVersion, onError);
 
@@ -195,17 +198,12 @@ const MunicipalityMap: React.FC<Props> = ({
                 differingIds={mismatches?.osmIds}
                 onError={onError}
             />
-            <RqaStreetAddresses
-                street={
-                    selectedOsmStreetId !== undefined
-                        ? { source: 'osm', id: selectedOsmStreetId }
-                        : selectedSegmentId !== undefined
-                          ? { source: 'rqrr', id: selectedSegmentId }
-                          : undefined
-                }
+            <RqaStreetAddresses street={selectedStreet} onError={onError} />
+            <EndpointGapMarkers
+                street={selectedStreet}
+                osmStreetsVersion={osmStreetsVersion}
                 onError={onError}
             />
-            <EndpointGapMarkers gap={endpointGap} />
         </Map>
     );
 };

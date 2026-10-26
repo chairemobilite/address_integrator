@@ -110,7 +110,7 @@ pub(super) async fn ensure_osm_geometries(municipality_code: i32) -> Result<()> 
     Ok(())
 }
 
-/// Ends of the RQRR and OSM streets of the municipality more than `ENDPOINT_GAP_TOLERANCE_METERS`
+/// Ends of a RQRR and OSM street of the municipality more than `ENDPOINT_GAP_TOLERANCE_METERS`
 /// away from the nearest end of the same street in the other source, largest distance first.
 ///
 /// The segments of each street are merged per source; its ends are the merged line ends that are not
@@ -119,7 +119,8 @@ pub(super) async fn ensure_osm_geometries(municipality_code: i32) -> Result<()> 
 /// sources: the names differing between the sources are reviewed separately. The streets with a
 /// discriminator in RQRR are skipped: the homonymous streets of the former municipalities share the
 /// same key without their discriminator, and the discriminators are validated separately.
-pub async fn get_endpoint_gaps(municipality_code: i32) -> Result<Vec<EndpointGap>> {
+/// * `street` - Key of the compared street (see `street_key`)
+pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<Vec<EndpointGap>> {
     ensure_osm_geometries(municipality_code).await?;
     let pool = get_shared_pool(None).await;
     let keyed_names: Vec<(SourceStreetName, String)> = street_names(municipality_code)
@@ -137,7 +138,7 @@ pub async fn get_endpoint_gaps(municipality_code: i32) -> Result<Vec<EndpointGap
         .collect();
     let (mut sources, mut names, mut keys) = (Vec::new(), Vec::new(), Vec::new());
     for (name, key) in keyed_names.iter() {
-        if !discriminated_keys.contains(key) {
+        if !discriminated_keys.contains(key) && key == street {
             sources.push(name.source.clone());
             names.push(name.name.clone());
             keys.push(key.clone());

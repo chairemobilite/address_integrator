@@ -19,6 +19,42 @@ pub enum StreetSource {
     Osm,
 }
 
+/// Street names, with their municipality code, of a RQRR road segment (its named sides) or of an
+/// OSM street (its `ref_name` when present, otherwise its `name`)
+pub(crate) async fn selected_street_names(
+    source: StreetSource,
+    id: i32,
+) -> Result<Vec<(String, i32)>> {
+    let query = match source {
+        StreetSource::Rqrr => {
+            let side = |side: &str| {
+                format!(
+                    "SELECT odonyme_recompose_normal_{side}, municipality_code_{side} FROM {} \
+                     WHERE id = $1 AND NOT {}",
+                    get_full_table_name(),
+                    is_unnamed_sql(side)
+                )
+            };
+            format!("{} UNION {}", side("gauche"), side("droite"))
+        }
+        StreetSource::Osm => format!(
+            "SELECT COALESCE(ref_name, name), municipality_code FROM {} WHERE id = $1",
+            get_full_streets_table()
+        ),
+    };
+    let pool = get_shared_pool(None).await;
+    let rows = sqlx::query(&query).bind(id).fetch_all(&pool).await?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row.get::<Option<String>, _>(0)?,
+                row.get::<Option<i32>, _>(1)?,
+            ))
+        })
+        .collect())
+}
+
 /// Difference of a named side of a RQRR road segment, or of an OSM street, with the other source
 #[derive(Debug, Serialize)]
 pub struct OsmMismatchReason {

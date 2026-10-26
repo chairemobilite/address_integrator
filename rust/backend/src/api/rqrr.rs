@@ -2,10 +2,11 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
+use std::collections::BTreeSet;
 
 use super::{SelectedStreet, Status};
-use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, EndpointGap};
-use crate::db::rqrr::osm_mismatch_reason::get_osm_mismatch_reasons;
+use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
+use crate::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, selected_street_names};
 use crate::db::rqrr::osm_mismatches::{get_osm_mismatches, OsmMismatches};
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
@@ -35,8 +36,8 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "rqrr.osmEndpointGaps",
-        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
-            ack.send(&Status::from(osm_endpoint_gaps(&codes).await))
+        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(osm_endpoint_gaps(street).await))
                 .ok();
         },
     );
@@ -68,11 +69,17 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<OsmMismatches> {
     Ok(mismatches)
 }
 
-/// Street ends differing between RQRR and OSM in each municipality, largest distance first
-async fn osm_endpoint_gaps(codes: &[i32]) -> anyhow::Result<Vec<EndpointGap>> {
+/// Ends of the selected street differing between RQRR and OSM, largest distance first. The street is
+/// compared without its RQRR discriminator, but the streets with a discriminator are skipped (see
+/// `get_endpoint_gaps`).
+async fn osm_endpoint_gaps(street: SelectedStreet) -> anyhow::Result<Vec<EndpointGap>> {
+    let mut keys = BTreeSet::new();
+    for (name, code) in selected_street_names(street.source, street.id).await? {
+        keys.insert((code, street_key(&name, code)));
+    }
     let mut gaps = Vec::new();
-    for &code in codes {
-        gaps.extend(get_endpoint_gaps(code).await?);
+    for (code, key) in keys {
+        gaps.extend(get_endpoint_gaps(code, &key).await?);
     }
     gaps.sort_by(|a, b| b.distance_meters.total_cmp(&a.distance_meters));
     Ok(gaps)

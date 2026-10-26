@@ -7,7 +7,6 @@ import type SplitPanel from '@awesome.me/webawesome/dist/components/split-panel/
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import BilingualTerritories from './components/BilingualTerritories.js';
-import EndpointGaps, { type EndpointGap } from './components/EndpointGaps.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
@@ -41,8 +40,6 @@ const App = (): JSX.Element => {
     const [osmStreetId, setOsmStreetId] = React.useState<number>();
     // Extent of the street found by the street search, fitted by the map
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
-    // Street end gap between RQRR and OSM clicked in the list, shown on the map
-    const [endpointGap, setEndpointGap] = React.useState<EndpointGap>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
     const selectSegment = (id: number) => {
@@ -59,18 +56,6 @@ const App = (): JSX.Element => {
     const selectStreet = (street: StreetNameLocation) => {
         selectSegment(street.segment_id);
         setStreetBounds(street.bounds);
-    };
-
-    // Show the gap and fit the map to both street ends
-    const selectEndpointGap = (gap: EndpointGap) => {
-        setEndpointGap(gap);
-        const [lons, lats] = [0, 1].map((i) => [gap.end[i], gap.other_point[i]]);
-        setStreetBounds([
-            Math.min(...lons),
-            Math.min(...lats),
-            Math.max(...lons),
-            Math.max(...lats),
-        ]);
     };
 
     const addMunicipality = (selected: Municipality) => {
@@ -170,14 +155,6 @@ const App = (): JSX.Element => {
                         onSelect={selectStreet}
                     />
                 )}
-                {municipalities.length > 0 && (
-                    <EndpointGaps
-                        municipalityCodes={municipalities.map((m) => m.code_int)}
-                        osmStreetsVersion={osmStreetsDownloaded}
-                        onSelect={selectEndpointGap}
-                        onError={setError}
-                    />
-                )}
                 {osmStreetId !== undefined && (
                     <>
                         <OsmMismatchReasons
@@ -229,7 +206,6 @@ const App = (): JSX.Element => {
                     selectedOsmStreetId={osmStreetId}
                     onOsmStreetClick={selectOsmStreet}
                     focusBounds={streetBounds}
-                    endpointGap={endpointGap}
                     onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                     onError={setError}
                 />

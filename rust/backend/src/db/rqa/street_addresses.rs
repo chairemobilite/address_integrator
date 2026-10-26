@@ -6,44 +6,9 @@ use sqlx::Row;
 use std::collections::HashSet;
 
 use crate::db::get_shared_pool;
-use crate::db::openstreetmap::connection::get_full_streets_table;
 use crate::db::rqa::connection::get_full_table_name;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
-use crate::db::rqrr::osm_mismatch_reason::StreetSource;
-use crate::db::rqrr::queries::is_unnamed_sql;
-
-/// Street names, with their municipality code, of a RQRR road segment (its named sides) or of an
-/// OSM street (its `ref_name` when present, otherwise its `name`)
-async fn selected_street_names(source: StreetSource, id: i32) -> Result<Vec<(String, i32)>> {
-    let query = match source {
-        StreetSource::Rqrr => {
-            let side = |side: &str| {
-                format!(
-                    "SELECT odonyme_recompose_normal_{side}, municipality_code_{side} FROM {} \
-                     WHERE id = $1 AND NOT {}",
-                    crate::db::rqrr::connection::get_full_table_name(),
-                    is_unnamed_sql(side)
-                )
-            };
-            format!("{} UNION {}", side("gauche"), side("droite"))
-        }
-        StreetSource::Osm => format!(
-            "SELECT COALESCE(ref_name, name), municipality_code FROM {} WHERE id = $1",
-            get_full_streets_table()
-        ),
-    };
-    let pool = get_shared_pool(None).await;
-    let rows = sqlx::query(&query).bind(id).fetch_all(&pool).await?;
-    Ok(rows
-        .iter()
-        .filter_map(|row| {
-            Some((
-                row.get::<Option<String>, _>(0)?,
-                row.get::<Option<i32>, _>(1)?,
-            ))
-        })
-        .collect())
-}
+use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 
 /// Current RQA address points (not destroyed) of the street of a RQRR road segment or an OSM street,
 /// as a GeoJSON FeatureCollection with the civic number as property.
