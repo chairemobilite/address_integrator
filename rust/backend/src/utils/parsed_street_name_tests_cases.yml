@@ -494,6 +494,23 @@ test_cases:
     number: null
     number_suffix: null
 
+  - original: "Rue de l’ Œuvre"
+    municipality_code: 1
+    corrected: "Rue de l'Œuvre"
+    normalized: "rue de l'oeuvre"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Œuvre"
+    specific_normalized: "oeuvre"
+    determinant: "de l'"
+    determinant_normalized: "de l'"
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
   - original: "Rang à l'Endroit"
     municipality_code: 1
     corrected: "Rang à l'Endroit"

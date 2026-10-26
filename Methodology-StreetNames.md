@@ -126,17 +126,17 @@ replayed after each source import.
 
 ## Implementation status
 
-| Element                                              | Status                                                                                                                             |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config.rs`)                                                                                              |
-| `œ` kept in the corrected name, `oe` when normalized | Done                                                                                                                               |
-| Typographic apostrophe `’` replaced by `'`           | Not yet: kept in the corrected and normalized names, and the determinant is not recognized (`Rue de l’Œuvre`: specific `l’oeuvre`) |
-| `oe` form added to `alt_name`, conflict flag         | Not yet                                                                                                                            |
-| Validation actions (keep, replace, alternate…)       | Done in the CLI, web UI in progress                                                                                                |
-| RQRR import and segment inspection in the UI         | Done                                                                                                                               |
-| OSM streets download from the UI                     | In progress (geometry to add again)                                                                                                |
-| RQRR in `combined_streets` (`is_in_rqrr`, name)      | Not yet                                                                                                                            |
-| Join tables to the source keys (OSM way ids…)        | Not yet: source keys were removed (`2026_014/015`)                                                                                 |
-| Geometric matching (buffer)                          | Not yet                                                                                                                            |
-| Boundary split check                                 | Not yet                                                                                                                            |
-| OSM edits from the UI                                | Not yet (links to the configured OSM editor only)                                                                                  |
+| Element                                              | Status                                             |
+| ---------------------------------------------------- | -------------------------------------------------- |
+| Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config.rs`)              |
+| `œ` kept in the corrected name, `oe` when normalized | Done                                               |
+| Typographic apostrophe `’` replaced by `'`           | Done                                               |
+| `oe` form added to `alt_name`, conflict flag         | Not yet                                            |
+| Validation actions (keep, replace, alternate…)       | Done in the CLI, web UI in progress                |
+| RQRR import and segment inspection in the UI         | Done                                               |
+| OSM streets download from the UI                     | In progress (geometry to add again)                |
+| RQRR in `combined_streets` (`is_in_rqrr`, name)      | Not yet                                            |
+| Join tables to the source keys (OSM way ids…)        | Not yet: source keys were removed (`2026_014/015`) |
+| Geometric matching (buffer)                          | Not yet                                            |
+| Boundary split check                                 | Not yet                                            |
+| OSM edits from the UI                                | Not yet (links to the configured OSM editor only)  |

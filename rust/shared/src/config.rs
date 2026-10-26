@@ -120,7 +120,7 @@ pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
         ("Æ", "Ae"),
         ("œ", "oe"),
         ("Œ", "Oe"),
-        ("'", "'"), // latin apostrophe to single quote
+        ("’", "'"), // typographic apostrophe to ASCII apostrophe
     ])
 });
 

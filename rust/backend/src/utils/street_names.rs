@@ -250,6 +250,7 @@ pub fn correct_street_name(name: &str) -> String {
     let mut modified_name = name.to_string();
 
     modified_name = unabbreviate_saint(&modified_name)
+        .replace('’', "'") // ASCII apostrophe, the typographic one is not handled by older search engines
         .replace("' ", "'") // remove spaces after single quotes (apostrophes). Example: "Rue de l' Église" -> "Rue de l'Église"
         .split_whitespace() // remove multiple consecutive spaces
         .collect::<Vec<_>>()
