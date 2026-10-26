@@ -22,6 +22,8 @@ This project creates a comprehensive, normalized address database for Quebec Pro
 
 ## Street Name Nomenclature
 
+**Terminology**: street name = odonym (English) = odonyme (French), the name of any thoroughfare (rue, rang, montée, route, etc.). The code, file names and tables use *street*; do not rename them to *odonym*. Names tied to a source that uses the term (Odonymie Québec, RQRR `odonyme_*` columns) keep *odonym*. The French documentation uses *odonyme*, the English one *street name (odonym)*.
+
 Quebec street names are parsed into semantic components using advanced parsing logic found in `rust/backend/src/utils/street_names.rs` and represented by the `ParsedStreet` struct in `rust/shared/src/types/parsed_street.rs`.
 
 ### Central Configuration File

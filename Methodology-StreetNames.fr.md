@@ -1,18 +1,21 @@
-# Méthodologie de validation des noms de rues (odonymes)
+# Méthodologie de validation des odonymes (noms de rues)
 
 [English version](Methodology-StreetNames.md)
 
-Ce document décrit comment les noms de rues d'une municipalité québécoise sont décomposés et
+Ce document décrit comment les odonymes d'une municipalité québécoise sont décomposés et
 normalisés, validés entre les sources, corrigés dans OpenStreetMap (OSM) et enregistrés dans
 `combined_streets`. Les adresses sont validées ensuite, avec leur propre méthodologie
 ([Methodology.md](Methodology.md)).
 
+Un **odonyme** est le nom d'une voie de communication (rue, avenue, rang, montée, ruelle, route,
+autoroute, etc.); « nom de rue » en est le synonyme courant. Le code utilise le terme anglais _street_.
+
 ## Objectif et principes
 
-- **Base finale** : les ways OSM portent les noms de rues et les tags complets et corrects.
+- **Base finale** : les ways OSM portent les odonymes et les tags complets et corrects.
   `combined_streets` est le registre de tous les odonymes validés de chaque municipalité, lié aux
   clés de chaque source.
-- **Clé d'appariement** : le nom de rue normalisé (voir plus bas) relie toutes les sources. Il
+- **Clé d'appariement** : l'odonyme normalisé (voir plus bas) relie toutes les sources. Il
   ne peut pas être stocké dans OSM, donc `combined_streets` conserve le lien vers les ways OSM dans
   une table de jointure.
 - **Travail manuel seulement là où c'est nécessaire** : tout ce qui peut être détecté
@@ -20,11 +23,11 @@ normalisés, validés entre les sources, corrigés dans OpenStreetMap (OSM) et e
 - **Traçabilité** : chaque décision est conservée (table de validation) afin que la méthode et ses
   résultats puissent être décrits et reproduits dans un article scientifique.
 
-## Composantes et normalisation des noms de rues
+## Composantes et normalisation des odonymes
 
-### Composantes d'un nom de rue
+### Composantes d'un odonyme
 
-Les noms de rues du Québec sont décomposés en plusieurs composantes afin de pouvoir les normaliser et les comparer :
+Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvoir les normaliser et les comparer :
 
 - **Générique** : le type de voie (p. ex. « Rue », « Avenue », « Boulevard », « Chemin »)
 - **Spécifique** : la partie distinctive du nom (p. ex. « Pins » pour « Rue des Pins », « Laurier », « Saint-Laurent »). Certains y incluent le déterminant, mais pas nous.
@@ -37,7 +40,6 @@ Les noms de rues du Québec sont décomposés en plusieurs composantes afin de p
 ### Exemples
 
 1. « Boulevard Saint-Laurent Nord »
-
     - Générique : « Boulevard »
     - Spécifique : « Saint-Laurent »
     - Déterminant : aucun
@@ -46,7 +48,6 @@ Les noms de rues du Québec sont décomposés en plusieurs composantes afin de p
     - Suffixe du numéro : aucun
 
 2. « Rue de la Montagne »
-
     - Générique : « Rue »
     - Spécifique : « Montagne »
     - Déterminant : « de la »
@@ -55,7 +56,6 @@ Les noms de rues du Québec sont décomposés en plusieurs composantes afin de p
     - Suffixe du numéro : aucun
 
 3. « 100e Avenue Ouest »
-
     - Générique : « Avenue »
     - Spécifique : aucun
     - Déterminant : aucun
@@ -79,7 +79,7 @@ Les noms de rues du Québec sont décomposés en plusieurs composantes afin de p
 
 ### Processus de normalisation
 
-Chaque composante du nom de rue est normalisée :
+Chaque composante de l'odonyme est normalisée :
 
 - **Corrigé** : retrait des abréviations, comme « st/ste » → « saint/e » et « ième » → « e »
 - **Normalisé** : mise en minuscules, retrait des accents, uniformisation des espaces et de la ponctuation
@@ -87,27 +87,27 @@ Chaque composante du nom de rue est normalisée :
 
 ## Système de validation des rues
 
-Le système comprend un outil CLI interactif pour valider et consolider les noms de rues de plusieurs sources :
+Le système comprend un outil CLI interactif pour valider et consolider les odonymes de plusieurs sources :
 
 ### Actions de validation
 
-L'utilisateur peut choisir parmi les actions suivantes pour résoudre les divergences de noms de rues :
+L'utilisateur peut choisir parmi les actions suivantes pour résoudre les divergences d'odonymes :
 
 - **(k) Keep** : conserver le nom tel quel, comme entrée distincte
 - **(r/#) Replace** : remplacer par un nom semblable trouvé dans d'autres sources (sélection possible par numéro)
 - **(a) Add Alternate** : ajouter comme nom alternatif d'une rue existante
-- **(i) Ignore All** : ignorer ce nom de rue pour toutes les municipalités
+- **(i) Ignore All** : ignorer cet odonyme pour toutes les municipalités
 - **(b) Ignore Boundary** : ignorer, car la rue touche la limite sans être dans la municipalité
 - **(m) Ignore Municipality** : ignorer seulement pour cette municipalité
 - **(v) Validate Later** : ajouter à la liste des cas à examiner/valider plus tard
-- **(e) Edit** : modifier/corriger manuellement le nom de rue
+- **(e) Edit** : modifier/corriger manuellement l'odonyme
 - **(f) Future** : marquer comme projetée ou en construction (à revérifier plus tard)
 
 ### Enregistrements des rues combinées
 
 Le système conserve des enregistrements de rues combinées qui comprennent :
 
-- **Information sur les sources** : quelles sources contiennent chaque nom de rue
+- **Information sur les sources** : quelles sources contiennent chaque odonyme
 - **Noms propres à chaque source** : les noms originaux de chaque source sont conservés
 - **Composantes décomposées** : toutes les composantes normalisées, pour la comparaison
 - **Historique de validation** : toutes les décisions de validation prises
@@ -115,7 +115,7 @@ Le système conserve des enregistrements de rues combinées qui comprennent :
 
 ## Sources et leur rôle
 
-| Source                        | Rôle pour les noms de rues                                                               |
+| Source                        | Rôle pour les odonymes                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | RQRR (réseau routier du MTMD) | Nom officiel de chaque segment routier, par côté, avec la géométrie                      |
 | Odonymie Québec (CTQ)         | Odonymes officialisés et désofficialisés, numéros de route (`mtq_number`)                |
@@ -182,7 +182,7 @@ OSM) donne :
   l'inverse);
 - les noms et les ruelles présents seulement dans OSM : légitimes ou non, décidé au cas par cas.
 
-Après la correction d'un nom de rue dans OSM, les trottoirs et pistes cyclables adjacents
+Après la correction d'un odonyme dans OSM, les trottoirs et pistes cyclables adjacents
 (`footway=sidewalk`, `highway=cycleway` séparés) doivent aussi être mis à jour.
 
 ### 3. Odonymes présents seulement dans les sources d'adresses
@@ -235,14 +235,14 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 1. **Tag du discriminant.** Le wiki OSM ne documente aucun tag pour cela (pas de
    `Key:name:disambiguation`; taginfo : une seule utilisation de `disambiguator` dans le monde). Le
    tag documenté le plus proche est `name:suffix`, pour une partie de l'adresse qui ne fait pas
-   partie du nom de rue (utilisé pour les suffixes directionnels aux États-Unis). Options :
+   partie de l'odonyme (utilisé pour les suffixes directionnels aux États-Unis). Options :
     - `name:suffix=(Pointe-aux-Trembles)` : sémantique documentée, mais probablement non
       cherchable;
     - une nouvelle clé documentée sur la page wiki du Québec (p. ex. `name:discriminator`);
     - l'odonyme complet avec le discriminant dans un tag cherchable (`official_name` ou
       `alt_name`). Il faut vérifier quels tags de nom les moteurs de recherche (Nominatim, Photon)
       indexent avant de choisir.
-2. **Noms de rues anglais des territoires de l'article 29.1.** Le champ `linguistic_origin`
+2. **Odonymes anglais des territoires de l'article 29.1.** Le champ `linguistic_origin`
    d'Odonymie Québec est l'origine de la partie spécifique (p. ex. « Anglais »), et non une
    désignation bilingue. Westmount a 1 odonyme officialisé dans Odonymie Québec contre 127 noms dans
    le RQRR, et le RQRR n'a qu'un seul nom (générique français) par côté. Une autre source

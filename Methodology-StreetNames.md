@@ -6,6 +6,9 @@ This document describes how the street names of a Quebec municipality are parsed
 validated across sources, corrected in OpenStreetMap (OSM) and saved in `combined_streets`.
 Addresses are validated afterwards, with their own methodology ([Methodology.md](Methodology.md)).
 
+An **odonym** (French: _odonyme_) is the name of any thoroughfare (rue, avenue, rang, montée, ruelle,
+route, autoroute, etc.); "street name" is used as its common synonym, and the code uses _street_.
+
 ## Goal and principles
 
 - **Final base**: OSM ways carry the complete and correct street names and tags. `combined_streets`
@@ -34,7 +37,6 @@ Street names in Quebec are parsed into several components to enable proper norma
 ### Examples
 
 1. "Boulevard Saint-Laurent Nord"
-
     - Generic: "Boulevard"
     - Specific: "Saint-Laurent"
     - Determinant: none
@@ -43,7 +45,6 @@ Street names in Quebec are parsed into several components to enable proper norma
     - Number Suffix: none
 
 2. "Rue de la Montagne"
-
     - Generic: "Rue"
     - Specific: "Montagne"
     - Determinant: "de la"
@@ -52,7 +53,6 @@ Street names in Quebec are parsed into several components to enable proper norma
     - Number Suffix: none
 
 3. "100e Avenue Ouest"
-
     - Generic: "Avenue"
     - Specific: none
     - Determinant: none
