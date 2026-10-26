@@ -134,7 +134,8 @@ impl CanadaPostCacheEntry {
 }
 
 /// Database representation of the cache entry (matches DB column names)
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug)]
+#[cfg_attr(feature = "database", derive(sqlx::FromRow))]
 pub struct DbCanadaPostCacheEntry {
     pub id: i32,
     pub uuid: String,

@@ -482,8 +482,7 @@ pub struct OsmStreetWithIdAndTagsDb {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde_as]
 #[skip_serializing_none]
-#[cfg(feature = "database")]
-#[derive(FromRow)]
+#[cfg_attr(feature = "database", derive(FromRow))]
 pub struct OsmStreetWithIdDb {
     pub id: i32,
     pub osm_id: String,
@@ -512,8 +511,7 @@ pub struct OsmStreetWithIdDb {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde_as]
 #[skip_serializing_none]
-#[cfg(feature = "database")]
-#[derive(FromRow)]
+#[cfg_attr(feature = "database", derive(FromRow))]
 pub struct OsmLocalizedTagDb {
     pub id: i32,
     pub street_id: i32,
