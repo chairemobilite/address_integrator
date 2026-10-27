@@ -16,7 +16,11 @@ route, autoroute, etc.); "street name" is used as its common synonym, and the co
 - **Matching key**: the normalized street name (see below) links all the sources. It cannot
   be stored in OSM, so `combined_streets` keeps the link to the OSM ways in a join table.
 - **Manual work only where needed**: everything that can be detected automatically is; the user
-  decides only the ambiguous cases, in the web UI.
+  decides only the ambiguous cases, in the web UI. A street whose normalized name is in RQRR, the
+  property registry and OSM (perfect match) is added to `combined_streets` automatically
+  (`REQUIRED_SOURCES`); its presence in the other sources (Odonymie Québec, DGEQ, RQA) is recorded
+  but not required. DGEQ is only used to find missing addresses, and ODA is not used, being still
+  incomplete in Quebec.
 - **Traceability**: every decision is kept (validation table) so the method and its results can be
   described and reproduced in a scientific paper.
 
@@ -286,10 +290,10 @@ replayed after each source import.
 | `œ` kept in the corrected name, `oe` when normalized | Done                                               |
 | Typographic apostrophe `’` replaced by `'`           | Done                                               |
 | `oe` form added to `alt_name`, conflict flag         | Not yet                                            |
-| Validation actions (keep, replace, alternate…)       | Done in the CLI, web UI in progress                |
+| Validation actions (keep, replace, alternate…)       | CLI done, web UI: perfect matches and list done    |
 | RQRR import and segment inspection in the UI         | Done                                               |
 | OSM streets download from the UI                     | In progress (geometry to add again)                |
-| RQRR in `combined_streets` (`is_in_rqrr`, name)      | Not yet                                            |
+| RQRR in `combined_streets` (`is_in_rqrr`, name)      | Done                                               |
 | Join tables to the source keys (OSM way ids…)        | Not yet: source keys were removed (`2026_014/015`) |
 | Street ends compared between RQRR and OSM            | Done (side panel list and map markers)             |
 | Geometric matching (buffer)                          | Not yet                                            |

@@ -19,7 +19,11 @@ autoroute, etc.); « nom de rue » en est le synonyme courant. Le code utilise l
   ne peut pas être stocké dans OSM, donc `combined_streets` conserve le lien vers les ways OSM dans
   une table de jointure.
 - **Travail manuel seulement là où c'est nécessaire** : tout ce qui peut être détecté
-  automatiquement l'est; l'utilisateur ne tranche que les cas ambigus, dans l'interface web.
+  automatiquement l'est; l'utilisateur ne tranche que les cas ambigus, dans l'interface web. Une rue
+  dont l'odonyme normalisé est dans le RQRR, le rôle foncier et OSM (correspondance parfaite) est
+  ajoutée automatiquement à `combined_streets` (`REQUIRED_SOURCES`); sa présence dans les autres
+  sources (Odonymie Québec, DGEQ, RQA) est enregistrée, mais pas requise. Le DGEQ sert seulement à
+  trouver des adresses manquantes, et l'ODA n'est pas utilisée, car encore incomplète au Québec.
 - **Traçabilité** : chaque décision est conservée (table de validation) afin que la méthode et ses
   résultats puissent être décrits et reproduits dans un article scientifique.
 
@@ -304,10 +308,10 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 | `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait                                                      |
 | Apostrophe typographique `’` remplacée par `'`            | Fait                                                      |
 | Forme `oe` ajoutée à `alt_name`, signalement de conflit   | Pas encore                                                |
-| Actions de validation (conserver, remplacer, alternatif…) | Fait dans le CLI, interface web en cours                  |
+| Actions de validation (conserver, remplacer, alternatif…) | CLI fait; web : correspondances parfaites et liste faites |
 | Import RQRR et inspection des segments dans l'interface   | Fait                                                      |
 | Téléchargement des rues OSM depuis l'interface            | En cours (géométrie à rajouter)                           |
-| RQRR dans `combined_streets` (`is_in_rqrr`, nom)          | Pas encore                                                |
+| RQRR dans `combined_streets` (`is_in_rqrr`, nom)          | Fait                                                      |
 | Tables de jointure vers les clés des sources (ways OSM…)  | Pas encore : clés des sources retirées (`2026_014/015`)   |
 | Comparaison des extrémités des rues RQRR et OSM           | Fait (liste du panneau latéral et marqueurs sur la carte) |
 | Appariement géométrique (zone tampon)                     | Pas encore                                                |

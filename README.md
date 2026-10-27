@@ -365,6 +365,8 @@ yarn build:dev                                    # terminal 2, then open the UR
 
 The OSM button of the map (OpenStreetMap and road icons) downloads the OSM streets of the selected municipalities from Overpass (`OVERPASS_API_URL`) and replaces their streets, with their geometry and localized tags, in the OSM streets table. The OSM addresses are kept. The next button (OpenStreetMap and crop icons), shown when the map is zoomed in enough (0.25 square degree at most), downloads only the streets within the map bounds from the main OSM API, the one used by the editors, for when Overpass times out or refuses too many requests.
 
+Each selected municipality has a « Rues combinées » section. Its « Valider les rues » button saves the streets whose normalized name is in RQRR, the property registry and OSM (perfect matches) to `combined_streets`, the same rule as the CLI, and shows how many streets are left to validate. The list shows the combined streets with their sources; a click selects the RQRR street and fits the map to its segments.
+
 ### CLI Tools Reference
 
 | Tool                           | Purpose                                           | Example Usage                                                        |

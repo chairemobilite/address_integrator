@@ -15,6 +15,8 @@ A command-line interface for validating street names (odonyms) in Quebec municip
     - Statistics Canada ODA
     - DGEQ (Directeur général des élections du Québec)
     - RQA
+    - RQRR
+- **Perfect Matches**: Streets whose normalized name is in RQRR, Property Registry and OpenStreetMap are saved automatically; the other sources are recorded when present
 - **Smart Similarity Detection**: Uses both full name and core name similarity metrics
 - **Interactive Decision Making**: Guides users through resolving street name discrepancies
 - **Database Integration**: Connects to multiple Quebec data sources
