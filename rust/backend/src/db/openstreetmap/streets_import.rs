@@ -66,6 +66,7 @@ pub async fn fetch_overpass(client: &Client, query: &str) -> Result<String> {
         "data={}",
         url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>()
     );
+    tracing::info!("Overpass request to {}: {query}", overpass_api_url());
     let response = client
         .post(overpass_api_url())
         .header("Content-Type", "application/x-www-form-urlencoded")

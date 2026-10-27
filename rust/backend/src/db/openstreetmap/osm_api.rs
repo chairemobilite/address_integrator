@@ -19,10 +19,10 @@ pub async fn fetch_streets_in_bounds(
     client: &Client,
     [west, south, east, north]: Bounds,
 ) -> Result<String> {
+    let url = format!("{OSM_API_MAP_URL}?bbox={west},{south},{east},{north}");
+    tracing::info!("OSM API request: {url}");
     let response = client
-        .get(format!(
-            "{OSM_API_MAP_URL}?bbox={west},{south},{east},{north}"
-        ))
+        .get(&url)
         .send()
         .await
         .context("Failed to send request to the OSM API")?;
@@ -35,7 +35,12 @@ pub async fn fetch_streets_in_bounds(
         .json()
         .await
         .context("Failed to parse the OSM API response as JSON")?;
-    Ok(streets_as_overpass(&map).to_string())
+    let streets = streets_as_overpass(&map);
+    tracing::info!(
+        "OSM API response: {} named streets",
+        streets["elements"].as_array().map_or(0, Vec::len)
+    );
+    Ok(streets.to_string())
 }
 
 /// Named street ways of an OSM API map response, each with the `geometry` of its nodes, in an
