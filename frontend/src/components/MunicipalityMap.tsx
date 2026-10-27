@@ -67,6 +67,8 @@ type Props = {
     onDeselect: () => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
+    /** Sections of the street being split, with their `color` property */
+    splitSections?: FeatureCollection;
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
     /** Changed after the difference of a street is ignored or no longer ignored, to compare again */
     ignoredVersion: number;
@@ -90,6 +92,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onOsmStreetClick,
     onDeselect,
     focusBounds,
+    splitSections,
     onOsmStreetsDownloaded,
     ignoredVersion,
     onError,
@@ -213,6 +216,15 @@ const MunicipalityMap: React.FC<Props> = ({
                 differingOnly={errorsOnly}
                 onError={onError}
             />
+            {splitSections && (
+                <Source id="split-sections" type="geojson" data={splitSections}>
+                    <Layer
+                        id="split-sections-line"
+                        type="line"
+                        paint={{ 'line-color': ['get', 'color'], 'line-width': 6 }}
+                    />
+                </Source>
+            )}
             <StreetAddresses
                 event="propertyRegistry.streetAddresses"
                 id="pr-street-addresses"

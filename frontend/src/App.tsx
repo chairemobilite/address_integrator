@@ -1,5 +1,5 @@
 import React, { JSX } from 'react';
-import type { Geometry } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js';
@@ -51,6 +51,8 @@ const App = (): JSX.Element => {
     // Id of the OSM street clicked on the map, only one of the RQRR segment or the OSM street is selected
     const [osmStreetId, setOsmStreetId] = React.useState<number>();
     // Extent of the street found by the street search, fitted by the map
+    // Sections of the street being split, colored on the map
+    const [splitSections, setSplitSections] = React.useState<FeatureCollection>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
@@ -241,6 +243,7 @@ const App = (): JSX.Element => {
                             setOsmStreetId(undefined);
                         }}
                         focusBounds={streetBounds}
+                        splitSections={splitSections}
                         onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                         ignoredVersion={ignoredVersion}
                         onError={setError}
@@ -253,6 +256,7 @@ const App = (): JSX.Element => {
                             municipalityCode={m.code_int}
                             municipalityName={m.name}
                             onSelect={selectStreet}
+                            onSectionsChange={setSplitSections}
                             onError={setError}
                         />
                     ))}

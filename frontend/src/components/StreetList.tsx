@@ -18,19 +18,19 @@ type StreetListProps = {
     title: string;
     streets: ListedStreet[];
     /** Called with the RQRR odonym of the clicked street; streets without one are disabled */
-    onSelect: (rqrrName: string) => void;
-    /** Button shown after each street, called with the street key */
-    action?: { label: string; onClick: (key: string) => void };
+    onSelect: (street: ListedStreet) => void;
+    /** Buttons shown after each street, called with the street */
+    actions?: { label: string; onClick: (street: ListedStreet) => void }[];
 };
 
 /**
  * Collapsible list of streets with their sources
  * @param props.title Title, followed by the number of streets
  * @param props.streets Streets of the list
- * @param props.onSelect Called with the RQRR odonym of the clicked street
- * @param props.action Button shown after each street, called with the street key
+ * @param props.onSelect Called with the clicked street
+ * @param props.actions Buttons shown after each street, called with the street
  */
-const StreetList = ({ title, streets, onSelect, action }: StreetListProps): JSX.Element => (
+const StreetList = ({ title, streets, onSelect, actions = [] }: StreetListProps): JSX.Element => (
     <WaDetails summary={`${title} (${streets.length})`}>
         <ul className="search-results">
             {streets.map((street) => (
@@ -38,7 +38,7 @@ const StreetList = ({ title, streets, onSelect, action }: StreetListProps): JSX.
                     <button
                         type="button"
                         disabled={!street.rqrrName}
-                        onClick={() => street.rqrrName && onSelect(street.rqrrName)}
+                        onClick={() => onSelect(street)}
                     >
                         <span className="combined-street-confirmed">
                             {street.confirmed ? '✓' : ''}
@@ -46,15 +46,16 @@ const StreetList = ({ title, streets, onSelect, action }: StreetListProps): JSX.
                         {street.name}
                         <small>{street.sources.join(' ')}</small>
                     </button>
-                    {action && (
+                    {actions.map((action) => (
                         <button
+                            key={action.label}
                             type="button"
                             className="street-action"
-                            onClick={() => action.onClick(street.key)}
+                            onClick={() => action.onClick(street)}
                         >
                             {action.label}
                         </button>
-                    )}
+                    ))}
                 </li>
             ))}
         </ul>

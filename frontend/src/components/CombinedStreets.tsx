@@ -2,6 +2,9 @@ import React, { JSX } from 'react';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request, socket } from '../socket.js';
+import type { FeatureCollection } from 'geojson';
+
+import SplitStreet from './SplitStreet.js';
 import StreetList, { type ListedStreet } from './StreetList.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 
@@ -17,7 +20,7 @@ export type CombinedStreet = {
     is_in_qo: boolean;
     is_in_dgeq: boolean;
     is_ignored: boolean;
-    /** No RQRR road segment or OSM street of this name differs from the other source */
+    /** Complete: in RQRR, PR and OSM, without RQRR/OSM difference (`is_complete`) */
     confirmed: boolean;
 };
 
@@ -32,7 +35,7 @@ type StreetSummary = {
 /** Fields used here of the `streetValidation.start` summary (rust/backend/src/api/street_validation.rs) */
 type StartSummary = {
     saved_perfect_matches: number;
-    /** In all the required sources, but differing between RQRR and OSM */
+    /** In all the required sources, but differing between RQRR and OSM, not combined yet */
     osm_mismatched: StreetSummary[];
     /** In all the required sources, but in several parts or with an ambiguous discriminator */
     to_check: StreetSummary[];
@@ -59,7 +62,8 @@ export const combinedStreetSources = (street: CombinedStreet): string[] =>
 
 const listedCombined = (street: CombinedStreet): ListedStreet => ({
     key: street.normalized,
-    name: street.rqrr_name ?? street.corrected ?? street.normalized,
+    // The corrected name has the discriminators added by hand, which the RQRR name has not
+    name: street.corrected ?? street.rqrr_name ?? street.normalized,
     rqrrName: street.rqrr_name,
     sources: combinedStreetSources(street),
     confirmed: street.confirmed,
@@ -77,6 +81,8 @@ type CombinedStreetsProps = {
     municipalityName: string;
     /** Called with the RQRR street of the clicked combined street, shown on the map */
     onSelect: (street: StreetNameLocation) => void;
+    /** Called with the sections of the street being split, to show on the map */
+    onSectionsChange: (sections: FeatureCollection | undefined) => void;
     onError: (message: string) => void;
 };
 
@@ -89,18 +95,22 @@ type CombinedStreetsProps = {
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.onSelect Called with the RQRR street of the clicked combined street
+ * @param props.onSectionsChange Called with the sections of the street being split
  * @param props.onError Called with the server error message
  */
 const CombinedStreets = ({
     municipalityCode,
     municipalityName,
     onSelect,
+    onSectionsChange,
     onError,
 }: CombinedStreetsProps): JSX.Element => {
     const [streets, setStreets] = React.useState<CombinedStreet[]>([]);
     // Progress message while the validation runs, undefined otherwise
     const [progress, setProgress] = React.useState<string>();
     const [summary, setSummary] = React.useState<StartSummary>();
+    // Street of the "À vérifier" list being split into sections
+    const [splitting, setSplitting] = React.useState<ListedStreet>();
 
     const load = React.useCallback(
         () =>
@@ -128,26 +138,38 @@ const CombinedStreets = ({
             });
     };
 
+    // An action returns the updated summary, without the perfect matches saved at start
+    const updateSummary = (result: Omit<StartSummary, 'saved_perfect_matches'>) => {
+        setSummary((current) => current && { ...current, ...result });
+        return load();
+    };
+
     // The user confirms that the street is legit: it is kept and combined
-    const confirm = (normalized: string) =>
+    const confirm = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
-            normalized,
+            normalized: street.key,
             action: 'keep',
         })
-            .then((result) => {
-                setSummary((current) => current && { ...current, ...result });
-                return load();
-            })
+            .then(updateSummary)
             .catch((e: Error) => onError(e.message));
 
-    // The RQRR names are searched with the street search, which also gives the segments extent
-    const select = (rqrrName: string) =>
+    const split = (street: ListedStreet) => {
+        setSplitting(street);
+        if (street.rqrrName) {
+            select(street);
+        }
+    };
+
+    // The RQRR names are searched with the street search, which also gives the segments extent. A section
+    // of a split street is found by its name (with its discriminator), the others by their RQRR name.
+    const select = ({ name, rqrrName }: ListedStreet) =>
         request<StreetNameLocation[]>('rqrr.streetNames', {
             municipalityCodes: [municipalityCode],
             query: rqrrName,
         })
             .then((found) => {
-                const street = found.find((s) => s.name === rqrrName);
+                const street =
+                    found.find((s) => s.name === name) ?? found.find((s) => s.name === rqrrName);
                 if (street) {
                     onSelect(street);
                 } else {
@@ -175,16 +197,33 @@ const CombinedStreets = ({
                     title="À vérifier : plusieurs parties ou discriminant ambigu"
                     streets={summary.to_check.map(listedSummary)}
                     onSelect={select}
-                    action={{ label: 'Confirmer', onClick: confirm }}
+                    actions={[
+                        { label: 'Confirmer', onClick: confirm },
+                        { label: 'Scinder', onClick: split },
+                    ]}
+                />
+            )}
+            {splitting?.rqrrName && (
+                <SplitStreet
+                    key={splitting.key}
+                    municipalityCode={municipalityCode}
+                    normalized={splitting.key}
+                    rqrrName={splitting.rqrrName}
+                    onSectionsChange={onSectionsChange}
+                    onSplit={(result) => {
+                        setSplitting(undefined);
+                        updateSummary(result as Omit<StartSummary, 'saved_perfect_matches'>);
+                    }}
+                    onCancel={() => setSplitting(undefined)}
+                    onError={onError}
                 />
             )}
             <StreetList
                 title="Différences RQRR / OSM (géométrie ou discriminant)"
-                streets={
-                    summary
-                        ? summary.osm_mismatched.map(listedSummary)
-                        : combined.filter((street) => !street.confirmed).map(listedCombined)
-                }
+                streets={[
+                    ...combined.filter((street) => !street.confirmed).map(listedCombined),
+                    ...(summary?.osm_mismatched ?? []).map(listedSummary),
+                ]}
                 onSelect={select}
             />
             {summary && (
