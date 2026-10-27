@@ -106,6 +106,10 @@ pub fn get_normal_from_lowercase(lowercase: &str) -> Option<&'static str> {
         .map(|ds| ds.normal)
 }
 
+/// Sources in which a street must have the same normalized name to be added to the combined streets
+/// automatically (perfect match); the other sources are only recorded when they have it
+pub const REQUIRED_SOURCES: [&str; 3] = ["RQRR", "Property Registry", "OpenStreetMap"];
+
 // Legacy constants (kept for backward compatibility)
 pub const DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([

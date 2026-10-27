@@ -2,11 +2,11 @@ use anyhow::Result;
 use colored::*;
 use std::collections::HashSet;
 
-use crate::cli::street_validation::combine_data_manager::save_perfect_match_combined_with_sources;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::service::ValidationData;
 
-/// Process streets that are present in all sources
+/// Save the streets present in all the required sources (perfect matches)
 pub async fn process_perfect_matches(
     normalizeds_with_all_sources: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
@@ -16,7 +16,7 @@ pub async fn process_perfect_matches(
 ) -> Result<()> {
     println!("\n{}", "Processing perfect matches...".bold().green());
     println!(
-        "   Found {} streets present in all sources",
+        "   Found {} streets present in RQRR, Property Registry and OpenStreetMap",
         normalizeds_with_all_sources.len()
     );
 
@@ -57,28 +57,13 @@ pub async fn process_perfect_matches(
                         original_street.green()
                     );
 
-                    // Collect all source-specific street names
-                    let (pr_name, osm_name, rqa_name, stat_can_name, qo_name, dgeq_no) =
-                        collect_source_names(
-                            normalized,
-                            all_parsed_streets_by_data_source,
-                            all_streets_by_data_source,
-                        );
-
-                    // Save the perfect match to the database with source-specific names
-                    if let Err(e) = save_perfect_match_combined_with_sources(
-                        &original_street,
+                    let data = ValidationData {
                         municipality_code,
-                        pr_name.as_deref(),
-                        osm_name.as_deref(),
-                        rqa_name.as_deref(),
-                        stat_can_name.as_deref(),
-                        qo_name.as_deref(),
-                        dgeq_no,
-                        Vec::new(),
-                    )
-                    .await
-                    {
+                        existing_data,
+                        all_streets_by_data_source,
+                        all_parsed_streets_by_data_source,
+                    };
+                    if let Err(e) = data.perfect_match(normalized, &original_street).await {
                         println!(
                             "   {} Error saving perfect match {}: {}",
                             "❌".red(),

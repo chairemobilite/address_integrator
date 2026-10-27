@@ -140,7 +140,6 @@ impl ValidationSession {
             &self.all_parsed_streets_by_data_source,
             &self.existing_data,
             false,
-            true,
         );
         Categories {
             to_iterate,

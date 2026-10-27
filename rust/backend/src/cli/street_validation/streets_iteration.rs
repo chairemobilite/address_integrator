@@ -35,7 +35,6 @@ pub async fn iterate_for_validation(
     municipality_name: &str,
     existing_combined_group: &mut CombinedStreetGroup,
     stop_at_all_streets: bool,
-    exclude_empty_sources: bool,
     start_at: Option<char>,
 ) -> Result<()> {
     // Import the categorize function to recalculate iteration list
@@ -109,7 +108,6 @@ pub async fn iterate_for_validation(
                             all_parsed_streets_by_data_source,
                             existing_combined_group,
                             stop_at_all_streets,
-                            exclude_empty_sources,
                         );
                         current_normalizeds_to_iterate = new_normalizeds_to_iterate;
                         // Continue the loop to check if there are new streets to process
@@ -454,7 +452,6 @@ pub async fn iterate_for_validation(
                 all_parsed_streets_by_data_source,
                 &existing_combined_group,
                 stop_at_all_streets,
-                exclude_empty_sources,
             );
             current_normalizeds_to_iterate = new_normalizeds_to_iterate;
         } else {
@@ -534,7 +531,6 @@ pub async fn iterate_for_validation(
                 all_parsed_streets_by_data_source,
                 &existing_combined_group,
                 stop_at_all_streets,
-                exclude_empty_sources,
             );
             current_normalizeds_to_iterate = new_normalizeds_to_iterate;
         }

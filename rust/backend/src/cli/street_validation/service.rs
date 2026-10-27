@@ -83,6 +83,12 @@ impl ValidationData<'_> {
                 qo_name.as_deref(),
                 dgeq_no,
             )
+            .with_rqrr_name(
+                self.all_parsed_streets_by_data_source
+                    .get("RQRR")
+                    .and_then(|streets| streets.get(source_normalized))
+                    .map(|street| street.original.as_str()),
+            )
     }
 
     /// Validation record of `old_normalized`, related to the sources of `old_normalized`
@@ -149,6 +155,26 @@ impl ValidationData<'_> {
             "Marked as proposed or under construction - recheck in the future",
         )
         .await
+    }
+
+    /// Save a perfect match (same normalized name in all the required sources), named `street_name`
+    /// Returns the combined street id
+    pub async fn perfect_match(&self, normalized: &str, street_name: &str) -> Result<i32> {
+        let parsed = parse_street(street_name, self.municipality_code)?;
+        let mut tx = get_shared_pool(None).await.begin().await?;
+        let (id, _) =
+            upsert_combined_with_connection(&self.combined_street(normalized, &parsed), &mut tx)
+                .await?;
+        let validation = self.validation(
+            CombinedStreetValidationType::Keep,
+            normalized,
+            None,
+            id,
+            "Perfect match in RQRR, Property Registry and OpenStreetMap",
+        );
+        upsert_validation_with_connection(&validation, &mut tx).await?;
+        tx.commit().await?;
+        Ok(id)
     }
 
     async fn save_on_own_street(

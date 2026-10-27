@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use strsim;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::models::AllParsedStreetsByDataSource;
+use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, REQUIRED_SOURCES};
 use crate::db::openstreetmap::queries::OsmStreet;
 use shared::types::parsed_street::ParsedStreet;
 
@@ -262,13 +262,12 @@ pub fn find_original_name_with_priority(
 /// If stop_at_all_streets is true, we show all streets including those with existing validations
 /// If stop_at_all_streets is false, we show only streets missing from at least one source, exclude ignored ones,
 /// and exclude streets that already have validation actions
-/// exclude_empty_sources: if true, empty data sources are excluded from the "all sources" check
+/// The streets "with all sources" (perfect matches) are those in all the `REQUIRED_SOURCES`
 pub fn categorize_normalizeds(
     all_normalizeds: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     existing_combined_group: &CombinedStreetGroup,
     stop_at_all_streets: bool,
-    exclude_empty_sources: bool,
 ) -> (
     HashSet<String>,
     HashSet<String>,
@@ -318,25 +317,12 @@ pub fn categorize_normalizeds(
             normalizeds_with_existing_combined.insert(normalized.clone());
         }
 
-        let sources_count =
-            get_sources_for_normalized(normalized, all_parsed_streets_by_data_source).len();
+        let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
+        let in_required_sources = REQUIRED_SOURCES
+            .iter()
+            .all(|required| sources.iter().any(|source| source == required));
 
-        // Calculate effective total sources based on exclude_empty_sources flag
-        let total_sources = if exclude_empty_sources {
-            // Only count non-empty data sources
-            all_parsed_streets_by_data_source
-                .iter()
-                .filter(|(_, streets)| !streets.is_empty())
-                .count()
-        } else {
-            all_parsed_streets_by_data_source.len()
-        };
-
-        if !is_ignored
-            && !is_errored
-            && !has_missing_discriminator
-            && sources_count == total_sources
-        {
+        if !is_ignored && !is_errored && !has_missing_discriminator && in_required_sources {
             has_all_sources = true;
             normalizeds_with_all_sources.insert(normalized.clone());
         } else if !is_ignored && !is_errored && !has_missing_discriminator {
@@ -678,7 +664,19 @@ mod tests {
         all_normalizeds.insert("boulevard laurier".to_string());
         all_normalizeds.insert("ignored street".to_string());
 
-        let data_sources = create_test_data_sources();
+        let mut data_sources = create_test_data_sources();
+        data_sources.insert(
+            "RQRR".to_string(),
+            HashMap::from([(
+                "rue saint jean".to_string(),
+                create_test_parsed_street(
+                    "Rue Saint-Jean",
+                    "rue saint jean",
+                    Some("saint jean"),
+                    None,
+                ),
+            )]),
+        );
 
         // Create a test combined group with ignored street
         let mut combined_group = CombinedStreetGroup::new(66023);
@@ -743,7 +741,6 @@ mod tests {
             &data_sources,
             &combined_group,
             false, // stop_at_all_streets = false
-            false, // exclude_empty_sources = false
         );
 
         // Ignored street should be in the ignore set
@@ -762,8 +759,7 @@ mod tests {
                 &all_normalizeds,
                 &data_sources,
                 &combined_group,
-                true,  // stop_at_all_streets = true
-                false, // exclude_empty_sources = false
+                true, // stop_at_all_streets = true
             );
 
         // With stop_at_all_streets = true, all streets should be included (even ignored ones)
@@ -807,58 +803,57 @@ mod tests {
     }
 
     #[test]
-    fn test_categorize_normalizeds_with_exclude_empty_sources() {
-        let mut all_normalizeds = HashSet::new();
-        all_normalizeds.insert("rue saint jean".to_string());
-
-        // Create data sources where one is empty
-        let mut data_sources = HashMap::new();
-
-        let mut quebec_odonyms = HashMap::new();
-        quebec_odonyms.insert(
-            "rue saint jean".to_string(),
-            create_test_parsed_street("Rue Saint-Jean", "rue saint jean", Some("saint jean"), None),
-        );
-
-        let property_registry = HashMap::new(); // Empty source
-
-        data_sources.insert("Quebec Odonyms".to_string(), quebec_odonyms);
-        data_sources.insert("Property Registry".to_string(), property_registry);
-
-        let combined_group = CombinedStreetGroup::new(66023);
-
-        // Test with exclude_empty_sources = false (default behavior)
-        let (
-            _,
-            _,
-            _,
-            normalizeds_with_all_sources_false,
-            normalizeds_with_missing_sources_false,
-            _,
-        ) = categorize_normalizeds(
-            &all_normalizeds,
-            &data_sources,
-            &combined_group,
-            false,
-            false, // exclude_empty_sources = false
-        );
-
-        // With empty sources included, street should be missing from some sources
-        assert!(normalizeds_with_missing_sources_false.contains("rue saint jean"));
-        assert!(!normalizeds_with_all_sources_false.contains("rue saint jean"));
-
-        // Test with exclude_empty_sources = true
-        let (_, _, _, normalizeds_with_all_sources_true, normalizeds_with_missing_sources_true, _) =
-            categorize_normalizeds(
-                &all_normalizeds,
-                &data_sources,
-                &combined_group,
+    fn test_categorize_normalizeds_requires_rqrr_pr_and_osm() {
+        let street = || {
+            create_test_parsed_street("Rue Saint-Jean", "rue saint jean", Some("saint jean"), None)
+        };
+        for (sources, is_perfect_match) in [
+            (vec!["RQRR", "Property Registry", "OpenStreetMap"], true),
+            (
+                vec![
+                    "RQRR",
+                    "Property Registry",
+                    "OpenStreetMap",
+                    "Quebec Odonyms",
+                ],
+                true,
+            ),
+            (vec!["RQRR", "Property Registry"], false),
+            (
+                vec![
+                    "Property Registry",
+                    "OpenStreetMap",
+                    "Quebec Odonyms",
+                    "RQA",
+                ],
                 false,
-                true, // exclude_empty_sources = true
+            ),
+        ] {
+            let data_sources: AllParsedStreetsByDataSource = sources
+                .iter()
+                .map(|source| {
+                    (
+                        source.to_string(),
+                        HashMap::from([("rue saint jean".to_string(), street())]),
+                    )
+                })
+                .collect();
+            let (_, _, _, with_all_sources, with_missing_sources, _) = categorize_normalizeds(
+                &HashSet::from(["rue saint jean".to_string()]),
+                &data_sources,
+                &CombinedStreetGroup::new(66023),
+                false,
             );
-
-        // With empty sources excluded, street should be in all (non-empty) sources
-        assert!(normalizeds_with_all_sources_true.contains("rue saint jean"));
-        assert!(!normalizeds_with_missing_sources_true.contains("rue saint jean"));
+            assert_eq!(
+                with_all_sources.contains("rue saint jean"),
+                is_perfect_match,
+                "{sources:?}"
+            );
+            assert_eq!(
+                with_missing_sources.contains("rue saint jean"),
+                !is_perfect_match,
+                "{sources:?}"
+            );
+        }
     }
 }
