@@ -34,6 +34,9 @@ const App = (): JSX.Element => {
     const [error, setError] = React.useState<string>();
     // Result of the last OSM streets download
     const [osmStreetsDownloaded, setOsmStreetsDownloaded] = React.useState<ReplacedStreets[]>();
+    // Incremented after the difference of a street with the other source is ignored or no longer ignored
+    const [ignoredVersion, setIgnoredVersion] = React.useState(0);
+    const incrementIgnoredVersion = React.useCallback(() => setIgnoredVersion((v) => v + 1), []);
     const [zoom, setZoom] = React.useState(0);
     const [selectingOnMap, setSelectingOnMap] = React.useState(false);
     // Id of the RQRR road segment clicked on the map or found by the street search
@@ -176,6 +179,7 @@ const App = (): JSX.Element => {
                             source="osm"
                             id={osmStreetId}
                             osmStreetsVersion={osmStreetsDownloaded}
+                            onIgnoredChange={incrementIgnoredVersion}
                             onError={setError}
                         />
                         <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
@@ -186,6 +190,7 @@ const App = (): JSX.Element => {
                         source="rqrr"
                         id={segmentId}
                         osmStreetsVersion={osmStreetsDownloaded}
+                        onIgnoredChange={incrementIgnoredVersion}
                         onError={setError}
                     />
                 )}
@@ -226,6 +231,7 @@ const App = (): JSX.Element => {
                     }}
                     focusBounds={streetBounds}
                     onOsmStreetsDownloaded={setOsmStreetsDownloaded}
+                    ignoredVersion={ignoredVersion}
                     onError={setError}
                 />
             </main>

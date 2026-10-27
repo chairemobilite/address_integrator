@@ -68,6 +68,8 @@ type Props = {
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
+    /** Changed after the difference of a street is ignored or no longer ignored, to compare again */
+    ignoredVersion: number;
     onError: (message: string) => void;
 };
 
@@ -89,6 +91,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onDeselect,
     focusBounds,
     onOsmStreetsDownloaded,
+    ignoredVersion,
     onError,
 }) => {
     const mapRef = React.useRef<MapRef>(null);
@@ -107,7 +110,9 @@ const MunicipalityMap: React.FC<Props> = ({
               ? { source: 'rqrr', id: selectedSegmentId }
               : undefined;
     // Only the RQRR road segments differing from OSM are shown, under the OSM streets
-    const mismatches = useOsmMismatches(municipalityCodes, osmStreetsVersion, onError);
+    // Both versions only increase, so their sum changes with each of them
+    const comparisonVersion = osmStreetsVersion + ignoredVersion;
+    const mismatches = useOsmMismatches(municipalityCodes, comparisonVersion, onError);
 
     const selected: FeatureCollection = React.useMemo(
         () => ({
@@ -211,7 +216,7 @@ const MunicipalityMap: React.FC<Props> = ({
             <RqaStreetAddresses street={selectedStreet} onError={onError} />
             <EndpointGapMarkers
                 street={selectedStreet}
-                osmStreetsVersion={osmStreetsVersion}
+                osmStreetsVersion={comparisonVersion}
                 onError={onError}
             />
         </Map>

@@ -1,6 +1,7 @@
 import React, { JSX } from 'react';
 
 import { request } from '../socket.js';
+import IgnoreStreetDifference from './IgnoreStreetDifference.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
 
 /** Difference of a street with the other source (see `OsmMismatchReason` in rust/backend/src/db/rqrr/osm_mismatch_reason.rs) */
@@ -74,6 +75,8 @@ type Props = {
     id: number;
     /** Changes after each OSM streets download, to compare again */
     osmStreetsVersion: unknown;
+    /** Called after the difference of the street is ignored or no longer ignored */
+    onIgnoredChange: () => void;
     onError: (message: string) => void;
 };
 
@@ -82,15 +85,19 @@ type Props = {
  * @param props.source Source of the selected street
  * @param props.id Id of the selected street
  * @param props.osmStreetsVersion Changes after each OSM streets download
+ * @param props.onIgnoredChange Called after the difference of the street is ignored or no longer ignored
  * @param props.onError Called with the server error message
  */
 const OsmMismatchReasons = ({
     source,
     id,
     osmStreetsVersion,
+    onIgnoredChange,
     onError,
 }: Props): JSX.Element | null => {
     const [reasons, setReasons] = React.useState<OsmMismatchReason[]>([]);
+    // Incremented after the difference is ignored or no longer ignored, to compare again
+    const [ignoredVersion, setIgnoredVersion] = React.useState(0);
 
     React.useEffect(() => {
         setReasons([]);
@@ -102,10 +109,25 @@ const OsmMismatchReasons = ({
         return () => {
             current = false;
         };
-    }, [source, id, osmStreetsVersion, onError]);
+    }, [source, id, osmStreetsVersion, ignoredVersion, onError]);
 
+    const ignoreDifference = (
+        <IgnoreStreetDifference
+            source={source}
+            id={id}
+            // Same name or no named street nearby: only the geometry differs
+            hasGeometryDifference={reasons.some(
+                (reason) => reason.other_name === null || reason.other_name === reason.name
+            )}
+            onChange={() => {
+                setIgnoredVersion((version) => version + 1);
+                onIgnoredChange();
+            }}
+            onError={onError}
+        />
+    );
     if (reasons.length === 0) {
-        return null;
+        return ignoreDifference;
     }
     const other = source === 'rqrr' ? 'osm' : 'rqrr';
     return (
@@ -136,6 +158,7 @@ const OsmMismatchReasons = ({
                     </React.Fragment>
                 );
             })}
+            {ignoreDifference}
         </>
     );
 };
