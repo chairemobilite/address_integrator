@@ -367,6 +367,8 @@ The OSM button of the map (OpenStreetMap and road icons) downloads the OSM stree
 
 Each selected municipality has a « Rues combinées » section. Its « Valider les rues » button saves the streets whose normalized name is in RQRR, the property registry and OSM (perfect matches) to `combined_streets`, the same rule as the CLI, except those differing between RQRR and OSM until corrected or ignored, and shows how many streets are left to validate. Four lists follow, each street with its sources: the confirmed combined streets (green check mark, no RQRR / OSM difference), the streets in RQRR, PR and OSM but to check first (RQRR segments in parts more than 100 m apart, or ambiguous discriminator), with a « Confirmer » button, the streets in RQRR, PR and OSM but differing between RQRR and OSM (geometry or discriminator), the streets not in all of RQRR, PR and OSM (after a validation) and the ignored streets. A click selects the RQRR street and fits the map to its segments.
 
+The selected street shows its RQA address points (dark purple) and the points of its property registry units (pink).
+
 ### CLI Tools Reference
 
 | Tool                           | Purpose                                           | Example Usage                                                        |

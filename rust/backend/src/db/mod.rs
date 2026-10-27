@@ -44,6 +44,7 @@ pub mod rqrr {
 pub mod property_registry {
     pub mod connection;
     pub mod queries;
+    pub mod street_addresses;
 }
 
 pub mod combined {

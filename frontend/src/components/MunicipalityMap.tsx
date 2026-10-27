@@ -19,7 +19,7 @@ import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
 import OsmStreets, { OSM_STREETS_LAYER } from './OsmStreets.js';
-import RqaStreetAddresses from './RqaStreetAddresses.js';
+import StreetAddresses from './StreetAddresses.js';
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
 import { useOsmMismatches } from './useOsmMismatches.js';
 import type { Municipality } from './MunicipalitySearch.js';
@@ -213,7 +213,20 @@ const MunicipalityMap: React.FC<Props> = ({
                 differingOnly={errorsOnly}
                 onError={onError}
             />
-            <RqaStreetAddresses street={selectedStreet} onError={onError} />
+            <StreetAddresses
+                event="propertyRegistry.streetAddresses"
+                id="pr-street-addresses"
+                color="#e91e63"
+                street={selectedStreet}
+                onError={onError}
+            />
+            <StreetAddresses
+                event="rqa.streetAddresses"
+                id="rqa-street-addresses"
+                color="#4a148c"
+                street={selectedStreet}
+                onError={onError}
+            />
             <EndpointGapMarkers
                 street={selectedStreet}
                 osmStreetsVersion={comparisonVersion}

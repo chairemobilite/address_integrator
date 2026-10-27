@@ -6,16 +6,21 @@ import { request } from '../socket.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 
 type Props = {
+    /** Socket event returning the address points of the street, e.g. `rqa.streetAddresses` */
+    event: string;
+    /** Id of the map source, its layer id is followed by `-points` */
+    id: string;
+    color: string;
     /** Selected RQRR road segment or OSM street, none when nothing is selected */
     street?: { source: 'rqrr' | 'osm'; id: number };
     onError: (message: string) => void;
 };
 
 /**
- * RQA address points of the selected street (see `get_street_addresses_geojson`), as small dark dots showing
- * where the street really ends. Must be a child of the react-map-gl `Map`.
+ * Address points of the selected street in a source (see the `get_street_addresses_geojson` functions), as
+ * small dots showing where the street really ends. Must be a child of the react-map-gl `Map`.
  */
-const RqaStreetAddresses: React.FC<Props> = ({ street, onError }) => {
+const StreetAddresses: React.FC<Props> = ({ event, id, color, street, onError }) => {
     const [addresses, setAddresses] = React.useState<FeatureCollection>();
 
     React.useEffect(() => {
@@ -25,25 +30,21 @@ const RqaStreetAddresses: React.FC<Props> = ({ street, onError }) => {
         }
         // Ignore responses of streets replaced by a newer one
         let current = true;
-        request<FeatureCollection>('rqa.streetAddresses', street)
+        request<FeatureCollection>(event, street)
             .then((found) => current && setAddresses(found))
             .catch((e: Error) => onError(e.message));
         return () => {
             current = false;
         };
-    }, [street?.source, street?.id, onError]);
+    }, [event, street?.source, street?.id, onError]);
 
     return (
-        <Source
-            id="rqa-street-addresses"
-            type="geojson"
-            data={addresses ?? EMPTY_FEATURE_COLLECTION}
-        >
+        <Source id={id} type="geojson" data={addresses ?? EMPTY_FEATURE_COLLECTION}>
             <Layer
-                id="rqa-street-addresses-points"
+                id={`${id}-points`}
                 type="circle"
                 paint={{
-                    'circle-color': '#4a148c',
+                    'circle-color': color,
                     'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 18, 4],
                     'circle-stroke-color': '#fff',
                     'circle-stroke-width': 1,
@@ -53,4 +54,4 @@ const RqaStreetAddresses: React.FC<Props> = ({ street, onError }) => {
     );
 };
 
-export default RqaStreetAddresses;
+export default StreetAddresses;
