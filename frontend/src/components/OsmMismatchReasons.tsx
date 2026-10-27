@@ -20,7 +20,8 @@ const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
 
 /**
  * Text telling what differs and, for an OSM street, what to correct in OSM, e.g.
- * "Nom différent dans RQRR : « Chemin Boudreau (Cap-aux-Meules) ». Ajouter ref_name=Chemin Boudreau (Cap-aux-Meules)"
+ * "Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et ref_name=…".
+ * A missing discriminator is corrected as told by `missingDiscriminatorFix`.
  * @param reason Difference with the other source
  * @param source Source of the street
  */
@@ -40,12 +41,31 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
         source !== 'osm'
             ? ''
             : withoutDiscriminator === reason.name
-              ? `. Ajouter ref_name=${reason.other_name}`
+              ? ''
               : // Same letters: only the spelling (e.g. the case of the determinant) is to correct
                 withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
                 ? `. Corriger name=${withoutDiscriminator}${refName}`
                 : `. Corriger name=${withoutDiscriminator}${refName}, ou garder le nom usuel avec official_name=${withoutDiscriminator}`;
     return `Nom différent : ${own} « ${reason.name} », ${other} « ${reason.other_name} »${fix}`;
+};
+
+/**
+ * Correction of the OSM street whose name lacks only the RQRR discriminator, null otherwise
+ * @param reason Difference with the other source
+ * @param source Source of the selected street
+ */
+export const missingDiscriminatorFix = (
+    reason: OsmMismatchReason,
+    source: 'rqrr' | 'osm'
+): string | null => {
+    if (reason.other_name === null) {
+        return null;
+    }
+    const [rqrrName, osmName] =
+        source === 'rqrr' ? [reason.name, reason.other_name] : [reason.other_name, reason.name];
+    return rqrrName !== osmName && rqrrName.replace(/ \([^)]*\)$/, '') === osmName
+        ? `Inscrire « ${rqrrName} » dans le tag ref_name dans OSM pour corriger.`
+        : null;
 };
 
 type Props = {
@@ -104,6 +124,11 @@ const OsmMismatchReasons = ({
                 return (
                     <React.Fragment key={reason.name}>
                         <p className="error">{describeOsmMismatch(reason, source)}</p>
+                        {missingDiscriminatorFix(reason, source) && (
+                            <p className="error">
+                                <small>{missingDiscriminatorFix(reason, source)}</small>
+                            </p>
+                        )}
                         <ParsedStreetsTable
                             streets={rows.map((row) => row.street)}
                             sources={rows.map((row) => SOURCE_LABELS[row.source])}

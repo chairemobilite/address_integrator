@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { describeOsmMismatch } from '../components/OsmMismatchReasons.js';
+import { describeOsmMismatch, missingDiscriminatorFix } from '../components/OsmMismatchReasons.js';
 
 describe('describeOsmMismatch', () => {
     test.each([
@@ -12,7 +12,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
             },
             expected:
-                'Nom différent : OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) ». Ajouter ref_name=Chemin Boudreau (Cap-aux-Meules)',
+                'Nom différent : OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) »',
         },
         {
             source: 'osm' as const,
@@ -70,5 +70,45 @@ describe('describeOsmMismatch', () => {
         expect(describeOsmMismatch({ ...reason, street: null, other_street: null }, source)).toBe(
             expected
         );
+    });
+});
+
+describe('missingDiscriminatorFix', () => {
+    const reason = (name: string, other_name: string) => ({
+        name,
+        other_name,
+        outside_meters: null,
+        street: null,
+        other_street: null,
+    });
+    test.each([
+        {
+            source: 'osm' as const,
+            name: 'Chemin Boudreau',
+            other: 'Chemin Boudreau (Cap-aux-Meules)',
+            expected:
+                'Inscrire « Chemin Boudreau (Cap-aux-Meules) » dans le tag ref_name dans OSM pour corriger.',
+        },
+        {
+            source: 'rqrr' as const,
+            name: 'Chemin Boudreau (Cap-aux-Meules)',
+            other: 'Chemin Boudreau',
+            expected:
+                'Inscrire « Chemin Boudreau (Cap-aux-Meules) » dans le tag ref_name dans OSM pour corriger.',
+        },
+        {
+            source: 'osm' as const,
+            name: 'Chemin Principal',
+            other: 'Route 199 (Fatima)',
+            expected: null,
+        },
+        {
+            source: 'osm' as const,
+            name: 'Rue De Lorimier',
+            other: 'Rue de Lorimier',
+            expected: null,
+        },
+    ])('$source $name', ({ source, name, other, expected }) => {
+        expect(missingDiscriminatorFix(reason(name, other), source)).toBe(expected);
     });
 });
