@@ -7,6 +7,7 @@ import type SplitPanel from '@awesome.me/webawesome/dist/components/split-panel/
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import BilingualTerritories from './components/BilingualTerritories.js';
+import CombinedStreets from './components/CombinedStreets.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
@@ -173,6 +174,15 @@ const App = (): JSX.Element => {
                         onSelect={selectStreet}
                     />
                 )}
+                {municipalities.map((m) => (
+                    <CombinedStreets
+                        key={m.code_int}
+                        municipalityCode={m.code_int}
+                        municipalityName={m.name}
+                        onSelect={selectStreet}
+                        onError={setError}
+                    />
+                ))}
                 {osmStreetId !== undefined && (
                     <>
                         <OsmMismatchReasons
