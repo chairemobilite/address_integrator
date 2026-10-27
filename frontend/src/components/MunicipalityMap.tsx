@@ -131,7 +131,7 @@ const MunicipalityMap: React.FC<Props> = ({
 
     React.useEffect(() => {
         if (focusBounds) {
-            mapRef.current?.fitBounds(focusBounds, { padding: 40, maxZoom: 17 });
+            mapRef.current?.fitBounds(focusBounds, { padding: 40, maxZoom: 17, animate: false });
         }
     }, [focusBounds]);
 
