@@ -18,7 +18,8 @@ route, autoroute, etc.); "street name" is used as its common synonym, and the co
 - **Manual work only where needed**: everything that can be detected automatically is; the user
   decides only the ambiguous cases, in the web UI. A street whose normalized name is in RQRR, the
   property registry and OSM (perfect match) is added to `combined_streets` automatically
-  (`REQUIRED_SOURCES`); its presence in the other sources (Odonymie Québec, DGEQ, RQA) is recorded
+  (`REQUIRED_SOURCES`), unless one of its RQRR segments or OSM streets differs from the other source
+  (missing discriminator, ends too far apart) and is not corrected or ignored; its presence in the other sources (Odonymie Québec, DGEQ, RQA) is recorded
   but not required. DGEQ is only used to find missing addresses, and ODA is not used, being still
   incomplete in Quebec.
 - **Traceability**: every decision is kept (validation table) so the method and its results can be

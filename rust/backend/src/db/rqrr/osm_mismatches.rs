@@ -8,7 +8,7 @@
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::Row;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use super::connection::get_full_table_name;
 use super::ignored_differences::ignored_ids_sql;
@@ -115,4 +115,35 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         }
     }
     Ok(mismatches)
+}
+
+/// Matching keys (see `street_key`) of the street names of the municipality having a RQRR road segment
+/// or an OSM street that differs from the other source (see `get_osm_mismatches`)
+pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<String>> {
+    let mismatches = get_osm_mismatches(municipality_code).await?;
+    let rqrr_side = |side: &str| {
+        format!(
+            "SELECT odonyme_recompose_normal_{side} AS name FROM {} \
+             WHERE id = ANY($1) AND municipality_code_{side} = $3 AND NOT {}",
+            get_full_table_name(),
+            is_excluded_sql(side)
+        )
+    };
+    let query = format!(
+        "{} UNION {} UNION SELECT COALESCE(ref_name, name) FROM {} WHERE id = ANY($2)",
+        rqrr_side("gauche"),
+        rqrr_side("droite"),
+        get_full_streets_table()
+    );
+    let rows = sqlx::query(&query)
+        .bind(&mismatches.rqrr_ids)
+        .bind(&mismatches.osm_ids)
+        .bind(municipality_code)
+        .fetch_all(&get_shared_pool(None).await)
+        .await?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| row.get::<Option<String>, _>(0))
+        .map(|name| street_key(&name, municipality_code))
+        .collect())
 }

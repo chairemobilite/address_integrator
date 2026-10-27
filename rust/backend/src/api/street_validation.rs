@@ -12,6 +12,7 @@ use crate::cli::street_validation::combine_data_manager::{
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::queries::get_combined_streets_by_municipality;
+use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
@@ -63,6 +64,15 @@ pub struct StartSummary {
     summary: SessionSummary,
     /// Perfect matches saved automatically at start
     saved_perfect_matches: usize,
+}
+
+/// Combined street of `combinedStreets.list`
+#[derive(Debug, Serialize)]
+pub struct ListedCombinedStreet {
+    #[serde(flatten)]
+    street: CombinedStreet,
+    /// No RQRR road segment or OSM street of this name differs from the other source
+    confirmed: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -140,11 +150,16 @@ async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Re
 }
 
 /// Combined streets of the municipality, except the ignored and errored ones, sorted by normalized name
-async fn combined_streets(code: i32) -> Result<Vec<CombinedStreet>> {
+async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     let streets = get_combined_streets_by_municipality(code).await?;
+    let mismatched_keys = get_osm_mismatched_keys(code).await?;
     Ok(streets
         .into_iter()
         .filter(|street| !street.is_ignored && !street.is_errored)
+        .map(|street| ListedCombinedStreet {
+            confirmed: !mismatched_keys.contains(&street.normalized),
+            street,
+        })
         .collect())
 }
 

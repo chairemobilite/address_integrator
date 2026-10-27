@@ -71,7 +71,8 @@ pub struct StreetDetail {
 #[derive(Debug, Serialize)]
 pub struct SessionSummary {
     pub municipality_code: i32,
-    /// Streets in all sources and not saved yet (saved with `save_perfect_matches`)
+    /// Streets in all the required sources and not saved yet (saved with `save_perfect_matches`, except
+    /// those differing between RQRR and OSM)
     pub perfect_matches_to_save: usize,
     /// Streets left to validate, in validation order
     pub queue: Vec<StreetSummary>,
@@ -202,7 +203,7 @@ impl ValidationSession {
             .perfect_matches_to_save(&self.categories())
             .into_iter()
             .collect();
-        process_perfect_matches(
+        let saved = process_perfect_matches(
             &to_save,
             &self.all_parsed_streets_by_data_source,
             &self.all_streets_by_data_source,
@@ -211,7 +212,7 @@ impl ValidationSession {
         )
         .await?;
         self.reload().await?;
-        Ok(to_save.len())
+        Ok(saved)
     }
 
     /// Streets whose name in any source contains `query`, among the possible match targets

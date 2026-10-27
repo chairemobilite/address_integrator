@@ -5,15 +5,18 @@ use std::collections::HashSet;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::ValidationData;
+use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
-/// Save the streets present in all the required sources (perfect matches)
+/// Save the streets present in all the required sources (perfect matches), except those with a RQRR
+/// road segment or an OSM street differing from the other source, until corrected or ignored
+/// Returns the number of streets added
 pub async fn process_perfect_matches(
     normalizeds_with_all_sources: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     all_streets_by_data_source: &AllStreetsByDataSource,
     municipality_code: i32,
     existing_data: &CombinedStreetGroup,
-) -> Result<()> {
+) -> Result<usize> {
     println!("\n{}", "Processing perfect matches...".bold().green());
     println!(
         "   Found {} streets present in RQRR, Property Registry and OpenStreetMap",
@@ -29,10 +32,19 @@ pub async fn process_perfect_matches(
     let mut new_streets_added = 0;
     let mut existing_streets_skipped = 0;
     let mut needs_correction_skipped = 0;
+    let osm_mismatched_keys = get_osm_mismatched_keys(municipality_code).await?;
 
     // Process each perfect match
     for (idx, normalized) in sorted_normalizeds_with_all_sources.iter().enumerate() {
-        if existing_data.has_combined(normalized) {
+        if osm_mismatched_keys.contains(normalized) {
+            println!(
+                "   [{}/{}] {} Skipping street differing between RQRR and OSM: {}",
+                idx + 1,
+                normalizeds_with_all_sources.len(),
+                "⚠️".yellow(),
+                normalized.yellow()
+            );
+        } else if existing_data.has_combined(normalized) {
             existing_streets_skipped += 1;
             println!(
                 "   [{}/{}] Street already exists: {}",
@@ -102,7 +114,7 @@ pub async fn process_perfect_matches(
         );
     }
 
-    Ok(())
+    Ok(new_streets_added)
 }
 
 /// Collect all source-specific street names for a given normalized street name

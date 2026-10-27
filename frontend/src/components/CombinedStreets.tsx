@@ -16,11 +16,15 @@ export type CombinedStreet = {
     is_in_osm: boolean;
     is_in_qo: boolean;
     is_in_dgeq: boolean;
+    /** No RQRR road segment or OSM street of this name differs from the other source */
+    confirmed: boolean;
 };
 
 /** Fields used here of the `streetValidation.start` summary (rust/backend/src/api/street_validation.rs) */
 type StartSummary = {
     saved_perfect_matches: number;
+    /** Perfect matches not saved, differing between RQRR and OSM */
+    perfect_matches_to_save: number;
     queue: unknown[];
 };
 
@@ -119,6 +123,7 @@ const CombinedStreets = ({
             {summary && (
                 <p>
                     {summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM),{' '}
+                    {summary.perfect_matches_to_save} en attente d'une correction RQRR / OSM,{' '}
                     {summary.queue.length} à valider
                 </p>
             )}
@@ -130,6 +135,16 @@ const CombinedStreets = ({
                             disabled={!street.rqrr_name}
                             onClick={() => street.rqrr_name && select(street.rqrr_name)}
                         >
+                            <span
+                                className="combined-street-confirmed"
+                                title={
+                                    street.confirmed
+                                        ? 'Confirmée : aucune différence RQRR / OSM'
+                                        : 'Différence RQRR / OSM à corriger ou ignorer'
+                                }
+                            >
+                                {street.confirmed ? '✓' : ''}
+                            </span>
                             {street.rqrr_name ?? street.corrected ?? street.normalized}
                             <small>{combinedStreetSources(street).join(' ')}</small>
                         </button>

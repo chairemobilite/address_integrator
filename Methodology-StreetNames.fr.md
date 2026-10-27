@@ -21,7 +21,9 @@ autoroute, etc.); « nom de rue » en est le synonyme courant. Le code utilise l
 - **Travail manuel seulement là où c'est nécessaire** : tout ce qui peut être détecté
   automatiquement l'est; l'utilisateur ne tranche que les cas ambigus, dans l'interface web. Une rue
   dont l'odonyme normalisé est dans le RQRR, le rôle foncier et OSM (correspondance parfaite) est
-  ajoutée automatiquement à `combined_streets` (`REQUIRED_SOURCES`); sa présence dans les autres
+  ajoutée automatiquement à `combined_streets` (`REQUIRED_SOURCES`), sauf si un de ses segments
+  RQRR ou une de ses rues OSM diffère de l'autre source (discriminant manquant, extrémités trop
+  éloignées) sans être corrigé ou ignoré; sa présence dans les autres
   sources (Odonymie Québec, DGEQ, RQA) est enregistrée, mais pas requise. Le DGEQ sert seulement à
   trouver des adresses manquantes, et l'ODA n'est pas utilisée, car encore incomplète au Québec.
 - **Traçabilité** : chaque décision est conservée (table de validation) afin que la méthode et ses

@@ -180,3 +180,8 @@ body,
     margin-left: auto;
     color: var(--wa-color-text-quiet, #666);
 }
+
+.combined-street-confirmed {
+    width: 1em;
+    color: var(--wa-color-success-on-quiet, green);
+}
