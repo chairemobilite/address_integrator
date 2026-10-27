@@ -134,6 +134,10 @@ partie spécifique, `Voie` seul n'est jamais officiel, et les noms contenant `Sa
 `Voie` sont de vrais noms (`Lac-Sans-Nom, Chemin du`, `Privé, Chemin des` à Sainte-Hedwidge,
 `Voie, Rue de la` à Lévis).
 
+**Liaisons maritimes RQRR.** Les 99 segments classés `Liaison maritime` (`classification_routiere`) ne
+sont pas des rues : comme les segments sans nom, ils restent dans la table RQRR, mais sont exclus de la
+carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config.rs`).
+
 ## Étapes
 
 ### 1. Noms OSM comparés au RQRR et à Odonymie Québec

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shared::config::RQRR_UNNAMED_ODONYMS;
+use shared::config::{RQRR_EXCLUDED_CLASSIFICATIONS, RQRR_UNNAMED_ODONYMS};
 use sqlx::Row;
 
 use super::connection::get_full_table_name;
@@ -14,18 +14,27 @@ pub(super) fn name_without_discriminator_sql(side: &str) -> String {
     )
 }
 
-/// SQL condition true when the odonym of a side is a placeholder for an unnamed road
-/// * `side` - "gauche" or "droite"
-pub(crate) fn is_unnamed_sql(side: &str) -> String {
-    let names = RQRR_UNNAMED_ODONYMS
+/// SQL list of quoted values, e.g. `'a', 'b'`
+fn sql_list(values: &[&str]) -> String {
+    values
         .iter()
-        .map(|name| format!("'{}'", name.replace('\'', "''")))
+        .map(|value| format!("'{}'", value.replace('\'', "''")))
         .collect::<Vec<_>>()
-        .join(", ");
-    format!("LOWER(odonyme_recompose_normal_{side}) IN ({names})")
+        .join(", ")
 }
 
-/// Get the road segments with a side in one of the municipalities, except those unnamed on both sides, as a GeoJSON FeatureCollection (WGS84,
+/// SQL condition true when a side is excluded from the map and the analyses: its odonym is a
+/// placeholder for an unnamed road, or the segment is not a street (ferry link)
+/// * `side` - "gauche" or "droite"
+pub(crate) fn is_excluded_sql(side: &str) -> String {
+    format!(
+        "(LOWER(odonyme_recompose_normal_{side}) IN ({}) OR classification_routiere IN ({}))",
+        sql_list(&RQRR_UNNAMED_ODONYMS),
+        sql_list(&RQRR_EXCLUDED_CLASSIFICATIONS)
+    )
+}
+
+/// Get the road segments with a side in one of the municipalities, except those excluded on both sides, as a GeoJSON FeatureCollection (WGS84,
 /// not simplified) with the segment key, the odonyms (with and without discriminator) and the municipalities of
 /// each side, and the one-way direction (`sens_circulation`) as properties
 pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<String> {
@@ -58,8 +67,8 @@ pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<Str
         name_without_discriminator_sql("gauche"),
         name_without_discriminator_sql("droite"),
         get_full_table_name(),
-        is_unnamed_sql("gauche"),
-        is_unnamed_sql("droite"),
+        is_excluded_sql("gauche"),
+        is_excluded_sql("droite"),
     );
     let row = sqlx::query(&query)
         .bind(municipality_codes)
@@ -112,7 +121,7 @@ fn street_name_locations_query(condition: &str, order: &str) -> String {
              WHERE NOT {}",
             name_without_discriminator_sql(side),
             get_full_table_name(),
-            is_unnamed_sql(side)
+            is_excluded_sql(side)
         )
     };
     format!(
@@ -172,7 +181,7 @@ pub async fn get_names_differing_by_discriminator(
     Ok(rows.iter().map(street_name_location).collect())
 }
 
-/// Get the distinct street names of the municipality, except the unnamed placeholders, sorted by name
+/// Get the distinct street names of the municipality, except the excluded ones (unnamed placeholders, ferry links), sorted by name
 pub async fn get_street_names(municipality_code: i32) -> Result<Vec<StreetNameLocation>> {
     let pool = get_shared_pool(None).await;
     let rows = sqlx::query(&street_name_locations_query("code = $1", "name"))

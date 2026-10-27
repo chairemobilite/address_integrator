@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use super::connection::get_full_table_name;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_mismatch_reason::StreetSource;
-use super::queries::{is_unnamed_sql, name_without_discriminator_sql};
+use super::queries::{is_excluded_sql, name_without_discriminator_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 use crate::utils::street_names::{normalize_street_name, parse_street};
@@ -61,7 +61,7 @@ struct SourceStreetName {
 }
 
 /// Distinct street names of the municipality in each source: the RQRR names of the sides in the
-/// municipality, except the unnamed ones, and the OSM names
+/// municipality, except the excluded ones (unnamed, ferry links), and the OSM names
 async fn street_names(municipality_code: i32) -> Result<Vec<SourceStreetName>> {
     let pool = get_shared_pool(None).await;
     let rqrr_side = |side: &str| {
@@ -70,7 +70,7 @@ async fn street_names(municipality_code: i32) -> Result<Vec<SourceStreetName>> {
              WHERE municipality_code_{side} = $1 AND NOT {}",
             name_without_discriminator_sql(side),
             get_full_table_name(),
-            is_unnamed_sql(side)
+            is_excluded_sql(side)
         )
     };
     let query = format!(

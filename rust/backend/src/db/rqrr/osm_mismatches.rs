@@ -14,7 +14,7 @@ use super::connection::get_full_table_name;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::StreetSource;
-use super::queries::is_unnamed_sql;
+use super::queries::is_excluded_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
@@ -41,7 +41,7 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             "SELECT id, odonyme_recompose_normal_{side} AS name, geog FROM {} \
              WHERE municipality_code_{side} = $1 AND NOT {}",
             get_full_table_name(),
-            is_unnamed_sql(side)
+            is_excluded_sql(side)
         )
     };
     let (gauche, droite, osm) = (

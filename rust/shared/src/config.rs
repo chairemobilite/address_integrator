@@ -559,6 +559,12 @@ pub static RQRR_UNNAMED_ODONYMS: [&str; 1] = [
     "voie", // RQRR 2026: 17 773 segments, in 625 municipalities
 ];
 
+/// RQRR `classification_routiere` values of segments that are not streets (ferry links): like the
+/// unnamed segments, they stay in the RQRR table but are excluded from the map and from the analyses
+pub static RQRR_EXCLUDED_CLASSIFICATIONS: [&str; 1] = [
+    "Liaison maritime", // RQRR 2026: 99 segments
+];
+
 pub static STREET_NUMBER_SUFFIXES: [&str; 7] = [
     "e", "er", "re", // French
     "th", "st", "nd", "rd", // English

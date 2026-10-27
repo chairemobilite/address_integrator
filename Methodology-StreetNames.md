@@ -130,6 +130,10 @@ each) may be real names and are checked case by case. Odonymie Québec has no su
 names containing `Sans Nom`, `Privé` or `Voie` are real names (`Lac-Sans-Nom, Chemin du`,
 `Privé, Chemin des` in Sainte-Hedwidge, `Voie, Rue de la` in Lévis).
 
+**RQRR ferry links.** The 99 segments classified `Liaison maritime` (`classification_routiere`) are not
+streets: like the unnamed segments, they stay in the RQRR table but are excluded from the map and from
+every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config.rs`).
+
 ## Steps
 
 ### 1. OSM names against RQRR and Odonymie Québec
