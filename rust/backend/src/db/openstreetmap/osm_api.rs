@@ -1,0 +1,99 @@
+//! Download the OSM streets of a small area from the main OSM API (`/api/0.6/map`), the one used by
+//! the editors. It answers in a second when Overpass is overloaded, but only for areas up to 0.25
+//! square degree and 50 000 nodes, and only for editing-like use, not for whole imports.
+
+use anyhow::{Context, Result};
+use reqwest::Client;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+use super::municipality_polygon::STREET_HIGHWAYS;
+use super::streets_import::Bounds;
+
+/// Main OSM API URL of the map call
+const OSM_API_MAP_URL: &str = "https://api.openstreetmap.org/api/0.6/map.json";
+
+/// Download the named streets within the bounds, as an Overpass `out geom` response so
+/// `parse_streets` can read it
+pub async fn fetch_streets_in_bounds(
+    client: &Client,
+    [west, south, east, north]: Bounds,
+) -> Result<String> {
+    let response = client
+        .get(format!(
+            "{OSM_API_MAP_URL}?bbox={west},{south},{east},{north}"
+        ))
+        .send()
+        .await
+        .context("Failed to send request to the OSM API")?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(anyhow::anyhow!("OSM API request failed ({status}): {body}"));
+    }
+    let map: Value = response
+        .json()
+        .await
+        .context("Failed to parse the OSM API response as JSON")?;
+    Ok(streets_as_overpass(&map).to_string())
+}
+
+/// Named street ways of an OSM API map response, each with the `geometry` of its nodes, in an
+/// Overpass response
+fn streets_as_overpass(map: &Value) -> Value {
+    let elements = map["elements"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let nodes: HashMap<i64, Value> = elements
+        .iter()
+        .filter(|e| e["type"] == "node")
+        .filter_map(|n| Some((n["id"].as_i64()?, json!({"lat": n["lat"], "lon": n["lon"]}))))
+        .collect();
+    let highways: Vec<&str> = STREET_HIGHWAYS.split('|').collect();
+    let ways: Vec<Value> = elements
+        .iter()
+        .filter(|e| {
+            e["type"] == "way"
+                && e["tags"]["name"].is_string()
+                && e["tags"]["highway"]
+                    .as_str()
+                    .is_some_and(|h| highways.contains(&h))
+        })
+        .map(|way| {
+            let geometry: Vec<&Value> = way["nodes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| nodes.get(&id.as_i64()?))
+                .collect();
+            json!({"type": "way", "id": way["id"], "tags": way["tags"], "geometry": geometry})
+        })
+        .collect();
+    json!({ "elements": ways })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_streets_as_overpass() {
+        let map = json!({"elements": [
+            {"type": "node", "id": 1, "lat": 47.0, "lon": -61.0},
+            {"type": "node", "id": 2, "lat": 47.1, "lon": -61.1},
+            {"type": "way", "id": 10, "nodes": [1, 2], "tags": {"highway": "primary", "name": "Chemin Principal"}},
+            {"type": "way", "id": 11, "nodes": [1, 2], "tags": {"highway": "footway", "name": "Sentier"}},
+            {"type": "way", "id": 12, "nodes": [1, 2], "tags": {"highway": "residential"}},
+        ]});
+        assert_eq!(
+            streets_as_overpass(&map),
+            json!({"elements": [{
+                "type": "way",
+                "id": 10,
+                "tags": {"highway": "primary", "name": "Chemin Principal"},
+                "geometry": [{"lat": 47.0, "lon": -61.0}, {"lat": 47.1, "lon": -61.1}],
+            }]})
+        );
+    }
+}

@@ -17,6 +17,7 @@ use crate::db::openstreetmap::connection::{
 use crate::db::openstreetmap::municipality_polygon::{
     build_streets_query_by_polygons, keep_streets_in_municipality, municipality_outer_rings,
 };
+use crate::db::openstreetmap::osm_api::fetch_streets_in_bounds;
 
 /// Required by overpass-api.de since ~Apr 2026: scripts must identify themselves with a
 /// non-stock User-Agent (<https://github.com/drolbr/Overpass-API/issues/791>).
@@ -272,6 +273,51 @@ pub async fn replace_osm_streets(municipality_code: i32) -> Result<usize> {
     insert_streets(&mut transaction, &streets, REPLACE_BATCH_SIZE).await?;
     transaction.commit().await?;
     Ok(streets.len())
+}
+
+/// Map bounds in degrees: west, south, east, north
+pub type Bounds = [f64; 4];
+
+/// Download the OSM streets within the bounds from the main OSM API, and replace those of each
+/// municipality crossing the bounds (or moved into them) in one transaction. For when Overpass times
+/// out or limits the requests; the bounds must be small enough for the OSM API (see `osm_api`).
+/// Returns the number of streets downloaded per municipality.
+pub async fn replace_osm_streets_in_bounds(
+    municipality_codes: &[i32],
+    [west, south, east, north]: Bounds,
+) -> Result<Vec<(i32, usize)>> {
+    let client = overpass_client(REPLACE_TIMEOUT_SECONDS)?;
+    let fetched = fetch_streets_in_bounds(&client, [west, south, east, north]).await?;
+
+    let pool = get_shared_pool(None).await;
+    let mut transaction = pool.begin().await?;
+    let mut replaced = Vec::with_capacity(municipality_codes.len());
+    for &municipality_code in municipality_codes {
+        let streets = keep_streets_in_municipality(
+            parse_streets(&fetched, Some(municipality_code))?,
+            municipality_code,
+        )
+        .await?;
+        let osm_ids: Vec<&str> = streets.iter().map(|s| s.record.osm_id.as_str()).collect();
+        sqlx::query(&format!(
+            r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1
+               AND (ST_Intersects(geog, ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography) OR osm_id = ANY($6))"#,
+            get_schema(),
+            get_streets_table()
+        ))
+        .bind(municipality_code)
+        .bind(west)
+        .bind(south)
+        .bind(east)
+        .bind(north)
+        .bind(&osm_ids)
+        .execute(&mut *transaction)
+        .await?;
+        insert_streets(&mut transaction, &streets, REPLACE_BATCH_SIZE).await?;
+        replaced.push((municipality_code, streets.len()));
+    }
+    transaction.commit().await?;
+    Ok(replaced)
 }
 
 /// Insert a batch of streets records

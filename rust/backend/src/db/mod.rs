@@ -23,6 +23,7 @@ pub mod dgeq {
 pub mod openstreetmap {
     pub mod connection;
     pub mod municipality_polygon;
+    pub mod osm_api;
     pub mod queries;
     pub mod streets_import;
 }

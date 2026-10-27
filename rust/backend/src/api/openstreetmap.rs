@@ -1,11 +1,13 @@
 use anyhow::Context;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::Status;
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
-use crate::db::openstreetmap::streets_import::replace_osm_streets;
+use crate::db::openstreetmap::streets_import::{
+    replace_osm_streets, replace_osm_streets_in_bounds, Bounds,
+};
 use crate::utils::street_names::parse_street;
 
 /// Register the OpenStreetMap socket events on a connected socket
@@ -14,6 +16,15 @@ pub fn register(socket: &SocketRef) {
         "osm.replaceStreets",
         async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(replace_streets(&codes).await)).ok();
+        },
+    );
+    socket.on(
+        "osm.replaceStreetsInBounds",
+        async |Data(area): Data<StreetsArea>, ack: AckSender| {
+            ack.send(&Status::from(
+                replace_streets_in_bounds(&area.municipality_codes, area.bounds).await,
+            ))
+            .ok();
         },
     );
     socket.on(
@@ -106,4 +117,27 @@ async fn replace_streets(codes: &[i32]) -> anyhow::Result<Vec<ReplacedStreets>> 
         });
     }
     Ok(replaced)
+}
+
+/// Map bounds of the selected municipalities
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StreetsArea {
+    municipality_codes: Vec<i32>,
+    bounds: Bounds,
+}
+
+/// Download the OSM streets within the map bounds and replace them for the municipalities
+async fn replace_streets_in_bounds(
+    codes: &[i32],
+    bounds: Bounds,
+) -> anyhow::Result<Vec<ReplacedStreets>> {
+    Ok(replace_osm_streets_in_bounds(codes, bounds)
+        .await?
+        .into_iter()
+        .map(|(municipality_code, streets)| ReplacedStreets {
+            municipality_code,
+            streets,
+        })
+        .collect())
 }

@@ -363,7 +363,7 @@ cd rust && cargo run --release --bin api-server  # terminal 1
 yarn build:dev                                    # terminal 2, then open the URL printed by Vite
 ```
 
-The OSM button of the map (OpenStreetMap and road icons) downloads the OSM streets of the selected municipalities from Overpass (`OVERPASS_API_URL`) and replaces their streets, with their geometry and localized tags, in the OSM streets table. The OSM addresses are kept.
+The OSM button of the map (OpenStreetMap and road icons) downloads the OSM streets of the selected municipalities from Overpass (`OVERPASS_API_URL`) and replaces their streets, with their geometry and localized tags, in the OSM streets table. The OSM addresses are kept. The next button (OpenStreetMap and crop icons), shown when the map is zoomed in enough (0.25 square degree at most), downloads only the streets within the map bounds from the main OSM API, the one used by the editors, for when Overpass times out or refuses too many requests.
 
 ### CLI Tools Reference
 
