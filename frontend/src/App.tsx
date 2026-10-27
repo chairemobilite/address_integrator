@@ -5,6 +5,7 @@ import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js';
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
+import AddressCounts from './components/AddressCounts.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
 import CombinedStreets from './components/CombinedStreets.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
@@ -180,17 +181,21 @@ const App = (): JSX.Element => {
                             onIgnoredChange={incrementIgnoredVersion}
                             onError={setError}
                         />
+                        <AddressCounts source="osm" id={osmStreetId} onError={setError} />
                         <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
                     </>
                 )}
                 {segmentId !== undefined && (
-                    <OsmMismatchReasons
-                        source="rqrr"
-                        id={segmentId}
-                        osmStreetsVersion={osmStreetsDownloaded}
-                        onIgnoredChange={incrementIgnoredVersion}
-                        onError={setError}
-                    />
+                    <>
+                        <OsmMismatchReasons
+                            source="rqrr"
+                            id={segmentId}
+                            osmStreetsVersion={osmStreetsDownloaded}
+                            onIgnoredChange={incrementIgnoredVersion}
+                            onError={setError}
+                        />
+                        <AddressCounts source="rqrr" id={segmentId} onError={setError} />
+                    </>
                 )}
                 {segmentId !== undefined && (
                     <RoadSegmentAttributes

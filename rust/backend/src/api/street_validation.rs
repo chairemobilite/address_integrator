@@ -5,12 +5,13 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-use super::Status;
+use super::{SelectedStreet, Status};
 use crate::cli::street_validation::combine_data_manager::{
     save_errored_street, save_ignored_street, save_missing_discriminator_street,
 };
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
+use crate::db::combined::address_counts::get_address_counts;
 use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
@@ -83,7 +84,7 @@ pub struct ActionRequest {
 }
 
 /// Register the street validation socket events on a connected socket. Every event except
-/// `streetValidation.start` and `combinedStreets.list` applies to the municipality of the last start.
+/// `streetValidation.start` and the `combinedStreets.*` events applies to the municipality of the last start.
 /// `streetValidation.start` saves the perfect matches, and emits `streetValidation.progress` (message)
 /// while a municipality is loading.
 pub fn register(socket: &SocketRef) {
@@ -91,6 +92,14 @@ pub fn register(socket: &SocketRef) {
         "combinedStreets.list",
         async |Data(code): Data<i32>, ack: AckSender| {
             ack.send(&Status::from(combined_streets(code).await)).ok();
+        },
+    );
+
+    socket.on(
+        "combinedStreets.addressCounts",
+        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+            let counts = get_address_counts(street.source, street.id).await;
+            ack.send(&Status::from(counts)).ok();
         },
     );
 
