@@ -17,6 +17,10 @@ use crate::db::combined::queries::{
 use crate::db::get_shared_pool;
 use crate::utils::street_names::parse_street;
 
+/// Details of the validation of a perfect match saved automatically
+pub const PERFECT_MATCH_DETAILS: &str =
+    "Perfect match in RQRR, Property Registry and OpenStreetMap";
+
 /// How a street is linked to another (target) street
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -170,7 +174,7 @@ impl ValidationData<'_> {
             normalized,
             None,
             id,
-            "Perfect match in RQRR, Property Registry and OpenStreetMap",
+            PERFECT_MATCH_DETAILS,
         );
         upsert_validation_with_connection(&validation, &mut tx).await?;
         tx.commit().await?;

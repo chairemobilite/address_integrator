@@ -5,10 +5,49 @@ use std::collections::HashSet;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::ValidationData;
+use crate::db::rqrr::split_streets::get_split_street_keys;
 
-/// Save the streets present in all the required sources (perfect matches), except those with a RQRR
-/// road segment or an OSM street differing from the other source (`osm_mismatched_keys`, see
-/// `get_osm_mismatched_keys`), until corrected or ignored
+/// Normalized names of the RQRR streets with a discriminator whose name without discriminator is in
+/// a source: the street may have been split in several streets, or merged with another one
+pub fn discriminator_ambiguous_keys(
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+) -> HashSet<String> {
+    let Some(rqrr) = all_parsed_streets_by_data_source.get("RQRR") else {
+        return HashSet::new();
+    };
+    rqrr.values()
+        .filter(|street| {
+            street
+                .discriminator_normalized
+                .as_ref()
+                .and_then(|d| street.normalized.strip_suffix(&format!(" ({d})")))
+                .is_some_and(|base| {
+                    all_parsed_streets_by_data_source
+                        .values()
+                        .any(|streets| streets.contains_key(base))
+                })
+        })
+        .map(|street| street.normalized.clone())
+        .collect()
+}
+
+/// Normalized names of the streets to check by the user before being combined: RQRR streets in
+/// several parts (see `get_split_street_keys`) or with an ambiguous discriminator (see
+/// `discriminator_ambiguous_keys`)
+pub async fn get_keys_to_check(
+    municipality_code: i32,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+) -> Result<HashSet<String>> {
+    let mut keys = get_split_street_keys(municipality_code).await?;
+    keys.extend(discriminator_ambiguous_keys(
+        all_parsed_streets_by_data_source,
+    ));
+    Ok(keys)
+}
+
+/// Save the streets present in all the required sources (perfect matches), except the `excluded_keys`:
+/// streets with a RQRR road segment or an OSM street differing from the other source (see
+/// `get_osm_mismatched_keys`), until corrected or ignored, and streets to check (see `get_keys_to_check`)
 /// Returns the number of streets added
 pub async fn process_perfect_matches(
     normalizeds_with_all_sources: &HashSet<String>,
@@ -16,7 +55,7 @@ pub async fn process_perfect_matches(
     all_streets_by_data_source: &AllStreetsByDataSource,
     municipality_code: i32,
     existing_data: &CombinedStreetGroup,
-    osm_mismatched_keys: &HashSet<String>,
+    excluded_keys: &HashSet<String>,
 ) -> Result<usize> {
     println!("\n{}", "Processing perfect matches...".bold().green());
     println!(
@@ -36,9 +75,9 @@ pub async fn process_perfect_matches(
 
     // Process each perfect match
     for (idx, normalized) in sorted_normalizeds_with_all_sources.iter().enumerate() {
-        if osm_mismatched_keys.contains(normalized) {
+        if excluded_keys.contains(normalized) {
             println!(
-                "   [{}/{}] {} Skipping street differing between RQRR and OSM: {}",
+                "   [{}/{}] {} Skipping street differing between RQRR and OSM or to check: {}",
                 idx + 1,
                 normalizeds_with_all_sources.len(),
                 "⚠️".yellow(),
@@ -213,5 +252,51 @@ pub fn find_original_name(
             "No proper name found for street: {}",
             normalized_street
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::street_names::parse_street;
+    use std::collections::HashMap;
+
+    #[test]
+    fn test_discriminator_ambiguous_keys() {
+        // (RQRR names, names of another source, expected normalized names)
+        let cases: Vec<(Vec<&str>, Vec<&str>, Vec<&str>)> = vec![
+            (vec!["Chemin Massé"], vec!["Chemin Massé"], vec![]),
+            (
+                vec!["Route 199 (Fatima)"],
+                vec!["Route 199 (Fatima)"],
+                vec![],
+            ),
+            (
+                vec!["Route 199 (Fatima)"],
+                vec!["Route 199"],
+                vec!["route 199 (fatima)"],
+            ),
+        ];
+        let parsed = |names: &[&str]| -> HashMap<String, _> {
+            names
+                .iter()
+                .map(|name| {
+                    let street = parse_street(name, 1023).unwrap();
+                    (street.normalized.clone(), street)
+                })
+                .collect()
+        };
+        for (rqrr, other, expected) in cases {
+            let sources: AllParsedStreetsByDataSource = HashMap::from([
+                ("RQRR".to_string(), parsed(&rqrr)),
+                ("Property Registry".to_string(), parsed(&other)),
+            ]);
+            let expected: HashSet<String> = expected.iter().map(|s| s.to_string()).collect();
+            assert_eq!(
+                discriminator_ambiguous_keys(&sources),
+                expected,
+                "{rqrr:?} {other:?}"
+            );
+        }
     }
 }

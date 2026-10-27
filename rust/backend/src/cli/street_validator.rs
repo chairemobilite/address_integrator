@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use crate::cli::street_validation::export::csv_export::export_to_csv;
 use crate::cli::street_validation::helpers::categorize_normalizeds;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
-use crate::cli::street_validation::street_processing::process_perfect_matches;
+use crate::cli::street_validation::street_processing::{
+    get_keys_to_check, process_perfect_matches,
+};
 use crate::cli::street_validation::utils::display::{
     display_count_of_streets_by_coverage_and_ignored, display_errored_streets,
     display_ignored_streets, display_municipality_info, display_streets_in_all_sources,
@@ -383,7 +385,14 @@ pub async fn run_street_validator_cli(
             &all_streets_by_data_source,
             municipality_code,
             &existing_combined_group,
-            &get_osm_mismatched_keys(municipality_code).await?,
+            &get_osm_mismatched_keys(municipality_code)
+                .await?
+                .union(
+                    &get_keys_to_check(municipality_code, &all_parsed_streets_by_data_source)
+                        .await?,
+                )
+                .cloned()
+                .collect(),
         )
         .await?;
     }

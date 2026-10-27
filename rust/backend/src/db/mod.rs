@@ -39,6 +39,7 @@ pub mod rqrr {
     pub mod osm_mismatch_reason;
     pub mod osm_mismatches;
     pub mod queries;
+    pub mod split_streets;
 }
 pub mod property_registry {
     pub mod connection;

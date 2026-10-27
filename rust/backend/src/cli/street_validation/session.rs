@@ -20,7 +20,11 @@ use crate::cli::street_validation::models::{
     sort_by_specific, AllParsedStreetsByDataSource, AllStreetsByDataSource, DATA_SOURCES,
 };
 use crate::cli::street_validation::service::ValidationData;
-use crate::cli::street_validation::street_processing::process_perfect_matches;
+use crate::cli::street_validation::service::PERFECT_MATCH_DETAILS;
+use crate::cli::street_validation::street_processing::{
+    get_keys_to_check, process_perfect_matches,
+};
+use crate::db::combined::queries::delete_automatic_combined;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Maximum number of potential matches sent for a street
@@ -80,6 +84,9 @@ pub struct SessionSummary {
     /// Streets in all the required sources, but with a RQRR road segment or an OSM street differing
     /// from the other source, sorted by specific
     pub osm_mismatched: Vec<StreetSummary>,
+    /// Streets in all the required sources, but to check by the user before being combined (RQRR street
+    /// in several parts or with an ambiguous discriminator, see `get_keys_to_check`), sorted by specific
+    pub to_check: Vec<StreetSummary>,
     /// Streets left to validate (not in all the required sources), in validation order
     pub queue: Vec<StreetSummary>,
 }
@@ -92,6 +99,8 @@ pub struct ValidationSession {
     all_parsed_streets_by_data_source: AllParsedStreetsByDataSource,
     /// Normalized names differing between RQRR and OSM, see `get_osm_mismatched_keys`
     osm_mismatched_keys: HashSet<String>,
+    /// Normalized names to check by the user before being combined, see `get_keys_to_check`
+    keys_to_check: HashSet<String>,
     /// Streets postponed in this session (validate later, keep current status)
     postponed: HashSet<String>,
 }
@@ -111,9 +120,11 @@ impl ValidationSession {
         Ok(Self {
             municipality_code,
             existing_data: get_combined_group_for_municipality(municipality_code).await?,
+            osm_mismatched_keys: get_osm_mismatched_keys(municipality_code).await?,
+            keys_to_check: get_keys_to_check(municipality_code, &all_parsed_streets_by_data_source)
+                .await?,
             all_streets_by_data_source,
             all_parsed_streets_by_data_source,
-            osm_mismatched_keys: get_osm_mismatched_keys(municipality_code).await?,
             postponed: HashSet::new(),
         })
     }
@@ -203,14 +214,24 @@ impl ValidationSession {
         SessionSummary {
             municipality_code: self.municipality_code,
             perfect_matches_to_save: self.perfect_matches_to_save(&categories).len(),
-            osm_mismatched: self.summaries(
+            osm_mismatched: self.summaries(categories.with_all_sources.iter().filter(
+                |normalized| {
+                    self.osm_mismatched_keys.contains(*normalized) && !self.is_to_check(normalized)
+                },
+            )),
+            to_check: self.summaries(
                 categories
                     .with_all_sources
                     .iter()
-                    .filter(|normalized| self.osm_mismatched_keys.contains(*normalized)),
+                    .filter(|normalized| self.is_to_check(normalized)),
             ),
             queue: self.summaries(to_iterate.iter()),
         }
+    }
+
+    /// Whether the street must be checked by the user and is not confirmed yet (not combined)
+    fn is_to_check(&self, normalized: &str) -> bool {
+        self.keys_to_check.contains(normalized) && !self.existing_data.has_combined(normalized)
     }
 
     /// Summaries of the streets, sorted by specific
@@ -222,9 +243,18 @@ impl ValidationSession {
             .collect()
     }
 
-    /// Save the streets present in all the required sources (keep), as the CLI does at start
+    /// Save the streets present in all the required sources (keep), as the CLI does at start, after
+    /// deleting the perfect matches saved automatically that are now to check
     /// Returns the number of streets saved
     pub async fn save_perfect_matches(&mut self) -> Result<usize> {
+        let keys_to_check: Vec<String> = self.keys_to_check.iter().cloned().collect();
+        delete_automatic_combined(
+            self.municipality_code,
+            &keys_to_check,
+            PERFECT_MATCH_DETAILS,
+        )
+        .await?;
+        self.reload().await?;
         let to_save: HashSet<String> = self
             .perfect_matches_to_save(&self.categories())
             .into_iter()
@@ -235,7 +265,11 @@ impl ValidationSession {
             &self.all_streets_by_data_source,
             self.municipality_code,
             &self.existing_data,
-            &self.osm_mismatched_keys,
+            &self
+                .osm_mismatched_keys
+                .union(&self.keys_to_check)
+                .cloned()
+                .collect(),
         )
         .await?;
         self.reload().await?;

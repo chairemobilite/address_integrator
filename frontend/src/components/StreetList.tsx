@@ -19,6 +19,8 @@ type StreetListProps = {
     streets: ListedStreet[];
     /** Called with the RQRR odonym of the clicked street; streets without one are disabled */
     onSelect: (rqrrName: string) => void;
+    /** Button shown after each street, called with the street key */
+    action?: { label: string; onClick: (key: string) => void };
 };
 
 /**
@@ -26,8 +28,9 @@ type StreetListProps = {
  * @param props.title Title, followed by the number of streets
  * @param props.streets Streets of the list
  * @param props.onSelect Called with the RQRR odonym of the clicked street
+ * @param props.action Button shown after each street, called with the street key
  */
-const StreetList = ({ title, streets, onSelect }: StreetListProps): JSX.Element => (
+const StreetList = ({ title, streets, onSelect, action }: StreetListProps): JSX.Element => (
     <WaDetails summary={`${title} (${streets.length})`}>
         <ul className="search-results">
             {streets.map((street) => (
@@ -43,6 +46,15 @@ const StreetList = ({ title, streets, onSelect }: StreetListProps): JSX.Element 
                         {street.name}
                         <small>{street.sources.join(' ')}</small>
                     </button>
+                    {action && (
+                        <button
+                            type="button"
+                            className="street-action"
+                            onClick={() => action.onClick(street.key)}
+                        >
+                            {action.label}
+                        </button>
+                    )}
                 </li>
             ))}
         </ul>

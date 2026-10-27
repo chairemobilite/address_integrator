@@ -827,6 +827,40 @@ pub async fn delete_validations_by_old_normalized(
     Ok(result.rows_affected())
 }
 
+/// Delete the combined streets of the municipality saved automatically with `details` (perfect
+/// matches) for these old normalized names, unless they also have another validation
+/// Returns the number of combined streets deleted
+pub async fn delete_automatic_combined(
+    municipality_code: i32,
+    old_normalizeds: &[String],
+    details: &str,
+) -> Result<u64> {
+    let query = format!(
+        r#"
+        WITH deleted AS (
+            DELETE FROM {validations}
+            WHERE municipality_code = $1 AND old_normalized = ANY($2) AND action_details = $3
+            RETURNING combined_street_id
+        )
+        DELETE FROM {streets} s
+        WHERE s.id IN (SELECT combined_street_id FROM deleted)
+            AND NOT EXISTS (
+                SELECT 1 FROM {validations} v
+                WHERE v.combined_street_id = s.id AND v.action_details IS DISTINCT FROM $3
+            )
+        "#,
+        validations = get_full_combined_street_validations_table(),
+        streets = get_full_combined_streets_table(),
+    );
+    let result = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(old_normalizeds)
+        .bind(details)
+        .execute(&get_shared_pool(None).await)
+        .await?;
+    Ok(result.rows_affected())
+}
+
 /// Delete combined street by normalized name for a specific municipality
 pub async fn delete_combined_by_normalized(
     normalized: &str,

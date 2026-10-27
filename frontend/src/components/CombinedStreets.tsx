@@ -34,6 +34,8 @@ type StartSummary = {
     saved_perfect_matches: number;
     /** In all the required sources, but differing between RQRR and OSM */
     osm_mismatched: StreetSummary[];
+    /** In all the required sources, but in several parts or with an ambiguous discriminator */
+    to_check: StreetSummary[];
     /** Not in all the required sources */
     queue: StreetSummary[];
 };
@@ -126,6 +128,18 @@ const CombinedStreets = ({
             });
     };
 
+    // The user confirms that the street is legit: it is kept and combined
+    const confirm = (normalized: string) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            normalized,
+            action: 'keep',
+        })
+            .then((result) => {
+                setSummary((current) => current && { ...current, ...result });
+                return load();
+            })
+            .catch((e: Error) => onError(e.message));
+
     // The RQRR names are searched with the street search, which also gives the segments extent
     const select = (rqrrName: string) =>
         request<StreetNameLocation[]>('rqrr.streetNames', {
@@ -156,6 +170,14 @@ const CombinedStreets = ({
                 streets={combined.filter((street) => street.confirmed).map(listedCombined)}
                 onSelect={select}
             />
+            {summary && (
+                <StreetList
+                    title="À vérifier : plusieurs parties ou discriminant ambigu"
+                    streets={summary.to_check.map(listedSummary)}
+                    onSelect={select}
+                    action={{ label: 'Confirmer', onClick: confirm }}
+                />
+            )}
             <StreetList
                 title="Différences RQRR / OSM (géométrie ou discriminant)"
                 streets={

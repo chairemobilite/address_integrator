@@ -219,3 +219,12 @@ body,
 .combined-streets p {
     margin: 0.25rem 0;
 }
+
+.search-results li:has(.street-action) {
+    display: flex;
+}
+
+.search-results .street-action {
+    width: auto;
+    color: var(--wa-color-brand-on-quiet, #0b5cad);
+}
