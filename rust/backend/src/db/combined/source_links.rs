@@ -1,0 +1,320 @@
+//! Source addresses and streets (property registry features, OSM addresses, OSM streets) linked to the
+//! combined streets of a street in sections (several combined streets with the same name, distinct
+//! discriminators). These sources have no discriminator (OSM streets until their `ref_name` is added):
+//! each address or street is linked to the combined street with the nearest RQRR geometry.
+
+use anyhow::Result;
+use serde::Serialize;
+use sqlx::Row;
+use std::collections::HashMap;
+
+use crate::db::combined::connection::{
+    get_full_combined_street_source_links_table, get_full_combined_streets_table,
+};
+use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::{
+    get_full_addresses_table as get_full_osm_addresses_table,
+    get_full_streets_table as get_full_osm_streets_table,
+};
+use crate::db::property_registry::connection::{
+    get_full_pr_street_names_view, get_full_property_registry_table,
+};
+use crate::db::rqrr::connection::get_full_table_name as get_full_rqrr_table;
+use crate::db::rqrr::osm_endpoint_gaps::street_key;
+
+/// Beyond this distance, in meters, a feature is not linked automatically to the nearest street
+pub const MAX_AUTO_DISTANCE_METERS: f64 = 200.0;
+/// The second nearest street must be at least this many times farther for an automatic link
+pub const MIN_DISTANCE_RATIO: f64 = 2.0;
+
+/// Source of the linked addresses and streets, stored in the `source` column of the links table
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkSource {
+    /// Property registry feature, identified by its `id_provinc`
+    Pr,
+    /// OSM address, identified by its id in the OSM addresses table
+    Osm,
+    /// OSM street (way), identified by its id in the OSM streets table, linked by its `name`
+    OsmStreet,
+}
+
+impl LinkSource {
+    pub const ALL: [LinkSource; 3] = [LinkSource::Pr, LinkSource::Osm, LinkSource::OsmStreet];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LinkSource::Pr => "pr",
+            LinkSource::Osm => "osm",
+            LinkSource::OsmStreet => "osm_street",
+        }
+    }
+
+    /// Query of the distinct street names of the source in the municipality `$1`
+    fn names_sql(self) -> String {
+        match self {
+            LinkSource::Pr => format!(
+                "SELECT street_name FROM {} WHERE municipality_code = $1",
+                get_full_pr_street_names_view()
+            ),
+            LinkSource::Osm => format!(
+                "SELECT DISTINCT street FROM {} WHERE municipality_code = $1 AND street IS NOT NULL",
+                get_full_osm_addresses_table()
+            ),
+            LinkSource::OsmStreet => format!(
+                "SELECT DISTINCT name FROM {} WHERE municipality_code = $1 AND name <> ''",
+                get_full_osm_streets_table()
+            ),
+        }
+    }
+
+    /// Query of the addresses or streets (`source_id`, `street_name`, `geom` in EPSG:32198) of the municipality
+    /// `$1` with the street names `$6`
+    fn features_sql(self) -> String {
+        match self {
+            LinkSource::Pr => format!(
+                "SELECT DISTINCT p.id_provinc AS source_id, v.street_name, \
+                 ST_Transform(p.geog::geometry, 32198) AS geom \
+                 FROM {} v JOIN {} p ON p.id_provinc = ANY(v.id_provincs) \
+                 WHERE v.municipality_code = $1 AND v.street_name = ANY($6) AND p.geog IS NOT NULL",
+                get_full_pr_street_names_view(),
+                get_full_property_registry_table()
+            ),
+            LinkSource::Osm => format!(
+                "SELECT id::text AS source_id, street AS street_name, \
+                 ST_Transform(geog::geometry, 32198) AS geom \
+                 FROM {} WHERE municipality_code = $1 AND street = ANY($6) AND geog IS NOT NULL",
+                get_full_osm_addresses_table()
+            ),
+            LinkSource::OsmStreet => format!(
+                "SELECT id::text AS source_id, name AS street_name, \
+                 ST_Transform(geog::geometry, 32198) AS geom \
+                 FROM {} WHERE municipality_code = $1 AND name = ANY($6) AND geog IS NOT NULL",
+                get_full_osm_streets_table()
+            ),
+        }
+    }
+}
+
+/// Source address or street that could not be linked automatically
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DoubtfulLink {
+    pub source: LinkSource,
+    pub source_id: String,
+    pub source_street_name: String,
+    /// (combined street id, distance in meters), nearest first
+    pub distances: Vec<(i32, f64)>,
+}
+
+/// Combined street the feature is linked to automatically, with its distance, `None` when doubtful
+/// `distances`: (combined street id, distance in meters), nearest first
+pub fn auto_link(distances: &[(i32, f64)]) -> Option<(i32, f64)> {
+    let &(id, nearest) = distances.first()?;
+    let far_enough = distances
+        .get(1)
+        .is_none_or(|&(_, second)| second > nearest && second >= MIN_DISTANCE_RATIO * nearest);
+    (nearest <= MAX_AUTO_DISTANCE_METERS && far_enough).then_some((id, nearest))
+}
+
+/// Combined street of a street in sections, with its RQRR geometry
+struct Section {
+    id: i32,
+    /// RQRR name, with its discriminator when the RQRR has one
+    rqrr_name: String,
+    /// RQRR road segments, when the discriminator is to propose to the RQRR
+    segment_ids: Option<Vec<String>>,
+}
+
+/// Combined streets of the municipality in sections, by matching key of their name without discriminator
+async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<Section>>> {
+    let rows = sqlx::query(&format!(
+        "SELECT id, rqrr_name, rqrr_segment_ids FROM {} \
+         WHERE municipality_code = $1 AND rqrr_name IS NOT NULL AND NOT is_ignored AND NOT is_errored",
+        get_full_combined_streets_table()
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    let mut by_key: HashMap<String, Vec<Section>> = HashMap::new();
+    for row in rows {
+        let section = Section {
+            id: row.get("id"),
+            rqrr_name: row.get("rqrr_name"),
+            segment_ids: row.get("rqrr_segment_ids"),
+        };
+        let base = section.rqrr_name.split(" (").next().unwrap_or_default();
+        by_key
+            .entry(street_key(base, municipality_code))
+            .or_default()
+            .push(section);
+    }
+    by_key.retain(|_, sections| {
+        sections.len() > 1
+            && sections
+                .iter()
+                .any(|s| s.segment_ids.is_some() || s.rqrr_name.contains(" ("))
+    });
+    Ok(by_key)
+}
+
+/// Link the addresses and streets of all sources on the streets in sections of the municipality to the nearest
+/// section. The manual links are kept.
+/// Returns the addresses and streets that could not be linked automatically
+pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
+    let pool = get_shared_pool(None).await;
+    let sections = sections_by_key(municipality_code).await?;
+    if sections.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut doubtful = Vec::new();
+    for source in LinkSource::ALL {
+        let source_names: Vec<String> = sqlx::query(&source.names_sql())
+            .bind(municipality_code)
+            .fetch_all(&pool)
+            .await?
+            .iter()
+            .map(|row| row.get(0))
+            .collect();
+        for (key, sections) in &sections {
+            let names: Vec<&String> = source_names
+                .iter()
+                .filter(|name| street_key(name, municipality_code) == *key)
+                .collect();
+            if names.is_empty() {
+                continue;
+            }
+            for address in address_distances(source, municipality_code, sections, &names).await? {
+                match auto_link(&address.distances) {
+                    Some((id, distance)) => save_auto_link(&address, id, distance).await?,
+                    None => doubtful.push(address),
+                }
+            }
+        }
+    }
+    Ok(doubtful)
+}
+
+/// Distances of the addresses or streets of `source` with the street names `source_names` to each section
+async fn address_distances(
+    source: LinkSource,
+    municipality_code: i32,
+    sections: &[Section],
+    source_names: &[&String],
+) -> Result<Vec<DoubtfulLink>> {
+    let (mut named_ids, mut names, mut segment_section_ids, mut segment_ids) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for section in sections {
+        match &section.segment_ids {
+            Some(ids) => {
+                segment_section_ids.extend(std::iter::repeat_n(section.id, ids.len()));
+                segment_ids.extend(ids.iter().cloned());
+            }
+            None => {
+                named_ids.push(section.id);
+                names.push(section.rqrr_name.clone());
+            }
+        }
+    }
+    // Distances in Québec Lambert (EPSG:32198), in meters
+    let query = format!(
+        r#"
+        WITH segments AS (
+            SELECT n.id, r.geog FROM unnest($2::int[], $3::text[]) AS n(id, name)
+            JOIN {rqrr} r ON (r.municipality_code_gauche = $1 AND r.odonyme_recompose_normal_gauche = n.name)
+                OR (r.municipality_code_droite = $1 AND r.odonyme_recompose_normal_droite = n.name)
+            UNION ALL
+            SELECT s.id, r.geog FROM unnest($4::int[], $5::text[]) AS s(id, segment_id)
+            JOIN {rqrr} r ON r.identifiant_unique_reseau_routier = s.segment_id
+        ), sections AS (
+            SELECT id, ST_Collect(ST_Transform(geog::geometry, 32198)) AS geom FROM segments GROUP BY id
+        ), features AS ({features})
+        SELECT f.source_id, f.street_name,
+            array_agg(s.id ORDER BY ST_Distance(f.geom, s.geom)) AS ids,
+            array_agg(ST_Distance(f.geom, s.geom) ORDER BY ST_Distance(f.geom, s.geom)) AS distances
+        FROM features f CROSS JOIN sections s
+        GROUP BY f.source_id, f.street_name
+        "#,
+        rqrr = get_full_rqrr_table(),
+        features = source.features_sql()
+    );
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(&named_ids)
+        .bind(&names)
+        .bind(&segment_section_ids)
+        .bind(&segment_ids)
+        .bind(source_names)
+        .fetch_all(&get_shared_pool(None).await)
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let ids: Vec<i32> = row.get("ids");
+            let distances: Vec<f64> = row.get("distances");
+            DoubtfulLink {
+                source,
+                source_id: row.get("source_id"),
+                source_street_name: row.get("street_name"),
+                distances: ids.into_iter().zip(distances).collect(),
+            }
+        })
+        .collect())
+}
+
+/// Save an automatic link, unless the address or street was linked by hand
+async fn save_auto_link(
+    address: &DoubtfulLink,
+    combined_street_id: i32,
+    distance: f64,
+) -> Result<()> {
+    sqlx::query(&format!(
+        r#"
+        INSERT INTO {table} AS t
+            (source, source_id, source_street_name, combined_street_id, distance_m, method)
+        VALUES ($1, $2, $3, $4, $5, 'auto')
+        ON CONFLICT (source, source_id, source_street_name) DO UPDATE
+        SET combined_street_id = EXCLUDED.combined_street_id, distance_m = EXCLUDED.distance_m
+        WHERE t.method = 'auto'
+        "#,
+        table = get_full_combined_street_source_links_table()
+    ))
+    .bind(address.source.as_str())
+    .bind(&address.source_id)
+    .bind(&address.source_street_name)
+    .bind(combined_street_id)
+    .bind(distance as f32)
+    .execute(&get_shared_pool(None).await)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_auto_link() {
+        let cases: Vec<(&str, Vec<(i32, f64)>, Option<(i32, f64)>)> = vec![
+            ("no section", vec![], None),
+            ("single near section", vec![(1, 50.0)], Some((1, 50.0))),
+            ("single section too far", vec![(1, 250.0)], None),
+            (
+                "second far enough",
+                vec![(1, 10.0), (2, 20.0)],
+                Some((1, 10.0)),
+            ),
+            ("second too near", vec![(1, 10.0), (2, 19.0)], None),
+            ("both on the street", vec![(1, 0.0), (2, 0.0)], None),
+            (
+                "on the street, second away",
+                vec![(1, 0.0), (2, 5.0)],
+                Some((1, 0.0)),
+            ),
+            ("nearest too far", vec![(1, 300.0), (2, 5000.0)], None),
+        ];
+        for (name, distances, expected) in cases {
+            assert_eq!(auto_link(&distances), expected, "{name}");
+        }
+    }
+}

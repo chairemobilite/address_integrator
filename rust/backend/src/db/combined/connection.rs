@@ -93,6 +93,18 @@ pub fn get_full_combined_streets_ignored_table() -> String {
     )
 }
 
+/// Get the full table name of the source addresses and streets linked to combined streets
+pub fn get_full_combined_street_source_links_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        config::get_env_value(
+            "DB_COMBINED_TABLE_STREET_SOURCE_LINKS",
+            "combined_street_source_links"
+        )
+    )
+}
+
 /// Get full view names with schema prefix (view names are fixed by migrations)
 pub fn get_full_dgeq_addresses_view() -> String {
     format!("\"{}\".\"dgeq_addresses\"", get_schema())

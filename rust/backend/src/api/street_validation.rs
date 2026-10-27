@@ -13,6 +13,7 @@ use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::get_address_counts;
 use crate::db::combined::queries::get_combined_streets_by_municipality;
+use crate::db::combined::source_links::link_sources;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
@@ -163,6 +164,8 @@ async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Re
     let mut session = ValidationSession::load(code).await?;
     progress("Enregistrement des rues présentes dans RQRR, le rôle foncier et OSM…");
     let saved_perfect_matches = session.save_perfect_matches().await?;
+    progress("Association des adresses et rues OSM et PR aux rues en sections…");
+    link_sources(code).await?;
     let summary = StartSummary {
         summary: session.summary(),
         saved_perfect_matches,
@@ -280,6 +283,7 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
                 .map(|section| (section.discriminator, section.segment_ids))
                 .collect();
             data.split(normalized, &sections).await?;
+            link_sources(code).await?;
         }
         StreetAction::Postpone => {}
     }

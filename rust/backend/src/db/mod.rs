@@ -55,6 +55,7 @@ pub mod combined {
     pub mod connection;
     pub mod property_registry_matching_helpers;
     pub mod queries;
+    pub mod source_links;
     pub mod split_streets;
 }
 
