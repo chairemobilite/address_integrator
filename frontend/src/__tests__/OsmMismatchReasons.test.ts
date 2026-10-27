@@ -54,7 +54,7 @@ describe('describeOsmMismatch', () => {
                 other_street: null,
             },
             expected:
-                'Géométrie : 42 m à plus de 10 m de « Chemin du Quai » dans RQRR (rue trop longue ou mal tracée dans une des sources)',
+                'Géométrie : 42 m à plus de 20 m de « Chemin du Quai » dans RQRR (rue trop longue ou mal tracée dans une des sources)',
         },
         {
             source: 'osm' as const,

@@ -205,7 +205,7 @@ alignements du RQRR et d'OSM diffèrent souvent de quelques mètres. On compare 
 extrémités de chaque rue : pour chaque source, les segments d'une rue (même clé normalisée, noms RQRR
 sans discriminant) sont fusionnés, et ses extrémités sont les bouts des lignes fusionnées qui ne sont
 pas des intersections; une rue avec des branches a donc plus de deux extrémités. Chaque extrémité à
-plus de 10 m (`ENDPOINT_GAP_TOLERANCE_METERS`) de l'extrémité la plus proche de la même rue dans
+plus de 20 m (`ENDPOINT_GAP_TOLERANCE_METERS`) de l'extrémité la plus proche de la même rue dans
 l'autre source est listée dans l'interface (« Extrémités RQRR / OSM »), de la plus grande distance à
 la plus petite, pour une vérification manuelle ou une correction dans OSM : une rue plus longue ou
 plus courte dans une source, ou un nom qui change à un autre endroit. Les rues sont comparées au

@@ -17,7 +17,7 @@ use crate::db::openstreetmap::connection::get_full_streets_table;
 use crate::utils::street_names::{normalize_street_name, parse_street};
 
 /// Below this distance, in meters, the ends of a street in both sources are considered the same
-pub const ENDPOINT_GAP_TOLERANCE_METERS: f64 = 10.0;
+pub const ENDPOINT_GAP_TOLERANCE_METERS: f64 = 20.0;
 /// Beyond this distance, in meters, the nearest end of the same street in the other source is usually
 /// not the matching end, so the gap points to the closest point of that street instead
 const NEAREST_END_MAX_METERS: f64 = 50.0;

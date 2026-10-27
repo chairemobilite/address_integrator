@@ -9,7 +9,7 @@ export type OsmMismatchReason = {
     name: string;
     /** Name of the street of the other source covering most of this one, null when none is near */
     other_name: string | null;
-    /** Length farther than 10 m from the streets of the other source with the same name, null when it has none */
+    /** Length farther than 20 m from the streets of the other source with the same name, null when it has none */
     outside_meters: number | null;
     /** Components of `name`, null when it cannot be parsed */
     street: ParsedStreet | null;
@@ -32,7 +32,7 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
     // A different name here comes first: the streets with the same name may be elsewhere in the municipality
     if (reason.other_name === null || reason.other_name === reason.name) {
         return reason.outside_meters !== null
-            ? `Géométrie : ${Math.round(reason.outside_meters)} m à plus de 10 m de « ${reason.name} » dans ${other} (rue trop longue ou mal tracée dans une des sources)`
+            ? `Géométrie : ${Math.round(reason.outside_meters)} m à plus de 20 m de « ${reason.name} » dans ${other} (rue trop longue ou mal tracée dans une des sources)`
             : `Absente de ${other} à cet endroit`;
     }
     const withoutDiscriminator = reason.other_name.replace(/ \([^)]*\)$/, '');

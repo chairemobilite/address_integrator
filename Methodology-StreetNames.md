@@ -195,7 +195,7 @@ A buffer around the RQRR segments and the OSM ways (geometry stored by the OSM s
 and OSM often differ by a few meters. The ends of each street are therefore compared instead: for
 each source, the segments of a street (same normalized key, RQRR names without discriminator) are
 merged, and its ends are the merged line ends that are not junctions, so a street with branches has
-more than two ends. Each end farther than 10 m (`ENDPOINT_GAP_TOLERANCE_METERS`) from the nearest end
+more than two ends. Each end farther than 20 m (`ENDPOINT_GAP_TOLERANCE_METERS`) from the nearest end
 of the same street in the other source is listed in the UI ("Extrémités RQRR / OSM"), largest
 distance first, for a manual check or a correction in OSM: a street longer or shorter in one source,
 or a name changing at another place. The streets are compared whole, without clipping at the
