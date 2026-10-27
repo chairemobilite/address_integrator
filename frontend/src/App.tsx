@@ -3,7 +3,6 @@ import type { Geometry } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js';
-import type SplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import BilingualTerritories from './components/BilingualTerritories.js';
@@ -16,18 +15,24 @@ import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
 import type { ReplacedStreets } from './components/OsmStreetsDownloadControl.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
+import { usePanelWidth } from './components/usePanelWidth.js';
 import { request } from './socket.js';
 
-/** localStorage key of the side panel width in pixels */
+/** localStorage keys of the left and right side panels widths in pixels */
 const SIDE_PANEL_WIDTH_KEY = 'sidePanelWidth';
+const STREETS_PANEL_WIDTH_KEY = 'streetsPanelWidth';
 const DEFAULT_SIDE_PANEL_WIDTH = 352;
 /** localStorage key of the selected municipalities, selected again when the page opens */
 const MUNICIPALITIES_KEY = 'selectedMunicipalities';
 
 const App = (): JSX.Element => {
-    // Controlled, otherwise the split panel goes back to its initial width at each render
-    const [sidePanelWidth, setSidePanelWidth] = React.useState(
-        () => Number(localStorage.getItem(SIDE_PANEL_WIDTH_KEY)) || DEFAULT_SIDE_PANEL_WIDTH
+    const [sidePanelWidth, onSidePanelReposition] = usePanelWidth(
+        SIDE_PANEL_WIDTH_KEY,
+        DEFAULT_SIDE_PANEL_WIDTH
+    );
+    const [streetsPanelWidth, onStreetsPanelReposition, streetsPanelRef] = usePanelWidth(
+        STREETS_PANEL_WIDTH_KEY,
+        DEFAULT_SIDE_PANEL_WIDTH
     );
     const [municipalities, setMunicipalities] = React.useState<Municipality[]>([]);
     // Boundaries of the selected municipalities, by municipality code
@@ -123,15 +128,7 @@ const App = (): JSX.Element => {
             className="app"
             primary="start"
             positionInPixels={sidePanelWidth}
-            onWaReposition={(e) => {
-                // Also receives the bubbling wa-reposition events of the popups inside the panels
-                if (e.target !== e.currentTarget) {
-                    return;
-                }
-                const width = Math.round((e.target as SplitPanel).positionInPixels);
-                setSidePanelWidth(width);
-                localStorage.setItem(SIDE_PANEL_WIDTH_KEY, String(width));
-            }}
+            onWaReposition={onSidePanelReposition}
         >
             <aside slot="start" className="side-panel">
                 <h1>Validateur d'odonymes et d'adresses</h1>
@@ -174,15 +171,6 @@ const App = (): JSX.Element => {
                         onSelect={selectStreet}
                     />
                 )}
-                {municipalities.map((m) => (
-                    <CombinedStreets
-                        key={m.code_int}
-                        municipalityCode={m.code_int}
-                        municipalityName={m.name}
-                        onSelect={selectStreet}
-                        onError={setError}
-                    />
-                ))}
                 {osmStreetId !== undefined && (
                     <>
                         <OsmMismatchReasons
@@ -224,27 +212,47 @@ const App = (): JSX.Element => {
                 )}
                 {error && <p className="error">{error}</p>}
             </aside>
-            <main slot="end" className="map-panel">
-                <MunicipalityMap
-                    municipalityCodes={municipalities.map((m) => m.code_int)}
-                    boundaries={Object.values(boundaries)}
-                    selectable={selectingOnMap && canSelectOnMap}
-                    onMunicipalityClick={clickMunicipality}
-                    onZoomChange={setZoom}
-                    selectedSegmentId={segmentId}
-                    onSegmentClick={selectSegment}
-                    selectedOsmStreetId={osmStreetId}
-                    onOsmStreetClick={selectOsmStreet}
-                    onDeselect={() => {
-                        setSegmentId(undefined);
-                        setOsmStreetId(undefined);
-                    }}
-                    focusBounds={streetBounds}
-                    onOsmStreetsDownloaded={setOsmStreetsDownloaded}
-                    ignoredVersion={ignoredVersion}
-                    onError={setError}
-                />
-            </main>
+            <WaSplitPanel
+                slot="end"
+                className="app streets-split"
+                primary="end"
+                ref={streetsPanelRef}
+                positionInPixels={streetsPanelWidth}
+                onWaReposition={onStreetsPanelReposition}
+            >
+                <main slot="start" className="map-panel">
+                    <MunicipalityMap
+                        municipalityCodes={municipalities.map((m) => m.code_int)}
+                        boundaries={Object.values(boundaries)}
+                        selectable={selectingOnMap && canSelectOnMap}
+                        onMunicipalityClick={clickMunicipality}
+                        onZoomChange={setZoom}
+                        selectedSegmentId={segmentId}
+                        onSegmentClick={selectSegment}
+                        selectedOsmStreetId={osmStreetId}
+                        onOsmStreetClick={selectOsmStreet}
+                        onDeselect={() => {
+                            setSegmentId(undefined);
+                            setOsmStreetId(undefined);
+                        }}
+                        focusBounds={streetBounds}
+                        onOsmStreetsDownloaded={setOsmStreetsDownloaded}
+                        ignoredVersion={ignoredVersion}
+                        onError={setError}
+                    />
+                </main>
+                <aside slot="end" className="side-panel">
+                    {municipalities.map((m) => (
+                        <CombinedStreets
+                            key={m.code_int}
+                            municipalityCode={m.code_int}
+                            municipalityName={m.name}
+                            onSelect={selectStreet}
+                            onError={setError}
+                        />
+                    ))}
+                </aside>
+            </WaSplitPanel>
         </WaSplitPanel>
     );
 };

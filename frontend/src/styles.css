@@ -11,6 +11,12 @@ body,
     --max: 60%;
 }
 
+/* Nested in the side panel split: without it, its height follows the street lists instead of the window */
+.streets-split {
+    min-height: 0;
+    overflow: hidden;
+}
+
 .side-panel {
     height: 100%;
     padding: 1rem;
