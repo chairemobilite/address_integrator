@@ -15,6 +15,7 @@ use crate::db::combined::address_counts::get_address_counts;
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::combined::source_links::link_sources;
+use crate::db::combined::split_streets::{delete_split, get_split_streets};
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
@@ -59,6 +60,8 @@ pub enum StreetAction {
     Split {
         sections: Vec<SplitSection>,
     },
+    /// Delete the sections of a split street, which is to check again
+    Unsplit,
     /// Validate later or keep the current status: hidden until the session ends, nothing saved
     Postpone,
 }
@@ -86,6 +89,8 @@ pub struct StartSummary {
 pub struct ListedCombinedStreet {
     #[serde(flatten)]
     street: CombinedStreet,
+    /// Normalized name of the split street, for a section with a discriminator to propose to the RQRR
+    split_from: Option<String>,
     /// Complete, see `is_complete`
     confirmed: bool,
 }
@@ -149,6 +154,15 @@ pub fn register(socket: &SocketRef) {
         },
     );
 
+    let shared = session.clone();
+    socket.on(
+        "streetValidation.qoDiscriminators",
+        async move |Data(normalized): Data<String>, ack: AckSender| {
+            let result = with_session(&shared, |s| Ok(s.qo_discriminators(&normalized))).await;
+            ack.send(&Status::from(result)).ok();
+        },
+    );
+
     let shared = session;
     socket.on(
         "streetValidation.action",
@@ -181,11 +195,13 @@ async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     // OSM may have changed since the last validation, e.g. a `ref_name` added
     refresh_completeness(code).await?;
     let complete_ids = get_complete_ids(code).await?;
+    let split_streets = get_split_streets(code).await?;
     Ok(streets
         .into_iter()
         .filter(|street| !street.is_errored)
         .map(|street| ListedCombinedStreet {
             confirmed: street.id.is_some_and(|id| complete_ids.contains(&id)),
+            split_from: street.id.and_then(|id| split_streets.get(&id).cloned()),
             street,
         })
         .collect())
@@ -211,6 +227,8 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
     let code = session.municipality_code;
     let name = session.street(normalized)?.street.name;
     let data = session.data();
+    // An unsplit street is to split again, so it stays in the lists
+    let unsplit = matches!(request.action, StreetAction::Unsplit);
 
     match request.action {
         StreetAction::Keep => {
@@ -288,11 +306,16 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
             data.split(normalized, &sections).await?;
             link_sources(code).await?;
         }
+        StreetAction::Unsplit => {
+            delete_split(code, normalized).await?;
+        }
         StreetAction::Postpone => {}
     }
 
     refresh_completeness(code).await?;
-    session.postpone(normalized);
+    if !unsplit {
+        session.postpone(normalized);
+    }
     session.reload().await?;
     Ok(session.summary())
 }
