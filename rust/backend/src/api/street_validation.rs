@@ -1,5 +1,6 @@
 use anyhow::{anyhow, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use shared::types::CombinedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -10,6 +11,7 @@ use crate::cli::street_validation::combine_data_manager::{
 };
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
+use crate::db::combined::queries::get_combined_streets_by_municipality;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
@@ -54,6 +56,15 @@ pub enum StreetAction {
     Postpone,
 }
 
+/// Summary returned by `streetValidation.start`
+#[derive(Debug, Serialize)]
+pub struct StartSummary {
+    #[serde(flatten)]
+    summary: SessionSummary,
+    /// Perfect matches saved automatically at start
+    saved_perfect_matches: usize,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ActionRequest {
     normalized: String,
@@ -62,9 +73,17 @@ pub struct ActionRequest {
 }
 
 /// Register the street validation socket events on a connected socket. Every event except
-/// `streetValidation.start` applies to the municipality of the last start.
-/// Emits `streetValidation.progress` (message) while a municipality is loading.
+/// `streetValidation.start` and `combinedStreets.list` applies to the municipality of the last start.
+/// `streetValidation.start` saves the perfect matches, and emits `streetValidation.progress` (message)
+/// while a municipality is loading.
 pub fn register(socket: &SocketRef) {
+    socket.on(
+        "combinedStreets.list",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(combined_streets(code).await)).ok();
+        },
+    );
+
     let session = SharedSession::default();
 
     let shared = session.clone();
@@ -97,15 +116,6 @@ pub fn register(socket: &SocketRef) {
         },
     );
 
-    let shared = session.clone();
-    socket.on(
-        "streetValidation.savePerfectMatches",
-        async move |ack: AckSender| {
-            ack.send(&Status::from(save_perfect_matches(&shared).await))
-                .ok();
-        },
-    );
-
     let shared = session;
     socket.on(
         "streetValidation.action",
@@ -116,16 +126,26 @@ pub fn register(socket: &SocketRef) {
     );
 }
 
-async fn start(
-    shared: &SharedSession,
-    code: i32,
-    progress: impl Fn(&str),
-) -> Result<SessionSummary> {
+async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Result<StartSummary> {
     progress("Chargement des rues de toutes les sources et des validations existantes…");
-    let session = ValidationSession::load(code).await?;
-    let summary = session.summary();
+    let mut session = ValidationSession::load(code).await?;
+    progress("Enregistrement des rues présentes dans RQRR, le rôle foncier et OSM…");
+    let saved_perfect_matches = session.save_perfect_matches().await?;
+    let summary = StartSummary {
+        summary: session.summary(),
+        saved_perfect_matches,
+    };
     *shared.lock().await = Some(session);
     Ok(summary)
+}
+
+/// Combined streets of the municipality, except the ignored and errored ones, sorted by normalized name
+async fn combined_streets(code: i32) -> Result<Vec<CombinedStreet>> {
+    let streets = get_combined_streets_by_municipality(code).await?;
+    Ok(streets
+        .into_iter()
+        .filter(|street| !street.is_ignored && !street.is_errored)
+        .collect())
 }
 
 async fn with_session<T>(
@@ -136,15 +156,6 @@ async fn with_session<T>(
     f(guard
         .as_ref()
         .ok_or_else(|| anyhow!("No street validation started"))?)
-}
-
-async fn save_perfect_matches(shared: &SharedSession) -> Result<SessionSummary> {
-    let mut guard = shared.lock().await;
-    let session = guard
-        .as_mut()
-        .ok_or_else(|| anyhow!("No street validation started"))?;
-    session.save_perfect_matches().await?;
-    Ok(session.summary())
 }
 
 /// Save the action, then return the updated summary (the street leaves the queue)

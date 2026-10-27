@@ -195,8 +195,9 @@ impl ValidationSession {
         }
     }
 
-    /// Save the streets present in all sources (keep), as the CLI does at start
-    pub async fn save_perfect_matches(&mut self) -> Result<()> {
+    /// Save the streets present in all the required sources (keep), as the CLI does at start
+    /// Returns the number of streets saved
+    pub async fn save_perfect_matches(&mut self) -> Result<usize> {
         let to_save: HashSet<String> = self
             .perfect_matches_to_save(&self.categories())
             .into_iter()
@@ -209,7 +210,8 @@ impl ValidationSession {
             &self.existing_data,
         )
         .await?;
-        self.reload().await
+        self.reload().await?;
+        Ok(to_save.len())
     }
 
     /// Streets whose name in any source contains `query`, among the possible match targets
