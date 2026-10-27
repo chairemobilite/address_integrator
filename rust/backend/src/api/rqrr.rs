@@ -15,6 +15,7 @@ use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
     get_road_segments_geojson, search_street_names, StreetNameLocation,
 };
+use crate::db::rqrr::split_streets::{get_street_sections, StreetSection};
 use crate::utils::street_names::parse_street;
 
 /// Register the RQRR (Référentiel québécois du réseau routier) socket events on a connected socket
@@ -35,6 +36,13 @@ pub fn register(socket: &SocketRef) {
         "rqrr.streetNames",
         async |Data(search): Data<StreetNameSearch>, ack: AckSender| {
             ack.send(&Status::from(street_names(search).await)).ok();
+        },
+    );
+    socket.on(
+        "rqrr.streetSections",
+        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+            let sections = street_sections(street).await;
+            ack.send(&Status::from(sections)).ok();
         },
     );
     socket.on(
@@ -116,6 +124,33 @@ async fn osm_endpoint_gaps(street: SelectedStreet) -> anyhow::Result<Vec<Endpoin
     }
     gaps.sort_by(|a, b| b.distance_meters.total_cmp(&a.distance_meters));
     Ok(gaps)
+}
+
+/// RQRR street name of a municipality
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NamedStreet {
+    municipality_code: i32,
+    name: String,
+}
+
+/// Sections of a RQRR street, with their geometry as GeoJSON
+async fn street_sections(street: NamedStreet) -> anyhow::Result<Vec<serde_json::Value>> {
+    get_street_sections(street.municipality_code, &street.name)
+        .await?
+        .into_iter()
+        .map(
+            |StreetSection {
+                 segment_ids,
+                 geometry,
+             }| {
+                Ok(serde_json::json!({
+                    "segmentIds": segment_ids,
+                    "geometry": serde_json::from_str::<serde_json::Value>(&geometry)?,
+                }))
+            },
+        )
+        .collect()
 }
 
 /// Maximum number of street names returned by a search

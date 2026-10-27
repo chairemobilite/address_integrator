@@ -14,27 +14,42 @@ use crate::db::get_shared_pool;
 /// Beyond this distance, in meters, two groups of road segments with the same name are distinct parts
 pub const SPLIT_STREET_DISTANCE_METERS: f64 = 100.0;
 
-/// Matching keys (see `street_key`) of the RQRR street names of the municipality in several parts. The
-/// distances are computed in Québec Lambert (EPSG:32198), in meters.
-pub async fn get_split_street_keys(municipality_code: i32) -> Result<HashSet<String>> {
+/// One part of a RQRR street in several parts
+#[derive(Debug, Clone)]
+pub struct StreetSection {
+    /// `identifiant_unique_reseau_routier` of the road segments of the section
+    pub segment_ids: Vec<String>,
+    /// Geometry of the section, as a GeoJSON MultiLineString
+    pub geometry: String,
+}
+
+/// SQL of the parts of the RQRR street names of the municipality `$1`: rows (id, name, geog, part),
+/// `part` being the DBSCAN cluster of the segment within its name, at `$2` meters. The distances are
+/// computed in Québec Lambert (EPSG:32198).
+fn parts_sql() -> String {
     let side = |side: &str| {
         format!(
-            "SELECT odonyme_recompose_normal_{side} AS name, ST_Transform(geog::geometry, 32198) AS geom \
+            "SELECT identifiant_unique_reseau_routier AS id, odonyme_recompose_normal_{side} AS name, geog \
              FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
             get_full_table_name(),
             is_excluded_sql(side)
         )
     };
-    let query = format!(
-        r#"
-        WITH parts AS (
-            SELECT name, ST_ClusterDBSCAN(geom, $2, 1) OVER (PARTITION BY name) AS part
-            FROM ({} UNION ALL {}) AS sides
-        )
-        SELECT name FROM parts GROUP BY name HAVING COUNT(DISTINCT part) > 1
-        "#,
+    format!(
+        "SELECT id, name, geog, ST_ClusterDBSCAN(ST_Transform(geog::geometry, 32198), $2, 1) \
+         OVER (PARTITION BY name) AS part FROM ({} UNION ALL {}) AS sides",
         side("gauche"),
         side("droite")
+    )
+}
+
+/// Matching keys (see `street_key`) of the RQRR street names of the municipality in several parts.
+/// The names with a discriminator are kept together: their parts are only breaks of the same street.
+pub async fn get_split_street_keys(municipality_code: i32) -> Result<HashSet<String>> {
+    let query = format!(
+        "SELECT name FROM ({}) AS parts WHERE name NOT LIKE '% (%' \
+         GROUP BY name HAVING COUNT(DISTINCT part) > 1",
+        parts_sql()
     );
     let rows = sqlx::query(&query)
         .bind(municipality_code)
@@ -44,5 +59,34 @@ pub async fn get_split_street_keys(municipality_code: i32) -> Result<HashSet<Str
     Ok(rows
         .iter()
         .map(|row| street_key(row.get("name"), municipality_code))
+        .collect())
+}
+
+/// Sections of the RQRR street `rqrr_name` of the municipality, from west to east
+pub async fn get_street_sections(
+    municipality_code: i32,
+    rqrr_name: &str,
+) -> Result<Vec<StreetSection>> {
+    let query = format!(
+        r#"
+        SELECT array_agg(DISTINCT id ORDER BY id) AS segment_ids,
+            ST_AsGeoJSON(ST_Multi(ST_Union(geog::geometry)), 7) AS geometry
+        FROM ({}) AS parts WHERE name = $3
+        GROUP BY part ORDER BY MIN(ST_XMin(geog::geometry))
+        "#,
+        parts_sql()
+    );
+    let rows = sqlx::query(&query)
+        .bind(municipality_code)
+        .bind(SPLIT_STREET_DISTANCE_METERS)
+        .bind(rqrr_name)
+        .fetch_all(&get_shared_pool(None).await)
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|row| StreetSection {
+            segment_ids: row.get("segment_ids"),
+            geometry: row.get("geometry"),
+        })
         .collect())
 }

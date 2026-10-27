@@ -14,7 +14,7 @@ use super::connection::get_full_table_name;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::StreetSource;
-use super::queries::is_excluded_sql;
+use super::queries::{compared_name_sql, is_excluded_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
@@ -38,8 +38,9 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
     let pool = get_shared_pool(None).await;
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT id, odonyme_recompose_normal_{side} AS name, geog FROM {} \
+            "SELECT id, {} AS name, geog FROM {} \
              WHERE municipality_code_{side} = $1 AND NOT {}",
+            compared_name_sql(side),
             get_full_table_name(),
             is_excluded_sql(side)
         )
@@ -123,8 +124,9 @@ pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<S
     let mismatches = get_osm_mismatches(municipality_code).await?;
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT odonyme_recompose_normal_{side} AS name FROM {} \
+            "SELECT {} AS name FROM {} \
              WHERE id = ANY($1) AND municipality_code_{side} = $3 AND NOT {}",
+            compared_name_sql(side),
             get_full_table_name(),
             is_excluded_sql(side)
         )

@@ -216,7 +216,9 @@ impl ValidationSession {
             perfect_matches_to_save: self.perfect_matches_to_save(&categories).len(),
             osm_mismatched: self.summaries(categories.with_all_sources.iter().filter(
                 |normalized| {
-                    self.osm_mismatched_keys.contains(*normalized) && !self.is_to_check(normalized)
+                    self.osm_mismatched_keys.contains(*normalized)
+                        && !self.is_to_check(normalized)
+                        && !self.existing_data.has_validation_actions(normalized)
                 },
             )),
             to_check: self.summaries(
@@ -229,9 +231,11 @@ impl ValidationSession {
         }
     }
 
-    /// Whether the street must be checked by the user and is not confirmed yet (not combined)
+    /// Whether the street must be checked by the user and is not confirmed yet (not combined nor split)
     fn is_to_check(&self, normalized: &str) -> bool {
-        self.keys_to_check.contains(normalized) && !self.existing_data.has_combined(normalized)
+        self.keys_to_check.contains(normalized)
+            && !self.existing_data.has_combined(normalized)
+            && !self.existing_data.has_validation_actions(normalized)
     }
 
     /// Summaries of the streets, sorted by specific

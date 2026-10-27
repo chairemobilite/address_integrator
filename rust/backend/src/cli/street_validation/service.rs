@@ -14,6 +14,7 @@ use crate::cli::street_validation::street_processing::collect_source_names;
 use crate::db::combined::queries::{
     upsert_combined_with_connection, upsert_validation_with_connection,
 };
+use crate::db::combined::split_streets::set_proposed_section;
 use crate::db::get_shared_pool;
 use crate::utils::street_names::parse_street;
 
@@ -179,6 +180,62 @@ impl ValidationData<'_> {
         upsert_validation_with_connection(&validation, &mut tx).await?;
         tx.commit().await?;
         Ok(id)
+    }
+
+    /// Split a street in several parts without discriminator into one combined street per section,
+    /// named with the discriminator entered by the user (to propose to the RQRR)
+    /// `sections`: (discriminator, `identifiant_unique_reseau_routier` of the RQRR road segments)
+    /// Returns the combined street ids
+    pub async fn split(
+        &self,
+        normalized: &str,
+        sections: &[(String, Vec<String>)],
+    ) -> Result<Vec<i32>> {
+        let base_name = &self
+            .all_parsed_streets_by_data_source
+            .get("RQRR")
+            .and_then(|streets| streets.get(normalized))
+            .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?
+            .original;
+        let mut tx = get_shared_pool(None).await.begin().await?;
+        let mut ids = Vec::new();
+        for (discriminator, segment_ids) in sections {
+            let name = format!("{base_name} ({})", discriminator.trim());
+            let parsed = parse_street(&name, self.municipality_code)?;
+            // Only RQRR (the segments of the section) and Odonymie Québec are linked to the section now;
+            // PR and OSM are computed by `refresh_completeness`. Odonymie Québec has no geometry: without
+            // this name, its name without discriminator is linked to every section and the discriminator
+            // is to propose to it.
+            let qo_streets = self.all_parsed_streets_by_data_source.get("Quebec Odonyms");
+            let exact_qo = qo_streets.and_then(|streets| streets.get(&parsed.normalized));
+            let qo = exact_qo.or_else(|| qo_streets.and_then(|streets| streets.get(normalized)));
+            let proposed_qo = exact_qo.is_none() && qo.is_some();
+            let mut street = self.combined_street(normalized, &parsed).with_sources(
+                false,
+                qo.is_some(),
+                false,
+                false,
+                false,
+                false,
+            );
+            street.qo_name = qo.map(|street| street.original.clone());
+            let (id, _) = upsert_combined_with_connection(&street, &mut tx).await?;
+            set_proposed_section(id, segment_ids, proposed_qo, &mut tx).await?;
+            let validation = self.validation(
+                CombinedStreetValidationType::Keep,
+                normalized,
+                Some(&parsed.normalized),
+                id,
+                &format!(
+                    "User split in sections: {base_name} -> {name} (discriminator to propose to the RQRR{})",
+                    if proposed_qo { " and Odonymie Québec" } else { "" }
+                ),
+            );
+            upsert_validation_with_connection(&validation, &mut tx).await?;
+            ids.push(id);
+        }
+        tx.commit().await?;
+        Ok(ids)
     }
 
     async fn save_on_own_street(

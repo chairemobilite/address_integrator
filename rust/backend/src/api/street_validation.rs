@@ -54,8 +54,21 @@ pub enum StreetAction {
         reason: Option<String>,
     },
     MissingDiscriminator,
+    /// One combined street per section of a street in several parts, with a discriminator entered by hand
+    Split {
+        sections: Vec<SplitSection>,
+    },
     /// Validate later or keep the current status: hidden until the session ends, nothing saved
     Postpone,
+}
+
+/// Section of a split street: its discriminator and its RQRR road segments
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitSection {
+    discriminator: String,
+    /// `identifiant_unique_reseau_routier` of the RQRR road segments
+    segment_ids: Vec<String>,
 }
 
 /// Summary returned by `streetValidation.start`
@@ -260,6 +273,13 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         }
         StreetAction::MissingDiscriminator => {
             save_missing_discriminator_street(&name, normalized, code).await?
+        }
+        StreetAction::Split { sections } => {
+            let sections: Vec<(String, Vec<String>)> = sections
+                .into_iter()
+                .map(|section| (section.discriminator, section.segment_ids))
+                .collect();
+            data.split(normalized, &sections).await?;
         }
         StreetAction::Postpone => {}
     }

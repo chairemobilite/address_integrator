@@ -7,7 +7,7 @@ use sqlx::Row;
 
 use super::connection::get_full_table_name;
 use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
-use super::queries::is_excluded_sql;
+use super::queries::{compared_name_sql, is_excluded_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 use crate::utils::street_names::parse_street;
@@ -31,8 +31,9 @@ pub(crate) async fn selected_street_names(
         StreetSource::Rqrr => {
             let side = |side: &str| {
                 format!(
-                    "SELECT odonyme_recompose_normal_{side}, municipality_code_{side} FROM {} \
+                    "SELECT {}, municipality_code_{side} FROM {} \
                      WHERE id = $1 AND NOT {}",
+                    compared_name_sql(side),
                     get_full_table_name(),
                     is_excluded_sql(side)
                 )
@@ -83,8 +84,9 @@ pub async fn get_osm_mismatch_reasons(
 ) -> Result<Vec<OsmMismatchReason>> {
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT 'rqrr' AS source, id, odonyme_recompose_normal_{side} AS name, \
+            "SELECT 'rqrr' AS source, id, {} AS name, \
              municipality_code_{side} AS code, geog FROM {} WHERE NOT {}",
+            compared_name_sql(side),
             get_full_table_name(),
             is_excluded_sql(side)
         )

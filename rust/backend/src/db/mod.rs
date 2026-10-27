@@ -55,6 +55,7 @@ pub mod combined {
     pub mod connection;
     pub mod property_registry_matching_helpers;
     pub mod queries;
+    pub mod split_streets;
 }
 
 // Global singleton pool for production use
