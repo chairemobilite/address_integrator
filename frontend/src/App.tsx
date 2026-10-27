@@ -20,6 +20,8 @@ import { request } from './socket.js';
 /** localStorage key of the side panel width in pixels */
 const SIDE_PANEL_WIDTH_KEY = 'sidePanelWidth';
 const DEFAULT_SIDE_PANEL_WIDTH = 352;
+/** localStorage key of the selected municipalities, selected again when the page opens */
+const MUNICIPALITIES_KEY = 'selectedMunicipalities';
 
 const App = (): JSX.Element => {
     // Controlled, otherwise the split panel goes back to its initial width at each render
@@ -62,7 +64,10 @@ const App = (): JSX.Element => {
         if (municipalities.some((m) => m.code_int === selected.code_int)) {
             return;
         }
-        setMunicipalities((current) => [...current, selected]);
+        // Checked again on the current state: the saved municipalities are added before the first render
+        setMunicipalities((current) =>
+            current.some((m) => m.code_int === selected.code_int) ? current : [...current, selected]
+        );
         setError(undefined);
         request<Geometry | null>('municipalities.boundary', selected.code_int)
             .then((geometry) => {
@@ -74,6 +79,16 @@ const App = (): JSX.Element => {
             })
             .catch((e: Error) => setError(e.message));
     };
+
+    React.useEffect(() => {
+        const saved: Municipality[] = JSON.parse(localStorage.getItem(MUNICIPALITIES_KEY) ?? '[]');
+        saved.forEach(addMunicipality);
+    }, []);
+
+    // After the restore above, which reads the saved municipalities before this first save
+    React.useEffect(() => {
+        localStorage.setItem(MUNICIPALITIES_KEY, JSON.stringify(municipalities));
+    }, [municipalities]);
 
     const removeMunicipality = (code: number) => {
         setMunicipalities((current) => current.filter((m) => m.code_int !== code));
