@@ -205,6 +205,10 @@ const App = (): JSX.Element => {
                     onSegmentClick={selectSegment}
                     selectedOsmStreetId={osmStreetId}
                     onOsmStreetClick={selectOsmStreet}
+                    onDeselect={() => {
+                        setSegmentId(undefined);
+                        setOsmStreetId(undefined);
+                    }}
                     focusBounds={streetBounds}
                     onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                     onError={setError}

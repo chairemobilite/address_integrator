@@ -63,6 +63,8 @@ type Props = {
     selectedOsmStreetId?: number;
     /** Clicking an OSM street calls `onOsmStreetClick` with its id, except while selecting municipalities */
     onOsmStreetClick: (id: number) => void;
+    /** Clicking the map elsewhere than on a street calls `onDeselect`, except while selecting municipalities */
+    onDeselect: () => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
@@ -84,6 +86,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onSegmentClick,
     selectedOsmStreetId,
     onOsmStreetClick,
+    onDeselect,
     focusBounds,
     onOsmStreetsDownloaded,
     onError,
@@ -140,6 +143,9 @@ const MunicipalityMap: React.FC<Props> = ({
             onClick={(e: MapLayerMouseEvent) => {
                 const feature = e.features?.[0];
                 if (typeof feature?.id !== 'number') {
+                    if (!selectable) {
+                        onDeselect();
+                    }
                     return;
                 }
                 if (feature.layer.id === OSM_STREETS_LAYER) {
