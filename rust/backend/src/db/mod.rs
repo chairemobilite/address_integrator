@@ -34,6 +34,7 @@ pub mod rqa {
 }
 pub mod rqrr {
     pub mod connection;
+    pub mod ignored_differences;
     pub mod osm_endpoint_gaps;
     pub mod osm_mismatch_reason;
     pub mod osm_mismatches;

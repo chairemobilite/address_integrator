@@ -9,6 +9,8 @@ use sqlx::Row;
 use std::collections::HashSet;
 
 use super::connection::get_full_table_name;
+use super::ignored_differences::ignored_ids_sql;
+use super::osm_mismatch_reason::StreetSource;
 use super::queries::{is_unnamed_sql, name_without_discriminator_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
@@ -118,7 +120,8 @@ pub(super) async fn ensure_osm_geometries(municipality_code: i32) -> Result<()> 
 /// compared whole, not clipped at the municipal boundary, and only the streets present in both
 /// sources: the names differing between the sources are reviewed separately. The streets with a
 /// discriminator in RQRR are skipped: the homonymous streets of the former municipalities share the
-/// same key without their discriminator, and the discriminators are validated separately.
+/// same key without their discriminator, and the discriminators are validated separately. The ends
+/// lying on an ignored road segment or OSM street (see `ignored_differences`) are not gaps.
 /// * `street` - Key of the compared street (see `street_key`)
 pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<Vec<EndpointGap>> {
     ensure_osm_geometries(municipality_code).await?;
@@ -184,6 +187,13 @@ pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<V
                 LIMIT 1
             ) AS nearest
             WHERE nearest.distance > $5
+                AND NOT EXISTS (
+                    SELECT 1 FROM {table} ignored
+                    WHERE ignored.id IN ({ignored_rqrr}) AND ST_DWithin(ignored.geog, e.point::geography, $5)
+                    UNION ALL
+                    SELECT 1 FROM {osm} ignored
+                    WHERE ignored.id IN ({ignored_osm}) AND ST_DWithin(ignored.geog, e.point::geography, $5)
+                )
         )
         SELECT g.source, g.name, ST_X(g.point) AS lon, ST_Y(g.point) AS lat, g.distance,
             ST_X(other.point) AS other_lon, ST_Y(other.point) AS other_lat,
@@ -203,6 +213,9 @@ pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<V
         gauche = rqrr_side("gauche"),
         droite = rqrr_side("droite"),
         osm = get_full_streets_table(),
+        table = get_full_table_name(),
+        ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
+        ignored_osm = ignored_ids_sql(StreetSource::Osm),
     );
     let rows = sqlx::query(&query)
         .bind(municipality_code)

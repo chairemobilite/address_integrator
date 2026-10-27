@@ -5,8 +5,11 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::collections::BTreeSet;
 
 use super::{SelectedStreet, Status};
+use crate::db::rqrr::ignored_differences::{is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
-use crate::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, selected_street_names};
+use crate::db::rqrr::osm_mismatch_reason::{
+    get_osm_mismatch_reasons, selected_street_names, OsmMismatchReason, StreetSource,
+};
 use crate::db::rqrr::osm_mismatches::{get_osm_mismatches, OsmMismatches};
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
@@ -50,12 +53,42 @@ pub fn register(socket: &SocketRef) {
     socket.on(
         "rqrr.osmMismatch",
         async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(osm_mismatch(street).await)).ok();
+        },
+    );
+    socket.on(
+        "rqrr.ignoredDifference",
+        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(is_ignored(street.source, street.id).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "rqrr.setDifferenceIgnored",
+        async |Data(change): Data<IgnoredDifference>, ack: AckSender| {
             ack.send(&Status::from(
-                get_osm_mismatch_reasons(street.source, street.id).await,
+                set_ignored(change.source, change.id, change.ignored).await,
             ))
             .ok();
         },
     );
+}
+
+/// RQRR road segment or OSM street whose difference with the other source is ignored or no longer
+/// ignored
+#[derive(Deserialize)]
+struct IgnoredDifference {
+    source: StreetSource,
+    id: i32,
+    ignored: bool,
+}
+
+/// Differences of the selected street with the other source, none when they are ignored
+async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchReason>> {
+    if is_ignored(street.source, street.id).await? {
+        return Ok(Vec::new());
+    }
+    get_osm_mismatch_reasons(street.source, street.id).await
 }
 
 /// RQRR road segments and OSM streets differing from the other source in the municipalities

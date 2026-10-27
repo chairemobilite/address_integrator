@@ -2,7 +2,8 @@
 //! matches when it lies entirely within `ENDPOINT_GAP_TOLERANCE_METERS` of the streets with the same
 //! name in the other source. A different name, a missing street or a street longer in one source
 //! (see `osm_endpoint_gaps`) all make it differ. The names must also be spelled exactly the same, e.g.
-//! the case of the determinant: `De Lorimier` for a person, `du Moulin` for a place.
+//! the case of the determinant: `De Lorimier` for a person, `du Moulin` for a place. The ignored road
+//! segments and streets (see `ignored_differences`) never differ.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -10,7 +11,9 @@ use sqlx::Row;
 use std::collections::BTreeSet;
 
 use super::connection::get_full_table_name;
+use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
+use super::osm_mismatch_reason::StreetSource;
 use super::queries::is_unnamed_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
@@ -88,9 +91,12 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             SELECT 1 FROM corridors c
             WHERE c.source <> l.source AND c.key = l.key AND l.name = ANY(c.names)
                 AND ST_Covers(c.area, l.geom)
-        )
+        ) AND NOT (l.source = 'rqrr' AND l.id IN ({ignored_rqrr}))
+            AND NOT (l.source = 'osm' AND l.id IN ({ignored_osm}))
         ORDER BY l.source, l.id
-        "#
+        "#,
+        ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
+        ignored_osm = ignored_ids_sql(StreetSource::Osm),
     );
     let rows = sqlx::query(&query)
         .bind(municipality_code)
