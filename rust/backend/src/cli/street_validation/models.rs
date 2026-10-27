@@ -6,6 +6,7 @@ use crate::db::openstreetmap::queries::OsmStreet;
 use crate::db::property_registry::queries::PropertyRegistryStreet;
 use crate::db::quebec_odonyms::queries::QuebecOdonymStreet;
 use crate::db::rqa::queries::RqaStreet;
+use crate::db::rqrr::queries::StreetNameLocation;
 use crate::db::stat_can_oda::queries::StatCanOdaStreet;
 use shared::types::parsed_street::ParsedStreet;
 
@@ -76,6 +77,11 @@ pub const DATA_SOURCES: &[DataSourceNames] = &[
         normal: "RQA",
         abbreviation: "RQA",
     },
+    DataSourceNames {
+        lowercase: "rqrr",
+        normal: "RQRR",
+        abbreviation: "RQRR",
+    },
 ];
 
 // Helper functions to convert between naming conventions
@@ -109,6 +115,7 @@ pub const DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
         ("Statistics Canada ODA", "ODA"),
         ("DGEQ", "DGEQ"),
         ("RQA", "RQA"),
+        ("RQRR", "RQRR"),
     ])
 });
 
@@ -120,6 +127,8 @@ pub struct AllStreetsByDataSource {
     pub stat_can_oda: HashMap<String, StatCanOdaStreet>,
     pub dgeq: HashMap<String, DgeqStreet>,
     pub rqa: HashMap<String, RqaStreet>,
+    /// RQRR odonyms of the road segment sides, with where to find them on the map
+    pub rqrr: HashMap<String, StreetNameLocation>,
 }
 
 // Root key: data source name, inner key = normalized street name, value = parsed street name

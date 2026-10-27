@@ -541,6 +541,7 @@ mod tests {
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
             rqa: HashMap::new(),
+            rqrr: HashMap::new(),
         };
 
         // Create test normalizeds_to_match_with set

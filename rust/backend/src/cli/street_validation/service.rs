@@ -102,6 +102,11 @@ impl ValidationData<'_> {
             new_normalized,
         )
         .with_related_sources(pr, qo, osm, oda, dgeq, rqa)
+        .with_related_rqrr(
+            self.all_parsed_streets_by_data_source
+                .get("RQRR")
+                .is_some_and(|streets| streets.contains_key(old_normalized)),
+        )
         .with_action_details(details)
         .with_combined_id(combined_street_id)
     }
@@ -270,6 +275,7 @@ mod tests {
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
             rqa: HashMap::new(),
+            rqrr: HashMap::new(),
         };
         let mut parsed = AllParsedStreetsByDataSource::new();
         for source in sources {

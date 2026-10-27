@@ -8,6 +8,7 @@ use crate::db::openstreetmap::queries::fetch_streets_by_municipality_code as fet
 use crate::db::property_registry::queries::fetch_streets_by_municipality_code as fetch_property_registry_streets;
 use crate::db::quebec_odonyms::queries::fetch_streets_by_municipality_code as fetch_odonym_streets;
 use crate::db::rqa::queries::fetch_streets_by_municipality_code as fetch_rqa_streets;
+use crate::db::rqrr::queries::get_street_names as fetch_rqrr_streets;
 use crate::db::stat_can_oda::queries::fetch_streets_by_municipality_code as fetch_stat_can_oda_streets;
 use crate::utils::street_names::parse_street;
 
@@ -33,6 +34,7 @@ pub async fn fetch_all_streets_from_sources(
         stat_can_oda: HashMap::new(),
         dgeq: HashMap::new(),
         rqa: HashMap::new(),
+        rqrr: HashMap::new(),
     };
     let mut all_parsed_streets_by_data_source: AllParsedStreetsByDataSource = HashMap::new();
 
@@ -215,6 +217,35 @@ pub async fn fetch_all_streets_from_sources(
             }
         }
         Err(e) => eprintln!("Error fetching RQA: {}", e),
+    }
+
+    // Fetch RQRR
+    match fetch_rqrr_streets(municipality_code).await {
+        Ok(locations) => {
+            if !locations.is_empty() {
+                println!("   • RQRR: {} street names", locations.len());
+
+                let mut source_parsed_streets = HashMap::new();
+                for location in locations {
+                    match parse_street(&location.name, municipality_code) {
+                        Ok(parsed) => {
+                            let normalized = parsed.normalized.clone();
+                            if normalized.trim().is_empty() {
+                                continue;
+                            }
+                            source_parsed_streets.insert(normalized.clone(), parsed);
+                            all_streets.rqrr.insert(normalized, location);
+                        }
+                        Err(e) => {
+                            eprintln!("Error parsing street name '{}': {}", location.name, e);
+                        }
+                    }
+                }
+
+                all_parsed_streets_by_data_source.insert("RQRR".to_string(), source_parsed_streets);
+            }
+        }
+        Err(e) => eprintln!("Error fetching RQRR: {}", e),
     }
 
     // Fetch Property Registry

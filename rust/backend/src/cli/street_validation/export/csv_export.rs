@@ -290,6 +290,7 @@ mod tests {
                 );
                 dgeq
             },
+            rqrr: HashMap::new(),
             rqa: {
                 let mut aq = HashMap::new();
                 aq.insert(
@@ -478,6 +479,7 @@ mod tests {
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
             rqa: HashMap::new(),
+            rqrr: HashMap::new(),
         };
 
         cleanup_test_files(municipality_code);
@@ -518,6 +520,7 @@ mod tests {
             stat_can_oda: HashMap::new(),
             dgeq: HashMap::new(),
             rqa: HashMap::new(), // Empty - no coordinate data
+            rqrr: HashMap::new(),
         };
 
         cleanup_test_files(municipality_code);

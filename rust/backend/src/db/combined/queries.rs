@@ -28,11 +28,12 @@ pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -
             oda_name, qo_name, dgeq_odonym_no_sequence,
             is_in_pr, is_in_qo, is_in_osm, is_in_oda,
             is_in_dgeq, is_in_rqa, note,
-            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
+            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
+            rqrr_name, is_in_rqrr
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
             $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
-            $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39
+            $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41
         )
         RETURNING id
         "#,
@@ -79,6 +80,8 @@ pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -
         .bind(street.is_errored)
         .bind(&street.error_reason)
         .bind(street.is_missing_discriminator)
+        .bind(&street.rqrr_name)
+        .bind(street.is_in_rqrr)
         .fetch_one(conn)
         .await?;
 
@@ -98,8 +101,8 @@ pub async fn insert_validation(
             combined_street_id, action, action_details, specific_similarity_percentage,
             global_similarity_percentage, municipality_code, related_to_pr,
             related_to_qo, related_to_osm, related_to_oda,
-            related_to_dgeq, related_to_rqa, old_normalized, new_normalized
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            related_to_dgeq, related_to_rqa, old_normalized, new_normalized, related_to_rqrr
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         RETURNING id
         "#,
         table
@@ -120,6 +123,7 @@ pub async fn insert_validation(
         .bind(action.related_to_rqa)
         .bind(&action.old_normalized)
         .bind(&action.new_normalized)
+        .bind(action.related_to_rqrr)
         .fetch_one(conn)
         .await?;
 
@@ -172,7 +176,8 @@ pub async fn upsert_validation_with_connection(
                 related_to_oda = CASE WHEN $8 THEN TRUE ELSE related_to_oda END,
                 related_to_dgeq = CASE WHEN $9 THEN TRUE ELSE related_to_dgeq END,
                 related_to_rqa = CASE WHEN $10 THEN TRUE ELSE related_to_rqa END,
-                new_normalized = COALESCE($11, new_normalized)
+                new_normalized = COALESCE($11, new_normalized),
+                related_to_rqrr = CASE WHEN $13 THEN TRUE ELSE related_to_rqrr END
             WHERE id = $12
             "#,
             table
@@ -191,6 +196,7 @@ pub async fn upsert_validation_with_connection(
             .bind(action.related_to_rqa)
             .bind(&action.new_normalized)
             .bind(id)
+            .bind(action.related_to_rqrr)
             .execute(&mut *conn)
             .await?;
 
@@ -291,7 +297,7 @@ pub async fn get_validations_by_old_normalized_by_municipality(
         v.municipality_code, v.related_to_pr,
         v.related_to_qo, v.related_to_osm, 
         v.related_to_oda, v.related_to_dgeq, 
-        v.related_to_rqa, v.old_normalized, v.new_normalized,
+        v.related_to_rqa, v.related_to_rqrr, v.old_normalized, v.new_normalized,
         s.normalized
         FROM {} v
         LEFT JOIN {} s ON v.combined_street_id = s.id
@@ -326,6 +332,7 @@ pub async fn get_validations_by_old_normalized_by_municipality(
             related_to_oda: row.get("related_to_oda"),
             related_to_dgeq: row.get("related_to_dgeq"),
             related_to_rqa: row.get("related_to_rqa"),
+            related_to_rqrr: row.get("related_to_rqrr"),
             old_normalized: row.get("old_normalized"),
             new_normalized: row.get("new_normalized"),
         };
@@ -371,7 +378,7 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
         municipality_code, related_to_pr,
         related_to_qo, related_to_osm, 
         related_to_oda, related_to_dgeq, 
-        related_to_rqa, old_normalized, new_normalized
+        related_to_rqa, related_to_rqrr, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -395,6 +402,7 @@ pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedS
         related_to_oda: row.get("related_to_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
         related_to_rqa: row.get("related_to_rqa"),
+        related_to_rqrr: row.get("related_to_rqrr"),
         old_normalized: row.get("old_normalized"),
         new_normalized: row.get("new_normalized"),
     });
@@ -413,7 +421,7 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
         municipality_code, related_to_pr,
         related_to_qo, related_to_osm, 
         related_to_oda, related_to_dgeq, 
-        related_to_rqa, old_normalized, new_normalized
+        related_to_rqa, related_to_rqrr, old_normalized, new_normalized
         FROM {}
         WHERE id = $1
         "#,
@@ -437,6 +445,7 @@ pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValida
         related_to_oda: row.get("related_to_oda"),
         related_to_dgeq: row.get("related_to_dgeq"),
         related_to_rqa: row.get("related_to_rqa"),
+        related_to_rqrr: row.get("related_to_rqrr"),
         old_normalized: row.get("old_normalized"),
         new_normalized: row.get("new_normalized"),
     });
@@ -513,7 +522,8 @@ pub async fn get_combined_streets_by_municipality(
             qo_name, dgeq_odonym_no_sequence, is_in_pr,
             is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
             is_in_rqa, note,
-            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
+            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
+            rqrr_name, is_in_rqrr
         FROM {}
         WHERE municipality_code = $1
         ORDER BY normalized
@@ -565,6 +575,8 @@ pub async fn get_combined_streets_by_municipality(
             is_in_oda: row.get("is_in_oda"),
             is_in_dgeq: row.get("is_in_dgeq"),
             is_in_rqa: row.get("is_in_rqa"),
+            rqrr_name: row.get("rqrr_name"),
+            is_in_rqrr: row.get("is_in_rqrr"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),
@@ -595,7 +607,8 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             qo_name, dgeq_odonym_no_sequence, is_in_pr,
             is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
             is_in_rqa, note,
-            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator
+            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
+            rqrr_name, is_in_rqrr
         FROM {}
         WHERE municipality_code IS NULL
         AND is_ignored = true
@@ -644,6 +657,8 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
             is_in_oda: row.get("is_in_oda"),
             is_in_dgeq: row.get("is_in_dgeq"),
             is_in_rqa: row.get("is_in_rqa"),
+            rqrr_name: row.get("rqrr_name"),
+            is_in_rqrr: row.get("is_in_rqrr"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),
@@ -727,7 +742,9 @@ pub async fn upsert_combined_with_connection(
                 ignored_reason = COALESCE($34, ignored_reason),
                 is_errored = COALESCE($35, is_errored),
                 error_reason = COALESCE($36, error_reason),
-                is_missing_discriminator = COALESCE($37, is_missing_discriminator)
+                is_missing_discriminator = COALESCE($37, is_missing_discriminator),
+                rqrr_name = COALESCE($39, rqrr_name),
+                is_in_rqrr = CASE WHEN $40 THEN TRUE ELSE is_in_rqrr END
             WHERE id = $38
             "#,
             table
@@ -772,6 +789,8 @@ pub async fn upsert_combined_with_connection(
             .bind(&street.error_reason)
             .bind(street.is_missing_discriminator)
             .bind(id)
+            .bind(&street.rqrr_name)
+            .bind(street.is_in_rqrr)
             .execute(&mut *conn)
             .await?;
 
@@ -1595,6 +1614,7 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
             AND csv.related_to_dgeq = false
             AND csv.related_to_pr = false
             AND csv.related_to_rqa = false
+            AND csv.related_to_rqrr = false
             AND csv.related_to_qo = false
             AND csv.related_to_oda = false
             AND csv.old_normalized IS NOT NULL
@@ -1671,6 +1691,7 @@ pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<
             AND cv.related_to_dgeq = false
             AND cv.related_to_pr = false
             AND cv.related_to_rqa = false
+            AND cv.related_to_rqrr = false
             AND cv.related_to_qo = false
             AND cv.related_to_oda = false
             AND cv.old_normalized NOT IN ({})
@@ -1752,7 +1773,8 @@ pub async fn get_combined_streets_with_keep_action(
             s.qo_name, s.dgeq_odonym_no_sequence, s.is_in_pr,
             s.is_in_qo, s.is_in_osm, s.is_in_oda, s.is_in_dgeq,
             s.is_in_rqa, s.note,
-            s.is_ignored, s.ignored_reason, s.is_errored, s.error_reason, s.is_missing_discriminator
+            s.is_ignored, s.ignored_reason, s.is_errored, s.error_reason, s.is_missing_discriminator,
+            s.rqrr_name, s.is_in_rqrr
         FROM {} s
         LEFT JOIN {} v ON s.id = v.combined_street_id
         WHERE s.municipality_code = $1
@@ -1809,6 +1831,8 @@ pub async fn get_combined_streets_with_keep_action(
             is_in_oda: row.get("is_in_oda"),
             is_in_dgeq: row.get("is_in_dgeq"),
             is_in_rqa: row.get("is_in_rqa"),
+            rqrr_name: row.get("rqrr_name"),
+            is_in_rqrr: row.get("is_in_rqrr"),
             note: row.get("note"),
             is_ignored: row.get("is_ignored"),
             ignored_reason: row.get("ignored_reason"),

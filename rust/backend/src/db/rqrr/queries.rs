@@ -172,6 +172,16 @@ pub async fn get_names_differing_by_discriminator(
     Ok(rows.iter().map(street_name_location).collect())
 }
 
+/// Get the distinct street names of the municipality, except the unnamed placeholders, sorted by name
+pub async fn get_street_names(municipality_code: i32) -> Result<Vec<StreetNameLocation>> {
+    let pool = get_shared_pool(None).await;
+    let rows = sqlx::query(&street_name_locations_query("code = $1", "name"))
+        .bind(municipality_code)
+        .fetch_all(&pool)
+        .await?;
+    Ok(rows.iter().map(street_name_location).collect())
+}
+
 /// Search the distinct street names of the municipalities containing `search_term` (case insensitive), the
 /// names starting with it first, then by name
 pub async fn search_street_names(

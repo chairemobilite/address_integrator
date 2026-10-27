@@ -718,6 +718,8 @@ mod tests {
             is_in_oda: false,
             is_in_dgeq: false,
             is_in_rqa: false,
+            rqrr_name: None,
+            is_in_rqrr: false,
             note: None,
             is_ignored: true,
             ignored_reason: Some("ignored street".to_string()),

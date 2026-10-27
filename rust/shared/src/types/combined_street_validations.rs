@@ -86,6 +86,7 @@ pub struct CombinedStreetValidation {
     pub related_to_oda: bool,
     pub related_to_dgeq: bool,
     pub related_to_rqa: bool,
+    pub related_to_rqrr: bool,
     pub old_normalized: Option<String>,
     pub new_normalized: Option<String>,
 }
@@ -112,6 +113,7 @@ impl CombinedStreetValidation {
             related_to_oda: false,
             related_to_dgeq: false,
             related_to_rqa: false,
+            related_to_rqrr: false,
             old_normalized: old_normalized.map(|s| s.to_string()),
             new_normalized: new_normalized.map(|s| s.to_string()),
         }
@@ -133,6 +135,12 @@ impl CombinedStreetValidation {
         self.related_to_oda = stat_can_oda;
         self.related_to_dgeq = dgeq;
         self.related_to_rqa = rqa;
+        self
+    }
+
+    /// Set the RQRR related source flag
+    pub fn with_related_rqrr(mut self, rqrr: bool) -> Self {
+        self.related_to_rqrr = rqrr;
         self
     }
 

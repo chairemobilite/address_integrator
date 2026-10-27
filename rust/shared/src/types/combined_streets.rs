@@ -53,6 +53,9 @@ pub struct CombinedStreet {
     pub is_in_oda: bool,
     pub is_in_dgeq: bool,
     pub is_in_rqa: bool,
+    /// RQRR odonym (`odonyme_recompose_normal_*`, with the discriminator), linking to the road segments
+    pub rqrr_name: Option<String>,
+    pub is_in_rqrr: bool,
     pub note: Option<String>,
 
     // Status fields (consolidated from separate tables)
@@ -102,6 +105,8 @@ impl CombinedStreet {
             is_in_oda: false,
             is_in_dgeq: false,
             is_in_rqa: false,
+            rqrr_name: None,
+            is_in_rqrr: false,
             note: None,
             is_ignored: false,
             ignored_reason: None,
@@ -146,6 +151,13 @@ impl CombinedStreet {
         self.oda_name = stat_can_oda.map(|s| s.to_string());
         self.qo_name = quebec_odonym.map(|s| s.to_string());
         self.dgeq_odonym_no_sequence = dgeq_odonym_no;
+        self
+    }
+
+    /// Set the RQRR odonym, and the RQRR flag when present
+    pub fn with_rqrr_name(mut self, rqrr_name: Option<&str>) -> Self {
+        self.is_in_rqrr = rqrr_name.is_some();
+        self.rqrr_name = rqrr_name.map(|s| s.to_string());
         self
     }
 
