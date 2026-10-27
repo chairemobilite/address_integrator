@@ -12,6 +12,7 @@ const street = (flags: Partial<CombinedStreet>): CombinedStreet => ({
     is_in_osm: false,
     is_in_qo: false,
     is_in_dgeq: false,
+    is_ignored: false,
     confirmed: true,
     ...flags,
 });

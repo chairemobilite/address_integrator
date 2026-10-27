@@ -1,8 +1,8 @@
 import React, { JSX } from 'react';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
-import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 
 import { request, socket } from '../socket.js';
+import StreetList, { type ListedStreet } from './StreetList.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 
 /** Fields used here of `CombinedStreet` (rust/shared/src/types/combined_streets.rs) */
@@ -16,16 +16,26 @@ export type CombinedStreet = {
     is_in_osm: boolean;
     is_in_qo: boolean;
     is_in_dgeq: boolean;
+    is_ignored: boolean;
     /** No RQRR road segment or OSM street of this name differs from the other source */
     confirmed: boolean;
+};
+
+/** `StreetSummary` of the validation session (rust/backend/src/cli/street_validation/session.rs) */
+type StreetSummary = {
+    normalized: string;
+    name: string;
+    rqrr_name: string | null;
+    sources: string[];
 };
 
 /** Fields used here of the `streetValidation.start` summary (rust/backend/src/api/street_validation.rs) */
 type StartSummary = {
     saved_perfect_matches: number;
-    /** Perfect matches not saved, differing between RQRR and OSM */
-    perfect_matches_to_save: number;
-    queue: unknown[];
+    /** In all the required sources, but differing between RQRR and OSM */
+    osm_mismatched: StreetSummary[];
+    /** Not in all the required sources */
+    queue: StreetSummary[];
 };
 
 /** Source abbreviations shown for each combined street, in display order */
@@ -45,6 +55,21 @@ const SOURCE_FLAGS: [string, keyof CombinedStreet][] = [
 export const combinedStreetSources = (street: CombinedStreet): string[] =>
     SOURCE_FLAGS.filter(([, flag]) => street[flag]).map(([abbreviation]) => abbreviation);
 
+const listedCombined = (street: CombinedStreet): ListedStreet => ({
+    key: street.normalized,
+    name: street.rqrr_name ?? street.corrected ?? street.normalized,
+    rqrrName: street.rqrr_name,
+    sources: combinedStreetSources(street),
+    confirmed: street.confirmed,
+});
+
+const listedSummary = (street: StreetSummary): ListedStreet => ({
+    key: street.normalized,
+    name: street.name,
+    rqrrName: street.rqrr_name,
+    sources: street.sources,
+});
+
 type CombinedStreetsProps = {
     municipalityCode: number;
     municipalityName: string;
@@ -54,8 +79,11 @@ type CombinedStreetsProps = {
 };
 
 /**
- * Street validation button and list of the combined streets of a municipality. The validation saves the
- * streets with the same normalized name in RQRR, the property registry and OSM.
+ * Street validation of a municipality: a button that saves the streets with the same normalized name in
+ * RQRR, the property registry and OSM, and the lists of the confirmed combined streets, of the streets
+ * differing between RQRR and OSM, of the streets in too few sources and of the ignored streets. The
+ * last validation gives the streets differing between RQRR and OSM (before, the unconfirmed combined
+ * streets) and the streets in too few sources.
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.onSelect Called with the RQRR street of the clicked combined street
@@ -114,44 +142,42 @@ const CombinedStreets = ({
             })
             .catch((e: Error) => onError(e.message));
 
+    const combined = streets.filter((street) => !street.is_ignored);
     return (
-        <WaDetails summary={`Rues combinées, ${municipalityName} (${streets.length})`}>
+        <section className="combined-streets">
+            <h2>Rues de {municipalityName}</h2>
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
                 Valider les rues
             </WaButton>
             {progress && <p>{progress}</p>}
+            {summary && <p>{summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM)</p>}
+            <StreetList
+                title="Rues combinées confirmées"
+                streets={combined.filter((street) => street.confirmed).map(listedCombined)}
+                onSelect={select}
+            />
+            <StreetList
+                title="Différences RQRR / OSM (géométrie ou discriminant)"
+                streets={
+                    summary
+                        ? summary.osm_mismatched.map(listedSummary)
+                        : combined.filter((street) => !street.confirmed).map(listedCombined)
+                }
+                onSelect={select}
+            />
             {summary && (
-                <p>
-                    {summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM),{' '}
-                    {summary.perfect_matches_to_save} en attente d'une correction RQRR / OSM,{' '}
-                    {summary.queue.length} à valider
-                </p>
+                <StreetList
+                    title="Pas dans RQRR, PR et OSM"
+                    streets={summary.queue.map(listedSummary)}
+                    onSelect={select}
+                />
             )}
-            <ul className="search-results">
-                {streets.map((street) => (
-                    <li key={street.id}>
-                        <button
-                            type="button"
-                            disabled={!street.rqrr_name}
-                            onClick={() => street.rqrr_name && select(street.rqrr_name)}
-                        >
-                            <span
-                                className="combined-street-confirmed"
-                                title={
-                                    street.confirmed
-                                        ? 'Confirmée : aucune différence RQRR / OSM'
-                                        : 'Différence RQRR / OSM à corriger ou ignorer'
-                                }
-                            >
-                                {street.confirmed ? '✓' : ''}
-                            </span>
-                            {street.rqrr_name ?? street.corrected ?? street.normalized}
-                            <small>{combinedStreetSources(street).join(' ')}</small>
-                        </button>
-                    </li>
-                ))}
-            </ul>
-        </WaDetails>
+            <StreetList
+                title="Rues ignorées"
+                streets={streets.filter((street) => street.is_ignored).map(listedCombined)}
+                onSelect={select}
+            />
+        </section>
     );
 };
 

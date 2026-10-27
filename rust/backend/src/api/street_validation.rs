@@ -149,13 +149,13 @@ async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Re
     Ok(summary)
 }
 
-/// Combined streets of the municipality, except the ignored and errored ones, sorted by normalized name
+/// Combined streets of the municipality, except the errored ones, sorted by normalized name
 async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     let streets = get_combined_streets_by_municipality(code).await?;
     let mismatched_keys = get_osm_mismatched_keys(code).await?;
     Ok(streets
         .into_iter()
-        .filter(|street| !street.is_ignored && !street.is_errored)
+        .filter(|street| !street.is_errored)
         .map(|street| ListedCombinedStreet {
             confirmed: !mismatched_keys.contains(&street.normalized),
             street,

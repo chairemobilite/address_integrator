@@ -5,10 +5,10 @@ use std::collections::HashSet;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::ValidationData;
-use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Save the streets present in all the required sources (perfect matches), except those with a RQRR
-/// road segment or an OSM street differing from the other source, until corrected or ignored
+/// road segment or an OSM street differing from the other source (`osm_mismatched_keys`, see
+/// `get_osm_mismatched_keys`), until corrected or ignored
 /// Returns the number of streets added
 pub async fn process_perfect_matches(
     normalizeds_with_all_sources: &HashSet<String>,
@@ -16,6 +16,7 @@ pub async fn process_perfect_matches(
     all_streets_by_data_source: &AllStreetsByDataSource,
     municipality_code: i32,
     existing_data: &CombinedStreetGroup,
+    osm_mismatched_keys: &HashSet<String>,
 ) -> Result<usize> {
     println!("\n{}", "Processing perfect matches...".bold().green());
     println!(
@@ -32,7 +33,6 @@ pub async fn process_perfect_matches(
     let mut new_streets_added = 0;
     let mut existing_streets_skipped = 0;
     let mut needs_correction_skipped = 0;
-    let osm_mismatched_keys = get_osm_mismatched_keys(municipality_code).await?;
 
     // Process each perfect match
     for (idx, normalized) in sorted_normalizeds_with_all_sources.iter().enumerate() {

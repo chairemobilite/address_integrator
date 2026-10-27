@@ -21,6 +21,7 @@ use crate::cli::street_validation::models::{
 };
 use crate::cli::street_validation::service::ValidationData;
 use crate::cli::street_validation::street_processing::process_perfect_matches;
+use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Maximum number of potential matches sent for a street
 const MAX_CANDIDATES: usize = 25;
@@ -30,7 +31,9 @@ const MAX_CANDIDATES: usize = 25;
 pub struct StreetSummary {
     pub normalized: String,
     pub name: String,
-    /// Source abbreviations (PR, QO, OSM, ODA, DGEQ, RQA)
+    /// RQRR odonym, to show the street on the map, `None` when not in RQRR
+    pub rqrr_name: Option<String>,
+    /// Source abbreviations (RQRR, PR, QO, OSM, ODA, DGEQ, RQA)
     pub sources: Vec<&'static str>,
 }
 
@@ -74,7 +77,10 @@ pub struct SessionSummary {
     /// Streets in all the required sources and not saved yet (saved with `save_perfect_matches`, except
     /// those differing between RQRR and OSM)
     pub perfect_matches_to_save: usize,
-    /// Streets left to validate, in validation order
+    /// Streets in all the required sources, but with a RQRR road segment or an OSM street differing
+    /// from the other source, sorted by specific
+    pub osm_mismatched: Vec<StreetSummary>,
+    /// Streets left to validate (not in all the required sources), in validation order
     pub queue: Vec<StreetSummary>,
 }
 
@@ -84,6 +90,8 @@ pub struct ValidationSession {
     existing_data: CombinedStreetGroup,
     all_streets_by_data_source: AllStreetsByDataSource,
     all_parsed_streets_by_data_source: AllParsedStreetsByDataSource,
+    /// Normalized names differing between RQRR and OSM, see `get_osm_mismatched_keys`
+    osm_mismatched_keys: HashSet<String>,
     /// Streets postponed in this session (validate later, keep current status)
     postponed: HashSet<String>,
 }
@@ -105,6 +113,7 @@ impl ValidationSession {
             existing_data: get_combined_group_for_municipality(municipality_code).await?,
             all_streets_by_data_source,
             all_parsed_streets_by_data_source,
+            osm_mismatched_keys: get_osm_mismatched_keys(municipality_code).await?,
             postponed: HashSet::new(),
         })
     }
@@ -159,6 +168,11 @@ impl ValidationSession {
                 &self.all_parsed_streets_by_data_source,
             )
             .unwrap_or_else(|| normalized.to_string()),
+            rqrr_name: self
+                .all_parsed_streets_by_data_source
+                .get("RQRR")
+                .and_then(|streets| streets.get(normalized))
+                .map(|street| street.original.clone()),
             // DATA_SOURCES order, so that the abbreviations are always listed in the same order
             sources: DATA_SOURCES
                 .iter()
@@ -189,11 +203,23 @@ impl ValidationSession {
         SessionSummary {
             municipality_code: self.municipality_code,
             perfect_matches_to_save: self.perfect_matches_to_save(&categories).len(),
-            queue: sort_by_specific(&to_iterate, &self.all_parsed_streets_by_data_source)
-                .iter()
-                .map(|normalized| self.summary_of(normalized))
-                .collect(),
+            osm_mismatched: self.summaries(
+                categories
+                    .with_all_sources
+                    .iter()
+                    .filter(|normalized| self.osm_mismatched_keys.contains(*normalized)),
+            ),
+            queue: self.summaries(to_iterate.iter()),
         }
+    }
+
+    /// Summaries of the streets, sorted by specific
+    fn summaries<'a>(&self, normalizeds: impl Iterator<Item = &'a String>) -> Vec<StreetSummary> {
+        let normalizeds: Vec<String> = normalizeds.cloned().collect();
+        sort_by_specific(&normalizeds, &self.all_parsed_streets_by_data_source)
+            .iter()
+            .map(|normalized| self.summary_of(normalized))
+            .collect()
     }
 
     /// Save the streets present in all the required sources (keep), as the CLI does at start
@@ -209,6 +235,7 @@ impl ValidationSession {
             &self.all_streets_by_data_source,
             self.municipality_code,
             &self.existing_data,
+            &self.osm_mismatched_keys,
         )
         .await?;
         self.reload().await?;

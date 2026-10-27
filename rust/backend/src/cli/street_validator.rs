@@ -12,6 +12,7 @@ use crate::cli::street_validation::utils::display::{
     display_ignored_streets, display_municipality_info, display_streets_in_all_sources,
     display_streets_missing_from_at_least_one_source,
 };
+use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Main CLI function for street name validation
 pub async fn run_street_validator_cli(
@@ -382,6 +383,7 @@ pub async fn run_street_validator_cli(
             &all_streets_by_data_source,
             municipality_code,
             &existing_combined_group,
+            &get_osm_mismatched_keys(municipality_code).await?,
         )
         .await?;
     }
