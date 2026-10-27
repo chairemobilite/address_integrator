@@ -31,6 +31,8 @@ const COMPONENTS: { key: Exclude<keyof ParsedStreet, 'original'>; label: string 
 type Props = {
     streets: ParsedStreet[];
     caption?: string;
+    /** Source of each street (e.g. RQRR, OSM), shown in a first column when set */
+    sources?: string[];
     /** Shown in a last column when set */
     municipalityCode?: number;
     /** When set, a button at the end of each row calls it with the index of the street */
@@ -38,12 +40,19 @@ type Props = {
 };
 
 /** Table of street names with one colored column per component, empty when the name lacks it */
-const ParsedStreetsTable: React.FC<Props> = ({ streets, caption, municipalityCode, onSelect }) => (
+const ParsedStreetsTable: React.FC<Props> = ({
+    streets,
+    caption,
+    sources,
+    municipalityCode,
+    onSelect,
+}) => (
     <div className="street-components">
         <table>
             {caption && <caption>{caption}</caption>}
             <thead>
                 <tr>
+                    {sources && <th>Source</th>}
                     {COMPONENTS.map(({ key, label }) => (
                         <th key={key} className={`street-component-${key}`}>
                             {label}
@@ -55,7 +64,8 @@ const ParsedStreetsTable: React.FC<Props> = ({ streets, caption, municipalityCod
             </thead>
             <tbody>
                 {streets.map((street, index) => (
-                    <tr key={street.original}>
+                    <tr key={`${sources?.[index]} ${street.original}`}>
+                        {sources && <td>{sources[index]}</td>}
                         {COMPONENTS.map(({ key }) => (
                             <td key={key} className={`street-component-${key}`}>
                                 {street[key]}

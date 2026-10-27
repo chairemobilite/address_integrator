@@ -10,6 +10,8 @@ use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
 use super::queries::is_unnamed_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
+use crate::utils::street_names::parse_street;
+use shared::types::parsed_street::ParsedStreet;
 
 /// Source of a street selected on the map
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -66,6 +68,10 @@ pub struct OsmMismatchReason {
     /// Length, in meters, of this street farther than the tolerance from the streets of the other
     /// source with exactly the same name, none when the other source has no street with this name
     pub outside_meters: Option<f64>,
+    /// Components of `name`, none when it cannot be parsed
+    pub street: Option<ParsedStreet>,
+    /// Components of `other_name`
+    pub other_street: Option<ParsedStreet>,
 }
 
 /// Differences of the RQRR road segment (one per named side differing from OSM) or of the OSM street
@@ -98,7 +104,7 @@ pub async fn get_osm_mismatch_reasons(
         ), selected AS (
             SELECT DISTINCT ON (name, code) * FROM lines WHERE source = $1 AND id = $2
         )
-        SELECT s.name, other.name AS other_name, same_name.outside_meters
+        SELECT s.name, s.code, other.name AS other_name, same_name.outside_meters
         FROM selected s
         LEFT JOIN LATERAL (
             SELECT o.name FROM lines o
@@ -139,10 +145,19 @@ pub async fn get_osm_mismatch_reasons(
         .await?;
     Ok(rows
         .iter()
-        .map(|row| OsmMismatchReason {
-            name: row.get("name"),
-            other_name: row.get("other_name"),
-            outside_meters: row.get("outside_meters"),
+        .map(|row| {
+            let code: i32 = row.get("code");
+            let name: String = row.get("name");
+            let other_name: Option<String> = row.get("other_name");
+            OsmMismatchReason {
+                street: parse_street(&name, code).ok(),
+                other_street: other_name
+                    .as_deref()
+                    .and_then(|other| parse_street(other, code).ok()),
+                name,
+                other_name,
+                outside_meters: row.get("outside_meters"),
+            }
         })
         .collect())
 }

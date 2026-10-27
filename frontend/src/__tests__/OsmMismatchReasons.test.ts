@@ -12,7 +12,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
             },
             expected:
-                'Nom différent dans RQRR : « Chemin Boudreau (Cap-aux-Meules) ». Ajouter ref_name=Chemin Boudreau (Cap-aux-Meules)',
+                'Nom différent : OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) ». Ajouter ref_name=Chemin Boudreau (Cap-aux-Meules)',
         },
         {
             source: 'osm' as const,
@@ -22,7 +22,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
             },
             expected:
-                'Nom différent dans RQRR : « Rue de Lorimier ». Corriger name=Rue de Lorimier',
+                'Nom différent : OSM « Rue De Lorimier », RQRR « Rue de Lorimier ». Corriger name=Rue de Lorimier',
         },
         {
             source: 'rqrr' as const,
@@ -31,16 +31,28 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Avenue Prince Albert',
                 outside_meters: null,
             },
-            expected: 'Nom différent dans OSM : « Avenue Prince Albert »',
+            expected: 'Nom différent : RQRR « Avenue Prince-Albert », OSM « Avenue Prince Albert »',
         },
         {
             source: 'rqrr' as const,
-            reason: { name: 'Chemin du Quai', other_name: null, outside_meters: null },
+            reason: {
+                name: 'Chemin du Quai',
+                other_name: null,
+                outside_meters: null,
+                street: null,
+                other_street: null,
+            },
             expected: 'Absente de OSM à cet endroit',
         },
         {
             source: 'osm' as const,
-            reason: { name: 'Chemin du Quai', other_name: 'Chemin du Quai', outside_meters: 42.4 },
+            reason: {
+                name: 'Chemin du Quai',
+                other_name: 'Chemin du Quai',
+                outside_meters: 42.4,
+                street: null,
+                other_street: null,
+            },
             expected:
                 'Géométrie : 42 m à plus de 10 m de « Chemin du Quai » dans RQRR (rue trop longue ou mal tracée dans une des sources)',
         },
@@ -52,9 +64,11 @@ describe('describeOsmMismatch', () => {
                 outside_meters: 407,
             },
             expected:
-                'Nom différent dans RQRR : « Route 199 (Fatima) ». Corriger name=Route 199 et ref_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199',
+                'Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et ref_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199',
         },
     ])('$source $reason.name', ({ source, reason, expected }) => {
-        expect(describeOsmMismatch(reason, source)).toBe(expected);
+        expect(describeOsmMismatch({ ...reason, street: null, other_street: null }, source)).toBe(
+            expected
+        );
     });
 });

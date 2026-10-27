@@ -1,6 +1,7 @@
 import React, { JSX } from 'react';
 
 import { request } from '../socket.js';
+import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
 
 /** Difference of a street with the other source (see `OsmMismatchReason` in rust/backend/src/db/rqrr/osm_mismatch_reason.rs) */
 export type OsmMismatchReason = {
@@ -9,6 +10,10 @@ export type OsmMismatchReason = {
     other_name: string | null;
     /** Length farther than 10 m from the streets of the other source with the same name, null when it has none */
     outside_meters: number | null;
+    /** Components of `name`, null when it cannot be parsed */
+    street: ParsedStreet | null;
+    /** Components of `other_name` */
+    other_street: ParsedStreet | null;
 };
 
 const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
@@ -20,6 +25,7 @@ const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
  * @param source Source of the street
  */
 export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 'osm'): string => {
+    const own = SOURCE_LABELS[source];
     const other = SOURCE_LABELS[source === 'rqrr' ? 'osm' : 'rqrr'];
     // A different name here comes first: the streets with the same name may be elsewhere in the municipality
     if (reason.other_name === null || reason.other_name === reason.name) {
@@ -39,7 +45,7 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
                 withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
                 ? `. Corriger name=${withoutDiscriminator}${refName}`
                 : `. Corriger name=${withoutDiscriminator}${refName}, ou garder le nom usuel avec official_name=${withoutDiscriminator}`;
-    return `Nom différent dans ${other} : « ${reason.other_name} »${fix}`;
+    return `Nom différent : ${own} « ${reason.name} », ${other} « ${reason.other_name} »${fix}`;
 };
 
 type Props = {
@@ -81,12 +87,31 @@ const OsmMismatchReasons = ({
     if (reasons.length === 0) {
         return null;
     }
+    const other = source === 'rqrr' ? 'osm' : 'rqrr';
     return (
-        <ul className="error">
-            {reasons.map((reason) => (
-                <li key={reason.name}>{describeOsmMismatch(reason, source)}</li>
-            ))}
-        </ul>
+        <>
+            {reasons.map((reason) => {
+                // The selected street, then the other source street when its name differs
+                const rows = [
+                    { source, street: reason.street },
+                    ...(reason.other_name !== reason.name
+                        ? [{ source: other, street: reason.other_street }]
+                        : []),
+                ].filter(
+                    (row): row is { source: 'rqrr' | 'osm'; street: ParsedStreet } =>
+                        row.street != null
+                );
+                return (
+                    <React.Fragment key={reason.name}>
+                        <p className="error">{describeOsmMismatch(reason, source)}</p>
+                        <ParsedStreetsTable
+                            streets={rows.map((row) => row.street)}
+                            sources={rows.map((row) => SOURCE_LABELS[row.source])}
+                        />
+                    </React.Fragment>
+                );
+            })}
+        </>
     );
 };
 
