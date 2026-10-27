@@ -22,6 +22,8 @@ export type CombinedStreet = {
     is_ignored: boolean;
     /** Complete: in RQRR, PR and OSM, without RQRR/OSM difference (`is_complete`) */
     confirmed: boolean;
+    /** Normalized name of the split street, for a section with a discriminator to propose to the RQRR */
+    split_from: string | null;
 };
 
 /** `StreetSummary` of the validation session (rust/backend/src/cli/street_validation/session.rs) */
@@ -67,6 +69,7 @@ const listedCombined = (street: CombinedStreet): ListedStreet => ({
     rqrrName: street.rqrr_name,
     sources: combinedStreetSources(street),
     confirmed: street.confirmed,
+    splitFrom: street.split_from,
 });
 
 const listedSummary = (street: StreetSummary): ListedStreet => ({
@@ -153,6 +156,15 @@ const CombinedStreets = ({
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
 
+    // The sections of the split street are deleted, the street is to check (and split) again
+    const unsplit = (street: ListedStreet) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            normalized: street.splitFrom,
+            action: 'unsplit',
+        })
+            .then(updateSummary)
+            .catch((e: Error) => onError(e.message));
+
     const split = (street: ListedStreet) => {
         setSplitting(street);
         if (street.rqrrName) {
@@ -225,6 +237,15 @@ const CombinedStreets = ({
                     ...(summary?.osm_mismatched ?? []).map(listedSummary),
                 ]}
                 onSelect={select}
+                actions={
+                    summary && [
+                        {
+                            label: 'Défaire',
+                            onClick: unsplit,
+                            when: (street) => !!street.splitFrom,
+                        },
+                    ]
+                }
             />
             {summary && (
                 <StreetList

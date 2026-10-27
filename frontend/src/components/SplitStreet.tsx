@@ -54,8 +54,9 @@ type SplitStreetProps = {
 
 /**
  * Form to split a RQRR street in several parts (more than 100 m apart) into one combined street per
- * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The sections are colored the
- * same way on the map. The discriminators are to propose to the RQRR.
+ * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The discriminators of the
+ * Odonymie Québec names of the street are suggested. The sections are colored the same way on the map. The
+ * discriminators are to propose to the RQRR.
  * @param props.municipalityCode Code of the municipality
  * @param props.normalized Normalized name of the street in the validation session
  * @param props.rqrrName RQRR name of the street
@@ -76,6 +77,17 @@ const SplitStreet = ({
     const [sections, setSections] = React.useState<StreetSection[]>([]);
     const [discriminators, setDiscriminators] = React.useState<string[]>([]);
     const [saving, setSaving] = React.useState(false);
+    // Discriminators of the Odonymie Québec names of the street, suggested for each section
+    const [qoDiscriminators, setQoDiscriminators] = React.useState<string[]>([]);
+
+    React.useEffect(() => {
+        request<string[]>('streetValidation.qoDiscriminators', normalized)
+            .then(setQoDiscriminators)
+            .catch((e: Error) => onError(e.message));
+    }, [normalized]);
+
+    const setDiscriminator = (index: number, value: string) =>
+        setDiscriminators((current) => current.map((d, i) => (i === index ? value : d)));
 
     React.useEffect(() => {
         request<StreetSection[]>('rqrr.streetSections', { municipalityCode, name: rqrrName })
@@ -116,13 +128,21 @@ const SplitStreet = ({
                         size="s"
                         placeholder="Discriminant, ex. Havre-Aubert"
                         value={discriminators[index]}
-                        onInput={(e) => {
-                            const value = (e.target as HTMLInputElement).value;
-                            setDiscriminators((current) =>
-                                current.map((d, i) => (i === index ? value : d))
-                            );
-                        }}
+                        onInput={(e) =>
+                            setDiscriminator(index, (e.target as HTMLInputElement).value)
+                        }
                     />
+                    {qoDiscriminators.map((qo) => (
+                        <button
+                            key={qo}
+                            type="button"
+                            className="street-action"
+                            title="Discriminant d'Odonymie Québec"
+                            onClick={() => setDiscriminator(index, qo)}
+                        >
+                            {qo}
+                        </button>
+                    ))}
                 </div>
             ))}
             <WaButton

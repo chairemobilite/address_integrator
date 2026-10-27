@@ -12,6 +12,8 @@ export type ListedStreet = {
     sources: string[];
     /** Shows a green check mark */
     confirmed?: boolean;
+    /** Normalized name of the split street, for a section with a discriminator added by hand */
+    splitFrom?: string | null;
 };
 
 const byName = (a: ListedStreet, b: ListedStreet) => a.name.localeCompare(b.name, 'fr');
@@ -21,8 +23,12 @@ type StreetListProps = {
     streets: ListedStreet[];
     /** Called with the RQRR odonym of the clicked street; streets without one are disabled */
     onSelect: (street: ListedStreet) => void;
-    /** Buttons shown after each street, called with the street */
-    actions?: { label: string; onClick: (street: ListedStreet) => void }[];
+    /** Buttons shown after each street (only the streets accepted by `when`), called with the street */
+    actions?: {
+        label: string;
+        onClick: (street: ListedStreet) => void;
+        when?: (street: ListedStreet) => boolean;
+    }[];
 };
 
 /**
@@ -48,16 +54,18 @@ const StreetList = ({ title, streets, onSelect, actions = [] }: StreetListProps)
                         {street.name}
                         <small>{street.sources.join(' ')}</small>
                     </button>
-                    {actions.map((action) => (
-                        <button
-                            key={action.label}
-                            type="button"
-                            className="street-action"
-                            onClick={() => action.onClick(street)}
-                        >
-                            {action.label}
-                        </button>
-                    ))}
+                    {actions
+                        .filter((action) => action.when?.(street) ?? true)
+                        .map((action) => (
+                            <button
+                                key={action.label}
+                                type="button"
+                                className="street-action"
+                                onClick={() => action.onClick(street)}
+                            >
+                                {action.label}
+                            </button>
+                        ))}
                 </li>
             ))}
         </ul>
