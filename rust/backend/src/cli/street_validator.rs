@@ -14,6 +14,7 @@ use crate::cli::street_validation::utils::display::{
     display_ignored_streets, display_municipality_info, display_streets_in_all_sources,
     display_streets_missing_from_at_least_one_source,
 };
+use crate::db::combined::completeness::refresh_completeness;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Main CLI function for street name validation
@@ -419,6 +420,7 @@ pub async fn run_street_validator_cli(
         eprintln!("{} Error analyzing street names: {}", "❌".red(), e);
         std::process::exit(1);
     }
+    refresh_completeness(municipality_code).await?;
 
     Ok(())
 }
