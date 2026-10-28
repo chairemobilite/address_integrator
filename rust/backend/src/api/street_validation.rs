@@ -157,8 +157,8 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.qoDiscriminators",
-        async move |Data(normalized): Data<String>, ack: AckSender| {
-            let result = with_session(&shared, |s| Ok(s.qo_discriminators(&normalized))).await;
+        async move |ack: AckSender| {
+            let result = with_session(&shared, |s| Ok(s.qo_discriminators())).await;
             ack.send(&Status::from(result)).ok();
         },
     );

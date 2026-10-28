@@ -25,7 +25,6 @@ use crate::cli::street_validation::street_processing::{
     get_keys_to_check, process_perfect_matches,
 };
 use crate::db::combined::queries::delete_automatic_combined;
-use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Maximum number of potential matches sent for a street
@@ -294,21 +293,19 @@ impl ValidationSession {
         .collect()
     }
 
-    /// Discriminators of the Odonymie Québec names of the street `normalized` (without discriminator), to
-    /// suggest when splitting it, sorted
-    pub fn qo_discriminators(&self, normalized: &str) -> Vec<String> {
+    /// Distinct discriminators of the Odonymie Québec names of the municipality, to suggest when splitting
+    /// a street, sorted. Odonymie Québec has no geometry: all the discriminators of the municipality are
+    /// suggested.
+    pub fn qo_discriminators(&self) -> Vec<String> {
         let mut discriminators: Vec<String> = self
             .all_parsed_streets_by_data_source
             .get("Quebec Odonyms")
             .into_iter()
             .flat_map(|streets| streets.values())
-            .filter(|street| {
-                let base = street.original.split(" (").next().unwrap_or_default();
-                street_key(base, self.municipality_code) == normalized
-            })
             .filter_map(|street| street.discriminator.clone())
             .collect();
         discriminators.sort();
+        discriminators.dedup();
         discriminators
     }
 

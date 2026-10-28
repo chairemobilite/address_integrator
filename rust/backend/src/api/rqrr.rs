@@ -15,6 +15,7 @@ use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
     get_road_segments_geojson, search_street_names, StreetNameLocation,
 };
+use crate::db::rqrr::section_discriminators::get_section_discriminators;
 use crate::db::rqrr::split_streets::{get_street_sections, StreetSection};
 use crate::utils::street_names::parse_street;
 
@@ -134,23 +135,23 @@ struct NamedStreet {
     name: String,
 }
 
-/// Sections of a RQRR street, with their geometry as GeoJSON
+/// Sections of a RQRR street, with their geometry as GeoJSON and the discriminators to suggest
 async fn street_sections(street: NamedStreet) -> anyhow::Result<Vec<serde_json::Value>> {
-    get_street_sections(street.municipality_code, &street.name)
-        .await?
-        .into_iter()
-        .map(
-            |StreetSection {
-                 segment_ids,
-                 geometry,
-             }| {
-                Ok(serde_json::json!({
-                    "segmentIds": segment_ids,
-                    "geometry": serde_json::from_str::<serde_json::Value>(&geometry)?,
-                }))
-            },
-        )
-        .collect()
+    let mut sections = Vec::new();
+    for StreetSection {
+        segment_ids,
+        geometry,
+    } in get_street_sections(street.municipality_code, &street.name).await?
+    {
+        let discriminators =
+            get_section_discriminators(street.municipality_code, &segment_ids).await?;
+        sections.push(serde_json::json!({
+            "segmentIds": segment_ids,
+            "geometry": serde_json::from_str::<serde_json::Value>(&geometry)?,
+            "discriminators": discriminators,
+        }));
+    }
+    Ok(sections)
 }
 
 /// Maximum number of street names returned by a search
