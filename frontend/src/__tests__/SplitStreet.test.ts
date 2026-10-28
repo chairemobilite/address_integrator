@@ -4,6 +4,7 @@ import {
     areDiscriminatorsValid,
     sectionsCollection,
     SECTION_COLORS,
+    uniqueSuggestions,
 } from '../components/SplitStreet.js';
 
 describe('areDiscriminatorsValid', () => {
@@ -24,8 +25,51 @@ describe('sectionsCollection', () => {
         const sections = Array.from({ length: SECTION_COLORS.length + 1 }, (_, i) => ({
             segmentIds: [String(i)],
             geometry,
+            discriminators: [],
         }));
         const colors = sectionsCollection(sections).features.map((f) => f.properties?.color);
         expect(colors).toEqual([...SECTION_COLORS, SECTION_COLORS[0]]);
+    });
+});
+
+describe('uniqueSuggestions', () => {
+    const rqrr = {
+        discriminator: 'Havre-Aubert',
+        source: 'rqrr' as const,
+        streetName: 'Chemin des Buttes (Havre-Aubert)',
+        distanceM: 125.4,
+    };
+    const rqa = {
+        discriminator: 'Havre-Aubert',
+        source: 'rqa' as const,
+        streetName: 'Chemin du Phare (Havre-Aubert)',
+        distanceM: 609,
+    };
+    const fatima = {
+        discriminator: 'Fatima',
+        source: 'rqa' as const,
+        streetName: 'Route 199 (Fatima)',
+        distanceM: 1953,
+    };
+    test.each([
+        { name: 'none', suggestions: [], expected: [] },
+        {
+            name: 'same discriminator in both sources',
+            suggestions: [rqrr, rqa, fatima],
+            expected: [
+                {
+                    discriminator: 'Havre-Aubert',
+                    distanceM: 125.4,
+                    title: 'RQRR : Chemin des Buttes (Havre-Aubert), 125 m\nRQA : Chemin du Phare (Havre-Aubert), 609 m',
+                },
+                {
+                    discriminator: 'Fatima',
+                    distanceM: 1953,
+                    title: 'RQA : Route 199 (Fatima), 1953 m',
+                },
+            ],
+        },
+    ])('$name', ({ suggestions, expected }) => {
+        expect(uniqueSuggestions(suggestions)).toEqual(expected);
     });
 });

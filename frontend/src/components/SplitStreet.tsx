@@ -5,11 +5,47 @@ import type { FeatureCollection, MultiLineString } from 'geojson';
 
 import { request } from '../socket.js';
 
+/** Discriminator near a section (rust/backend/src/db/rqrr/section_discriminators.rs) */
+type DiscriminatorSuggestion = {
+    discriminator: string;
+    source: 'rqrr' | 'rqa';
+    /** Street name, with its discriminator, of the nearest road segment or address point with it */
+    streetName: string;
+    distanceM: number;
+};
+
 /** Section of a RQRR street in several parts (`rqrr.streetSections`, rust/backend/src/api/rqrr.rs) */
 type StreetSection = {
     /** `identifiant_unique_reseau_routier` of the RQRR road segments of the section */
     segmentIds: string[];
     geometry: MultiLineString;
+    /** Discriminators near the section, nearest first */
+    discriminators: DiscriminatorSuggestion[];
+};
+
+/**
+ * Nearest suggestion of each discriminator, keeping the order (nearest first), with the street names
+ * of all its sources as title
+ * @param suggestions Suggestions of a section, nearest first
+ * @returns One suggestion per discriminator, with the title to show
+ */
+export const uniqueSuggestions = (
+    suggestions: DiscriminatorSuggestion[]
+): { discriminator: string; distanceM: number; title: string }[] => {
+    const byDiscriminator = new Map<
+        string,
+        { discriminator: string; distanceM: number; title: string }
+    >();
+    for (const { discriminator, source, streetName, distanceM } of suggestions) {
+        const line = `${source.toUpperCase()} : ${streetName}, ${Math.round(distanceM)} m`;
+        const found = byDiscriminator.get(discriminator);
+        if (found) {
+            found.title += `\n${line}`;
+        } else {
+            byDiscriminator.set(discriminator, { discriminator, distanceM, title: line });
+        }
+    }
+    return [...byDiscriminator.values()];
 };
 
 /** Colors of the sections on the map and in the form, in the sections order (west to east) */
@@ -54,9 +90,10 @@ type SplitStreetProps = {
 
 /**
  * Form to split a RQRR street in several parts (more than 100 m apart) into one combined street per
- * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The discriminators of the
- * Odonymie Québec names of the street are suggested. The sections are colored the same way on the map. The
- * discriminators are to propose to the RQRR.
+ * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The RQRR and RQA
+ * discriminators near each section are suggested, nearest first, then all the Odonymie Québec
+ * discriminators of the municipality (no geometry). Any other discriminator can be entered. The sections
+ * are colored the same way on the map. The discriminators are to propose to the RQRR.
  * @param props.municipalityCode Code of the municipality
  * @param props.normalized Normalized name of the street in the validation session
  * @param props.rqrrName RQRR name of the street
@@ -77,14 +114,14 @@ const SplitStreet = ({
     const [sections, setSections] = React.useState<StreetSection[]>([]);
     const [discriminators, setDiscriminators] = React.useState<string[]>([]);
     const [saving, setSaving] = React.useState(false);
-    // Discriminators of the Odonymie Québec names of the street, suggested for each section
+    // Discriminators of the Odonymie Québec names of the municipality, suggested for each section
     const [qoDiscriminators, setQoDiscriminators] = React.useState<string[]>([]);
 
     React.useEffect(() => {
-        request<string[]>('streetValidation.qoDiscriminators', normalized)
+        request<string[]>('streetValidation.qoDiscriminators', null)
             .then(setQoDiscriminators)
             .catch((e: Error) => onError(e.message));
-    }, [normalized]);
+    }, [municipalityCode]);
 
     const setDiscriminator = (index: number, value: string) =>
         setDiscriminators((current) => current.map((d, i) => (i === index ? value : d)));
@@ -132,6 +169,17 @@ const SplitStreet = ({
                             setDiscriminator(index, (e.target as HTMLInputElement).value)
                         }
                     />
+                    {uniqueSuggestions(section.discriminators).map((suggestion) => (
+                        <button
+                            key={suggestion.discriminator}
+                            type="button"
+                            className="street-action"
+                            title={suggestion.title}
+                            onClick={() => setDiscriminator(index, suggestion.discriminator)}
+                        >
+                            {suggestion.discriminator} · {Math.round(suggestion.distanceM)} m
+                        </button>
+                    ))}
                     {qoDiscriminators.map((qo) => (
                         <button
                             key={qo}
