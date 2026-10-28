@@ -92,8 +92,10 @@ type SplitStreetProps = {
  * Form to split a RQRR street in several parts (more than 100 m apart) into one combined street per
  * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The RQRR and RQA
  * discriminators near each section are suggested, nearest first, then all the Odonymie Québec
- * discriminators of the municipality (no geometry). Any other discriminator can be entered. The sections
- * are colored the same way on the map. The discriminators are to propose to the RQRR.
+ * discriminators of the municipality (no geometry). Any other discriminator can be entered. The Odonymie
+ * Québec name of each section is chosen among the names of the street, whatever their discriminator. The
+ * sections are colored the same way on the map. The discriminators are to propose to the RQRR, and to
+ * Odonymie Québec when its name differs.
  * @param props.municipalityCode Code of the municipality
  * @param props.normalized Normalized name of the street in the validation session
  * @param props.rqrrName RQRR name of the street
@@ -116,6 +118,15 @@ const SplitStreet = ({
     const [saving, setSaving] = React.useState(false);
     // Discriminators of the Odonymie Québec names of the municipality, suggested for each section
     const [qoDiscriminators, setQoDiscriminators] = React.useState<string[]>([]);
+    // Odonymie Québec names of the street, as [normalized, name], and the normalized one of each section
+    const [qoNames, setQoNames] = React.useState<[string, string][]>([]);
+    const [qoChoices, setQoChoices] = React.useState<string[]>([]);
+
+    React.useEffect(() => {
+        request<[string, string][]>('streetValidation.qoNames', normalized)
+            .then(setQoNames)
+            .catch((e: Error) => onError(e.message));
+    }, [normalized]);
 
     React.useEffect(() => {
         request<string[]>('streetValidation.qoDiscriminators', null)
@@ -131,6 +142,7 @@ const SplitStreet = ({
             .then((found) => {
                 setSections(found);
                 setDiscriminators(found.map(() => ''));
+                setQoChoices(found.map(() => ''));
                 onSectionsChange(sectionsCollection(found));
             })
             .catch((e: Error) => onError(e.message));
@@ -145,6 +157,7 @@ const SplitStreet = ({
             sections: sections.map((section, index) => ({
                 discriminator: discriminators[index].trim(),
                 segmentIds: section.segmentIds,
+                qoNormalized: qoChoices[index] || null,
             })),
         })
             .then(onSplit)
@@ -191,6 +204,22 @@ const SplitStreet = ({
                             {qo}
                         </button>
                     ))}
+                    <select
+                        title="Fiche d'Odonymie Québec de la section"
+                        value={qoChoices[index]}
+                        onChange={(e) =>
+                            setQoChoices((current) =>
+                                current.map((c, i) => (i === index ? e.target.value : c))
+                            )
+                        }
+                    >
+                        <option value="">Aucune fiche Odonymie Québec</option>
+                        {qoNames.map(([key, name]) => (
+                            <option key={key} value={key}>
+                                {name}
+                            </option>
+                        ))}
+                    </select>
                 </div>
             ))}
             <WaButton
