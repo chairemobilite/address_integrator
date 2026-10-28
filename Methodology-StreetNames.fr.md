@@ -128,6 +128,7 @@ Le système conserve des enregistrements de rues combinées qui comprennent :
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | RQRR (réseau routier du MTMD) | Nom officiel de chaque segment routier, par côté, avec la géométrie                      |
 | Odonymie Québec (CTQ)         | Odonymes officialisés et désofficialisés, numéros de route (`mtq_number`)                |
+| Toponymie Québec (CTQ)        | Noms des anciennes municipalités, orthographe des discriminants à proposer               |
 | OSM                           | Noms actuels sur la carte, noms non officiels, géométrie; corrigé ici                    |
 | Rôle foncier, DGEQ, ODA, RQA  | Noms utilisés dans les adresses, pour trouver les odonymes absents des sources routières |
 | Limites municipales (MRNF)    | Limites officielles `admin_level=8`, utilisées pour vérifier le découpage des ways       |

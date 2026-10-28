@@ -112,6 +112,10 @@ Official and former street names in Quebec, maintained by the [Commission de top
 
 Datasets on Données Québec: [odonymes officiels](https://www.donneesquebec.ca/recherche/dataset/odonymes-officiels) and [odonymes désofficialisés](https://www.donneesquebec.ca/recherche/dataset/odonymes-desofficialises). `yarn import:quebecOdonyms` downloads both and replaces the tables. Desofficialized odonyms link each former name (`Identifiant`) to its current official name (`Identifiant_du_nom_officiel`), which `report-qo-renamed-streets` uses to list renamed combined streets.
 
+### Toponymes désofficialisés (Toponymie Québec)
+
+Former official toponyms of the Commission de toponymie, on Données Québec: [toponymes désofficialisés](https://www.donneesquebec.ca/recherche/dataset/toponymes-desofficialises). `yarn import:quebecToponyms` (after `yarn migrate:quebecToponyms`) downloads the latest CSV file and replaces the table. Only the former municipalities (entity types starting with « Municipalité », except the regional county municipalities) are used, for the official spelling of the discriminators suggested when splitting a street. Their coordinates are not used: the former municipalities of a merged municipality all have the point of the current one.
+
 #### Discriminators in Quebec odonyms
 
 Counts from the October 2026 files (118 026 official odonyms).
@@ -303,6 +307,7 @@ Postal address data including postal codes and delivery points.
 
     - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README.md)
     - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README.md): `yarn import:quebecOdonyms` (downloads the latest CSV files and replaces the tables)
+    - Import Toponymes désofficialisés (Toponymie Québec): `yarn import:quebecToponyms` (downloads the latest CSV file and replaces the table)
     - After each source import, `yarn report:combined:orphanSourceLinks` lists combined links to source identifiers that no longer exist (combined tables have no foreign keys to the replaceable source tables)
     - [Import Quebec administrative boundaries (regions, MRCs, municipalities, arrondissements, etc.)](backend/src/db/quebecMunicipalities/README.md): `yarn import:quebecMunicipalities:boundaries`
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)

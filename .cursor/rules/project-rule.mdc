@@ -156,6 +156,8 @@ This approach ensures that the same physical street is recognized as identical a
 7. QO • **Toponymie Québec Odonyms** - Official/desofficialized street names
 8. ODA • **Statistics Canada ODA** - National address database (still incomplete in Quebec)
 
+Reference (not a street name source): **Toponymie Québec** desofficialized toponyms, for the spelling of the former municipality names suggested as discriminators when splitting a street.
+
 ## Database Architecture
 
 ### Migration System
@@ -168,6 +170,7 @@ This approach ensures that the same physical street is recognized as identical a
 - `openStreetMap/` - OSM street/entrance address data
 - `quebecMunicipalities/` - Municipal reference data
 - `quebecOdonyms/` - Official street names
+- `quebecToponyms/` - Toponymie Québec desofficialized toponyms (former municipality names)
 - `statCanOda/` - Statistics Canada addresses
 
 **Migration Execution**:
@@ -237,6 +240,7 @@ cargo run --bin parse-street
 ### Data Import CLIs
 - `yarn import:quebecMunicipalities:boundaries` - Municipal reference data and boundaries (Données Québec GPKG, see `backend/src/db/quebecMunicipalities/README.md`)
 - `import-quebec-odonyms` - Official street names
+- `import-quebec-toponyms` - Toponymie Québec desofficialized toponyms (`yarn import:quebecToponyms`)
 - `import-stat-can-oda` - Statistics Canada addresses
 - `import-dgeq` - Electoral addresses
 - `import-osm` - OpenStreetMap data
@@ -302,6 +306,7 @@ address_integrator/
 │   ├── openStreetMap/         # OSM data
 │   ├── quebecMunicipalities/  # Municipal reference
 │   ├── quebecOdonyms/         # Official street names
+│   ├── quebecToponyms/         # Former municipality names (Toponymie Québec)
 │   └── statCanOda/            # Statistics Canada
 ├── rust/
 │   ├── shared/src/types/      # Core data structures

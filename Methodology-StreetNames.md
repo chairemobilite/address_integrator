@@ -124,6 +124,7 @@ The system maintains combined street records that include:
 | ---------------------------- | ---------------------------------------------------------------------- |
 | RQRR (MTMD road network)     | Official name of each road segment, per side, with geometry            |
 | Odonymie Québec (CTQ)        | Officialized and desofficialized odonyms, route numbers (`mtq_number`) |
+| Toponymie Québec (CTQ)       | Former municipality names, spelling of the discriminators to propose   |
 | OSM                          | Current names in the map, unofficial names, geometry; corrected here   |
 | Rôle foncier, DGEQ, ODA, RQA | Names used in addresses, to find odonyms missing from the road sources |
 | Municipal boundaries (MRNF)  | Official `admin_level=8` boundaries, used to check the splits of ways  |
