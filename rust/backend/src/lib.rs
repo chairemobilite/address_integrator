@@ -5,6 +5,7 @@ pub mod cli {
     pub mod import_dgeq;
     pub mod import_osm;
     pub mod import_quebec_odonyms;
+    pub mod import_quebec_toponyms;
     pub mod import_rqa;
     pub mod import_stat_can_oda;
     pub mod osm;

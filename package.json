@@ -35,6 +35,7 @@
         "report:combined:orphanSourceLinks": "bash backend/src/db/combined/reportOrphanSourceLinks.sh",
         "import:rqrr": "bash backend/src/db/rqrr/importRqrr.sh",
         "import:quebecOdonyms": "bash backend/src/db/quebecOdonyms/importOdonyms.sh",
+        "import:quebecToponyms": "bash backend/src/db/quebecToponyms/importToponyms.sh",
         "setup:quebecOdonyms": "yarn workspace backend node dist/db/quebecOdonyms/setup.js",
         "setup:quebecOdonyms:test": "TEST_MODE=true yarn run setup:quebecOdonyms",
         "setup:quebecToponyms": "yarn workspace backend node dist/db/quebecToponyms/setup.js",

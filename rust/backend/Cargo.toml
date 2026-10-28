@@ -58,6 +58,10 @@ name = "import-quebec-odonyms"
 path = "src/bin/import_quebec_odonyms.rs"
 
 [[bin]]
+name = "import-quebec-toponyms"
+path = "src/bin/import_quebec_toponyms.rs"
+
+[[bin]]
 name = "import-dgeq"
 path = "src/bin/import_dgeq.rs"
 
