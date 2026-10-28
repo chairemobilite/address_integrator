@@ -66,13 +66,15 @@ pub enum StreetAction {
     Postpone,
 }
 
-/// Section of a split street: its discriminator and its RQRR road segments
+/// Section of a split street: its discriminator, its RQRR road segments and its Odonymie Québec name
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SplitSection {
     discriminator: String,
     /// `identifiant_unique_reseau_routier` of the RQRR road segments
     segment_ids: Vec<String>,
+    /// Normalized Odonymie Québec name chosen for the section, whatever its discriminator
+    qo_normalized: Option<String>,
 }
 
 /// Summary returned by `streetValidation.start`
@@ -150,6 +152,15 @@ pub fn register(socket: &SocketRef) {
         "streetValidation.search",
         async move |Data(query): Data<String>, ack: AckSender| {
             let result = with_session(&shared, |s| Ok(s.search(&query))).await;
+            ack.send(&Status::from(result)).ok();
+        },
+    );
+
+    let shared = session.clone();
+    socket.on(
+        "streetValidation.qoNames",
+        async move |Data(normalized): Data<String>, ack: AckSender| {
+            let result = with_session(&shared, |s| Ok(s.qo_names(&normalized))).await;
             ack.send(&Status::from(result)).ok();
         },
     );
@@ -299,9 +310,9 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
             save_missing_discriminator_street(&name, normalized, code).await?
         }
         StreetAction::Split { sections } => {
-            let sections: Vec<(String, Vec<String>)> = sections
+            let sections: Vec<(String, Vec<String>, Option<String>)> = sections
                 .into_iter()
-                .map(|section| (section.discriminator, section.segment_ids))
+                .map(|s| (s.discriminator, s.segment_ids, s.qo_normalized))
                 .collect();
             data.split(normalized, &sections).await?;
             link_sources(code).await?;

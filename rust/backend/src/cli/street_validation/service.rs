@@ -183,13 +183,15 @@ impl ValidationData<'_> {
     }
 
     /// Split a street in several parts without discriminator into one combined street per section,
-    /// named with the discriminator entered by the user (to propose to the RQRR)
-    /// `sections`: (discriminator, `identifiant_unique_reseau_routier` of the RQRR road segments)
+    /// named with the discriminator chosen by the user (to propose to the RQRR)
+    /// `sections`: (discriminator, `identifiant_unique_reseau_routier` of the RQRR road segments,
+    /// normalized Odonymie Québec name of the section). The discriminator is also to propose to Odonymie
+    /// Québec when its name differs from the section name (spelling, added words or no discriminator).
     /// Returns the combined street ids
     pub async fn split(
         &self,
         normalized: &str,
-        sections: &[(String, Vec<String>)],
+        sections: &[(String, Vec<String>, Option<String>)],
     ) -> Result<Vec<i32>> {
         let base_name = &self
             .all_parsed_streets_by_data_source
@@ -199,17 +201,19 @@ impl ValidationData<'_> {
             .original;
         let mut tx = get_shared_pool(None).await.begin().await?;
         let mut ids = Vec::new();
-        for (discriminator, segment_ids) in sections {
+        for (discriminator, segment_ids, qo_normalized) in sections {
             let name = format!("{base_name} ({})", discriminator.trim());
             let parsed = parse_street(&name, self.municipality_code)?;
-            // Only RQRR (the segments of the section) and Odonymie Québec are linked to the section now;
-            // PR and OSM are computed by `refresh_completeness`. Odonymie Québec has no geometry: without
-            // this name, its name without discriminator is linked to every section and the discriminator
-            // is to propose to it.
-            let qo_streets = self.all_parsed_streets_by_data_source.get("Quebec Odonyms");
-            let exact_qo = qo_streets.and_then(|streets| streets.get(&parsed.normalized));
-            let qo = exact_qo.or_else(|| qo_streets.and_then(|streets| streets.get(normalized)));
-            let proposed_qo = exact_qo.is_none() && qo.is_some();
+            // Only RQRR (the segments of the section) and the chosen Odonymie Québec name are linked to the
+            // section now; PR and OSM are computed by `refresh_completeness`
+            let qo = qo_normalized.as_ref().and_then(|key| {
+                self.all_parsed_streets_by_data_source
+                    .get("Quebec Odonyms")
+                    .and_then(|streets| streets.get(key))
+            });
+            let proposed_qo = qo_normalized
+                .as_ref()
+                .is_some_and(|key| *key != parsed.normalized);
             let mut street = self.combined_street(normalized, &parsed).with_sources(
                 false,
                 qo.is_some(),
