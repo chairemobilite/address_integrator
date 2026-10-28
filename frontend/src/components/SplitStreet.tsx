@@ -23,29 +23,55 @@ type StreetSection = {
     discriminators: DiscriminatorSuggestion[];
 };
 
+type UniqueSuggestion = {
+    discriminator: string;
+    /** Sources having it, e.g. ['RQRR', 'RQA'] */
+    sources: string[];
+    distanceM: number;
+    /** Street names of all its sources */
+    title: string;
+};
+
 /**
- * Nearest suggestion of each discriminator, keeping the order (nearest first), with the street names
- * of all its sources as title
+ * Nearest suggestion of each discriminator, keeping the order (nearest first), with all its sources
  * @param suggestions Suggestions of a section, nearest first
  * @returns One suggestion per discriminator, with the title to show
  */
-export const uniqueSuggestions = (
-    suggestions: DiscriminatorSuggestion[]
-): { discriminator: string; distanceM: number; title: string }[] => {
-    const byDiscriminator = new Map<
-        string,
-        { discriminator: string; distanceM: number; title: string }
-    >();
+export const uniqueSuggestions = (suggestions: DiscriminatorSuggestion[]): UniqueSuggestion[] => {
+    const byDiscriminator = new Map<string, UniqueSuggestion>();
     for (const { discriminator, source, streetName, distanceM } of suggestions) {
-        const line = `${source.toUpperCase()} : ${streetName}, ${Math.round(distanceM)} m`;
+        const sourceLabel = source.toUpperCase();
+        const line = `${sourceLabel} : ${streetName}, ${Math.round(distanceM)} m`;
         const found = byDiscriminator.get(discriminator);
         if (found) {
             found.title += `\n${line}`;
+            found.sources.push(sourceLabel);
         } else {
-            byDiscriminator.set(discriminator, { discriminator, distanceM, title: line });
+            byDiscriminator.set(discriminator, {
+                discriminator,
+                sources: [sourceLabel],
+                distanceM,
+                title: line,
+            });
         }
     }
     return [...byDiscriminator.values()];
+};
+
+/**
+ * Odonymie Québec discriminators not spelled like a former municipality of Toponymie Québec (ignoring case
+ * and spaces), which should not happen: both come from the Commission de toponymie
+ * @param qoDiscriminators Discriminators of the Odonymie Québec names of the municipality
+ * @param formerMunicipalities Former municipality names of Toponymie Québec
+ * @returns The Odonymie Québec discriminators to suggest in addition to the former municipalities
+ */
+export const qoOnlyDiscriminators = (
+    qoDiscriminators: string[],
+    formerMunicipalities: string[]
+): string[] => {
+    const normalize = (name: string) => name.trim().toLowerCase();
+    const former = new Set(formerMunicipalities.map(normalize));
+    return qoDiscriminators.filter((qo) => !former.has(normalize(qo)));
 };
 
 /** Colors of the sections on the map and in the form, in the sections order (west to east) */
@@ -91,8 +117,9 @@ type SplitStreetProps = {
 /**
  * Form to split a RQRR street in several parts (more than 100 m apart) into one combined street per
  * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The RQRR and RQA
- * discriminators near each section are suggested, nearest first, then all the Odonymie Québec
- * discriminators of the municipality (no geometry). Any other discriminator can be entered. The Odonymie
+ * discriminators near each section are suggested, nearest first, then the former municipalities of
+ * Toponymie Québec and the Odonymie Québec discriminators spelled differently (no geometry), each
+ * with its source in parentheses. Any other discriminator can be entered. The Odonymie
  * Québec name of each section is chosen among the names of the street, whatever their discriminator. The
  * sections are colored the same way on the map. The discriminators are to propose to the RQRR, and to
  * Odonymie Québec when its name differs.
@@ -118,6 +145,8 @@ const SplitStreet = ({
     const [saving, setSaving] = React.useState(false);
     // Discriminators of the Odonymie Québec names of the municipality, suggested for each section
     const [qoDiscriminators, setQoDiscriminators] = React.useState<string[]>([]);
+    // Former municipalities of Toponymie Québec, for the official spelling (no geometry)
+    const [formerMunicipalities, setFormerMunicipalities] = React.useState<string[]>([]);
     // Odonymie Québec names of the street, as [normalized, name], and the normalized one of each section
     const [qoNames, setQoNames] = React.useState<[string, string][]>([]);
     const [qoChoices, setQoChoices] = React.useState<string[]>([]);
@@ -131,6 +160,9 @@ const SplitStreet = ({
     React.useEffect(() => {
         request<string[]>('streetValidation.qoDiscriminators', null)
             .then(setQoDiscriminators)
+            .catch((e: Error) => onError(e.message));
+        request<string[]>('streetValidation.formerMunicipalities', municipalityCode)
+            .then(setFormerMunicipalities)
             .catch((e: Error) => onError(e.message));
     }, [municipalityCode]);
 
@@ -190,10 +222,22 @@ const SplitStreet = ({
                             title={suggestion.title}
                             onClick={() => setDiscriminator(index, suggestion.discriminator)}
                         >
-                            {suggestion.discriminator} · {Math.round(suggestion.distanceM)} m
+                            {suggestion.discriminator} ({suggestion.sources.join(', ')}) ·{' '}
+                            {Math.round(suggestion.distanceM)} m
                         </button>
                     ))}
-                    {qoDiscriminators.map((qo) => (
+                    {formerMunicipalities.map((former) => (
+                        <button
+                            key={former}
+                            type="button"
+                            className="street-action"
+                            title="Ancienne municipalité (Toponymie Québec)"
+                            onClick={() => setDiscriminator(index, former)}
+                        >
+                            {former} (Toponymie Québec)
+                        </button>
+                    ))}
+                    {qoOnlyDiscriminators(qoDiscriminators, formerMunicipalities).map((qo) => (
                         <button
                             key={qo}
                             type="button"
@@ -201,7 +245,7 @@ const SplitStreet = ({
                             title="Discriminant d'Odonymie Québec"
                             onClick={() => setDiscriminator(index, qo)}
                         >
-                            {qo}
+                            {qo} (Odonymie Québec)
                         </button>
                     ))}
                     <select

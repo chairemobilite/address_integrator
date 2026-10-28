@@ -4,6 +4,7 @@ import {
     areDiscriminatorsValid,
     sectionsCollection,
     SECTION_COLORS,
+    qoOnlyDiscriminators,
     uniqueSuggestions,
 } from '../components/SplitStreet.js';
 
@@ -59,11 +60,13 @@ describe('uniqueSuggestions', () => {
             expected: [
                 {
                     discriminator: 'Havre-Aubert',
+                    sources: ['RQRR', 'RQA'],
                     distanceM: 125.4,
                     title: 'RQRR : Chemin des Buttes (Havre-Aubert), 125 m\nRQA : Chemin du Phare (Havre-Aubert), 609 m',
                 },
                 {
                     discriminator: 'Fatima',
+                    sources: ['RQA'],
                     distanceM: 1953,
                     title: 'RQA : Route 199 (Fatima), 1953 m',
                 },
@@ -71,5 +74,26 @@ describe('uniqueSuggestions', () => {
         },
     ])('$name', ({ suggestions, expected }) => {
         expect(uniqueSuggestions(suggestions)).toEqual(expected);
+    });
+});
+
+describe('qoOnlyDiscriminators', () => {
+    test.each([
+        { name: 'same spelling', qo: ['Cap-aux-Meules'], former: ['Cap-aux-Meules'], expected: [] },
+        {
+            name: 'case and spaces',
+            qo: [' cap-aux-meules'],
+            former: ['Cap-aux-Meules'],
+            expected: [],
+        },
+        {
+            name: 'different spelling',
+            qo: ['Havre-Aubert'],
+            former: ["L'Île-du-Havre-Aubert"],
+            expected: ['Havre-Aubert'],
+        },
+        { name: 'no former municipality', qo: ['Fatima'], former: [], expected: ['Fatima'] },
+    ])('$name', ({ qo, former, expected }) => {
+        expect(qoOnlyDiscriminators(qo, former)).toEqual(expected);
     });
 });
