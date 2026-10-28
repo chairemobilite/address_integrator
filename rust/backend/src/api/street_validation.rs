@@ -16,6 +16,7 @@ use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::combined::source_links::link_sources;
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
+use crate::db::quebec_toponyms::queries::get_former_municipalities;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
@@ -162,6 +163,14 @@ pub fn register(socket: &SocketRef) {
         async move |Data(normalized): Data<String>, ack: AckSender| {
             let result = with_session(&shared, |s| Ok(s.qo_names(&normalized))).await;
             ack.send(&Status::from(result)).ok();
+        },
+    );
+
+    socket.on(
+        "streetValidation.formerMunicipalities",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_former_municipalities(code).await))
+                .ok();
         },
     );
 
