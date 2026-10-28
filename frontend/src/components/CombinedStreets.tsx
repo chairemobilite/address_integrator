@@ -1,5 +1,6 @@
 import React, { JSX } from 'react';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
+import WaDialog from '@awesome.me/webawesome/dist/react/dialog/index.js';
 
 import { request, socket } from '../socket.js';
 import type { FeatureCollection } from 'geojson';
@@ -33,6 +34,9 @@ type StreetSummary = {
     rqrr_name: string | null;
     sources: string[];
 };
+
+/** Rows deleted by `combinedStreets.reset` (rust/backend/src/db/combined/reset.rs) */
+type ResetCounts = { streets: number; validations: number; addresses: number };
 
 /** Fields used here of the `streetValidation.start` summary (rust/backend/src/api/street_validation.rs) */
 type StartSummary = {
@@ -114,6 +118,9 @@ const CombinedStreets = ({
     const [summary, setSummary] = React.useState<StartSummary>();
     // Street of the "À vérifier" list being split into sections
     const [splitting, setSplitting] = React.useState<ListedStreet>();
+    // What the reset would delete while its confirmation dialog is open, and the reset result
+    const [resetCounts, setResetCounts] = React.useState<ResetCounts>();
+    const [resetMessage, setResetMessage] = React.useState<string>();
 
     const load = React.useCallback(
         () =>
@@ -138,6 +145,28 @@ const CombinedStreets = ({
             .finally(() => {
                 socket.off('streetValidation.progress', setProgress);
                 setProgress(undefined);
+            });
+    };
+
+    // Delete all the combined streets of the municipality, with their validations and changes, after a
+    // confirmation dialog giving what will be deleted (to redo the validation, e.g. for tests)
+    const askReset = () =>
+        request<ResetCounts>('combinedStreets.resetCounts', municipalityCode)
+            .then(setResetCounts)
+            .catch((e: Error) => onError(e.message));
+    const reset = () => {
+        setResetCounts(undefined);
+        setResetMessage('Réinitialisation…');
+        request<number>('combinedStreets.reset', municipalityCode)
+            .then((deleted) => {
+                setSummary(undefined);
+                setSplitting(undefined);
+                setResetMessage(`${deleted} rues combinées supprimées`);
+                return load();
+            })
+            .catch((e: Error) => {
+                setResetMessage(undefined);
+                onError(e.message);
             });
     };
 
@@ -197,6 +226,40 @@ const CombinedStreets = ({
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
                 Valider les rues
             </WaButton>
+            <WaButton
+                size="s"
+                variant="danger"
+                disabled={progress !== undefined}
+                onClick={askReset}
+            >
+                Réinitialiser les noms de rue et les changements
+            </WaButton>
+            {resetMessage && <p>{resetMessage}</p>}
+            <WaDialog
+                label={`Réinitialiser ${municipalityName} ?`}
+                open={resetCounts !== undefined}
+                onWaAfterHide={() => setResetCounts(undefined)}
+            >
+                {resetCounts && (
+                    <p>
+                        {resetCounts.streets} rues combinées, {resetCounts.validations} validations
+                        (CLI comprises) et {resetCounts.addresses} adresses combinées seront
+                        supprimées, ainsi que les scissions, discriminants ajoutés et liens
+                        d’adresses. Cette action est irréversible.
+                    </p>
+                )}
+                <WaButton slot="footer" size="s" variant="danger" onClick={reset}>
+                    Supprimer
+                </WaButton>
+                <WaButton
+                    slot="footer"
+                    size="s"
+                    appearance="plain"
+                    onClick={() => setResetCounts(undefined)}
+                >
+                    Annuler
+                </WaButton>
+            </WaDialog>
             {progress && <p>{progress}</p>}
             {summary && <p>{summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM)</p>}
             <StreetList
