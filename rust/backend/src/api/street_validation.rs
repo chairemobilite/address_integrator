@@ -14,6 +14,7 @@ use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::get_address_counts;
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::queries::get_combined_streets_by_municipality;
+use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::link_sources;
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
 use crate::db::quebec_toponyms::queries::get_former_municipalities;
@@ -125,7 +126,24 @@ pub fn register(socket: &SocketRef) {
         },
     );
 
+    socket.on(
+        "combinedStreets.resetCounts",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_reset_counts(code).await)).ok();
+        },
+    );
+
     let session = SharedSession::default();
+
+    // Delete the combined streets of the municipality (tests); the session is closed, a new start is needed
+    let shared = session.clone();
+    socket.on(
+        "combinedStreets.reset",
+        async move |Data(code): Data<i32>, ack: AckSender| {
+            shared.lock().await.take();
+            ack.send(&Status::from(reset_municipality(code).await)).ok();
+        },
+    );
 
     let shared = session.clone();
     socket.on(
