@@ -132,6 +132,13 @@ const CombinedStreets = ({
     React.useEffect(() => {
         load();
     }, [load]);
+    // Summary of the last validation, to show the lists without running the validation again
+    React.useEffect(() => {
+        setSummary(undefined);
+        request<StartSummary | null>('streetValidation.summary', municipalityCode)
+            .then((saved) => setSummary(saved ?? undefined))
+            .catch((e: Error) => onError(e.message));
+    }, [municipalityCode]);
 
     const validate = () => {
         setProgress('Démarrage…');
