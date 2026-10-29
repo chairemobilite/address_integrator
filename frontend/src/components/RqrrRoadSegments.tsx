@@ -92,7 +92,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{
                         'line-color': '#000',
-                        'line-opacity': 0.35,
+                        'line-opacity': 0.2,
                         'line-width': widthByZoom(3.5, 12),
                         'line-blur': 1.5,
                         'line-translate': [1, 1],

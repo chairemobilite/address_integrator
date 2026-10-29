@@ -262,7 +262,7 @@ void main() {
         : arrowColor(distanceSoFar, u_currentPattern);
 
     // Create white border effect on the edges
-    float borderWidth = 0.3; // Adjust this value to control border thickness
+    float borderWidth = 0.4; // Adjust this value to control border thickness
     float borderFactor = smoothstep(1.0 - borderWidth, 1.0, percentFromCenter);
 
     // Apply white border with antialiasing
