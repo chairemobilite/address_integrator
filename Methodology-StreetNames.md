@@ -143,6 +143,16 @@ names containing `Sans Nom`, `Privé` or `Voie` are real names (`Lac-Sans-Nom, C
 streets: like the unnamed segments, they stay in the RQRR table but are excluded from the map and from
 every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config.rs`).
 
+**RQA linked to RQRR.** Each current RQA address gives its RQRR road segment
+(`identifiant_reseau_routier`, with its side `cote_route`) and the Odonymie Québec sequence of its odonym
+(`seqodo`, also in RQRR `seqodo_gauche`/`seqodo_droite`). Checked in 2026 on the 5 328 065 current RQA
+addresses: 5 325 597 (99.95 %) have a segment, and all of these segments exist in the RQRR; 5 318 288 have
+the `seqodo` of their segment and 5 318 131 its name. Of the 115 368 distinct RQA names of a municipality,
+115 364 are also RQRR names of the same municipality (the 4 others: `Rue Saint-Patrice Sud` in 21025,
+`Rue Alexandre-Dion` in 22005, `Avenue Mcclusckey` in 28053, `Rue du Gaway` in 72015). The RQA
+addresses of a split street section are therefore those on its RQRR segments (`rqrr_segment_ids`), with
+no distance computation, when the RQA name has not the discriminator of the section.
+
 ## Steps
 
 ### 1. OSM names against RQRR and Odonymie Québec

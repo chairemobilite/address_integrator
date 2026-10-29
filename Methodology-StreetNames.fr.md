@@ -148,6 +148,16 @@ partie spécifique, `Voie` seul n'est jamais officiel, et les noms contenant `Sa
 sont pas des rues : comme les segments sans nom, ils restent dans la table RQRR, mais sont exclus de la
 carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config.rs`).
 
+**RQA lié au RQRR.** Chaque adresse RQA actuelle donne son segment routier RQRR
+(`identifiant_reseau_routier`, avec son côté `cote_route`) et la séquence Odonymie Québec de son odonyme
+(`seqodo`, aussi dans `seqodo_gauche`/`seqodo_droite` du RQRR). Vérifié en 2026 sur les 5 328 065 adresses
+RQA actuelles : 5 325 597 (99,95 %) ont un segment, et tous ces segments existent dans le RQRR;
+5 318 288 ont le `seqodo` de leur segment et 5 318 131 son nom. Des 115 368 noms RQA distincts d'une
+municipalité, 115 364 sont aussi des noms RQRR de la même municipalité (les 4 autres :
+`Rue Saint-Patrice Sud` à 21025, `Rue Alexandre-Dion` à 22005, `Avenue Mcclusckey` à 28053,
+`Rue du Gaway` à 72015). Les adresses RQA d'une section de rue scindée sont donc celles de ses segments
+RQRR (`rqrr_segment_ids`), sans calcul de distance, quand le nom RQA n'a pas le discriminant de la section.
+
 ## Étapes
 
 ### 1. Noms OSM comparés au RQRR et à Odonymie Québec
