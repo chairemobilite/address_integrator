@@ -5,8 +5,8 @@ use serde::Serialize;
 use sqlx::Row;
 
 use crate::db::combined::connection::{
-    get_full_combined_addresses_table, get_full_combined_street_validations_table,
-    get_full_combined_streets_table,
+    get_full_combined_addresses_table, get_full_combined_street_validation_summaries_table,
+    get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
 use crate::db::get_shared_pool;
 
@@ -38,14 +38,21 @@ pub async fn get_reset_counts(municipality_code: i32) -> Result<ResetCounts> {
     })
 }
 
-/// Delete the combined streets of the municipality and their validations. The source links and the
-/// combined addresses of these streets are deleted by cascade.
+/// Delete the combined streets of the municipality, their validations and the validation summary. The
+/// source links and the combined addresses of these streets are deleted by cascade.
 /// Returns the number of combined streets deleted
 pub async fn reset_municipality(municipality_code: i32) -> Result<u64> {
     let mut tx = get_shared_pool(None).await.begin().await?;
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1",
         get_full_combined_street_validations_table()
+    ))
+    .bind(municipality_code)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE municipality_code = $1",
+        get_full_combined_street_validation_summaries_table()
     ))
     .bind(municipality_code)
     .execute(&mut *tx)

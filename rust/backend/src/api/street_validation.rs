@@ -17,6 +17,9 @@ use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::link_sources;
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
+use crate::db::combined::validation_summaries::{
+    get_validation_summary, save_validation_summary, update_validation_summary,
+};
 use crate::db::quebec_toponyms::queries::get_former_municipalities;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
@@ -107,9 +110,9 @@ pub struct ActionRequest {
 }
 
 /// Register the street validation socket events on a connected socket. Every event except
-/// `streetValidation.start` and the `combinedStreets.*` events applies to the municipality of the last start.
-/// `streetValidation.start` saves the perfect matches, and emits `streetValidation.progress` (message)
-/// while a municipality is loading.
+/// `streetValidation.start`, `streetValidation.summary` and the `combinedStreets.*` events applies to the
+/// municipality of the last start or summary. `streetValidation.start` saves the perfect matches, and emits
+/// `streetValidation.progress` (message) while a municipality is loading.
 pub fn register(socket: &SocketRef) {
     socket.on(
         "combinedStreets.list",
@@ -153,6 +156,16 @@ pub fn register(socket: &SocketRef) {
                 socket.emit("streetValidation.progress", message).ok();
             };
             ack.send(&Status::from(start(&shared, code, progress).await))
+                .ok();
+        },
+    );
+
+    // Summary saved by the last start or action, `null` when none, so that the UI does not start again
+    let shared = session.clone();
+    socket.on(
+        "streetValidation.summary",
+        async move |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(saved_summary(&shared, code).await))
                 .ok();
         },
     );
@@ -223,7 +236,25 @@ async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Re
         summary: session.summary(),
         saved_perfect_matches,
     };
+    save_validation_summary(code, &summary).await?;
     *shared.lock().await = Some(session);
+    Ok(summary)
+}
+
+/// Saved summary of the municipality. When there is one, the session of the municipality is loaded again
+/// in the background, unless already loaded: the other events wait for it.
+async fn saved_summary(shared: &SharedSession, code: i32) -> Result<Option<serde_json::Value>> {
+    let summary = get_validation_summary(code).await?;
+    let mut guard = shared.clone().lock_owned().await;
+    let loaded = guard.as_ref().is_some_and(|s| s.municipality_code == code);
+    if summary.is_some() && !loaded {
+        tokio::spawn(async move {
+            *guard = ValidationSession::load(code)
+                .await
+                .inspect_err(|error| tracing::error!("{error:#}"))
+                .ok();
+        });
+    }
     Ok(summary)
 }
 
@@ -355,5 +386,7 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         session.postpone(normalized);
     }
     session.reload().await?;
-    Ok(session.summary())
+    let summary = session.summary();
+    update_validation_summary(code, &summary).await?;
+    Ok(summary)
 }

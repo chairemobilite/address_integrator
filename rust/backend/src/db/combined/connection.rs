@@ -105,6 +105,18 @@ pub fn get_full_combined_street_source_links_table() -> String {
     )
 }
 
+/// Get the full table name of the last street validation summary of each municipality
+pub fn get_full_combined_street_validation_summaries_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        config::get_env_value(
+            "DB_COMBINED_TABLE_STREET_VALIDATION_SUMMARIES",
+            "combined_street_validation_summaries"
+        )
+    )
+}
+
 /// Get full view names with schema prefix (view names are fixed by migrations)
 pub fn get_full_dgeq_addresses_view() -> String {
     format!("\"{}\".\"dgeq_addresses\"", get_schema())
