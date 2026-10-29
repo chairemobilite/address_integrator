@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import {
     areDiscriminatorsValid,
+    matchingQoName,
     sectionsCollection,
     SECTION_COLORS,
     qoOnlyDiscriminators,
@@ -95,5 +96,39 @@ describe('qoOnlyDiscriminators', () => {
         { name: 'no former municipality', qo: ['Fatima'], former: [], expected: ['Fatima'] },
     ])('$name', ({ qo, former, expected }) => {
         expect(qoOnlyDiscriminators(qo, former)).toEqual(expected);
+    });
+});
+
+describe('matchingQoName', () => {
+    const massé: [string, string][] = [
+        ["chemin masse (l'ile-du-havre-aubert)", "Chemin Massé (L'Île-du-Havre-Aubert)"],
+        ['chemin masse (fatima)', 'Chemin Massé (Fatima)'],
+    ];
+    const withoutDiscriminator: [string, string][] = [['chemin masse', 'Chemin Massé'], ...massé];
+    test.each([
+        {
+            name: 'contained, accents ignored',
+            names: massé,
+            d: 'Havre-Aubert',
+            expected: "chemin masse (l'ile-du-havre-aubert)",
+        },
+        {
+            name: 'same, case ignored',
+            names: massé,
+            d: 'FATIMA ',
+            expected: 'chemin masse (fatima)',
+        },
+        { name: 'containing', names: massé, d: 'Fatima-Ouest', expected: 'chemin masse (fatima)' },
+        { name: 'none matching', names: massé, d: 'Cap-aux-Meules', expected: undefined },
+        {
+            name: 'name without discriminator otherwise',
+            names: withoutDiscriminator,
+            d: 'Cap-aux-Meules',
+            expected: 'chemin masse',
+        },
+        { name: 'empty discriminator', names: massé, d: '', expected: undefined },
+        { name: 'no name', names: [], d: 'Fatima', expected: undefined },
+    ])('$name', ({ names, d, expected }) => {
+        expect(matchingQoName(names, d)).toBe(expected);
     });
 });

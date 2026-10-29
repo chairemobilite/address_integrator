@@ -241,6 +241,12 @@ body,
     margin-bottom: 0.25rem;
 }
 
+.split-section-discriminator {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
 .split-section-color {
     flex: none;
     width: 1rem;
