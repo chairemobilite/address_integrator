@@ -12,6 +12,8 @@ import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 
 /** Layer of the OSM streets lines, also used to click on them */
 export const OSM_STREETS_LAYER = 'osm-streets-line';
+/** Lowest layer of the OSM streets, under which the RQRR road segments are drawn */
+export const OSM_STREETS_SHADOW_LAYER = 'osm-streets-shadow';
 
 type Props = {
     municipalityCodes: number[];
@@ -80,14 +82,14 @@ const OsmStreets: React.FC<Props> = ({
         <>
             <Source id="osm-streets" type="geojson" data={streets ?? EMPTY_FEATURE_COLLECTION}>
                 <Layer
-                    id="osm-streets-shadow"
+                    id={OSM_STREETS_SHADOW_LAYER}
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{
                         'line-color': '#000',
                         'line-opacity': 0.35,
-                        'line-width': widthByZoom(2, 4.5),
+                        'line-width': widthByZoom(1.5, 3.5),
                         'line-blur': 1.5,
                         'line-translate': [1, 1],
                     }}
@@ -97,7 +99,7 @@ const OsmStreets: React.FC<Props> = ({
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-color': color, 'line-width': widthByZoom(1, 3) }}
+                    paint={{ 'line-color': color, 'line-width': widthByZoom(0.75, 2) }}
                 />
             </Source>
             <AnimatedArrowPaths

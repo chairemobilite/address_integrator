@@ -1,5 +1,5 @@
 import React from 'react';
-import { Source, Layer } from 'react-map-gl/maplibre';
+import { Source, Layer, useMap } from 'react-map-gl/maplibre';
 import type { FeatureCollection } from 'geojson';
 import type { FilterSpecification } from 'maplibre-gl';
 
@@ -9,6 +9,7 @@ import { widthByZoom } from '../map/widthByZoom.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
+import { OSM_STREETS_SHADOW_LAYER } from './OsmStreets.js';
 
 /** Invisible layer wider than the lines, used to click on the segments */
 export const RQRR_CLICK_LAYER = 'rqrr-road-segments-casing';
@@ -58,6 +59,19 @@ const RqrrRoadSegments: React.FC<Props> = ({
         [segments, selectedId]
     );
 
+    // The layers are added again in any order when the base map style changes (e.g. with the zoom), so the
+    // segments are put under the OSM streets once these exist, re-rendering at each style change
+    const { current: map } = useMap();
+    const [, setStyleVersion] = React.useState(0);
+    React.useEffect(() => {
+        const update = () => setStyleVersion((version) => version + 1);
+        map?.on('styledata', update);
+        return () => {
+            map?.off('styledata', update);
+        };
+    }, [map]);
+    const beforeId = map?.getLayer(OSM_STREETS_SHADOW_LAYER) ? OSM_STREETS_SHADOW_LAYER : undefined;
+
     const filter: FilterSpecification = React.useMemo(
         () => (visibleIds ? ['in', ['id'], ['literal', visibleIds]] : true),
         [visibleIds]
@@ -72,30 +86,33 @@ const RqrrRoadSegments: React.FC<Props> = ({
             >
                 <Layer
                     id="rqrr-road-segments-shadow"
+                    beforeId={beforeId}
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{
                         'line-color': '#000',
                         'line-opacity': 0.35,
-                        'line-width': widthByZoom(2.5, 8),
+                        'line-width': widthByZoom(3.5, 12),
                         'line-blur': 1.5,
                         'line-translate': [1, 1],
                     }}
                 />
                 <Layer
                     id={RQRR_CLICK_LAYER}
+                    beforeId={beforeId}
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-opacity': 0, 'line-width': widthByZoom(3, 10) }}
+                    paint={{ 'line-opacity': 0, 'line-width': widthByZoom(4, 14) }}
                 />
                 <Layer
                     id="rqrr-road-segments-line"
+                    beforeId={beforeId}
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-color': '#8ec9ff', 'line-width': widthByZoom(1.5, 6) }}
+                    paint={{ 'line-color': '#8ec9ff', 'line-width': widthByZoom(2.5, 10) }}
                 />
             </Source>
             <AnimatedArrowPaths
