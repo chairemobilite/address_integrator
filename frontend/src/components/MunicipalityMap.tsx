@@ -20,6 +20,7 @@ import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
 import OsmStreets, { OSM_STREETS_LAYER } from './OsmStreets.js';
 import StreetAddresses from './StreetAddresses.js';
+import StreetChoiceMenu, { streetChoices, type StreetChoice } from './StreetChoiceMenu.js';
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
 import { useOsmMismatches } from './useOsmMismatches.js';
 import type { Municipality } from './MunicipalitySearch.js';
@@ -102,6 +103,14 @@ const MunicipalityMap: React.FC<Props> = ({
     const [zoom, setZoom] = React.useState(INITIAL_VIEW.zoom);
     // Point of the last right-click, where the context menu is shown
     const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
+    // Point of the last click on overlapping streets, where the menu to choose one of them is shown
+    const [choiceMenu, setChoiceMenu] = React.useState<{
+        longitude: number;
+        latitude: number;
+        choices: StreetChoice[];
+    }>();
+    const chooseStreet = (choice: StreetChoice) =>
+        choice.source === 'osm' ? onOsmStreetClick(choice.id) : onSegmentClick(choice.id);
     // Incremented after each OSM streets download, so the OSM streets are fetched again
     const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
     const [errorsOnly, setErrorsOnly] = React.useState(true);
@@ -146,20 +155,18 @@ const MunicipalityMap: React.FC<Props> = ({
             // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities
             boxZoom={!selectable}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
-            // The OSM streets are drawn over the RQRR road segments, so a click selects the OSM street first
+            // The OSM streets are drawn over the RQRR road segments; a click on several streets opens a menu to choose one
             interactiveLayerIds={selectable ? [] : [OSM_STREETS_LAYER, RQRR_CLICK_LAYER]}
             onClick={(e: MapLayerMouseEvent) => {
-                const feature = e.features?.[0];
-                if (typeof feature?.id !== 'number') {
+                const choices = streetChoices(e.features ?? []);
+                if (choices.length === 0) {
                     if (!selectable) {
                         onDeselect();
                     }
-                    return;
-                }
-                if (feature.layer.id === OSM_STREETS_LAYER) {
-                    onOsmStreetClick(feature.id);
+                } else if (choices.length === 1) {
+                    chooseStreet(choices[0]);
                 } else {
-                    onSegmentClick(feature.id);
+                    setChoiceMenu({ longitude: e.lngLat.lng, latitude: e.lngLat.lat, choices });
                 }
             }}
             onZoom={(e: ViewStateChangeEvent) => {
@@ -171,6 +178,13 @@ const MunicipalityMap: React.FC<Props> = ({
                 setContextMenu({ longitude: e.lngLat.lng, latitude: e.lngLat.lat });
             }}
         >
+            {choiceMenu && (
+                <StreetChoiceMenu
+                    {...choiceMenu}
+                    onChoose={chooseStreet}
+                    onClose={() => setChoiceMenu(undefined)}
+                />
+            )}
             {contextMenu && (
                 <MapContextMenu {...contextMenu} onClose={() => setContextMenu(undefined)} />
             )}
