@@ -5,6 +5,8 @@ import WaIcon from '@awesome.me/webawesome/dist/react/icon/index.js';
 /** Street name components, as serialized from `ParsedStreet` (rust/shared/src/types/parsed_street.rs) */
 export type ParsedStreet = {
     original: string;
+    /** Lowercase name without accents, abbreviations expanded: the key matching the sources */
+    normalized: string;
     generic: string | null;
     determinant: string | null;
     specific: string | null;
@@ -14,11 +16,13 @@ export type ParsedStreet = {
     discriminator: string | null;
 };
 
+type ComponentKey = Exclude<keyof ParsedStreet, 'original' | 'normalized'>;
+
 /**
  * Components in display order, with their French label. Same order and colors (see `.street-component-*`
  * in styles.css) as `display_street_components` in the CLI
  */
-const COMPONENTS: { key: Exclude<keyof ParsedStreet, 'original'>; label: string }[] = [
+const COMPONENTS: { key: ComponentKey; label: string }[] = [
     { key: 'generic', label: 'Générique' },
     { key: 'determinant', label: 'Déterminant' },
     { key: 'specific', label: 'Spécifique' },
@@ -39,7 +43,10 @@ type Props = {
     onSelect?: (index: number) => void;
 };
 
-/** Table of street names with one colored column per component, empty when the name lacks it */
+/**
+ * Table of street names with one colored column per component, empty when the name lacks it, and the
+ * normalized name
+ */
 const ParsedStreetsTable: React.FC<Props> = ({
     streets,
     caption,
@@ -58,6 +65,7 @@ const ParsedStreetsTable: React.FC<Props> = ({
                             {label}
                         </th>
                     ))}
+                    <th>Normalisé</th>
                     {municipalityCode !== undefined && <th>Municipalité</th>}
                     {onSelect && <th />}
                 </tr>
@@ -71,6 +79,7 @@ const ParsedStreetsTable: React.FC<Props> = ({
                                 {street[key]}
                             </td>
                         ))}
+                        <td>{street.normalized}</td>
                         {municipalityCode !== undefined && <td>{municipalityCode}</td>}
                         {onSelect && (
                             <td>
