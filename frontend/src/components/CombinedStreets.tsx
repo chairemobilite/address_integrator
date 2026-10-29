@@ -231,7 +231,7 @@ const CombinedStreets = ({
         <section className="combined-streets">
             <h2>Rues de {municipalityName}</h2>
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
-                Valider les rues
+                {summary ? 'Revalider les rues' : 'Valider les rues'}
             </WaButton>
             <WaButton
                 size="s"
