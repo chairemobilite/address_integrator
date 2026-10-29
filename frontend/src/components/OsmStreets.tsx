@@ -6,12 +6,15 @@ import type { ExpressionSpecification } from 'maplibre-gl';
 import { request } from '../socket.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
+import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { osmHighlightedStreets } from './osmHighlightedStreets.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 
 /** Layer of the OSM streets lines, also used to click on them */
-export const OSM_STREETS_LAYER = 'osm-streets-line';
+const OSM_STREETS_LAYER = 'osm-streets-line';
+/** Invisible layer wider than the lines, used to click on the streets */
+export const OSM_CLICK_LAYER = 'osm-streets-casing';
 /** Lowest layer of the OSM streets, under which the RQRR road segments are drawn */
 export const OSM_STREETS_SHADOW_LAYER = 'osm-streets-shadow';
 
@@ -100,6 +103,13 @@ const OsmStreets: React.FC<Props> = ({
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{ 'line-color': color, 'line-width': widthByZoom(0.75, 2) }}
+                />
+                <Layer
+                    id={OSM_CLICK_LAYER}
+                    type="line"
+                    filter={filter}
+                    layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                    paint={{ 'line-opacity': 0, 'line-width': STREET_CLICK_WIDTH }}
                 />
             </Source>
             <AnimatedArrowPaths

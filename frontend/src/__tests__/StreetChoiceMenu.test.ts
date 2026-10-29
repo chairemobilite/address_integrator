@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { MapGeoJSONFeature } from 'maplibre-gl';
 
 import { streetChoices } from '../components/StreetChoiceMenu.js';
-import { OSM_STREETS_LAYER } from '../components/OsmStreets.js';
+import { OSM_CLICK_LAYER } from '../components/OsmStreets.js';
 import { RQRR_CLICK_LAYER } from '../components/RqrrRoadSegments.js';
 
 const feature = (layerId: string, id: unknown, properties: Record<string, unknown>) =>
@@ -14,8 +14,8 @@ describe('streetChoices', () => {
         {
             title: 'OSM name, else left name',
             features: [
-                feature(OSM_STREETS_LAYER, 1, { name: 'Chemin Massé' }),
-                feature(OSM_STREETS_LAYER, 2, { name_left: 'Rue A', name_right: 'Rue B' }),
+                feature(OSM_CLICK_LAYER, 1, { name: 'Chemin Massé' }),
+                feature(OSM_CLICK_LAYER, 2, { name_left: 'Rue A', name_right: 'Rue B' }),
             ],
             expected: [
                 { source: 'osm', id: 1, name: 'Chemin Massé' },
@@ -41,7 +41,7 @@ describe('streetChoices', () => {
         {
             title: 'same id in both sources kept',
             features: [
-                feature(OSM_STREETS_LAYER, 5, { name: 'Rue A' }),
+                feature(OSM_CLICK_LAYER, 5, { name: 'Rue A' }),
                 feature(RQRR_CLICK_LAYER, 5, { odonyme_gauche: 'Rue A' }),
             ],
             expected: [

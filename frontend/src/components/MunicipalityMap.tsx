@@ -18,7 +18,7 @@ import ErrorsOnlyControl from './ErrorsOnlyControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
-import OsmStreets, { OSM_STREETS_LAYER } from './OsmStreets.js';
+import OsmStreets, { OSM_CLICK_LAYER } from './OsmStreets.js';
 import StreetAddresses from './StreetAddresses.js';
 import StreetChoiceMenu, { streetChoices, type StreetChoice } from './StreetChoiceMenu.js';
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
@@ -156,7 +156,7 @@ const MunicipalityMap: React.FC<Props> = ({
             boxZoom={!selectable}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
             // The OSM streets are drawn over the RQRR road segments; a click on several streets opens a menu to choose one
-            interactiveLayerIds={selectable ? [] : [OSM_STREETS_LAYER, RQRR_CLICK_LAYER]}
+            interactiveLayerIds={selectable ? [] : [OSM_CLICK_LAYER, RQRR_CLICK_LAYER]}
             onClick={(e: MapLayerMouseEvent) => {
                 const choices = streetChoices(e.features ?? []);
                 if (choices.length === 0) {

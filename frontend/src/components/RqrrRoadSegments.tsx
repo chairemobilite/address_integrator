@@ -6,6 +6,7 @@ import type { FilterSpecification } from 'maplibre-gl';
 import { request } from '../socket.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
+import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
@@ -104,7 +105,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-opacity': 0, 'line-width': widthByZoom(4, 14) }}
+                    paint={{ 'line-opacity': 0, 'line-width': STREET_CLICK_WIDTH }}
                 />
                 <Layer
                     id="rqrr-road-segments-line"

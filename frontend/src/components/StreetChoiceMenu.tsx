@@ -2,7 +2,7 @@ import React from 'react';
 import { Popup } from 'react-map-gl/maplibre';
 import type { MapGeoJSONFeature } from 'maplibre-gl';
 
-import { OSM_STREETS_LAYER } from './OsmStreets.js';
+import { OSM_CLICK_LAYER } from './OsmStreets.js';
 
 /** Street under a click: an OSM street or an RQRR road segment */
 export type StreetChoice = { source: 'osm' | 'rqrr'; id: number; name: string };
@@ -28,7 +28,7 @@ export const streetChoices = (features: MapGeoJSONFeature[]): StreetChoice[] => 
         if (typeof id !== 'number') {
             return;
         }
-        const isOsm = layer.id === OSM_STREETS_LAYER;
+        const isOsm = layer.id === OSM_CLICK_LAYER;
         const choice: StreetChoice = {
             source: isOsm ? 'osm' : 'rqrr',
             id,
