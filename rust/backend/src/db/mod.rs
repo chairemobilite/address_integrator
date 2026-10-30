@@ -43,6 +43,7 @@ pub mod rqrr {
     pub mod osm_mismatch_reason;
     pub mod osm_mismatches;
     pub mod queries;
+    pub mod reported_differences;
     pub mod section_discriminators;
     pub mod split_streets;
 }

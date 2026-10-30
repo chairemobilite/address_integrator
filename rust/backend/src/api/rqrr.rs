@@ -15,6 +15,7 @@ use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
     get_road_segments_geojson, search_street_names, StreetNameLocation,
 };
+use crate::db::rqrr::reported_differences::{get_report, get_reports_geojson, set_report, Report};
 use crate::db::rqrr::section_discriminators::get_section_discriminators;
 use crate::db::rqrr::split_streets::{get_street_sections, StreetSection};
 use crate::utils::street_names::parse_street;
@@ -81,6 +82,42 @@ pub fn register(socket: &SocketRef) {
             .ok();
         },
     );
+    socket.on(
+        "rqrr.report",
+        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(get_report(street.source, street.id).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "rqrr.setReport",
+        async |Data(change): Data<ReportChange>, ack: AckSender| {
+            ack.send(&Status::from(
+                set_report(change.source, change.id, change.report).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "rqrr.reportsGeojson",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(reports_geojson(code).await)).ok();
+        },
+    );
+}
+
+/// Correction of a RQRR road segment or OSM street to report to the ministry, `None` to delete its report
+#[derive(Deserialize)]
+struct ReportChange {
+    source: StreetSource,
+    id: i32,
+    report: Option<Report>,
+}
+
+/// Reported RQRR road segments of the municipality, as a GeoJSON FeatureCollection
+async fn reports_geojson(code: i32) -> anyhow::Result<serde_json::Value> {
+    let geojson = get_reports_geojson(code).await?;
+    serde_json::from_str(&geojson).context("Invalid reported segments GeoJSON")
 }
 
 /// RQRR road segment or OSM street whose difference with the other source is ignored or no longer

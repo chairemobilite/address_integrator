@@ -1,0 +1,138 @@
+//! Corrections reported from the map (see the `2026_005_createReportedDifferences` migration): to send to
+//! the ministry, a RQRR road segment that no longer exists or whose geometry is to correct, or an OSM
+//! street missing from the RQRR; to make in OSM, an OSM street to correct. A reported segment or street no
+//! longer differs from the other source (see `ignored_ids_sql`), until its geometry changes.
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use shared::config;
+use sqlx::Row;
+
+use super::connection::{get_full_table_name, get_schema};
+use super::ignored_differences::{source_table, GEOMETRY_MD5_SQL};
+use super::osm_mismatch_reason::StreetSource;
+use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::get_full_streets_table;
+
+/// Reported differences table
+fn get_full_reported_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        config::get_env_value("DB_RQRR_TABLE_REPORTED_DIFFERENCES", "reported_differences")
+    )
+}
+
+/// Correction to report for a RQRR road segment or an OSM street
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Report {
+    /// For a RQRR segment, `removed` (no longer exists) or `geometry` (partly gone or misplaced); for an
+    /// OSM street, `missing` (no RQRR segment) or `osm_fix` (to correct in OSM)
+    pub kind: String,
+    pub note: Option<String>,
+}
+
+/// Subquery of the ids of the reported RQRR road segments or OSM streets whose geometry did not change
+pub(crate) fn reported_ids_sql(source: StreetSource) -> String {
+    let (name, table, stable_id) = source_table(source);
+    format!(
+        "SELECT s.id FROM {table} s JOIN {} r ON r.source = '{name}' AND r.source_id = s.{stable_id}::text \
+         WHERE r.geometry_md5 = {GEOMETRY_MD5_SQL}",
+        get_full_reported_table()
+    )
+}
+
+/// Report of the RQRR road segment or OSM street, `None` when not reported or when its geometry changed
+pub async fn get_report(source: StreetSource, id: i32) -> Result<Option<Report>> {
+    let (name, table, stable_id) = source_table(source);
+    let row = sqlx::query(&format!(
+        "SELECT r.kind::text, r.note FROM {table} s \
+         JOIN {} r ON r.source = '{name}' AND r.source_id = s.{stable_id}::text \
+         WHERE s.id = $1 AND r.geometry_md5 = {GEOMETRY_MD5_SQL}",
+        get_full_reported_table()
+    ))
+    .bind(id)
+    .fetch_optional(&get_shared_pool(None).await)
+    .await?;
+    Ok(row.map(|row| Report {
+        kind: row.get(0),
+        note: row.get(1),
+    }))
+}
+
+/// Report the RQRR road segment or OSM street, replacing its previous report, or delete its report when
+/// `None`
+pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -> Result<()> {
+    let (name, table, stable_id) = source_table(source);
+    let municipality_code = match source {
+        StreetSource::Rqrr => "COALESCE(municipality_code_gauche, municipality_code_droite)",
+        StreetSource::Osm => "municipality_code",
+    };
+    let query = match report {
+        Some(_) => format!(
+            "INSERT INTO {} (source, source_id, geometry_md5, municipality_code, kind, note) \
+             SELECT '{name}', {stable_id}::text, {GEOMETRY_MD5_SQL}, {municipality_code}, $2, $3 \
+             FROM {table} s WHERE id = $1 \
+             ON CONFLICT (source, source_id) DO UPDATE SET geometry_md5 = EXCLUDED.geometry_md5, \
+             kind = EXCLUDED.kind, note = EXCLUDED.note, reported_at = NULL, created_at = NOW()",
+            get_full_reported_table()
+        ),
+        None => format!(
+            "DELETE FROM {} WHERE source = '{name}' \
+             AND source_id = (SELECT {stable_id}::text FROM {table} WHERE id = $1)",
+            get_full_reported_table()
+        ),
+    };
+    let (kind, note) = report.map_or((None, None), |r| (Some(r.kind), r.note));
+    sqlx::query(&query)
+        .bind(id)
+        .bind(kind)
+        .bind(note)
+        .execute(&get_shared_pool(None).await)
+        .await?;
+    Ok(())
+}
+
+/// Reports of the municipality to send to the ministry, as a GeoJSON FeatureCollection: the RQRR segments
+/// with their RQRR id and odonyms, the OSM streets missing from the RQRR with their OSM id and name (the
+/// geometry of the segment to add), and the kind, note and dates of each report
+pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
+    let row = sqlx::query(&format!(
+        r#"
+        WITH reports AS (
+            SELECT r.*, s.identifiant_unique_reseau_routier, NULL::text AS osm_id,
+                s.odonyme_recompose_normal_gauche AS odonyme_gauche,
+                s.odonyme_recompose_normal_droite AS odonyme_droite, s.geog
+            FROM {reported} r JOIN {rqrr} s ON s.identifiant_unique_reseau_routier = r.source_id
+            WHERE r.source = 'rqrr' AND r.municipality_code = $1
+            UNION ALL
+            SELECT r.*, NULL, s.osm_id, s.name, s.name, s.geog
+            FROM {reported} r JOIN {osm} s ON s.osm_id::text = r.source_id
+            WHERE r.source = 'osm' AND r.kind <> 'osm_fix' AND r.municipality_code = $1
+        )
+        SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
+            'type', 'Feature',
+            'properties', json_build_object(
+                'identifiant_unique_reseau_routier', identifiant_unique_reseau_routier,
+                'osm_id', osm_id,
+                'odonyme_gauche', odonyme_gauche,
+                'odonyme_droite', odonyme_droite,
+                'code_municipalite', municipality_code,
+                'correction', kind,
+                'note', note,
+                'signale_le', created_at,
+                'envoye_le', reported_at
+            ),
+            'geometry', ST_AsGeoJSON(geog::geometry, 7)::json
+        ) ORDER BY source, source_id), '[]'))::text
+        FROM reports
+        "#,
+        reported = get_full_reported_table(),
+        rqrr = get_full_table_name(),
+        osm = get_full_streets_table()
+    ))
+    .bind(municipality_code)
+    .fetch_one(&get_shared_pool(None).await)
+    .await?;
+    Ok(row.get(0))
+}

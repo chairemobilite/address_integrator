@@ -8,6 +8,7 @@ use shared::config;
 
 use super::connection::{get_full_table_name, get_schema};
 use super::osm_mismatch_reason::StreetSource;
+use super::reported_differences::reported_ids_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
@@ -21,10 +22,11 @@ fn get_full_ignored_table() -> String {
 }
 
 /// Fingerprint of a geometry, rounded to about 10 cm so a reimport of the same geometry keeps it
-const GEOMETRY_MD5_SQL: &str = "md5(ST_AsBinary(ST_SnapToGrid(s.geog::geometry, 0.000001)))";
+pub(crate) const GEOMETRY_MD5_SQL: &str =
+    "md5(ST_AsBinary(ST_SnapToGrid(s.geog::geometry, 0.000001)))";
 
 /// `source` value of the ignored table, table and stable id column of a source
-fn source_table(source: StreetSource) -> (&'static str, String, &'static str) {
+pub(crate) fn source_table(source: StreetSource) -> (&'static str, String, &'static str) {
     match source {
         StreetSource::Rqrr => (
             "rqrr",
@@ -36,7 +38,7 @@ fn source_table(source: StreetSource) -> (&'static str, String, &'static str) {
 }
 
 /// Subquery of the ids of the ignored RQRR road segments or OSM streets whose geometry did not change
-pub(crate) fn ignored_ids_sql(source: StreetSource) -> String {
+fn ignored_only_ids_sql(source: StreetSource) -> String {
     let (name, table, stable_id) = source_table(source);
     format!(
         "SELECT s.id FROM {table} s JOIN {} i ON i.source = '{name}' AND i.source_id = s.{stable_id} \
@@ -45,12 +47,22 @@ pub(crate) fn ignored_ids_sql(source: StreetSource) -> String {
     )
 }
 
+/// Subquery of the ids of the RQRR road segments or OSM streets not compared with the other source: the
+/// ignored ones, and those reported to the ministry (see `reported_differences`)
+pub(crate) fn ignored_ids_sql(source: StreetSource) -> String {
+    format!(
+        "{} UNION {}",
+        ignored_only_ids_sql(source),
+        reported_ids_sql(source)
+    )
+}
+
 /// Whether the difference of the RQRR road segment or OSM street with the other source is ignored
 pub async fn is_ignored(source: StreetSource, id: i32) -> Result<bool> {
     let pool = get_shared_pool(None).await;
     Ok(sqlx::query_scalar(&format!(
         "SELECT EXISTS ({} AND s.id = $1)",
-        ignored_ids_sql(source)
+        ignored_only_ids_sql(source)
     ))
     .bind(id)
     .fetch_one(&pool)
