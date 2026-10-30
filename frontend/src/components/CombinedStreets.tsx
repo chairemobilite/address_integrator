@@ -155,6 +155,21 @@ const CombinedStreets = ({
             });
     };
 
+    // Download the RQRR road segments reported to the ministry, to send them
+    const exportReports = () =>
+        request<FeatureCollection>('rqrr.reportsGeojson', municipalityCode)
+            .then((reports) => {
+                const url = URL.createObjectURL(
+                    new Blob([JSON.stringify(reports)], { type: 'application/geo+json' })
+                );
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `rqrr-signalements-${municipalityCode}.geojson`;
+                link.click();
+                URL.revokeObjectURL(url);
+            })
+            .catch((e: Error) => onError(e.message));
+
     // Delete all the combined streets of the municipality, with their validations and changes, after a
     // confirmation dialog giving what will be deleted (to redo the validation, e.g. for tests)
     const askReset = () =>
@@ -232,6 +247,9 @@ const CombinedStreets = ({
             <h2>Rues de {municipalityName}</h2>
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
                 {summary ? 'Revalider les rues' : 'Valider les rues'}
+            </WaButton>
+            <WaButton size="s" appearance="outlined" onClick={exportReports}>
+                Exporter les signalements RQRR (GeoJSON)
             </WaButton>
             <WaButton
                 size="s"
