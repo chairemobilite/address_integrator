@@ -241,6 +241,18 @@ body,
     margin-bottom: 0.25rem;
 }
 
+.street-difference-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* Full width so the save button wraps below the note */
+.street-difference-note {
+    flex-basis: 100%;
+}
+
 .split-section-discriminator {
     display: flex;
     flex-direction: column;

@@ -1,0 +1,173 @@
+import React from 'react';
+import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
+import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
+
+import { request } from '../socket.js';
+
+/** Correction reported (`Report` in rust/backend/src/db/rqrr/reported_differences.rs) */
+type Report = { kind: 'removed' | 'geometry' | 'missing' | 'osm_fix'; note: string | null };
+
+/** Choices of the menu: ignore the difference, or report a correction */
+type Choice = 'ignore' | Report['kind'];
+
+/** Label of ignoring an OSM street whose name differs: kept as is, not reported to the ministry */
+const KEEP_OSM_LABEL = 'Conserver dans OSM, ignorer manquant dans le RQRR';
+
+/** Labels of the choices of each source, and of the saved state */
+const CHOICES: Record<'rqrr' | 'osm', Partial<Record<Choice, string>>> = {
+    rqrr: {
+        ignore: 'Ignorer la différence (acceptée)',
+        removed: 'Signaler au MTMD : tronçon inexistant',
+        geometry: 'Signaler au MTMD : géométrie à corriger (en partie disparu ou mal placé)',
+    },
+    osm: {
+        ignore: 'Ignorer la différence (acceptée)',
+        missing: 'Signaler au MTMD : tronçon manquant dans le RQRR',
+        osm_fix: 'À corriger dans OSM',
+    },
+};
+
+type Props = {
+    source: 'rqrr' | 'osm';
+    /** Id of the RQRR road segment or of the OSM street */
+    id: number;
+    /**
+     * Whether the street differs from the other source by its geometry, to offer to ignore it. When
+     * false, an OSM street can still be kept as is (`KEEP_OSM_LABEL`), e.g. a usual name missing from
+     * the RQRR.
+     */
+    hasGeometryDifference: boolean;
+    /** Called after the difference is ignored or reported, or no longer, to compare again */
+    onChange: () => void;
+    onError: (message: string) => void;
+};
+
+/**
+ * Menu of what to do with the difference of a RQRR road segment or OSM street with the other source:
+ * ignore it (see `ignored_differences`), e.g. a RQRR segment going on past the end of the OSM street on a
+ * service track, or report a correction with a note (see `reported_differences`): to the ministry, a RQRR
+ * segment that no longer exists (e.g. eroded by the shore) or whose geometry is wrong, or an OSM street
+ * missing from the RQRR; or an OSM street to correct in OSM, to share the edits between people or over
+ * time. Once saved, the decision is shown with a button to cancel it.
+ * @param props.source Source of the street
+ * @param props.id Id of the RQRR road segment or of the OSM street
+ * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
+ * @param props.onChange Called after the change
+ * @param props.onError Called with the server error message
+ */
+const StreetDifferenceActions = ({
+    source,
+    id,
+    hasGeometryDifference,
+    onChange,
+    onError,
+}: Props): React.JSX.Element | null => {
+    // Saved decision, null when none, undefined while loading
+    const [saved, setSaved] = React.useState<{ choice: Choice; note: string | null } | null>();
+    const [choice, setChoice] = React.useState<Choice | ''>('');
+    const [note, setNote] = React.useState('');
+
+    React.useEffect(() => {
+        setSaved(undefined);
+        setChoice('');
+        setNote('');
+        // Ignore responses of streets replaced by a newer one
+        let current = true;
+        Promise.all([
+            request<boolean>('rqrr.ignoredDifference', { source, id }),
+            request<Report | null>('rqrr.report', { source, id }),
+        ])
+            .then(([ignored, report]) => {
+                if (current) {
+                    setSaved(
+                        ignored
+                            ? { choice: 'ignore', note: null }
+                            : report && { choice: report.kind, note: report.note }
+                    );
+                }
+            })
+            .catch((e: Error) => onError(e.message));
+        return () => {
+            current = false;
+        };
+    }, [source, id, onError]);
+
+    // Save the choice with its note, or cancel the saved decision when `next` is null
+    const save = (next: { choice: Choice; note: string | null } | null) => {
+        const decision = next ?? saved;
+        if (!decision) {
+            return;
+        }
+        const report = next && { kind: next.choice, note: next.note };
+        const change =
+            decision.choice === 'ignore'
+                ? request<null>('rqrr.setDifferenceIgnored', { source, id, ignored: next !== null })
+                : request<null>('rqrr.setReport', { source, id, report });
+        change
+            .then(() => {
+                setSaved(next);
+                setChoice('');
+                setNote('');
+                onChange();
+            })
+            .catch((e: Error) => onError(e.message));
+    };
+
+    // Label of each choice, without ignoring a RQRR segment differing only by its name
+    const labels: Partial<Record<Choice, string>> = { ...CHOICES[source] };
+    if (!hasGeometryDifference) {
+        if (source === 'osm') {
+            labels.ignore = KEEP_OSM_LABEL;
+        } else {
+            delete labels.ignore;
+        }
+    }
+
+    if (saved) {
+        return (
+            <p>
+                {labels[saved.choice] ?? CHOICES[source][saved.choice]}
+                {saved.note && ` (${saved.note})`}.{' '}
+                <WaButton size="s" appearance="outlined" onClick={() => save(null)}>
+                    Annuler
+                </WaButton>
+            </p>
+        );
+    }
+    if (saved === undefined) {
+        return null;
+    }
+    const choices = Object.entries(labels);
+    return (
+        <div className="street-difference-actions">
+            <select value={choice} onChange={(e) => setChoice(e.target.value as Choice | '')}>
+                <option value="">Que faire de cette différence ?</option>
+                {choices.map(([key, label]) => (
+                    <option key={key} value={key}>
+                        {label}
+                    </option>
+                ))}
+            </select>
+            {choice !== '' && (
+                <>
+                    {choice !== 'ignore' && (
+                        <WaTextarea
+                            className="street-difference-note"
+                            size="s"
+                            rows={2}
+                            resize="vertical"
+                            placeholder="Note, ex. bout de rue érodé par le littoral"
+                            value={note}
+                            onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
+                        />
+                    )}
+                    <WaButton size="s" onClick={() => save({ choice, note: note.trim() || null })}>
+                        Enregistrer
+                    </WaButton>
+                </>
+            )}
+        </div>
+    );
+};
+
+export default StreetDifferenceActions;

@@ -1,8 +1,8 @@
 import React, { JSX } from 'react';
 
 import { request } from '../socket.js';
-import IgnoreStreetDifference from './IgnoreStreetDifference.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
+import StreetDifferenceActions from './StreetDifferenceActions.js';
 
 /** Difference of a street with the other source (see `OsmMismatchReason` in rust/backend/src/db/rqrr/osm_mismatch_reason.rs) */
 export type OsmMismatchReason = {
@@ -112,7 +112,7 @@ const OsmMismatchReasons = ({
     }, [source, id, osmStreetsVersion, ignoredVersion, onError]);
 
     const ignoreDifference = (
-        <IgnoreStreetDifference
+        <StreetDifferenceActions
             source={source}
             id={id}
             // Same name or no named street nearby: only the geometry differs
