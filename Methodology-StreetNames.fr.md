@@ -148,6 +148,19 @@ partie spécifique, `Voie` seul n'est jamais officiel, et les noms contenant `Sa
 sont pas des rues : comme les segments sans nom, ils restent dans la table RQRR, mais sont exclus de la
 carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config.rs`).
 
+**Corrections du RQRR signalées au ministère.** Un segment RQRR qui n'existe plus (ex. le bout d'une
+rue érodé par le littoral) ou dont la géométrie est à corriger, et une voie OSM absente du RQRR (sa
+géométrie OSM donnant le segment à ajouter), sont signalés depuis la carte, avec une note (table
+`reported_differences` du schéma RQRR). Contrairement à une différence ignorée, qui accepte une
+différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une voie signalé n'est plus
+comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouvel import. Les signalements
+d'une municipalité sont exportés en GeoJSON, avec l'`identifiant_unique_reseau_routier` du RQRR ou
+l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Le même menu de la rue sélectionnée
+ignore sa différence ou la signale, et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
+exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Une voie OSM
+dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
+manquante dans le RQRR.
+
 **RQA lié au RQRR.** Chaque adresse RQA actuelle donne son segment routier RQRR
 (`identifiant_reseau_routier`, avec son côté `cote_route`) et la séquence Odonymie Québec de son odonyme
 (`seqodo`, aussi dans `seqodo_gauche`/`seqodo_droite` du RQRR). Vérifié en 2026 sur les 5 328 065 adresses

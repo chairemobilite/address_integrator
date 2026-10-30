@@ -143,6 +143,18 @@ names containing `Sans Nom`, `Privé` or `Voie` are real names (`Lac-Sans-Nom, C
 streets: like the unnamed segments, they stay in the RQRR table but are excluded from the map and from
 every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config.rs`).
 
+**RQRR corrections reported to the ministry.** A RQRR segment that no longer exists (e.g. the end of
+a street eroded by the shore) or whose geometry is to correct, and an OSM street missing from the RQRR
+(its OSM geometry giving the segment to add), are reported from the map, with a note
+(`reported_differences` table of the RQRR schema). Unlike an ignored difference, which accepts a
+difference with OSM, a report is an error of the RQRR. A reported segment or street is no longer
+compared with the other source, until its geometry changes in a new import. The reports of a
+municipality are exported as GeoJSON, with the RQRR `identifiant_unique_reseau_routier` or the OSM
+`osm_id`, the odonyms, the kind of correction and the note. The same menu of the selected street
+ignores its difference or reports it, and also records an OSM street to correct in OSM (`osm_fix`, not
+exported), to share the OSM edits between people or over time. An OSM street whose name differs can
+also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR.
+
 **RQA linked to RQRR.** Each current RQA address gives its RQRR road segment
 (`identifiant_reseau_routier`, with its side `cote_route`) and the Odonymie Québec sequence of its odonym
 (`seqodo`, also in RQRR `seqodo_gauche`/`seqodo_droite`). Checked in 2026 on the 5 328 065 current RQA
