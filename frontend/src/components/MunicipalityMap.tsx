@@ -121,7 +121,7 @@ const MunicipalityMap: React.FC<Props> = ({
             : selectedSegmentId !== undefined
               ? { source: 'rqrr', id: selectedSegmentId }
               : undefined;
-    // Only the RQRR road segments differing from OSM are shown, under the OSM streets
+    // With "errors only", only the RQRR road segments differing from OSM are shown, under the OSM streets
     // Both versions only increase, so their sum changes with each of them
     const comparisonVersion = osmStreetsVersion + ignoredVersion;
     const mismatches = useOsmMismatches(municipalityCodes, comparisonVersion, onError);
@@ -219,7 +219,7 @@ const MunicipalityMap: React.FC<Props> = ({
             <RqrrRoadSegments
                 municipalityCodes={municipalityCodes}
                 selectedId={selectedSegmentId}
-                visibleIds={mismatches?.rqrrIds}
+                visibleIds={errorsOnly ? mismatches?.rqrrIds : undefined}
                 onError={onError}
             />
             <OsmStreets
