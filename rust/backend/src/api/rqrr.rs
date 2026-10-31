@@ -10,7 +10,9 @@ use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, Endpoint
 use crate::db::rqrr::osm_mismatch_reason::{
     get_osm_mismatch_reasons, selected_street_names, OsmMismatchReason, StreetSource,
 };
-use crate::db::rqrr::osm_mismatches::{get_osm_mismatches, OsmMismatches};
+use crate::db::rqrr::osm_mismatches::{
+    get_osm_mismatched_streets, get_osm_mismatches, MismatchedStreet, OsmMismatches,
+};
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
     get_road_segments_geojson, search_street_names, StreetNameLocation,
@@ -58,6 +60,13 @@ pub fn register(socket: &SocketRef) {
         "rqrr.osmMismatches",
         async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(osm_mismatches(&codes).await)).ok();
+        },
+    );
+    socket.on(
+        "rqrr.mismatchedStreets",
+        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+            ack.send(&Status::from(mismatched_streets(street).await))
+                .ok();
         },
     );
     socket.on(
@@ -170,6 +179,17 @@ async fn osm_endpoint_gaps(street: SelectedStreet) -> anyhow::Result<Vec<Endpoin
 struct NamedStreet {
     municipality_code: i32,
     name: String,
+}
+
+/// RQRR road segments and OSM streets differing from the other source whose name has the key of
+/// `street.name` (see `street_key`)
+async fn mismatched_streets(street: NamedStreet) -> anyhow::Result<Vec<MismatchedStreet>> {
+    let key = street_key(&street.name, street.municipality_code);
+    Ok(get_osm_mismatched_streets(street.municipality_code)
+        .await?
+        .into_iter()
+        .filter(|found| found.key == key)
+        .collect())
 }
 
 /// Sections of a RQRR street, with their geometry as GeoJSON and the discriminators to suggest

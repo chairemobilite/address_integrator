@@ -118,13 +118,26 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
     Ok(mismatches)
 }
 
-/// Matching keys (see `street_key`) of the street names of the municipality having a RQRR road segment
-/// or an OSM street that differs from the other source (see `get_osm_mismatches`)
-pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<String>> {
+/// RQRR road segment or OSM street differing from the other source, with the key of its name
+#[derive(Debug, Serialize)]
+pub struct MismatchedStreet {
+    /// `rqrr` or `osm`
+    pub source: String,
+    pub id: i32,
+    /// Matching key of its name (see `street_key`)
+    #[serde(skip)]
+    pub key: String,
+    /// Extent: `[west, south, east, north]` in WGS84
+    pub bounds: [f64; 4],
+}
+
+/// RQRR road segments and OSM streets of the municipality differing from the other source (see
+/// `get_osm_mismatches`), once per name of a segment side
+pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<MismatchedStreet>> {
     let mismatches = get_osm_mismatches(municipality_code).await?;
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT {} AS name FROM {} \
+            "SELECT 'rqrr' AS source, id, {} AS name, geog FROM {} \
              WHERE id = ANY($1) AND municipality_code_{side} = $3 AND NOT {}",
             compared_name_sql(side),
             get_full_table_name(),
@@ -132,7 +145,10 @@ pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<S
         )
     };
     let query = format!(
-        "{} UNION {} UNION SELECT COALESCE(ref_name, name) FROM {} WHERE id = ANY($2)",
+        "SELECT source, id, name, ST_XMin(g) AS west, ST_YMin(g) AS south, ST_XMax(g) AS east, \
+         ST_YMax(g) AS north \
+         FROM (SELECT DISTINCT source, id, name, geog::geometry AS g FROM ({} UNION ALL {} \
+         UNION ALL SELECT 'osm', id, COALESCE(ref_name, name), geog FROM {} WHERE id = ANY($2)) AS s) AS s",
         rqrr_side("gauche"),
         rqrr_side("droite"),
         get_full_streets_table()
@@ -145,7 +161,28 @@ pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<S
         .await?;
     Ok(rows
         .iter()
-        .filter_map(|row| row.get::<Option<String>, _>(0))
-        .map(|name| street_key(&name, municipality_code))
+        .filter_map(|row| {
+            Some(MismatchedStreet {
+                source: row.get("source"),
+                id: row.get("id"),
+                key: street_key(&row.get::<Option<String>, _>("name")?, municipality_code),
+                bounds: [
+                    row.get("west"),
+                    row.get("south"),
+                    row.get("east"),
+                    row.get("north"),
+                ],
+            })
+        })
+        .collect())
+}
+
+/// Matching keys (see `street_key`) of the street names of the municipality having a RQRR road segment
+/// or an OSM street that differs from the other source (see `get_osm_mismatches`)
+pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<String>> {
+    Ok(get_osm_mismatched_streets(municipality_code)
+        .await?
+        .into_iter()
+        .map(|street| street.key)
         .collect())
 }
