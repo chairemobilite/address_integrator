@@ -9,6 +9,17 @@ import SplitStreet from './SplitStreet.js';
 import StreetList, { type ListedStreet } from './StreetList.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 
+/** `MismatchedStreet` (rust/backend/src/db/rqrr/osm_mismatches.rs) */
+type MismatchedStreet = {
+    source: 'rqrr' | 'osm';
+    id: number;
+    /** `[west, south, east, north]` in WGS84 */
+    bounds: [number, number, number, number];
+};
+
+/** RQRR road segment or OSM street to select, and extent to fit on the map */
+export type StreetDifference = MismatchedStreet;
+
 /** Fields used here of `CombinedStreet` (rust/shared/src/types/combined_streets.rs) */
 export type CombinedStreet = {
     id: number;
@@ -88,6 +99,8 @@ type CombinedStreetsProps = {
     municipalityName: string;
     /** Called with the RQRR street of the clicked combined street, shown on the map */
     onSelect: (street: StreetNameLocation) => void;
+    /** Called with the first piece differing between RQRR and OSM and the extent of all of them */
+    onSelectDifference: (difference: StreetDifference) => void;
     /** Called with the sections of the street being split, to show on the map */
     onSectionsChange: (sections: FeatureCollection | undefined) => void;
     onError: (message: string) => void;
@@ -102,6 +115,7 @@ type CombinedStreetsProps = {
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.onSelect Called with the RQRR street of the clicked combined street
+ * @param props.onSelectDifference Called with the differing pieces of a street of the differences list
  * @param props.onSectionsChange Called with the sections of the street being split
  * @param props.onError Called with the server error message
  */
@@ -109,6 +123,7 @@ const CombinedStreets = ({
     municipalityCode,
     municipalityName,
     onSelect,
+    onSelectDifference,
     onSectionsChange,
     onError,
 }: CombinedStreetsProps): JSX.Element => {
@@ -241,6 +256,27 @@ const CombinedStreets = ({
             })
             .catch((e: Error) => onError(e.message));
 
+    // A street of the differences list selects its first RQRR segment or OSM street differing from the
+    // other source and fits all of them, often away from its RQRR segments (e.g. an OSM street named like
+    // it over a RQRR segment named otherwise)
+    const selectDifference = (street: ListedStreet) => {
+        const name = street.splitFrom ? street.name : street.rqrrName;
+        request<MismatchedStreet[]>('rqrr.mismatchedStreets', { municipalityCode, name })
+            .then((found) => {
+                if (found.length === 0) {
+                    select(street);
+                    return;
+                }
+                const bounds = found
+                    .slice(1)
+                    .reduce<
+                        MismatchedStreet['bounds']
+                    >(([w, s, e, n], { bounds: [w2, s2, e2, n2] }) => [Math.min(w, w2), Math.min(s, s2), Math.max(e, e2), Math.max(n, n2)], found[0].bounds);
+                onSelectDifference({ source: found[0].source, id: found[0].id, bounds });
+            })
+            .catch((e: Error) => onError(e.message));
+    };
+
     const combined = streets.filter((street) => !street.is_ignored);
     return (
         <section className="combined-streets">
@@ -324,7 +360,7 @@ const CombinedStreets = ({
                     ...combined.filter((street) => !street.confirmed).map(listedCombined),
                     ...(summary?.osm_mismatched ?? []).map(listedSummary),
                 ]}
-                onSelect={select}
+                onSelect={selectDifference}
                 actions={
                     summary && [
                         {

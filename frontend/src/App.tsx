@@ -7,7 +7,7 @@ import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import AddressCounts from './components/AddressCounts.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
-import CombinedStreets from './components/CombinedStreets.js';
+import CombinedStreets, { type StreetDifference } from './components/CombinedStreets.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
@@ -70,6 +70,16 @@ const App = (): JSX.Element => {
     const selectStreet = (street: StreetNameLocation) => {
         selectSegment(street.segment_id);
         setStreetBounds(street.bounds);
+    };
+
+    // Select the differing RQRR segment or OSM street of a street and fit the map to all its differences
+    const selectDifference = ({ source, id, bounds }: StreetDifference) => {
+        if (source === 'rqrr') {
+            selectSegment(id);
+        } else {
+            selectOsmStreet(id);
+        }
+        setStreetBounds(bounds);
     };
 
     const addMunicipality = (selected: Municipality) => {
@@ -256,6 +266,7 @@ const App = (): JSX.Element => {
                             municipalityCode={m.code_int}
                             municipalityName={m.name}
                             onSelect={selectStreet}
+                            onSelectDifference={selectDifference}
                             onSectionsChange={setSplitSections}
                             onError={setError}
                         />
