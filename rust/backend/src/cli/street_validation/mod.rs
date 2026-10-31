@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod combine_data_manager;
 pub mod data_fetcher;
+pub mod discriminated_streets;
 pub mod export;
 pub mod helpers;
 pub mod input;

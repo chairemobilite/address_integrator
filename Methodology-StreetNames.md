@@ -198,7 +198,10 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
 - **Discriminator**: never in `name`, which stays the name on the signs. The full RQRR odonym with
   its discriminator goes to `ref_name`, the unique name of the street in an external system
   (e.g. `name=Boulevard des Laurentides`, `ref_name=Boulevard des Laurentides (Chomedey)`). The
-  import matches the RQRR name with `ref_name` when present, otherwise with `name`. Only the
+  import matches the RQRR name with `ref_name` when present, otherwise with `name`, as does the
+  validation. The sources without discriminators (property registry, DGEQ, Statistics Canada ODA)
+  only have the name without it: for a RQRR street with a discriminator, their street of the same name
+  counts for each RQRR street, and their addresses are linked to the nearest one. Only the
   discriminators of RQRR or Odonymie Québec go to OSM: the postal municipality that distinguishes
   the addresses of a street without discriminator goes to the `addr:city` of each address, and the
   discriminators added by this project stay in its database. The homogenized name is not stored in OSM: it is computed from `name` by the

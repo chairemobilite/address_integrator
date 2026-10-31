@@ -123,6 +123,7 @@ pub const DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     ])
 });
 
+#[derive(Default)]
 pub struct AllStreetsByDataSource {
     // key is normalized street name, value is data source street object
     pub property_registry: HashMap<String, PropertyRegistryStreet>,

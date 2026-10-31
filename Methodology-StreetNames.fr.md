@@ -205,7 +205,10 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
 - **Discriminant** : jamais dans `name`, qui reste le nom des panneaux. L'odonyme RQRR complet
   avec son discriminant va dans `ref_name`, le nom unique de la rue dans un système externe
   (p. ex. `name=Boulevard des Laurentides`, `ref_name=Boulevard des Laurentides (Chomedey)`).
-  L'import apparie le nom RQRR avec `ref_name` lorsqu'il existe, sinon avec `name`. Seuls les
+  L'import apparie le nom RQRR avec `ref_name` lorsqu'il existe, sinon avec `name`, tout comme la
+  validation. Les sources sans discriminants (rôle foncier, DGEQ, ODA de Statistique Canada) n'ont que
+  le nom sans discriminant : pour une rue RQRR avec discriminant, leur rue du même nom compte pour
+  chaque rue RQRR, et leurs adresses sont liées à la plus proche. Seuls les
   discriminants du RQRR ou d'Odonymie Québec vont dans OSM : la municipalité postale qui distingue
   les adresses d'une rue sans discriminant va dans le `addr:city` de chaque adresse, et les
   discriminants ajoutés par ce projet restent dans sa base de données. Le nom
