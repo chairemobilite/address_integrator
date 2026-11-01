@@ -7,6 +7,7 @@ import type { FeatureCollection } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
 import StreetList, { type ListedStreet } from './StreetList.js';
+import { toCheckReason } from './toCheckReason.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 
 /** `MismatchedStreet` (rust/backend/src/db/rqrr/osm_mismatches.rs) */
@@ -331,7 +332,10 @@ const CombinedStreets = ({
             {summary && (
                 <StreetList
                     title="À vérifier : plusieurs parties ou discriminant ambigu"
-                    streets={summary.to_check.map(listedSummary)}
+                    streets={summary.to_check.map((street) => ({
+                        ...listedSummary(street),
+                        note: toCheckReason(street, summary.queue),
+                    }))}
                     onSelect={select}
                     actions={[
                         { label: 'Confirmer', onClick: confirm },

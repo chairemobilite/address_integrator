@@ -264,3 +264,10 @@ body,
     width: 1rem;
     height: 0.4rem;
 }
+
+/* Note below a street of a list, on its own line */
+.search-results .street-note {
+    display: block;
+    padding-left: 1.5rem;
+    color: var(--wa-color-text-quiet);
+}

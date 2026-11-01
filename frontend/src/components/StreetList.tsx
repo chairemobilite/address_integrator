@@ -14,6 +14,8 @@ export type ListedStreet = {
     confirmed?: boolean;
     /** Normalized name of the split street, for a section with a discriminator added by hand */
     splitFrom?: string | null;
+    /** Shown below the street, e.g. why it is to check */
+    note?: string;
 };
 
 const byName = (a: ListedStreet, b: ListedStreet) => a.name.localeCompare(b.name, 'fr');
@@ -66,6 +68,7 @@ const StreetList = ({ title, streets, onSelect, actions = [] }: StreetListProps)
                                 {action.label}
                             </button>
                         ))}
+                    {street.note && <small className="street-note">{street.note}</small>}
                 </li>
             ))}
         </ul>

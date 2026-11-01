@@ -1,0 +1,38 @@
+import { describe, expect, test } from 'vitest';
+
+import { toCheckReason } from '../components/toCheckReason.js';
+
+const street = (normalized: string, name: string, sources: string[]) => ({
+    normalized,
+    name,
+    sources,
+});
+
+describe('toCheckReason', () => {
+    test.each([
+        {
+            description: 'name without discriminator in Odonymie Québec',
+            others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['QO'])],
+            expected:
+                '« Chemin de Gros-Cap » sans discriminant dans QO : confirmer si c’est la même rue',
+        },
+        {
+            description: 'name without discriminator in OSM',
+            others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['OSM'])],
+            expected:
+                '« Chemin de Gros-Cap » sans discriminant dans OSM (voie OSM sans ref_name ou nom usuel conservé) : confirmer si c’est la même rue',
+        },
+        {
+            description: 'street in several parts',
+            others: [street('chemin du quai', 'Chemin du Quai', ['QO'])],
+            expected: 'Rue RQRR en plusieurs parties : confirmer ou scinder',
+        },
+    ])('$description', ({ others, expected }) => {
+        const toCheck = street(
+            'chemin de gros-cap (cap-aux-meules)',
+            'Chemin de Gros-Cap (Cap-aux-Meules)',
+            ['PR', 'RQRR']
+        );
+        expect(toCheckReason(toCheck, others)).toBe(expected);
+    });
+});
