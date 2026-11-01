@@ -140,10 +140,19 @@ struct IgnoredDifference {
 
 /// Differences of the selected street with the other source, none when they are ignored
 async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchReason>> {
-    if is_ignored(street.source, street.id).await? {
+    let reasons = get_osm_mismatch_reasons(street.source, street.id).await?;
+    // A missing discriminator cannot be ignored (see `get_osm_mismatches`)
+    let misses_discriminator = reasons.iter().any(|reason| {
+        reason
+            .other_name
+            .as_deref()
+            .and_then(|other| other.strip_prefix(reason.name.as_str()))
+            .is_some_and(|rest| rest.starts_with(" ("))
+    });
+    if !misses_discriminator && is_ignored(street.source, street.id).await? {
         return Ok(Vec::new());
     }
-    get_osm_mismatch_reasons(street.source, street.id).await
+    Ok(reasons)
 }
 
 /// RQRR road segments and OSM streets differing from the other source in the municipalities

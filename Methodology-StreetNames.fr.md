@@ -159,7 +159,9 @@ l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Le même menu 
 ignore sa différence ou la signale, et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
 exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Une voie OSM
 dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
-manquante dans le RQRR.
+manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré : une voie OSM proche d'un
+segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `ref_name`, même si sa
+différence a été ignorée.
 
 **RQA lié au RQRR.** Chaque adresse RQA actuelle donne son segment routier RQRR
 (`identifiant_reseau_routier`, avec son côté `cote_route`) et la séquence Odonymie Québec de son odonyme

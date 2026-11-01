@@ -153,7 +153,9 @@ municipality are exported as GeoJSON, with the RQRR `identifiant_unique_reseau_r
 `osm_id`, the odonyms, the kind of correction and the note. The same menu of the selected street
 ignores its difference or reports it, and also records an OSM street to correct in OSM (`osm_fix`, not
 exported), to share the OSM edits between people or over time. An OSM street whose name differs can
-also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR.
+also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR. A missing
+discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a
+discriminator differs until its `ref_name` is added, even when its difference was ignored.
 
 **RQA linked to RQRR.** Each current RQA address gives its RQRR road segment
 (`identifiant_reseau_routier`, with its side `cote_route`) and the Odonymie Québec sequence of its odonym
