@@ -11,6 +11,7 @@ pub mod stat_can_oda {
 pub mod quebec_odonyms {
     pub mod connection;
     pub mod queries;
+    pub mod reported_differences;
 }
 pub mod quebec_toponyms {
     pub mod connection;

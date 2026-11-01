@@ -1,6 +1,7 @@
 pub mod municipalities;
 pub mod openstreetmap;
 pub mod property_registry;
+pub mod quebec_odonyms;
 pub mod rqa;
 pub mod rqrr;
 pub mod street_validation;
@@ -49,6 +50,7 @@ pub fn router() -> Router {
         municipalities::register(&socket);
         openstreetmap::register(&socket);
         property_registry::register(&socket);
+        quebec_odonyms::register(&socket);
         rqa::register(&socket);
         rqrr::register(&socket);
         street_validation::register(&socket);
