@@ -38,6 +38,8 @@ type Props = {
      */
     hasGeometryDifference: boolean;
     /** Called after the difference is ignored or reported, or no longer, to compare again */
+    /** Whether the OSM name lacks the RQRR discriminator, which is to correct in OSM and cannot be ignored */
+    missesDiscriminator: boolean;
     onChange: () => void;
     onError: (message: string) => void;
 };
@@ -52,6 +54,7 @@ type Props = {
  * @param props.source Source of the street
  * @param props.id Id of the RQRR road segment or of the OSM street
  * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
+ * @param props.missesDiscriminator Whether the OSM name lacks the RQRR discriminator
  * @param props.onChange Called after the change
  * @param props.onError Called with the server error message
  */
@@ -59,6 +62,7 @@ const StreetDifferenceActions = ({
     source,
     id,
     hasGeometryDifference,
+    missesDiscriminator,
     onChange,
     onError,
 }: Props): React.JSX.Element | null => {
@@ -121,6 +125,9 @@ const StreetDifferenceActions = ({
         } else {
             delete labels.ignore;
         }
+    }
+    if (missesDiscriminator) {
+        delete labels.ignore;
     }
 
     if (saved) {

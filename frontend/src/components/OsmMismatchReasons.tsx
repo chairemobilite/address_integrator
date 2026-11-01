@@ -119,6 +119,9 @@ const OsmMismatchReasons = ({
             hasGeometryDifference={reasons.some(
                 (reason) => reason.other_name === null || reason.other_name === reason.name
             )}
+            missesDiscriminator={reasons.some(
+                (reason) => missingDiscriminatorFix(reason, source) !== null
+            )}
             onChange={() => {
                 setIgnoredVersion((version) => version + 1);
                 onIgnoredChange();
