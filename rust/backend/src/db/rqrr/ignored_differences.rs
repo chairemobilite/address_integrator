@@ -13,7 +13,7 @@ use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
 /// Ignored differences table
-fn get_full_ignored_table() -> String {
+pub(crate) fn get_full_ignored_table() -> String {
     format!(
         "\"{}\".\"{}\"",
         get_schema(),

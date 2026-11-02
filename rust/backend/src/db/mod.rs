@@ -64,6 +64,7 @@ pub mod combined {
     pub mod combined_addresses_queries;
     pub mod completeness;
     pub mod connection;
+    pub mod manual_actions;
     pub mod property_registry_matching_helpers;
     pub mod queries;
     pub mod reset;

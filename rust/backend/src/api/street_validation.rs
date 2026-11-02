@@ -13,6 +13,7 @@ use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::get_address_counts;
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
+use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::link_sources;
@@ -100,6 +101,8 @@ pub struct ListedCombinedStreet {
     split_from: Option<String>,
     /// Complete, see `is_complete`
     confirmed: bool,
+    /// Actions of the user on the street, see `get_manual_actions`
+    manual_actions: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -265,12 +268,17 @@ async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     refresh_completeness(code).await?;
     let complete_ids = get_complete_ids(code).await?;
     let split_streets = get_split_streets(code).await?;
+    let mut manual_actions = get_manual_actions(code).await?;
     Ok(streets
         .into_iter()
         .filter(|street| !street.is_errored)
         .map(|street| ListedCombinedStreet {
             confirmed: street.id.is_some_and(|id| complete_ids.contains(&id)),
             split_from: street.id.and_then(|id| split_streets.get(&id).cloned()),
+            manual_actions: street
+                .id
+                .and_then(|id| manual_actions.remove(&id))
+                .unwrap_or_default(),
             street,
         })
         .collect())
