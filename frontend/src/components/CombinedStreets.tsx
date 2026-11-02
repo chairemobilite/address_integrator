@@ -730,19 +730,26 @@ const CombinedStreets = ({
                 />
             )}
             <h3 className="street-group">Signalées ou ignorées</h3>
-            {summary && (
-                <StreetList
-                    addressCounts={addressCounts}
-                    onShow={loadAddressCounts}
-                    onCountAll={loadAllAddressCounts}
-                    title="Signalées au MTMD (tous les tronçons)"
-                    streets={summary.queue.filter(isReportedRqrr).map((street) => ({
+            <StreetList
+                addressCounts={addressCounts}
+                onShow={loadAddressCounts}
+                onCountAll={loadAllAddressCounts}
+                title="Signalées au MTMD"
+                streets={[
+                    ...(summary?.queue ?? []).filter(isReportedRqrr).map((street) => ({
                         ...listedSummary(street),
                         confirmed: true,
-                    }))}
-                    onSelect={selectQueued}
-                />
-            )}
+                    })),
+                    ...streets
+                        .map(listedCombined)
+                        .filter((street) => reportedRqrrNames.includes(street.name)),
+                ]}
+                onSelect={(street) =>
+                    summary?.queue.some((queued) => queued.normalized === street.key)
+                        ? selectQueued(street)
+                        : select(street)
+                }
+            />
             <StreetList
                 addressCounts={addressCounts}
                 onShow={(street) => {

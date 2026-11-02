@@ -95,8 +95,12 @@ pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -
     Ok(())
 }
 
+/// Kinds of report correcting the name of the whole street: one reported segment reports the street
+const STREET_NAME_KINDS_SQL: &str = "('missing_discriminator', 'qo_discriminator')";
+
 /// Names (see `compared_name_sql`) of the RQRR streets of the municipality whose road segments are all
-/// reported (see `reported_ids_sql`), e.g. a street that no longer exists: nothing else to do for them
+/// reported (see `reported_ids_sql`), e.g. a street that no longer exists, or with a segment reported for
+/// its name (`STREET_NAME_KINDS_SQL`): nothing else to do for them
 pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<String>> {
     let side = |side: &str| {
         format!(
@@ -108,10 +112,10 @@ pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<Strin
     };
     let rows = sqlx::query(&format!(
         "SELECT name FROM ({} UNION ALL {}) AS sides GROUP BY name \
-         HAVING bool_and(id IN ({}))",
+         HAVING bool_and(id IN ({reported})) OR bool_or(id IN ({reported} AND r.kind IN {STREET_NAME_KINDS_SQL}))",
         side("gauche"),
         side("droite"),
-        reported_ids_sql(StreetSource::Rqrr)
+        reported = reported_ids_sql(StreetSource::Rqrr)
     ))
     .bind(municipality_code)
     .fetch_all(&get_shared_pool(None).await)
