@@ -5,12 +5,16 @@ use std::collections::HashSet;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::ValidationData;
+use crate::db::rqrr::osm_mismatches::get_keys_with_near_osm_base;
 use crate::db::rqrr::split_streets::get_split_street_keys;
 
 /// Normalized names of the RQRR streets with a discriminator whose name without discriminator is in
-/// a source: the street may have been split in several streets, or merged with another one
+/// a source: the street may have been split in several streets, or merged with another one. An OSM
+/// street without discriminator only counts near the RQRR street, for the keys in `near_osm_base_keys`
+/// (see `get_keys_with_near_osm_base`): elsewhere, it is another street, e.g. a usual name kept.
 pub fn discriminator_ambiguous_keys(
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    near_osm_base_keys: &HashSet<String>,
 ) -> HashSet<String> {
     let Some(rqrr) = all_parsed_streets_by_data_source.get("RQRR") else {
         return HashSet::new();
@@ -23,8 +27,12 @@ pub fn discriminator_ambiguous_keys(
                 .and_then(|d| street.normalized.strip_suffix(&format!(" ({d})")))
                 .is_some_and(|base| {
                     all_parsed_streets_by_data_source
-                        .values()
-                        .any(|streets| streets.contains_key(base))
+                        .iter()
+                        .filter(|(source, _)| {
+                            *source != "OpenStreetMap"
+                                || near_osm_base_keys.contains(&street.normalized)
+                        })
+                        .any(|(_, streets)| streets.contains_key(base))
                 })
         })
         .map(|street| street.normalized.clone())
@@ -41,6 +49,7 @@ pub async fn get_keys_to_check(
     let mut keys = get_split_street_keys(municipality_code).await?;
     keys.extend(discriminator_ambiguous_keys(
         all_parsed_streets_by_data_source,
+        &get_keys_with_near_osm_base(municipality_code).await?,
     ));
     Ok(keys)
 }
@@ -263,18 +272,42 @@ mod tests {
 
     #[test]
     fn test_discriminator_ambiguous_keys() {
-        // (RQRR names, names of another source, expected normalized names)
-        let cases: Vec<(Vec<&str>, Vec<&str>, Vec<&str>)> = vec![
-            (vec!["Chemin Massé"], vec!["Chemin Massé"], vec![]),
+        // (RQRR names, other source, its names, keys with a near OSM base, expected normalized names)
+        let cases: Vec<(Vec<&str>, &str, Vec<&str>, Vec<&str>, Vec<&str>)> = vec![
             (
-                vec!["Route 199 (Fatima)"],
-                vec!["Route 199 (Fatima)"],
+                vec!["Chemin Massé"],
+                "Property Registry",
+                vec!["Chemin Massé"],
+                vec![],
                 vec![],
             ),
             (
                 vec!["Route 199 (Fatima)"],
+                "Property Registry",
+                vec!["Route 199 (Fatima)"],
+                vec![],
+                vec![],
+            ),
+            (
+                vec!["Route 199 (Fatima)"],
+                "Property Registry",
                 vec!["Route 199"],
+                vec![],
                 vec!["route 199 (fatima)"],
+            ),
+            (
+                vec!["Chemin des Buttes (Havre-Aubert)"],
+                "OpenStreetMap",
+                vec!["Chemin des Buttes"],
+                vec![],
+                vec![],
+            ),
+            (
+                vec!["Chemin des Buttes (Havre-Aubert)"],
+                "OpenStreetMap",
+                vec!["Chemin des Buttes"],
+                vec!["chemin des buttes (havre-aubert)"],
+                vec!["chemin des buttes (havre-aubert)"],
             ),
         ];
         let parsed = |names: &[&str]| -> HashMap<String, _> {
@@ -286,16 +319,17 @@ mod tests {
                 })
                 .collect()
         };
-        for (rqrr, other, expected) in cases {
+        let set =
+            |keys: &[&str]| -> HashSet<String> { keys.iter().map(|s| s.to_string()).collect() };
+        for (rqrr, source, other, near, expected) in cases {
             let sources: AllParsedStreetsByDataSource = HashMap::from([
                 ("RQRR".to_string(), parsed(&rqrr)),
-                ("Property Registry".to_string(), parsed(&other)),
+                (source.to_string(), parsed(&other)),
             ]);
-            let expected: HashSet<String> = expected.iter().map(|s| s.to_string()).collect();
             assert_eq!(
-                discriminator_ambiguous_keys(&sources),
-                expected,
-                "{rqrr:?} {other:?}"
+                discriminator_ambiguous_keys(&sources, &set(&near)),
+                set(&expected),
+                "{rqrr:?} {source} {other:?} {near:?}"
             );
         }
     }

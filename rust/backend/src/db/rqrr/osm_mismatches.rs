@@ -35,55 +35,10 @@ pub struct OsmMismatches {
 /// `ref_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
 /// a discriminator in RQRR differ until their `ref_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
 pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches> {
-    ensure_osm_geometries(municipality_code).await?;
-    let pool = get_shared_pool(None).await;
-    let rqrr_side = |side: &str| {
-        format!(
-            "SELECT id, {} AS name, geog FROM {} \
-             WHERE municipality_code_{side} = $1 AND NOT {}",
-            compared_name_sql(side),
-            get_full_table_name(),
-            is_excluded_sql(side)
-        )
-    };
-    let (gauche, droite, osm) = (
-        rqrr_side("gauche"),
-        rqrr_side("droite"),
-        get_full_streets_table(),
-    );
-
-    let names_query = format!(
-        "SELECT 'rqrr', name FROM ({gauche} UNION ALL {droite}) AS sides \
-         UNION SELECT 'osm', COALESCE(ref_name, name) FROM {osm} WHERE municipality_code = $1"
-    );
-    let names: BTreeSet<(String, String)> = sqlx::query(&names_query)
-        .bind(municipality_code)
-        .fetch_all(&pool)
-        .await?
-        .iter()
-        .filter_map(|row| Some((row.get(0), row.get::<Option<String>, _>(1)?)))
-        .collect();
-    let (mut sources, mut source_names, mut keys) = (Vec::new(), Vec::new(), Vec::new());
-    for (source, name) in names {
-        keys.push(street_key(&name, municipality_code));
-        sources.push(source);
-        source_names.push(name);
-    }
-
+    let lines = KeyedLines::new(municipality_code).await?;
     let query = format!(
         r#"
-        WITH keys AS (
-            SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS k(source, name, key)
-        ), lines AS (
-            SELECT 'rqrr' AS source, s.id, s.name, k.key, ST_Transform(s.geog::geometry, 32198) AS geom
-            FROM ({gauche} UNION ALL {droite}) AS s
-            LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
-            UNION ALL
-            SELECT 'osm', o.id, COALESCE(o.ref_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
-            FROM {osm} o
-            LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.ref_name, o.name)
-            WHERE o.municipality_code = $1
-        ), corridors AS (
+        {cte}, corridors AS (
             SELECT source, key, ST_Buffer(ST_Union(geom), $5) AS area, array_agg(DISTINCT name) AS names
             FROM lines WHERE key IS NOT NULL
             GROUP BY source, key
@@ -100,17 +55,11 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             ))
         ORDER BY l.source, l.id
         "#,
+        cte = lines.cte,
         ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
         ignored_osm = ignored_ids_sql(StreetSource::Osm),
     );
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(&sources)
-        .bind(&source_names)
-        .bind(&keys)
-        .bind(ENDPOINT_GAP_TOLERANCE_METERS)
-        .fetch_all(&pool)
-        .await?;
+    let rows = lines.fetch(&query).await?;
     let mut mismatches = OsmMismatches::default();
     for row in rows {
         let id: i32 = row.get("id");
@@ -120,6 +69,110 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         }
     }
     Ok(mismatches)
+}
+
+/// Keys (see `street_key`) of the RQRR streets of the municipality with a discriminator having an OSM
+/// street named without it within `ENDPOINT_GAP_TOLERANCE_METERS`: the OSM street may be the same street
+/// missing its `ref_name`, unlike an OSM street of this name elsewhere, e.g. a usual name kept
+pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashSet<String>> {
+    let lines = KeyedLines::new(municipality_code).await?;
+    let query = format!(
+        "{} SELECT DISTINCT r.key FROM lines r JOIN lines o \
+         ON o.source = 'osm' AND r.key LIKE o.key || ' (%' AND ST_DWithin(r.geom, o.geom, $5) \
+         WHERE r.source = 'rqrr'",
+        lines.cte
+    );
+    Ok(lines
+        .fetch(&query)
+        .await?
+        .iter()
+        .map(|row| row.get("key"))
+        .collect())
+}
+
+/// `lines` CTE of the RQRR road segment sides and OSM streets of a municipality, with their name and its
+/// key (see `street_key`, computed in Rust) and their geometry in Québec Lambert (EPSG:32198), in meters.
+/// The queries using it bind the municipality code ($1), the keys ($2 to $4) and the tolerance ($5).
+struct KeyedLines {
+    municipality_code: i32,
+    cte: String,
+    sources: Vec<String>,
+    names: Vec<String>,
+    keys: Vec<String>,
+}
+
+impl KeyedLines {
+    async fn new(municipality_code: i32) -> Result<Self> {
+        ensure_osm_geometries(municipality_code).await?;
+        let pool = get_shared_pool(None).await;
+        let rqrr_side = |side: &str| {
+            format!(
+                "SELECT id, {} AS name, geog FROM {} \
+                 WHERE municipality_code_{side} = $1 AND NOT {}",
+                compared_name_sql(side),
+                get_full_table_name(),
+                is_excluded_sql(side)
+            )
+        };
+        let (gauche, droite, osm) = (
+            rqrr_side("gauche"),
+            rqrr_side("droite"),
+            get_full_streets_table(),
+        );
+
+        let names_query = format!(
+            "SELECT 'rqrr', name FROM ({gauche} UNION ALL {droite}) AS sides \
+             UNION SELECT 'osm', COALESCE(ref_name, name) FROM {osm} WHERE municipality_code = $1"
+        );
+        let names: BTreeSet<(String, String)> = sqlx::query(&names_query)
+            .bind(municipality_code)
+            .fetch_all(&pool)
+            .await?
+            .iter()
+            .filter_map(|row| Some((row.get(0), row.get::<Option<String>, _>(1)?)))
+            .collect();
+        let (mut sources, mut source_names, mut keys) = (Vec::new(), Vec::new(), Vec::new());
+        for (source, name) in names {
+            keys.push(street_key(&name, municipality_code));
+            sources.push(source);
+            source_names.push(name);
+        }
+
+        let cte = format!(
+            r#"
+        WITH keys AS (
+            SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS k(source, name, key)
+        ), lines AS (
+            SELECT 'rqrr' AS source, s.id, s.name, k.key, ST_Transform(s.geog::geometry, 32198) AS geom
+            FROM ({gauche} UNION ALL {droite}) AS s
+            LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
+            UNION ALL
+            SELECT 'osm', o.id, COALESCE(o.ref_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
+            FROM {osm} o
+            LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.ref_name, o.name)
+            WHERE o.municipality_code = $1
+        )"#
+        );
+        Ok(Self {
+            municipality_code,
+            cte,
+            sources,
+            names: source_names,
+            keys,
+        })
+    }
+
+    async fn fetch(&self, query: &str) -> Result<Vec<sqlx::postgres::PgRow>> {
+        let pool = get_shared_pool(None).await;
+        Ok(sqlx::query(query)
+            .bind(self.municipality_code)
+            .bind(&self.sources)
+            .bind(&self.names)
+            .bind(&self.keys)
+            .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+            .fetch_all(&pool)
+            .await?)
+    }
 }
 
 /// RQRR road segment or OSM street differing from the other source, with the key of its name
