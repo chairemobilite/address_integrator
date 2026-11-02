@@ -21,24 +21,20 @@ OpenStreetMap) are described in [Methodology-StreetNames.md](Methodology-StreetN
    Only addresses added on entrances are imported. Any other address node/polygon is ignored for now. TODO: add other address nodes/polygons and aggregate POIs to nearest entrance (entrance=yes|home|shop|main)
 
 5. **Municipality Reference Data**
-
     - List of municipalities with corresponding codes and names stored in PostGIS by Chaire Mobilité, Polytechnique Montréal
     - Essential for maintaining unique addresses within municipal boundaries
     - Addresses can repeat across municipalities but must have different postal codes
 
 6. **Canada Post API**
-
     - Provides postal address validation and verification services
     - Helps maintain consistency and relation with national postal standards
     - Note that postal (include postal code) and civic addresses (do not include postal code) may differ, though relatively rare
 
 7. **Toponymie Québec Odonyms**
-
     - Official street name database (official odonyms) including municipality codes (some municipalities can choose different street names though, like Boulevard Céline Dion in Charlemagne, which Quebec government does not recognize because Céline Dion is still alive, so the official name would be Route 344). Desofficialized odonyms are also imported for validation.
     - Stored in PostGIS database
 
 8. **Statistics Canada addresses**
-
     - All addresses in Canada should be present, but no analysis of data quality/standards has been done with this data source. TODO: analyse and integrate this data
 
 ## Key Considerations

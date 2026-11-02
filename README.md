@@ -29,7 +29,6 @@ Street names in Quebec are parsed into several components to enable proper norma
 ### Examples
 
 1. "Boulevard Saint-Laurent Nord"
-
     - Generic: "Boulevard"
     - Specific: "Saint-Laurent"
     - Determinant: none
@@ -38,7 +37,6 @@ Street names in Quebec are parsed into several components to enable proper norma
     - Number Suffix: none
 
 2. "Rue de la Montagne"
-
     - Generic: "Rue"
     - Specific: "Montagne"
     - Determinant: "de la"
@@ -47,7 +45,6 @@ Street names in Quebec are parsed into several components to enable proper norma
     - Number Suffix: none
 
 3. "100e Avenue Ouest"
-
     - Generic: "Avenue"
     - Specific: none
     - Determinant: none
@@ -141,57 +138,57 @@ The validator adds the former municipality in parentheses when the same name app
 
 **RQA discriminators compared with Quebec odonyms**, for merged municipalities (RQA: distinct streets with this `discriminant_odonyme`; Quebec odonyms: official odonyms with this former municipality, or with this discriminator in parentheses):
 
-| Municipality              | Code  | RQA discriminator | RQA streets | Quebec odonyms              |
-| ------------------------- | ----- | ----------------- | ----------: | --------------------------- |
-| Montréal                  | 66023 | P.-a.-T.          |          84 | 82 (in parentheses)         |
-| Montréal                  | 66023 | R.-d.-P.          |          55 | 58 (in parentheses)         |
-| Montréal                  | 66023 | Montréal          |          48 | 2 454                       |
-| Montréal                  | 66023 | Lachine           |          34 | 177                         |
-| Montréal                  | 66023 | LaSalle           |          26 | 303                         |
-| Montréal                  | 66023 | Roxboro           |          15 | 56                          |
-| Montréal                  | 66023 | L'Île-Bizard      |          14 | 195                         |
-| Montréal                  | 66023 | Saint-Laurent     |          11 | 417                         |
-| Montréal                  | 66023 | Pierrefonds       |           9 | 508                         |
-| Montréal                  | 66023 | Verdun            |           9 | 150                         |
-| Montréal                  | 66023 | Ste-Geneviève     |           6 | 44 (`Sainte-Geneviève`)     |
-| Montréal                  | 66023 | Outremont         |           1 | 71                          |
-| Montréal                  | 66023 | Saint-Léonard     |           1 | 381                         |
-| Saguenay                  | 94068 | Chicoutimi        |          14 | 873                         |
-| Saguenay                  | 94068 | Jonquière         |          11 | 644                         |
-| Saguenay                  | 94068 | La Baie           |          11 | 257                         |
-| Saguenay                  | 94068 | Laterrière        |           8 | 85                          |
-| Saguenay                  | 94068 | Lac-Kénogami      |           5 | 107                         |
-| Saguenay                  | 94068 | Shipshaw          |           4 | 88                          |
-| Longueuil                 | 58227 | Longueuil         |           3 | 620                         |
-| Longueuil                 | 58227 | Greenfield Park   |           1 | 139                         |
-| Longueuil                 | 58227 | Saint-Hubert      |           1 | 523                         |
-| Longueuil                 | 58227 | Lemoyne           |           1 | 0                           |
-| Les Îles-de-la-Madeleine  | 1023  | L'Étang-du-Nord   |          14 | 82                          |
-| Les Îles-de-la-Madeleine  | 1023  | Havre-Aubert      |          12 | 63 (`L'Île-du-Havre-Aubert`) |
-| Les Îles-de-la-Madeleine  | 1023  | Havre-aux-Maisons |          11 | 48                          |
-| Les Îles-de-la-Madeleine  | 1023  | Fatima            |           8 | 56                          |
-| Les Îles-de-la-Madeleine  | 1023  | Cap-aux-Meules    |           8 | 47                          |
-| Les Îles-de-la-Madeleine  | 1023  | Grande-Entrée     |           5 | 13                          |
-| Laval                     | 65005 | Laval-Ouest       |           5 | 0                           |
-| Laval                     | 65005 | Chomedey          |           4 | 0                           |
-| Laval                     | 65005 | Fabreville        |           4 | 0                           |
-| Laval                     | 65005 | Sainte-Rose       |           3 | 0                           |
-| Laval                     | 65005 | Laval-des-Rapides |           2 | 0                           |
-| Laval                     | 65005 | Auteuil, Duvernay, Laval-sur-le-Lac, Pont-Viau, Vimont | 1 each | 0 |
+| Municipality             | Code  | RQA discriminator                                      | RQA streets | Quebec odonyms               |
+| ------------------------ | ----- | ------------------------------------------------------ | ----------: | ---------------------------- |
+| Montréal                 | 66023 | P.-a.-T.                                               |          84 | 82 (in parentheses)          |
+| Montréal                 | 66023 | R.-d.-P.                                               |          55 | 58 (in parentheses)          |
+| Montréal                 | 66023 | Montréal                                               |          48 | 2 454                        |
+| Montréal                 | 66023 | Lachine                                                |          34 | 177                          |
+| Montréal                 | 66023 | LaSalle                                                |          26 | 303                          |
+| Montréal                 | 66023 | Roxboro                                                |          15 | 56                           |
+| Montréal                 | 66023 | L'Île-Bizard                                           |          14 | 195                          |
+| Montréal                 | 66023 | Saint-Laurent                                          |          11 | 417                          |
+| Montréal                 | 66023 | Pierrefonds                                            |           9 | 508                          |
+| Montréal                 | 66023 | Verdun                                                 |           9 | 150                          |
+| Montréal                 | 66023 | Ste-Geneviève                                          |           6 | 44 (`Sainte-Geneviève`)      |
+| Montréal                 | 66023 | Outremont                                              |           1 | 71                           |
+| Montréal                 | 66023 | Saint-Léonard                                          |           1 | 381                          |
+| Saguenay                 | 94068 | Chicoutimi                                             |          14 | 873                          |
+| Saguenay                 | 94068 | Jonquière                                              |          11 | 644                          |
+| Saguenay                 | 94068 | La Baie                                                |          11 | 257                          |
+| Saguenay                 | 94068 | Laterrière                                             |           8 | 85                           |
+| Saguenay                 | 94068 | Lac-Kénogami                                           |           5 | 107                          |
+| Saguenay                 | 94068 | Shipshaw                                               |           4 | 88                           |
+| Longueuil                | 58227 | Longueuil                                              |           3 | 620                          |
+| Longueuil                | 58227 | Greenfield Park                                        |           1 | 139                          |
+| Longueuil                | 58227 | Saint-Hubert                                           |           1 | 523                          |
+| Longueuil                | 58227 | Lemoyne                                                |           1 | 0                            |
+| Les Îles-de-la-Madeleine | 1023  | L'Étang-du-Nord                                        |          14 | 82                           |
+| Les Îles-de-la-Madeleine | 1023  | Havre-Aubert                                           |          12 | 63 (`L'Île-du-Havre-Aubert`) |
+| Les Îles-de-la-Madeleine | 1023  | Havre-aux-Maisons                                      |          11 | 48                           |
+| Les Îles-de-la-Madeleine | 1023  | Fatima                                                 |           8 | 56                           |
+| Les Îles-de-la-Madeleine | 1023  | Cap-aux-Meules                                         |           8 | 47                           |
+| Les Îles-de-la-Madeleine | 1023  | Grande-Entrée                                          |           5 | 13                           |
+| Laval                    | 65005 | Laval-Ouest                                            |           5 | 0                            |
+| Laval                    | 65005 | Chomedey                                               |           4 | 0                            |
+| Laval                    | 65005 | Fabreville                                             |           4 | 0                            |
+| Laval                    | 65005 | Sainte-Rose                                            |           3 | 0                            |
+| Laval                    | 65005 | Laval-des-Rapides                                      |           2 | 0                            |
+| Laval                    | 65005 | Auteuil, Duvernay, Laval-sur-le-Lac, Pont-Viau, Vimont |      1 each | 0                            |
 
 The RQA uses the discriminator only for streets whose name is really duplicated, hence the smaller counts. Its spelling can differ from Quebec odonyms (`Ste-Geneviève`, `Havre-Aubert`). The RQA also has about 50 other discriminators in smaller municipalities, mostly local sectors (ex: Shamrock in Rawdon, Clova in La Tuque) and a few noisy values (`km 200`, `cam`, `Campus`, `Saint-Évartiste`).
 
 **Laval**: Quebec odonyms have a single odonym per name for the whole city (ex: one `Laurentides, Boulevard des`, one `Curé-Labelle, Boulevard`, only `Dagenais Est` and `Dagenais Ouest`), and some numbered streets are not official at all (4e Rue, 8e Rue, 45e Avenue). The RQA splits these streets by former municipality, which allows the same civic number on the same street name. The RQA is therefore the only source of Laval discriminators:
 
-| Street (RQA)                  | RQA discriminators                       |
-| ----------------------------- | ---------------------------------------- |
-| Boulevard des Laurentides     | Auteuil, Chomedey, Pont-Viau, Vimont     |
-| Boulevard Curé-Labelle        | Chomedey, Fabreville, Sainte-Rose        |
-| Boulevard Sainte-Rose         | Fabreville, Laval-Ouest, Sainte-Rose     |
-| Boulevard Dagenais Ouest      | Fabreville, Laval-Ouest, Sainte-Rose     |
-| 4e Rue, 8e Rue                | Chomedey, Laval-des-Rapides, Laval-Ouest |
-| 45e Avenue                    | Fabreville, Laval-Ouest                  |
-| Rue des Cèdres, Rue les Cèdres | Duvernay, Laval-sur-le-Lac              |
+| Street (RQA)                   | RQA discriminators                       |
+| ------------------------------ | ---------------------------------------- |
+| Boulevard des Laurentides      | Auteuil, Chomedey, Pont-Viau, Vimont     |
+| Boulevard Curé-Labelle         | Chomedey, Fabreville, Sainte-Rose        |
+| Boulevard Sainte-Rose          | Fabreville, Laval-Ouest, Sainte-Rose     |
+| Boulevard Dagenais Ouest       | Fabreville, Laval-Ouest, Sainte-Rose     |
+| 4e Rue, 8e Rue                 | Chomedey, Laval-des-Rapides, Laval-Ouest |
+| 45e Avenue                     | Fabreville, Laval-Ouest                  |
+| Rue des Cèdres, Rue les Cèdres | Duvernay, Laval-sur-le-Lac               |
 
 All 23 Laval RQA streets with a discriminator have `odonyme_officiel_ctop = 'D'`. Across Quebec, this RQA field is `O` for 5 046 239 addresses, `N` for 180 137 and `D` for 108 859. `D` probably means that the name differs from the official odonym because a discriminator was added (to be confirmed in the RQA documentation). The former municipality of duplicated civic numbers can be checked with the administrative boundaries.
 
@@ -304,7 +301,6 @@ Postal address data including postal codes and delivery points.
 7. Import data sources
 
     See these README files for detailed import instructions:
-
     - [Import Statistics Canada Open Database of Addresses](rust/backend/src/cli/import_stat_can_oda_README.md)
     - [Import Odonymes officiels et désofficialisés (Québec)](rust/backend/src/cli/import_quebec_odonyms_README.md): `yarn import:quebecOdonyms` (downloads the latest CSV files and replaces the tables)
     - Import Toponymes désofficialisés (Toponymie Québec): `yarn import:quebecToponyms` (downloads the latest CSV file and replaces the table)
@@ -376,17 +372,17 @@ The selected street shows its RQA address points (dark purple) and the points of
 
 ### CLI Tools Reference
 
-| Tool                           | Purpose                                           | Example Usage                                                        |
-| ------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------- |
-| `street-validator`             | Interactive street name validation across sources | `cargo run --bin street-validator --municipality-code 66023`         |
-| `parse-street`                 | Parse individual street names into components     | `cargo run --bin parse-street -- --street "Rue de la Montagne Nord"` |
-| `import-quebec-odonyms`        | Import official street names                      | `cargo run --bin import-quebec-odonyms`                              |
-| `import-stat-can-oda`          | Import Statistics Canada addresses                | `cargo run --bin import-stat-can-oda`                                |
-| `import-dgeq`                  | Import electoral addresses                        | `cargo run --bin import-dgeq`                                        |
-| `import-osm`                   | Import OpenStreetMap data                         | `cargo run --bin import-osm`                                         |
-| `import-rqa`                   | Import RQA address points from GPKG               | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
-| `address-validator`            | Match unique addresses after streets are kept     | `cargo run --bin address-validator -- --municipality-code 1023`      |
-| `report-qo-renamed-streets`    | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv` |
+| Tool                        | Purpose                                                       | Example Usage                                                        |
+| --------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `street-validator`          | Interactive street name validation across sources             | `cargo run --bin street-validator --municipality-code 66023`         |
+| `parse-street`              | Parse individual street names into components                 | `cargo run --bin parse-street -- --street "Rue de la Montagne Nord"` |
+| `import-quebec-odonyms`     | Import official street names                                  | `cargo run --bin import-quebec-odonyms`                              |
+| `import-stat-can-oda`       | Import Statistics Canada addresses                            | `cargo run --bin import-stat-can-oda`                                |
+| `import-dgeq`               | Import electoral addresses                                    | `cargo run --bin import-dgeq`                                        |
+| `import-osm`                | Import OpenStreetMap data                                     | `cargo run --bin import-osm`                                         |
+| `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
+| `address-validator`         | Match unique addresses after streets are kept                 | `cargo run --bin address-validator -- --municipality-code 1023`      |
+| `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
 
