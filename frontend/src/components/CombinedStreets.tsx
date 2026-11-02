@@ -7,6 +7,7 @@ import { request, socket } from '../socket.js';
 import type { FeatureCollection, Point } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
+import StreetCandidates, { type CandidateLink, type StreetCandidate } from './StreetCandidates.js';
 import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetList.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
@@ -380,6 +381,22 @@ const CombinedStreets = ({
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
 
+    // The street is combined with the chosen candidate: replaced by it, or added as its alternate name
+    const linkToCandidate = (
+        street: StreetSummary,
+        kind: CandidateLink,
+        candidate: StreetCandidate
+    ) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            normalized: street.normalized,
+            action: kind,
+            target: candidate.normalized,
+            similarity: [candidate.core_similarity, candidate.global_similarity],
+            viaSearch: false,
+        })
+            .then(updateSummary)
+            .catch((e: Error) => onError(e.message));
+
     // The sections of the split street are deleted, the street is to check (and split) again
     const unsplit = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
@@ -571,12 +588,23 @@ const CombinedStreets = ({
             {queued &&
                 detailsElement &&
                 createPortal(
-                    toCheckDetails(
-                        queued,
-                        isReportedRqrr(queued)
-                            ? 'Tronçons signalés au MTMD : rien d’autre à faire'
-                            : missingSourcesReason(queued)
-                    ),
+                    <>
+                        {toCheckDetails(
+                            queued,
+                            isReportedRqrr(queued)
+                                ? 'Tronçons signalés au MTMD : rien d’autre à faire'
+                                : missingSourcesReason(queued)
+                        )}
+                        {!isReportedRqrr(queued) && (
+                            <StreetCandidates
+                                normalized={queued.normalized}
+                                onLink={(kind, candidate) =>
+                                    linkToCandidate(queued, kind, candidate)
+                                }
+                                onError={onError}
+                            />
+                        )}
+                    </>,
                     detailsElement
                 )}
             {!toCheck &&

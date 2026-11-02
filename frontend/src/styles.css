@@ -288,3 +288,24 @@ body,
 .street-group {
     margin: 0.75rem 0 0.25rem;
 }
+
+.street-candidates ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.street-candidates li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.street-candidates li > span {
+    flex: 1;
+}
+
+.street-candidates small {
+    color: var(--wa-color-text-quiet);
+}
