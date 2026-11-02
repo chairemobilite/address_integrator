@@ -4,7 +4,7 @@ use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::collections::BTreeSet;
 
-use super::{SelectedStreet, Status};
+use super::{NamedStreet, SelectedStreet, Status};
 use crate::db::rqrr::ignored_differences::{is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
 use crate::db::rqrr::osm_mismatch_reason::{
@@ -189,14 +189,6 @@ async fn osm_endpoint_gaps(street: SelectedStreet) -> anyhow::Result<Vec<Endpoin
     }
     gaps.sort_by(|a, b| b.distance_meters.total_cmp(&a.distance_meters));
     Ok(gaps)
-}
-
-/// RQRR street name of a municipality
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct NamedStreet {
-    municipality_code: i32,
-    name: String,
 }
 
 /// RQRR road segments and OSM streets differing from the other source whose name has the key of

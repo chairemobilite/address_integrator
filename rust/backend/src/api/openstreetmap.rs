@@ -3,11 +3,13 @@ use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
-use super::Status;
+use super::{NamedStreet, Status};
+use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
 use crate::db::openstreetmap::streets_import::{
     replace_osm_streets, replace_osm_streets_in_bounds, Bounds,
 };
+use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::parse_street;
 
 /// Register the OpenStreetMap socket events on a connected socket
@@ -31,6 +33,16 @@ pub fn register(socket: &SocketRef) {
         "osm.streets",
         async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(streets(&codes).await)).ok();
+        },
+    );
+    socket.on(
+        "osm.namedStreets",
+        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+            let key = street_key(&street.name, street.municipality_code);
+            ack.send(&Status::from(
+                get_osm_streets_by_key(street.municipality_code, &key).await,
+            ))
+            .ok();
         },
     );
     socket.on("osm.street", async |Data(id): Data<i32>, ack: AckSender| {

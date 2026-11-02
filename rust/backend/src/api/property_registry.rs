@@ -1,8 +1,11 @@
 use anyhow::Context;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
-use super::{SelectedStreet, Status};
-use crate::db::property_registry::street_addresses::get_street_addresses_geojson;
+use super::{NamedStreet, SelectedStreet, Status};
+use crate::db::property_registry::street_addresses::{
+    get_named_street_addresses_geojson, get_street_addresses_geojson,
+};
+use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Register the property registry socket events on a connected socket
 pub fn register(socket: &SocketRef) {
@@ -12,10 +15,24 @@ pub fn register(socket: &SocketRef) {
             ack.send(&Status::from(street_addresses(street).await)).ok();
         },
     );
+    socket.on(
+        "propertyRegistry.namedStreetAddresses",
+        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+            ack.send(&Status::from(named_street_addresses(street).await))
+                .ok();
+        },
+    );
 }
 
 /// Property registry units of the selected street as a GeoJSON FeatureCollection
 async fn street_addresses(street: SelectedStreet) -> anyhow::Result<serde_json::Value> {
     let geojson = get_street_addresses_geojson(street.source, street.id).await?;
+    serde_json::from_str(&geojson).context("Invalid street addresses GeoJSON")
+}
+
+/// Property registry units of a street named in the property registry, as a GeoJSON FeatureCollection
+async fn named_street_addresses(street: NamedStreet) -> anyhow::Result<serde_json::Value> {
+    let key = street_key(&street.name, street.municipality_code);
+    let geojson = get_named_street_addresses_geojson(street.municipality_code, &key).await?;
     serde_json::from_str(&geojson).context("Invalid street addresses GeoJSON")
 }

@@ -42,6 +42,14 @@ pub struct SelectedStreet {
     pub id: i32,
 }
 
+/// Street name of a municipality, e.g. of a source
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedStreet {
+    pub municipality_code: i32,
+    pub name: String,
+}
+
 /// Socket.IO server used by the validation web interface (`frontend/`).
 /// Each socket event replies through its acknowledgement callback with a `Status`.
 pub fn router() -> Router {
