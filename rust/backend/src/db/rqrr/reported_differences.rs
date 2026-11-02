@@ -11,11 +11,12 @@ use sqlx::Row;
 use super::connection::{get_full_table_name, get_schema};
 use super::ignored_differences::{source_table, GEOMETRY_MD5_SQL};
 use super::osm_mismatch_reason::StreetSource;
+use super::queries::{compared_name_sql, is_excluded_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
 /// Reported differences table
-fn get_full_reported_table() -> String {
+pub(crate) fn get_full_reported_table() -> String {
     format!(
         "\"{}\".\"{}\"",
         get_schema(),
@@ -91,6 +92,30 @@ pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -
         .execute(&get_shared_pool(None).await)
         .await?;
     Ok(())
+}
+
+/// Names (see `compared_name_sql`) of the RQRR streets of the municipality whose road segments are all
+/// reported (see `reported_ids_sql`), e.g. a street that no longer exists: nothing else to do for them
+pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<String>> {
+    let side = |side: &str| {
+        format!(
+            "SELECT id, {} AS name FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
+            compared_name_sql(side),
+            get_full_table_name(),
+            is_excluded_sql(side)
+        )
+    };
+    let rows = sqlx::query(&format!(
+        "SELECT name FROM ({} UNION ALL {}) AS sides GROUP BY name \
+         HAVING bool_and(id IN ({}))",
+        side("gauche"),
+        side("droite"),
+        reported_ids_sql(StreetSource::Rqrr)
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    Ok(rows.iter().map(|row| row.get(0)).collect())
 }
 
 /// Reports of the municipality to send to the ministry, as a GeoJSON FeatureCollection: the RQRR segments
