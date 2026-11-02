@@ -11,7 +11,7 @@ use crate::cli::street_validation::combine_data_manager::{
 };
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
-use crate::db::combined::address_counts::get_address_counts;
+use crate::db::combined::address_counts::{get_address_counts, get_address_counts_by_key};
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::queries::get_combined_streets_by_municipality;
@@ -22,6 +22,7 @@ use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
 };
 use crate::db::quebec_toponyms::queries::get_former_municipalities;
+use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
@@ -83,6 +84,15 @@ pub struct SplitSection {
     qo_normalized: Option<String>,
 }
 
+/// Street of `combinedStreets.addressCountsByKey`, with the abbreviations of its sources (e.g. `PR`)
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcedStreet {
+    municipality_code: i32,
+    name: String,
+    sources: Vec<String>,
+}
+
 /// Summary returned by `streetValidation.start`
 #[derive(Debug, Serialize)]
 pub struct StartSummary {
@@ -132,6 +142,18 @@ pub fn register(socket: &SocketRef) {
         },
     );
 
+    socket.on(
+        "combinedStreets.addressCountsByKey",
+        async |Data(street): Data<SourcedStreet>, ack: AckSender| {
+            let key = street_key(&street.name, street.municipality_code);
+            let has = |source: &str| street.sources.iter().any(|other| other == source);
+            ack.send(&Status::from(
+                get_address_counts_by_key(street.municipality_code, &key, has("PR"), has("DGEQ"))
+                    .await,
+            ))
+            .ok();
+        },
+    );
     socket.on(
         "combinedStreets.resetCounts",
         async |Data(code): Data<i32>, ack: AckSender| {
