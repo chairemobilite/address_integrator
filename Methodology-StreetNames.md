@@ -273,6 +273,9 @@ validation actions:
 - **associate** with an odonym already combined (replace);
 - **add as alternate**: the name becomes an `alt_name` of the combined street, and of the OSM way.
 
+A replacement, alternate name or correction can be undone from the list of the replaced or corrected
+streets: the street is to check again.
+
 ### 4. Splits at the municipal boundaries
 
 OSM ways must be split exactly at the official `admin_level=8` boundaries (MRNF, maintained in OSM by

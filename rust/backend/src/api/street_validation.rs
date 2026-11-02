@@ -13,6 +13,7 @@ use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::{get_address_counts, get_address_counts_by_key};
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
+use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
 use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
@@ -69,6 +70,8 @@ pub enum StreetAction {
     },
     /// Delete the sections of a split street, which is to check again
     Unsplit,
+    /// Undo the replacement, alternate name or correction of the street, which is to check again
+    Unlink,
     /// Validate later or keep the current status: hidden until the session ends, nothing saved
     Postpone,
 }
@@ -152,6 +155,12 @@ pub fn register(socket: &SocketRef) {
                     .await,
             ))
             .ok();
+        },
+    );
+    socket.on(
+        "combinedStreets.linked",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_linked_streets(code).await)).ok();
         },
     );
     socket.on(
@@ -326,8 +335,8 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
     let code = session.municipality_code;
     let name = session.street(normalized)?.street.name;
     let data = session.data();
-    // An unsplit street is to split again, so it stays in the lists
-    let unsplit = matches!(request.action, StreetAction::Unsplit);
+    // An unsplit or unlinked street is to check again, so it stays in the lists
+    let undone = matches!(request.action, StreetAction::Unsplit | StreetAction::Unlink);
 
     match request.action {
         StreetAction::Keep => {
@@ -408,11 +417,16 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         StreetAction::Unsplit => {
             delete_split(code, normalized).await?;
         }
+        StreetAction::Unlink => {
+            delete_link(code, normalized).await?;
+        }
         StreetAction::Postpone => {}
     }
 
     refresh_completeness(code).await?;
-    if !unsplit {
+    if undone {
+        session.unpostpone(normalized);
+    } else {
         session.postpone(normalized);
     }
     session.reload().await?;

@@ -164,6 +164,21 @@ type CombinedStreetsProps = {
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
  * @param props.onError Called with the server error message
  */
+/** Street linked to another name by the user (`combinedStreets.linked`) */
+type LinkedStreet = {
+    normalized: string;
+    action: 'replace' | 'add_alternate' | 'edit';
+    /** Names of the street and of its target (or its correction) */
+    name: string;
+    target: string;
+};
+
+const LINK_LABELS: Record<LinkedStreet['action'], string> = {
+    replace: 'Remplacée par',
+    add_alternate: 'Nom alternatif de',
+    edit: 'Corrigée en',
+};
+
 const CombinedStreets = ({
     municipalityCode,
     municipalityName,
@@ -193,11 +208,19 @@ const CombinedStreets = ({
     const [checkingKey, setCheckingKey] = React.useState<string>();
     React.useEffect(() => setCheckingKey(undefined), [deselectVersion]);
 
+    // Streets replaced, added as alternate name or corrected by the user, whose action can be undone
+    const [linkedStreets, setLinkedStreets] = React.useState<LinkedStreet[]>([]);
+
     const load = React.useCallback(
         () =>
-            request<CombinedStreet[]>('combinedStreets.list', municipalityCode)
-                .then(setStreets)
-                .catch((e: Error) => onError(e.message)),
+            Promise.all([
+                request<CombinedStreet[]>('combinedStreets.list', municipalityCode).then(
+                    setStreets
+                ),
+                request<LinkedStreet[]>('combinedStreets.linked', municipalityCode).then(
+                    setLinkedStreets
+                ),
+            ]).catch((e: Error) => onError(e.message)),
         [municipalityCode]
     );
     // Again after a report or an ignored difference, which are manual actions on the street
@@ -393,6 +416,15 @@ const CombinedStreets = ({
             target: candidate.normalized,
             similarity: [candidate.core_similarity, candidate.global_similarity],
             viaSearch: false,
+        })
+            .then(updateSummary)
+            .catch((e: Error) => onError(e.message));
+
+    // The replacement, alternate name or correction of the street is undone, the street is to check again
+    const unlink = (street: ListedStreet) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            normalized: street.key,
+            action: 'unlink',
         })
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
@@ -727,6 +759,18 @@ const CombinedStreets = ({
                     })),
                 ]}
                 onSelect={select}
+            />
+            <StreetList
+                title="Rues remplacées ou corrigées"
+                streets={linkedStreets.map((street) => ({
+                    key: street.normalized,
+                    name: street.name,
+                    sources: [],
+                    rqrrName: null,
+                    note: `${LINK_LABELS[street.action]} ${street.target}`,
+                }))}
+                onSelect={select}
+                actions={summary && [{ label: 'Annuler', onClick: unlink }]}
             />
         </section>
     );

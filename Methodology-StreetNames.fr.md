@@ -288,6 +288,9 @@ manuellement, avec les actions de validation existantes :
 - **associer** à un odonyme déjà combiné (remplacer);
 - **ajouter comme alternatif** : le nom devient un `alt_name` de la rue combinée, et du way OSM.
 
+Un remplacement, un nom alternatif ou une correction peut être annulé depuis la liste des rues
+remplacées ou corrigées : la rue est de nouveau à vérifier.
+
 ### 4. Découpage aux limites municipales
 
 Les ways OSM doivent être coupés exactement aux limites officielles `admin_level=8` (MRNF,

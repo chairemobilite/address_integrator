@@ -151,6 +151,11 @@ impl ValidationSession {
         self.postponed.insert(normalized.to_string());
     }
 
+    /// Show again a street hidden by an action of this session, e.g. after its undo
+    pub fn unpostpone(&mut self, normalized: &str) {
+        self.postponed.remove(normalized);
+    }
+
     fn categories(&self) -> Categories {
         let all_normalizeds: HashSet<String> = self
             .all_parsed_streets_by_data_source
