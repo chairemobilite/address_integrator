@@ -7,7 +7,7 @@ import { request, socket } from '../socket.js';
 import type { FeatureCollection, Point } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
-import StreetList, { type ListedStreet } from './StreetList.js';
+import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetList.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
@@ -220,6 +220,25 @@ const CombinedStreets = ({
             .then(setReportedRqrrNames)
             .catch((e: Error) => onError(e.message));
     }, [municipalityCode, ignoredVersion]);
+    // Address counts of the clicked streets by key, loaded on click (too slow for a whole city): e.g. a
+    // street in DGEQ only without address is an old name
+    const [addressCounts, setAddressCounts] = React.useState<Record<string, KeyAddressCounts>>({});
+    React.useEffect(() => setAddressCounts({}), [municipalityCode]);
+    const loadAddressCounts = (street: ListedStreet) =>
+        request<KeyAddressCounts>('combinedStreets.addressCountsByKey', {
+            municipalityCode,
+            name: street.name,
+            sources: street.sources,
+        })
+            .then((counts) => setAddressCounts((current) => ({ ...current, [street.key]: counts })))
+            .catch((e: Error) => onError(e.message));
+    // Address counts of all the streets of a list not counted yet, a few requests at a time
+    const loadAllAddressCounts = async (streets: ListedStreet[]) => {
+        const toCount = streets.filter((street) => !addressCounts[street.key]);
+        for (let i = 0; i < toCount.length; i += 4) {
+            await Promise.all(toCount.slice(i, i + 4).map(loadAddressCounts));
+        }
+    };
     // A street only in Odonymie Québec is ignored without saving anything: once in RQRR or RQA, the
     // validation combines it with them
     const isQoOnly = (street: StreetSummary) => street.sources.join() === 'QO';
@@ -348,6 +367,15 @@ const CombinedStreets = ({
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
             normalized: street.key,
             action: 'keep',
+        })
+            .then(updateSummary)
+            .catch((e: Error) => onError(e.message));
+
+    // The street is ignored in the municipality, e.g. an old name or an island without street
+    const ignore = (street: ListedStreet) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            normalized: street.key,
+            action: 'ignoreMunicipality',
         })
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
@@ -505,6 +533,9 @@ const CombinedStreets = ({
             {summary && <p>{summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM)</p>}
             <h3 className="street-group">Confirmées et/ou corrigées</h3>
             <StreetList
+                addressCounts={addressCounts}
+                onShow={loadAddressCounts}
+                onCountAll={loadAllAddressCounts}
                 title="Rues combinées"
                 streets={combined
                     .filter((street) => street.confirmed || street.manual_actions.length > 0)
@@ -515,6 +546,9 @@ const CombinedStreets = ({
             <h3 className="street-group">À confirmer ou corriger</h3>
             {summary && (
                 <StreetList
+                    addressCounts={addressCounts}
+                    onShow={loadAddressCounts}
+                    onCountAll={loadAllAddressCounts}
                     title="À vérifier : plusieurs parties ou discriminant ambigu"
                     streets={summary.to_check.map(listedSummary)}
                     onSelect={(street) => {
@@ -584,6 +618,9 @@ const CombinedStreets = ({
                 />
             )}
             <StreetList
+                addressCounts={addressCounts}
+                onShow={loadAddressCounts}
+                onCountAll={loadAllAddressCounts}
                 title="Différences RQRR / OSM (géométrie ou discriminant)"
                 streets={[
                     ...combined
@@ -604,7 +641,12 @@ const CombinedStreets = ({
             />
             {summary && (
                 <StreetList
-                    onShow={(street) => setCheckingKey(street.key)}
+                    addressCounts={addressCounts}
+                    onShow={(street) => {
+                        loadAddressCounts(street);
+                        setCheckingKey(street.key);
+                    }}
+                    onCountAll={loadAllAddressCounts}
                     title="Pas dans RQRR, PR et OSM"
                     streets={summary.queue
                         .filter((street) => !isReportedRqrr(street) && !isQoOnly(street))
@@ -619,12 +661,20 @@ const CombinedStreets = ({
                             onClick: confirm,
                             when: (street) => !!street.rqrrName,
                         },
+                        {
+                            label: 'Ignorer',
+                            onClick: ignore,
+                            when: (street) => !street.rqrrName,
+                        },
                     ]}
                 />
             )}
             <h3 className="street-group">Signalées ou ignorées</h3>
             {summary && (
                 <StreetList
+                    addressCounts={addressCounts}
+                    onShow={loadAddressCounts}
+                    onCountAll={loadAllAddressCounts}
                     title="Signalées au MTMD (tous les tronçons)"
                     streets={summary.queue.filter(isReportedRqrr).map((street) => ({
                         ...listedSummary(street),
@@ -634,7 +684,12 @@ const CombinedStreets = ({
                 />
             )}
             <StreetList
-                onShow={(street) => setCheckingKey(street.key)}
+                addressCounts={addressCounts}
+                onShow={(street) => {
+                    loadAddressCounts(street);
+                    setCheckingKey(street.key);
+                }}
+                onCountAll={loadAllAddressCounts}
                 title="Rues ignorées"
                 streets={[
                     ...streets.filter((street) => street.is_ignored).map(listedCombined),

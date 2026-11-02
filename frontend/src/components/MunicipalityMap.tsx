@@ -26,6 +26,7 @@ import { useOsmMismatches } from './useOsmMismatches.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
 import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
+import { ADDRESS_COLORS } from './addressColors.js';
 
 /** Initial view: Quebec province */
 const INITIAL_VIEW = { longitude: -71.5, latitude: 47.5, zoom: 5 };
@@ -244,20 +245,20 @@ const MunicipalityMap: React.FC<Props> = ({
             )}
             <AddressPoints
                 id="pr-named-addresses"
-                color="#e91e63"
+                color={ADDRESS_COLORS.pr}
                 addresses={namedPrAddresses}
             />
             <StreetAddresses
                 event="propertyRegistry.streetAddresses"
                 id="pr-street-addresses"
-                color="#e91e63"
+                color={ADDRESS_COLORS.pr}
                 street={selectedStreet}
                 onError={onError}
             />
             <StreetAddresses
                 event="rqa.streetAddresses"
                 id="rqa-street-addresses"
-                color="#4a148c"
+                color={ADDRESS_COLORS.rqa}
                 street={selectedStreet}
                 onError={onError}
             />
