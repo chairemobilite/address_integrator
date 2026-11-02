@@ -19,6 +19,7 @@ use crate::db::openstreetmap::connection::{
 use crate::db::property_registry::connection::{
     get_full_pr_street_names_view, get_full_property_registry_table,
 };
+use crate::db::property_registry::matched_names::get_pr_names_by_key;
 use crate::db::rqrr::connection::get_full_table_name as get_full_rqrr_table;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
@@ -168,6 +169,7 @@ pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
         return Ok(Vec::new());
     }
     let mut doubtful = Vec::new();
+    let pr_names_by_key = get_pr_names_by_key(municipality_code).await?;
     for source in LinkSource::ALL {
         let source_names: Vec<String> = sqlx::query(&source.names_sql())
             .bind(municipality_code)
@@ -177,10 +179,14 @@ pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
             .map(|row| row.get(0))
             .collect();
         for (key, sections) in &sections {
-            let names: Vec<&String> = source_names
-                .iter()
-                .filter(|name| street_key(name, municipality_code) == *key)
-                .collect();
+            // The property registry names follow the street validation matches
+            let names: Vec<&String> = match source {
+                LinkSource::Pr => pr_names_by_key.get(key).into_iter().flatten().collect(),
+                _ => source_names
+                    .iter()
+                    .filter(|name| street_key(name, municipality_code) == *key)
+                    .collect(),
+            };
             if names.is_empty() {
                 continue;
             }

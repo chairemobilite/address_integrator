@@ -50,6 +50,8 @@ pub mod rqrr {
 }
 pub mod property_registry {
     pub mod connection;
+    pub mod matched_names;
+    pub mod nearby_streets;
     pub mod queries;
     pub mod street_addresses;
 }

@@ -38,7 +38,10 @@ fn discriminated_by_base(
 }
 
 /// Move the street `base` of `streets` to each of the `discriminated` names
-fn spread<T: Clone>(streets: &mut HashMap<String, T>, by_base: &HashMap<String, Vec<String>>) {
+pub(crate) fn spread<T: Clone>(
+    streets: &mut HashMap<String, T>,
+    by_base: &HashMap<String, Vec<String>>,
+) {
     for (base, discriminated) in by_base {
         if let Some(street) = streets.remove(base) {
             for normalized in discriminated {

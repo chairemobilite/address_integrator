@@ -11,6 +11,7 @@ use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
     get_full_addresses_table, get_full_pr_street_names_view, get_full_property_registry_table,
 };
+use crate::db::property_registry::matched_names::get_pr_names_by_key;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 
@@ -18,34 +19,57 @@ use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 /// OSM street, as a GeoJSON FeatureCollection with the street name as property. The units without civic
 /// number (e.g. vacant lots) are not returned.
 ///
-/// The property registry names have no discriminator: they are matched by their key (see `street_key`)
-/// with the selected name, with and without its discriminator. For a selected name with a discriminator,
+/// The property registry names have no discriminator: they are matched by their key (see
+/// `get_pr_names_by_key`) with the selected name, with and without its discriminator. For a selected name with a discriminator,
 /// the units linked to another section of the street (see `source_links`) are not returned.
 pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Result<String> {
-    let pool = get_shared_pool(None).await;
     let (mut codes, mut names, mut selected) = (Vec::new(), Vec::new(), Vec::new());
     for (name, code) in selected_street_names(source, id).await? {
         let without_discriminator = name.split(" (").next().unwrap_or(&name);
-        let keys = [
+        let mut keys = vec![
             street_key(&name, code),
             street_key(without_discriminator, code),
         ];
-        let pr_names = sqlx::query(&format!(
-            "SELECT street_name FROM {} WHERE municipality_code = $1",
-            get_full_pr_street_names_view()
-        ))
-        .bind(code)
-        .fetch_all(&pool)
-        .await?;
-        for row in pr_names {
-            let pr_name: String = row.get(0);
-            if keys.contains(&street_key(&pr_name, code)) {
+        keys.dedup();
+        let pr_names_by_key = get_pr_names_by_key(code).await?;
+        for pr_name in keys
+            .iter()
+            .filter_map(|key| pr_names_by_key.get(key))
+            .flatten()
+        {
+            if !names.contains(pr_name) {
                 codes.push(code);
-                names.push(pr_name);
+                names.push(pr_name.clone());
                 selected.push(name.clone());
             }
         }
     }
+    units_geojson(&codes, &names, &selected, true).await
+}
+
+/// Points of the property registry units of the street with the key (see `get_pr_names_by_key`), e.g. a
+/// street of the property registry only. The
+/// units without civic number are returned too: such a street often has only vacant lots or islands.
+pub async fn get_named_street_addresses_geojson(
+    municipality_code: i32,
+    key: &str,
+) -> Result<String> {
+    let names = get_pr_names_by_key(municipality_code)
+        .await?
+        .remove(key)
+        .unwrap_or_default();
+    units_geojson(&vec![municipality_code; names.len()], &names, &names, false).await
+}
+
+/// GeoJSON of the units of the property registry street names (`codes` and `names`), only those with a
+/// civic number when `civic_only`, except the units linked to another section than the `selected` name
+/// with a discriminator
+async fn units_geojson(
+    codes: &[i32],
+    names: &[String],
+    selected: &[String],
+    civic_only: bool,
+) -> Result<String> {
     let query = format!(
         r#"
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
@@ -56,10 +80,10 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
         FROM unnest($1::int[], $2::text[], $3::text[]) AS s(code, name, selected)
         JOIN {view} v ON v.municipality_code = s.code AND v.street_name = s.name
         JOIN {units} p ON p.id_provinc = ANY(v.id_provincs)
-        WHERE p.geog IS NOT NULL AND EXISTS (
+        WHERE p.geog IS NOT NULL AND (NOT $4 OR EXISTS (
             SELECT 1 FROM {addresses} a
             WHERE a.id_provinc = p.id_provinc AND a.address_civic_number_start > 0
-        ) AND (s.selected NOT LIKE '% (%' OR NOT EXISTS (
+        )) AND (s.selected NOT LIKE '% (%' OR NOT EXISTS (
             SELECT 1 FROM {links} l JOIN {combined} c ON c.id = l.combined_street_id
             WHERE l.source = 'pr' AND l.source_id = p.id_provinc AND l.source_street_name = v.street_name
                 AND COALESCE(c.corrected, c.rqrr_name) <> s.selected
@@ -72,10 +96,11 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
         combined = get_full_combined_streets_table()
     );
     let row = sqlx::query(&query)
-        .bind(&codes)
-        .bind(&names)
-        .bind(&selected)
-        .fetch_one(&pool)
+        .bind(codes)
+        .bind(names)
+        .bind(selected)
+        .bind(civic_only)
+        .fetch_one(&get_shared_pool(None).await)
         .await?;
     Ok(row.get("geojson"))
 }

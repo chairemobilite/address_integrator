@@ -257,6 +257,21 @@ Après la correction d'un odonyme dans OSM, les trottoirs et pistes cyclables ad
 
 ### 3. Odonymes présents seulement dans les sources d'adresses
 
+Les noms du Rôle foncier sont parfois écrits autrement. Un nom du Rôle foncier absent des autres sources
+compte pour la rue des autres sources à laquelle il correspond, lorsqu'une seule rue correspond :
+
+- même nom homogénéisé une fois les tirets remplacés par des espaces (p. ex.
+  `Chemin de LA-GRAVEL-POINT` pour `Chemin de la Gravel Point`), et le numéro d'une rue numérotée
+  placé avant son générique (p. ex. `AVENUE 13e` pour `13e Avenue`, jamais pour `13e Rue`; un numéro
+  sans suffixe comme `Avenue 17` est un spécifique, comme `Route 132`). Les deux ordres du même nom
+  dans le Rôle foncier comptent pour la même rue;
+- sinon, une rue RQRR ou OSM à 100 m ou moins de ses unités, avec le même générique et un spécifique
+  semblable à au moins 80 %, sans tirets ni déterminants (p. ex. `Chemin PATTON` pour
+  `Chemin des Patton`).
+
+Les noms homogénéisés ne changent pas. Le Rôle foncier n'a que des adresses : ses unités suivent ces
+correspondances partout (adresses de la rue combinée, sections d'une rue scindée, points sur la carte).
+
 Les noms trouvés seulement dans le Rôle foncier, le DGEQ, l'ODA ou Odonymie Québec sont revus
 manuellement, avec les actions de validation existantes :
 

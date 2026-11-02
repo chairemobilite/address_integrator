@@ -6,6 +6,7 @@ pub mod export;
 pub mod helpers;
 pub mod input;
 pub mod models;
+pub mod pr_name_matching;
 pub mod service;
 pub mod session;
 pub mod street_processing;

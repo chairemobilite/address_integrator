@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use crate::cli::street_validation::discriminated_streets::spread_to_discriminated;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
+use crate::cli::street_validation::pr_name_matching::match_pr_names;
 use crate::db::dgeq::queries::fetch_streets_by_municipality_code as fetch_dgeq_streets;
 use crate::db::openstreetmap::queries::fetch_streets_by_municipality_code as fetch_osm_streets;
 use crate::db::property_registry::queries::fetch_streets_by_municipality_code as fetch_property_registry_streets;
@@ -290,6 +291,12 @@ pub async fn fetch_all_streets_from_sources(
         Err(e) => eprintln!("Error fetching Property Registry: {}", e),
     }
 
+    match_pr_names(
+        municipality_code,
+        &mut all_streets,
+        &mut all_parsed_streets_by_data_source,
+    )
+    .await?;
     spread_to_discriminated(&mut all_streets, &mut all_parsed_streets_by_data_source);
     println!("✅ Finished fetching street names from all sources");
 
