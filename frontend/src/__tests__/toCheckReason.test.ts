@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { toCheckReason } from '../components/toCheckReason.js';
+import { missingSourcesReason, toCheckReason } from '../components/toCheckReason.js';
 
 const street = (normalized: string, name: string, sources: string[]) => ({
     normalized,
@@ -34,5 +34,18 @@ describe('toCheckReason', () => {
             ['PR', 'RQRR']
         );
         expect(toCheckReason(toCheck, others)).toBe(expected);
+    });
+});
+
+describe('missingSourcesReason', () => {
+    test.each([
+        {
+            sources: ['QO', 'OSM', 'DGEQ', 'RQRR'],
+            expected:
+                'Absente de PR : confirmer si la rue existe, sinon signaler ses tronçons au MTMD',
+        },
+        { sources: ['QO'], expected: 'Absente de RQRR, PR, OSM : pas de tronçon RQRR à combiner' },
+    ])('$sources', ({ sources, expected }) => {
+        expect(missingSourcesReason(street('rue', 'Rue', sources))).toBe(expected);
     });
 });

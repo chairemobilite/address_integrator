@@ -163,6 +163,12 @@ manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré : une
 segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `official_name`, même si sa
 différence a été ignorée.
 
+**Corrections d'Odonymie Québec signalées à la Commission de toponymie.** Un odonyme d'Odonymie Québec
+sans le discriminant des rues RQRR de ce nom (ex. `Chemin de Gros-Cap` pour
+`Chemin de Gros-Cap (Cap-aux-Meules)`) rend ces rues à vérifier. Il est signalé avec une note depuis la
+liste des rues à vérifier (table `reported_differences` du schéma Odonymie Québec), et les signalements
+d'une municipalité sont exportés en GeoJSON avec la géométrie des segments RQRR.
+
 **RQA lié au RQRR.** Chaque adresse RQA actuelle donne son segment routier RQRR
 (`identifiant_reseau_routier`, avec son côté `cote_route`) et la séquence Odonymie Québec de son odonyme
 (`seqodo`, aussi dans `seqodo_gauche`/`seqodo_droite` du RQRR). Vérifié en 2026 sur les 5 328 065 adresses
@@ -272,7 +278,9 @@ compte pour la rue des autres sources à laquelle il correspond, lorsqu'une seul
 Les noms homogénéisés ne changent pas. Le Rôle foncier n'a que des adresses : ses unités suivent ces
 correspondances partout (adresses de la rue combinée, sections d'une rue scindée, points sur la carte).
 
-Les noms trouvés seulement dans le Rôle foncier, le DGEQ, l'ODA ou Odonymie Québec sont revus
+Un nom trouvé seulement dans Odonymie Québec est affiché comme ignoré, sans rien enregistrer : une fois
+la rue dans le RQRR ou le RQA, la validation y associe le nom d'Odonymie Québec. Les noms trouvés
+seulement dans le Rôle foncier, le DGEQ ou l'ODA, ou dans Odonymie Québec avec l'un d'eux, sont revus
 manuellement, avec les actions de validation existantes :
 
 - **conserver** : odonyme légitime, à ajouter dans OSM si la route existe;

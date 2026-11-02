@@ -38,6 +38,24 @@ const StreetAddresses: React.FC<Props> = ({ event, id, color, street, onError })
         };
     }, [event, street?.source, street?.id, onError]);
 
+    return <AddressPoints id={id} color={color} addresses={addresses} />;
+};
+
+/**
+ * Address points as small dots. Must be a child of the react-map-gl `Map`.
+ * @param props.id Id of the map source, its layer id is followed by `-points`
+ * @param props.color Color of the dots
+ * @param props.addresses Address points, none shown when undefined
+ */
+export const AddressPoints = ({
+    id,
+    color,
+    addresses,
+}: {
+    id: string;
+    color: string;
+    addresses?: FeatureCollection;
+}): React.JSX.Element => {
     return (
         <Source id={id} type="geojson" data={addresses ?? EMPTY_FEATURE_COLLECTION}>
             <Layer

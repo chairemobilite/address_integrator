@@ -157,6 +157,12 @@ also be kept as is (e.g. a usual name), without reporting it as missing from the
 discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a
 discriminator differs until its `official_name` is added, even when its difference was ignored.
 
+**Odonymie Québec corrections reported to the Commission de toponymie.** An Odonymie Québec odonym
+without the discriminator of the RQRR streets of this name (e.g. `Chemin de Gros-Cap` for
+`Chemin de Gros-Cap (Cap-aux-Meules)`) makes these streets to check. It is reported with a note from
+the list of the streets to check (`reported_differences` table of the Odonymie Québec schema), and the
+reports of a municipality are exported as GeoJSON with the geometry of the RQRR road segments.
+
 **RQA linked to RQRR.** Each current RQA address gives its RQRR road segment
 (`identifiant_reseau_routier`, with its side `cote_route`) and the Odonymie Québec sequence of its odonym
 (`seqodo`, also in RQRR `seqodo_gauche`/`seqodo_droite`). Checked in 2026 on the 5 328 065 current RQA
@@ -257,8 +263,10 @@ for the street of the other sources that it matches, when only one street matche
 The homogenized names are unchanged. The Rôle foncier has only addresses: its units follow these
 matches everywhere (addresses of the combined street, sections of a split street, points on the map).
 
-Names found only in the Rôle foncier, DGEQ, ODA or Odonymie Québec are reviewed manually, with the
-existing validation actions:
+A name found only in Odonymie Québec is shown as ignored, without saving anything: once the street is
+in RQRR or RQA, the validation combines the Odonymie Québec name with it. Names found only in the Rôle
+foncier, DGEQ or ODA, or in Odonymie Québec with one of them, are reviewed manually, with the existing
+validation actions:
 
 - **keep**: legitimate odonym, to add to OSM if the road exists;
 - **ignore** (globally or for the municipality);

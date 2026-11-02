@@ -1,13 +1,21 @@
 import React, { JSX } from 'react';
+import { createPortal } from 'react-dom';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDialog from '@awesome.me/webawesome/dist/react/dialog/index.js';
 
 import { request, socket } from '../socket.js';
-import type { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Point } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
 import StreetList, { type ListedStreet } from './StreetList.js';
-import { toCheckReason } from './toCheckReason.js';
+import { downloadGeojson } from './downloadGeojson.js';
+import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
+import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
+import {
+    missingSourcesReason,
+    streetWithoutDiscriminator,
+    toCheckReason,
+} from './toCheckReason.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 
 /** `MismatchedStreet` (rust/backend/src/db/rqrr/osm_mismatches.rs) */
@@ -20,6 +28,25 @@ type MismatchedStreet = {
 
 /** RQRR road segment or OSM street to select, and extent to fit on the map */
 export type StreetDifference = MismatchedStreet;
+
+/** OSM street (`NamedOsmStreet` in rust/backend/src/db/openstreetmap/named_streets.rs) */
+type NamedOsmStreet = Omit<MismatchedStreet, 'source'>;
+
+/** First OSM street to select and property registry points of a street without RQRR, and their extent */
+export type StreetLocation = {
+    osmId?: number;
+    prAddresses: FeatureCollection<Point>;
+    bounds: MismatchedStreet['bounds'];
+};
+
+/** Extent of all the extents */
+const unionBounds = (all: MismatchedStreet['bounds'][]): MismatchedStreet['bounds'] =>
+    all.reduce(([w, s, e, n], [w2, s2, e2, n2]) => [
+        Math.min(w, w2),
+        Math.min(s, s2),
+        Math.max(e, e2),
+        Math.max(n, n2),
+    ]);
 
 /** Fields used here of `CombinedStreet` (rust/shared/src/types/combined_streets.rs) */
 export type CombinedStreet = {
@@ -37,6 +64,8 @@ export type CombinedStreet = {
     confirmed: boolean;
     /** Normalized name of the split street, for a section with a discriminator to propose to the RQRR */
     split_from: string | null;
+    /** Actions of the user on the street, in French (`get_manual_actions`) */
+    manual_actions: string[];
 };
 
 /** `StreetSummary` of the validation session (rust/backend/src/cli/street_validation/session.rs) */
@@ -85,6 +114,7 @@ const listedCombined = (street: CombinedStreet): ListedStreet => ({
     rqrrName: street.rqrr_name,
     sources: combinedStreetSources(street),
     confirmed: street.confirmed,
+    manual: street.manual_actions.length > 0,
     splitFrom: street.split_from,
 });
 
@@ -102,8 +132,17 @@ type CombinedStreetsProps = {
     onSelect: (street: StreetNameLocation) => void;
     /** Called with the first piece differing between RQRR and OSM and the extent of all of them */
     onSelectDifference: (difference: StreetDifference) => void;
+    /** Called with the OSM streets (first one selected) and property registry address points of a street
+     * without RQRR segment, and the extent of all of them */
+    onLocate: (location: StreetLocation) => void;
     /** Called with the sections of the street being split, to show on the map */
     onSectionsChange: (sections: FeatureCollection | undefined) => void;
+    /** Incremented after a street is reported or its difference ignored, to load the reports again */
+    ignoredVersion: number;
+    /** Incremented when the street is deselected on the map, which empties the details of the left panel */
+    deselectVersion: number;
+    /** Element of the left panel where the reason and the reports of the clicked street to check go */
+    detailsElement: HTMLElement | null;
     onError: (message: string) => void;
 };
 
@@ -117,7 +156,11 @@ type CombinedStreetsProps = {
  * @param props.municipalityName Name of the municipality
  * @param props.onSelect Called with the RQRR street of the clicked combined street
  * @param props.onSelectDifference Called with the differing pieces of a street of the differences list
+ * @param props.onLocate Called with the OSM streets and property registry points of a street without RQRR
  * @param props.onSectionsChange Called with the sections of the street being split
+ * @param props.ignoredVersion Incremented after a report or an ignored difference
+ * @param props.deselectVersion Incremented when the street is deselected on the map
+ * @param props.detailsElement Element of the left panel for the details of the clicked street to check
  * @param props.onError Called with the server error message
  */
 const CombinedStreets = ({
@@ -125,7 +168,11 @@ const CombinedStreets = ({
     municipalityName,
     onSelect,
     onSelectDifference,
+    onLocate,
     onSectionsChange,
+    ignoredVersion,
+    deselectVersion,
+    detailsElement,
     onError,
 }: CombinedStreetsProps): JSX.Element => {
     const [streets, setStreets] = React.useState<CombinedStreet[]>([]);
@@ -137,6 +184,13 @@ const CombinedStreets = ({
     // What the reset would delete while its confirmation dialog is open, and the reset result
     const [resetCounts, setResetCounts] = React.useState<ResetCounts>();
     const [resetMessage, setResetMessage] = React.useState<string>();
+    // Odonymie Québec odonyms reported to the Commission de toponymie, and the one being reported
+    const [qoReports, setQoReports] = React.useState<string[]>([]);
+    const [reportingQo, setReportingQo] = React.useState<QoMissingDiscriminator>();
+    // Street of the "À vérifier" or "Pas dans RQRR, PR et OSM" list clicked, with its reason in the left
+    // panel
+    const [checkingKey, setCheckingKey] = React.useState<string>();
+    React.useEffect(() => setCheckingKey(undefined), [deselectVersion]);
 
     const load = React.useCallback(
         () =>
@@ -145,9 +199,32 @@ const CombinedStreets = ({
                 .catch((e: Error) => onError(e.message)),
         [municipalityCode]
     );
+    // Again after a report or an ignored difference, which are manual actions on the street
     React.useEffect(() => {
         load();
-    }, [load]);
+    }, [load, ignoredVersion]);
+    const loadQoReports = React.useCallback(
+        () =>
+            request<{ odonym: string }[]>('quebecOdonyms.reports', municipalityCode)
+                .then((reports) => setQoReports(reports.map((report) => report.odonym)))
+                .catch((e: Error) => onError(e.message)),
+        [municipalityCode]
+    );
+    React.useEffect(() => {
+        loadQoReports();
+    }, [loadQoReports]);
+    // RQRR names whose segments are all reported to the ministry, checked in the lists
+    const [reportedRqrrNames, setReportedRqrrNames] = React.useState<string[]>([]);
+    React.useEffect(() => {
+        request<string[]>('rqrr.reportedNames', municipalityCode)
+            .then(setReportedRqrrNames)
+            .catch((e: Error) => onError(e.message));
+    }, [municipalityCode, ignoredVersion]);
+    // A street only in Odonymie Québec is ignored without saving anything: once in RQRR or RQA, the
+    // validation combines it with them
+    const isQoOnly = (street: StreetSummary) => street.sources.join() === 'QO';
+    const isReportedRqrr = (street: StreetSummary) =>
+        !!street.rqrr_name && reportedRqrrNames.includes(street.rqrr_name);
     // Summary of the last validation, to show the lists without running the validation again
     React.useEffect(() => {
         setSummary(undefined);
@@ -173,18 +250,70 @@ const CombinedStreets = ({
 
     // Download the RQRR road segments reported to the ministry, to send them
     const exportReports = () =>
-        request<FeatureCollection>('rqrr.reportsGeojson', municipalityCode)
-            .then((reports) => {
-                const url = URL.createObjectURL(
-                    new Blob([JSON.stringify(reports)], { type: 'application/geo+json' })
-                );
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `rqrr-signalements-${municipalityCode}.geojson`;
-                link.click();
-                URL.revokeObjectURL(url);
-            })
+        downloadGeojson(
+            'rqrr.reportsGeojson',
+            municipalityCode,
+            `rqrr-signalements-${municipalityCode}.geojson`
+        ).catch((e: Error) => onError(e.message));
+    // Download the Odonymie Québec odonyms reported to the Commission de toponymie, to send them
+    const exportQoReports = () =>
+        downloadGeojson(
+            'quebecOdonyms.reportsGeojson',
+            municipalityCode,
+            `oq-signalements-${municipalityCode}.geojson`
+        ).catch((e: Error) => onError(e.message));
+
+    // Odonymie Québec odonym of the street to check missing its RQRR discriminator, with the RQRR names
+    // to check with this discriminator, undefined when the name without discriminator is not in it
+    const qoMissingDiscriminator = (street: ListedStreet): QoMissingDiscriminator | undefined => {
+        const toCheck = summary?.to_check.find((other) => other.normalized === street.key);
+        const qo = toCheck && streetWithoutDiscriminator(toCheck, summary?.queue ?? []);
+        if (!qo?.sources.includes('QO')) {
+            return undefined;
+        }
+        const rqrrNames = (summary?.to_check ?? [])
+            .filter((other) => streetWithoutDiscriminator(other, [qo]))
+            .flatMap((other) => (other.rqrr_name ? [other.rqrr_name] : []));
+        return { odonym: qo.name, rqrrNames };
+    };
+    const isQoReported = (street: ListedStreet) => {
+        const odonym = qoMissingDiscriminator(street)?.odonym;
+        return odonym !== undefined && qoReports.includes(odonym);
+    };
+    const cancelQoReport = (street: ListedStreet) =>
+        request<null>('quebecOdonyms.setReport', {
+            municipalityCode,
+            odonym: qoMissingDiscriminator(street)?.odonym,
+            report: null,
+        })
+            .then(loadQoReports)
             .catch((e: Error) => onError(e.message));
+
+    // Reason of the street to check and its Odonymie Québec report, shown in the left panel
+    const toCheckDetails = (street: StreetSummary, reason: string) => {
+        const listed = listedSummary(street);
+        const reported = isQoReported(listed);
+        return (
+            <section className="to-check-details">
+                <h3>{street.name}</h3>
+                <p>{reason}</p>
+                {reported && <p>Signalé à OQ.</p>}
+                {qoMissingDiscriminator(listed) && (
+                    <WaButton
+                        size="s"
+                        appearance="outlined"
+                        onClick={() =>
+                            reported
+                                ? cancelQoReport(listed)
+                                : setReportingQo(qoMissingDiscriminator(listed))
+                        }
+                    >
+                        {reported ? 'Annuler le signalement OQ' : 'Signaler à OQ'}
+                    </WaButton>
+                )}
+            </section>
+        );
+    };
 
     // Delete all the combined streets of the municipality, with their validations and changes, after a
     // confirmation dialog giving what will be deleted (to redo the validation, e.g. for tests)
@@ -268,17 +397,54 @@ const CombinedStreets = ({
                     select(street);
                     return;
                 }
-                const bounds = found
-                    .slice(1)
-                    .reduce<
-                        MismatchedStreet['bounds']
-                    >(([w, s, e, n], { bounds: [w2, s2, e2, n2] }) => [Math.min(w, w2), Math.min(s, s2), Math.max(e, e2), Math.max(n, n2)], found[0].bounds);
+                const bounds = unionBounds(found.map((street) => street.bounds));
                 onSelectDifference({ source: found[0].source, id: found[0].id, bounds });
             })
             .catch((e: Error) => onError(e.message));
     };
 
+    const byKey = (street: StreetSummary) => street.normalized === checkingKey;
+    const toCheck = summary?.to_check.find(byKey);
+    const queued = summary?.queue.find(byKey);
+    const manual = streets.find((street) => street.normalized === checkingKey);
     const combined = streets.filter((street) => !street.is_ignored);
+    const selectQueued = (street: ListedStreet) => {
+        setCheckingKey(street.key);
+        return street.rqrrName ? select(street) : locate(street);
+    };
+    // A street without RQRR segment is shown with its OSM streets and property registry points
+    const locate = ({ name, sources }: ListedStreet) => {
+        const named = { municipalityCode, name };
+        Promise.all([
+            sources.includes('OSM')
+                ? request<NamedOsmStreet[]>('osm.namedStreets', named)
+                : Promise.resolve([]),
+            sources.includes('PR')
+                ? request<FeatureCollection<Point>>('propertyRegistry.namedStreetAddresses', named)
+                : Promise.resolve(EMPTY_FEATURE_COLLECTION as FeatureCollection<Point>),
+        ])
+            .then(([osmStreets, prAddresses]) => {
+                const all = [
+                    ...osmStreets.map((street) => street.bounds),
+                    ...prAddresses.features.map(
+                        ({
+                            geometry: {
+                                coordinates: [x, y],
+                            },
+                        }) => [x, y, x, y] as MismatchedStreet['bounds']
+                    ),
+                ];
+                if (all.length === 0) {
+                    onError(`Rue introuvable sur la carte : ${name}`);
+                    return;
+                }
+                onLocate({ osmId: osmStreets[0]?.id, prAddresses, bounds: unionBounds(all) });
+            })
+            .catch((e: Error) => onError(e.message));
+    };
+    // A street of the lists to correct can be shown when in RQRR, OSM or the property registry
+    const isLocatable = (street: ListedStreet) =>
+        !!street.rqrrName || street.sources.includes('OSM') || street.sources.includes('PR');
     return (
         <section className="combined-streets">
             <h2>Rues de {municipalityName}</h2>
@@ -288,6 +454,19 @@ const CombinedStreets = ({
             <WaButton size="s" appearance="outlined" onClick={exportReports}>
                 Exporter les signalements RQRR (GeoJSON)
             </WaButton>
+            <WaButton size="s" appearance="outlined" onClick={exportQoReports}>
+                Exporter les signalements OQ (GeoJSON)
+            </WaButton>
+            <QoReportDialog
+                municipalityCode={municipalityCode}
+                reporting={reportingQo}
+                onSaved={() => {
+                    setReportingQo(undefined);
+                    loadQoReports();
+                }}
+                onClose={() => setReportingQo(undefined)}
+                onError={onError}
+            />
             <WaButton
                 size="s"
                 variant="danger"
@@ -324,25 +503,71 @@ const CombinedStreets = ({
             </WaDialog>
             {progress && <p>{progress}</p>}
             {summary && <p>{summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM)</p>}
+            <h3 className="street-group">Confirmées et/ou corrigées</h3>
             <StreetList
-                title="Rues combinées confirmées"
-                streets={combined.filter((street) => street.confirmed).map(listedCombined)}
+                title="Rues combinées"
+                streets={combined
+                    .filter((street) => street.confirmed || street.manual_actions.length > 0)
+                    .map(listedCombined)}
                 onSelect={select}
+                onManualClick={(street) => setCheckingKey(street.key)}
             />
+            <h3 className="street-group">À confirmer ou corriger</h3>
             {summary && (
                 <StreetList
                     title="À vérifier : plusieurs parties ou discriminant ambigu"
-                    streets={summary.to_check.map((street) => ({
-                        ...listedSummary(street),
-                        note: toCheckReason(street, summary.queue),
-                    }))}
-                    onSelect={select}
+                    streets={summary.to_check.map(listedSummary)}
+                    onSelect={(street) => {
+                        setCheckingKey(street.key);
+                        select(street);
+                    }}
                     actions={[
                         { label: 'Confirmer', onClick: confirm },
                         { label: 'Scinder', onClick: split },
                     ]}
                 />
             )}
+            {summary &&
+                toCheck &&
+                detailsElement &&
+                createPortal(
+                    toCheckDetails(toCheck, toCheckReason(toCheck, summary.queue)),
+                    detailsElement
+                )}
+            {queued &&
+                detailsElement &&
+                createPortal(
+                    toCheckDetails(
+                        queued,
+                        isReportedRqrr(queued)
+                            ? 'Tronçons signalés au MTMD : rien d’autre à faire'
+                            : missingSourcesReason(queued)
+                    ),
+                    detailsElement
+                )}
+            {!toCheck &&
+                !queued &&
+                manual &&
+                detailsElement &&
+                createPortal(
+                    <section className="to-check-details">
+                        <h3>{listedCombined(manual).name}</h3>
+                        {!manual.confirmed && (
+                            <p>
+                                {missingSourcesReason({
+                                    ...listedCombined(manual),
+                                    normalized: manual.normalized,
+                                })}
+                            </p>
+                        )}
+                        <ul>
+                            {manual.manual_actions.map((action) => (
+                                <li key={action}>{action}</li>
+                            ))}
+                        </ul>
+                    </section>,
+                    detailsElement
+                )}
             {splitting?.rqrrName && (
                 <SplitStreet
                     key={splitting.key}
@@ -361,7 +586,9 @@ const CombinedStreets = ({
             <StreetList
                 title="Différences RQRR / OSM (géométrie ou discriminant)"
                 streets={[
-                    ...combined.filter((street) => !street.confirmed).map(listedCombined),
+                    ...combined
+                        .filter((street) => !street.confirmed && street.manual_actions.length === 0)
+                        .map(listedCombined),
                     ...(summary?.osm_mismatched ?? []).map(listedSummary),
                 ]}
                 onSelect={selectDifference}
@@ -377,14 +604,45 @@ const CombinedStreets = ({
             />
             {summary && (
                 <StreetList
+                    onShow={(street) => setCheckingKey(street.key)}
                     title="Pas dans RQRR, PR et OSM"
-                    streets={summary.queue.map(listedSummary)}
-                    onSelect={select}
+                    streets={summary.queue
+                        .filter((street) => !isReportedRqrr(street) && !isQoOnly(street))
+                        .map(listedSummary)}
+                    onSelect={selectQueued}
+                    isSelectable={isLocatable}
+                    // A RQRR street missing from a source, e.g. the property registry, is combined once
+                    // confirmed
+                    actions={[
+                        {
+                            label: 'Confirmer',
+                            onClick: confirm,
+                            when: (street) => !!street.rqrrName,
+                        },
+                    ]}
+                />
+            )}
+            <h3 className="street-group">Signalées ou ignorées</h3>
+            {summary && (
+                <StreetList
+                    title="Signalées au MTMD (tous les tronçons)"
+                    streets={summary.queue.filter(isReportedRqrr).map((street) => ({
+                        ...listedSummary(street),
+                        confirmed: true,
+                    }))}
+                    onSelect={selectQueued}
                 />
             )}
             <StreetList
+                onShow={(street) => setCheckingKey(street.key)}
                 title="Rues ignorées"
-                streets={streets.filter((street) => street.is_ignored).map(listedCombined)}
+                streets={[
+                    ...streets.filter((street) => street.is_ignored).map(listedCombined),
+                    ...(summary?.queue ?? []).filter(isQoOnly).map((street) => ({
+                        ...listedSummary(street),
+                        note: 'Seulement dans OQ : ignorée automatiquement, sans être enregistrée',
+                    })),
+                ]}
                 onSelect={select}
             />
         </section>

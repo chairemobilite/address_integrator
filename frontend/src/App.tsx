@@ -7,7 +7,10 @@ import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import AddressCounts from './components/AddressCounts.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
-import CombinedStreets, { type StreetDifference } from './components/CombinedStreets.js';
+import CombinedStreets, {
+    type StreetDifference,
+    type StreetLocation,
+} from './components/CombinedStreets.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
@@ -44,6 +47,8 @@ const App = (): JSX.Element => {
     // Incremented after the difference of a street with the other source is ignored or no longer ignored
     const [ignoredVersion, setIgnoredVersion] = React.useState(0);
     const incrementIgnoredVersion = React.useCallback(() => setIgnoredVersion((v) => v + 1), []);
+    // Incremented when the street is deselected on the map, to empty the details of the left panel
+    const [deselectVersion, setDeselectVersion] = React.useState(0);
     const [zoom, setZoom] = React.useState(0);
     const [selectingOnMap, setSelectingOnMap] = React.useState(false);
     // Id of the RQRR road segment clicked on the map or found by the street search
@@ -53,17 +58,35 @@ const App = (): JSX.Element => {
     // Extent of the street found by the street search, fitted by the map
     // Sections of the street being split, colored on the map
     const [splitSections, setSplitSections] = React.useState<FeatureCollection>();
+    // Left panel element for the details of the street to check clicked in the streets panel
+    const [toCheckElement, setToCheckElement] = React.useState<HTMLDivElement | null>(null);
+    // Property registry points of the street without RQRR segment shown from the streets panel
+    const [namedPrAddresses, setNamedPrAddresses] = React.useState<FeatureCollection>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
     const selectSegment = (id: number) => {
         setSegmentId(id);
         setOsmStreetId(undefined);
+        setNamedPrAddresses(undefined);
     };
 
     const selectOsmStreet = (id: number) => {
         setOsmStreetId(id);
         setSegmentId(undefined);
+        setNamedPrAddresses(undefined);
+    };
+
+    // Select the OSM street and show the property registry points of a street without RQRR segment
+    const locateStreet = ({ osmId, prAddresses, bounds }: StreetLocation) => {
+        if (osmId === undefined) {
+            setSegmentId(undefined);
+            setOsmStreetId(undefined);
+        } else {
+            selectOsmStreet(osmId);
+        }
+        setNamedPrAddresses(prAddresses);
+        setStreetBounds(bounds);
     };
 
     // Select a segment of the street and fit the map to all its segments
@@ -184,6 +207,7 @@ const App = (): JSX.Element => {
                         onSelect={selectStreet}
                     />
                 )}
+                <div ref={setToCheckElement} />
                 {osmStreetId !== undefined && (
                     <>
                         <OsmMismatchReasons
@@ -251,9 +275,12 @@ const App = (): JSX.Element => {
                         onDeselect={() => {
                             setSegmentId(undefined);
                             setOsmStreetId(undefined);
+                            setNamedPrAddresses(undefined);
+                            setDeselectVersion((v) => v + 1);
                         }}
                         focusBounds={streetBounds}
                         splitSections={splitSections}
+                        namedPrAddresses={namedPrAddresses}
                         onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                         ignoredVersion={ignoredVersion}
                         onError={setError}
@@ -267,7 +294,11 @@ const App = (): JSX.Element => {
                             municipalityName={m.name}
                             onSelect={selectStreet}
                             onSelectDifference={selectDifference}
+                            onLocate={locateStreet}
                             onSectionsChange={setSplitSections}
+                            ignoredVersion={ignoredVersion}
+                            deselectVersion={deselectVersion}
+                            detailsElement={toCheckElement}
                             onError={setError}
                         />
                     ))}

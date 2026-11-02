@@ -15,6 +15,7 @@ const street = (flags: Partial<CombinedStreet>): CombinedStreet => ({
     is_ignored: false,
     confirmed: true,
     split_from: null,
+    manual_actions: [],
     ...flags,
 });
 

@@ -19,7 +19,7 @@ import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
 import OsmStreets, { OSM_CLICK_LAYER } from './OsmStreets.js';
-import StreetAddresses from './StreetAddresses.js';
+import StreetAddresses, { AddressPoints } from './StreetAddresses.js';
 import StreetChoiceMenu, { streetChoices, type StreetChoice } from './StreetChoiceMenu.js';
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
 import { useOsmMismatches } from './useOsmMismatches.js';
@@ -70,6 +70,8 @@ type Props = {
     focusBounds?: [number, number, number, number];
     /** Sections of the street being split, with their `color` property */
     splitSections?: FeatureCollection;
+    /** Property registry address points of a street of the property registry only, without RQRR segment */
+    namedPrAddresses?: FeatureCollection;
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
     /** Changed after the difference of a street is ignored or no longer ignored, to compare again */
     ignoredVersion: number;
@@ -94,6 +96,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onDeselect,
     focusBounds,
     splitSections,
+    namedPrAddresses,
     onOsmStreetsDownloaded,
     ignoredVersion,
     onError,
@@ -239,6 +242,11 @@ const MunicipalityMap: React.FC<Props> = ({
                     />
                 </Source>
             )}
+            <AddressPoints
+                id="pr-named-addresses"
+                color="#e91e63"
+                addresses={namedPrAddresses}
+            />
             <StreetAddresses
                 event="propertyRegistry.streetAddresses"
                 id="pr-street-addresses"
