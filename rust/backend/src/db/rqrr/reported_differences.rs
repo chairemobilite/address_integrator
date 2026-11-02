@@ -27,8 +27,9 @@ pub(crate) fn get_full_reported_table() -> String {
 /// Correction to report for a RQRR road segment or an OSM street
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Report {
-    /// For a RQRR segment, `removed` (no longer exists) or `geometry` (partly gone or misplaced); for an
-    /// OSM street, `missing` (no RQRR segment) or `osm_fix` (to correct in OSM)
+    /// For a RQRR segment, `removed` (no longer exists), `geometry` (partly gone or misplaced) or
+    /// `missing_discriminator` (given in the note) or `qo_discriminator` (differing from the Odonymie
+    /// Québec one); for an OSM street, `missing` (no RQRR segment) or `osm_fix` (to correct in OSM)
     pub kind: String,
     pub note: Option<String>,
 }

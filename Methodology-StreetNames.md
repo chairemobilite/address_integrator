@@ -144,7 +144,9 @@ streets: like the unnamed segments, they stay in the RQRR table but are excluded
 every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config.rs`).
 
 **RQRR corrections reported to the ministry.** A RQRR segment that no longer exists (e.g. the end of
-a street eroded by the shore) or whose geometry is to correct, and an OSM street missing from the RQRR
+a street eroded by the shore), whose geometry is to correct or whose discriminator is missing (e.g. a
+section of a street in several parts, the discriminator being given in the note) or differs from the
+Odonymie Québec one (e.g. `Havre-Aubert` for `Île de Havre-Aubert`), and an OSM street missing from the RQRR
 (its OSM geometry giving the segment to add), are reported from the map, with a note
 (`reported_differences` table of the RQRR schema). Unlike an ignored difference, which accepts a
 difference with OSM, a report is an error of the RQRR. A reported segment or street is no longer

@@ -5,7 +5,16 @@ import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
 import { request } from '../socket.js';
 
 /** Correction reported (`Report` in rust/backend/src/db/rqrr/reported_differences.rs) */
-type Report = { kind: 'removed' | 'geometry' | 'missing' | 'osm_fix'; note: string | null };
+type Report = {
+    kind:
+        | 'removed'
+        | 'geometry'
+        | 'missing_discriminator'
+        | 'qo_discriminator'
+        | 'missing'
+        | 'osm_fix';
+    note: string | null;
+};
 
 /** Choices of the menu: ignore the difference, or report a correction */
 type Choice = 'ignore' | Report['kind'];
@@ -19,6 +28,8 @@ const CHOICES: Record<'rqrr' | 'osm', Partial<Record<Choice, string>>> = {
         ignore: 'Ignorer la différence (acceptée)',
         removed: 'Signaler au MTMD : tronçon inexistant',
         geometry: 'Signaler au MTMD : géométrie à corriger (en partie disparu ou mal placé)',
+        missing_discriminator: 'Signaler au MTMD : discriminant manquant (à donner dans la note)',
+        qo_discriminator: 'Signaler au MTMD : discriminant différent dans Odonymie Québec',
     },
     osm: {
         ignore: 'Ignorer la différence (acceptée)',

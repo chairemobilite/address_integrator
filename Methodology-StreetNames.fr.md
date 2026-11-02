@@ -149,7 +149,9 @@ sont pas des rues : comme les segments sans nom, ils restent dans la table RQRR,
 carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config.rs`).
 
 **Corrections du RQRR signalées au ministère.** Un segment RQRR qui n'existe plus (ex. le bout d'une
-rue érodé par le littoral) ou dont la géométrie est à corriger, et une voie OSM absente du RQRR (sa
+rue érodé par le littoral), dont la géométrie est à corriger ou dont le discriminant manque (ex. une
+section d'une rue en plusieurs parties, le discriminant étant donné dans la note) ou diffère de celui
+d'Odonymie Québec (ex. `Havre-Aubert` pour `Île de Havre-Aubert`), et une voie OSM absente du RQRR (sa
 géométrie OSM donnant le segment à ajouter), sont signalés depuis la carte, avec une note (table
 `reported_differences` du schéma RQRR). Contrairement à une différence ignorée, qui accepte une
 différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une voie signalé n'est plus
