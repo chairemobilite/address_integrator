@@ -1,6 +1,6 @@
 //! Source addresses and streets (property registry features, OSM addresses, OSM streets) linked to the
 //! combined streets of a street in sections (several combined streets with the same name, distinct
-//! discriminators). These sources have no discriminator (OSM streets until their `ref_name` is added):
+//! discriminators). These sources have no discriminator (OSM streets until their `official_name` is added):
 //! each address or street is linked to the combined street with the nearest RQRR geometry.
 
 use anyhow::Result;

@@ -32,11 +32,11 @@ pub fn is_complete(c: Completeness) -> bool {
 }
 
 /// Ids of the sections of the municipality whose linked OSM streets all have the section name, with
-/// its discriminator, in `ref_name` (see `street_key`). A section without linked OSM street is not
+/// its discriminator, in `official_name` (see `street_key`). A section without linked OSM street is not
 /// returned.
-async fn with_osm_ref_names(municipality_code: i32) -> Result<HashSet<i32>> {
+async fn with_osm_official_names(municipality_code: i32) -> Result<HashSet<i32>> {
     let rows = sqlx::query(&format!(
-        "SELECT c.id, c.corrected, s.ref_name FROM {links} l \
+        "SELECT c.id, c.corrected, s.official_name FROM {links} l \
          JOIN {streets} c ON c.id = l.combined_street_id \
          JOIN {osm} s ON s.id::text = l.source_id \
          WHERE c.municipality_code = $1 AND l.source = 'osm_street'",
@@ -47,26 +47,26 @@ async fn with_osm_ref_names(municipality_code: i32) -> Result<HashSet<i32>> {
     .bind(municipality_code)
     .fetch_all(&get_shared_pool(None).await)
     .await?;
-    let (mut with_ref_names, mut without) = (HashSet::new(), HashSet::new());
+    let (mut with_official_names, mut without) = (HashSet::new(), HashSet::new());
     for row in rows {
         let id: i32 = row.get("id");
-        let (corrected, ref_name): (Option<String>, Option<String>) =
-            (row.get("corrected"), row.get("ref_name"));
-        let same = match (corrected, ref_name) {
-            (Some(corrected), Some(ref_name)) => {
+        let (corrected, official_name): (Option<String>, Option<String>) =
+            (row.get("corrected"), row.get("official_name"));
+        let same = match (corrected, official_name) {
+            (Some(corrected), Some(official_name)) => {
                 street_key(&corrected, municipality_code)
-                    == street_key(&ref_name, municipality_code)
+                    == street_key(&official_name, municipality_code)
             }
             _ => false,
         };
         if same {
-            &mut with_ref_names
+            &mut with_official_names
         } else {
             &mut without
         }
         .insert(id);
     }
-    Ok(with_ref_names.difference(&without).copied().collect())
+    Ok(with_official_names.difference(&without).copied().collect())
 }
 
 /// Ids of the combined streets of the municipality with linked property registry features
@@ -98,14 +98,14 @@ pub async fn get_complete_ids(municipality_code: i32) -> Result<HashSet<i32>> {
 /// Compute `is_complete` of the combined streets of the municipality. A section with a discriminator
 /// to propose to the RQRR is compared with its name with the discriminator (see `compared_name_sql`):
 /// its sources are only those linked to the section (see `ValidationData::split`): PR once a feature is
-/// linked to it, OSM once all its linked OSM streets have this name in `ref_name`. `completed_at` is set
+/// linked to it, OSM once all its linked OSM streets have this name in `official_name`. `completed_at` is set
 /// when a street becomes complete and cleared when it is no longer complete.
 /// Returns the number of complete streets
 pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
     let pool = get_shared_pool(None).await;
     let table = get_full_combined_streets_table();
     let mismatched: HashSet<String> = get_osm_mismatched_keys(municipality_code).await?;
-    let with_osm_ref_names = with_osm_ref_names(municipality_code).await?;
+    let with_osm_official_names = with_osm_official_names(municipality_code).await?;
     let with_pr_features = with_pr_features(municipality_code).await?;
     let rows = sqlx::query(&format!(
         "SELECT id, corrected, rqrr_name, is_in_rqrr, is_in_pr, is_in_osm, is_ignored, is_errored, \
@@ -128,7 +128,7 @@ pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
         let compared_key = compared_name.map(|name| street_key(&name, municipality_code));
         let (is_in_osm, is_in_pr) = if proposed {
             (
-                with_osm_ref_names.contains(&id),
+                with_osm_official_names.contains(&id),
                 with_pr_features.contains(&id),
             )
         } else {

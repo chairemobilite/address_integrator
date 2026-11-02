@@ -160,7 +160,7 @@ ignore sa différence ou la signale, et enregistre aussi une voie OSM à corrige
 exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Une voie OSM
 dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
 manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré : une voie OSM proche d'un
-segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `ref_name`, même si sa
+segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `official_name`, même si sa
 différence a été ignorée.
 
 **RQA lié au RQRR.** Chaque adresse RQA actuelle donne son segment routier RQRR
@@ -205,9 +205,9 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   la population. TODO : comment décider qu'un nom est encore connu, et si `old_name` est le bon tag,
   reste à discuter avec la communauté OSM du Québec.
 - **Discriminant** : jamais dans `name`, qui reste le nom des panneaux. L'odonyme RQRR complet
-  avec son discriminant va dans `ref_name`, le nom unique de la rue dans un système externe
-  (p. ex. `name=Boulevard des Laurentides`, `ref_name=Boulevard des Laurentides (Chomedey)`).
-  L'import apparie le nom RQRR avec `ref_name` lorsqu'il existe, sinon avec `name`, tout comme la
+  avec son discriminant va dans `official_name`, comme tout nom officiel différent de `name`
+  (p. ex. `name=Boulevard des Laurentides`, `official_name=Boulevard des Laurentides (Chomedey)`).
+  L'import apparie le nom RQRR avec `official_name` lorsqu'il existe, sinon avec `name`, tout comme la
   validation. Les sources sans discriminants (rôle foncier, DGEQ, ODA de Statistique Canada) n'ont que
   le nom sans discriminant : pour une rue RQRR avec discriminant, leur rue du même nom compte pour
   chaque rue RQRR, et leurs adresses sont liées à la plus proche. Seuls les
@@ -218,8 +218,8 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   changement du parseur doit donc être vérifié contre les clés enregistrées (voir les questions
   ouvertes). Les
   discriminants abrégés d'Odonymie Québec pour les villes fusionnées avant les fusions des années
-  2000 suivent la même règle : le discriminant va dans `ref_name` sans être désabrégé, et il est
-  retiré de `name` (p. ex. `name=1re Avenue`, `ref_name=1re Avenue (P.-a.-T.)`). Ce sont de rares
+  2000 suivent la même règle : le discriminant va dans `official_name` sans être désabrégé, et il est
+  retiré de `name` (p. ex. `name=1re Avenue`, `official_name=1re Avenue (P.-a.-T.)`). Ce sont de rares
   exceptions, non recherchées.
 - **Rues projetées et en construction** (`highway=proposed`/`construction`) : non modifiées; les
   contributeurs OSM les ajoutent habituellement rapidement.
@@ -319,10 +319,14 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 
 1. **Tag du discriminant.** Le wiki OSM ne documente aucun tag pour cela (pas de
    `Key:name:disambiguation`; taginfo : une seule utilisation de `disambiguator` dans le monde).
-   [`ref_name`](https://wiki.openstreetmap.org/wiki/Key:ref_name) est retenu (voir l'étape 1) plutôt
-   que `name:suffix` (documenté pour les suffixes directionnels aux États-Unis) ou une nouvelle
-   clé : il est prévu pour un nom ambigu dans une recherche (p. ex. `Main Street`). Son statut est
-   indéfini et il sert surtout aux arrêts de transport en commun : l'usage sera documenté sur la
+   [`official_name`](https://wiki.openstreetmap.org/wiki/Key:official_name) est retenu (voir
+   l'étape 1) : l'odonyme RQRR avec son discriminant est le nom officiel de la rue, et le tag contient
+   déjà le nom officiel qui diffère de `name` (p. ex. une route). Il est préféré à
+   [`ref_name`](https://wiki.openstreetmap.org/wiki/Key:ref_name) (nom dans un système externe,
+   statut indéfini, surtout utilisé pour les arrêts de transport en commun), à `name:suffix`
+   (documenté pour les suffixes directionnels aux États-Unis) ou à une nouvelle clé. Une rue dont le
+   nom usuel diffère de l'odonyme officiel n'a qu'un `official_name`, l'odonyme RQRR avec son
+   discriminant. L'usage sera documenté sur la
    page wiki du Québec, avec les deux municipalités des Îles-de-la-Madeleine comme exemples.
 2. **Stabilité des clés homogénéisées.** Les clés qui relient les rues OSM à la base de données sont
    calculées par le parseur : un changement du parseur ou de `rust/shared/src/config.rs` peut

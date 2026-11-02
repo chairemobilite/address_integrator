@@ -22,7 +22,7 @@ pub enum StreetSource {
 }
 
 /// Street names, with their municipality code, of a RQRR road segment (its named sides) or of an
-/// OSM street (its `ref_name` when present, otherwise its `name`)
+/// OSM street (its `official_name` when present, otherwise its `name`)
 pub(crate) async fn selected_street_names(
     source: StreetSource,
     id: i32,
@@ -41,7 +41,7 @@ pub(crate) async fn selected_street_names(
             format!("{} UNION {}", side("gauche"), side("droite"))
         }
         StreetSource::Osm => format!(
-            "SELECT COALESCE(ref_name, name), municipality_code FROM {} WHERE id = $1",
+            "SELECT COALESCE(official_name, name), municipality_code FROM {} WHERE id = $1",
             get_full_streets_table()
         ),
     };
@@ -61,7 +61,7 @@ pub(crate) async fn selected_street_names(
 /// Difference of a named side of a RQRR road segment, or of an OSM street, with the other source
 #[derive(Debug, Serialize)]
 pub struct OsmMismatchReason {
-    /// Name compared: the RQRR odonym of the side, or the OSM `ref_name` when present, otherwise `name`
+    /// Name compared: the RQRR odonym of the side, or the OSM `official_name` when present, otherwise `name`
     pub name: String,
     /// Name of the street of the other source that covers most of this one within the tolerance, none
     /// when no street of the other source is that close
@@ -100,7 +100,7 @@ pub async fn get_osm_mismatch_reasons(
         WITH lines AS (
             SELECT source, id, name, code, ST_Transform(geog::geometry, 32198) AS geom
             FROM ({gauche} UNION ALL {droite}
-                UNION ALL SELECT 'osm', id, COALESCE(ref_name, name), municipality_code, geog FROM {osm}
+                UNION ALL SELECT 'osm', id, COALESCE(official_name, name), municipality_code, geog FROM {osm}
             ) AS l
             WHERE code = ANY($4) AND geog IS NOT NULL
         ), selected AS (

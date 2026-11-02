@@ -21,7 +21,7 @@ const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
 
 /**
  * Text telling what differs and, for an OSM street, what to correct in OSM, e.g.
- * "Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et ref_name=…".
+ * "Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=…".
  * A missing discriminator is corrected as told by `missingDiscriminatorFix`.
  * @param reason Difference with the other source
  * @param source Source of the street
@@ -36,8 +36,8 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
             : `Absente de ${other} à cet endroit`;
     }
     const withoutDiscriminator = reason.other_name.replace(/ \([^)]*\)$/, '');
-    const refName =
-        withoutDiscriminator !== reason.other_name ? ` et ref_name=${reason.other_name}` : '';
+    const officialName =
+        withoutDiscriminator !== reason.other_name ? ` et official_name=${reason.other_name}` : '';
     const fix =
         source !== 'osm'
             ? ''
@@ -45,8 +45,8 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
               ? ''
               : // Same letters: only the spelling (e.g. the case of the determinant) is to correct
                 withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
-                ? `. Corriger name=${withoutDiscriminator}${refName}`
-                : `. Corriger name=${withoutDiscriminator}${refName}, ou garder le nom usuel avec official_name=${withoutDiscriminator}`;
+                ? `. Corriger name=${withoutDiscriminator}${officialName}`
+                : `. Corriger name=${withoutDiscriminator}${officialName}, ou garder le nom usuel avec official_name=${reason.other_name}`;
     return `Nom différent : ${own} « ${reason.name} », ${other} « ${reason.other_name} »${fix}`;
 };
 
@@ -65,7 +65,7 @@ export const missingDiscriminatorFix = (
     const [rqrrName, osmName] =
         source === 'rqrr' ? [reason.name, reason.other_name] : [reason.other_name, reason.name];
     return rqrrName !== osmName && rqrrName.replace(/ \([^)]*\)$/, '') === osmName
-        ? `Inscrire « ${rqrrName} » dans le tag ref_name dans OSM pour corriger.`
+        ? `Inscrire « ${rqrrName} » dans le tag official_name dans OSM pour corriger.`
         : null;
 };
 

@@ -4,7 +4,7 @@
 //! (see `osm_endpoint_gaps`) all make it differ. The names must also be spelled exactly the same, e.g.
 //! the case of the determinant: `De Lorimier` for a person, `du Moulin` for a place. The ignored road
 //! segments and streets (see `ignored_differences`) never differ, except the OSM streets near a RQRR
-//! road segment of the same name with a discriminator: a missing `ref_name` cannot be ignored.
+//! road segment of the same name with a discriminator: a missing `official_name` cannot be ignored.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -32,8 +32,8 @@ pub struct OsmMismatches {
 /// RQRR road segments and OSM streets of the municipality differing from the other source.
 ///
 /// The names are compared by their key (see `street_key`), RQRR discriminator included, with the OSM
-/// `ref_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
-/// a discriminator in RQRR differ until their `ref_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
+/// `official_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
+/// a discriminator in RQRR differ until their `official_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
 pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches> {
     let lines = KeyedLines::new(municipality_code).await?;
     let query = format!(
@@ -73,7 +73,7 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
 
 /// Keys (see `street_key`) of the RQRR streets of the municipality with a discriminator having an OSM
 /// street named without it within `ENDPOINT_GAP_TOLERANCE_METERS`: the OSM street may be the same street
-/// missing its `ref_name`, unlike an OSM street of this name elsewhere, e.g. a usual name kept
+/// missing its `official_name`, unlike an OSM street of this name elsewhere, e.g. a usual name kept
 pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashSet<String>> {
     let lines = KeyedLines::new(municipality_code).await?;
     let query = format!(
@@ -122,7 +122,7 @@ impl KeyedLines {
 
         let names_query = format!(
             "SELECT 'rqrr', name FROM ({gauche} UNION ALL {droite}) AS sides \
-             UNION SELECT 'osm', COALESCE(ref_name, name) FROM {osm} WHERE municipality_code = $1"
+             UNION SELECT 'osm', COALESCE(official_name, name) FROM {osm} WHERE municipality_code = $1"
         );
         let names: BTreeSet<(String, String)> = sqlx::query(&names_query)
             .bind(municipality_code)
@@ -147,9 +147,9 @@ impl KeyedLines {
             FROM ({gauche} UNION ALL {droite}) AS s
             LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
             UNION ALL
-            SELECT 'osm', o.id, COALESCE(o.ref_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
+            SELECT 'osm', o.id, COALESCE(o.official_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
             FROM {osm} o
-            LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.ref_name, o.name)
+            LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.official_name, o.name)
             WHERE o.municipality_code = $1
         )"#
         );
@@ -205,7 +205,7 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
         "SELECT source, id, name, ST_XMin(g) AS west, ST_YMin(g) AS south, ST_XMax(g) AS east, \
          ST_YMax(g) AS north \
          FROM (SELECT DISTINCT source, id, name, geog::geometry AS g FROM ({} UNION ALL {} \
-         UNION ALL SELECT 'osm', id, COALESCE(ref_name, name), geog FROM {} WHERE id = ANY($2)) AS s) AS s",
+         UNION ALL SELECT 'osm', id, COALESCE(official_name, name), geog FROM {} WHERE id = ANY($2)) AS s) AS s",
         rqrr_side("gauche"),
         rqrr_side("droite"),
         get_full_streets_table()

@@ -48,7 +48,7 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
             FROM {rqrr}
             WHERE $1 IN (municipality_code_gauche, municipality_code_droite)
             UNION ALL
-            SELECT 'osm', osm_id, ARRAY[name, NULLIF(ref_name, '')] FROM {osm} WHERE municipality_code = $1
+            SELECT 'osm', osm_id, ARRAY[name, NULLIF(official_name, '')] FROM {osm} WHERE municipality_code = $1
         ), changes AS (
             SELECT source, source_id, 'Différence avec l’autre source ignorée' || COALESCE(' : ' || reason, '') AS text
             FROM {ignored} WHERE municipality_code = $1

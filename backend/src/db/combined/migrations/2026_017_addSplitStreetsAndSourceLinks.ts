@@ -20,7 +20,7 @@ const sourceLinksTable = process.env.DB_COMBINED_TABLE_STREET_SOURCE_LINKS;
  *   section, so the discriminator must also be proposed to Odonymie Québec.
  * - `rqrr_segment_ids`: `identifiant_unique_reseau_routier` of the RQRR road segments of the section (stable
  *   across imports), needed when the RQRR name has no discriminator.
- * - Source links table: the property registry, the OSM addresses and the OSM streets without `ref_name`
+ * - Source links table: the property registry, the OSM addresses and the OSM streets without `official_name`
  *   have no discriminator, so each PR feature (`id_provinc`), OSM address (`id`) or OSM street (`id`) of a
  *   split street is linked to the section with the nearest geometry (`auto`) or by hand (`manual`).
  * @param knex Knex instance

@@ -16,7 +16,7 @@ use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 ///
 /// The RQA names are matched by their key (see `street_key`), with or without their discriminator: a
 /// RQRR name with a discriminator only gets the addresses of that discriminator, while an OSM name
-/// without `ref_name` gets the addresses of all the homonymous streets of the municipality. A section of a
+/// without `official_name` gets the addresses of all the homonymous streets of the municipality. A section of a
 /// split street whose discriminator the RQA has not (entered by hand) gets the RQA addresses without
 /// discriminator on its RQRR road segments (`identifiant_reseau_routier` in its `rqrr_segment_ids`).
 pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Result<String> {

@@ -64,7 +64,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: 407,
             },
             expected:
-                'Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et ref_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199',
+                'Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
         },
     ])('$source $reason.name', ({ source, reason, expected }) => {
         expect(describeOsmMismatch({ ...reason, street: null, other_street: null }, source)).toBe(
@@ -87,14 +87,14 @@ describe('missingDiscriminatorFix', () => {
             name: 'Chemin Boudreau',
             other: 'Chemin Boudreau (Cap-aux-Meules)',
             expected:
-                'Inscrire « Chemin Boudreau (Cap-aux-Meules) » dans le tag ref_name dans OSM pour corriger.',
+                'Inscrire « Chemin Boudreau (Cap-aux-Meules) » dans le tag official_name dans OSM pour corriger.',
         },
         {
             source: 'rqrr' as const,
             name: 'Chemin Boudreau (Cap-aux-Meules)',
             other: 'Chemin Boudreau',
             expected:
-                'Inscrire « Chemin Boudreau (Cap-aux-Meules) » dans le tag ref_name dans OSM pour corriger.',
+                'Inscrire « Chemin Boudreau (Cap-aux-Meules) » dans le tag official_name dans OSM pour corriger.',
         },
         {
             source: 'osm' as const,

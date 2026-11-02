@@ -286,7 +286,7 @@ async fn saved_summary(shared: &SharedSession, code: i32) -> Result<Option<serde
 /// Combined streets of the municipality, except the errored ones, sorted by normalized name
 async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     let streets = get_combined_streets_by_municipality(code).await?;
-    // OSM may have changed since the last validation, e.g. a `ref_name` added
+    // OSM may have changed since the last validation, e.g. a `official_name` added
     refresh_completeness(code).await?;
     let complete_ids = get_complete_ids(code).await?;
     let split_streets = get_split_streets(code).await?;

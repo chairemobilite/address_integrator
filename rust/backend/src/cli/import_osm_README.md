@@ -114,9 +114,9 @@ The OpenStreetMap streets table stores information about streets and roads from 
 - `int_name`: International name
 - `loc_name`: Local name
 - `nat_name`: National name
-- `official_name`: Official name
+- `official_name`: Official name, e.g. the RQRR odonym with its discriminator
 - `old_name`: Historical name
-- `ref_name`: Unique name in an external system, e.g. the RQRR odonym with its discriminator
+- `ref_name`: Unique name in an external system
 - `reg_name`: Regional name
 - `short_name`: Abbreviated name
 - `sorting_name`: Name used for sorting

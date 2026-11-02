@@ -20,7 +20,7 @@ describe('toCheckReason', () => {
             description: 'name without discriminator in OSM',
             others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['OSM'])],
             expected:
-                '« Chemin de Gros-Cap » sans discriminant dans OSM (voie OSM sans ref_name ou nom usuel conservé) : confirmer si c’est la même rue',
+                '« Chemin de Gros-Cap » sans discriminant dans OSM (voie OSM sans official_name ou nom usuel conservé) : confirmer si c’est la même rue',
         },
         {
             description: 'street in several parts',

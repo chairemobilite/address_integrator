@@ -155,7 +155,7 @@ ignores its difference or reports it, and also records an OSM street to correct 
 exported), to share the OSM edits between people or over time. An OSM street whose name differs can
 also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR. A missing
 discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a
-discriminator differs until its `ref_name` is added, even when its difference was ignored.
+discriminator differs until its `official_name` is added, even when its difference was ignored.
 
 **RQA linked to RQRR.** Each current RQA address gives its RQRR road segment
 (`identifiant_reseau_routier`, with its side `cote_route`) and the Odonymie Québec sequence of its odonym
@@ -198,9 +198,9 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   TODO: how to decide that a name is still known, and whether `old_name` is the right tag, is still to
   be discussed with the Quebec OSM community.
 - **Discriminator**: never in `name`, which stays the name on the signs. The full RQRR odonym with
-  its discriminator goes to `ref_name`, the unique name of the street in an external system
-  (e.g. `name=Boulevard des Laurentides`, `ref_name=Boulevard des Laurentides (Chomedey)`). The
-  import matches the RQRR name with `ref_name` when present, otherwise with `name`, as does the
+  its discriminator goes to `official_name`, as any official name differing from `name`
+  (e.g. `name=Boulevard des Laurentides`, `official_name=Boulevard des Laurentides (Chomedey)`). The
+  import matches the RQRR name with `official_name` when present, otherwise with `name`, as does the
   validation. The sources without discriminators (property registry, DGEQ, Statistics Canada ODA)
   only have the name without it: for a RQRR street with a discriminator, their street of the same name
   counts for each RQRR street, and their addresses are linked to the nearest one. Only the
@@ -209,8 +209,8 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   discriminators added by this project stay in its database. The homogenized name is not stored in OSM: it is computed from `name` by the
   parser, so a parser change must be checked against the saved keys (see open questions). The abbreviated
   discriminators of Odonymie Québec for the cities merged before the 2000s mergers follow the same
-  rule: the discriminator goes to `ref_name` without being expanded, and is removed from `name`
-  (e.g. `name=1re Avenue`, `ref_name=1re Avenue (P.-a.-T.)`). They are rare exceptions, not
+  rule: the discriminator goes to `official_name` without being expanded, and is removed from `name`
+  (e.g. `name=1re Avenue`, `official_name=1re Avenue (P.-a.-T.)`). They are rare exceptions, not
   searched for.
 - **Proposed and under construction streets** (`highway=proposed`/`construction`) are not modified:
   OSM contributors usually add them quickly.
@@ -301,11 +301,14 @@ replayed after each source import.
 ## Open questions and decisions to take
 
 1. **Discriminator tag.** The OSM wiki documents no tag for it (no `Key:name:disambiguation`,
-   taginfo: one use of `disambiguator` worldwide). [`ref_name`](https://wiki.openstreetmap.org/wiki/Key:ref_name)
-   is chosen (see step 1) rather than `name:suffix` (documented for the directional suffixes in the
-   US) or a new key: it is meant for a name that is ambiguous in a search (e.g. `Main Street`).
-   Its status is undefined and it is mostly used for public transport stops: the usage will be
-   documented on the Quebec wiki page, with the two municipalities of Les Îles-de-la-Madeleine as
+   taginfo: one use of `disambiguator` worldwide).
+   [`official_name`](https://wiki.openstreetmap.org/wiki/Key:official_name) is chosen (see step 1):
+   the RQRR odonym with its discriminator is the official name of the street, and the tag already
+   holds the official name differing from `name` (e.g. a route). It is preferred to
+   [`ref_name`](https://wiki.openstreetmap.org/wiki/Key:ref_name) (name in an external system, status
+   undefined, mostly used for public transport stops), `name:suffix` (documented for the directional
+   suffixes in the US) or a new key. A street whose usual name differs from the official odonym has
+   only one `official_name`, the RQRR odonym with its discriminator. The usage will be documented on the Quebec wiki page, with the two municipalities of Les Îles-de-la-Madeleine as
    examples.
 2. **Stability of the homogenized keys.** The keys linking the OSM streets to the database are
    computed by the parser: a change of the parser or of `rust/shared/src/config.rs` can change keys

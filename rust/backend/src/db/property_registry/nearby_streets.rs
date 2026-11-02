@@ -12,7 +12,7 @@ use crate::db::rqrr::queries::{compared_name_sql, is_excluded_sql};
 
 /// Distinct `(property registry name, RQRR or OSM name)` of the municipality where a unit of the property
 /// registry name is within `distance_meters` of a RQRR road segment side or an OSM street of the other
-/// name (OSM `ref_name` when present, otherwise `name`), for the property registry names `pr_names`
+/// name (OSM `official_name` when present, otherwise `name`), for the property registry names `pr_names`
 pub async fn get_nearby_street_names(
     municipality_code: i32,
     pr_names: &[String],
@@ -32,7 +32,7 @@ pub async fn get_nearby_street_names(
             SELECT name, ST_Transform(geog::geometry, 32198) AS geom
             FROM ({} UNION ALL {}) AS sides
             UNION ALL
-            SELECT COALESCE(NULLIF(ref_name, ''), name), ST_Transform(geog::geometry, 32198)
+            SELECT COALESCE(NULLIF(official_name, ''), name), ST_Transform(geog::geometry, 32198)
             FROM {} WHERE municipality_code = $1 AND name IS NOT NULL
         )
         SELECT DISTINCT v.street_name, l.name
