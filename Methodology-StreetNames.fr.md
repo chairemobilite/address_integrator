@@ -158,7 +158,8 @@ différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une v
 comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouvel import. Les signalements
 d'une municipalité sont exportés en GeoJSON, avec l'`identifiant_unique_reseau_routier` du RQRR ou
 l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Le même menu de la rue sélectionnée
-ignore sa différence ou la signale, et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
+ignore sa différence, la signale, ou les deux (ex. une différence de géométrie acceptée et un
+discriminant à corriger), et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
 exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Une voie OSM
 dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
 manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré : une voie OSM proche d'un

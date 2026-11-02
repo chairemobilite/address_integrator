@@ -153,7 +153,8 @@ difference with OSM, a report is an error of the RQRR. A reported segment or str
 compared with the other source, until its geometry changes in a new import. The reports of a
 municipality are exported as GeoJSON, with the RQRR `identifiant_unique_reseau_routier` or the OSM
 `osm_id`, the odonyms, the kind of correction and the note. The same menu of the selected street
-ignores its difference or reports it, and also records an OSM street to correct in OSM (`osm_fix`, not
+ignores its difference, reports it, or both (e.g. a geometry difference accepted and a discriminator
+to correct), and also records an OSM street to correct in OSM (`osm_fix`, not
 exported), to share the OSM edits between people or over time. An OSM street whose name differs can
 also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR. A missing
 discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a

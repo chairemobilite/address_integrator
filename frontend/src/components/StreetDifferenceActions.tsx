@@ -19,6 +19,9 @@ type Report = {
 /** Choices of the menu: ignore the difference, or report a correction */
 type Choice = 'ignore' | Report['kind'];
 
+/** Saved choice with its note */
+type Decision = { choice: Choice; note: string | null };
+
 /** Label of ignoring an OSM street whose name differs: kept as is, not reported to the ministry */
 const KEEP_OSM_LABEL = 'Conserver dans OSM, ignorer manquant dans le RQRR';
 
@@ -61,7 +64,8 @@ type Props = {
  * service track, or report a correction with a note (see `reported_differences`): to the ministry, a RQRR
  * segment that no longer exists (e.g. eroded by the shore) or whose geometry is wrong, or an OSM street
  * missing from the RQRR; or an OSM street to correct in OSM, to share the edits between people or over
- * time. Once saved, the decision is shown with a button to cancel it.
+ * time. A difference can be both ignored and reported, e.g. a geometry difference accepted and a
+ * discriminator to correct; each saved decision is shown with a button to cancel it.
  * @param props.source Source of the street
  * @param props.id Id of the RQRR road segment or of the OSM street
  * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
@@ -77,8 +81,8 @@ const StreetDifferenceActions = ({
     onChange,
     onError,
 }: Props): React.JSX.Element | null => {
-    // Saved decision, null when none, undefined while loading
-    const [saved, setSaved] = React.useState<{ choice: Choice; note: string | null } | null>();
+    // Saved decisions, at most a ignored difference and a report, undefined while loading
+    const [saved, setSaved] = React.useState<Decision[]>();
     const [choice, setChoice] = React.useState<Choice | ''>('');
     const [note, setNote] = React.useState('');
 
@@ -94,11 +98,10 @@ const StreetDifferenceActions = ({
         ])
             .then(([ignored, report]) => {
                 if (current) {
-                    setSaved(
-                        ignored
-                            ? { choice: 'ignore', note: null }
-                            : report && { choice: report.kind, note: report.note }
-                    );
+                    setSaved([
+                        ...(ignored ? [{ choice: 'ignore' as const, note: null }] : []),
+                        ...(report ? [{ choice: report.kind, note: report.note }] : []),
+                    ]);
                 }
             })
             .catch((e: Error) => onError(e.message));
@@ -107,20 +110,22 @@ const StreetDifferenceActions = ({
         };
     }, [source, id, onError]);
 
-    // Save the choice with its note, or cancel the saved decision when `next` is null
-    const save = (next: { choice: Choice; note: string | null } | null) => {
-        const decision = next ?? saved;
-        if (!decision) {
-            return;
-        }
-        const report = next && { kind: next.choice, note: next.note };
-        const change =
-            decision.choice === 'ignore'
-                ? request<null>('rqrr.setDifferenceIgnored', { source, id, ignored: next !== null })
-                : request<null>('rqrr.setReport', { source, id, report });
+    // Save the decision, or cancel it when `cancel` is true; a report replaces the saved one
+    const save = (decision: Decision, cancel = false) => {
+        const isIgnore = decision.choice === 'ignore';
+        const change = isIgnore
+            ? request<null>('rqrr.setDifferenceIgnored', { source, id, ignored: !cancel })
+            : request<null>('rqrr.setReport', {
+                  source,
+                  id,
+                  report: cancel ? null : { kind: decision.choice, note: decision.note },
+              });
         change
             .then(() => {
-                setSaved(next);
+                setSaved((current) => [
+                    ...(current ?? []).filter((other) => (other.choice === 'ignore') !== isIgnore),
+                    ...(cancel ? [] : [decision]),
+                ]);
                 setChoice('');
                 setNote('');
                 onChange();
@@ -141,47 +146,62 @@ const StreetDifferenceActions = ({
         delete labels.ignore;
     }
 
-    if (saved) {
-        return (
-            <p>
-                {labels[saved.choice] ?? CHOICES[source][saved.choice]}
-                {saved.note && ` (${saved.note})`}.{' '}
-                <WaButton size="s" appearance="outlined" onClick={() => save(null)}>
-                    Annuler
-                </WaButton>
-            </p>
-        );
-    }
     if (saved === undefined) {
         return null;
     }
-    const choices = Object.entries(labels);
+    // Only the kind of decision not saved yet can be added: ignoring the difference or a report
+    const hasIgnore = saved.some((decision) => decision.choice === 'ignore');
+    const hasReport = saved.some((decision) => decision.choice !== 'ignore');
+    const choices = Object.entries(labels).filter(([key]) =>
+        key === 'ignore' ? !hasIgnore : !hasReport
+    );
     return (
         <div className="street-difference-actions">
-            <select value={choice} onChange={(e) => setChoice(e.target.value as Choice | '')}>
-                <option value="">Que faire de cette différence ?</option>
-                {choices.map(([key, label]) => (
-                    <option key={key} value={key}>
-                        {label}
-                    </option>
-                ))}
-            </select>
-            {choice !== '' && (
-                <>
-                    {choice !== 'ignore' && (
-                        <WaTextarea
-                            className="street-difference-note"
-                            size="s"
-                            rows={2}
-                            resize="vertical"
-                            placeholder="Note, ex. bout de rue érodé par le littoral"
-                            value={note}
-                            onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
-                        />
-                    )}
-                    <WaButton size="s" onClick={() => save({ choice, note: note.trim() || null })}>
-                        Enregistrer
+            {saved.map((decision) => (
+                <p key={decision.choice}>
+                    {labels[decision.choice] ?? CHOICES[source][decision.choice]}
+                    {decision.note && ` (${decision.note})`}.{' '}
+                    <WaButton size="s" appearance="outlined" onClick={() => save(decision, true)}>
+                        Annuler
                     </WaButton>
+                </p>
+            ))}
+            {choices.length > 0 && (
+                <>
+                    <select
+                        value={choice}
+                        onChange={(e) => setChoice(e.target.value as Choice | '')}
+                    >
+                        <option value="">Que faire de cette différence ?</option>
+                        {choices.map(([key, label]) => (
+                            <option key={key} value={key}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                    {choice !== '' && (
+                        <>
+                            {choice !== 'ignore' && (
+                                <WaTextarea
+                                    className="street-difference-note"
+                                    size="s"
+                                    rows={2}
+                                    resize="vertical"
+                                    placeholder="Note, ex. bout de rue érodé par le littoral"
+                                    value={note}
+                                    onInput={(e) =>
+                                        setNote((e.target as HTMLTextAreaElement).value)
+                                    }
+                                />
+                            )}
+                            <WaButton
+                                size="s"
+                                onClick={() => save({ choice, note: note.trim() || null })}
+                            >
+                                Enregistrer
+                            </WaButton>
+                        </>
+                    )}
                 </>
             )}
         </div>
