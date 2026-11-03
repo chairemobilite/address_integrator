@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::address_decisions::get_pr_address_decisions;
 use super::matched_addresses::{
-    pr_addresses, pr_keys, rqa_addresses, simple_index, Area, RqaUnits, SimpleIndex,
+    all_units, pr_addresses, pr_keys, rqa_addresses, simple_index, Area, RqaAddresses, SimpleIndex,
 };
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
@@ -84,8 +84,14 @@ pub async fn get_missing_units_features(code: i32) -> Result<Vec<Value>> {
         })
         .collect();
     let civics: Vec<i32> = addresses.iter().map(|a| a.civic).collect();
-    let (rqa, rqa_names, rqa_points, rqa_units, _): (_, _, _, RqaUnits, _) =
-        rqa_addresses(code, &civics).await?;
+    let RqaAddresses {
+        addresses: rqa,
+        names: rqa_names,
+        points: rqa_points,
+        units: rqa_units,
+        horizontal_units,
+        ..
+    } = rqa_addresses(code, &civics).await?;
     let rqa = simple_index(&rqa);
     let names_by_key: HashMap<String, &String> = rqa_names
         .iter()
@@ -101,7 +107,8 @@ pub async fn get_missing_units_features(code: i32) -> Result<Vec<Value>> {
             .get(&rqa_key)
             .copied()
             .unwrap_or((address.lon, address.lat));
-        for unit in missing_units(&address.letter_units, rqa_units.get(&rqa_key)) {
+        let units = all_units(&rqa_units, &horizontal_units, &rqa_key);
+        for unit in missing_units(&address.letter_units, units.as_ref()) {
             features.push(json!({
                 "type": "Feature",
                 "properties": {

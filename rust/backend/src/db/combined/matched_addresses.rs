@@ -329,7 +329,8 @@ pub(super) async fn pr_keys(
 /// Addresses of the property registry units in the bounds (west, south, east, north), as a GeoJSON
 /// FeatureCollection of the unit points with `combinee`. The matched simple addresses have the civic number, the
 /// RQA street name, the corrected (homogenized) name of its combined street (`rue`), the RQA units at this
-/// civic number (`unites`, comma separated, combined on the same point), the municipality `code`, `dgeq`, `logements`
+/// civic number at the same point (`unites`, comma separated, combined on the property registry point; a unit
+/// with its own point, `Étalement Horizontal`, is a combined address on its RQA point), the municipality `code`, `dgeq`, `logements`
 /// (whether the unit has dwellings) and the distance to the RQA point in meters (`distance_rqa_m`). The others
 /// have the civic number, the property registry street name, the RQA street name with this civic number on
 /// the same street (`odonyme_rqa`), the units in the numeric civic letters (`unites_pr`) with those missing in
@@ -352,8 +353,14 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             })
             .unzip();
         let civics: Vec<i32> = pr.iter().map(|a| a.civic).collect();
-        let (rqa, rqa_names, rqa_points, rqa_units, rqa_to_validate) =
-            rqa_addresses(code, &civics).await?;
+        let RqaAddresses {
+            addresses: rqa,
+            names: rqa_names,
+            points: rqa_points,
+            units: rqa_units,
+            horizontal_units,
+            to_validate: rqa_to_validate,
+        } = rqa_addresses(code, &civics).await?;
         let corrected = combined_names(code, &rqa_names).await?;
         let (pr_index, rqa, dgeq) = (
             simple_index(&pr),
@@ -400,7 +407,8 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     let missing_units = rqa_key.map(|key| {
                         missing_units(
                             &address.letter_units,
-                            rqa_units.get(&(key.clone(), address.civic)),
+                            all_units(&rqa_units, &horizontal_units, &(key.clone(), address.civic))
+                                .as_ref(),
                         )
                     });
                     let in_dgeq = name_keys.iter().any(|key| {
@@ -438,9 +446,10 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             };
             let rqa_name = names_by_key.get(&key);
             let units = rqa_units.get(&(key.clone(), address.civic));
+            let horizontal = horizontal_units.get(&(key.clone(), address.civic));
             // The DGEQ has the units of a building as distinct addresses
             let in_dgeq = in_dgeq
-                || units.is_some() && {
+                || (units.is_some() || horizontal.is_some()) && {
                     let base = base_keys.get(&key).unwrap_or(&key);
                     dgeq.contains_key(&(base.clone(), address.civic))
                 };
@@ -466,6 +475,25 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
             }));
+            // A unit with its own point is a combined address on its RQA point
+            for (unit, lon, lat) in horizontal.into_iter().flatten() {
+                features.push(json!({
+                    "type": "Feature",
+                    "properties": {
+                        "combinee": true,
+                        "code": code,
+                        "numero": address.civic,
+                        "etiquette": format!("{unit}-{}", address.civic),
+                        "odonyme": rqa_name,
+                        "rue": rqa_name.and_then(|name| corrected.get(*name)),
+                        "unites": unit,
+                        "id_provinc": address.id_provinc,
+                        "dgeq": in_dgeq,
+                        "logements": address.has_flats,
+                    },
+                    "geometry": { "type": "Point", "coordinates": [lon, lat] },
+                }));
+            }
         }
     }
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -477,6 +505,41 @@ pub(super) type RqaPoints = HashMap<(String, i32), (f64, f64)>;
 /// Sorted RQA unit numbers, by street key and civic number
 pub(super) type RqaUnits = HashMap<(String, i32), Vec<String>>;
 
+/// RQA units with their own point (`Étalement Horizontal`, e.g. chalets or mobile homes on the same property), with
+/// their (longitude, latitude), by street key and civic number
+pub(super) type RqaHorizontalUnits = HashMap<(String, i32), Vec<(String, f64, f64)>>;
+
+/// Current RQA addresses of a municipality, see `rqa_addresses`
+pub(super) struct RqaAddresses {
+    pub(super) addresses: Vec<KeyedAddress>,
+    /// Distinct street names
+    pub(super) names: HashSet<String>,
+    pub(super) points: RqaPoints,
+    /// Units at the same point as their civic number (`Étalement Vertical` or without type), combined on the
+    /// property registry point
+    pub(super) units: RqaUnits,
+    pub(super) horizontal_units: RqaHorizontalUnits,
+    /// Those with an invalid civic suffix to validate (see `corrected_units`)
+    pub(super) to_validate: ToValidate,
+}
+
+/// RQA units at a street key and civic number, on its point or their own point, none when without units
+pub(super) fn all_units(
+    units: &RqaUnits,
+    horizontal_units: &RqaHorizontalUnits,
+    key: &(String, i32),
+) -> Option<Vec<String>> {
+    let mut all: Vec<String> = units.get(key).cloned().unwrap_or_default();
+    all.extend(
+        horizontal_units
+            .get(key)
+            .into_iter()
+            .flatten()
+            .map(|(unit, ..)| unit.clone()),
+    );
+    (!all.is_empty()).then_some(all)
+}
+
 /// Unit numbers in numeric order, then the others in alphabetical order, without duplicates
 fn sort_units(units: &mut Vec<String>) {
     units.sort_by_key(|unit| (unit.parse::<u32>().map_err(|_| unit.clone()), unit.clone()));
@@ -484,22 +547,13 @@ fn sort_units(units: &mut Vec<String>) {
 }
 
 /// Current RQA addresses of the municipality with the civic numbers, except the ignored ones, simple when without
-/// civic suffix (the units of a building are combined), with their distinct street names, their points, their
-/// units and those with an invalid civic suffix to validate (see `corrected_units`)
-pub(super) async fn rqa_addresses(
-    code: i32,
-    civics: &[i32],
-) -> Result<(
-    Vec<KeyedAddress>,
-    HashSet<String>,
-    RqaPoints,
-    RqaUnits,
-    ToValidate,
-)> {
+/// civic suffix (the units of a building are combined)
+pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddresses> {
     let rows = sqlx::query(&format!(
         "SELECT odonyme_recompose_normal AS name, numero_municipal AS civic, {unit} AS unit, \
          {suffix} IS NULL AS simple, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
+         type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat \
          FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal = ANY($2) AND odonyme_recompose_normal IS NOT NULL \
@@ -517,6 +571,7 @@ pub(super) async fn rqa_addresses(
     let names = rows.iter().map(|r| r.get::<String, _>("name")).collect();
     let mut points = RqaPoints::new();
     let mut units = RqaUnits::new();
+    let mut horizontal_units = RqaHorizontalUnits::new();
     let mut to_validate = ToValidate::new();
     for r in &rows {
         if r.get("to_validate") {
@@ -525,14 +580,21 @@ pub(super) async fn rqa_addresses(
                 r.get("civic"),
             ));
         }
+        let lon_lat: (Option<f64>, Option<f64>) = (r.get("lon"), r.get("lat"));
         if let Some(unit) = r.get::<Option<String>, _>("unit") {
             let key = (
                 street_key(&r.get::<String, _>("name"), code),
                 r.get("civic"),
             );
-            units.entry(key).or_default().push(unit);
+            match (r.get::<Option<bool>, _>("horizontal"), lon_lat) {
+                (Some(true), (Some(lon), Some(lat))) => horizontal_units
+                    .entry(key)
+                    .or_default()
+                    .push((unit, lon, lat)),
+                _ => units.entry(key).or_default().push(unit),
+            }
         }
-        if let (Some(lon), Some(lat)) = (r.get("lon"), r.get("lat")) {
+        if let (Some(lon), Some(lat)) = lon_lat {
             let key = (
                 street_key(&r.get::<String, _>("name"), code),
                 r.get("civic"),
@@ -549,7 +611,14 @@ pub(super) async fn rqa_addresses(
         })
         .collect();
     units.values_mut().for_each(sort_units);
-    Ok((addresses, names, points, units, to_validate))
+    Ok(RqaAddresses {
+        addresses,
+        names,
+        points,
+        units,
+        horizontal_units,
+        to_validate,
+    })
 }
 
 /// Corrected (homogenized) name of the combined streets of the municipality, by their RQA name
@@ -667,6 +736,45 @@ mod tests {
                 expected,
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn test_all_units() {
+        let key = ("chemin park".to_string(), 38);
+        let units = |list: &[&str]| -> RqaUnits {
+            HashMap::from([(key.clone(), list.iter().map(|u| u.to_string()).collect())])
+        };
+        let horizontal = |list: &[&str]| -> RqaHorizontalUnits {
+            HashMap::from([(
+                key.clone(),
+                list.iter().map(|u| (u.to_string(), 0.0, 0.0)).collect(),
+            )])
+        };
+        let to_vec = |list: &[&str]| list.iter().map(|u| u.to_string()).collect::<Vec<_>>();
+        let cases = [
+            ("none", RqaUnits::new(), RqaHorizontalUnits::new(), None),
+            (
+                "vertical",
+                units(&["1"]),
+                RqaHorizontalUnits::new(),
+                Some(to_vec(&["1"])),
+            ),
+            (
+                "horizontal",
+                RqaUnits::new(),
+                horizontal(&["2"]),
+                Some(to_vec(&["2"])),
+            ),
+            (
+                "both",
+                units(&["1"]),
+                horizontal(&["2"]),
+                Some(to_vec(&["1", "2"])),
+            ),
+        ];
+        for (name, units, horizontal, expected) in cases {
+            assert_eq!(all_units(&units, &horizontal, &key), expected, "{name}");
         }
     }
 
