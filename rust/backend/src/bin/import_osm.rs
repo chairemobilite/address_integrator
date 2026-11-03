@@ -11,7 +11,7 @@ struct Cli {
 
     /// Municipality code (e.g., Quebec municipality code)
     #[clap(long, value_name = "CODE")]
-    municipality_code: Option<String>,
+    municipality_code: Option<i32>,
 
     /// GeoJSON polygon file path
     #[clap(long, value_name = "FILE")]
@@ -79,7 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let import_options = ImportOsmOptions {
         relation_id: args.relation_id,
-        municipality_code: args.municipality_code.map(|s| s.parse::<i32>().unwrap()),
+        municipality_code: args.municipality_code,
         geojson_polygon_file: args.geojson_polygon_file,
         import_streets: args.streets,
         import_addresses: args.addresses,
@@ -122,6 +122,11 @@ mod tests {
     }
 
     #[test]
+    fn test_cli_rejects_invalid_municipality_code() {
+        assert!(Cli::try_parse_from(["import-osm", "--municipality-code", "abc"]).is_err());
+    }
+
+    #[test]
     fn test_cli_parse_municipality_code() {
         let cli = Cli::parse_from([
             "import-osm",
@@ -131,7 +136,7 @@ mod tests {
             "--addresses",
         ]);
 
-        assert_eq!(cli.municipality_code, Some("12345".to_string()));
+        assert_eq!(cli.municipality_code, Some(12345));
         assert!(cli.streets);
         assert!(cli.addresses);
         assert_eq!(cli.geojson_polygon_file, None);

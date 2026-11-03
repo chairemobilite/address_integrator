@@ -65,8 +65,6 @@ silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
       toutes les requêtes QL (POST déjà fait pour `fetch_overpass`; retries et `[timeout:N]` restent)
 - [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
       mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
-- [ ] `bin/import_osm.rs` L82: `municipality_code.map(|s| s.parse::<i32>().unwrap())` — panique au
-      lieu d'une erreur clap propre; utiliser `value_parser` de clap
 - [ ] `parse_street.rs`: `municipality_code = 1` hardcodé, fausse la normalisation pour les
       rues à discriminateur — ajouter un vrai flag `--municipality-code`
 - [ ] `street_validator.rs`: plusieurs `process::exit` et `.unwrap()` sur `Option` — rendre testable, remplacer par `Result` propagé jusqu'au `main`
