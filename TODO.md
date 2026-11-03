@@ -40,6 +40,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 ## Street validation UI
 
 - [ ] Add the validation actions of the CLI still missing in the UI, already accepted by `streetValidation.action`: `edit` (field for the corrected name), `future`, `error` (with its reason) and `ignoreAll`
+- [ ] Address errors section: list the doubtful source links (returned by `link_sources`, shown on no section of a street in sections, e.g. 371 Route 199 in 1023, 204 m from Route 199 (Fatima)) and link them by hand (`method = manual`); a RQA address with the same civic number near the unit could suggest the section
 
 ## Methodology
 
@@ -58,3 +59,13 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 ## Desofficialized names (Odonymie Québec)
 
 - [ ] Ask the Quebec OSM community: put the desofficialized names still known by the population in `old_name`? How to decide that a name is still known?
+
+## Addresses (MRNF addressing guide)
+
+- [ ] Double letter civic suffixes (55AA, 55AB): invalid for now, to handle later
+- [ ] Convert ½ to 1/2 (and back) on demand, e.g. for exports
+- [ ] Flag the generics outside the guide's list of 16 (Allée, Avenue, Boulevard, Carré, Chemin, Côte, Cours, Croissant, Impasse, Montée, Place, Promenade, Rang, Route, Rue, Ruelle)
+- [ ] Flag civic number 0 (367 RQA addresses)
+- [ ] Add by hand a unit to an existing civic number, or a new address, as an « Ajoutée » source keyed like the others so a later RQA, DGEQ or property registry import finds it
+- [ ] Combine the RQA units of a property registry unit range (38, letters 1 to 3, still not combined)
+- [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses.rs` if longer unit ranges exist
