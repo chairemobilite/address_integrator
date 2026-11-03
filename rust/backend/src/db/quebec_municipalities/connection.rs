@@ -1,9 +1,6 @@
 use once_cell::sync::OnceCell;
 use shared::config;
-use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
-use std::time::Duration;
 
-static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static MUNICIPALITIES_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static MRCS_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static ARRONDISSEMENTS_TABLE_NAME: OnceCell<String> = OnceCell::new();
@@ -80,19 +77,6 @@ pub fn get_full_mrcs_table() -> String {
 /// Get the full boroughs table name with schema prefix
 pub fn get_full_boroughs_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_boroughs_table())
-}
-
-/// Create a database connection pool
-pub async fn get_pool() -> &'static Pool<Postgres> {
-    DB_POOL.get_or_init(|| {
-        let connection_string = get_connection_string();
-
-        PgPoolOptions::new()
-            .max_connections(10)
-            .acquire_timeout(Duration::from_secs(10))
-            .connect_lazy(&connection_string)
-            .expect("Failed to create database connection pool")
-    })
 }
 
 #[cfg(test)]

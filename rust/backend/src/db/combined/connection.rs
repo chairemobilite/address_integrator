@@ -1,37 +1,11 @@
 use once_cell::sync::OnceCell;
 use shared::config;
-use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
 
-static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static DB_COMBINED_TABLE_STREETS: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_STREET_VALIDATIONS: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_STREETS_IGNORED: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_ADDRESSES: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
-
-pub async fn get_pool() -> Result<&'static Pool<Postgres>, sqlx::Error> {
-    if let Some(pool) = DB_POOL.get() {
-        return Ok(pool);
-    }
-
-    let host = config::get_env_value("DB_HOST", "localhost");
-    let port = config::get_env_value("DB_PORT", "5432");
-    let user = config::get_env_value("DB_USER", "postgres");
-    let password = config::get_env_value("DB_PASSWORD", "postgres");
-    let db_name = config::get_env_value("DB_NAME", "postgres");
-
-    let database_url = format!(
-        "postgres://{}:{}@{}:{}/{}",
-        user, password, host, port, db_name
-    );
-
-    let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(&database_url)
-        .await?;
-
-    Ok(DB_POOL.get_or_init(|| pool))
-}
 
 /// Get the combined streets table name from environment variables
 pub fn get_combined_streets_table() -> &'static str {

@@ -1,9 +1,6 @@
 use once_cell::sync::OnceCell;
 use shared::config;
-use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
-use std::time::Duration;
 
-static DB_POOL: OnceCell<Pool<Postgres>> = OnceCell::new();
 static STREETS_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static ADDRESSES_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static LOCALIZED_TAGS_TABLE_NAME: OnceCell<String> = OnceCell::new();
@@ -79,78 +76,10 @@ pub fn get_full_osm_street_names_view() -> String {
     )
 }
 
-/// Create a database connection pool
-pub async fn get_pool() -> &'static Pool<Postgres> {
-    DB_POOL.get_or_init(|| {
-        let connection_string = get_connection_string();
-
-        PgPoolOptions::new()
-            .max_connections(10)
-            .acquire_timeout(Duration::from_secs(10))
-            .connect_lazy(&connection_string)
-            .expect("Failed to create database connection pool")
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::env;
-
-    #[tokio::test]
-    async fn test_get_pool_from_env_vars() {
-        // Backup existing env vars
-        let original_host = env::var("DB_HOST").ok();
-        let original_port = env::var("DB_PORT").ok();
-        let original_user = env::var("DB_USER").ok();
-        let original_password = env::var("DB_PASSWORD").ok();
-        let original_name = env::var("DB_NAME").ok();
-        let original_schema = env::var("DB_OPENSTREETMAP_SCHEMA").ok();
-
-        // Set test env vars
-        env::set_var("DB_HOST", "testhost");
-        env::set_var("DB_PORT", "5433");
-        env::set_var("DB_USER", "testuser");
-        env::set_var("DB_PASSWORD", "testpass");
-        env::set_var("DB_NAME", "testdb");
-        env::set_var("DB_OPENSTREETMAP_SCHEMA", "testschema");
-        env::remove_var("DATABASE_URL"); // Make sure we don't use this
-
-        // We don't actually want to connect to a DB in tests
-        // We'll verify our test setup was applied correctly
-        assert_eq!(env::var("DB_HOST").unwrap(), "testhost");
-        assert_eq!(env::var("DB_PORT").unwrap(), "5433");
-        assert_eq!(env::var("DB_USER").unwrap(), "testuser");
-        assert_eq!(env::var("DB_PASSWORD").unwrap(), "testpass");
-        assert_eq!(env::var("DB_NAME").unwrap(), "testdb");
-        assert_eq!(env::var("DB_OPENSTREETMAP_SCHEMA").unwrap(), "testschema");
-
-        // Restore original env vars
-        match original_host {
-            Some(val) => env::set_var("DB_HOST", val),
-            None => env::remove_var("DB_HOST"),
-        }
-        match original_port {
-            Some(val) => env::set_var("DB_PORT", val),
-            None => env::remove_var("DB_PORT"),
-        }
-        match original_user {
-            Some(val) => env::set_var("DB_USER", val),
-            None => env::remove_var("DB_USER"),
-        }
-        match original_password {
-            Some(val) => env::set_var("DB_PASSWORD", val),
-            None => env::remove_var("DB_PASSWORD"),
-        }
-        match original_name {
-            Some(val) => env::set_var("DB_NAME", val),
-            None => env::remove_var("DB_NAME"),
-        }
-        match original_schema {
-            Some(val) => env::set_var("DB_OPENSTREETMAP_SCHEMA", val),
-            None => env::remove_var("DB_OPENSTREETMAP_SCHEMA"),
-        }
-    }
 
     #[test]
     fn test_get_table_names() {
