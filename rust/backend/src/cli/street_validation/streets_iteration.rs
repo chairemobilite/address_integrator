@@ -17,7 +17,7 @@ use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
 use crate::cli::street_validation::utils::display::{
-    display_potential_matches, display_search_links, display_street_components,
+    address_counts_text, display_potential_matches, display_search_links, display_street_components,
 };
 
 /// Analyze street names and display results with interactive prompts
@@ -208,32 +208,8 @@ pub async fn iterate_for_validation(
             .collect::<Vec<_>>()
             .join("|");
 
-        // Get address counts for current street if available
-        let mut address_count_info = Vec::new();
-
-        // Check RQA address count
-        if sources.iter().any(|s| s == "RQA") {
-            if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized1) {
-                if let Some(count) = rqa_street.address_count {
-                    address_count_info.push(format!("RQA:{}", count));
-                }
-            }
-        }
-
-        // Check DGEQ address count
-        if sources.iter().any(|s| s == "DGEQ") {
-            if let Some(dgeq_street) = all_streets_by_data_source.dgeq.get(normalized1) {
-                if let Some(count) = dgeq_street.address_count {
-                    address_count_info.push(format!("DGEQ:{}", count));
-                }
-            }
-        }
-
-        let address_count_text = if !address_count_info.is_empty() {
-            format!(" [{}]", address_count_info.join(","))
-        } else {
-            String::new()
-        };
+        let address_count_text =
+            address_counts_text(normalized1, &sources, &all_streets_by_data_source);
 
         println!(
             "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",

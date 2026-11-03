@@ -454,38 +454,10 @@ pub fn display_potential_matches(
             find_original_name_with_priority(normalized2, all_parsed_streets_by_data_source);
         let display_original_name = prioritized_name.as_deref().unwrap_or(normalized2);
 
-        // Get address counts for RQA and DGEQ sources if available
-        let address_counts_text = if match_sources.iter().any(|s| s == "RQA")
-            || match_sources.iter().any(|s| s == "DGEQ")
-        {
-            let mut counts = Vec::new();
-
-            // Check RQA address count
-            if match_sources.iter().any(|s| s == "RQA") {
-                if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized2) {
-                    if let Some(count) = rqa_street.address_count {
-                        counts.push(format!("RQA:{}", count));
-                    }
-                }
-            }
-
-            // Check DGEQ address count
-            if match_sources.iter().any(|s| s == "DGEQ") {
-                if let Some(dgeq_street) = all_streets_by_data_source.dgeq.get(normalized2) {
-                    if let Some(count) = dgeq_street.address_count {
-                        counts.push(format!("DGEQ:{}", count));
-                    }
-                }
-            }
-
-            if !counts.is_empty() {
-                format!(" [{}]", counts.join(",")).cyan().to_string()
-            } else {
-                String::new()
-            }
-        } else {
-            String::new()
-        };
+        let address_counts_text =
+            address_counts_text(normalized2, &match_sources, all_streets_by_data_source)
+                .cyan()
+                .to_string();
 
         // Format the line differently based on match strength
         let formatted_name = if is_strong_match {
@@ -533,6 +505,39 @@ pub fn display_potential_matches(
     }
 
     displayed_count
+}
+
+/// Address counts of the RQA and DGEQ sources of a street, e.g. " [RQA:12,DGEQ:10]", empty without counts
+pub fn address_counts_text(
+    normalized: &str,
+    sources: &[String],
+    all_streets_by_data_source: &AllStreetsByDataSource,
+) -> String {
+    let has = |source: &str| sources.iter().any(|s| s == source);
+    let counts: Vec<String> = [
+        (
+            "RQA",
+            has("RQA")
+                .then(|| all_streets_by_data_source.rqa.get(normalized))
+                .flatten()
+                .and_then(|s| s.address_count),
+        ),
+        (
+            "DGEQ",
+            has("DGEQ")
+                .then(|| all_streets_by_data_source.dgeq.get(normalized))
+                .flatten()
+                .and_then(|s| s.address_count),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(source, count)| count.map(|count| format!("{source}:{count}")))
+    .collect();
+    if counts.is_empty() {
+        String::new()
+    } else {
+        format!(" [{}]", counts.join(","))
+    }
 }
 
 /// Display search links for the current street
@@ -612,5 +617,52 @@ pub fn display_search_links(
         // Show the coordinates themselves
         println!("      • Coordinates: {:.6},{:.6}", lat, lon);
         println!();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::dgeq::queries::DgeqStreet;
+    use crate::db::rqa::queries::RqaStreet;
+
+    #[test]
+    fn test_address_counts_text() {
+        let street = "rue des pins".to_string();
+        let mut streets = AllStreetsByDataSource::default();
+        streets.rqa.insert(
+            street.clone(),
+            RqaStreet {
+                municipality_code: 1,
+                street_name: street.clone(),
+                address_ids: None,
+                address_count: Some(12),
+                latitude: None,
+                longitude: None,
+            },
+        );
+        streets.dgeq.insert(
+            street.clone(),
+            DgeqStreet {
+                municipality_code: 1,
+                street_name: street.clone(),
+                dgeq_odonym_no_sequence: 1,
+                address_count: Some(10),
+            },
+        );
+        let cases: [(&[&str], &str); 4] = [
+            (&[], ""),
+            (&["RQA"], " [RQA:12]"),
+            (&["DGEQ", "OSM"], " [DGEQ:10]"),
+            (&["RQA", "DGEQ"], " [RQA:12,DGEQ:10]"),
+        ];
+        for (sources, expected) in cases {
+            let sources: Vec<String> = sources.iter().map(|s| s.to_string()).collect();
+            assert_eq!(
+                address_counts_text(&street, &sources, &streets),
+                expected,
+                "{sources:?}"
+            );
+        }
     }
 }

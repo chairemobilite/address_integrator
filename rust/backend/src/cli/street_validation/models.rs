@@ -1,6 +1,7 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
+use crate::cli::street_validation::utils::display::address_counts_text;
 use crate::db::dgeq::queries::DgeqStreet;
 use crate::db::openstreetmap::queries::OsmStreet;
 use crate::db::property_registry::queries::PropertyRegistryStreet;
@@ -240,9 +241,6 @@ pub async fn display_street_info(
         .collect::<Vec<_>>()
         .join("|");
 
-    // Get address counts for current street if available
-    let mut address_count_info = Vec::new();
-
     // Get coordinates from RQA data if available
     let rqa_coordinates = all_streets_by_data_source
         .rqa
@@ -254,33 +252,11 @@ pub async fn display_street_info(
             },
         );
 
-    // Check RQA address count
-    if sources.iter().any(|s| s == "RQA") {
-        if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized) {
-            if let Some(count) = rqa_street.address_count {
-                address_count_info.push(format!("RQA:{}", count));
-            }
-        }
-    }
-
     // TODO: Could extend coordinate support to other data sources:
     // - OpenStreetMap has geometry data that could provide coordinates
     // - Property Registry will have associated nodes with geometry
 
-    // Check DGEQ address count
-    if sources.iter().any(|s| s == "DGEQ") {
-        if let Some(dgeq_street) = all_streets_by_data_source.dgeq.get(normalized) {
-            if let Some(count) = dgeq_street.address_count {
-                address_count_info.push(format!("DGEQ:{}", count));
-            }
-        }
-    }
-
-    let address_count_text = if !address_count_info.is_empty() {
-        format!(" [{}]", address_count_info.join(","))
-    } else {
-        String::new()
-    };
+    let address_count_text = address_counts_text(normalized, &sources, &all_streets_by_data_source);
 
     // Display street header
     if let Some((current, total)) = iteration_info {
