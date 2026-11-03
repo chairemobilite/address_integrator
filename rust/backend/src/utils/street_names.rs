@@ -446,7 +446,7 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         if let Some(stripped) = remaining_text.strip_prefix(&pattern) {
             if !stripped.is_empty() {
                 determinant = Some(det.to_string());
-                determinant_normalized = Some(normalize_street_name(&det.to_string(), false));
+                determinant_normalized = Some(normalize_street_name(det.as_ref(), false));
                 remaining_text = stripped.to_string();
 
                 // Create the normalized pattern to strip (with space if determinant doesn't end with apostrophe)
@@ -475,7 +475,7 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         municipality_code,
         original: original_name.to_string(),
         corrected: corrected_name,
-        normalized: normalized,
+        normalized,
         generic,
         generic_normalized,
         specific,

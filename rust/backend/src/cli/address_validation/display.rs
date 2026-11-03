@@ -395,9 +395,7 @@ fn display_address_row(result: &AddressValidationResult, will_be_saved: bool, st
 
     let suffix_display = result
         .address
-        .civic_number_suffix
-        .as_ref()
-        .map(|s| s.as_str())
+        .civic_number_suffix.as_deref()
         .unwrap_or("-");
 
     let street_name_display = street_name;
@@ -469,9 +467,7 @@ fn display_filtered_address_row(
         .unwrap_or_else(|| "-".to_string());
 
     let suffix_display = addr
-        .civic_number_suffix
-        .as_ref()
-        .map(|s| s.as_str())
+        .civic_number_suffix.as_deref()
         .unwrap_or("-");
 
     let street_name_display = street_name;

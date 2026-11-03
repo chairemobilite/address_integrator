@@ -97,7 +97,7 @@ where
 
     match point {
         Some(point) => {
-            let geometry = Geometry::Point(point.clone());
+            let geometry = Geometry::Point(*point);
             geojson::ser::serialize_geometry(&geometry, serializer)
         }
         None => serializer.serialize_none(),

@@ -11,7 +11,7 @@ pub fn get_sorted_streets_in_all_sources_and_with_missing_sources(
 
     for normalized in all_normalizeds {
         let mut present_in_all = true;
-        for (data_source_name, _) in all_parsed_streets_by_data_source {
+        for data_source_name in all_parsed_streets_by_data_source.keys() {
             if !all_parsed_streets_by_data_source
                 .get(data_source_name)
                 .unwrap()

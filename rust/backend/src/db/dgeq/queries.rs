@@ -61,7 +61,7 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
     );
 
     let search_pattern = format!("{}%", search_term);
-    let exact_pattern = format!("{}", search_term);
+    let exact_pattern = search_term.to_string();
 
     let rows = sqlx::query(&query)
         .bind(&search_pattern)

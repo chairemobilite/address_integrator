@@ -54,7 +54,7 @@ pub async fn fetch_osm_streets_by_municipality_code(
     // Convert database types to shared types using From trait
     let streets = streets_db
         .into_iter()
-        .map(|db| OsmStreetWithIdAndTags::from(db))
+        .map(OsmStreetWithIdAndTags::from)
         .collect();
 
     Ok(streets)

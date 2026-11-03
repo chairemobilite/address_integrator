@@ -162,7 +162,7 @@ pub async fn process_street_validation_with_filter(
 
     if let Some(canada_post_client) = canada_post_client {
         const CHUNK_SIZE: usize = 10;
-        let total_chunks = (total_addresses + CHUNK_SIZE - 1) / CHUNK_SIZE;
+        let total_chunks = total_addresses.div_ceil(CHUNK_SIZE);
 
         if total_addresses > 0 {
             println!(

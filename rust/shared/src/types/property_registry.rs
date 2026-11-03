@@ -30,7 +30,7 @@ where
 {
     match point {
         Some(pt) => {
-            let geom = geo_types::Geometry::Point(pt.clone());
+            let geom = geo_types::Geometry::Point(*pt);
             geojson::ser::serialize_geometry(&geom, serializer)
         }
         None => serializer.serialize_none(),

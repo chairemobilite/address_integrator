@@ -14,7 +14,7 @@ use shared::types::property_registry::{DbPropertyRegistryRecord, PropertyRegistr
 pub fn from_db(db_record: &DbPropertyRegistryRecord) -> PropertyRegistryRecord {
     PropertyRegistryRecord {
         id_provinc: db_record.id_provinc.clone(),
-        geog: db_record.geog.clone(),
+        geog: db_record.geog,
         is_new: db_record.is_new,
         date_entree: db_record.date_entree,
         anrole: db_record.anrole,
@@ -107,7 +107,7 @@ pub fn to_db(record: &PropertyRegistryRecord) -> DbPropertyRegistryRecord {
         addresses_count: record.addresses_count,
         is_in_od_montreal: record.is_in_od_montreal,
         is_ignored: record.is_ignored,
-        geog: record.geog.clone(),
+        geog: record.geog,
     }
 }
 

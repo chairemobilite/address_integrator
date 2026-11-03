@@ -237,7 +237,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
         println!("Extracted polygon with {} points", coordinates.len());
         (
-            build_streets_query_by_polygons(&[coordinates.clone()]),
+            build_streets_query_by_polygons(std::slice::from_ref(&coordinates)),
             build_addresses_query_by_polygons(&[coordinates]),
         )
     } else {
@@ -306,11 +306,11 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         if options.truncate && !options.dry_run {
             if let Some(municipality_code) = options.municipality_code {
                 // Municipality-specific deletion (delete only data for this municipality)
-                delete_data_for_municipality_code(&pool, &schema, &tables, municipality_code)
+                delete_data_for_municipality_code(pool, &schema, &tables, municipality_code)
                     .await?;
             } else {
                 // Global truncation (clear entire tables)
-                truncate_tables(&pool, &schema, &tables).await?;
+                truncate_tables(pool, &schema, &tables).await?;
             }
         }
     }
@@ -959,7 +959,7 @@ async fn insert_addresses_batch(
             .bind(&record.osm_id)
             .bind(&record.element_type)
             .bind(record.element_id)
-            .bind(&record.municipality_code)
+            .bind(record.municipality_code)
             .bind(&record.entrance)
             .bind(&record.routing_entrance)
             .bind(&record.housenumber)
@@ -1017,7 +1017,7 @@ fn read_geojson_polygon(file_path: &str) -> Result<Vec<(f64, f64)>> {
             if let Some(geometry) = feature["geometry"].as_object() {
                 if geometry["type"].as_str() == Some("Polygon") {
                     if let Some(coords) = geometry["coordinates"].as_array() {
-                        if let Some(outer_ring) = coords.get(0).and_then(|c| c.as_array()) {
+                        if let Some(outer_ring) = coords.first().and_then(|c| c.as_array()) {
                             // Extract coordinates from outer ring
                             for point in outer_ring {
                                 if let (Some(lon), Some(lat)) =
@@ -1041,7 +1041,7 @@ fn read_geojson_polygon(file_path: &str) -> Result<Vec<(f64, f64)>> {
         if let Some(geometry) = geojson["geometry"].as_object() {
             if geometry["type"].as_str() == Some("Polygon") {
                 if let Some(coords) = geometry["coordinates"].as_array() {
-                    if let Some(outer_ring) = coords.get(0).and_then(|c| c.as_array()) {
+                    if let Some(outer_ring) = coords.first().and_then(|c| c.as_array()) {
                         // Extract coordinates from outer ring
                         for point in outer_ring {
                             if let (Some(lon), Some(lat)) = (point[0].as_f64(), point[1].as_f64()) {
@@ -1056,7 +1056,7 @@ fn read_geojson_polygon(file_path: &str) -> Result<Vec<(f64, f64)>> {
     // Check if it's a direct Polygon
     else if geojson["type"].as_str() == Some("Polygon") {
         if let Some(coords) = geojson["coordinates"].as_array() {
-            if let Some(outer_ring) = coords.get(0).and_then(|c| c.as_array()) {
+            if let Some(outer_ring) = coords.first().and_then(|c| c.as_array()) {
                 // Extract coordinates from outer ring
                 for point in outer_ring {
                     if let (Some(lon), Some(lat)) = (point[0].as_f64(), point[1].as_f64()) {
@@ -1081,7 +1081,7 @@ fn parse_housenumber_and_units(
 ) -> (Vec<String>, Vec<String>, bool) {
     // Get housenumbers by splitting by commas or semicolons
     let housenumbers: Vec<String> = housenumber_str
-        .split(|c| c == ',' || c == ';')
+        .split([',', ';'])
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
@@ -1096,7 +1096,7 @@ fn parse_housenumber_and_units(
     // For single housenumber with empty/non-empty units, we need special handling
     if housenumbers.len() == 1 {
         // Split the units string and create the initial units list
-        let parts: Vec<&str> = unit_str.split(|c| c == ',' || c == ';').collect();
+        let parts: Vec<&str> = unit_str.split([',', ';']).collect();
 
         // Create unit entries, preserving empty strings (which will become NULL)
         let mut units: Vec<String> = Vec::new();
@@ -1126,7 +1126,7 @@ fn parse_housenumber_and_units(
 
     // For multiple housenumbers
     let raw_units: Vec<String> = unit_str
-        .split(|c| c == ',' || c == ';')
+        .split([',', ';'])
         .map(|s| s.trim().to_string())
         .collect();
 

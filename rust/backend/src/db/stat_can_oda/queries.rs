@@ -99,7 +99,7 @@ pub async fn search_streets_by_pattern(
         ORDER BY street_name
         {}
         "#,
-        oda_street_names_view, &where_clause, limit_clause
+        oda_street_names_view, where_clause, limit_clause
     );
 
     let search_pattern = format!("%{}%", name_pattern);

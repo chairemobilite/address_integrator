@@ -155,9 +155,7 @@ pub fn create_progress_bar(total_lines: u64, prefix: &str) -> ProgressBar {
     let pb = ProgressBar::new(total_lines);
     pb.set_style(
         ProgressStyle::default_bar()
-            .template(&format!(
-                "{{prefix:.bold}} [{{bar:40.cyan/blue}}] {{pos}}/{{len}} ({{percent}}%) {{eta}} {{msg}}"
-            ))
+            .template(&"{prefix:.bold} [{bar:40.cyan/blue}] {pos}/{len} ({percent}%) {eta} {msg}".to_string())
             .unwrap()
             .progress_chars("█▇▆▅▄▃▂▁  "),
     );

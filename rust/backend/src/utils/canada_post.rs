@@ -277,7 +277,7 @@ impl CanadaPostClient {
                         && (full_description.is_none()
                             || full_description
                                 .as_ref()
-                                .map_or(true, |d| d.trim().is_empty() || !d.contains("QC")))
+                                .is_none_or(|d| d.trim().is_empty() || !d.contains("QC")))
                     {
                         eprintln!(
                             "⚠️  Canada Post Warning: Incomplete response detected. Street address: '{}', Description: '{:?}'. This may be a temporary Canada Post API issue - the description field is missing municipality/postal information.",
@@ -604,7 +604,7 @@ impl CanadaPostClient {
                             || item
                                 .description
                                 .as_ref()
-                                .map_or(true, |d| d.trim().is_empty() || !d.contains("QC")))
+                                .is_none_or(|d| d.trim().is_empty() || !d.contains("QC")))
                     {
                         eprintln!(
                             "⚠️  Canada Post Warning: Incomplete response detected. Street address: '{}', Description: '{:?}'. This may be a temporary Canada Post API issue - the description field is missing municipality/postal information.",

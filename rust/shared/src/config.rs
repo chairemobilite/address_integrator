@@ -37,7 +37,7 @@ static SAINT_REGEXES: Lazy<[Regex; 12]> = Lazy::new(|| {
 // Pre-compile regexes for number suffixes
 static NUMBER_SUFFIX_REGEX_MAP: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| {
     let mut map = HashMap::new();
-    for (original, _replacement) in REPLACE_NUMBER_SUFFIXES_MAP.iter() {
+    for original in REPLACE_NUMBER_SUFFIXES_MAP.keys() {
         let pattern = format!(r"(?i)(\d+){}(\s|$)", regex::escape(original));
         if let Ok(regex) = Regex::new(&pattern) {
             map.insert(*original, regex);
@@ -49,7 +49,7 @@ static NUMBER_SUFFIX_REGEX_MAP: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|
 // Pre-compile regexes for orientation standardization
 static ORIENTATION_REGEX_MAP: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| {
     let mut map = HashMap::new();
-    for (original, _replacement) in REPLACE_ORIENTATIONS_MAP.iter() {
+    for original in REPLACE_ORIENTATIONS_MAP.keys() {
         let pattern = format!(r"(?i)(\s){}$", regex::escape(original));
         if let Ok(regex) = Regex::new(&pattern) {
             map.insert(*original, regex);
@@ -810,12 +810,12 @@ pub fn get_env_value(key: &str, default: &str) -> String {
         // Try TEST_<key> first
         let test_key = format!("TEST_{}", key);
         match env::var(&test_key) {
-            Ok(value) => return value,
+            Ok(value) => value,
             Err(_) => {
                 // Fall back to regular key
                 match env::var(key) {
-                    Ok(value) => return value,
-                    Err(_) => return default.to_string(),
+                    Ok(value) => value,
+                    Err(_) => default.to_string(),
                 }
             }
         }

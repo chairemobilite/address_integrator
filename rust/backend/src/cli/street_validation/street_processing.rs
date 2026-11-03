@@ -73,8 +73,7 @@ pub async fn process_perfect_matches(
     );
 
     let mut sorted_normalizeds_with_all_sources: Vec<String> = normalizeds_with_all_sources
-        .iter()
-        .map(|s| s.clone())
+        .iter().cloned()
         .collect();
     sorted_normalizeds_with_all_sources.sort();
 

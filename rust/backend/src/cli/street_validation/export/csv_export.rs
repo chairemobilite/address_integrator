@@ -20,12 +20,12 @@ pub fn export_to_csv(
         tmp_dir, municipality_code
     );
     let mut pr_writer = Writer::from_path(&pr_filename)?;
-    pr_writer.write_record(&["original_name", "normalized"])?;
-    for (_, parsed_street) in all_parsed_streets_by_data_source
+    pr_writer.write_record(["original_name", "normalized"])?;
+    for parsed_street in all_parsed_streets_by_data_source
         .get("Property Registry")
-        .unwrap_or(&HashMap::new())
+        .unwrap_or(&HashMap::new()).values()
     {
-        pr_writer.write_record(&[&parsed_street.original, &parsed_street.normalized])?;
+        pr_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
     pr_writer.flush()?;
 
@@ -34,52 +34,52 @@ pub fn export_to_csv(
         tmp_dir, municipality_code
     );
     let mut odonym_writer = Writer::from_path(&odonym_filename)?;
-    odonym_writer.write_record(&["original_name", "normalized"])?;
-    for (_, parsed_street) in all_parsed_streets_by_data_source
+    odonym_writer.write_record(["original_name", "normalized"])?;
+    for parsed_street in all_parsed_streets_by_data_source
         .get("Quebec Odonyms")
-        .unwrap_or(&HashMap::new())
+        .unwrap_or(&HashMap::new()).values()
     {
-        odonym_writer.write_record(&[&parsed_street.original, &parsed_street.normalized])?;
+        odonym_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
     odonym_writer.flush()?;
 
     let osm_filename = format!("{}/{}_streets_osm.csv", tmp_dir, municipality_code);
     let mut osm_writer = Writer::from_path(&osm_filename)?;
-    osm_writer.write_record(&["original_name", "normalized"])?;
-    for (_, parsed_street) in all_parsed_streets_by_data_source
+    osm_writer.write_record(["original_name", "normalized"])?;
+    for parsed_street in all_parsed_streets_by_data_source
         .get("OpenStreetMap")
-        .unwrap_or(&HashMap::new())
+        .unwrap_or(&HashMap::new()).values()
     {
-        osm_writer.write_record(&[&parsed_street.original, &parsed_street.normalized])?;
+        osm_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
     osm_writer.flush()?;
 
     let stat_can_oda_filename =
         format!("{}/{}_streets_stat_can_oda.csv", tmp_dir, municipality_code);
     let mut stat_can_oda_writer = Writer::from_path(&stat_can_oda_filename)?;
-    stat_can_oda_writer.write_record(&["original_name", "normalized"])?;
-    for (_, parsed_street) in all_parsed_streets_by_data_source
+    stat_can_oda_writer.write_record(["original_name", "normalized"])?;
+    for parsed_street in all_parsed_streets_by_data_source
         .get("Statistics Canada ODA")
-        .unwrap_or(&HashMap::new())
+        .unwrap_or(&HashMap::new()).values()
     {
-        stat_can_oda_writer.write_record(&[&parsed_street.original, &parsed_street.normalized])?;
+        stat_can_oda_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
     stat_can_oda_writer.flush()?;
 
     let dgeq_filename = format!("{}/{}_streets_dgeq.csv", tmp_dir, municipality_code);
     let mut dgeq_writer = Writer::from_path(&dgeq_filename)?;
-    dgeq_writer.write_record(&["original_name", "normalized"])?;
-    for (_, parsed_street) in all_parsed_streets_by_data_source
+    dgeq_writer.write_record(["original_name", "normalized"])?;
+    for parsed_street in all_parsed_streets_by_data_source
         .get("DGEQ")
-        .unwrap_or(&HashMap::new())
+        .unwrap_or(&HashMap::new()).values()
     {
-        dgeq_writer.write_record(&[&parsed_street.original, &parsed_street.normalized])?;
+        dgeq_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
     dgeq_writer.flush()?;
 
     let rqa_filename = format!("{}/{}_streets_rqa.csv", tmp_dir, municipality_code);
     let mut rqa_writer = Writer::from_path(&rqa_filename)?;
-    rqa_writer.write_record(&[
+    rqa_writer.write_record([
         "original_name",
         "normalized",
         "latitude",
@@ -110,7 +110,7 @@ pub fn export_to_csv(
                 ("".to_string(), "".to_string(), "".to_string())
             };
 
-        rqa_writer.write_record(&[
+        rqa_writer.write_record([
             &parsed_street.original,
             &parsed_street.normalized,
             &lat_str,

@@ -334,9 +334,9 @@ async fn fetch_dgeq_addresses(
         .await?;
 
     let mut addresses = Vec::new();
-    for (_row_idx, row) in rows.iter().enumerate() {
+    for row in rows.iter() {
         if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
-            let unit_number: Option<i32> = match extract_unit_number(&row) {
+            let unit_number: Option<i32> = match extract_unit_number(row) {
                 Ok(unit) => unit,
                 Err(e) => {
                     return Err(e.into());

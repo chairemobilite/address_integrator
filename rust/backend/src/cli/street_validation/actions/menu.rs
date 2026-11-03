@@ -426,7 +426,7 @@ pub async fn process_custom_street_edit_action(
 
             // Display matches for this street
             if !potential_matches.is_empty() {
-                let header_text = format!("\n--- Potential matches ---");
+                let header_text = "\n--- Potential matches ---".to_string();
                 println!("{}", header_text);
 
                 // Display matches using the helper function
@@ -441,7 +441,7 @@ pub async fn process_custom_street_edit_action(
 
             // Display menu options (exclude custom street edit to avoid recursion)
             println!("\n--- Actions for Custom Street ---");
-            for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+            for &item in STREET_VARIANT_MENU_ITEMS.iter() {
                 // Skip the custom street edit option to avoid recursion
                 if !item.contains("edit a custom street") {
                     println!("  {}", item);
@@ -480,13 +480,12 @@ pub async fn process_custom_street_edit_action(
                                 println!("\n  {} Cancelled", "↩️".yellow());
                                 break Ok("cancel".to_string());
                             }
-                            KeyCode::Backspace => {
-                                if !action_input.is_empty() {
+                            KeyCode::Backspace
+                                if !action_input.is_empty() => {
                                     action_input.pop();
                                     print!("\x08 \x08"); // Backspace, space, backspace
                                     io::stdout().flush()?;
                                 }
-                            }
                             _ => {} // Ignore other keys
                         }
                     }
@@ -715,7 +714,7 @@ pub async fn get_user_action(
 
         // Smart input handling: wait for Enter if user types a digit, immediate for letters
         let input = loop {
-            if let Ok(_) = terminal::enable_raw_mode() {
+            if terminal::enable_raw_mode().is_ok() {
                 if let Ok(Event::Key(key_event)) = event::read() {
                     terminal::disable_raw_mode()?;
 

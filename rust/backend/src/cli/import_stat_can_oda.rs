@@ -132,7 +132,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
                             }
                         },
                         Err(_) => {
-                            let err = format!("Table existence check timed out after 5 seconds");
+                            let err = "Table existence check timed out after 5 seconds".to_string();
                             println!("{}", err.red());
                             return Err(anyhow::anyhow!(err));
                         }
@@ -224,7 +224,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         dry_run || skip_db,         // Treat skip_db the same as dry_run
         &table_name,
         &schema,
-        db_pool.map(|p| p.clone()), // Clone the pool reference to pass ownership
+        db_pool, // Clone the pool reference to pass ownership
     )
     .await?;
 

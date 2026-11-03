@@ -520,7 +520,7 @@ async fn insert_streets_batch(
             .bind(&record.osm_id)
             .bind(&record.element_type)
             .bind(record.element_id)
-            .bind(&record.municipality_code)
+            .bind(record.municipality_code)
             .bind(&record.highway)
             .bind(&record.name)
             .bind(&record.name_left)

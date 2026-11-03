@@ -286,7 +286,7 @@ pub async fn run_street_validator_cli(
 
     // Find streets present in all sources
     let mut all_normalizeds: HashSet<String> = HashSet::new();
-    for (_data_source_name, parsed_streets) in &all_parsed_streets_by_data_source {
+    for parsed_streets in all_parsed_streets_by_data_source.values() {
         all_normalizeds.extend(parsed_streets.keys().cloned());
     }
 

@@ -232,12 +232,12 @@ pub async fn display_street_info(
     };
 
     // Get sources for this street
-    let sources = get_sources_for_normalized(&normalized, &all_parsed_streets_by_data_source);
+    let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
     let is_in_all_sources = sources.len() >= 6; // Assuming 6 total data sources
 
     let sources_abbrev_for_display = sources
         .iter()
-        .map(|source| get_abbreviation_from_normal(&source.as_str()).unwrap())
+        .map(|source| get_abbreviation_from_normal(source.as_str()).unwrap())
         .collect::<Vec<_>>()
         .join("|");
 
@@ -256,7 +256,7 @@ pub async fn display_street_info(
     // - OpenStreetMap has geometry data that could provide coordinates
     // - Property Registry will have associated nodes with geometry
 
-    let address_count_text = address_counts_text(normalized, &sources, &all_streets_by_data_source);
+    let address_count_text = address_counts_text(normalized, &sources, all_streets_by_data_source);
 
     // Display street header
     if let Some((current, total)) = iteration_info {
@@ -287,7 +287,7 @@ pub async fn display_street_info(
     display_search_links(&parsed_street.original, municipality_name, rqa_coordinates);
 
     // Display street components
-    display_street_components(&parsed_street);
+    display_street_components(parsed_street);
 
     // Show alt_names if available for OpenStreetMap streets
     if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized) {
@@ -348,7 +348,7 @@ pub fn display_menu_with_current_status(
     }
 
     // Display menu items, underlining current actions
-    for (_, &item) in STREET_VARIANT_MENU_ITEMS.iter().enumerate() {
+    for &item in STREET_VARIANT_MENU_ITEMS.iter() {
         let should_underline = match item {
             s if s.contains("(k)") && current_actions.contains("keep") => true,
             s if s.contains("(r/#)") && current_actions.contains("replace") => true,

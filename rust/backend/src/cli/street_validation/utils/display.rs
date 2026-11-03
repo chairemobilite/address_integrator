@@ -17,7 +17,7 @@ use shared::types::parsed_street::ParsedStreet;
 /// Display street components with colored separators
 pub fn display_street_components(parsed_street: &ParsedStreet) {
     // Name with normalized
-    print!("\n");
+    println!();
 
     // Parts not normalized
 
@@ -82,7 +82,7 @@ pub fn display_street_components(parsed_street: &ParsedStreet) {
         print!("{}", "disc".dimmed().italic());
     }
 
-    println!("");
+    println!();
 }
 
 pub fn display_pre_validation_stats(
@@ -133,7 +133,7 @@ pub fn display_pre_validation_stats(
     println!();
     println!("   Street Component Format:");
     println!(
-        "      {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        "      {}{}{}{}{}{}{}{}{}{}{}{}{}\n      Example: 3e Rang de la Gouttière Nord (Sept-Îles): {}{}{}{}{}{}{}{}{}{}{}{}{}",
         "GENERIC".cyan(),
         " | ".dimmed(),
         "DETERMINANT".magenta(),
@@ -147,7 +147,6 @@ pub fn display_pre_validation_stats(
         "ORIENTATION".blue(),
         " | ".dimmed(),
         "DISCRIMINATOR".orange(),
-        "\n      Example: 3e Rang de la Gouttière Nord (Sept-Îles): ",
         "Rang".cyan(),
         " | ".dimmed(),
         "de la".magenta(),
@@ -266,8 +265,7 @@ pub fn display_streets_in_all_sources(
     normalizeds_with_existing_combined: &HashSet<String>,
 ) {
     let mut sorted_normalizeds_with_all_sources: Vec<String> = normalizeds_with_all_sources
-        .iter()
-        .map(|s| s.clone())
+        .iter().cloned()
         .collect();
     sorted_normalizeds_with_all_sources.sort();
 
@@ -295,8 +293,7 @@ pub fn display_streets_missing_from_at_least_one_source(
     normalizeds_with_existing_combined: &HashSet<String>,
 ) {
     let mut sorted_normalizeds_with_missing_sources: Vec<String> = normalizeds_with_missing_sources
-        .iter()
-        .map(|s| s.clone())
+        .iter().cloned()
         .collect();
     sorted_normalizeds_with_missing_sources.sort();
 

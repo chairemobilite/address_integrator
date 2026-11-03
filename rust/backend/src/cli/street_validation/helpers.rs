@@ -27,13 +27,10 @@ pub fn get_sources_for_normalized(
 /// Returns 100.0 if numbers match exactly, 0.0 if they don't match, or 0.0 if either doesn't have a number
 pub fn calculate_number_similarity(street1: &ParsedStreet, street2: &ParsedStreet) -> i16 {
     match (street1.number, street2.number) {
-        (Some(num1), Some(num2)) => {
-            if num1 == num2 {
+        (Some(num1), Some(num2))
+            if num1 == num2 => {
                 100
-            } else {
-                0
             }
-        }
         _ => 0,
     }
 }
@@ -297,22 +294,22 @@ pub fn categorize_normalizeds(
         let mut has_missing_discriminator = false;
         let mut has_all_sources = false;
 
-        if existing_combined_group.is_ignored(&normalized) {
+        if existing_combined_group.is_ignored(normalized) {
             is_ignored = true;
             normalizeds_to_ignore.insert(normalized.clone());
         }
 
-        if existing_combined_group.is_errored(&normalized) {
+        if existing_combined_group.is_errored(normalized) {
             is_errored = true;
             normalizeds_to_ignore.insert(normalized.clone()); // Treat errored as ignored for iteration
         }
 
-        if existing_combined_group.has_missing_discriminator(&normalized) {
+        if existing_combined_group.has_missing_discriminator(normalized) {
             has_missing_discriminator = true;
             normalizeds_to_ignore.insert(normalized.clone()); // Treat missing discriminator as ignored for iteration
         }
 
-        if existing_combined_group.has_combined(&normalized) {
+        if existing_combined_group.has_combined(normalized) {
             has_combined_data = true;
             normalizeds_with_existing_combined.insert(normalized.clone());
         }
@@ -395,11 +392,11 @@ pub fn calculate_potential_matches(
         let (specific_similarity_percentage, global_similarity_percentage) =
             if parsed_street1.number.is_some() && parsed_street2.number.is_some() {
                 // Both streets have numbers - check if they match based on number + generic
-                if numbered_streets_match_number_and_generic(&parsed_street1, &parsed_street2) {
+                if numbered_streets_match_number_and_generic(parsed_street1, parsed_street2) {
                     // Number, suffix, and generic match - calculate component-based similarity
                     let component_sim = calculate_numbered_street_component_similarity(
-                        &parsed_street1,
-                        &parsed_street2,
+                        parsed_street1,
+                        parsed_street2,
                     );
                     // Use component similarity for specific, and a weighted average with global for overall
                     let global_sim = calculate_global_similarity(parsed_street1, parsed_street2);
@@ -409,13 +406,13 @@ pub fn calculate_potential_matches(
                     (component_sim, weighted_global)
                 } else {
                     // Numbers don't match or generics differ
-                    let num_sim = calculate_number_similarity(&parsed_street1, &parsed_street2);
+                    let num_sim = calculate_number_similarity(parsed_street1, parsed_street2);
                     let global_sim = calculate_global_similarity(parsed_street1, parsed_street2);
                     (num_sim, global_sim)
                 }
             } else {
                 // At least one doesn't have a number - use standard similarity calculations
-                let spec_sim = calculate_specific_similarity(&parsed_street1, &parsed_street2);
+                let spec_sim = calculate_specific_similarity(parsed_street1, parsed_street2);
                 let global_sim = calculate_global_similarity(parsed_street1, parsed_street2);
                 (spec_sim, global_sim)
             };

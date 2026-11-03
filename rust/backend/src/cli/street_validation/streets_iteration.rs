@@ -69,7 +69,7 @@ pub async fn iterate_for_validation(
             let theme = ColorfulTheme::default();
             let selection = Select::with_theme(&theme)
                 .with_prompt("No matching issues found. What would you like to do?")
-                .items(&["Edit a custom street", "Quit"])
+                .items(["Edit a custom street", "Quit"])
                 .default(0)
                 .interact()?;
 
@@ -200,16 +200,16 @@ pub async fn iterate_for_validation(
         };
 
         // Check if this street is present in all sources
-        let sources = get_sources_for_normalized(&normalized1, &all_parsed_streets_by_data_source);
+        let sources = get_sources_for_normalized(normalized1, all_parsed_streets_by_data_source);
 
         let sources_abbrev_for_display = sources
             .iter()
-            .map(|source| get_abbreviation_from_normal(&source.as_str()).unwrap())
+            .map(|source| get_abbreviation_from_normal(source.as_str()).unwrap())
             .collect::<Vec<_>>()
             .join("|");
 
         let address_count_text =
-            address_counts_text(normalized1, &sources, &all_streets_by_data_source);
+            address_counts_text(normalized1, &sources, all_streets_by_data_source);
 
         println!(
             "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
@@ -308,7 +308,7 @@ pub async fn iterate_for_validation(
         }
 
         // Display street components
-        display_street_components(&parsed_street1);
+        display_street_components(parsed_street1);
 
         // Get coordinates from RQA data if available
         let rqa_coordinates =
@@ -342,7 +342,7 @@ pub async fn iterate_for_validation(
 
         // Display matches for this street
         if !potential_matches.is_empty() {
-            let header_text = format!("\n--- Potential matches ---");
+            let header_text = "\n--- Potential matches ---".to_string();
 
             // Use green for streets present in all sources
             if is_in_all_sources {
@@ -387,10 +387,10 @@ pub async fn iterate_for_validation(
             let action_taken = get_user_action(
                 &prompt_text,
                 &parsed_street1.original,
-                &normalized1,
+                normalized1,
                 &sources,
                 municipality_code,
-                &existing_combined_group,
+                existing_combined_group,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
                 normalizeds_to_match_with,
@@ -426,7 +426,7 @@ pub async fn iterate_for_validation(
             let (_, new_normalizeds_to_iterate, _, _, _, _) = categorize_normalizeds(
                 all_normalizeds,
                 all_parsed_streets_by_data_source,
-                &existing_combined_group,
+                existing_combined_group,
                 stop_at_all_streets,
             );
             current_normalizeds_to_iterate = new_normalizeds_to_iterate;
@@ -466,10 +466,10 @@ pub async fn iterate_for_validation(
             let action_taken = get_user_action(
                 &prompt_text,
                 &parsed_street1.original,
-                &normalized1,
+                normalized1,
                 &sources,
                 municipality_code,
-                &existing_combined_group,
+                existing_combined_group,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
                 normalizeds_to_match_with,
@@ -505,7 +505,7 @@ pub async fn iterate_for_validation(
             let (_, new_normalizeds_to_iterate, _, _, _, _) = categorize_normalizeds(
                 all_normalizeds,
                 all_parsed_streets_by_data_source,
-                &existing_combined_group,
+                existing_combined_group,
                 stop_at_all_streets,
             );
             current_normalizeds_to_iterate = new_normalizeds_to_iterate;

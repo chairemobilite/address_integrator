@@ -26,7 +26,7 @@ impl OsmId {
     }
 
     pub fn to_string(&self) -> String {
-        format!("{}/{}", self.element_type.to_string(), self.id)
+        format!("{}/{}", self.element_type, self.id)
     }
 
     pub fn from_string(s: &str) -> Option<Self> {
