@@ -285,7 +285,7 @@ cargo run --bin parse-street
 ## Documentation Files
 
 - [`README.md`](README.md) - Main project documentation with setup instructions
-- [`Methodology.md`](Methodology.md) - Address methodology (data sources, address rules)
+- [`Methodology-Addresses.md`](Methodology-Addresses.md) / [`Methodology-Addresses.fr.md`](Methodology-Addresses.fr.md) - Address methodology (data sources, address rules) (English / French)
 - [`Methodology-StreetNames.md`](Methodology-StreetNames.md) / [`Methodology-StreetNames.fr.md`](Methodology-StreetNames.fr.md) - Street names methodology: components, normalization, validation, OSM corrections (English / French)
 - CLI-specific README files in respective `rust/backend/src/cli/` directories
 - Data source setup guides in `backend/src/db/*/setup*.md` files
@@ -297,7 +297,7 @@ cargo run --bin parse-street
 ```
 address_integrator/
 ├── README.md                    # Main documentation
-├── Methodology.md              # Detailed methodology
+├── Methodology-Addresses.md    # Address methodology (and .fr.md)
 ├── backend/src/db/             # Database migrations (TypeScript)
 │   ├── combined/               # Main consolidated tables
 │   ├── dgeq/                  # DGEQ data

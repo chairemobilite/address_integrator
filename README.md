@@ -70,7 +70,7 @@ Street names in Quebec are parsed into several components to enable proper norma
 
 The Address Integrator application collects, normalizes, and consolidates street/roads and address data from multiple authoritative sources to create a comprehensive and accurate address and street name database for Quebec. By integrating these diverse data sources, the application improves address validation, geocoding, and spatial analysis capabilities.
 
-For detailed information about the data sources, normalization methodology, and validation processes, see the [Address Normalization Methodology](Methodology.md).
+For detailed information about the data sources, normalization methodology, and validation processes, see the [Address Normalization Methodology](Methodology-Addresses.md).
 
 ## Features
 

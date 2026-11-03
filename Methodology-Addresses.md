@@ -1,5 +1,7 @@
 # Address Normalization Methodology for Quebec Province
 
+[Version française](Methodology-Addresses.fr.md)
+
 The street names (components, normalization, validation across the sources and correction in
 OpenStreetMap) are described in [Methodology-StreetNames.md](Methodology-StreetNames.md).
 
@@ -46,6 +48,8 @@ OpenStreetMap) are described in [Methodology-StreetNames.md](Methodology-StreetN
 - A civic suffix is a letter, written right after the civic number (123A), or a fraction: ½ is written right after the civic number (123½), 1/2 after a space (123 1/2). In the RQA `numero_municipal_suffixe`:
     - A number is a unit: some RQA addresses have their unit in the suffix (38 and 1 for unit 1 of 38 Chemin Park in Grosse-Île, which would read 381). They are combined as units.
     - Anything else (e.g. B6, shown after a space: 123 B6) is invalid: the property registry address with this civic number is not combined until the RQA address is put by hand in the unit or the suffix, ignored or postponed.
+- RQA units are combined on the property registry point only when they share it (`Étalement Vertical` or no unit type). A unit with its own point (`Étalement Horizontal`, e.g. row houses) stays a combined address at its RQA point.
+- Differences with the MRNF addressing guide (Bonnes pratiques d'adressage): the civic suffix is glued to the number (55A, not 55 A), ½ is kept as the Unicode character and glued (38½), double letter suffixes (55AA) are invalid for now, the discriminator is in parentheses instead of brackets (Rue Principale (Fatima)), and the orientation is a separate component instead of part of the specific.
 - A property registry address whose civic letters are numbers is a range of units (38, letters 1 to 3: units 1 to 3 of 38). The units of the range not in the RQA at this civic number (2-38 when the RQA has 1-38 and 3-38) are shown in the address validation; no address is created for them.
 - Corrections to report to the RQA (numeric or invalid suffix, units of a property registry range missing in the RQA) are only exported from the address validation (« Exporter les signalements RQA ») when « À signaler au RQA » is chosen by hand on the address, with the other decision and its reason.
 - Decisions on the addresses not combined automatically (`combined_address_decisions` table), each with an optional reason. A property registry address can be ignored (not to combine, e.g. a lot without a building) or postponed. A RQA address with an invalid civic suffix can also be put in the unit or the suffix. A postponed address is to validate again later, when the data changes: under construction, or not yet in the official data (e.g. missing from the RQA). Ignored and postponed addresses are no longer listed as not combined, and are listed apart with a button to cancel the decision.

@@ -5,7 +5,7 @@
 Ce document décrit comment les odonymes d'une municipalité québécoise sont décomposés et
 normalisés, validés entre les sources, corrigés dans OpenStreetMap (OSM) et enregistrés dans
 `combined_streets`. Les adresses sont validées ensuite, avec leur propre méthodologie
-([Methodology.md](Methodology.md)).
+([Methodology-Addresses.fr.md](Methodology-Addresses.fr.md)).
 
 Un **odonyme** est le nom d'une voie de communication (rue, avenue, rang, montée, ruelle, route,
 autoroute, etc.); « nom de rue » en est le synonyme courant. Le code utilise le terme anglais _street_.

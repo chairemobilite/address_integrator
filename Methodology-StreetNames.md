@@ -4,7 +4,7 @@
 
 This document describes how the street names of a Quebec municipality are parsed and normalized,
 validated across sources, corrected in OpenStreetMap (OSM) and saved in `combined_streets`.
-Addresses are validated afterwards, with their own methodology ([Methodology.md](Methodology.md)).
+Addresses are validated afterwards, with their own methodology ([Methodology-Addresses.md](Methodology-Addresses.md)).
 
 An **odonym** (French: _odonyme_) is the name of any thoroughfare (rue, avenue, rang, montée, ruelle,
 route, autoroute, etc.); "street name" is used as its common synonym, and the code uses _street_.
