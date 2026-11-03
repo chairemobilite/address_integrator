@@ -179,11 +179,14 @@ export const sourcesByUnit = (rows: SourceRow[]): Map<string, string[]> => {
 };
 
 /**
- * Postal code with a space between its two parts (G4T6E1 becomes G4T 6E1)
+ * Postal code in uppercase with a space between its two parts (g4t6e1 becomes G4T 6E1), as
+ * `format_postal_code_with_space` in Rust; returned as is when not 6 characters
  * @param postalCode Postal code, with or without space
  */
-export const formatPostalCode = (postalCode: string): string =>
-    postalCode.replace(/\s/g, '').replace(/^(.{3})(.+)$/, '$1 $2');
+export const formatPostalCode = (postalCode: string): string => {
+    const clean = postalCode.replace(/\s/g, '').toUpperCase();
+    return clean.length === 6 ? `${clean.slice(0, 3)} ${clean.slice(3)}` : postalCode;
+};
 
 /**
  * RQA postal code of each unit of an address

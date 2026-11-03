@@ -175,6 +175,8 @@ test.each([
 test.each([
     ['without space', 'G4T6E1', 'G4T 6E1'],
     ['with a space', 'G4T 6E1', 'G4T 6E1'],
+    ['in lowercase', 'g4t6e1', 'G4T 6E1'],
+    ['not 6 characters', 'G4T6E', 'G4T6E'],
 ])('formatPostalCode %s', (_name, postalCode, expected) => {
     expect(formatPostalCode(postalCode)).toBe(expected);
 });
