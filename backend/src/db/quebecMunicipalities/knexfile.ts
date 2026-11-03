@@ -19,7 +19,7 @@ const config: { [key: string]: Knex.Config } = {
             max: 10,
         },
         migrations: {
-            tableName: 'knex_migrations_dgeq',
+            tableName: 'knex_migrations_quebec_municipalities',
             directory: './migrations',
         },
         searchPath:
