@@ -119,35 +119,16 @@ fn detect_language_context(
 
 /// Maps abbreviated orientations based on language context
 fn resolve_abbreviated_orientation(abbreviation: &str, context: LanguageContext) -> Option<String> {
-    match context {
-        LanguageContext::French => match abbreviation {
-            "n" => Some("Nord".to_string()),
-            "s" => Some("Sud".to_string()),
-            "e" => Some("Est".to_string()),
-            "o" => Some("Ouest".to_string()),
-            "w" => Some("Ouest".to_string()), // Some streets may use W for Ouest
-            "n-e" | "ne" => Some("Nord-Est".to_string()),
-            "n-o" | "no" | "nw" => Some("Nord-Ouest".to_string()),
-            "s-e" | "se" => Some("Sud-Est".to_string()),
-            "s-o" | "so" | "sw" => Some("Sud-Ouest".to_string()),
-            _ => None,
-        },
-        LanguageContext::English => match abbreviation {
-            "n" => Some("North".to_string()),
-            "s" => Some("South".to_string()),
-            "e" => Some("East".to_string()),
-            "w" => Some("West".to_string()),
-            "n-e" | "ne" => Some("Northeast".to_string()),
-            "n-w" | "nw" => Some("Northwest".to_string()),
-            "s-e" | "se" => Some("Southeast".to_string()),
-            "s-w" | "sw" => Some("Southwest".to_string()),
-            _ => None,
-        },
-        LanguageContext::Ambiguous => {
-            // Default to French for Quebec
-            resolve_abbreviated_orientation(abbreviation, LanguageContext::French)
+    let abbreviations = match context {
+        LanguageContext::English => &shared::config::ENGLISH_ORIENTATION_ABBREVIATIONS,
+        // Default to French for Quebec
+        LanguageContext::French | LanguageContext::Ambiguous => {
+            &shared::config::FRENCH_ORIENTATION_ABBREVIATIONS
         }
-    }
+    };
+    abbreviations
+        .get(abbreviation)
+        .map(|orientation| orientation.to_string())
 }
 
 /// Standardizes orientations with context-aware abbreviation expansion

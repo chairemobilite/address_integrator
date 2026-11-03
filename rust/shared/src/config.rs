@@ -298,14 +298,44 @@ pub static SORTED_STREET_DETERMINANTS: Lazy<Vec<(&'static str, &'static str)>> =
     determinants
 });
 
-// not yet used. We need to distinguish between french and english
-// to be able to use abbreviated orientations
-pub static ORIENTATIONS_ABBREVIATED: [&str; 13] = [
-    "N", "S", "E", "O", "W", "N-E", "NE", "N-O", "NW", "S-E", "SE", "S-O", "SW",
-];
-pub static ORIENTATIONS_ABBREVIATED_NORMALIZED: [&str; 13] = [
-    "n", "s", "e", "o", "w", "n-e", "ne", "n-o", "nw", "s-e", "se", "s-o", "sw",
-];
+/// Abbreviated orientations (normalized) and their full French orientation
+pub static FRENCH_ORIENTATION_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("n", "Nord"),
+        ("s", "Sud"),
+        ("e", "Est"),
+        ("o", "Ouest"),
+        ("w", "Ouest"), // Some streets use W for Ouest
+        ("n-e", "Nord-Est"),
+        ("ne", "Nord-Est"),
+        ("n-o", "Nord-Ouest"),
+        ("no", "Nord-Ouest"),
+        ("nw", "Nord-Ouest"),
+        ("s-e", "Sud-Est"),
+        ("se", "Sud-Est"),
+        ("s-o", "Sud-Ouest"),
+        ("so", "Sud-Ouest"),
+        ("sw", "Sud-Ouest"),
+    ])
+});
+
+/// Abbreviated orientations (normalized) and their full English orientation
+pub static ENGLISH_ORIENTATION_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+    HashMap::from([
+        ("n", "North"),
+        ("s", "South"),
+        ("e", "East"),
+        ("w", "West"),
+        ("n-e", "Northeast"),
+        ("ne", "Northeast"),
+        ("n-w", "Northwest"),
+        ("nw", "Northwest"),
+        ("s-e", "Southeast"),
+        ("se", "Southeast"),
+        ("s-w", "Southwest"),
+        ("sw", "Southwest"),
+    ])
+});
 
 pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([
@@ -329,7 +359,7 @@ pub static REPLACE_ORIENTATIONS_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
         ("south", "South"),
         ("east", "East"),
         ("west", "West"),
-        // Note: Abbreviated orientations (n, s, e, w, etc.) are handled by context-aware detection in parse_street()
+        // Abbreviated orientations depend on the language: see *_ORIENTATION_ABBREVIATIONS
     ])
 });
 
