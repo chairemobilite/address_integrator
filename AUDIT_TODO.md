@@ -63,8 +63,6 @@ silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
 - [ ] Overpass: passer de GET à POST (`data=...`) pour éviter les limites de longueur d'URL sur les
       polygones, ajouter des retries avec backoff sur 429/504/timeout, harmoniser `[timeout:N]` sur
       toutes les requêtes QL (POST déjà fait pour `fetch_overpass`; retries et `[timeout:N]` restent)
-- [ ] `import_osm.rs`: suppression d'adresses obsolètes en N+1 (`DELETE ... WHERE
-      osm_id = $1` par ligne) — batcher en `WHERE osm_id = ANY($1)`
 - [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
       mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
 - [ ] `bin/import_osm.rs` L82: `municipality_code.map(|s| s.parse::<i32>().unwrap())` — panique au

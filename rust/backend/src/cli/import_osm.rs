@@ -901,8 +901,21 @@ async fn process_addresses_data(
         None
     };
 
-    // Track which OSM IDs we've seen in this import session to detect which nodes have changed
-    let mut processed_osm_ids = std::collections::HashSet::new();
+    // Replace the existing records of the imported nodes, in one query
+    if let Some(tx) = transaction.as_mut() {
+        let osm_ids: Vec<String> = addresses
+            .iter()
+            .map(|address| format!("node/{}", address["id"].as_i64().unwrap_or(0)))
+            .collect();
+        sqlx::query(&format!(
+            "DELETE FROM \"{}\".\"{}\" WHERE osm_id = ANY($1)",
+            schema, addresses_table
+        ))
+        .bind(&osm_ids)
+        .execute(&mut **tx)
+        .await
+        .context("Failed to delete the existing records of the imported OSM nodes")?;
+    }
 
     for (i, address) in addresses.iter().enumerate() {
         // Update progress
@@ -915,29 +928,6 @@ async fn process_addresses_data(
         let tags_obj = address["tags"].as_object().unwrap_or(&empty_map);
         let lat = address["lat"].as_f64().unwrap_or(0.0);
         let lon = address["lon"].as_f64().unwrap_or(0.0);
-
-        // If this is the first time we're seeing this OSM ID in this import session,
-        // delete any existing records for it before inserting new ones
-        if !processed_osm_ids.contains(&osm_id) && !dry_run && transaction.is_some() {
-            processed_osm_ids.insert(osm_id.clone());
-
-            // Delete existing records for this OSM ID
-            if let Some(tx) = transaction.as_mut() {
-                let delete_query = format!(
-                    "DELETE FROM \"{}\".\"{}\" WHERE osm_id = $1",
-                    schema, addresses_table
-                );
-
-                sqlx::query(&delete_query)
-                    .bind(&osm_id)
-                    .execute(&mut **tx)
-                    .await
-                    .context(format!(
-                        "Failed to delete existing address records for OSM ID {}",
-                        osm_id
-                    ))?;
-            }
-        }
 
         // Parse housenumbers and units using shared utility function
         let housenumber_str = tags_obj
