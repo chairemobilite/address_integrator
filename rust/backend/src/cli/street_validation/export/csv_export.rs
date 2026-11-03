@@ -406,7 +406,7 @@ mod tests {
 
         // Test RQA headers (should include lat/lng/count)
         let rqa_content = read_csv_content(&format!("tmp/{}_streets_rqa.csv", municipality_code))
-            .expect("Should read AQ CSV");
+            .expect("Should read RQA CSV");
         assert_eq!(
             rqa_content[0],
             vec![
@@ -448,7 +448,7 @@ mod tests {
 
         // Test RQA content with coordinates
         let rqa_content = read_csv_content(&format!("tmp/{}_streets_rqa.csv", municipality_code))
-            .expect("Should read AQ CSV");
+            .expect("Should read RQA CSV");
         assert!(rqa_content.len() >= 2); // Headers + at least 1 data row
 
         // Should contain coordinates and address count
@@ -503,7 +503,7 @@ mod tests {
     fn test_missing_coordinate_data_in_aq() {
         let municipality_code = 99995;
 
-        // Create parsed streets with AQ data
+        // Create parsed streets with RQA data
         let mut all_parsed = HashMap::new();
         let mut rqa_streets = HashMap::new();
         rqa_streets.insert(
@@ -512,7 +512,7 @@ mod tests {
         );
         all_parsed.insert("RQA".to_string(), rqa_streets);
 
-        // Create AllStreetsByDataSource without the corresponding AQ street data
+        // Create AllStreetsByDataSource without the corresponding RQA street data
         let all_streets = AllStreetsByDataSource {
             property_registry: HashMap::new(),
             quebec_odonyms: HashMap::new(),
@@ -530,7 +530,7 @@ mod tests {
 
         // Check that missing coordinate data results in empty strings
         let rqa_content = read_csv_content(&format!("tmp/{}_streets_rqa.csv", municipality_code))
-            .expect("Should read AQ CSV");
+            .expect("Should read RQA CSV");
 
         assert!(rqa_content.len() >= 2);
         let data_row = &rqa_content[1];

@@ -1,6 +1,6 @@
 # TODO
 
-## Create migrations for AQ and property registry (needed for foreign keys and testing)
+## Create migrations for RQA and property registry (needed for foreign keys and testing)
 
 - [ ] Add integration tests for all tables/import clis (see stat_can_oda integration tests)
 - [ ] fix rust tests to be able to remove --tests -- --test-threads=1 from command line (make them parallelizable)
@@ -12,7 +12,7 @@
 - [ ] Use the alt_names array in combined streets table and deal with osm alt names (separately or they must match, trigger warning/error if they do not?)
 - [ ] test edit action/validation/combined
 - [ ] add tests to the actions and db queries associated with them
-- [ ] when a street has the same normalized but distinct discriminators, we should be able to fix and associate addresses and road segments to the correct discriminator. Example: we have "Rue des Lauriers" in a municipality, which has coverage from DGEQ, OSM, PR, but AQ has 3 separate entities: "Rue des Lauriers (Saint-Jean)", "Rue des Lauriers (Saint-Alfred)" and "Rue des Lauriers (Maturin)". It means that the same street name appear at three distinct boroughs or parts of the same municipality. However, some/most sources do not distinguish the discriminator. First, we should check if any address (civic number) is duplicated on distinct segments. If they are, we need to be able to correct/fix them and associate the correct discriminator. But no matter if there are duplicates or not in the addresses (civic number), we should have a way to associate the correct segment with the correct discriminator, and this means a geographic interface or a third party tool like QGIS.
+- [ ] when a street has the same normalized but distinct discriminators, we should be able to fix and associate addresses and road segments to the correct discriminator. Example: we have "Rue des Lauriers" in a municipality, which has coverage from DGEQ, OSM, PR, but the RQA has 3 separate entities: "Rue des Lauriers (Saint-Jean)", "Rue des Lauriers (Saint-Alfred)" and "Rue des Lauriers (Maturin)". It means that the same street name appear at three distinct boroughs or parts of the same municipality. However, some/most sources do not distinguish the discriminator. First, we should check if any address (civic number) is duplicated on distinct segments. If they are, we need to be able to correct/fix them and associate the correct discriminator. But no matter if there are duplicates or not in the addresses (civic number), we should have a way to associate the correct segment with the correct discriminator, and this means a geographic interface or a third party tool like QGIS.
 - [ ] addresses: deal with errors in osm data (like civic numbers not starting with integers, municipalities not found in quebec municipalities or postal city names, etc.)
 - [ ] addresses: deal with ranges of civic numbers and suffixes in property registry
 

@@ -173,7 +173,7 @@ pub fn collect_source_names(
 ) -> (
     Option<String>, // property_registry_street
     Option<String>, // openstreetmap_street
-    Option<String>, // aq_route_street
+    Option<String>, // rqa_street
     Option<String>, // stat_can_oda_street
     Option<String>, // qo_name
     Option<i32>,    // dgeq_odonym_no_sequence
@@ -247,7 +247,7 @@ pub fn collect_source_names(
 }
 
 /// Find the original street name with proper capitalization and accents
-/// Uses priority order: QO (Quebec Odonyms), AQ (RQA), OSM (OpenStreetMap),
+/// Uses priority order: QO (Quebec Odonyms), RQA, OSM (OpenStreetMap),
 /// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
 pub fn find_original_name(
     normalized_street: &str,

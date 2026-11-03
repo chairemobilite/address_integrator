@@ -230,7 +230,7 @@ pub fn get_osm_alt_names(
 }
 
 /// Find the original street name with proper priority order for display
-/// Priority order: QO (Quebec Odonyms), AQ (RQA), OSM (OpenStreetMap),
+/// Priority order: QO (Quebec Odonyms), RQA, OSM (OpenStreetMap),
 /// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
 pub fn find_original_name_with_priority(
     normalized_street: &str,

@@ -140,14 +140,14 @@ impl CombinedStreet {
         mut self,
         property_registry: Option<&str>,
         openstreetmap: Option<&str>,
-        aq_route: Option<&str>,
+        rqa: Option<&str>,
         stat_can_oda: Option<&str>,
         quebec_odonym: Option<&str>,
         dgeq_odonym_no: Option<i32>,
     ) -> Self {
         self.pr_name = property_registry.map(|s| s.to_string());
         self.osm_name = openstreetmap.map(|s| s.to_string());
-        self.rqa_name = aq_route.map(|s| s.to_string());
+        self.rqa_name = rqa.map(|s| s.to_string());
         self.oda_name = stat_can_oda.map(|s| s.to_string());
         self.qo_name = quebec_odonym.map(|s| s.to_string());
         self.dgeq_odonym_no_sequence = dgeq_odonym_no;

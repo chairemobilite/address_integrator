@@ -449,18 +449,18 @@ pub fn display_potential_matches(
             })
             .collect();
 
-        // Get the original name for display using priority order: QO, AQ, OSM, ODA, DGEQ, PR
+        // Get the original name for display using priority order: QO, RQA, OSM, ODA, DGEQ, PR
         let prioritized_name =
             find_original_name_with_priority(normalized2, all_parsed_streets_by_data_source);
         let display_original_name = prioritized_name.as_deref().unwrap_or(normalized2);
 
-        // Get address counts for AQ and DGEQ sources if available
+        // Get address counts for RQA and DGEQ sources if available
         let address_counts_text = if match_sources.iter().any(|s| s == "RQA")
             || match_sources.iter().any(|s| s == "DGEQ")
         {
             let mut counts = Vec::new();
 
-            // Check AQ address count
+            // Check RQA address count
             if match_sources.iter().any(|s| s == "RQA") {
                 if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized2) {
                     if let Some(count) = rqa_street.address_count {
@@ -537,7 +537,7 @@ pub fn display_potential_matches(
 
 /// Display search links for the current street
 /// If coordinates are provided, also shows direct map links with zoom level 20
-/// Coordinates come from the first point of AQ route geometry when available
+/// Coordinates come from the RQA street when available
 pub fn display_search_links(
     original_street_name: &str,
     municipality_name: &str,

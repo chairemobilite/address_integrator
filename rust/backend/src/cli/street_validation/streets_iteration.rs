@@ -211,7 +211,7 @@ pub async fn iterate_for_validation(
         // Get address counts for current street if available
         let mut address_count_info = Vec::new();
 
-        // Check AQ address count
+        // Check RQA address count
         if sources.iter().any(|s| s == "RQA") {
             if let Some(rqa_street) = all_streets_by_data_source.rqa.get(normalized1) {
                 if let Some(count) = rqa_street.address_count {
@@ -334,7 +334,7 @@ pub async fn iterate_for_validation(
         // Display street components
         display_street_components(&parsed_street1);
 
-        // Get coordinates from AQ data if available
+        // Get coordinates from RQA data if available
         let rqa_coordinates =
             all_streets_by_data_source
                 .rqa

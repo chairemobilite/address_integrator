@@ -81,7 +81,7 @@ For detailed information about the data sources, normalization methodology, and 
 - **Street Name Component Parsing**: Advanced parsing of Quebec street names into semantic components (generic, specific, determinant, orientation, etc.)
 - **Multi-Source Integration**: Consolidates street names from Property Registry, Quebec Odonyms, OpenStreetMap, Statistics Canada ODA, DGEQ, and the Référentiel québécois des adresses (RQA)
 - Spatial analysis of address and road network data (in a future version)
-- API for street names and address lookup (in a future version)
+- Socket.IO API (`api-server`) for the web validation UI (`frontend/`)
 
 ## Data Sources
 
