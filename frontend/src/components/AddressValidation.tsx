@@ -3,7 +3,9 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
+import { downloadGeojson } from './downloadGeojson.js';
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
+import type { AddressAction } from './AddressDecisionMenu.js';
 
 type Props = {
     municipalityCode: number;
@@ -12,22 +14,30 @@ type Props = {
     addresses?: FeatureCollection;
     /** Called with `[west, south, east, north]` of an address clicked in the list */
     onLocate: (bounds: [number, number, number, number]) => void;
-    /** Called after an ignored address is no longer ignored */
+    /** Called after the decision on an ignored or postponed address is cancelled */
     onDecisionChange: () => void;
     onError: (message: string) => void;
 };
 
-/** Point addresses of the municipality not combined, ignored by hand or not, by street and civic number */
+/** Lists of the addresses not combined: without decision, then ignored and postponed (shown when not empty) */
+const LISTS: { decision: AddressAction | null; title: string }[] = [
+    { decision: null, title: 'Non combinées' },
+    { decision: 'ignore', title: 'Ignorées' },
+    { decision: 'postpone', title: 'Reportées' },
+];
+
+/** Point addresses of the municipality not combined with this decision taken by hand (none when null), by street and
+ * civic number */
 const unmatchedAddresses = (
     addresses: FeatureCollection | undefined,
     municipalityCode: number,
-    ignored: boolean
+    decision: AddressAction | null
 ): Feature<Point>[] =>
     (addresses?.features ?? [])
         .filter(
             (feature): feature is Feature<Point> =>
                 feature.properties?.combinee === false &&
-                feature.properties.ignoree === ignored &&
+                (feature.properties.decision ?? null) === decision &&
                 feature.properties.code === municipalityCode &&
                 feature.geometry.type === 'Point'
         )
@@ -39,13 +49,13 @@ const unmatchedAddresses = (
 
 /**
  * Address validation of a municipality, shown in the side panel instead of the street names validation: the
- * property registry addresses in the map view not combined yet, by street and civic number, and those ignored by
- * hand, which can be no longer ignored
+ * property registry addresses in the map view not combined yet, by street and civic number, and those ignored or
+ * postponed by hand, whose decision can be cancelled
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
  * @param props.onLocate Called with the bounds of an address clicked in the list
- * @param props.onDecisionChange Called after an ignored address is no longer ignored
+ * @param props.onDecisionChange Called after a decision is cancelled
  * @param props.onError Called with the message of a failed request
  */
 const AddressValidation = ({
@@ -56,22 +66,23 @@ const AddressValidation = ({
     onDecisionChange,
     onError,
 }: Props): JSX.Element => {
-    const unmatched = React.useMemo(
-        () => unmatchedAddresses(addresses, municipalityCode, false),
+    const lists = React.useMemo(
+        () =>
+            LISTS.map(({ decision, title }) => ({
+                decision,
+                title,
+                features: unmatchedAddresses(addresses, municipalityCode, decision),
+            })),
         [addresses, municipalityCode]
     );
-    const ignored = React.useMemo(
-        () => unmatchedAddresses(addresses, municipalityCode, true),
-        [addresses, municipalityCode]
-    );
-    const unignore = (feature: Feature<Point>) => {
+    const undo = (feature: Feature<Point>) => {
         const { id_provinc, numero, odonyme } = feature.properties ?? {};
-        request('addresses.unignore', { id_provinc, numero, odonyme })
+        request('addresses.undoDecision', { source: 'pr', id_provinc, numero, odonyme })
             .then(onDecisionChange)
             .catch((e: Error) => onError(e.message));
     };
-    const item = (feature: Feature<Point>, ignoredItem: boolean) => {
-        const { numero, odonyme, raison, raison_ignoree, id_provinc } = feature.properties ?? {};
+    const item = (feature: Feature<Point>, decided: boolean) => {
+        const { numero, odonyme, raison, raison_decision, id_provinc } = feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
         return (
             <li key={`${id_provinc} ${numero} ${odonyme}`}>
@@ -81,13 +92,11 @@ const AddressValidation = ({
                 >
                     {numero} {odonyme}
                 </button>{' '}
-                <small>
-                    {ignoredItem ? raison_ignoree : (UNMATCHED_REASONS[raison] ?? raison)}
-                </small>
-                {ignoredItem && (
+                <small>{decided ? raison_decision : (UNMATCHED_REASONS[raison] ?? raison)}</small>
+                {decided && (
                     <>
                         {' '}
-                        <WaButton size="s" appearance="plain" onClick={() => unignore(feature)}>
+                        <WaButton size="s" appearance="plain" onClick={() => undo(feature)}>
                             Annuler
                         </WaButton>
                     </>
@@ -101,22 +110,38 @@ const AddressValidation = ({
             <h2>
                 Adresses de {municipalityName} ({municipalityCode})
             </h2>
+            {/* Found automatically: the RQA numeric civic suffixes, which are units, and the invalid ones */}
+            <WaButton
+                size="s"
+                appearance="outlined"
+                onClick={() =>
+                    downloadGeojson(
+                        'rqa.reportsGeojson',
+                        municipalityCode,
+                        `rqa-signalements-${municipalityCode}.geojson`
+                    ).catch((e: Error) => onError(e.message))
+                }
+            >
+                Exporter les signalements RQA (GeoJSON)
+            </WaButton>
             {addresses === undefined ? (
                 <p>Zoomer davantage pour voir les adresses.</p>
             ) : (
                 <>
-                    <h3>Non combinées dans la vue ({unmatched.length})</h3>
-                    <ul className="unmatched-addresses">
-                        {unmatched.map((feature) => item(feature, false))}
-                    </ul>
-                    {ignored.length > 0 && (
-                        <>
-                            <h3>Ignorées dans la vue ({ignored.length})</h3>
-                            <ul className="unmatched-addresses">
-                                {ignored.map((feature) => item(feature, true))}
-                            </ul>
-                        </>
-                    )}
+                    {lists
+                        .filter(
+                            ({ decision, features }) => decision === null || features.length > 0
+                        )
+                        .map(({ decision, title, features }) => (
+                            <React.Fragment key={title}>
+                                <h3>
+                                    {title} dans la vue ({features.length})
+                                </h3>
+                                <ul className="unmatched-addresses">
+                                    {features.map((feature) => item(feature, decision !== null))}
+                                </ul>
+                            </React.Fragment>
+                        ))}
                 </>
             )}
         </section>

@@ -1,11 +1,16 @@
 import React from 'react';
 
-import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
-import WaInput from '@awesome.me/webawesome/dist/react/input/index.js';
-
 import { request } from '../socket.js';
+import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
 import AttributesTable from './AttributesTable.js';
+import {
+    rowValue,
+    SOURCE_ABBREVIATIONS,
+    sortedSourceRows,
+    sourcesByUnit,
+    rqaPostalCodesByUnit,
+} from './sourceRowSummary.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
 
 /**
@@ -17,8 +22,23 @@ export type MatchedAddress = {
     numero: number;
     odonyme: string;
     combinee: boolean;
+    /** Municipality code */
+    code: number;
+    /** RQA street name with this civic number on the street of an address not combined */
+    odonyme_rqa?: string;
+    /** RQA units of a combined address, comma separated, each one a combined address on the same point */
+    unites?: string;
     /** Why the address is not combined (see `UNMATCHED_REASONS`) */
     raison?: string;
+    /** Decision taken by hand on an address not combined, with its reason */
+    decision?: AddressAction | null;
+    raison_decision?: string | null;
+    /** Whether the correction of an address not combined is to report to the RQA */
+    signalee?: boolean;
+    /** Units in the numeric civic letters of a property registry address not combined, comma separated */
+    unites_pr?: string | null;
+    /** Units of `unites_pr` missing in the RQA at this civic number, comma separated */
+    unites_manquantes_rqa?: string | null;
     /** Distance between the RQA and property registry points, in meters */
     distance_rqa_m?: number | null;
 };
@@ -32,34 +52,22 @@ export type SourceRow = {
     coordinates: [number, number] | null;
 };
 
-const SUMMARIES: Record<SourceRow['source'], string> = {
-    combined: 'Rue combinée',
-    pr: 'Unité du rôle foncier',
-    pr_address: 'Adresse du rôle foncier',
-    rqa: 'Adresse RQA',
-    dgeq: 'Adresse DGEQ',
-};
-
-/** Street names and rows of the sources of a matched address, as returned by `addresses.matchedAttributes` */
+/** Combined street name and rows of the sources of a matched address, as returned by `addresses.matchedAttributes` */
 export type MatchedAddressSources = {
-    /** Parsed names of the combined street (corrected, i.e. homogenized), the RQA and the DGEQ */
-    streets: { source: 'combined' | 'rqa' | 'dgeq'; street: ParsedStreet }[];
+    /** Parsed corrected (homogenized) name of the combined street */
+    street: ParsedStreet | null;
     rows: SourceRow[];
 };
 
-const STREET_SOURCES: Record<MatchedAddressSources['streets'][number]['source'], string> = {
-    combined: 'Combinée',
-    rqa: 'RQA',
-    dgeq: 'DGEQ',
-};
-
 /**
- * Street names and rows of the sources of a matched address, undefined while loading
+ * Combined street name and rows of the sources of a matched address, undefined while loading
  * @param address Matched address clicked on the map, none when no address is selected
+ * @param version Incremented after a decision on an address, to load the sources again
  * @param onError Called with the message of a failed request
  */
 export const useMatchedAddressSources = (
     address: MatchedAddress | undefined,
+    version: number,
     onError: (message: string) => void
 ): MatchedAddressSources | undefined => {
     const [sources, setSources] = React.useState<MatchedAddressSources>();
@@ -77,95 +85,171 @@ export const useMatchedAddressSources = (
         return () => {
             current = false;
         };
-    }, [address?.id_provinc, address?.numero, address?.odonyme, onError]);
+    }, [
+        address?.id_provinc,
+        address?.numero,
+        address?.odonyme,
+        address?.odonyme_rqa,
+        version,
+        onError,
+    ]);
     return sources;
 };
 
 /**
- * Button ignoring an address not combined, with an optional reason
- * @param props.address Address not combined
- * @param props.onIgnored Called after the address is ignored
- * @param props.onError Called with the message of a failed request
+ * Correction of a RQA row to validate or report (see `corrected_units` in rust/backend)
+ * @param row RQA source row
+ * @returns `invalid` for a civic suffix to validate (e.g. B6), `unit` for a numeric civic suffix moved to the unit,
+ * undefined otherwise
  */
-const IgnoreAddress = ({
-    address,
-    onIgnored,
-    onError,
-}: {
-    address: MatchedAddress;
-    onIgnored: () => void;
-    onError: (message: string) => void;
-}): React.JSX.Element => {
-    const [reason, setReason] = React.useState('');
-    const ignore = () =>
-        request('addresses.ignore', {
-            id_provinc: address.id_provinc,
-            numero: address.numero,
-            odonyme: address.odonyme,
-            reason,
-        })
-            .then(onIgnored)
-            .catch((e: Error) => onError(e.message));
-    return (
-        <div className="ignore-address">
-            <WaInput
-                size="s"
-                placeholder="Raison (optionnelle)"
-                value={reason}
-                onInput={(e) => setReason((e.target as HTMLInputElement).value)}
-            />
-            <WaButton size="s" variant="danger" onClick={ignore}>
-                Ignorer
-            </WaButton>
-        </div>
-    );
-};
+const rqaCorrection = (row: SourceRow): 'invalid' | 'unit' | undefined =>
+    rowValue(row, 'suffixe_invalide') === 'true'
+        ? 'invalid'
+        : rowValue(row, 'numero_unite') === '' && rowValue(row, 'unite_corrigee') !== ''
+          ? 'unit'
+          : undefined;
 
 /**
- * Parsed street names and attributes of the combined street and of each source of an address of the address
- * validation, one table per row, with the button ignoring the address when it is not combined
+ * Parsed name and attributes of the combined street and attributes of each source of an address of the address
+ * validation, one table per row, with the menu of the decision on the address when it is not combined and on each
+ * RQA address with a civic suffix to validate or report (see `rqaCorrection`)
  * @param props.address Address clicked on the map
- * @param props.sources Street names and rows of the address (see `useMatchedAddressSources`), undefined while
+ * @param props.sources Combined street name and rows of the address (see `useMatchedAddressSources`), undefined while
  * loading
- * @param props.onIgnored Called after the address is ignored
+ * @param props.onDecision Called after a decision is saved or cancelled, with the decision on the address itself
+ * when it changed (not on one of its RQA rows)
  * @param props.onError Called with the message of a failed request
  */
 const MatchedAddressAttributes = ({
     address,
     sources,
-    onIgnored,
+    onDecision,
     onError,
 }: {
     address: MatchedAddress;
     sources?: MatchedAddressSources;
-    onIgnored: () => void;
+    onDecision: (
+        decision?: Pick<MatchedAddress, 'decision' | 'signalee' | 'raison_decision'>
+    ) => void;
     onError: (message: string) => void;
-}): React.JSX.Element => (
-    <>
-        <h3>
-            {address.numero} {address.odonyme}
-        </h3>
-        {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
-        {!address.combinee && (
-            <>
-                <p>Non combinée : {UNMATCHED_REASONS[address.raison ?? ''] ?? address.raison}</p>
-                <IgnoreAddress address={address} onIgnored={onIgnored} onError={onError} />
-            </>
-        )}
-        {sources && sources.streets.length > 0 && (
-            <ParsedStreetsTable
-                streets={sources.streets.map(({ street }) => street)}
-                sources={sources.streets.map(({ source }) => STREET_SOURCES[source])}
-            />
-        )}
-        {sources?.rows.map((row, index) => (
-            <AttributesTable
-                key={index}
-                summary={SUMMARIES[row.source]}
-                attributes={row.attributes}
-            />
-        ))}
-    </>
-);
+}): React.JSX.Element => {
+    const street = sources?.street?.original ?? address.odonyme;
+    const unitSources = sourcesByUnit(sources?.rows ?? []);
+    const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
+    return (
+        <div className="matched-address">
+            <h3>
+                {address.numero} {street} {postalCodes.get('')}
+            </h3>
+            {address.unites && (
+                <details open>
+                    {/* The property registry address, without unit, is combined with the units */}
+                    <summary>Adresses combinées ({address.unites.split(', ').length + 1})</summary>
+                    <ul>
+                        {['', ...address.unites.split(', ')].map((unit) => (
+                            <li key={unit}>
+                                {unit && `${unit}-`}
+                                {address.numero} {street} {postalCodes.get(unit)}{' '}
+                                <small>{unitSources.get(unit)?.join(' ')}</small>
+                            </li>
+                        ))}
+                    </ul>
+                </details>
+            )}
+            {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
+            {!address.combinee && (
+                <>
+                    <p>
+                        Non combinée : {UNMATCHED_REASONS[address.raison ?? ''] ?? address.raison}
+                    </p>
+                    {address.unites_pr && (
+                        <p>
+                            Plage d'unités PR : {address.unites_pr}
+                            {address.unites_manquantes_rqa &&
+                                ` (absentes du RQA : ${address.unites_manquantes_rqa})`}
+                        </p>
+                    )}
+                    <AddressDecisionMenu
+                        address={{
+                            source: 'pr',
+                            id_provinc: address.id_provinc,
+                            numero: address.numero,
+                            odonyme: address.odonyme,
+                        }}
+                        title="Que faire de cette adresse ?"
+                        actions={
+                            address.unites_manquantes_rqa
+                                ? ['ignore', 'postpone', 'report']
+                                : ['ignore', 'postpone']
+                        }
+                        saved={savedDecision(
+                            address.decision,
+                            address.signalee,
+                            address.raison_decision
+                        )}
+                        onChange={(saved) =>
+                            onDecision({
+                                decision: saved?.action ?? null,
+                                signalee: saved?.report ?? false,
+                                raison_decision: saved?.reason ?? null,
+                            })
+                        }
+                        onError={onError}
+                    />
+                </>
+            )}
+            {sources?.street && (
+                <ParsedStreetsTable streets={[sources.street]} sources={['Combinée']} />
+            )}
+            {sortedSourceRows(sources?.rows ?? [], street).map(({ row, summary }, index) => (
+                <React.Fragment key={index}>
+                    <AttributesTable
+                        summary={
+                            <>
+                                {summary} <small>{SOURCE_ABBREVIATIONS[row.source]}</small>
+                                {row.source === 'rqa' && rqaCorrection(row) && (
+                                    <>
+                                        {' '}
+                                        <em className="original-address">
+                                            original : {rowValue(row, 'numero_municipal')}{' '}
+                                            {rowValue(row, 'numero_municipal_suffixe')}{' '}
+                                            {rowValue(row, 'odonyme_recompose_normal')}
+                                        </em>
+                                    </>
+                                )}
+                            </>
+                        }
+                        attributes={row.attributes}
+                        open={false}
+                    />
+                    {row.source === 'rqa' && rqaCorrection(row) && (
+                        <AddressDecisionMenu
+                            address={{
+                                source: 'rqa',
+                                identifiant_unique_adresse: rowValue(
+                                    row,
+                                    'identifiant_unique_adresse'
+                                ),
+                            }}
+                            title={`Suffixe RQA « ${rowValue(row, 'numero_municipal_suffixe')} » : que faire ?`}
+                            actions={
+                                rqaCorrection(row) === 'invalid'
+                                    ? ['unit', 'suffix', 'ignore', 'postpone', 'report']
+                                    : ['report']
+                            }
+                            saved={savedDecision(
+                                rowValue(row, 'decision'),
+                                rowValue(row, 'signalee'),
+                                rowValue(row, 'raison_decision')
+                            )}
+                            onChange={() => onDecision()}
+                            onError={onError}
+                        />
+                    )}
+                </React.Fragment>
+            ))}
+        </div>
+    );
+};
 
 export default MatchedAddressAttributes;

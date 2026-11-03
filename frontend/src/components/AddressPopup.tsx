@@ -32,9 +32,11 @@ const LABELS: Record<ClickedAddress['source'], Record<string, string>> = {
     matched: {
         sources: 'Sources',
         rue: 'Rue',
+        unites: 'Unités',
         distance_rqa_m: 'Distance RQA–PR (m)',
     },
     unmatched: {
+        sources: 'Sources',
         raison: 'Non combinée',
     },
 };
@@ -46,11 +48,15 @@ const TITLES: Record<ClickedAddress['source'], string> = {
     unmatched: 'Adresse non combinée',
 };
 
-/** Sources of a matched address, from its `dgeq` and `logements` properties */
-const matchedSources = (properties: Record<string, unknown>): string =>
-    ['Rôle foncier', 'RQA', properties.dgeq ? 'DGEQ' : undefined]
+/** Sources having the civic number on the street of an address combined or not */
+const addressSources = (properties: Record<string, unknown>, combined: boolean): string =>
+    [
+        'Rôle foncier',
+        combined || properties.odonyme_rqa ? 'RQA' : undefined,
+        properties.dgeq ? 'DGEQ' : undefined,
+    ]
         .filter((source) => source !== undefined)
-        .join(', ') + (properties.logements ? '' : ' (sans logements)');
+        .join(', ') + (combined && !properties.logements ? ' (sans logements)' : '');
 
 /** Value of a property, `oui`/`non` for a boolean */
 const formatValue = (value: unknown): string =>
@@ -71,10 +77,11 @@ const AddressPopup = ({
 }): React.JSX.Element => {
     const properties =
         address.source === 'matched'
-            ? { ...address.properties, sources: matchedSources(address.properties) }
+            ? { ...address.properties, sources: addressSources(address.properties, true) }
             : address.source === 'unmatched'
               ? {
                     ...address.properties,
+                    sources: addressSources(address.properties, false),
                     raison: UNMATCHED_REASONS[String(address.properties.raison)],
                 }
               : address.properties;

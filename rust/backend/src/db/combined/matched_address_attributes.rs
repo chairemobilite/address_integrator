@@ -6,6 +6,7 @@ use serde_json::Value;
 use shared::types::parsed_street::ParsedStreet;
 use sqlx::Row;
 
+use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
@@ -14,6 +15,7 @@ use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
 use crate::db::rqa::connection::get_full_table_name as get_full_rqa_table;
+use crate::db::rqa::corrected_units::{invalid_suffix_sql, shown_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::parse_street;
 
@@ -22,8 +24,11 @@ use crate::utils::street_names::parse_street;
 pub struct MatchedAddress {
     pub id_provinc: String,
     pub numero: i32,
-    /// RQA street name, with its discriminator
+    /// RQA street name, with its discriminator, of a combined address, else the property registry one
     pub odonyme: String,
+    pub combinee: bool,
+    /// RQA street name with this civic number on the street of an address not combined
+    pub odonyme_rqa: Option<String>,
 }
 
 /// Database row of a source of a matched address
@@ -37,18 +42,11 @@ pub struct SourceRow {
     pub coordinates: Option<[f64; 2]>,
 }
 
-/// Street name of a source of a matched address, parsed into its components
-#[derive(Debug, Serialize)]
-pub struct SourceStreet {
-    /// `combined` (corrected, i.e. homogenized, name), `rqa` or `dgeq`
-    pub source: &'static str,
-    pub street: ParsedStreet,
-}
-
-/// Street names and rows of the sources of a matched address
+/// Combined street name and rows of the sources of a matched address
 #[derive(Debug, Serialize)]
 pub struct MatchedAddressSources {
-    pub streets: Vec<SourceStreet>,
+    /// Corrected (homogenized) name of the combined street, parsed into its components
+    pub street: Option<ParsedStreet>,
     pub rows: Vec<SourceRow>,
 }
 
@@ -70,11 +68,17 @@ fn rows_sql(from: &str, columns: &str) -> String {
 /// Combined street of the RQA street name (corrected, i.e. homogenized, and normalized names), rows of the
 /// property registry unit, of its addresses with the civic number, and of the RQA and DGEQ
 /// addresses with the civic number on the street (the DGEQ on the name without discriminator), with the
-/// parsed street names of the combined street, the RQA and the DGEQ
+/// parsed name of the combined street. The RQA street name is `odonyme` for a combined address, else
+/// `odonyme_rqa`.
 pub async fn get_matched_address_attributes(
     address: &MatchedAddress,
 ) -> Result<MatchedAddressSources> {
     let pool = get_shared_pool(None).await;
+    let rqa_name = if address.combinee {
+        Some(&address.odonyme)
+    } else {
+        address.odonyme_rqa.as_ref()
+    };
     let code: i32 = sqlx::query_scalar(&format!(
         "SELECT code_int FROM {} WHERE id_provinc = $1",
         get_full_property_registry_table()
@@ -118,9 +122,17 @@ pub async fn get_matched_address_attributes(
             "rqa",
             rows_sql(
                 &format!(
-                    "{} t WHERE municipality_code = $3 AND numero_municipal = $2 \
+                    "(SELECT r.*, {unit} AS unite_corrigee, {suffix} AS suffixe_corrige, \
+                     COALESCE({invalid}, false) AS suffixe_invalide, d.action::text AS decision, \
+                     COALESCE(d.report, false) AS signalee, d.reason AS raison_decision FROM {table} r \
+                     LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse) t \
+                     WHERE municipality_code = $3 AND numero_municipal = $2 \
                      AND odonyme_recompose_normal = $4 AND date_fin IS NULL",
-                    get_full_rqa_table()
+                    unit = unit_sql("r"),
+                    suffix = shown_suffix_sql("r"),
+                    invalid = invalid_suffix_sql("r"),
+                    table = get_full_rqa_table(),
+                    decisions = get_full_combined_address_decisions_table()
                 ),
                 POINT_COLUMNS,
             ),
@@ -136,28 +148,23 @@ pub async fn get_matched_address_attributes(
             ),
         ),
     ];
-    let base = address
-        .odonyme
-        .split(" (")
-        .next()
-        .unwrap_or(&address.odonyme);
+    let name = rqa_name.unwrap_or(&address.odonyme);
+    let base = name.split(" (").next().unwrap_or(name);
     let key = street_key(base, code);
     let mut rows = Vec::new();
-    let mut names: Vec<(&'static str, String)> = Vec::new();
     for (source, query) in queries {
         for row in sqlx::query(&query)
             .bind(&address.id_provinc)
             .bind(address.numero)
             .bind(code)
-            .bind(&address.odonyme)
+            .bind(rqa_name)
             .fetch_all(&pool)
             .await?
         {
             if source == "dgeq" {
                 let name: Option<String> = row.get("street_name");
-                match name {
-                    Some(name) if street_key(&name, code) == key => names.push((source, name)),
-                    _ => continue,
+                if name.is_none_or(|name| street_key(&name, code) != key) {
+                    continue;
                 }
             }
             let attributes: Option<String> = row.get("attributes");
@@ -174,20 +181,10 @@ pub async fn get_matched_address_attributes(
         get_full_combined_streets_table()
     ))
     .bind(code)
-    .bind(&address.odonyme)
+    .bind(rqa_name)
     .fetch_optional(&pool)
     .await?
     .flatten();
-    names.dedup();
-    let streets = corrected
-        .map(|name| ("combined", name))
-        .into_iter()
-        .chain([("rqa", address.odonyme.clone())])
-        .chain(names)
-        .filter_map(|(source, name)| {
-            let street = parse_street(&name, code).ok()?;
-            Some(SourceStreet { source, street })
-        })
-        .collect();
-    Ok(MatchedAddressSources { streets, rows })
+    let street = corrected.and_then(|name| parse_street(&name, code).ok());
+    Ok(MatchedAddressSources { street, rows })
 }

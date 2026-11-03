@@ -35,7 +35,9 @@ pub mod openstreetmap {
 }
 pub mod rqa {
     pub mod connection;
+    pub mod corrected_units;
     pub mod queries;
+    pub mod reports;
     pub mod street_addresses;
 }
 pub mod rqrr {
@@ -70,6 +72,7 @@ pub mod combined {
     pub mod manual_actions;
     pub mod matched_address_attributes;
     pub mod matched_addresses;
+    pub mod missing_rqa_units;
     pub mod property_registry_matching_helpers;
     pub mod queries;
     pub mod reset;

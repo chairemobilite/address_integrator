@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
 use crate::db::rqa::connection::get_full_table_name;
+use crate::db::rqa::corrected_units::{civic_with_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 
@@ -70,9 +71,9 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
             'type', 'Feature',
             'id', a.id,
             'properties', json_build_object(
-                'numero', CONCAT(a.numero_municipal, a.numero_municipal_suffixe),
+                'numero', {civic},
                 'odonyme', a.odonyme_recompose_normal,
-                'unite', NULLIF(CONCAT_WS(' ', a.type_unite, a.numero_unite), ''),
+                'unite', NULLIF(CONCAT_WS(' ', a.type_unite, {unit}), ''),
                 'code_postal', a.code_postal,
                 'identifiant_unique_adresse', a.identifiant_unique_adresse
             ),
@@ -88,6 +89,8 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
         ))
         "#,
         rqa = get_full_table_name(),
+        civic = civic_with_suffix_sql("a"),
+        unit = unit_sql("a"),
         combined = get_full_combined_streets_table()
     );
     let row = sqlx::query(&query)

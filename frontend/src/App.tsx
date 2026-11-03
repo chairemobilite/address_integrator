@@ -34,6 +34,8 @@ const STREETS_PANEL_WIDTH_KEY = 'streetsPanelWidth';
 const DEFAULT_SIDE_PANEL_WIDTH = 352;
 /** localStorage key of the selected municipalities, selected again when the page opens */
 const MUNICIPALITIES_KEY = 'selectedMunicipalities';
+/** localStorage key of the validation mode (streets or addresses), switched to again when the page opens */
+const MODE_KEY = 'validationMode';
 
 const App = (): JSX.Element => {
     const [sidePanelWidth, onSidePanelReposition] = usePanelWidth(
@@ -49,14 +51,20 @@ const App = (): JSX.Element => {
     const [boundaries, setBoundaries] = React.useState<Record<number, Geometry>>({});
     const [error, setError] = React.useState<string>();
     // Validation of the street names or of the addresses, switched from the map
-    const [mode, setMode] = React.useState<ValidationMode>('streets');
+    const [mode, setMode] = React.useState<ValidationMode>(() =>
+        localStorage.getItem(MODE_KEY) === 'addresses' ? 'addresses' : 'streets'
+    );
     // Matched address clicked on the map in the address validation, whose sources are shown on the left
     const [matchedAddress, setMatchedAddress] = React.useState<MatchedAddress>();
-    const matchedAddressSources = useMatchedAddressSources(matchedAddress, setError);
+    // Incremented after a decision on an address, to load the addresses in view and its sources again
+    const [addressesVersion, setAddressesVersion] = React.useState(0);
+    const matchedAddressSources = useMatchedAddressSources(
+        matchedAddress,
+        addressesVersion,
+        setError
+    );
     // Addresses in the map view in the address validation, none below their minimum zoom
     const [viewAddresses, setViewAddresses] = React.useState<FeatureCollection>();
-    // Incremented after a decision on an address, to load the addresses in view again
-    const [addressesVersion, setAddressesVersion] = React.useState(0);
     const incrementAddressesVersion = React.useCallback(
         () => setAddressesVersion((v) => v + 1),
         []
@@ -114,6 +122,30 @@ const App = (): JSX.Element => {
         setStreetBounds(street.bounds);
     };
 
+    // Ignore the street found for an address replaced by a newer click
+    const lastStreetRequest = React.useRef(0);
+    // Select the address clicked on the map and the RQRR segments of its RQA street name, without moving the map
+    const selectMatchedAddress = (address: MatchedAddress | undefined) => {
+        setMatchedAddress(address);
+        setSegmentId(undefined);
+        const name = address?.combinee ? address.odonyme : address?.odonyme_rqa;
+        const requestId = ++lastStreetRequest.current;
+        if (!address || !name) {
+            return;
+        }
+        request<StreetNameLocation[]>('rqrr.streetNames', {
+            municipalityCodes: [address.code],
+            query: name,
+        })
+            .then((found) => {
+                const street = found.find((s) => s.name === name);
+                if (street && requestId === lastStreetRequest.current) {
+                    selectSegment(street.segment_id);
+                }
+            })
+            .catch((e: Error) => setError(e.message));
+    };
+
     // Select the differing RQRR segment or OSM street of a street and fit the map to all its differences
     const selectDifference = ({ source, id, bounds }: StreetDifference) => {
         if (source === 'rqrr') {
@@ -153,6 +185,8 @@ const App = (): JSX.Element => {
     React.useEffect(() => {
         localStorage.setItem(MUNICIPALITIES_KEY, JSON.stringify(municipalities));
     }, [municipalities]);
+
+    React.useEffect(() => localStorage.setItem(MODE_KEY, mode), [mode]);
 
     const removeMunicipality = (code: number) => {
         setMunicipalities((current) => current.filter((m) => m.code_int !== code));
@@ -278,8 +312,9 @@ const App = (): JSX.Element => {
                     <MatchedAddressAttributes
                         address={matchedAddress}
                         sources={matchedAddressSources}
-                        onIgnored={() => {
-                            setMatchedAddress(undefined);
+                        onDecision={(decision) => {
+                            setError(undefined);
+                            setMatchedAddress((address) => address && { ...address, ...decision });
                             incrementAddressesVersion();
                         }}
                         onError={setError}
@@ -319,7 +354,7 @@ const App = (): JSX.Element => {
                         ignoredVersion={ignoredVersion}
                         mode={mode}
                         onModeChange={setMode}
-                        onMatchedAddressClick={setMatchedAddress}
+                        onMatchedAddressClick={selectMatchedAddress}
                         matchedAddressRows={matchedAddressSources?.rows}
                         addressesVersion={addressesVersion}
                         onAddressesLoaded={setViewAddresses}

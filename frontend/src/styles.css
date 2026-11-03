@@ -202,8 +202,13 @@ body,
     font-size: 0.8rem;
 }
 
-.combined-streets wa-details {
+.combined-streets wa-details,
+.matched-address wa-details {
     --spacing: 0.25rem;
+}
+
+.matched-address small {
+    color: var(--wa-color-text-quiet, #666);
 }
 
 .combined-streets .search-results {
@@ -248,7 +253,8 @@ body,
     margin-bottom: 0.25rem;
 }
 
-.street-difference-actions {
+.street-difference-actions,
+.address-decision {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -256,7 +262,8 @@ body,
 }
 
 /* Full width so the save button wraps below the note */
-.street-difference-note {
+.street-difference-note,
+.address-decision wa-textarea {
     flex-basis: 100%;
 }
 
@@ -323,13 +330,6 @@ body,
     cursor: pointer;
 }
 
-.ignore-address {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    margin-bottom: 0.5rem;
-}
-
 .map-loading {
     position: absolute;
     top: 0.75rem;
@@ -374,4 +374,9 @@ body,
     text-align: left;
     font-weight: normal;
     color: var(--wa-color-text-quiet);
+}
+
+/* Original RQA address whose civic suffix is corrected (e.g. unit 1 of 38 in the suffix: 38 1) */
+.original-address {
+    color: var(--wa-color-danger-fill-loud, #c00);
 }

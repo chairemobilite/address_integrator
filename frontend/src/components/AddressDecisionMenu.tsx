@@ -1,0 +1,191 @@
+import React from 'react';
+import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
+import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
+
+import { request } from '../socket.js';
+
+/** Decision on a source address (`AddressAction` in rust/backend/src/db/combined/address_decisions.rs) */
+export type AddressAction = 'ignore' | 'postpone' | 'unit' | 'suffix' | 'report';
+
+/** Source address of a decision (`DecidedAddress` in the api-server) */
+export type DecidedAddress =
+    | { source: 'pr'; id_provinc: string; numero: number; odonyme: string }
+    | { source: 'rqa'; identifiant_unique_adresse: string };
+
+/** Labels of the decisions */
+export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
+    ignore: 'Ignorer',
+    postpone:
+        'Reporter (à revalider plus tard : en construction, pas encore dans les données officielles)',
+    unit: "Mettre dans l'unité",
+    suffix: 'Mettre dans le suffixe',
+    report: 'À signaler au RQA (exporté dans les signalements RQA)',
+};
+
+/** Decision saved on a source address: its action, whether it is reported, and its reason */
+export type SavedDecision = {
+    action: AddressAction | null;
+    report: boolean;
+    reason: string | null;
+};
+
+/**
+ * Saved decision from the properties of an address or the attributes of a source row
+ * @param action Saved action, empty or null when none
+ * @param report Whether the address is reported (`'true'` in the attributes of a source row)
+ * @param reason Reason, empty or null when none
+ * @returns The saved decision, undefined when there is none
+ */
+export const savedDecision = (
+    action: string | null | undefined,
+    report: boolean | string | undefined,
+    reason: string | null | undefined
+): SavedDecision | undefined => {
+    const reported = report === true || report === 'true';
+    return action || reported
+        ? {
+              action: (action || null) as AddressAction | null,
+              report: reported,
+              reason: reason || null,
+          }
+        : undefined;
+};
+
+type Props = {
+    address: DecidedAddress;
+    /** Title of the menu, e.g. « Que faire de cette adresse ? » */
+    title: string;
+    /** Decisions offered, in this order */
+    actions: AddressAction[];
+    /** Saved decision, none when undefined */
+    saved?: SavedDecision;
+    /** Called with the new saved decision after it is saved, without it after it is cancelled */
+    onChange: (saved?: SavedDecision) => void;
+    onError: (message: string) => void;
+};
+
+/**
+ * Menu of the decision on a source address not combined automatically, with an optional reason (see
+ * `address_decisions`); a saved decision is shown with its reason to edit and save again, and a button to cancel it. A report is kept with the other
+ * action: each one can still be added when the other is saved.
+ * @param props.address Source address
+ * @param props.title Title of the menu
+ * @param props.actions Decisions offered
+ * @param props.saved Saved decision
+ * @param props.onChange Called with the new saved decision after the change, none when cancelled
+ * @param props.onError Called with the server error message
+ */
+const AddressDecisionMenu = ({
+    address,
+    title,
+    actions,
+    saved,
+    onChange,
+    onError,
+}: Props): React.JSX.Element => {
+    const [action, setAction] = React.useState<AddressAction | ''>('');
+    const [reason, setReason] = React.useState('');
+    // Reason of the saved decision, edited and saved again with the same decision
+    const [note, setNote] = React.useState(saved?.reason ?? '');
+    React.useEffect(() => setNote(saved?.reason ?? ''), [saved?.reason]);
+    const change = (event: string, data: unknown, newSaved?: SavedDecision) =>
+        request(event, data)
+            .then(() => {
+                setAction('');
+                setReason('');
+                onChange(newSaved);
+            })
+            .catch((e: Error) => onError(e.message));
+
+    const savedLabels = [saved?.action, saved?.report && 'report']
+        .filter((key): key is AddressAction => !!key)
+        .map((key) => ADDRESS_ACTIONS[key]);
+    const offered = actions.filter((key) => (key === 'report' ? !saved?.report : !saved?.action));
+    return (
+        <>
+            {saved && (
+                <div className="address-decision">
+                    {savedLabels.join(' ; ')}
+                    <WaTextarea
+                        size="s"
+                        rows={2}
+                        resize="vertical"
+                        placeholder="Raison (optionnelle)"
+                        value={note}
+                        onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
+                    />
+                    {note.trim() !== (saved.reason ?? '') && (
+                        <WaButton
+                            size="s"
+                            onClick={() =>
+                                change(
+                                    'addresses.decide',
+                                    { ...address, action: saved.action ?? 'report', reason: note },
+                                    { ...saved, reason: note.trim() || saved.reason }
+                                )
+                            }
+                        >
+                            Enregistrer
+                        </WaButton>
+                    )}
+                    <WaButton
+                        size="s"
+                        appearance="outlined"
+                        onClick={() => change('addresses.undoDecision', address)}
+                    >
+                        {saved.action ? 'Retirer la décision' : 'Retirer le signalement'}
+                    </WaButton>
+                </div>
+            )}
+            {offered.length > 0 && (
+                <div className="address-decision">
+                    <select
+                        value={action}
+                        onChange={(e) => setAction(e.target.value as AddressAction | '')}
+                    >
+                        <option value="">{title}</option>
+                        {offered.map((key) => (
+                            <option key={key} value={key}>
+                                {ADDRESS_ACTIONS[key]}
+                            </option>
+                        ))}
+                    </select>
+                    {action !== '' && (
+                        <>
+                            <WaTextarea
+                                size="s"
+                                rows={2}
+                                resize="vertical"
+                                placeholder="Raison (optionnelle)"
+                                value={reason}
+                                onInput={(e) => setReason((e.target as HTMLTextAreaElement).value)}
+                            />
+                            <WaButton
+                                size="s"
+                                onClick={() =>
+                                    change(
+                                        'addresses.decide',
+                                        { ...address, action, reason },
+                                        // Same merge as `decide_address`: a report is kept with the other action
+                                        {
+                                            action:
+                                                action === 'report'
+                                                    ? (saved?.action ?? null)
+                                                    : action,
+                                            report: action === 'report' || !!saved?.report,
+                                            reason: reason.trim() || (saved?.reason ?? null),
+                                        }
+                                    )
+                                }
+                            >
+                                Enregistrer
+                            </WaButton>
+                        </>
+                    )}
+                </div>
+            )}
+        </>
+    );
+};
+
+export default AddressDecisionMenu;

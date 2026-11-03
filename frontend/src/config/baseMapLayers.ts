@@ -15,11 +15,18 @@ export type BaseMapLayer = {
 
 const stadiaStyle = (name: string) => `https://tiles.stadiamaps.com/styles/${name}.json`;
 
+/** Fonts of the Stadia styles, also given to the inline styles to show the labels of the layers (see `LABEL_FONT`) */
+const GLYPHS = 'https://tiles.stadiamaps.com/fonts/{fontstack}/{range}.pbf';
+
+/** Font of the labels of the layers, available in every basemap (see `GLYPHS`) */
+export const LABEL_FONT = ['Stadia Regular'];
+
 export const OSM_BASEMAP: BaseMapLayer = {
     shortname: 'osm',
     name: 'OpenStreetMap',
     style: {
         version: 8,
+        glyphs: GLYPHS,
         sources: {
             osm: {
                 type: 'raster',
@@ -63,6 +70,7 @@ export const BASE_MAP_LAYERS: BaseMapLayer[] = [
         maxZoom: 22,
         style: {
             version: 8,
+            glyphs: GLYPHS,
             sources: {
                 aerial: {
                     type: 'raster',

@@ -16,6 +16,7 @@ use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
 use crate::db::rqa::connection::get_full_table_name as get_full_rqa_table;
+use crate::db::rqa::corrected_units::{shown_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Address elements of a source address
@@ -143,13 +144,15 @@ pub async fn get_related_addresses(
             "rqa",
             format!(
                 "SELECT DISTINCT numero_municipal::text AS civic_number, \
-                 numero_municipal_suffixe AS civic_suffix, \
-                 NULLIF(CONCAT_WS(' ', type_unite, numero_unite), '') AS unit, code_postal AS postal_code, \
-                 odonyme_recompose_normal AS street_name, {} AS distance_m \
-                 FROM {} a WHERE municipality_code = $1 AND date_fin IS NULL \
+                 {suffix} AS civic_suffix, \
+                 NULLIF(CONCAT_WS(' ', type_unite, {unit}), '') AS unit, code_postal AS postal_code, \
+                 odonyme_recompose_normal AS street_name, {distance} AS distance_m \
+                 FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
                  AND numero_municipal IN {civic_numbers}",
-                distance("a.geog"),
-                get_full_rqa_table()
+                suffix = shown_suffix_sql("a"),
+                unit = unit_sql("a"),
+                distance = distance("a.geog"),
+                table = get_full_rqa_table()
             ),
         ),
         (

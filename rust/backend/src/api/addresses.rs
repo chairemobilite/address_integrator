@@ -3,7 +3,7 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::{MapView, Status};
 use crate::db::combined::address_decisions::{
-    delete_pr_address_decision, ignore_pr_address, PrAddressKey,
+    decide_address, delete_address_decision, AddressAction, DecidedAddress,
 };
 use crate::db::combined::doubtful_addresses::{get_doubtful_addresses, get_related_addresses};
 use crate::db::combined::matched_address_attributes::{
@@ -23,11 +23,12 @@ struct PrUnit {
 /// Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the frontend
 const MIN_MATCHED_ADDRESSES_ZOOM: f64 = 12.0;
 
-/// Property registry address ignored by hand, with an optional reason
+/// Decision taken by hand on a source address, with an optional reason
 #[derive(Deserialize)]
-struct IgnoredAddress {
+struct Decision {
     #[serde(flatten)]
-    address: PrAddressKey,
+    address: DecidedAddress,
+    action: AddressAction,
     reason: Option<String>,
 }
 
@@ -61,16 +62,21 @@ pub fn register(socket: &SocketRef) {
         },
     );
     socket.on(
-        "addresses.ignore",
-        async |Data(ignored): Data<IgnoredAddress>, ack: AckSender| {
-            let result = ignore_pr_address(&ignored.address, ignored.reason.as_deref()).await;
+        "addresses.decide",
+        async |Data(decision): Data<Decision>, ack: AckSender| {
+            let result = decide_address(
+                &decision.address,
+                decision.action,
+                decision.reason.as_deref(),
+            )
+            .await;
             ack.send(&Status::from(result)).ok();
         },
     );
     socket.on(
-        "addresses.unignore",
-        async |Data(address): Data<PrAddressKey>, ack: AckSender| {
-            ack.send(&Status::from(delete_pr_address_decision(&address).await))
+        "addresses.undoDecision",
+        async |Data(address): Data<DecidedAddress>, ack: AckSender| {
+            ack.send(&Status::from(delete_address_decision(&address).await))
                 .ok();
         },
     );
