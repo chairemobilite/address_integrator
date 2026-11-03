@@ -1,4 +1,5 @@
 import { Knex } from 'knex';
+import { onUpdateTrigger } from '../../functions.js';
 
 if (process.env.DB_PROPERTY_REGISTRY_TABLE === undefined) {
     throw new Error('env variable DB_PROPERTY_REGISTRY_TABLE is not set');
@@ -9,16 +10,6 @@ if (process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES === undefined) {
 
 const tableName = process.env.DB_PROPERTY_REGISTRY_TABLE;
 const addressesTableName = process.env.DB_PROPERTY_REGISTRY_TABLE_ADDRESSES;
-
-// Define the onUpdateTrigger function directly in this file
-const onUpdateTrigger = function (table: string): string {
-    return `
-  CREATE TRIGGER ${table}_updated_at
-  BEFORE UPDATE ON ${table}
-  FOR EACH ROW
-  EXECUTE PROCEDURE on_update_timestamp();
-`;
-};
 
 export const up = async function (knex: Knex): Promise<void> {
     // Create main property_registry table

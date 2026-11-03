@@ -78,13 +78,6 @@ ni helper commun. Découpage proposé:
 - [ ] **Import CLI municipalities/odonyms**: pas de test d'intégration bout-en-bout
 - [ ] Référence de qualité à suivre: `stat_can_oda_integration_tests.rs`
 
-### 2.9 Migrations TypeScript — bugs indépendants d'AQ
-
-- [ ] `onUpdateTrigger` redéfini localement dans Property Registry
-      `2025_004_createPropertyRegistryTables.ts` (la copie AQ a disparu avec AQ) au lieu de réutiliser `backend/src/db/functions.ts` /
-      `db/utils/onUpdateTimestampFunction.ts` qui existent déjà — deux points d'entrée pour la même
-      logique
-
 ---
 
 ## 3. 🟡 Mineur
