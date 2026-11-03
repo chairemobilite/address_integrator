@@ -48,6 +48,10 @@ struct Cli {
     /// Request timeout in seconds
     #[clap(long, default_value = "120")]
     timeout: u64,
+
+    /// Confirm the deletion of existing data without prompting (required when not a TTY)
+    #[arg(short = 'y', long)]
+    yes: bool,
 }
 
 #[tokio::main]
@@ -89,6 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         skip_db: args.skip_db,
         output_file: args.output_file,
         timeout: args.timeout,
+        yes: args.yes,
     };
 
     import_osm(import_options).await?;

@@ -1,9 +1,8 @@
+use crate::utils::interactive::confirm;
 use anyhow::{Context, Result};
 use colored::Colorize;
-use dialoguer::Confirm;
 use serde::Deserialize;
 use sqlx::{Pool, Postgres};
-use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
@@ -448,20 +447,10 @@ async fn ensure_table_exists(pool: &Pool<Postgres>, schema: &str, table_name: &s
 }
 
 fn confirm_truncate(schema: &str, table_name: &str, yes: bool) -> Result<()> {
-    if yes {
-        return Ok(());
-    }
-    if !io::stdin().is_terminal() {
-        return Err(anyhow::anyhow!(
-            "Truncate requested in non-interactive mode; pass --yes to confirm"
-        ));
-    }
-    let confirmed = Confirm::new()
-        .with_prompt(format!("Truncate {}.{} before import?", schema, table_name))
-        .default(false)
-        .interact()
-        .context("Failed to read truncate confirmation")?;
-    if !confirmed {
+    if !confirm(
+        &format!("Truncate {}.{} before import?", schema, table_name),
+        yes,
+    )? {
         return Err(anyhow::anyhow!("Import cancelled"));
     }
     Ok(())

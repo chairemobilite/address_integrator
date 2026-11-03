@@ -36,6 +36,8 @@ pub struct ImportOsmOptions {
     pub skip_db: bool,
     pub output_file: Option<String>,
     pub timeout: u64,
+    /// Confirm the deletion of existing data without prompting (required when not a TTY)
+    pub yes: bool,
 }
 
 /// Check if OSM data already exists for a municipality code with optional custom pool
@@ -147,20 +149,6 @@ pub async fn delete_existing_osm_data(municipality_code: i32) -> Result<(usize, 
     );
 
     Ok((streets_deleted as usize, addresses_deleted as usize))
-}
-
-/// Prompt user for confirmation
-fn prompt_user_confirmation(message: &str) -> Result<bool> {
-    use std::io::{self, Write};
-
-    print!("{} (y/N): ", message);
-    io::stdout().flush()?;
-
-    let mut input = String::new();
-    io::stdin().read_line(&mut input)?;
-
-    let input = input.trim().to_lowercase();
-    Ok(input == "y" || input == "yes")
 }
 
 /// Main function to import OpenStreetMap data
@@ -294,8 +282,9 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
                         ).yellow()
                     );
 
-                    let should_delete = prompt_user_confirmation(
+                    let should_delete = crate::utils::interactive::confirm(
                         "Do you want to delete the existing data before importing new data?",
+                        options.yes,
                     )?;
 
                     if should_delete {
@@ -1505,6 +1494,7 @@ mod tests {
             skip_db: false,
             output_file: None,
             timeout: 120,
+            yes: false,
         };
 
         assert_eq!(options.relation_id, Some("12345".to_string()));

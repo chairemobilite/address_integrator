@@ -407,6 +407,7 @@ async fn test_import_osm_options_validation() {
         skip_db: false,
         output_file: None,
         timeout: 120,
+        yes: false,
     };
 
     assert_eq!(options.municipality_code, Some(12345));
@@ -427,6 +428,7 @@ async fn test_import_osm_options_validation() {
         skip_db: true,
         output_file: Some("test_output".to_string()),
         timeout: 60,
+        yes: false,
     };
 
     assert_eq!(options_padded.municipality_code, Some(1234));

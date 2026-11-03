@@ -16,20 +16,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ---
 
-## 1. 🔴 Critique — à corriger avant tout le reste
-
-### 1.5 Confirmations interactives bloquantes sans mode non-interactif
-
-**Fichiers:** `import_osm.rs` L157–168, L231–243; `street_validator.rs` L134–149;
-`osm/data_checker.rs` L23–26
-
-`prompt_user_confirmation` lit `stdin`. En CI/cron sans TTY, ça bloque ou lit EOF → annulation
-silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
-
-- [ ] Ajouter un flag `--yes` / `--force` à tous les CLIs qui prompt une confirmation (fait pour
-      `import-rqa` seulement)
-- [ ] Détecter `!stdin().is_terminal()` sans `--yes` → erreur explicite plutôt qu'un blocage silencieux
-
 ## 2. 🟠 Important
 
 ### 2.1 Architecture / duplication CLI d'import

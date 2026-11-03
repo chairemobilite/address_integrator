@@ -150,6 +150,7 @@ pub async fn run_street_validator_cli(
             skip_db: false,
             output_file: None,
             timeout: 120,
+            yes: false,
         };
 
         match crate::cli::import_osm::import_osm(import_options).await {
