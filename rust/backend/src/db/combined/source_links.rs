@@ -163,6 +163,38 @@ async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<S
 /// section. The manual links are kept.
 /// Returns the addresses and streets that could not be linked automatically
 pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
+    compute_links(municipality_code, &LinkSource::ALL, true).await
+}
+
+/// Addresses and streets of `source` on the streets in sections of the municipality that cannot be linked
+/// automatically and were not linked by hand. Nothing is saved.
+pub async fn get_doubtful_links(
+    municipality_code: i32,
+    source: LinkSource,
+) -> Result<Vec<DoubtfulLink>> {
+    let manual: Vec<(String, String)> = sqlx::query_as(&format!(
+        "SELECT source_id, source_street_name FROM {} WHERE source = $1 AND method = 'manual'",
+        get_full_combined_street_source_links_table()
+    ))
+    .bind(source.as_str())
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    let mut doubtful = compute_links(municipality_code, &[source], false).await?;
+    doubtful.retain(|link| {
+        !manual
+            .iter()
+            .any(|(id, name)| *id == link.source_id && *name == link.source_street_name)
+    });
+    Ok(doubtful)
+}
+
+/// Distances of the addresses and streets of `sources` to the sections, saving the automatic links when `save`.
+/// Returns the addresses and streets that cannot be linked automatically
+async fn compute_links(
+    municipality_code: i32,
+    sources: &[LinkSource],
+    save: bool,
+) -> Result<Vec<DoubtfulLink>> {
     let pool = get_shared_pool(None).await;
     let sections = sections_by_key(municipality_code).await?;
     if sections.is_empty() {
@@ -170,7 +202,7 @@ pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
     }
     let mut doubtful = Vec::new();
     let pr_names_by_key = get_pr_names_by_key(municipality_code).await?;
-    for source in LinkSource::ALL {
+    for &source in sources {
         let source_names: Vec<String> = sqlx::query(&source.names_sql())
             .bind(municipality_code)
             .fetch_all(&pool)
@@ -192,7 +224,8 @@ pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
             }
             for address in address_distances(source, municipality_code, sections, &names).await? {
                 match auto_link(&address.distances) {
-                    Some((id, distance)) => save_auto_link(&address, id, distance).await?,
+                    Some((id, distance)) if save => save_auto_link(&address, id, distance).await?,
+                    Some(_) => {}
                     None => doubtful.push(address),
                 }
             }

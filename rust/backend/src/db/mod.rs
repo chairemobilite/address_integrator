@@ -59,13 +59,17 @@ pub mod property_registry {
 
 pub mod combined {
     pub mod address_counts;
+    pub mod address_decisions;
     pub mod address_queries;
     pub mod canada_post_cache_queries;
     pub mod combined_addresses_queries;
     pub mod completeness;
     pub mod connection;
+    pub mod doubtful_addresses;
     pub mod linked_streets;
     pub mod manual_actions;
+    pub mod matched_address_attributes;
+    pub mod matched_addresses;
     pub mod property_registry_matching_helpers;
     pub mod queries;
     pub mod reset;

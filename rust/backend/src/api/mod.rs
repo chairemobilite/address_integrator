@@ -1,3 +1,4 @@
+pub mod addresses;
 pub mod municipalities;
 pub mod openstreetmap;
 pub mod property_registry;
@@ -50,11 +51,20 @@ pub struct NamedStreet {
     pub name: String,
 }
 
+/// Map view sent by the events of the features in view, e.g. `municipalities.inBounds`
+#[derive(Debug, Deserialize)]
+pub struct MapView {
+    /// [west, south, east, north] in WGS84 degrees
+    pub bounds: [f64; 4],
+    pub zoom: f64,
+}
+
 /// Socket.IO server used by the validation web interface (`frontend/`).
 /// Each socket event replies through its acknowledgement callback with a `Status`.
 pub fn router() -> Router {
     let (layer, io) = SocketIo::new_layer();
     io.ns("/", async |socket: SocketRef| {
+        addresses::register(&socket);
         municipalities::register(&socket);
         openstreetmap::register(&socket);
         property_registry::register(&socket);

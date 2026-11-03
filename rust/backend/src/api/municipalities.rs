@@ -1,8 +1,7 @@
 use anyhow::{ensure, Context};
-use serde::Deserialize;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
-use super::Status;
+use super::{MapView, Status};
 use crate::db::quebec_municipalities::queries::{
     get_bilingual_territory_names, get_municipalities_in_bounds_geojson,
     get_municipality_boundary_geojson, get_municipality_by_code, search_municipalities,
@@ -12,14 +11,6 @@ use crate::db::quebec_municipalities::queries::{
 const SEARCH_LIMIT: usize = 20;
 /// Below this map zoom, the municipalities in a view are too many and too large to send
 pub const MIN_IN_BOUNDS_ZOOM: f64 = 8.0;
-
-/// Map view sent by `municipalities.inBounds`
-#[derive(Debug, Deserialize)]
-struct MapView {
-    /// [west, south, east, north] in WGS84 degrees
-    bounds: [f64; 4],
-    zoom: f64,
-}
 
 /// Register the municipality socket events on a connected socket
 pub fn register(socket: &SocketRef) {

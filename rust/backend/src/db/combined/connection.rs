@@ -105,6 +105,18 @@ pub fn get_full_combined_street_source_links_table() -> String {
     )
 }
 
+/// Get the full table name of the decisions taken by hand on the source addresses not combined automatically
+pub fn get_full_combined_address_decisions_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        config::get_env_value(
+            "DB_COMBINED_TABLE_ADDRESS_DECISIONS",
+            "combined_address_decisions"
+        )
+    )
+}
+
 /// Get the full table name of the last street validation summary of each municipality
 pub fn get_full_combined_street_validation_summaries_table() -> String {
     format!(
