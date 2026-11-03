@@ -413,33 +413,8 @@ async fn process_csv_file(
                 // Insert batch if needed
                 if records.len() >= batch_size && has_db_access {
                     if let Some(ref db_pool) = pool {
-                        match db_pool.begin().await {
-                            Ok(mut tx) => {
-                                match insert_batch(&mut records, table_name, schema, &mut tx).await
-                                {
-                                    Ok(count) => match tx.commit().await {
-                                        Ok(_) => {
-                                            total_inserted += count;
-                                        }
-                                        Err(e) => {
-                                            println!("ERROR: Failed to commit transaction: {}", e);
-                                        }
-                                    },
-                                    Err(e) => {
-                                        println!("ERROR: Failed to insert batch: {}", e);
-                                        if let Err(rb_err) = tx.rollback().await {
-                                            println!(
-                                                "ERROR: Failed to rollback transaction: {}",
-                                                rb_err
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                println!("ERROR: Failed to begin transaction: {}", e);
-                            }
-                        }
+                        total_inserted +=
+                            insert_and_commit(db_pool, &mut records, table_name, schema).await?;
                         records.clear();
                     }
                 }
@@ -466,35 +441,9 @@ async fn process_csv_file(
     // Insert any remaining records
     if !records.is_empty() && has_db_access {
         if let Some(ref db_pool) = pool {
-            match db_pool.begin().await {
-                Ok(mut tx) => {
-                    println!(
-                        "Started transaction for final batch of {} records",
-                        records.len()
-                    );
-
-                    match insert_batch(&mut records, table_name, schema, &mut tx).await {
-                        Ok(count) => match tx.commit().await {
-                            Ok(_) => {
-                                total_inserted += count;
-                                println!("Inserted and committed final {} records", count);
-                            }
-                            Err(e) => {
-                                println!("ERROR: Failed to commit final transaction: {}", e);
-                            }
-                        },
-                        Err(e) => {
-                            println!("ERROR: Failed to insert final batch: {}", e);
-                            if let Err(rb_err) = tx.rollback().await {
-                                println!("ERROR: Failed to rollback final transaction: {}", rb_err);
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    println!("ERROR: Failed to begin final transaction: {}", e);
-                }
-            }
+            let count = insert_and_commit(db_pool, &mut records, table_name, schema).await?;
+            total_inserted += count;
+            println!("Inserted and committed final {} records", count);
         }
     }
 
@@ -503,6 +452,22 @@ async fn process_csv_file(
     }
     println!("CSV processing complete");
     Ok((total_processed, total_inserted))
+}
+
+/// Insert a batch of records in its own transaction and commit it. On error, the transaction is
+/// rolled back when dropped and the error stops the import, so no batch is lost silently.
+async fn insert_and_commit(
+    pool: &Pool<Postgres>,
+    records: &mut Vec<StatCanOdaRecord>,
+    table_name: &str,
+    schema: &str,
+) -> Result<usize> {
+    let mut tx = pool.begin().await.context("Failed to begin transaction")?;
+    let count = insert_batch(records, table_name, schema, &mut tx)
+        .await
+        .context("Failed to insert batch")?;
+    tx.commit().await.context("Failed to commit transaction")?;
+    Ok(count)
 }
 
 /// Insert a batch of records into the database

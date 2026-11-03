@@ -18,16 +18,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ## 1. 🔴 Critique — à corriger avant tout le reste
 
-### 1.3 StatCan ODA: perte silencieuse de batch en cas d'échec d'insertion
-
-**Fichier:** `rust/backend/src/cli/import_stat_can_oda.rs` ~L414–444
-
-`records.clear()` est appelé même quand l'insertion du batch a échoué (log `println!("ERROR...")`
-puis on continue) → le batch est perdu silencieusement et l'import se termine en `Ok(())`.
-
-- [ ] Ne vider `records` qu'après un commit réussi; sinon retourner une erreur ou implémenter un
-      retry
-
 ### 1.5 Confirmations interactives bloquantes sans mode non-interactif
 
 **Fichiers:** `import_osm.rs` L157–168, L231–243; `street_validator.rs` L134–149;
