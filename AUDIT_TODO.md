@@ -24,10 +24,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `options.rs`, `overpass_queries.rs`, `overpass_client.rs`, `parse_streets.rs`,
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
-- [ ] Extraire un module commun `cli/import_common.rs` partagé par les 5 importeurs
-      (dgeq, osm, stat_can_oda, quebec_odonyms, quebec_municipalities): `test_database_connection`,
-      `truncate_tables`, progress bar, confirmation, résumé de fin d'import — actuellement copié-collé
-      ~5 fois
 - [ ] DGEQ: 8 fichiers (`dgeq/*.rs`) quasi identiques (mrcs ≈ postal_codes à renommage près,
       ~250 lignes chacun, ~2000 lignes de template) — envisager une fonction générique paramétrée par
       nom de table/type CSV plutôt que la duplication
@@ -100,8 +96,6 @@ tempfile;`), `vec![...]` remplaçable par des tableaux (L187, L357, L500)
       `--output-file` demandé
 - [ ] `import_osm.rs`: doc du module mentionne le support par "nom de municipalité" qui n'est plus
       implémenté
-- [ ] `import_stat_can_oda.rs`: `count_lines` via l'appel externe `wc` — portabilité (ne
-      fonctionne pas nativement sur Windows)
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs
       `get_table_name`/`get_full_table_name` pour ODA, `get_official_table` pour QO,
       `get_property_registry_table` pour PR) — harmoniser au fil des refactors ci-dessus, pas dans une

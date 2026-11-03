@@ -1,7 +1,9 @@
+use crate::cli::import_common::{
+    create_progress_bar, format_time, test_database_connection, truncate_tables,
+};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use geo_types::Point;
-use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::Client;
 use serde_json::{self, Value};
 use shared::types::openstreetmap_addresses::DbOpenStreetMapAddressRecord;
@@ -434,178 +436,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
     Ok(())
 }
 
-/// Test the database connection and verify tables exist
-async fn test_database_connection(
-    pool: &Pool<Postgres>,
-    schema: &str,
-    tables: &[&str],
-) -> Result<()> {
-    println!("Testing database connection...");
-
-    match tokio::time::timeout(
-        Duration::from_secs(5),
-        sqlx::query("SELECT 1").execute(pool),
-    )
-    .await
-    {
-        Ok(result) => match result {
-            Ok(_) => {
-                println!("Database connection test successful");
-
-                // Get database and schema information
-                println!("Getting database connection details...");
-                let db_info = sqlx::query_scalar::<_, String>("SELECT current_database()")
-                    .fetch_optional(pool)
-                    .await;
-
-                match db_info {
-                    Ok(Some(info)) => println!("Connected to database: {}", info),
-                    Ok(None) => println!("Connected but couldn't determine database name"),
-                    Err(e) => println!("Error getting database info: {}", e),
-                }
-
-                // Get current schema
-                let schema_info = sqlx::query_scalar::<_, String>("SELECT current_schema()")
-                    .fetch_optional(pool)
-                    .await;
-
-                match schema_info {
-                    Ok(Some(info)) => println!("Current schema: {}", info),
-                    Ok(None) => println!("Could not determine current schema"),
-                    Err(e) => println!("Error getting schema info: {}", e),
-                }
-
-                // Test all tables exist
-                for table_name in tables {
-                    println!("Testing if table {}.{} exists...", schema, table_name);
-                    let query = format!(
-                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '{}' AND table_name = '{}'",
-                        schema, table_name
-                    );
-
-                    match tokio::time::timeout(
-                        Duration::from_secs(5),
-                        sqlx::query_scalar::<_, i64>(&query).fetch_one(pool),
-                    )
-                    .await
-                    {
-                        Ok(result) => match result {
-                            Ok(count) => {
-                                if count > 0 {
-                                    println!("✓ Table {}.{} exists", schema, table_name);
-                                } else {
-                                    println!("✗ Table {}.{} does not exist", schema, table_name);
-
-                                    // Let's see what tables do exist in this schema
-                                    println!(
-                                        "Checking what tables exist in schema '{}'...",
-                                        schema
-                                    );
-                                    let existing_tables_query = format!(
-                                        "SELECT table_name FROM information_schema.tables WHERE table_schema = '{}' ORDER BY table_name",
-                                        schema
-                                    );
-
-                                    match sqlx::query_scalar::<_, String>(&existing_tables_query)
-                                        .fetch_all(pool)
-                                        .await
-                                    {
-                                        Ok(existing_tables) => {
-                                            if existing_tables.is_empty() {
-                                                println!("No tables found in schema '{}'", schema);
-                                            } else {
-                                                println!(
-                                                    "Tables found in schema '{}': {:?}",
-                                                    schema, existing_tables
-                                                );
-                                            }
-                                        }
-                                        Err(e) => println!("Error checking existing tables: {}", e),
-                                    }
-
-                                    let err =
-                                        format!("Table {}.{} does not exist", schema, table_name);
-                                    println!("{}", err.red());
-                                    return Err(anyhow::anyhow!(err));
-                                }
-                            }
-                            Err(e) => {
-                                let err = format!(
-                                    "Failed to check if table {}.{} exists: {}",
-                                    schema, table_name, e
-                                );
-                                println!("{}", err.red());
-                                return Err(anyhow::anyhow!(err));
-                            }
-                        },
-                        Err(_) => {
-                            let err = "Table existence check timed out after 5 seconds".to_string();
-                            println!("{}", err.red());
-                            return Err(anyhow::anyhow!(err));
-                        }
-                    }
-                }
-                Ok(())
-            }
-            Err(e) => {
-                let err = format!("Database connection test failed: {}", e);
-                println!("{}", err.red());
-                Err(anyhow::anyhow!(err))
-            }
-        },
-        Err(_) => {
-            let err = "Database connection test timed out after 5 seconds".to_string();
-            println!("{}", err.red());
-            Err(anyhow::anyhow!(err))
-        }
-    }
-}
-
-/// Truncate the specified tables
-async fn truncate_tables(pool: &Pool<Postgres>, schema: &str, tables: &[&str]) -> Result<()> {
-    println!(
-        "{}",
-        format!("Truncating {} tables as requested", tables.len()).red()
-    );
-
-    let mut query = "TRUNCATE TABLE ".to_string();
-    for (i, table) in tables.iter().enumerate() {
-        if i > 0 {
-            query.push_str(", ");
-        }
-        query.push_str(&format!(
-            "\"{}\".\"{}\"{}",
-            schema,
-            table,
-            if i == tables.len() - 1 {
-                " CASCADE"
-            } else {
-                ""
-            }
-        ));
-    }
-
-    match tokio::time::timeout(Duration::from_secs(30), sqlx::query(&query).execute(pool)).await {
-        Ok(result) => match result {
-            Ok(_) => {
-                println!("Tables truncated successfully");
-                Ok(())
-            }
-            Err(e) => {
-                let err = format!("Failed to truncate tables: {}", e);
-                println!("{}", err.red());
-                Err(anyhow::anyhow!(err))
-            }
-        },
-        Err(_) => {
-            let err = "Truncate operation timed out after 30 seconds".to_string();
-            println!("{}", err.red());
-            Err(anyhow::anyhow!(err))
-        }
-    }
-}
-
-/// Delete data for a specific municipality code from the specified tables
 async fn delete_data_for_municipality_code(
     pool: &Pool<Postgres>,
     schema: &str,
@@ -726,30 +556,6 @@ map_to_area->.municipality;
 out body; >; out body;"#,
         relation_id
     )
-}
-
-/// Format time in hours:minutes:seconds
-fn format_time(seconds: f64) -> String {
-    let hours = (seconds / 3600.0).floor() as u32;
-    let minutes = ((seconds % 3600.0) / 60.0).floor() as u32;
-    let secs = (seconds % 60.0) as u32;
-    format!("{:02}:{:02}:{:02}", hours, minutes, secs)
-}
-
-/// Create a progress bar
-fn create_progress_bar(total: u64, message: &str) -> ProgressBar {
-    let progress_bar = ProgressBar::new(total);
-    progress_bar.set_style(
-        ProgressStyle::default_bar()
-            .template(
-                "{spinner:.green} [{bar:40.cyan/blue}] {percent}% | ETA: {eta} | {pos}/{len} {msg}",
-            )
-            .expect("Invalid progress bar template")
-            .progress_chars("=> "),
-    );
-    progress_bar.set_message(message.to_string());
-    progress_bar.enable_steady_tick(Duration::from_millis(100));
-    progress_bar
 }
 
 /// Process streets data from OSM Overpass API
@@ -1502,13 +1308,6 @@ mod tests {
         assert!(!options.import_addresses);
         assert_eq!(options.batch_size, 1000);
         assert_eq!(options.timeout, 120);
-    }
-
-    #[test]
-    fn test_create_progress_bar() {
-        let pb = create_progress_bar(100, "Test");
-        assert_eq!(pb.length(), Some(100));
-        assert_eq!(pb.message(), "Test");
     }
 
     #[test]

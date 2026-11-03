@@ -1,15 +1,15 @@
+use crate::cli::import_common::{count_lines, create_progress_bar, format_time};
 use anyhow::{Context, Result};
 use chrono;
 use colored::Colorize;
 use csv::ReaderBuilder;
-use indicatif::{ProgressBar, ProgressStyle};
+use indicatif::ProgressBar;
 use shared::types::stat_can_oda::{StatCanOdaCsvRecord, StatCanOdaRecord};
 use sqlx::{Pool, Postgres, Transaction};
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::db::get_shared_pool;
@@ -211,7 +211,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
     let total_lines = count_lines(file_path)?;
 
     // Initialize progress bar
-    let progress_bar = create_progress_bar(total_lines);
+    let progress_bar = create_progress_bar(total_lines, "Lines");
 
     // Start timer
     let start_time = Instant::now();
@@ -623,80 +623,6 @@ async fn insert_batch(
     Ok(result.rows_affected() as usize)
 }
 
-/// Count the number of lines in a file
-fn count_lines(file_path: &str) -> Result<u64> {
-    println!("Counting lines in CSV file: {}", file_path);
-
-    // Try using wc command for efficiency
-    let output = Command::new("wc").args(["-l", file_path]).output();
-
-    match output {
-        Ok(output) if output.status.success() => {
-            let output_str = String::from_utf8_lossy(&output.stdout);
-
-            let line_count = output_str
-                .split_whitespace()
-                .next()
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(0);
-
-            // Subtract 1 for header
-            let count = line_count.saturating_sub(1);
-            println!("Counted {} data lines (excluding header)", count);
-
-            if count == 0 {
-                println!("WARNING: No data lines found in the file!");
-            }
-
-            Ok(count)
-        }
-        _ => {
-            println!("wc command failed, counting lines manually...");
-
-            // Fallback: count lines manually
-            let file = File::open(file_path)?;
-            let reader = BufReader::new(file);
-            let count = reader
-                .bytes()
-                .filter(|b| b.as_ref().map(|&b| b == b'\n').unwrap_or(false))
-                .count() as u64;
-
-            // Subtract 1 for header
-            let count = count.saturating_sub(1);
-            println!("Manually counted {} data lines (excluding header)", count);
-
-            if count == 0 {
-                println!("WARNING: No data lines found in the file!");
-            }
-
-            Ok(count)
-        }
-    }
-}
-
-/// Create a progress bar with appropriate style
-fn create_progress_bar(total_lines: u64) -> ProgressBar {
-    let progress_bar = ProgressBar::new(total_lines);
-    progress_bar.set_style(
-        ProgressStyle::default_bar()
-            .template(
-                "{spinner:.green} [{bar:40.cyan/blue}] {percent}% | ETA: {eta} | {pos}/{len} lines",
-            )
-            .expect("Invalid progress bar template")
-            .progress_chars("=> "),
-    );
-    progress_bar.enable_steady_tick(Duration::from_millis(100));
-    progress_bar
-}
-
-/// Format time in HH:MM:SS
-fn format_time(seconds: f64) -> String {
-    let hours = (seconds / 3600.0) as u64;
-    let minutes = ((seconds % 3600.0) / 60.0) as u64;
-    let secs = (seconds % 60.0) as u64;
-    format!("{:02}:{:02}:{:02}", hours, minutes, secs)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -712,28 +638,6 @@ mod tests {
         writeln!(file, "test1,45.5,-75.0,1,2,3,TestProvider,4,TestCSD,Unit1,123,Street One,One,Ave,N,123 One Ave N,Ottawa,,,,,K1A0A1").unwrap();
         writeln!(file, "test2,45.6,-75.1,1,2,3,TestProvider,4,TestCSD,Unit2,456,Street Two,Two,St,S,456 Two St S,Ottawa,,,,,K1A0A2").unwrap();
         file
-    }
-
-    #[test]
-    fn test_count_lines() {
-        let file = create_test_csv();
-        let path = file.path().to_str().unwrap().to_string();
-        let count = count_lines(&path).unwrap();
-        assert_eq!(count, 2); // 2 data lines, not counting header
-    }
-
-    #[test]
-    fn test_format_time() {
-        assert_eq!(format_time(0.0), "00:00:00");
-        assert_eq!(format_time(61.0), "00:01:01");
-        assert_eq!(format_time(3661.0), "01:01:01");
-        assert_eq!(format_time(86399.0), "23:59:59"); // Just under a day
-    }
-
-    #[test]
-    fn test_create_progress_bar() {
-        let pb = create_progress_bar(100);
-        assert_eq!(pb.length().unwrap(), 100);
     }
 
     // Mock for database pool

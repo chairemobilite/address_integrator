@@ -1,4 +1,4 @@
-use crate::cli::import_dgeq::{count_lines, create_progress_bar, format_time};
+use crate::cli::import_common::{count_lines, create_progress_bar, format_time};
 use anyhow::{Context, Result};
 use shared::types::dgeq::PostalCodeDbRecord;
 use sqlx::{Pool, Postgres, Transaction};

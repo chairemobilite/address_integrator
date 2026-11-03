@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::time::Instant;
 
-use crate::cli::import_dgeq::{count_lines, create_progress_bar, format_time};
+use crate::cli::import_common::{count_lines, create_progress_bar, format_time};
 
 /// Process element codes file
 pub async fn process_element_codes_file(

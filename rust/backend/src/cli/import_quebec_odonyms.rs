@@ -1,13 +1,12 @@
+use crate::cli::import_common::{count_lines, create_progress_bar, format_time};
 use anyhow::{Context, Result};
 use colored::Colorize;
-use indicatif::{ProgressBar, ProgressStyle};
+use indicatif::ProgressBar;
 use shared::types::quebec_odonyms::{
     DbDesofficializedOdonymRecord, DbOfficialOdonymRecord, DesofficializedOdonymCsvRecord,
     OfficialOdonymCsvRecord,
 };
 use sqlx::{Pool, Postgres, Transaction};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -695,42 +694,6 @@ async fn insert_desofficialized_batch(
     Ok(inserted)
 }
 
-/// Count the number of lines in a file
-fn count_lines(file_path: &str) -> Result<u64> {
-    let file = File::open(file_path).context("Failed to open file for line counting")?;
-    let reader = BufReader::new(file);
-    let line_count = reader.lines().count() as u64;
-    Ok(line_count)
-}
-
-/// Create a progress bar with a specific style
-fn create_progress_bar(total_lines: u64, prefix: &str) -> ProgressBar {
-    let pb = ProgressBar::new(total_lines);
-    pb.set_style(
-        ProgressStyle::default_bar()
-            .template(&format!(
-                "{{prefix:.bold}} [{{bar:40.cyan/blue}}] {{pos}}/{{len}} ({{percent}}%) {{eta}} {{msg}}"
-            ))
-            .unwrap()
-            .progress_chars("█▇▆▅▄▃▂▁  "),
-    );
-    pb.set_prefix(prefix.to_string());
-    pb.enable_steady_tick(Duration::from_millis(100));
-    pb
-}
-
-/// Format time in hours:minutes:seconds
-fn format_time(seconds: f64) -> String {
-    let hours = (seconds / 3600.0).floor();
-    let minutes = ((seconds % 3600.0) / 60.0).floor();
-    let secs = seconds % 60.0;
-
-    format!(
-        "{:02}:{:02}:{:02}",
-        hours as u32, minutes as u32, secs as u32
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -775,20 +738,6 @@ mod tests {
         )
         .unwrap();
         file
-    }
-
-    #[test]
-    fn test_count_lines() {
-        let file = create_test_official_csv();
-        let count = count_lines(file.path().to_str().unwrap()).unwrap();
-        assert_eq!(count, 3); // Header + 2 data rows
-    }
-
-    #[test]
-    fn test_format_time() {
-        assert_eq!(format_time(3661.5), "01:01:01");
-        assert_eq!(format_time(7322.0), "02:02:02");
-        assert_eq!(format_time(0.0), "00:00:00");
     }
 
     #[tokio::test]

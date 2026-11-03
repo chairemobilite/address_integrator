@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader};
 use std::time::Instant;
 
 use crate::cli::dgeq::process_date_field;
-use crate::cli::import_dgeq::{count_lines, create_progress_bar, format_time};
+use crate::cli::import_common::{count_lines, create_progress_bar, format_time};
 
 /// Process municipalities file
 pub async fn process_municipalities_file(

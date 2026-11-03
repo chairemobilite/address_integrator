@@ -5,7 +5,7 @@ use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
-use crate::cli::import_dgeq::{count_lines, create_progress_bar};
+use crate::cli::import_common::{count_lines, create_progress_bar};
 
 /// Process addresses file
 pub async fn process_addresses_file(
