@@ -60,9 +60,6 @@ silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
 - [ ] DGEQ: 8 fichiers (`dgeq/*.rs`) quasi identiques (mrcs ≈ postal_codes à renommage près,
       ~250 lignes chacun, ~2000 lignes de template) — envisager une fonction générique paramétrée par
       nom de table/type CSV plutôt que la duplication
-- [ ] Overpass: passer de GET à POST (`data=...`) pour éviter les limites de longueur d'URL sur les
-      polygones, ajouter des retries avec backoff sur 429/504/timeout, harmoniser `[timeout:N]` sur
-      toutes les requêtes QL (POST déjà fait pour `fetch_overpass`; retries et `[timeout:N]` restent)
 - [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
       mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
 - [ ] `street_validator.rs`: plusieurs `process::exit` et `.unwrap()` sur `Option` — rendre testable, remplacer par `Result` propagé jusqu'au `main`

@@ -713,7 +713,7 @@ async fn delete_data_for_municipality_code(
 fn build_streets_query_by_relation_id(relation_id: &str) -> String {
     // `out geom` gives the coordinates of each way, without a recursion on its member nodes
     format!(
-        r#"[out:json];
+        r#"[out:json][timeout:90];
 rel({});
 map_to_area->.municipality;
 (way(area.municipality)["highway"~"{}"]["name"];);
@@ -725,7 +725,7 @@ out geom;"#,
 /// Build an Overpass query to get addresses by relation ID
 fn build_addresses_query_by_relation_id(relation_id: &str) -> String {
     format!(
-        r#"[out:json];
+        r#"[out:json][timeout:90];
 rel({});
 map_to_area->.municipality;
 (

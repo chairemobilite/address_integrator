@@ -67,27 +67,51 @@ pub async fn fetch_overpass(client: &Client, query: &str) -> Result<String> {
         url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>()
     );
     tracing::info!("Overpass request to {}: {query}", overpass_api_url());
-    let response = client
-        .post(overpass_api_url())
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .body(body)
-        .send()
-        .await
-        .context("Failed to send request to Overpass API")?;
-    if !response.status().is_success() {
-        let error_body = response
+    let mut attempt = 1;
+    loop {
+        let result = client
+            .post(overpass_api_url())
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(body.clone())
+            .send()
+            .await;
+        let retryable = match &result {
+            Ok(response) => is_retryable_status(response.status()),
+            Err(error) => error.is_timeout() || error.is_connect(),
+        };
+        if retryable && attempt < OVERPASS_ATTEMPTS {
+            let delay = OVERPASS_FIRST_RETRY_DELAY * 2u32.pow(attempt - 1);
+            tracing::warn!("Overpass request failed (attempt {attempt}), retrying in {delay:?}");
+            tokio::time::sleep(delay).await;
+            attempt += 1;
+            continue;
+        }
+        let response = result.context("Failed to send request to Overpass API")?;
+        if !response.status().is_success() {
+            let error_body = response
+                .text()
+                .await
+                .unwrap_or_else(|_| "Could not read error response".to_string());
+            return Err(anyhow::anyhow!(
+                "Overpass API request failed: {}",
+                error_body
+            ));
+        }
+        return response
             .text()
             .await
-            .unwrap_or_else(|_| "Could not read error response".to_string());
-        return Err(anyhow::anyhow!(
-            "Overpass API request failed: {}",
-            error_body
-        ));
+            .context("Failed to read Overpass API response");
     }
-    response
-        .text()
-        .await
-        .context("Failed to read Overpass API response")
+}
+
+/// Attempts of an Overpass request, the first included
+const OVERPASS_ATTEMPTS: u32 = 3;
+/// Delay before the first retry, doubled at each retry
+const OVERPASS_FIRST_RETRY_DELAY: Duration = Duration::from_secs(10);
+
+/// Overpass statuses worth a retry: too many requests, gateway timeout, server busy
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    matches!(status.as_u16(), 429 | 502 | 503 | 504)
 }
 
 /// Parse the named ways of an Overpass JSON response
@@ -629,6 +653,22 @@ fn create_street_record(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn test_is_retryable_status() {
+        for (status, expected) in [
+            (429, true),
+            (502, true),
+            (503, true),
+            (504, true),
+            (200, false),
+            (400, false),
+            (500, false),
+        ] {
+            let status = reqwest::StatusCode::from_u16(status).unwrap();
+            assert_eq!(is_retryable_status(status), expected, "{status}");
+        }
+    }
 
     #[test]
     fn test_localized_tags() {
