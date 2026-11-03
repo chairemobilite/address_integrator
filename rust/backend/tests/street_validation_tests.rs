@@ -1,5 +1,5 @@
 mod common;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use backend::cli::street_validation::combine_data_manager::get_combined_group_for_municipality;
 use backend::cli::street_validation::models::{
@@ -258,6 +258,7 @@ async fn test_process_perfect_matches() {
         &all_streets_by_data_source,
         municipality_code,
         &existing_data,
+        &HashSet::new(),
     )
     .await;
 
