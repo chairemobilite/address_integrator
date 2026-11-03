@@ -402,14 +402,8 @@ mod tests {
 
     #[test]
     fn test_expected_headers_match_columns() {
-        // The odonyms file has more columns than its expected header line lists
         for (label, _, columns, headers) in value_counts() {
-            let expected = if label == OdonymDbRecord::PLURAL {
-                9
-            } else {
-                columns
-            };
-            assert_eq!(headers, expected, "{}", label);
+            assert_eq!(headers, columns, "{}", label);
         }
     }
 

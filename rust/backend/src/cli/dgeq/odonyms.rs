@@ -13,7 +13,7 @@ impl DgeqCsvTable for OdonymDbRecord {
     const PLURAL: &'static str = "odonyms";
     const SINGULAR: &'static str = "odonym";
     const EXPECTED_HEADERS: &'static str =
-        "NO_SEQNC_ODONM;NO_SEQNC_MUNCP;NM_SPECF_ODONM;NM_TRI_ODONM;CO_GENRQ_ODONM;DH_MAJ;CO_FORMT_GENRQ;CO_INDIC_OFFCL;CO_TYPE_ODONM";
+        "NO_SEQNC_ODONM;NO_SEQNC_MUNCP;NM_SPECF_ODONM;NM_TRI_ODONM;CO_GENRQ_ODONM;DH_MAJ;CO_FORMT_GENRQ;CO_INDIC_OFFCL;CO_TYPE_ODONM;CO_PARTC_LIASN;CO_DIRCT;NO_REFRN_ODONM;RECOMP_INDEX_ODO;RECOMP_NORML_ODO;RECOMP_POSTL_ODO";
     const COLUMNS: &'static [&'static str] = &[
         "no_sequence",
         "no_sequence_municipality",
