@@ -94,102 +94,54 @@ async fn process_addresses(
     verbose: bool,
 ) -> Result<Vec<SurveyAddressMatchResult>> {
     let pool = get_shared_pool(None).await;
-    let total = input_records.len();
 
-    // Setup progress bar
-    let pb = ProgressBar::new(total as u64);
+    // Parse and normalize every record first (None when it cannot be looked up)
+    let keys: Vec<Option<AddressKey>> = input_records
+        .iter()
+        .map(|record| build_address_key(record, municipality_map, verbose))
+        .collect();
+
+    // One query per municipality for all its streets and civic numbers
+    let mut lookups: HashMap<i32, (Vec<String>, Vec<i32>)> = HashMap::new();
+    for key in keys.iter().flatten() {
+        let (streets, civics) = lookups.entry(key.municipality_code).or_default();
+        streets.push(key.normalized_street_name.clone());
+        civics.push(key.civic_number);
+    }
+
+    let pb = ProgressBar::new(lookups.len() as u64);
     pb.set_style(
         ProgressStyle::default_bar()
             .template(
-                "{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} ({eta})",
+                "{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} municipalities ({eta})",
             )?
             .progress_chars("#>-"),
     );
 
-    let mut results = Vec::new();
+    let mut rows_by_municipality: HashMap<i32, Vec<AddressMatchRow>> = HashMap::new();
+    for (municipality_code, (streets, civics)) in lookups {
+        let rows =
+            fetch_municipality_candidates(&pool, municipality_code, &streets, &civics).await?;
+        rows_by_municipality.insert(municipality_code, rows);
+        pb.inc(1);
+    }
+    pb.finish_with_message("Processing complete");
+
+    let mut results = Vec::with_capacity(input_records.len());
     let mut stats = MatchingStats::new();
-
-    for (index, record) in input_records.iter().enumerate() {
-        pb.set_position(index as u64);
-
-        // Parse the address
-        let parsed_address = match ParsedSurveyAddress::parse(record) {
-            Ok(addr) => addr,
-            Err(e) => {
-                if verbose {
-                    eprintln!("⚠️  Failed to parse address '{}': {}", record.address, e);
-                }
-                results.push(create_error_result(record, format!("Parse error: {}", e)));
-                stats.not_found += 1;
-                continue;
-            }
+    for (record, key) in input_records.iter().zip(keys) {
+        let Some(key) = key else {
+            results.push(create_error_result(record, String::new()));
+            stats.not_found += 1;
+            continue;
         };
-
-        // Get municipality code
-        let municipality_code = match municipality_map.get(&parsed_address.municipality_name) {
-            Some(&code) => code,
-            None => {
-                if verbose {
-                    eprintln!(
-                        "⚠️  Municipality '{}' not found in database",
-                        parsed_address.municipality_name
-                    );
-                }
-                results.push(create_error_result(
-                    record,
-                    format!(
-                        "Municipality '{}' not found",
-                        parsed_address.municipality_name
-                    ),
-                ));
-                stats.not_found += 1;
-                continue;
-            }
-        };
-
-        // Normalize and abbreviate street name
-        let normalized_street_name =
-            match normalize_street_name(&parsed_address.street_name, municipality_code) {
-                Ok(name) => name,
-                Err(e) => {
-                    if verbose {
-                        eprintln!(
-                            "⚠️  Failed to normalize street name '{}': {}",
-                            parsed_address.street_name, e
-                        );
-                    }
-                    results.push(create_error_result(
-                        record,
-                        format!("Street normalization error: {}", e),
-                    ));
-                    stats.not_found += 1;
-                    continue;
-                }
-            };
-
-        // Match against combined_addresses
-        let match_result = match_address_in_database(
-            &pool,
-            municipality_code,
-            &normalized_street_name,
-            parsed_address.civic_number,
-            parsed_address.civic_number_suffix.as_deref(),
-            parsed_address.unit_number,
-            &parsed_address.postal_code,
-        )
-        .await?;
-
-        // Create result record
-        let result = create_match_result(record, match_result);
+        let rows = rows_by_municipality
+            .get(&key.municipality_code)
+            .map_or(&[][..], Vec::as_slice);
+        let result = create_match_result(record, find_match(rows, &key));
         update_stats(&mut stats, &result);
         results.push(result);
-
-        if verbose && index % 100 == 0 {
-            println!("   Processed {} of {} addresses", index + 1, total);
-        }
     }
-
-    pb.finish_with_message("Processing complete");
 
     if verbose {
         println!("\n📊 Processing Statistics:");
@@ -209,16 +161,113 @@ fn normalize_street_name(street_name: &str, municipality_code: i32) -> Result<St
     Ok(parsed_street.normalized)
 }
 
-/// Match address against combined_addresses table
-async fn match_address_in_database(
+/// Lookup key of a CSV record: municipality code, normalized street name and civic parts
+#[derive(Debug)]
+struct AddressKey {
+    municipality_code: i32,
+    normalized_street_name: String,
+    civic_number: i32,
+    civic_number_suffix: Option<String>,
+    unit_number: Option<i32>,
+    postal_code: String,
+}
+
+/// Parse a CSV record and normalize its street name into an [`AddressKey`].
+///
+/// # Arguments
+/// * `record` - The CSV record
+/// * `municipality_map` - Municipality name to code_int mapping
+/// * `verbose` - Print the reason when the record cannot be looked up
+///
+/// Returns `None` on parse, unknown municipality or street normalization errors.
+fn build_address_key(
+    record: &SurveyAddressCsvRecord,
+    municipality_map: &HashMap<String, i32>,
+    verbose: bool,
+) -> Option<AddressKey> {
+    let parsed_address = match ParsedSurveyAddress::parse(record) {
+        Ok(addr) => addr,
+        Err(e) => {
+            if verbose {
+                eprintln!("⚠️  Failed to parse address '{}': {}", record.address, e);
+            }
+            return None;
+        }
+    };
+    let Some(&municipality_code) = municipality_map.get(&parsed_address.municipality_name) else {
+        if verbose {
+            eprintln!(
+                "⚠️  Municipality '{}' not found in database",
+                parsed_address.municipality_name
+            );
+        }
+        return None;
+    };
+    let normalized_street_name =
+        match normalize_street_name(&parsed_address.street_name, municipality_code) {
+            Ok(name) => name,
+            Err(e) => {
+                if verbose {
+                    eprintln!(
+                        "⚠️  Failed to normalize street name '{}': {}",
+                        parsed_address.street_name, e
+                    );
+                }
+                return None;
+            }
+        };
+    Some(AddressKey {
+        municipality_code,
+        normalized_street_name,
+        civic_number: parsed_address.civic_number,
+        civic_number_suffix: parsed_address.civic_number_suffix,
+        unit_number: parsed_address.unit_number,
+        postal_code: parsed_address.postal_code,
+    })
+}
+
+/// Pick the combined address matching `key` among the candidate rows, in their query order.
+///
+/// Same conditions as the SQL filter: equal normalized street and civic number, and equal
+/// suffix and unit when the key has them. The postal code is always compared, so a row
+/// without postal code never matches. The first matching row is kept when several match.
+///
+/// # Arguments
+/// * `rows` - Candidate rows of the key's municipality
+/// * `key` - The CSV record lookup key
+fn find_match(rows: &[AddressMatchRow], key: &AddressKey) -> AddressMatchResult {
+    let mut matches = rows.iter().filter(|row| {
+        row.street_normalized == key.normalized_street_name
+            && row.civic_number == key.civic_number
+            && key
+                .civic_number_suffix
+                .as_ref()
+                .is_none_or(|suffix| row.civic_number_suffix.as_ref() == Some(suffix))
+            && key
+                .unit_number
+                .is_none_or(|unit| row.unit_number == Some(unit))
+            && row.postal_code.as_ref() == Some(&key.postal_code)
+    });
+    match (matches.next(), matches.next()) {
+        (None, _) => AddressMatchResult::NotFound,
+        (Some(row), None) => AddressMatchResult::Found { row: row.clone() },
+        (Some(row), Some(_)) => AddressMatchResult::Multiple { row: row.clone() },
+    }
+}
+
+/// Fetch the combined addresses of a municipality on any of the given streets and civic numbers.
+///
+/// # Arguments
+/// * `pool` - Database pool
+/// * `municipality_code` - Municipality code_int
+/// * `normalized_street_names` - Normalized street names of the CSV records
+/// * `civic_numbers` - Civic numbers of the CSV records
+async fn fetch_municipality_candidates(
     pool: &sqlx::PgPool,
     municipality_code: i32,
-    normalized_street_name: &str,
-    civic_number: i32,
-    civic_number_suffix: Option<&str>,
-    unit_number: Option<i32>,
-    postal_code: &str,
-) -> Result<AddressMatchResult> {
+    normalized_street_names: &[String],
+    civic_numbers: &[i32],
+) -> Result<Vec<AddressMatchRow>> {
     // Query combined_addresses with join to combined_streets, pr join table, and property registry for lat/lon
     let combined_addresses_table = get_full_combined_addresses_table();
     let combined_streets_table = get_full_combined_streets_table();
@@ -236,6 +285,7 @@ async fn match_address_in_database(
             ca.civic_number,
             ca.civic_number_suffix,
             cs.corrected as corrected_name,
+            cs.normalized as street_normalized,
             ca.postal_municipality_name,
             ca.postal_code,
             ST_Y(pr.geog::geometry) as latitude,
@@ -250,11 +300,8 @@ async fn match_address_in_database(
         LEFT JOIN {} pr ON pr_join.pr_id_provinc = pr.id_provinc
         LEFT JOIN {} qm ON cs.municipality_code = qm.code_int
         WHERE cs.municipality_code = $1
-          AND cs.normalized = $2
-          AND ca.civic_number = $3
-          AND ($4::text IS NULL OR ca.civic_number_suffix = $4)
-          AND ($5::integer IS NULL OR ca.unit_number = $5)
-          AND ($6::text IS NULL OR ca.postal_code = $6)
+          AND cs.normalized = ANY($2)
+          AND ca.civic_number = ANY($3)
     "#,
         combined_addresses_table,
         combined_streets_table,
@@ -265,26 +312,11 @@ async fn match_address_in_database(
 
     let rows = sqlx::query_as::<_, AddressMatchRow>(&query)
         .bind(municipality_code)
-        .bind(normalized_street_name)
-        .bind(civic_number)
-        .bind(civic_number_suffix)
-        .bind(unit_number)
-        .bind(postal_code)
+        .bind(normalized_street_names)
+        .bind(civic_numbers)
         .fetch_all(pool)
         .await?;
-
-    match rows.len() {
-        0 => Ok(AddressMatchResult::NotFound),
-        1 => {
-            let row = rows.into_iter().next().unwrap();
-            Ok(AddressMatchResult::Found { row })
-        }
-        _ => {
-            // Multiple matches - take the first one but note it
-            let row = rows.into_iter().next().unwrap();
-            Ok(AddressMatchResult::Multiple { row })
-        }
-    }
+    Ok(rows)
 }
 
 /// Write output CSV file
@@ -346,8 +378,9 @@ enum AddressMatchResult {
     NotFound,
 }
 
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 struct AddressMatchRow {
+    street_normalized: String,
     combined_address_id: i32,
     combined_street_id: i32,
     pr_id_provinc: Option<String>,
@@ -493,5 +526,123 @@ fn update_stats(stats: &mut MatchingStats, result: &SurveyAddressMatchResult) {
         stats.found += 1;
     } else {
         stats.not_found += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(
+        id: i32,
+        street: &str,
+        civic: i32,
+        suffix: Option<&str>,
+        unit: Option<i32>,
+        postal: Option<&str>,
+    ) -> AddressMatchRow {
+        AddressMatchRow {
+            street_normalized: street.to_string(),
+            combined_address_id: id,
+            combined_street_id: 1,
+            pr_id_provinc: None,
+            municipality_code: 66023,
+            unit_number: unit,
+            civic_number: civic,
+            civic_number_suffix: suffix.map(str::to_string),
+            corrected_name: street.to_string(),
+            postal_municipality_name: None,
+            postal_code: postal.map(str::to_string),
+            latitude: None,
+            longitude: None,
+            geog_changed_entrance_aligned: None,
+            geog_approximate: None,
+            geog_approximate_max_error_distance_m: None,
+            municipality_name: "Montréal".to_string(),
+        }
+    }
+
+    fn key(
+        street: &str,
+        civic: i32,
+        suffix: Option<&str>,
+        unit: Option<i32>,
+        postal: &str,
+    ) -> AddressKey {
+        AddressKey {
+            municipality_code: 66023,
+            normalized_street_name: street.to_string(),
+            civic_number: civic,
+            civic_number_suffix: suffix.map(str::to_string),
+            unit_number: unit,
+            postal_code: postal.to_string(),
+        }
+    }
+
+    /// Returns ("found" | "multiple" | "not_found", combined_address_id of the kept row)
+    fn outcome(result: AddressMatchResult) -> (&'static str, Option<i32>) {
+        match result {
+            AddressMatchResult::Found { row } => ("found", Some(row.combined_address_id)),
+            AddressMatchResult::Multiple { row } => ("multiple", Some(row.combined_address_id)),
+            AddressMatchResult::NotFound => ("not_found", None),
+        }
+    }
+
+    #[test]
+    fn test_find_match() {
+        let rows = vec![
+            row(1, "rue des pins", 10, None, None, Some("H1H1H1")),
+            row(2, "rue des pins", 12, Some("A"), Some(3), Some("H1H1H1")),
+            row(3, "rue des pins", 12, Some("B"), Some(4), Some("H1H1H1")),
+            row(4, "rue des pins", 14, None, None, None),
+            row(5, "rue des ormes", 10, None, None, Some("H1H1H1")),
+        ];
+        let cases = [
+            // (key, expected outcome)
+            (
+                key("rue des pins", 10, None, None, "H1H1H1"),
+                ("found", Some(1)),
+            ),
+            (
+                key("rue des pins", 12, None, None, "H1H1H1"),
+                ("multiple", Some(2)),
+            ),
+            (
+                key("rue des pins", 12, Some("B"), None, "H1H1H1"),
+                ("found", Some(3)),
+            ),
+            (
+                key("rue des pins", 12, None, Some(3), "H1H1H1"),
+                ("found", Some(2)),
+            ),
+            (
+                key("rue des pins", 12, Some("A"), Some(4), "H1H1H1"),
+                ("not_found", None),
+            ),
+            (
+                key("rue des pins", 10, Some("A"), None, "H1H1H1"),
+                ("not_found", None),
+            ),
+            (
+                key("rue des pins", 10, None, Some(1), "H1H1H1"),
+                ("not_found", None),
+            ),
+            (
+                key("rue des pins", 10, None, None, "H2H2H2"),
+                ("not_found", None),
+            ),
+            (key("rue des pins", 14, None, None, ""), ("not_found", None)),
+            (
+                key("rue des ormes", 10, None, None, "H1H1H1"),
+                ("found", Some(5)),
+            ),
+            (
+                key("rue des erables", 10, None, None, "H1H1H1"),
+                ("not_found", None),
+            ),
+        ];
+        for (key, expected) in cases {
+            assert_eq!(outcome(find_match(&rows, &key)), expected, "{key:?}");
+        }
     }
 }

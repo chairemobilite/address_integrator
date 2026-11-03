@@ -24,8 +24,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `options.rs`, `overpass_queries.rs`, `overpass_client.rs`, `parse_streets.rs`,
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
-- [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
-      mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
 
 ### 2.2 `combined/queries.rs` (1807 lignes) — cœur du système à découper avant d'ajouter RQA
 
