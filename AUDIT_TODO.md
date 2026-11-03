@@ -62,7 +62,6 @@ silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
       nom de table/type CSV plutôt que la duplication
 - [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
       mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
-- [ ] `street_validator.rs`: plusieurs `process::exit` et `.unwrap()` sur `Option` — rendre testable, remplacer par `Result` propagé jusqu'au `main`
 
 ### 2.2 `combined/queries.rs` (1807 lignes) — cœur du système à découper avant d'ajouter RQA
 

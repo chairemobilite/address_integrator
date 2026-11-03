@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use colored::*;
 use dialoguer::{theme::ColorfulTheme, Confirm};
 use std::collections::HashSet;
@@ -29,56 +29,32 @@ pub async fn run_street_validator_cli(
 
     // Get the municipality to validate
     let selected_municipality = if let Some(code) = municipality_code {
-        // Use provided municipality code
-        match super::street_validation::input::municipality::get_municipality_by_code_input(code)
-            .await
-        {
-            Ok(municipality) => {
-                println!(
-                    "✅ Using municipality: {} ({})",
-                    municipality.name.green(),
-                    code.to_string().yellow()
-                );
-                municipality
-            }
-            Err(e) => {
-                eprintln!(
-                    "{} Invalid municipality code {}: {}",
-                    "❌".red(),
-                    code.to_string().yellow(),
-                    e.to_string().red()
-                );
-                std::process::exit(1);
-            }
-        }
+        let municipality =
+            super::street_validation::input::municipality::get_municipality_by_code_input(code)
+                .await
+                .with_context(|| format!("Invalid municipality code {code}"))?;
+        println!(
+            "✅ Using municipality: {} ({})",
+            municipality.name.green(),
+            code.to_string().yellow()
+        );
+        municipality
     } else {
         // Ask for municipality interactively
-        match super::street_validation::input::municipality::get_municipality_input().await {
-            Ok(municipality) => municipality,
-            Err(e) => {
-                eprintln!("{} {}", "❌".red(), e.to_string().red());
-                std::process::exit(1);
-            }
-        }
+        super::street_validation::input::municipality::get_municipality_input().await?
     };
 
     // Validate start_at parameter - only works with stop_at_all_streets
     if let Some(start_letter) = start_at {
         if !stop_at_all_streets {
-            eprintln!(
-                "{} The --start-at option can only be used with --stop-at-all-streets",
-                "❌".red()
-            );
-            std::process::exit(1);
+            bail!("The --start-at option can only be used with --stop-at-all-streets");
         }
 
         if !start_letter.is_ascii_lowercase() {
-            eprintln!(
-                "{} The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
-                "❌".red(),
+            bail!(
+                "The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
                 start_letter
             );
-            std::process::exit(1);
         }
 
         println!(
@@ -105,7 +81,9 @@ pub async fn run_street_validator_cli(
 
     display_municipality_info(&selected_municipality, stop_at_all_streets);
 
-    let municipality_code = selected_municipality.code_int.unwrap();
+    let municipality_code = selected_municipality
+        .code_int
+        .context("The selected municipality has no code")?;
 
     // Check current OSM data status and ask user for action
     println!();
@@ -296,10 +274,7 @@ pub async fn run_street_validator_cli(
     .await
     {
         Ok(data) => data,
-        Err(e) => {
-            eprintln!("{} Error fetching street names: {}", "❌".red(), e);
-            std::process::exit(1);
-        }
+        Err(e) => return Err(e.context("Error fetching street names")),
     };
 
     // Display pre-validation stats
@@ -399,7 +374,7 @@ pub async fn run_street_validator_cli(
     }
 
     // Analyse/validate data and display results and stats
-    if let Err(e) = super::street_validation::streets_iteration::iterate_for_validation(
+    super::street_validation::streets_iteration::iterate_for_validation(
         &normalizeds_to_ignore,
         &normalizeds_to_iterate,
         &normalizeds_to_match_with,
@@ -416,10 +391,7 @@ pub async fn run_street_validator_cli(
         start_at,
     )
     .await
-    {
-        eprintln!("{} Error analyzing street names: {}", "❌".red(), e);
-        std::process::exit(1);
-    }
+    .context("Error analyzing street names")?;
     refresh_completeness(municipality_code).await?;
 
     Ok(())
