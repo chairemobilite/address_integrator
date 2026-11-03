@@ -57,14 +57,12 @@ pub async fn process_element_codes_file(
     // Begin transaction if not in dry run mode
     let mut transaction = if !dry_run && pool.is_some() {
         if let Some(p) = pool {
-            // Set session to ignore constraints before starting transaction
-            sqlx::query("SET session_replication_role = 'replica'")
-                .execute(p)
+            let mut tx = p.begin().await.context("Failed to start transaction")?;
+            // Constraints ignored until the commit or rollback, on the connection of the transaction
+            sqlx::query("SET LOCAL session_replication_role = 'replica'")
+                .execute(&mut *tx)
                 .await
-                .context("Failed to set session to replica mode (disables constraints)")?;
-
-            // Start transaction normally
-            let tx = p.begin().await.context("Failed to start transaction")?;
+                .context("Failed to set the transaction to replica mode (disables constraints)")?;
             Some(tx)
         } else {
             None
@@ -139,15 +137,6 @@ pub async fn process_element_codes_file(
                 .await
                 .context("Failed to count element codes")?;
                 println!("Successfully committed {} element code records", count);
-
-                // Reset session to normal mode to restore constraints
-                sqlx::query("SET session_replication_role = 'origin'")
-                    .execute(p)
-                    .await
-                    .context(
-                        "Failed to reset session to normal mode (which enables constraints)",
-                    )?;
-                println!("Constraints re-enabled after successful import.");
             }
         }
     }

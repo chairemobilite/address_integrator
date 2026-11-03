@@ -143,9 +143,10 @@ Effet de **session** posé sur une connexion prêtée par le pool partagé. En c
 retour anticipé avant le reset (`origin`, L147), la connexion recyclée par le pool garde les
 contraintes FK désactivées pour d'autres requêtes non liées à cet import.
 
-- [ ] Utiliser une connexion dédiée hors pool partagé pour ce genre d'opération, ou garantir le
+- [x] Utiliser une connexion dédiée hors pool partagé pour ce genre d'opération, ou garantir le
       reset via un guard RAII (`Drop`)/`try/finally` équivalent, ou éviter `session_replication_role`
-      au profit d'un ordre d'insertion FK-safe / contraintes `DEFERRABLE`
+      au profit d'un ordre d'insertion FK-safe / contraintes `DEFERRABLE` — fait : `SET LOCAL` dans la
+      transaction, annulé au commit ou au rollback
 
 ### 1.5 Confirmations interactives bloquantes sans mode non-interactif
 

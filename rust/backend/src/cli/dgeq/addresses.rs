@@ -122,23 +122,16 @@ pub async fn process_addresses_file(
     }
 
     // Commit transaction if exists
-    if let Some(mut tx) = transaction {
+    if let Some(tx) = transaction {
         // Print commit message
         println!("Committing transaction for addresses...");
-
-        // Reset session to normal mode to re-enable constraints
-        let reset_query = "SET session_replication_role = 'origin'";
-        sqlx::query(reset_query)
-            .execute(&mut *tx)
-            .await
-            .context("Failed to reset session replication role")?;
 
         // Commit the transaction
         tx.commit()
             .await
             .context("Failed to commit transaction for addresses")?;
 
-        println!("Constraints re-enabled and transaction committed successfully");
+        println!("Transaction committed successfully");
     }
 
     // Finish progress bar
