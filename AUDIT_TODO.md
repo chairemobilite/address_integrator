@@ -1,5 +1,7 @@
 # Audit complet du repo — juillet 2026
 
+Mise à jour novembre 2026 : points vérifiés contre le code ; les points faits ou obsolètes sont cochés.
+
 Audit réalisé sur l'ensemble du repo (`rust/`, `backend/`, `frontend/`, migrations, docs) suite à
 la décision de retirer **Adresses Québec (AQ / GéoBâti)** au profit du nouveau
 **[Référentiel québécois des adresses (RQA)](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses)**
@@ -105,9 +107,9 @@ complètement au lieu de la corriger, et simplifie le schéma (règle "simplicit
       sélectionne plus `geog`
 - [x] Requêtes Overpass streets simplifiées: `out body; >; out body;` → `out body;` (plus besoin des
       nœuds membres des `way`) pour `build_streets_query_by_{relation_id,municipality_code,polygon}`
-- [ ] Si un futur outil de résolution de discriminateurs par segment (TODO.md, section géo) a besoin
+- [x] Si un futur outil de résolution de discriminateurs par segment (TODO.md, section géo) a besoin
       de tracés de rues, ce sera plus probablement basé sur AQ/RQA (qui distinguent gauche/droite) —
-      noter cette décision pour ne pas la redécouvrir plus tard (reste ouvert, hors scope de ce fix)
+      noter cette décision pour ne pas la redécouvrir plus tard (reste ouvert, hors scope de ce fix) — obsolète : AQ retiré, la géométrie OSM est rétablie et la validation géographique se fait avec le RQRR
 
 ### 1.2 Suppression/troncature avant fetch réussi → état DB incohérent en cas d'échec partiel
 
@@ -153,7 +155,8 @@ contraintes FK désactivées pour d'autres requêtes non liées à cet import.
 `prompt_user_confirmation` lit `stdin`. En CI/cron sans TTY, ça bloque ou lit EOF → annulation
 silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
 
-- [ ] Ajouter un flag `--yes` / `--force` à tous les CLIs qui prompt une confirmation
+- [ ] Ajouter un flag `--yes` / `--force` à tous les CLIs qui prompt une confirmation (fait pour
+      `import-rqa` seulement)
 - [ ] Détecter `!stdin().is_terminal()` sans `--yes` → erreur explicite plutôt qu'un blocage silencieux
 
 ### 1.6 Dette "AQ" tissée dans `combined` — bloquant pour l'intégration de RQA
@@ -168,7 +171,7 @@ et **toutes** les actions du CLI de validation (`keep`, `edit`, `replace`, `add_
 
 ### 2.1 Architecture / duplication CLI d'import
 
-- [ ] **Découper `import_osm.rs` (3009 lignes)** en modules dans `rust/backend/src/cli/osm/`
+- [ ] **Découper `import_osm.rs` (2290 lignes ; les rues sont déjà dans `db/openstreetmap/streets_import.rs`)** en modules dans `rust/backend/src/cli/osm/`
       (actuellement quasi vide: juste `mod.rs` + `data_checker.rs` qui n'est même pas appelé par
       `street_validator.rs`). Découpage proposé:
       `options.rs`, `overpass_queries.rs`, `overpass_client.rs`, `parse_streets.rs`,
@@ -186,20 +189,19 @@ et **toutes** les actions du CLI de validation (`keep`, `edit`, `replace`, `add_
       nom de table/type CSV plutôt que la duplication
 - [ ] Overpass: passer de GET à POST (`data=...`) pour éviter les limites de longueur d'URL sur les
       polygones, ajouter des retries avec backoff sur 429/504/timeout, harmoniser `[timeout:N]` sur
-      toutes les requêtes QL (actuellement seulement sur streets-by-polygon)
-- [ ] `import_osm.rs` L1004-1012: `SELECT id, osm_id FROM streets_table` sans `WHERE
+      toutes les requêtes QL (POST déjà fait pour `fetch_overpass`; retries et `[timeout:N]` restent)
+- [x] `import_osm.rs` L1004-1012: `SELECT id, osm_id FROM streets_table` sans `WHERE
 municipality_code = $1` charge toute la table pour les tags localisés — filtrer ou utiliser
       `RETURNING id, osm_id` sur l'insert
-- [ ] `import_osm.rs` L1403-1420: suppression d'adresses obsolètes en N+1 (`DELETE ... WHERE
+- [ ] `import_osm.rs`: suppression d'adresses obsolètes en N+1 (`DELETE ... WHERE
 osm_id = $1` par ligne) — batcher en `WHERE osm_id = ANY($1)`
-- [ ] `survey_address_matcher.rs` L112-180: une requête SQL par adresse du CSV (N+1) — précharger en
+- [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
       mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
 - [ ] `bin/import_osm.rs` L82: `municipality_code.map(|s| s.parse::<i32>().unwrap())` — panique au
       lieu d'une erreur clap propre; utiliser `value_parser` de clap
-- [ ] `parse_street.rs` L41-42: `municipality_code = 1` hardcodé, fausse la normalisation pour les
+- [ ] `parse_street.rs`: `municipality_code = 1` hardcodé, fausse la normalisation pour les
       rues à discriminateur — ajouter un vrai flag `--municipality-code`
-- [ ] `street_validator.rs`: plusieurs `process::exit` et `.unwrap()` sur `Option` (L47-77, L104,
-      L297, L423) — rendre testable, remplacer par `Result` propagé jusqu'au `main`
+- [ ] `street_validator.rs`: plusieurs `process::exit` et `.unwrap()` sur `Option` — rendre testable, remplacer par `Result` propagé jusqu'au `main`
 
 ### 2.2 `combined/queries.rs` (1807 lignes) — cœur du système à découper avant d'ajouter RQA
 
@@ -214,8 +216,8 @@ ni helper commun. Découpage proposé:
 | `combined/osm_sync_queries.rs`      | sync noms OSM, cleanup validations obsolètes                                          |
 | `combined/row_mappers.rs`           | `fn combined_street_from_row(row: &PgRow) -> CombinedStreet` — **à faire en premier** |
 
-- [ ] `address_queries.rs` L174-491: 5 fonctions `fetch_{dgeq,pr,aq,osm,oda}_addresses` quasi
-      identiques — factoriser avant d'ajouter une 6e copie pour RQA
+- [ ] `address_queries.rs`: 5 fonctions `fetch_{dgeq,pr,rqa,osm,oda}_addresses` quasi
+      identiques — factoriser
 
 ### 2.3 Autres fichiers trop longs (règle projet: fichiers courts, un concept par fichier)
 
@@ -231,28 +233,28 @@ ni helper commun. Découpage proposé:
 
 ### 2.4 Config de normalisation dupliquée (violation directe de la règle "config centralisée")
 
-- [ ] `utils/street_names.rs` L105-107: liste `french_determinants` codée en dur alors que
-      `STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL` existe déjà dans `shared/config.rs:257`
-- [ ] `utils/street_names.rs` L121-145: `resolve_abbreviated_orientation` hardcode N/S/E/O alors
+- [ ] `utils/street_names.rs`: liste `french_determinants` codée en dur alors que
+      `STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL` existe déjà dans `shared/config.rs`
+- [x] `utils/street_names.rs` L121-145: `resolve_abbreviated_orientation` hardcode N/S/E/O alors
       que `config.rs:303-529` a déjà `ORIENTATIONS_ABBREVIATED` / `REPLACE_ORIENTATIONS_MAP`
 
 ### 2.5 Tests non parallélisables (TODO.md L12, toujours ouvert)
 
-- [ ] Chaque `*/connection.rs` (dgeq, osm, stat*can_oda, etc. — 8 sources) mute des variables
+- [x] Chaque `*/connection.rs` (dgeq, osm, stat*can_oda, etc. — 8 sources) mute des variables
       d'environnement globales (`env::set_var("DB_HOST", ...)`, `DB*\*\_SCHEMA`) dans les tests, forçant
 `--test-threads=1`dans`package.json`. Remplacer par une isolation par test (config injectée,
-pas de mutation d'env globale) pour paralléliser `cargo test`
+pas de mutation d'env globale) pour paralléliser `cargo test` — obsolète : les `connection.rs` ne mutent plus l'env (seuls les tests de `shared/config.rs` le font) ; `--test-threads=1` reste à revoir
 
 ### 2.6 Code mort
 
-- [ ] `mappers/quebec_municipalities_mapper.rs` (505 lignes) — jamais utilisé; l'import CLI utilise
-      `db/quebec_municipalities/mappers.rs` à la place. Supprimer ou fusionner
-- [ ] `get_pool()` par source de données — mort en prod (tout passe par `db::get_shared_pool`),
+- [x] `mappers/quebec_municipalities_mapper.rs` (505 lignes) — jamais utilisé; l'import CLI utilise
+      `db/quebec_municipalities/mappers.rs` à la place. Supprimer ou fusionner — obsolète : fichier supprimé
+- [x] `get_pool()` par source de données — mort en prod (tout passe par `db::get_shared_pool`),
       utilisé seulement par 1-2 tests; signature incohérente (`combined` retourne `Result`, les autres
       non) — supprimer ou harmoniser
-- [ ] `combined_addresses_queries.rs:78` `insert_join_table_records` marqué `#[allow(dead_code)]` —
+- [ ] `combined_addresses_queries.rs` `insert_join_table_records` marqué `#[allow(dead_code)]` —
       supprimer si vraiment mort, sinon retirer l'attribut et l'utiliser/tester
-- [ ] `survey_address_matcher.rs:346` — champ `count` de `AddressMatchResult::Multiple` jamais lu
+- [ ] `survey_address_matcher.rs` — champ `count` de `AddressMatchResult::Multiple` jamais lu
       (warning clippy `dead_code`) — soit l'utiliser dans le message d'erreur/affichage, soit le retirer
 
 ### 2.7 Couverture de tests — trous principaux
@@ -266,31 +268,31 @@ pas de mutation d'env globale) pour paralléliser `cargo test`
 
 ### 2.8 Backend TypeScript — code mort d'un autre projet
 
-- [ ] `backend/src/routes/plotGenerators/*.ts` (generateHistogram, generateBoxPlot,
+- [x] `backend/src/routes/plotGenerators/*.ts` (generateHistogram, generateBoxPlot,
       generateDistanceHistogram, generateMultiSourceDistanceHistogram): requêtes sur une table `pois`,
       `DB_DECLARED_SCHEMA`, mentions Google/Overture/"telephonic interviewer" — **sans rapport avec
       address_integrator**, et aucun serveur Express (`server.ts`) ne les expose actuellement.
       Décider: supprimer ce dossier, ou le documenter clairement comme legacy/expérimental s'il sert
       encore à autre chose
-- [ ] Injection dans script R via `exec()` avec des valeurs interpolées sans échappement
+- [x] Injection dans script R via `exec()` avec des valeurs interpolées sans échappement
       (`generateHistogram.ts:30-31`, `generateBoxPlot.ts:39-40`, et les 2 fichiers "distance") — si ce
-      code est gardé, corriger avant de le brancher sur une vraie route
-- [ ] `generateBoxPlot.ts:38` référence `boxplot.R` (minuscule) alors que le fichier réel est
-      `boxPlot.R` — cassera sur un FS case-sensitive (Linux/CI)
+      code est gardé, corriger avant de le brancher sur une vraie route — obsolète : `plotGenerators` supprimé
+- [x] `generateBoxPlot.ts:38` référence `boxplot.R` (minuscule) alors que le fichier réel est
+      `boxPlot.R` — cassera sur un FS case-sensitive (Linux/CI) — obsolète : `plotGenerators` supprimé
 - [ ] `backend/src/__tests__/dummy.test.ts` — seul test vitest du backend, c'est un placeholder;
       couverture réelle ≈ 0
 
 ### 2.9 Migrations TypeScript — bugs indépendants d'AQ
 
-- [ ] `backend/src/db/adressesQuebec/migrations/2025_006_createStreetNamesView.ts` L85-86 vs L108:
+- [x] `backend/src/db/adressesQuebec/migrations/2025_006_createStreetNamesView.ts` L85-86 vs L108:
       le `down()` supprime un index différent de celui créé par `up()` (`idx_..._municipality_code` créé,
       `idx_..._code` supprimé) — bug de rollback, à corriger si la table est gardée le temps de la
-      migration, sinon disparaît avec AQ
-- [ ] Incohérence `hasTable`: `2025_003_createAqGeo.ts` skip si la table existe déjà,
+      migration, sinon disparaît avec AQ — obsolète : `backend/src/db/adressesQuebec/` supprimé
+- [x] Incohérence `hasTable`: `2025_003_createAqGeo.ts` skip si la table existe déjà,
       `2025_004_createAqGeobati.ts` essaie de créer sans ce garde — échoue si le schéma a déjà été
-      importé une fois
-- [ ] `onUpdateTrigger` redéfini localement dans `2025_004_createAqGeobati.ts:24-32` (et pareil côté
-      Property Registry `2025_004_...:13-20`) au lieu de réutiliser `backend/src/db/functions.ts` /
+      importé une fois — obsolète : migrations AQ supprimées
+- [ ] `onUpdateTrigger` redéfini localement dans Property Registry
+      `2025_004_createPropertyRegistryTables.ts` (la copie AQ a disparu avec AQ) au lieu de réutiliser `backend/src/db/functions.ts` /
       `db/utils/onUpdateTimestampFunction.ts` qui existent déjà — deux points d'entrée pour la même
       logique
 
@@ -300,59 +302,59 @@ pas de mutation d'env globale) pour paralléliser `cargo test`
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `mappers/property_registry_mapper.rs:110` — `.clone()` inutile sur `Option<Point>` (Copy)
-- [ ] `utils/canada_post.rs:278,604` — `map_or(true, ...)` → `is_none_or(...)`
-- [ ] `utils/property_registry_matcher.rs:38` — implémenter `Default` pour `PropertyRegistryMatcher`
+- [ ] `mappers/property_registry_mapper.rs` — `.clone()` inutile sur `Option<Point>` (Copy)
+- [ ] `utils/canada_post.rs` — `map_or(true, ...)` → `is_none_or(...)`
+- [ ] `utils/property_registry_matcher.rs` — implémenter `Default` pour `PropertyRegistryMatcher`
 - [ ] `utils/property_registry_matcher.rs:434` — `.contains(&"Property Registry".to_string())` →
       `.contains(&"Property Registry")`
-- [ ] `utils/street_names.rs:486` — `.to_string()` inutile, utiliser `.as_ref()`
+- [ ] `utils/street_names.rs` — `.to_string()` inutile, utiliser `.as_ref()`
 - [ ] `cli/address_validation/tests.rs:2` — `mod tests` dans un fichier déjà nommé `tests.rs`
       (module_inception)
-- [ ] `cli/import_osm.rs:2326,2332,2338,2344,2350,2356` — `123 as i32` → `123_i32`
-- [ ] `cli/street_validation/actions/search.rs:578-589` — `assert!(true)` / `assert!(false, ...)` →
+- [ ] `cli/import_osm.rs` (tests) — `123 as i32` → `123_i32`
+- [ ] `cli/street_validation/actions/search.rs` — `assert!(true)` / `assert!(false, ...)` →
       retirer / remplacer par `panic!()`/`unreachable!()`
-- [ ] `db/dgeq/queries.rs:298+` — fonctions définies après un `mod tests` — déplacer avant
+- [ ] `db/dgeq/queries.rs` — fonctions définies après un `mod tests` — déplacer avant
 - [ ] `tests/stat_can_oda_integration_tests.rs` — imports redondants (`use chrono;`, `use
 tempfile;`), `vec![...]` remplaçable par des tableaux (L187, L357, L500)
-- [ ] `tests/adresses_quebec_db_tests.rs:202` — idem `vec!` → tableau (deviendra caduc avec la
-      suppression d'AQ)
+- [x] `tests/adresses_quebec_db_tests.rs:202` — idem `vec!` → tableau (deviendra caduc avec la
+      suppression d'AQ) — obsolète : fichier supprimé avec AQ
 - [ ] `tests/street_name_validation_integration_tests.rs:296` — `.len() >= 1` → `!is_empty()`
 - [ ] `utils/property_registry_matcher.rs:618` — `== false` → `!(...)`
-- [ ] `db/property_registry/connection.rs:187-188` — `format!("...")` sans interpolation →
+- [ ] `db/property_registry/connection.rs` (tests) — `format!("...")` sans interpolation →
       `.to_string()`
 
 ### 3.2 ESLint (`yarn lint:check` — 48 erreurs, 16 warnings)
 
-- [ ] `backend/src/routes/plotGenerators/generateDistanceHistogram.ts` (indentation + quotes,
+- [x] `backend/src/routes/plotGenerators/generateDistanceHistogram.ts` (indentation + quotes,
       lignes 27-54) et `generateMultiSourceDistanceHistogram.ts` (lignes 26-100) — probablement pas
       passés par `yarn format` après une édition. Lancer `yarn format` (voir aussi 2.8: envisager de
-      supprimer ces fichiers plutôt que de les formatter s'ils sont vraiment du code mort)
-- [ ] `any` non typés: `generateBoxPlot.ts:10,39,40`, `generateHistogram.ts:6,30,31`,
-      `generateMultiSourceDistanceHistogram.ts:134-138`, `statTypes.ts:11`
+      supprimer ces fichiers plutôt que de les formatter s'ils sont vraiment du code mort) — obsolète : `plotGenerators` supprimé
+- [x] `any` non typés: `generateBoxPlot.ts:10,39,40`, `generateHistogram.ts:6,30,31`,
+      `generateMultiSourceDistanceHistogram.ts:134-138`, `statTypes.ts:11` — obsolète : fichiers supprimés
 
 ### 3.3 Documentation désynchronisée
 
-- [ ] `README.md` (L8, 80, 85, 99-105, 175-176, 199-202) et `Methodology.md` (L13-14) décrivent
+- [x] `README.md` (L8, 80, 85, 99-105, 175-176, 199-202) et `Methodology.md` (L13-14) décrivent
       encore les "8 sources" avec Adresses Québec/GéoBâti comme source #3 — à mettre à jour avec RQA
       (voir section 4)
-- [ ] `Methodology.md:153` parle d'une "Ignored streets table" alors que ce sont des flags
-      `is_ignored` sur les tables existantes
-- [ ] Typos: `Methodology.md:8,14` ("publicy"), `2025_008_createCombinedAddressesTables.ts:149`
-      (caractère parasite dans un commentaire), `2025_008_...:85` nom de join table mal orthographié
+- [ ] `Methodology-Addresses.md` / `.fr.md` parlent d'une "Ignored streets table" / "Table des rues
+      ignorées" alors que ce sont des flags `is_ignored` sur les tables existantes
+- [ ] Typos: `Methodology-Addresses.md` ("publicy"), `2025_008_createCombinedAddressesTables.ts`
+      (caractère parasite dans un commentaire) et nom de join table mal orthographié
       (`prIdProvincs…`)
-- [ ] `backend/src/db/adressesQuebec/schemaAdressesQuebec.sql` désynchronisé des migrations réelles
+- [x] `backend/src/db/adressesQuebec/schemaAdressesQuebec.sql` désynchronisé des migrations réelles
       (manque `street_name_left/right`, `code_int_left/right` ajoutés après coup) — sans objet si AQ est
-      supprimé, sinon à corriger avant
+      supprimé, sinon à corriger avant — obsolète : AQ supprimé
 
 ### 3.4 Autres
 
 - [ ] `import_osm.rs`: `unwrap_or(0)` sur id/lat/lon manquants crée de faux nœuds `way/0`
-      (L923-924, L1394-1399 selon rapport) plutôt que de skip/logger l'anomalie
+      plutôt que de skip/logger l'anomalie
 - [ ] `import_osm.rs`: fichier de résumé (`osm_import.summary.log`) toujours écrit même sans
       `--output-file` demandé
 - [ ] `import_osm.rs`: doc du module mentionne le support par "nom de municipalité" qui n'est plus
       implémenté
-- [ ] `stat_can_oda.rs` (et dgeq): `count_lines` via l'appel externe `wc` — portabilité (ne
+- [ ] `import_stat_can_oda.rs`: `count_lines` via l'appel externe `wc` — portabilité (ne
       fonctionne pas nativement sur Windows)
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs
       `get_table_name`/`get_full_table_name` pour ODA, `get_official_table` pour QO,
@@ -429,23 +431,23 @@ croisé?
 
 **Rust:**
 
-- [ ] `rust/backend/src/db/adresses_quebec/` (connection.rs, queries.rs)
-- [ ] `rust/backend/src/mappers/adresses_quebec_routes_mapper.rs`
-- [ ] `rust/shared/src/types/adresses_quebec_routes.rs`, `adresses_quebec_addresses.rs`
-- [ ] `rust/backend/tests/adresses_quebec_db_tests.rs`
+- [x] `rust/backend/src/db/adresses_quebec/` (connection.rs, queries.rs)
+- [x] `rust/backend/src/mappers/adresses_quebec_routes_mapper.rs`
+- [x] `rust/shared/src/types/adresses_quebec_routes.rs`, `adresses_quebec_addresses.rs`
+- [x] `rust/backend/tests/adresses_quebec_db_tests.rs`
 - [ ] `rust/backend/tmp/66023_streets_adresses_quebec.csv` (déjà non versionné — voir note ci-dessous)
-- [ ] Retirer les `pub mod`/re-exports dans `db/mod.rs`, `mappers/mod.rs`, `shared/types/mod.rs`,
+- [x] Retirer les `pub mod`/re-exports dans `db/mod.rs`, `mappers/mod.rs`, `shared/types/mod.rs`,
       `shared/types/database_types.rs`, et l'entrée `[[test]]` dans `Cargo.toml`
 
 **TypeScript:**
 
-- [ ] `backend/src/db/adressesQuebec/` en entier (setup.ts, connection.ts, knexfile.ts,
+- [x] `backend/src/db/adressesQuebec/` en entier (setup.ts, connection.ts, knexfile.ts,
       schemaAdressesQuebec.sql, setupAdressesQuebec.md, `AqGuideUtilisateurs2025.pdf`, migrations
       2025_002 à 2025_006)
-- [ ] `backend/src/db/combined/migrations/2025_005_createAdressesQuebecAddressesView.ts`
-- [ ] Scripts `package.json`: `setup:adressesQuebec(:test)`, `migrate:adressesQuebec(:test:rollback)`,
+- [x] `backend/src/db/combined/migrations/2025_005_createAdressesQuebecAddressesView.ts` — obsolète : migration déjà appliquée, conservée ; remplacée par `2026_011_replaceAdressesQuebecWithRqa`
+- [x] Scripts `package.json`: `setup:adressesQuebec(:test)`, `migrate:adressesQuebec(:test:rollback)`,
       et leur retrait des chaînes `setup:db` / `migrate` / `migrate:test`
-- [ ] `.env.example` / `.env`: variables `DB_ADRESSES_QUEBEC_*`
+- [x] `.env.example` / `.env`: variables `DB_ADRESSES_QUEBEC_*`
 
 **Legacy (si nettoyage souhaité, moins urgent):**
 
@@ -458,30 +460,30 @@ croisé?
 
 ### 4.5 Inventaire des fichiers à MODIFIER (AQ mêlé à d'autres sources)
 
-- [ ] `rust/shared/src/types/combined_streets.rs` — renommer/remplacer `aq_name`, `is_in_aq`
-- [ ] `rust/shared/src/types/combined_street_validations.rs` — `related_to_aq`
-- [ ] `rust/shared/src/types/combined_addresses.rs` / `address_validation.rs` — `is_in_aq`,
+- [x] `rust/shared/src/types/combined_streets.rs` — renommer/remplacer `aq_name`, `is_in_aq`
+- [x] `rust/shared/src/types/combined_street_validations.rs` — `related_to_aq`
+- [x] `rust/shared/src/types/combined_addresses.rs` / `address_validation.rs` — `is_in_aq`,
       `aq_idunite`, `aq_idadrs`
-- [ ] `rust/backend/src/db/combined/queries.rs` — colonnes `aq_name`/`is_in_aq` dans tous les
+- [x] `rust/backend/src/db/combined/queries.rs` — colonnes `aq_name`/`is_in_aq` dans tous les
       INSERT/SELECT/UPDATE (~L1544, ~L1685 et ailleurs) — **à faire en même temps que le découpage en
       modules de la section 2.2** pour ne pas toucher deux fois le même code
-- [ ] `rust/backend/src/db/combined/combined_addresses_queries.rs`, `address_queries.rs`
+- [x] `rust/backend/src/db/combined/combined_addresses_queries.rs`, `address_queries.rs`
       (`fetch_adresses_quebec_addresses`), `connection.rs` (`get_full_aq_addresses_view`)
-- [ ] Tout `rust/backend/src/cli/street_validation/**`: `models.rs` (entrée `DATA_SOURCES`
+- [x] Tout `rust/backend/src/cli/street_validation/**`: `models.rs` (entrée `DATA_SOURCES`
       `aq_geo_routes`/"AQ"), `data_fetcher.rs` (L185-222), `utils/display.rs`, `streets_iteration.rs`,
       `helpers.rs` (ordre de priorité d'affichage), `street_processing.rs`, `combine_data_manager.rs`,
       `export/csv_export.rs`, `actions/{keep,replace,edit,add_alternate,search,future,error}.rs`,
       `input/street_search.rs`
-- [ ] `rust/backend/src/cli/address_validation/display.rs`, `canada_post_formatting.rs`
-- [ ] `rust/backend/tests/street_validation_tests.rs` — fixtures `aq_geo_routes`/"AQ Geo Routes"
-- [ ] `backend/src/db/combined/migrations/2025_002_createCombinedStreetsTables.ts` (colonnes
+- [x] `rust/backend/src/cli/address_validation/display.rs`, `canada_post_formatting.rs`
+- [x] `rust/backend/tests/street_validation_tests.rs` — fixtures `aq_geo_routes`/"AQ Geo Routes"
+- [x] `backend/src/db/combined/migrations/2025_002_createCombinedStreetsTables.ts` (colonnes
       `aq_name` L108, `is_in_aq` L120, `related_to_aq` L205) et
       `2025_008_createCombinedAddressesTables.ts` (`is_in_aq` L119, FK `aq_idunite` L125-129, jointure
       `*_aq_idadr` L86, 233-255) — écrire une **nouvelle migration** qui renomme/remplace ces colonnes
       plutôt que d'éditer les migrations déjà appliquées en prod
-- [ ] `README.md`, `Methodology.md`, `.cursor/rules/project-rule.mdc`, `TODO.md` — mentions AQ à
+- [x] `README.md`, `Methodology.md`, `.cursor/rules/project-rule.mdc`, `TODO.md` — mentions AQ à
       remplacer par RQA
-- [ ] `rust/backend/src/cli/street_validator_README.md`, `address_validator_README.md` — exemples
+- [x] `rust/backend/src/cli/street_validator_README.md`, `address_validator_README.md` — exemples
       avec AQ
 
 ### 4.6 Nouveau module RQA à créer (pattern à suivre)
@@ -491,21 +493,21 @@ CLI Rust dédié. **Ne pas reproduire ce pattern pour RQA.** Le nouveau `import_
 pattern déjà standardisé de `import_quebec_odonyms` (le plus proche: 1 fichier adresses + 1 fichier
 `Odonymes_renvois`, comme QO a ses odonymes officiels) ou `import_stat_can_oda` (1 gros CSV plat):
 
-- [ ] `rust/backend/src/cli/import_rqa.rs` + `rust/backend/src/bin/import_rqa.rs` — CLI clap avec
+- [x] `rust/backend/src/cli/import_rqa.rs` + `rust/backend/src/bin/import_rqa.rs` — CLI clap avec
       `--file` (CSV RQA), `--odonymes-renvois-file`, `-b/--batch-size`, `--dry-run`, `-d/--truncate`,
       `--skip-db`, **`--yes`** (voir 1.5, ne pas reproduire l'absence de mode non-interactif)
-- [ ] `rust/shared/src/types/rqa.rs` (ou `rqa_addresses.rs` + `rqa_odonymes_renvois.rs`) — structs
+- [x] `rust/shared/src/types/rqa.rs` (ou `rqa_addresses.rs` + `rqa_odonymes_renvois.rs`) — structs
       `RqaCsvRecord` / `DbRqaRecord` suivant le mapping de la section 4.2
-- [ ] `rust/backend/src/db/rqa/{connection,queries}.rs`
-- [ ] `rust/backend/src/mappers/rqa_mapper.rs`
-- [ ] `backend/src/db/rqa/{setup.ts,connection.ts,knexfile.ts,migrations/}` (template: copier la
+- [x] `rust/backend/src/db/rqa/{connection,queries}.rs`
+- [x] `rust/backend/src/mappers/rqa_mapper.rs` — obsolète : le mapping est fait dans `import_rqa.rs` (import GPKG)
+- [x] `backend/src/db/rqa/{setup.ts,connection.ts,knexfile.ts,migrations/}` (template: copier la
       structure actuelle de `backend/src/db/adressesQuebec/` **avant** de la supprimer, comme référence)
-- [ ] Nouvelle migration `combined` ajoutant les colonnes RQA équivalentes (`rqa_name`/`is_in_rqa`
+- [x] Nouvelle migration `combined` ajoutant les colonnes RQA équivalentes (`rqa_name`/`is_in_rqa`
       ou noms définitifs à valider) — dans la **même PR** que le retrait des colonnes AQ si possible,
       ou immédiatement après
-- [ ] Tests d'intégration `rust/backend/tests/rqa_db_tests.rs` (référence qualité:
+- [x] Tests d'intégration `rust/backend/tests/rqa_db_tests.rs` (référence qualité:
       `stat_can_oda_integration_tests.rs`)
-- [ ] Mettre à jour `street_validation/models.rs` (`DATA_SOURCES`) et toutes les actions CLI listées
+- [x] Mettre à jour `street_validation/models.rs` (`DATA_SOURCES`) et toutes les actions CLI listées
       en 4.5 pour la nouvelle source "RQA" au lieu de "AQ Geo Routes"
 
 ### 4.7 Ordre de PR suggéré pour la migration AQ → RQA

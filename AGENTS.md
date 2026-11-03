@@ -54,14 +54,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 - Bilingual docs: `NAME.md` and `NAME.fr.md`, changed in the same commit
 - Never commit `renamed.csv`; never push or force-push (the developer does it)
 
-## Cleanup candidates (reviewed Nov 2026)
+## Cleanup candidates
 
-Ranked by value. To validate with the developer before changing.
-
-1. RQA/DGEQ count header copied in `cli/street_validation/models.rs` (`display_street_info`) and
-   `streets_iteration.rs`.
-2. Postal code formatting differs between Rust `format_postal_code_with_space` (uppercase, 6 characters
-   only) and the UI `formatPostalCode`.
-3. `AUDIT_TODO.md` is stale (mentions `Methodology.md`, Adresses Québec, removed files).
-4. `rust/backend/tests/street_validation_tests.rs` does not compile (`process_perfect_matches` takes
-   6 arguments).
+The remaining cleanups (CLI robustness, N+1 queries, clippy, missing tests, long files) are the
+unchecked items of [`AUDIT_TODO.md`](AUDIT_TODO.md), verified against the code in November 2026.
