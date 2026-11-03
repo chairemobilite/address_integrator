@@ -12,7 +12,8 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 
 /// Current RQA address points (not destroyed) of the street of a RQRR road segment or an OSM street,
-/// as a GeoJSON FeatureCollection with the civic number as property.
+/// as a GeoJSON FeatureCollection with the civic number, the odonym, the unit, the postal code and the
+/// address id as properties.
 ///
 /// The RQA names are matched by their key (see `street_key`), with or without their discriminator: a
 /// RQRR name with a discriminator only gets the addresses of that discriminator, while an OSM name
@@ -70,7 +71,10 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
             'id', a.id,
             'properties', json_build_object(
                 'numero', CONCAT(a.numero_municipal, a.numero_municipal_suffixe),
-                'odonyme', a.odonyme_recompose_normal
+                'odonyme', a.odonyme_recompose_normal,
+                'unite', NULLIF(CONCAT_WS(' ', a.type_unite, a.numero_unite), ''),
+                'code_postal', a.code_postal,
+                'identifiant_unique_adresse', a.identifiant_unique_adresse
             ),
             'geometry', ST_AsGeoJSON(a.geog::geometry, 7)::json
         )), '[]'))::text AS geojson

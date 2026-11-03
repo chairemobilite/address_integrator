@@ -16,12 +16,14 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 
 /// Points of the property registry units having an address on the street of a RQRR road segment or an
-/// OSM street, as a GeoJSON FeatureCollection with the street name as property. The units without civic
+/// OSM street, as a GeoJSON FeatureCollection with the street name, the unit id, its addresses and the
+/// section it is linked to (see `source_links`) as properties. The units without civic
 /// number (e.g. vacant lots) are not returned.
 ///
 /// The property registry names have no discriminator: they are matched by their key (see
 /// `get_pr_names_by_key`) with the selected name, with and without its discriminator. For a selected name with a discriminator,
-/// the units linked to another section of the street (see `source_links`) are not returned.
+/// only the units linked to this section of the street (see `source_links`) are returned: the doubtful
+/// units, not linked, are shown on no section.
 pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Result<String> {
     let (mut codes, mut names, mut selected) = (Vec::new(), Vec::new(), Vec::new());
     for (name, code) in selected_street_names(source, id).await? {
@@ -62,8 +64,8 @@ pub async fn get_named_street_addresses_geojson(
 }
 
 /// GeoJSON of the units of the property registry street names (`codes` and `names`), only those with a
-/// civic number when `civic_only`, except the units linked to another section than the `selected` name
-/// with a discriminator
+/// civic number when `civic_only`; for a `selected` name with a discriminator of a street in sections, only
+/// the units linked to it
 async fn units_geojson(
     codes: &[i32],
     names: &[String],
@@ -74,19 +76,30 @@ async fn units_geojson(
         r#"
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
             'type', 'Feature',
-            'properties', json_build_object('odonyme', s.name),
+            'properties', json_build_object(
+                'odonyme', s.name,
+                'id_provinc', p.id_provinc,
+                'adresses', p.addresses_text,
+                'section', link.section,
+                'distance_m', round(link.distance_m),
+                'liaison', link.method
+            ),
             'geometry', ST_AsGeoJSON(p.geog::geometry, 7)::json
         )), '[]'))::text AS geojson
         FROM unnest($1::int[], $2::text[], $3::text[]) AS s(code, name, selected)
         JOIN {view} v ON v.municipality_code = s.code AND v.street_name = s.name
         JOIN {units} p ON p.id_provinc = ANY(v.id_provincs)
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(c.corrected, c.rqrr_name) AS section, l.distance_m, l.method::text AS method
+            FROM {links} l JOIN {combined} c ON c.id = l.combined_street_id
+            WHERE l.source = 'pr' AND l.source_id = p.id_provinc AND l.source_street_name = v.street_name
+        ) link ON true
         WHERE p.geog IS NOT NULL AND (NOT $4 OR EXISTS (
             SELECT 1 FROM {addresses} a
             WHERE a.id_provinc = p.id_provinc AND a.address_civic_number_start > 0
-        )) AND (s.selected NOT LIKE '% (%' OR NOT EXISTS (
+        )) AND (s.selected NOT LIKE '% (%' OR link.section = s.selected OR NOT EXISTS (
             SELECT 1 FROM {links} l JOIN {combined} c ON c.id = l.combined_street_id
-            WHERE l.source = 'pr' AND l.source_id = p.id_provinc AND l.source_street_name = v.street_name
-                AND COALESCE(c.corrected, c.rqrr_name) <> s.selected
+            WHERE l.source = 'pr' AND l.source_street_name = v.street_name AND c.municipality_code = s.code
         ))
         "#,
         view = get_full_pr_street_names_view(),
