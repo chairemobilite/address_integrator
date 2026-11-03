@@ -8,8 +8,6 @@
         "backend"
     ],
     "scripts": {
-        "start:debug": "yarn workspace backend start:debug",
-        "start": "yarn workspace backend start",
         "build:dev": "yarn workspace frontend build:dev",
         "build:prod": "yarn workspace frontend build:prod",
         "compile": "yarn workspace frontend compile && yarn workspace backend compile",

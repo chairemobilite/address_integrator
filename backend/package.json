@@ -5,14 +5,11 @@
     "type": "module",
     "scripts": {
         "build": "tsc -p ../tsconfig.build.json",
-        "start:debug": "DEBUG='express:*' node dist/server.js",
         "test": "vitest",
         "compile": "yarn run clean && tsc -p tsconfig.build.json",
         "format": "prettier --write \"src/**/*.ts\"",
         "lint": "eslint \"src/**/*.ts\" --fix",
-        "clean": "rm -rf dist/*",
-        "import:statcanoda": "yarn node dist/cli/importStatCanOdaCli.js",
-        "import:quebecodonyms": "yarn node dist/cli/importQuebecOdonymsCli.js"
+        "clean": "rm -rf dist/*"
     },
     "dependencies": {
         "dotenv": "^16.5.0",
