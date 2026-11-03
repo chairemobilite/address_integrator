@@ -24,9 +24,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `options.rs`, `overpass_queries.rs`, `overpass_client.rs`, `parse_streets.rs`,
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
-- [ ] DGEQ: 8 fichiers (`dgeq/*.rs`) quasi identiques (mrcs ≈ postal_codes à renommage près,
-      ~250 lignes chacun, ~2000 lignes de template) — envisager une fonction générique paramétrée par
-      nom de table/type CSV plutôt que la duplication
 - [ ] `survey_address_matcher.rs`: une requête SQL par adresse du CSV (N+1) — précharger en
       mémoire par municipalité ou batcher `WHERE (mun, street, civic) IN (...)`
 

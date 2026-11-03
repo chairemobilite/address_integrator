@@ -12,10 +12,10 @@ use crate::db::dgeq::connection::{
 use crate::db::get_shared_pool;
 
 // Import our modularized code
-use crate::cli::dgeq::{
-    process_addresses_file, process_administrative_regions_file, process_element_code_values_file,
-    process_element_codes_file, process_mrcs_file, process_municipalities_file,
-    process_odonym_components_file, process_odonyms_file, process_postal_codes_file,
+use crate::cli::dgeq::process_dgeq_file;
+use shared::types::dgeq::{
+    AddressDbRecord, AdministrativeRegionDbRecord, ElementCodeDbRecord, ElementCodeValueDbRecord,
+    MrcDbRecord, MunicipalityDbRecord, OdonymComponentDbRecord, OdonymDbRecord, PostalCodeDbRecord,
 };
 
 /// Options for importing DGEQ data
@@ -130,20 +130,21 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
 
     // Process data in a specific order to respect foreign key constraints
     println!("Processing administrative regions...");
-    let (admin_regions_processed, admin_regions_inserted) = process_administrative_regions_file(
-        &options.administrative_regions_file,
-        options.batch_size,
-        options.dry_run || options.skip_db,
-        &administrative_regions_table,
-        &schema,
-        db_pool.as_ref(),
-    )
-    .await?;
+    let (admin_regions_processed, admin_regions_inserted) =
+        process_dgeq_file::<AdministrativeRegionDbRecord>(
+            &options.administrative_regions_file,
+            options.batch_size,
+            options.dry_run || options.skip_db,
+            &administrative_regions_table,
+            &schema,
+            db_pool.as_ref(),
+        )
+        .await?;
     total_processed += admin_regions_processed;
     total_inserted += admin_regions_inserted;
 
     println!("Processing MRCs...");
-    let (mrcs_processed, mrcs_inserted) = process_mrcs_file(
+    let (mrcs_processed, mrcs_inserted) = process_dgeq_file::<MrcDbRecord>(
         &options.mrcs_file,
         options.batch_size,
         options.dry_run || options.skip_db,
@@ -156,34 +157,36 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
     total_inserted += mrcs_inserted;
 
     println!("Processing municipalities...");
-    let (municipalities_processed, municipalities_inserted) = process_municipalities_file(
-        &options.municipalities_file,
-        options.batch_size,
-        options.dry_run || options.skip_db,
-        &municipalities_table,
-        &schema,
-        db_pool.as_ref(),
-    )
-    .await?;
+    let (municipalities_processed, municipalities_inserted) =
+        process_dgeq_file::<MunicipalityDbRecord>(
+            &options.municipalities_file,
+            options.batch_size,
+            options.dry_run || options.skip_db,
+            &municipalities_table,
+            &schema,
+            db_pool.as_ref(),
+        )
+        .await?;
     total_processed += municipalities_processed;
     total_inserted += municipalities_inserted;
 
     println!("Processing element codes...");
-    let (element_codes_processed, element_codes_inserted) = process_element_codes_file(
-        &options.element_codes_file,
-        options.batch_size,
-        options.dry_run || options.skip_db,
-        &element_codes_table,
-        &schema,
-        db_pool.as_ref(),
-    )
-    .await?;
+    let (element_codes_processed, element_codes_inserted) =
+        process_dgeq_file::<ElementCodeDbRecord>(
+            &options.element_codes_file,
+            options.batch_size,
+            options.dry_run || options.skip_db,
+            &element_codes_table,
+            &schema,
+            db_pool.as_ref(),
+        )
+        .await?;
     total_processed += element_codes_processed;
     total_inserted += element_codes_inserted;
 
     println!("Processing element code values...");
     let (element_code_values_processed, element_code_values_inserted) =
-        process_element_code_values_file(
+        process_dgeq_file::<ElementCodeValueDbRecord>(
             &options.element_code_values_file,
             options.batch_size,
             options.dry_run || options.skip_db,
@@ -196,20 +199,21 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
     total_inserted += element_code_values_inserted;
 
     println!("Processing odonym components...");
-    let (odonym_components_processed, odonym_components_inserted) = process_odonym_components_file(
-        &options.odonym_components_file,
-        options.batch_size,
-        options.dry_run || options.skip_db,
-        &odonym_components_table,
-        &schema,
-        db_pool.as_ref(),
-    )
-    .await?;
+    let (odonym_components_processed, odonym_components_inserted) =
+        process_dgeq_file::<OdonymComponentDbRecord>(
+            &options.odonym_components_file,
+            options.batch_size,
+            options.dry_run || options.skip_db,
+            &odonym_components_table,
+            &schema,
+            db_pool.as_ref(),
+        )
+        .await?;
     total_processed += odonym_components_processed;
     total_inserted += odonym_components_inserted;
 
     println!("Processing odonyms...");
-    let (odonyms_processed, odonyms_inserted) = process_odonyms_file(
+    let (odonyms_processed, odonyms_inserted) = process_dgeq_file::<OdonymDbRecord>(
         &options.odonyms_file,
         options.batch_size,
         options.dry_run || options.skip_db,
@@ -222,7 +226,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
     total_inserted += odonyms_inserted;
 
     println!("Processing addresses...");
-    let (addresses_processed, addresses_inserted) = process_addresses_file(
+    let (addresses_processed, addresses_inserted) = process_dgeq_file::<AddressDbRecord>(
         &options.addresses_file,
         options.batch_size,
         options.dry_run || options.skip_db,
@@ -235,7 +239,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
     total_inserted += addresses_inserted;
 
     println!("Processing postal codes...");
-    let (postal_codes_processed, postal_codes_inserted) = process_postal_codes_file(
+    let (postal_codes_processed, postal_codes_inserted) = process_dgeq_file::<PostalCodeDbRecord>(
         &options.postal_codes_file,
         options.batch_size,
         options.dry_run || options.skip_db,

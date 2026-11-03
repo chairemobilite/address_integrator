@@ -7,19 +7,9 @@ pub mod municipalities;
 pub mod odonym_components;
 pub mod odonyms;
 pub mod postal_codes;
+pub mod table_import;
 
-// Re-export main functions
-pub use addresses::{insert_addresses_batch, process_addresses_file};
-pub use administrative_regions::{
-    insert_administrative_regions_batch, process_administrative_regions_file,
-};
-pub use element_code_values::{insert_element_code_values_batch, process_element_code_values_file};
-pub use element_codes::{insert_element_codes_batch, process_element_codes_file};
-pub use mrcs::{insert_mrcs_batch, process_mrcs_file};
-pub use municipalities::{insert_municipalities_batch, process_municipalities_file};
-pub use odonym_components::{insert_odonym_components_batch, process_odonym_components_file};
-pub use odonyms::{insert_odonyms_batch, process_odonyms_file};
-pub use postal_codes::{insert_postal_codes_batch, process_postal_codes_file};
+pub use table_import::{insert_dgeq_batch, process_dgeq_file, DgeqCsvTable};
 
 /// Convert DGEQ date format (YY-M-D or YY-M-D HH:MM:SS) to PostgreSQL ISO format (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)
 pub fn format_dgeq_date(date_str: &str) -> Option<String> {

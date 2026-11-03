@@ -1,13 +1,57 @@
 use anyhow::{Context, Result};
 use chrono::NaiveDate;
 use shared::types::dgeq::AddressDbRecord;
+use sqlx::query_builder::Separated;
 use sqlx::{Pool, Postgres, Transaction};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 
-use crate::cli::import_common::{count_lines, create_progress_bar};
+use super::table_import::{insert_dgeq_batch, process_dgeq_file, DgeqCsvTable};
 
-/// Process addresses file
+/// Addresses file
+impl DgeqCsvTable for AddressDbRecord {
+    const PROGRESS_LABEL: &'static str = "Addresses";
+    const PLURAL: &'static str = "addresses";
+    const SINGULAR: &'static str = "address";
+    const EXPECTED_HEADERS: &'static str = "NO_SEQNC_NO_CIVQ;NO_SEQNC_ODONM;DH_MAJ;CO_POSTL;NO_CIVQ;NO_CIVQ_SUFFX;NO_APPRT;NO_APPRT_SUFFX;CO_CATGR_ADRS;CO_INDIC_ADRS_VALD";
+    const COLUMNS: &'static [&'static str] = &[
+        "no_sequence",
+        "no_sequence_odonym",
+        "last_update",
+        "postal_code",
+        "civic_number",
+        "civic_number_suffix",
+        "unit_number",
+        "unit_number_suffix",
+        "address_category",
+        "address_validity",
+    ];
+    const REPLICA_MODE: bool = false;
+    const VERIFY_COMMIT_COUNT: bool = false;
+    const DRY_RUN_COUNTS_AS_INSERTED: bool = true;
+
+    fn bind_values<'args>(
+        &'args self,
+        row: &mut Separated<'_, 'args, Postgres, &'static str>,
+    ) -> Result<()> {
+        // The date might include time component, so extract just the date part
+        let date_part = self.last_update.split(' ').next().unwrap_or_default();
+        let date = NaiveDate::parse_from_str(date_part, "%Y-%m-%d")
+            .with_context(|| format!("Failed to parse date: {}", self.last_update))?;
+
+        row.push_bind(self.no_sequence)
+            .push_bind(self.no_sequence_odonym)
+            .push_bind(date)
+            .push_bind(&self.postal_code)
+            .push_bind(&self.civic_number)
+            .push_bind(&self.civic_number_suffix)
+            .push_bind(&self.unit_number)
+            .push_bind(&self.unit_number_suffix)
+            .push_bind(&self.address_category)
+            .push_bind(&self.address_validity);
+        Ok(())
+    }
+}
+
+/// Process addresses file, see [`process_dgeq_file`]
 pub async fn process_addresses_file(
     file_path: &str,
     batch_size: usize,
@@ -16,231 +60,16 @@ pub async fn process_addresses_file(
     schema: &str,
     pool: Option<&Pool<Postgres>>,
 ) -> Result<(usize, usize)> {
-    println!("Processing addresses file: {}", file_path);
-
-    // Count lines in file for progress bar
-    let total_lines =
-        count_lines(file_path).context(format!("Failed to count lines in {}", file_path))?;
-
-    // Create progress bar
-    let pb = create_progress_bar(total_lines, "Addresses");
-
-    // Check headers first
-    let file = File::open(file_path).context(format!("Failed to open {}", file_path))?;
-    let reader = BufReader::new(file);
-    let mut lines = reader.lines();
-    let header_line = lines.next().context("File is empty")??;
-
-    // Expected headers for addresses CSV
-    let expected_header_columns = [
-        "NO_SEQNC_NO_CIVQ",
-        "NO_SEQNC_ODONM",
-        "DH_MAJ",
-        "CO_POSTL",
-        "NO_CIVQ",
-        "NO_CIVQ_SUFFX",
-        "NO_APPRT",
-        "NO_APPRT_SUFFX",
-        "CO_CATGR_ADRS",
-        "CO_INDIC_ADRS_VALD",
-    ];
-
-    // Check all expected headers are present
-    for header_column in &expected_header_columns {
-        if !header_line.contains(header_column) {
-            println!(
-                "WARNING: Missing header in addresses file: {}",
-                header_column
-            );
-        }
-    }
-
-    // Create CSV reader
-    let mut csv_reader = csv::ReaderBuilder::new()
-        .delimiter(b';')
-        .flexible(true)
-        .trim(csv::Trim::All)
-        .has_headers(true)
-        .from_path(file_path)
-        .context("Failed to create CSV reader")?;
-
-    // Set up counters
-    let mut records_processed = 0;
-    let mut records_inserted = 0;
-    let mut batch = Vec::with_capacity(batch_size);
-    let mut transaction: Option<Transaction<'_, Postgres>> = None;
-
-    // Process each CSV record directly to AddressDbRecord
-    for (i, result) in csv_reader.deserialize::<AddressDbRecord>().enumerate() {
-        let record = result.context(format!("Error reading CSV record at line {}", i + 2))?;
-
-        // Update progress
-        records_processed += 1;
-        pb.set_position(records_processed as u64);
-
-        // Add to batch
-        batch.push(record);
-
-        // Process batch if it's full or if this is the last record
-        if batch.len() >= batch_size || i == total_lines as usize - 2 {
-            // Update progress message
-            pb.set_message(format!("Batch size: {}", batch.len()));
-
-            // Insert batch if not dry run
-            if !dry_run {
-                if let Some(pool) = pool {
-                    // Get or start a transaction
-                    if transaction.is_none() {
-                        transaction = Some(
-                            pool.begin()
-                                .await
-                                .context("Failed to start transaction for addresses")?,
-                        );
-                    }
-
-                    // Insert batch
-                    let inserted = insert_addresses_batch(
-                        transaction.as_mut().unwrap(),
-                        &batch,
-                        schema,
-                        table_name,
-                    )
-                    .await
-                    .context("Failed to insert addresses batch")?;
-
-                    // Update inserted count
-                    records_inserted += inserted;
-                }
-            } else {
-                // In dry run mode, just count all records as inserted
-                records_inserted += batch.len();
-            }
-
-            // Clear batch
-            batch.clear();
-        }
-    }
-
-    // Commit transaction if exists
-    if let Some(tx) = transaction {
-        // Print commit message
-        println!("Committing transaction for addresses...");
-
-        // Commit the transaction
-        tx.commit()
-            .await
-            .context("Failed to commit transaction for addresses")?;
-
-        println!("Transaction committed successfully");
-    }
-
-    // Finish progress bar
-    pb.finish_with_message(format!(
-        "Processed {} records, inserted {}",
-        records_processed, records_inserted
-    ));
-
-    Ok((records_processed, records_inserted))
+    process_dgeq_file::<AddressDbRecord>(file_path, batch_size, dry_run, table_name, schema, pool)
+        .await
 }
 
-/// Insert a batch of addresses
+/// Insert a batch of addresses, see [`insert_dgeq_batch`]
 pub async fn insert_addresses_batch(
     transaction: &mut Transaction<'_, Postgres>,
     records: &[AddressDbRecord],
     schema: &str,
     table_name: &str,
 ) -> Result<usize> {
-    if records.is_empty() {
-        return Ok(0);
-    }
-
-    // Disable triggers temporarily to bypass foreign key constraints
-    let disable_triggers_query = format!(
-        "ALTER TABLE \"{}\".\"{}\" DISABLE TRIGGER ALL",
-        schema, table_name
-    );
-
-    sqlx::query(&disable_triggers_query)
-        .execute(&mut **transaction)
-        .await
-        .context("Failed to disable triggers on addresses table")?;
-
-    // Construct multi-row insert query
-    let query = format!(
-        "INSERT INTO \"{}\".\"{}\" (no_sequence, no_sequence_odonym, last_update, postal_code, civic_number, civic_number_suffix, unit_number, unit_number_suffix, address_category, address_validity) VALUES ",
-        schema, table_name
-    );
-
-    let mut query_builder = sqlx::QueryBuilder::new(&query);
-    let mut first = true;
-
-    for record in records.iter() {
-        if !first {
-            query_builder.push(", ");
-        }
-        first = false;
-
-        // Parse the date string into a NaiveDate
-        // The date might include time component, so extract just the date part
-        let date = if record.last_update.contains(' ') {
-            // Split on space and take the date part only
-            let date_part = record
-                .last_update
-                .split(' ')
-                .next()
-                .unwrap_or(&record.last_update);
-            NaiveDate::parse_from_str(date_part, "%Y-%m-%d").context(format!(
-                "Failed to parse date part from: {}",
-                record.last_update
-            ))?
-        } else {
-            NaiveDate::parse_from_str(&record.last_update, "%Y-%m-%d")
-                .context(format!("Failed to parse date: {}", record.last_update))?
-        };
-
-        query_builder.push("(");
-        query_builder.push_bind(record.no_sequence);
-        query_builder.push(", ");
-        query_builder.push_bind(record.no_sequence_odonym);
-        query_builder.push(", ");
-        query_builder.push_bind(date);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.postal_code);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.civic_number);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.civic_number_suffix);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.unit_number);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.unit_number_suffix);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.address_category);
-        query_builder.push(", ");
-        query_builder.push_bind(&record.address_validity);
-        query_builder.push(")");
-    }
-
-    // Execute query
-    let result = match query_builder.build().execute(&mut **transaction).await {
-        Ok(result) => result,
-        Err(e) => {
-            println!("SQL Error: {}", e);
-            println!("Table schema: {}.{}", schema, table_name);
-            return Err(anyhow::anyhow!("Failed to insert addresses batch: {}", e));
-        }
-    };
-
-    // Re-enable triggers
-    let enable_triggers_query = format!(
-        "ALTER TABLE \"{}\".\"{}\" ENABLE TRIGGER ALL",
-        schema, table_name
-    );
-
-    sqlx::query(&enable_triggers_query)
-        .execute(&mut **transaction)
-        .await
-        .context("Failed to re-enable triggers on addresses table")?;
-
-    Ok(result.rows_affected() as usize)
+    insert_dgeq_batch(records, table_name, schema, transaction).await
 }
