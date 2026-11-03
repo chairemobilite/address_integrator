@@ -87,10 +87,6 @@ tempfile;`), `vec![...]` remplaçable par des tableaux (L187, L357, L500)
 
 - [ ] `import_osm.rs`: `unwrap_or(0)` sur id/lat/lon manquants crée de faux nœuds `way/0`
       plutôt que de skip/logger l'anomalie
-- [ ] `import_osm.rs`: fichier de résumé (`osm_import.summary.log`) toujours écrit même sans
-      `--output-file` demandé
-- [ ] `import_osm.rs`: doc du module mentionne le support par "nom de municipalité" qui n'est plus
-      implémenté
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs
       `get_table_name`/`get_full_table_name` pour ODA, `get_official_table` pour QO,
       `get_property_registry_table` pour PR) — harmoniser au fil des refactors ci-dessus, pas dans une

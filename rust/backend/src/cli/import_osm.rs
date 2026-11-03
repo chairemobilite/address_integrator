@@ -157,7 +157,6 @@ pub async fn delete_existing_osm_data(municipality_code: i32) -> Result<(usize, 
 ///
 /// This function can import street and address data from OpenStreetMap using:
 /// - An OSM relation ID
-/// - A municipality name (optionally with an OSM relation ID)
 /// - A municipality code
 /// - A GeoJSON polygon file
 ///
@@ -398,12 +397,11 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         (records_per_second as u64).to_string().cyan()
     );
 
-    // Create a summary file
-    let summary_file_path = options
-        .output_file
-        .clone()
-        .unwrap_or_else(|| "osm_import".to_string());
-    let summary_file_path = format!("{}.summary.log", summary_file_path);
+    // Summary file next to the output files, only when they are requested
+    let Some(output_file) = &options.output_file else {
+        return Ok(());
+    };
+    let summary_file_path = format!("{}.summary.log", output_file);
 
     if let Ok(mut file) = std::fs::File::create(&summary_file_path) {
         writeln!(file, "OpenStreetMap Import Summary").ok();
