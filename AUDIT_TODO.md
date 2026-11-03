@@ -64,11 +64,6 @@ ni helper commun. Découpage proposé:
 - [ ] `address_queries.rs`: 5 fonctions `fetch_{dgeq,pr,rqa,osm,oda}_addresses` quasi
       identiques — factoriser
 
-### 2.4 Config de normalisation dupliquée (violation directe de la règle "config centralisée")
-
-- [ ] `utils/street_names.rs`: liste `french_determinants` codée en dur alors que
-      `STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL` existe déjà dans `shared/config.rs`
-
 ### 2.7 Couverture de tests — trous principaux
 
 - [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)

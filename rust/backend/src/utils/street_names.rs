@@ -39,7 +39,6 @@ enum LanguageContext {
 }
 
 fn detect_language_context(
-    words: &[String],
     normalized_words: &[String],
     has_number_suffix: bool,
     number_suffix: Option<&str>,
@@ -101,18 +100,6 @@ fn detect_language_context(
         }
     }
 
-    // 3. Check for French determinants
-    let french_determinants = [
-        "de", "du", "des", "de la", "de l'", "à", "à la", "à l'", "au", "aux",
-    ];
-    let combined_text = words.join(" ").to_lowercase();
-
-    for det in french_determinants {
-        if combined_text.contains(det) {
-            return LanguageContext::French;
-        }
-    }
-
     // Default to French for Quebec context
     LanguageContext::French
 }
@@ -165,12 +152,8 @@ fn standardize_orientation_with_context(name: &str) -> String {
                 }
             }
 
-            let context = detect_language_context(
-                &words,
-                &normalized_words,
-                has_number_suffix,
-                number_suffix,
-            );
+            let context =
+                detect_language_context(&normalized_words, has_number_suffix, number_suffix);
 
             // Try to resolve abbreviated orientation
             if let Some(resolved_orientation) = resolve_abbreviated_orientation(last_word, context)
@@ -355,7 +338,6 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
             }
 
             let context = detect_language_context(
-                &words,
                 &normalized_words,
                 temp_has_number_suffix,
                 temp_number_suffix,
