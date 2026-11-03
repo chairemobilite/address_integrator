@@ -29,6 +29,7 @@ cd backend && cargo run --bin parse-street
 ### Command-line Options
 
 - `-s, --street <STREET>`: Directly specify a street name to parse
+- `-m, --municipality-code <CODE>`: Municipality code given to the parser (default: 1)
 
 ### Interactive Mode
 

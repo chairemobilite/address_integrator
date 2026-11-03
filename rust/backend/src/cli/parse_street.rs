@@ -6,7 +6,13 @@ use crate::cli::street_validation::utils::display::display_street_components;
 use crate::utils::street_names::parse_street;
 
 /// Main CLI function for parsing street names
-pub async fn run_parse_street_cli(street_name: Option<String>) -> Result<()> {
+///
+/// * `street_name` - First street name to parse, prompted when none
+/// * `municipality_code` - Municipality code given to the parser
+pub async fn run_parse_street_cli(
+    street_name: Option<String>,
+    municipality_code: i32,
+) -> Result<()> {
     println!("{}", "\n\n\nStreet Name Parser CLI".bold().cyan());
     println!("{}", "====================".cyan());
     println!();
@@ -37,9 +43,6 @@ pub async fn run_parse_street_cli(street_name: Option<String>) -> Result<()> {
                 input
             }
         };
-
-        // Use a default municipality code of 1
-        let municipality_code = 1;
 
         // Parse the street name
         match parse_street(&street_name, municipality_code) {

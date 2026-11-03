@@ -14,6 +14,10 @@ struct Cli {
     /// Street name to parse
     #[arg(short, long)]
     street: Option<String>,
+
+    /// Municipality code used by the parser (default: 1)
+    #[arg(short, long, default_value_t = 1)]
+    municipality_code: i32,
 }
 
 #[tokio::main]
@@ -25,5 +29,5 @@ async fn main() -> Result<()> {
     let args = Cli::parse();
 
     // Run the parse street name CLI directly
-    backend::cli::parse_street::run_parse_street_cli(args.street).await
+    backend::cli::parse_street::run_parse_street_cli(args.street, args.municipality_code).await
 }
