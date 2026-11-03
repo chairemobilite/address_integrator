@@ -19,16 +19,16 @@ export type ParsedStreet = {
 type ComponentKey = Exclude<keyof ParsedStreet, 'original' | 'normalized'>;
 
 /**
- * Components in display order, with their French label. Same order and colors (see `.street-component-*`
+ * Components in display order, with their short French label and their full name in its title. Same order and colors (see `.street-component-*`
  * in styles.css) as `display_street_components` in the CLI
  */
-const COMPONENTS: { key: ComponentKey; label: string }[] = [
+const COMPONENTS: { key: ComponentKey; label: string; title?: string }[] = [
     { key: 'generic', label: 'Générique' },
-    { key: 'determinant', label: 'Déterminant' },
+    { key: 'determinant', label: 'Part.', title: 'Particule (déterminant)' },
     { key: 'specific', label: 'Spécifique' },
-    { key: 'number', label: 'Numéro' },
+    { key: 'number', label: '#', title: 'Numéro' },
     { key: 'number_suffix', label: 'Suffixe' },
-    { key: 'orientation', label: 'Orientation' },
+    { key: 'orientation', label: '↗', title: 'Orientation' },
     { key: 'discriminator', label: 'Discriminant' },
 ];
 
@@ -60,8 +60,8 @@ const ParsedStreetsTable: React.FC<Props> = ({
             <thead>
                 <tr>
                     {sources && <th>Source</th>}
-                    {COMPONENTS.map(({ key, label }) => (
-                        <th key={key} className={`street-component-${key}`}>
+                    {COMPONENTS.map(({ key, label, title }) => (
+                        <th key={key} className={`street-component-${key}`} title={title}>
                             {label}
                         </th>
                     ))}

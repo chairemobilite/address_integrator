@@ -39,8 +39,8 @@ autoroute, etc.); « nom de rue » en est le synonyme courant. Le code utilise l
 Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvoir les normaliser et les comparer :
 
 - **Générique** : le type de voie (p. ex. « Rue », « Avenue », « Boulevard », « Chemin »)
-- **Spécifique** : la partie distinctive du nom (p. ex. « Pins » pour « Rue des Pins », « Laurier », « Saint-Laurent »). Certains y incluent le déterminant, mais pas nous.
-- **Déterminant** : les articles ou prépositions qui peuvent précéder la partie spécifique (p. ex. « de la », « du », « des »), aussi appelés « particule de liaison »
+- **Spécifique** : la partie distinctive du nom (p. ex. « Pins » pour « Rue des Pins », « Laurier », « Saint-Laurent »). Certains y incluent la particule, mais pas nous.
+- **Particule (déterminant)** : les articles ou prépositions qui peuvent précéder la partie spécifique (p. ex. « de la », « du », « des »), appelés « particule » (ou « particule de liaison ») dans le guide des noms de rues et d'adressage du gouvernement du Québec
 - **Orientation** : les indicateurs de direction, habituellement à la fin (p. ex. « Nord », « Sud », « Est », « Ouest », « Nord-Ouest »…), aussi appelés direction
 - **Discriminant** : qualificatif additionnel, entre parenthèses, pour distinguer des rues semblables dans une même municipalité
 - **Numéro** : pour les rues numérotées (p. ex. « 1 » dans « 1re Avenue », « 100 » dans « 100e Rue »)
@@ -51,7 +51,7 @@ Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvo
 1. « Boulevard Saint-Laurent Nord »
     - Générique : « Boulevard »
     - Spécifique : « Saint-Laurent »
-    - Déterminant : aucun
+    - Particule : aucune
     - Orientation : « Nord »
     - Numéro : aucun
     - Suffixe du numéro : aucun
@@ -59,7 +59,7 @@ Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvo
 2. « Rue de la Montagne »
     - Générique : « Rue »
     - Spécifique : « Montagne »
-    - Déterminant : « de la »
+    - Particule : « de la »
     - Orientation : aucune
     - Numéro : aucun
     - Suffixe du numéro : aucun
@@ -67,7 +67,7 @@ Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvo
 3. « 100e Avenue Ouest »
     - Générique : « Avenue »
     - Spécifique : aucun
-    - Déterminant : aucun
+    - Particule : aucune
     - Orientation : « Ouest »
     - Numéro : 100
     - Suffixe du numéro : « e »
@@ -75,7 +75,7 @@ Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvo
 4. « Route 132 »
     - Générique : « Route »
     - Spécifique : « 132 »
-    - Déterminant : aucun
+    - Particule : aucune
     - Orientation : aucune
     - Numéro : aucun (note : « 132 » est traité comme spécifique, et non comme numéro)
     - Suffixe du numéro : aucun
@@ -84,7 +84,7 @@ Les odonymes du Québec sont décomposés en plusieurs composantes afin de pouvo
 
 - **Rues numérotées** : les rues comme « 1re Avenue » ou « 100e Rue » sont décomposées avec le numéro et le suffixe séparés du générique.
 - **Routes et autoroutes** : les routes comme « Route 132 » ou « Autoroute 20 » gardent le numéro dans le spécifique.
-- **Déterminants suivis d'un nombre** : dans des cas comme « Rang des 21 », le nombre reste dans le spécifique lorsqu'il est précédé d'un déterminant.
+- **Particules suivies d'un nombre** : dans des cas comme « Rang des 21 », le nombre reste dans le spécifique lorsqu'il est précédé d'une particule.
 
 ### Processus de normalisation
 
@@ -92,7 +92,7 @@ Chaque composante de l'odonyme est normalisée :
 
 - **Corrigé** : retrait des abréviations, comme « st/ste » → « saint/e » et « ième » → « e »
 - **Normalisé** : mise en minuscules, retrait des accents, uniformisation des espaces et de la ponctuation
-- **Normalisation par composante** : chaque composante (générique, spécifique, déterminant, orientation, discriminant) a sa propre version normalisée
+- **Normalisation par composante** : chaque composante (générique, spécifique, particule, orientation, discriminant) a sa propre version normalisée
 
 ## Système de validation des rues
 
@@ -275,7 +275,7 @@ compte pour la rue des autres sources à laquelle il correspond, lorsqu'une seul
   sans suffixe comme `Avenue 17` est un spécifique, comme `Route 132`). Les deux ordres du même nom
   dans le Rôle foncier comptent pour la même rue;
 - sinon, une rue RQRR ou OSM à 100 m ou moins de ses unités, avec le même générique et un spécifique
-  semblable à au moins 80 %, sans tirets ni déterminants (p. ex. `Chemin PATTON` pour
+  semblable à au moins 80 %, sans tirets ni particules (p. ex. `Chemin PATTON` pour
   `Chemin des Patton`).
 
 Les noms homogénéisés ne changent pas. Le Rôle foncier n'a que des adresses : ses unités suivent ces

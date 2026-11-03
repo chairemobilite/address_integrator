@@ -20,7 +20,7 @@ Street names in Quebec are parsed into several components to enable proper norma
 
 - **Generic**: The type of street (e.g., "Rue", "Avenue", "Boulevard", "Chemin")
 - **Specific**: The distinctive part of the street name (e.g., "Pins" for "Rue des Pins", "Laurier", "Saint-Laurent"). Some would include the determinant but we do not.
-- **Determinant**: Articles or prepositions that may precede the specific part (e.g., "de la", "du", "des") In french: "particule de liaison"
+- **Determinant**: Articles or prepositions that may precede the specific part (e.g., "de la", "du", "des") Called "particule" (or "particule de liaison") in the Quebec government street naming and addressing guide, shown as "Particule" in the interface
 - **Orientation**: Direction indicators that typically appear at the end (e.g., "Nord", "Sud", "Est", "Ouest", "Nord-Ouest" ...) also called direction
 - **Discriminator**: Additional qualifiers to distinguish similar streets within a municipality (around parentheses)
 - **Number**: For numbered streets (e.g., "1" in "1re Avenue", "100" in "100e Rue")
