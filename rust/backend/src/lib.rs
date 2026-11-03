@@ -8,7 +8,6 @@ pub mod cli {
     pub mod import_quebec_toponyms;
     pub mod import_rqa;
     pub mod import_stat_can_oda;
-    pub mod osm;
     pub mod parse_street;
     pub mod qo_renamed_streets;
     pub mod street_validation;

@@ -44,15 +44,10 @@ silencieuse de l'import. Aucun flag `--yes`/`--force` sur `import-osm`.
 
 ### 2.1 Architecture / duplication CLI d'import
 
-- [ ] **Découper `import_osm.rs` (2290 lignes ; les rues sont déjà dans `db/openstreetmap/streets_import.rs`)** en modules dans `rust/backend/src/cli/osm/`
-      (actuellement quasi vide: juste `mod.rs` + `data_checker.rs` qui n'est même pas appelé par
-      `street_validator.rs`). Découpage proposé:
+- [ ] **Découper `import_osm.rs` (2290 lignes ; les rues sont déjà dans `db/openstreetmap/streets_import.rs`)** en modules dans `rust/backend/src/cli/osm/`. Découpage proposé:
       `options.rs`, `overpass_queries.rs`, `overpass_client.rs`, `parse_streets.rs`,
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
-- [ ] Unifier `street_validator.rs` (import streets+addresses avec ses propres prompts) et
-      `osm/data_checker.rs` (streets seulement, prompts différents, jamais appelé) — deux UX
-      divergentes pour le même besoin
 - [ ] Extraire un module commun `cli/import_common.rs` partagé par les 5 importeurs
       (dgeq, osm, stat_can_oda, quebec_odonyms, quebec_municipalities): `test_database_connection`,
       `truncate_tables`, progress bar, confirmation, résumé de fin d'import — actuellement copié-collé
