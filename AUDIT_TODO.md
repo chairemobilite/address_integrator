@@ -85,11 +85,6 @@ ni helper commun. Découpage proposé:
 - [ ] **Import CLI municipalities/odonyms**: pas de test d'intégration bout-en-bout
 - [ ] Référence de qualité à suivre: `stat_can_oda_integration_tests.rs`
 
-### 2.8 Backend TypeScript — code mort d'un autre projet
-
-- [ ] `backend/src/__tests__/dummy.test.ts` — seul test vitest du backend, c'est un placeholder;
-      couverture réelle ≈ 0
-
 ### 2.9 Migrations TypeScript — bugs indépendants d'AQ
 
 - [ ] `onUpdateTrigger` redéfini localement dans Property Registry

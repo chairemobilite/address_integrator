@@ -1,0 +1,40 @@
+import { describe, test, expect, beforeAll } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { Knex } from 'knex';
+
+const dbDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), '../db');
+const sources = fs
+    .readdirSync(dbDirectory)
+    .filter((source) => fs.existsSync(path.join(dbDirectory, source, 'knexfile.ts')));
+
+const configs = new Map<string, Knex.Config>();
+
+beforeAll(async () => {
+    // Some knexfiles refuse to load without their schema
+    process.env.DB_RQA_SCHEMA ??= 'rqa';
+    for (const source of sources) {
+        const knexfile = await import(path.join(dbDirectory, source, 'knexfile.ts'));
+        configs.set(source, knexfile.default.development);
+    }
+});
+
+describe.each(sources)('knexfile of %s', (source) => {
+    const migrationsDirectory = () =>
+        path.join(dbDirectory, source, configs.get(source)!.migrations!.directory as string);
+
+    test('migrations directory exists next to the knexfile', () => {
+        expect(fs.existsSync(migrationsDirectory())).toBe(true);
+    });
+
+    test('migration files are named YYYY_NNN_description.ts', () => {
+        const files = fs.readdirSync(migrationsDirectory());
+        expect(files.filter((file) => !/^\d{4}_\d{3}_\w+\.ts$/.test(file))).toEqual([]);
+    });
+});
+
+test('each source has its own knex migrations table', () => {
+    const tableNames = [...configs.values()].map((config) => config.migrations!.tableName);
+    expect(new Set(tableNames).size).toBe(tableNames.length);
+});
