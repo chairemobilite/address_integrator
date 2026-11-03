@@ -75,20 +75,6 @@ pub async fn insert_combined_address_with_transaction(
     Ok(address_id)
 }
 
-/// Insert records into join tables for many-to-many relationships
-#[allow(dead_code)]
-async fn insert_join_table_records(
-    combined_address_id: i32,
-    address: &CombinedAddress,
-) -> Result<()> {
-    let pool = get_shared_pool(None).await;
-    let mut transaction = pool.begin().await?;
-    insert_join_table_records_with_transaction(combined_address_id, address, &mut transaction)
-        .await?;
-    transaction.commit().await?;
-    Ok(())
-}
-
 /// Insert records into join tables for many-to-many relationships using a transaction
 async fn insert_join_table_records_with_transaction(
     combined_address_id: i32,
