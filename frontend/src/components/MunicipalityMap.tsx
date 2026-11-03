@@ -15,6 +15,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import BaseMapControl from './BaseMapControl.js';
 import EndpointGapMarkers from './EndpointGapMarkers.js';
 import ErrorsOnlyControl from './ErrorsOnlyControl.js';
+import ValidationModeControl, { type ValidationMode } from './ValidationModeControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
 import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
@@ -27,9 +28,32 @@ import type { Municipality } from './MunicipalitySearch.js';
 import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
 import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
 import { ADDRESS_COLORS } from './addressColors.js';
+import AddressPopup, { type ClickedAddress } from './AddressPopup.js';
+import MatchedAddresses, {
+    MATCHED_ADDRESSES_ID,
+    UNMATCHED_ADDRESSES_ID,
+} from './MatchedAddresses.js';
+import type { MatchedAddress, SourceRow } from './MatchedAddressAttributes.js';
+import MatchedAddressLinks from './MatchedAddressLinks.js';
+import UnmatchedAddressesControl from './UnmatchedAddressesControl.js';
+import { formatUrlView, parseUrlView } from '../map/urlView.js';
 
-/** Initial view: Quebec province */
-const INITIAL_VIEW = { longitude: -71.5, latitude: 47.5, zoom: 5 };
+/** Clickable layers of the address points (`AddressPoints` ids followed by `-points`), by source */
+const ADDRESS_LAYERS: Record<string, ClickedAddress['source']> = {
+    'pr-named-addresses-points': 'pr',
+    'pr-street-addresses-points': 'pr',
+    'rqa-street-addresses-points': 'rqa',
+    [`${MATCHED_ADDRESSES_ID}-points`]: 'matched',
+    [`${UNMATCHED_ADDRESSES_ID}-points`]: 'unmatched',
+};
+
+/** Whether the address points of the source are those of the address validation, combined or not */
+const isValidationAddress = (source: ClickedAddress['source'] | undefined): boolean =>
+    source === 'matched' || source === 'unmatched';
+
+/** Initial view: the view of the URL path (see `parseUrlView`), else Quebec province */
+const URL_VIEW = parseUrlView(window.location.pathname);
+const INITIAL_VIEW = URL_VIEW ?? { longitude: -71.5, latitude: 47.5, zoom: 5 };
 
 /**
  * Bounds of all the positions of (Multi)Polygons
@@ -76,6 +100,17 @@ type Props = {
     onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
     /** Changed after the difference of a street is ignored or no longer ignored, to compare again */
     ignoredVersion: number;
+    /** Validation of the street names or of the addresses, switched by a map button */
+    mode: ValidationMode;
+    onModeChange: (mode: ValidationMode) => void;
+    /** Clicking a matched address of the address validation calls `onMatchedAddressClick`, with none elsewhere */
+    onMatchedAddressClick: (address: MatchedAddress | undefined) => void;
+    /** Rows of the sources of the clicked matched address, whose RQA points are linked to its property registry point */
+    matchedAddressRows?: SourceRow[];
+    /** Changed after a decision on an address of the address validation, to load the addresses again */
+    addressesVersion: number;
+    /** Called with the addresses in view after each load in the address validation (see `MatchedAddresses`) */
+    onAddressesLoaded: (addresses: FeatureCollection | undefined) => void;
     onError: (message: string) => void;
 };
 
@@ -100,6 +135,12 @@ const MunicipalityMap: React.FC<Props> = ({
     namedPrAddresses,
     onOsmStreetsDownloaded,
     ignoredVersion,
+    mode,
+    onModeChange,
+    onMatchedAddressClick,
+    matchedAddressRows,
+    addressesVersion,
+    onAddressesLoaded,
     onError,
 }) => {
     const mapRef = React.useRef<MapRef>(null);
@@ -113,6 +154,12 @@ const MunicipalityMap: React.FC<Props> = ({
         latitude: number;
         choices: StreetChoice[];
     }>();
+    // Address point clicked, whose properties are shown in a popup
+    const [clickedAddress, setClickedAddress] = React.useState<ClickedAddress>();
+    // Matched address under the mouse, whose sources are shown in a popup
+    const [hoveredAddress, setHoveredAddress] = React.useState<ClickedAddress>();
+    // Whether the property registry addresses not combined yet are shown, in the address validation
+    const [showUnmatched, setShowUnmatched] = React.useState(true);
     const chooseStreet = (choice: StreetChoice) =>
         choice.source === 'osm' ? onOsmStreetClick(choice.id) : onSegmentClick(choice.id);
     // Incremented after each OSM streets download, so the OSM streets are fetched again
@@ -138,9 +185,13 @@ const MunicipalityMap: React.FC<Props> = ({
         [boundaries]
     );
 
+    // The view of the URL is kept when the selected municipalities are loaded at startup
+    const keepUrlView = React.useRef(URL_VIEW !== undefined);
     // No fit while selecting on the map: it would zoom out of the municipalities being clicked
     React.useEffect(() => {
-        if (boundaries.length > 0 && !selectable) {
+        if (boundaries.length > 0 && keepUrlView.current) {
+            keepUrlView.current = false;
+        } else if (boundaries.length > 0 && !selectable) {
             mapRef.current?.fitBounds(getBounds(boundaries), { padding: 40 });
         }
     }, [boundaries.length]);
@@ -160,9 +211,31 @@ const MunicipalityMap: React.FC<Props> = ({
             boxZoom={!selectable}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
             // The OSM streets are drawn over the RQRR road segments; a click on several streets opens a menu to choose one
-            interactiveLayerIds={selectable ? [] : [OSM_CLICK_LAYER, RQRR_CLICK_LAYER]}
+            interactiveLayerIds={
+                selectable
+                    ? []
+                    : [...Object.keys(ADDRESS_LAYERS), OSM_CLICK_LAYER, RQRR_CLICK_LAYER]
+            }
             onClick={(e: MapLayerMouseEvent) => {
-                const choices = streetChoices(e.features ?? []);
+                const features = e.features ?? [];
+                // An address point is drawn over the streets: its click shows its properties only
+                const address = features.find((feature) => feature.layer.id in ADDRESS_LAYERS);
+                // An address of the address validation shows its sources in the left panel, emptied by a click
+                // elsewhere
+                const matched = address && isValidationAddress(ADDRESS_LAYERS[address.layer.id]);
+                onMatchedAddressClick(matched ? (address.properties as MatchedAddress) : undefined);
+                if (address && !matched) {
+                    setClickedAddress({
+                        longitude: e.lngLat.lng,
+                        latitude: e.lngLat.lat,
+                        source: ADDRESS_LAYERS[address.layer.id],
+                        properties: address.properties,
+                    });
+                }
+                if (address) {
+                    return;
+                }
+                const choices = streetChoices(features);
                 if (choices.length === 0) {
                     if (!selectable) {
                         onDeselect();
@@ -177,6 +250,25 @@ const MunicipalityMap: React.FC<Props> = ({
                 setZoom(e.viewState.zoom);
                 onZoomChange(e.viewState.zoom);
             }}
+            onMouseMove={(e: MapLayerMouseEvent) => {
+                const matched = e.features?.find((feature) =>
+                    isValidationAddress(ADDRESS_LAYERS[feature.layer.id])
+                );
+                const [longitude, latitude] =
+                    matched?.geometry.type === 'Point' ? matched.geometry.coordinates : [];
+                setHoveredAddress(
+                    matched && {
+                        longitude,
+                        latitude,
+                        source: ADDRESS_LAYERS[matched.layer.id],
+                        properties: matched.properties,
+                    }
+                );
+            }}
+            onMouseLeave={() => setHoveredAddress(undefined)}
+            onMoveEnd={(e: ViewStateChangeEvent) =>
+                window.history.replaceState(null, '', formatUrlView(e.viewState))
+            }
             onContextMenu={(e: MapLayerMouseEvent) => {
                 e.preventDefault();
                 setContextMenu({ longitude: e.lngLat.lng, latitude: e.lngLat.lat });
@@ -189,10 +281,18 @@ const MunicipalityMap: React.FC<Props> = ({
                     onClose={() => setChoiceMenu(undefined)}
                 />
             )}
+            {clickedAddress && (
+                <AddressPopup
+                    address={clickedAddress}
+                    onClose={() => setClickedAddress(undefined)}
+                />
+            )}
+            {hoveredAddress && <AddressPopup address={hoveredAddress} />}
             {contextMenu && (
                 <MapContextMenu {...contextMenu} onClose={() => setContextMenu(undefined)} />
             )}
             <NavigationControl position="top-right" />
+            <ValidationModeControl mode={mode} onChange={onModeChange} />
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />
             <OsmStreetsDownloadControl
                 municipalityCodes={municipalityCodes}
@@ -262,6 +362,18 @@ const MunicipalityMap: React.FC<Props> = ({
                 street={selectedStreet}
                 onError={onError}
             />
+            {mode === 'addresses' && (
+                <UnmatchedAddressesControl shown={showUnmatched} onChange={setShowUnmatched} />
+            )}
+            {mode === 'addresses' && (
+                <MatchedAddresses
+                    showUnmatched={showUnmatched}
+                    version={addressesVersion}
+                    onLoaded={onAddressesLoaded}
+                    onError={onError}
+                />
+            )}
+            {mode === 'addresses' && <MatchedAddressLinks rows={matchedAddressRows} />}
             <EndpointGapMarkers
                 street={selectedStreet}
                 osmStreetsVersion={comparisonVersion}

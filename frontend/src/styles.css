@@ -309,3 +309,69 @@ body,
 .street-candidates small {
     color: var(--wa-color-text-quiet);
 }
+
+.unmatched-addresses {
+    padding-left: 0;
+    list-style: none;
+}
+
+.unmatched-addresses button {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--wa-color-text-link);
+    cursor: pointer;
+}
+
+.ignore-address {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.map-loading {
+    position: absolute;
+    top: 0.75rem;
+    left: 50%;
+    z-index: 1;
+    font-size: 2rem;
+    transform: translateX(-50%);
+}
+
+.address-popup .maplibregl-popup-close-button {
+    padding: 0 0.35rem;
+    font-size: 1.1rem;
+    color: var(--wa-color-text-normal);
+}
+
+.address-popup .maplibregl-popup-close-button:hover {
+    background-color: var(--wa-color-neutral-fill-normal);
+}
+
+.address-popup-hover {
+    opacity: 0.6;
+}
+
+.address-popup-hover .maplibregl-popup-content {
+    padding: 0.15rem 0.35rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+}
+
+.address-popup-hover table {
+    border-collapse: collapse;
+}
+
+.address-popup-hover th,
+.address-popup-hover td {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.address-popup th {
+    padding-right: 0.5rem;
+    text-align: left;
+    font-weight: normal;
+    color: var(--wa-color-text-quiet);
+}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Source, Layer } from 'react-map-gl/maplibre';
+import type { ExpressionSpecification } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
@@ -44,7 +45,7 @@ const StreetAddresses: React.FC<Props> = ({ event, id, color, street, onError })
 /**
  * Address points as small dots. Must be a child of the react-map-gl `Map`.
  * @param props.id Id of the map source, its layer id is followed by `-points`
- * @param props.color Color of the dots
+ * @param props.color Color of the dots, or an expression of their properties
  * @param props.addresses Address points, none shown when undefined
  */
 export const AddressPoints = ({
@@ -53,7 +54,7 @@ export const AddressPoints = ({
     addresses,
 }: {
     id: string;
-    color: string;
+    color: string | ExpressionSpecification;
     addresses?: FeatureCollection;
 }): React.JSX.Element => {
     return (

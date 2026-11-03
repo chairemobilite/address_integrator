@@ -5,3 +5,17 @@ export const ADDRESS_COLORS = {
     osm: '#e65100',
     dgeq: '#00897b',
 };
+
+/**
+ * Color of the addresses combined from the property registry and the RQA (light green), also from the DGEQ
+ * (light blue), and of those without dwellings in the property registry, with or without the DGEQ (light pink)
+ */
+export const MATCHED_ADDRESS_COLORS = {
+    prRqa: '#81c784',
+    withoutFlats: '#f48fb1',
+    prRqaDgeq: '#64b5f6',
+    /** RQA addresses of the clicked matched address, linked to its property registry point by a dashed line */
+    rqaOfClicked: '#bdbdbd',
+    /** Property registry addresses not combined yet */
+    unmatched: '#8b0000',
+};

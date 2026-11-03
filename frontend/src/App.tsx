@@ -6,6 +6,11 @@ import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import AddressCounts from './components/AddressCounts.js';
+import AddressValidation from './components/AddressValidation.js';
+import MatchedAddressAttributes, {
+    type MatchedAddress,
+    useMatchedAddressSources,
+} from './components/MatchedAddressAttributes.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
 import CombinedStreets, {
     type StreetDifference,
@@ -20,6 +25,7 @@ import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
 import type { ReplacedStreets } from './components/OsmStreetsDownloadControl.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { usePanelWidth } from './components/usePanelWidth.js';
+import type { ValidationMode } from './components/ValidationModeControl.js';
 import { request } from './socket.js';
 
 /** localStorage keys of the left and right side panels widths in pixels */
@@ -42,6 +48,19 @@ const App = (): JSX.Element => {
     // Boundaries of the selected municipalities, by municipality code
     const [boundaries, setBoundaries] = React.useState<Record<number, Geometry>>({});
     const [error, setError] = React.useState<string>();
+    // Validation of the street names or of the addresses, switched from the map
+    const [mode, setMode] = React.useState<ValidationMode>('streets');
+    // Matched address clicked on the map in the address validation, whose sources are shown on the left
+    const [matchedAddress, setMatchedAddress] = React.useState<MatchedAddress>();
+    const matchedAddressSources = useMatchedAddressSources(matchedAddress, setError);
+    // Addresses in the map view in the address validation, none below their minimum zoom
+    const [viewAddresses, setViewAddresses] = React.useState<FeatureCollection>();
+    // Incremented after a decision on an address, to load the addresses in view again
+    const [addressesVersion, setAddressesVersion] = React.useState(0);
+    const incrementAddressesVersion = React.useCallback(
+        () => setAddressesVersion((v) => v + 1),
+        []
+    );
     // Result of the last OSM streets download
     const [osmStreetsDownloaded, setOsmStreetsDownloaded] = React.useState<ReplacedStreets[]>();
     // Incremented after the difference of a street with the other source is ignored or no longer ignored
@@ -201,55 +220,70 @@ const App = (): JSX.Element => {
                         onError={setError}
                     />
                 </WaDetails>
-                {municipalities.length > 0 && (
+                {mode === 'streets' && municipalities.length > 0 && (
                     <StreetSearch
                         municipalityCodes={municipalities.map((m) => m.code_int)}
                         onSelect={selectStreet}
                     />
                 )}
-                <div ref={setToCheckElement} />
-                {osmStreetId !== undefined && (
+                {mode === 'streets' && (
                     <>
-                        <OsmMismatchReasons
-                            source="osm"
-                            id={osmStreetId}
-                            osmStreetsVersion={osmStreetsDownloaded}
-                            onIgnoredChange={incrementIgnoredVersion}
-                            onError={setError}
-                        />
-                        <AddressCounts source="osm" id={osmStreetId} onError={setError} />
-                        <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
+                        <div ref={setToCheckElement} />
+                        {osmStreetId !== undefined && (
+                            <>
+                                <OsmMismatchReasons
+                                    source="osm"
+                                    id={osmStreetId}
+                                    osmStreetsVersion={osmStreetsDownloaded}
+                                    onIgnoredChange={incrementIgnoredVersion}
+                                    onError={setError}
+                                />
+                                <AddressCounts source="osm" id={osmStreetId} onError={setError} />
+                                <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
+                            </>
+                        )}
+                        {segmentId !== undefined && (
+                            <>
+                                <OsmMismatchReasons
+                                    source="rqrr"
+                                    id={segmentId}
+                                    osmStreetsVersion={osmStreetsDownloaded}
+                                    onIgnoredChange={incrementIgnoredVersion}
+                                    onError={setError}
+                                />
+                                <AddressCounts source="rqrr" id={segmentId} onError={setError} />
+                            </>
+                        )}
+                        {segmentId !== undefined && (
+                            <RoadSegmentAttributes
+                                segmentId={segmentId}
+                                onStreetSelect={selectStreet}
+                                onError={setError}
+                            />
+                        )}
+                        {osmStreetsDownloaded && (
+                            <p>
+                                Rues OSM téléchargées :{' '}
+                                {osmStreetsDownloaded
+                                    .map(
+                                        ({ municipalityCode, streets }) =>
+                                            `${streets} (${municipalityCode})`
+                                    )
+                                    .join(', ')}
+                            </p>
+                        )}
                     </>
                 )}
-                {segmentId !== undefined && (
-                    <>
-                        <OsmMismatchReasons
-                            source="rqrr"
-                            id={segmentId}
-                            osmStreetsVersion={osmStreetsDownloaded}
-                            onIgnoredChange={incrementIgnoredVersion}
-                            onError={setError}
-                        />
-                        <AddressCounts source="rqrr" id={segmentId} onError={setError} />
-                    </>
-                )}
-                {segmentId !== undefined && (
-                    <RoadSegmentAttributes
-                        segmentId={segmentId}
-                        onStreetSelect={selectStreet}
+                {mode === 'addresses' && matchedAddress && (
+                    <MatchedAddressAttributes
+                        address={matchedAddress}
+                        sources={matchedAddressSources}
+                        onIgnored={() => {
+                            setMatchedAddress(undefined);
+                            incrementAddressesVersion();
+                        }}
                         onError={setError}
                     />
-                )}
-                {osmStreetsDownloaded && (
-                    <p>
-                        Rues OSM téléchargées :{' '}
-                        {osmStreetsDownloaded
-                            .map(
-                                ({ municipalityCode, streets }) =>
-                                    `${streets} (${municipalityCode})`
-                            )
-                            .join(', ')}
-                    </p>
                 )}
                 {error && <p className="error">{error}</p>}
             </aside>
@@ -283,25 +317,44 @@ const App = (): JSX.Element => {
                         namedPrAddresses={namedPrAddresses}
                         onOsmStreetsDownloaded={setOsmStreetsDownloaded}
                         ignoredVersion={ignoredVersion}
+                        mode={mode}
+                        onModeChange={setMode}
+                        onMatchedAddressClick={setMatchedAddress}
+                        matchedAddressRows={matchedAddressSources?.rows}
+                        addressesVersion={addressesVersion}
+                        onAddressesLoaded={setViewAddresses}
                         onError={setError}
                     />
                 </main>
                 <aside slot="end" className="side-panel">
-                    {municipalities.map((m) => (
-                        <CombinedStreets
-                            key={m.code_int}
-                            municipalityCode={m.code_int}
-                            municipalityName={m.name}
-                            onSelect={selectStreet}
-                            onSelectDifference={selectDifference}
-                            onLocate={locateStreet}
-                            onSectionsChange={setSplitSections}
-                            ignoredVersion={ignoredVersion}
-                            deselectVersion={deselectVersion}
-                            detailsElement={toCheckElement}
-                            onError={setError}
-                        />
-                    ))}
+                    {mode === 'addresses' &&
+                        municipalities.map((m) => (
+                            <AddressValidation
+                                key={m.code_int}
+                                municipalityCode={m.code_int}
+                                municipalityName={m.name}
+                                addresses={viewAddresses}
+                                onLocate={setStreetBounds}
+                                onDecisionChange={incrementAddressesVersion}
+                                onError={setError}
+                            />
+                        ))}
+                    {mode === 'streets' &&
+                        municipalities.map((m) => (
+                            <CombinedStreets
+                                key={m.code_int}
+                                municipalityCode={m.code_int}
+                                municipalityName={m.name}
+                                onSelect={selectStreet}
+                                onSelectDifference={selectDifference}
+                                onLocate={locateStreet}
+                                onSectionsChange={setSplitSections}
+                                ignoredVersion={ignoredVersion}
+                                deselectVersion={deselectVersion}
+                                detailsElement={toCheckElement}
+                                onError={setError}
+                            />
+                        ))}
                 </aside>
             </WaSplitPanel>
         </WaSplitPanel>

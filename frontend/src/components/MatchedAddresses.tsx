@@ -1,0 +1,117 @@
+import React from 'react';
+import { useMap } from 'react-map-gl/maplibre';
+import WaSpinner from '@awesome.me/webawesome/dist/react/spinner/index.js';
+import type { Feature, FeatureCollection } from 'geojson';
+
+import { request } from '../socket.js';
+import { MATCHED_ADDRESS_COLORS } from './addressColors.js';
+import { AddressPoints } from './StreetAddresses.js';
+
+/** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
+export const MIN_MATCHED_ADDRESSES_ZOOM = 12;
+
+/** Id of the map source, its clickable layer is followed by `-points` */
+export const MATCHED_ADDRESSES_ID = 'matched-addresses';
+
+/** Id of the map source of the addresses not combined, its clickable layer is followed by `-points` */
+export const UNMATCHED_ADDRESSES_ID = 'unmatched-addresses';
+
+/** Addresses with `combinee`, or without it and not ignored by hand */
+const byCombined = (
+    addresses: FeatureCollection | undefined,
+    combined: boolean
+): FeatureCollection => ({
+    type: 'FeatureCollection',
+    features: (addresses?.features ?? []).filter(
+        (feature: Feature) =>
+            feature.properties?.combinee === combined && !feature.properties?.ignoree
+    ),
+});
+
+/**
+ * Simple addresses of the property registry found on the same street in the RQA (light green), and also in
+ * the DGEQ (light blue), light pink for the units without dwellings, on the property registry points (see
+ * `get_matched_addresses_geojson`), and the property registry addresses not combined yet in dark red when
+ * `showUnmatched`. Reloaded after each move,
+ * nothing is loaded below `MIN_MATCHED_ADDRESSES_ZOOM`, with a spinner while loading. Must be a child of the react-map-gl `Map`.
+ * @param props.showUnmatched Whether the addresses not combined yet (and not ignored) are shown
+ * @param props.version Changed after a decision on an address, to load the addresses again
+ * @param props.onLoaded Called with all the addresses in view after each load, none below the minimum zoom
+ * @param props.onError Called with the message of a failed request
+ */
+const MatchedAddresses = ({
+    showUnmatched,
+    version,
+    onLoaded,
+    onError,
+}: {
+    showUnmatched: boolean;
+    version: number;
+    onLoaded: (addresses: FeatureCollection | undefined) => void;
+    onError: (message: string) => void;
+}): React.JSX.Element => {
+    const { current: map } = useMap();
+    const [addresses, setAddresses] = React.useState<FeatureCollection>();
+    const [loading, setLoading] = React.useState(false);
+
+    React.useEffect(() => {
+        if (!map) {
+            return;
+        }
+        // Ignore responses of views replaced by a newer one
+        let lastRequest = 0;
+        const load = () => {
+            const zoom = map.getZoom();
+            const requestId = ++lastRequest;
+            if (zoom < MIN_MATCHED_ADDRESSES_ZOOM) {
+                setAddresses(undefined);
+                setLoading(false);
+                return;
+            }
+            setLoading(true);
+            const bounds = map.getBounds();
+            request<FeatureCollection>('addresses.matched', {
+                bounds: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
+                zoom,
+            })
+                .then((found) => requestId === lastRequest && setAddresses(found))
+                .catch((e: Error) => onError(e.message))
+                .finally(() => requestId === lastRequest && setLoading(false));
+        };
+        load();
+        map.on('moveend', load);
+        return () => {
+            lastRequest++;
+            map.off('moveend', load);
+        };
+    }, [map, version, onError]);
+
+    React.useEffect(() => onLoaded(addresses), [addresses, onLoaded]);
+    const matched = React.useMemo(() => byCombined(addresses, true), [addresses]);
+    const unmatched = React.useMemo(() => byCombined(addresses, false), [addresses]);
+
+    return (
+        <>
+            {loading && <WaSpinner className="map-loading" />}
+            <AddressPoints
+                id={MATCHED_ADDRESSES_ID}
+                color={[
+                    'case',
+                    ['!', ['get', 'logements']],
+                    MATCHED_ADDRESS_COLORS.withoutFlats,
+                    ['get', 'dgeq'],
+                    MATCHED_ADDRESS_COLORS.prRqaDgeq,
+                    MATCHED_ADDRESS_COLORS.prRqa,
+                ]}
+                addresses={matched}
+            />
+            <AddressPoints
+                id={UNMATCHED_ADDRESSES_ID}
+                color={MATCHED_ADDRESS_COLORS.unmatched}
+                addresses={showUnmatched ? unmatched : undefined}
+            />
+        </>
+    );
+};
+
+export default MatchedAddresses;
