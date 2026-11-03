@@ -281,9 +281,8 @@ async fn match_address_in_database(
         }
         _ => {
             // Multiple matches - take the first one but note it
-            let count = rows.len();
             let row = rows.into_iter().next().unwrap();
-            Ok(AddressMatchResult::Multiple { row, count })
+            Ok(AddressMatchResult::Multiple { row })
         }
     }
 }
@@ -343,7 +342,7 @@ impl MatchingStats {
 #[derive(Debug)]
 enum AddressMatchResult {
     Found { row: AddressMatchRow },
-    Multiple { row: AddressMatchRow, count: usize },
+    Multiple { row: AddressMatchRow },
     NotFound,
 }
 
@@ -432,7 +431,7 @@ fn create_match_result(
             original_municipality_name: record.municipality_name.clone(),
             original_postal_code: record.postal_code.clone(),
         },
-        AddressMatchResult::Multiple { row, count: _ } => SurveyAddressMatchResult {
+        AddressMatchResult::Multiple { row } => SurveyAddressMatchResult {
             access_code: record.access_code.clone(),
             strate: record.strate.clone(),
             combined_address_id: Some(row.combined_address_id),

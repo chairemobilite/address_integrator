@@ -69,13 +69,6 @@ ni helper commun. Découpage proposé:
 - [ ] `utils/street_names.rs`: liste `french_determinants` codée en dur alors que
       `STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL` existe déjà dans `shared/config.rs`
 
-### 2.6 Code mort
-
-- [ ] `combined_addresses_queries.rs` `insert_join_table_records` marqué `#[allow(dead_code)]` —
-      supprimer si vraiment mort, sinon retirer l'attribut et l'utiliser/tester
-- [ ] `survey_address_matcher.rs` — champ `count` de `AddressMatchResult::Multiple` jamais lu
-      (warning clippy `dead_code`) — soit l'utiliser dans le message d'erreur/affichage, soit le retirer
-
 ### 2.7 Couverture de tests — trous principaux
 
 - [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)
