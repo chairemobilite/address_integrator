@@ -120,9 +120,9 @@ L'ordre actuel est: (1) truncate/delete municipalité → (2) fetch+insert stree
 invalide) sur les addresses après que les streets ont réussi, les données de la municipalité sont
 détruites/partielles sans rollback global, et le message final peut laisser croire à un succès.
 
-- [ ] Ne truncater/delete qu'après avoir récupéré les deux payloads Overpass avec succès (ou
+- [x] Ne truncater/delete qu'après avoir récupéré les deux payloads Overpass avec succès (ou
       passer par une table de staging + swap atomique)
-- [ ] Ne jamais afficher "Import completed successfully!" si une des deux étapes a échoué
+- [x] Ne jamais afficher "Import completed successfully!" si une des deux étapes a échoué (les erreurs remontent par `?` avant le message)
 
 ### 1.3 StatCan ODA: perte silencieuse de batch en cas d'échec d'insertion
 

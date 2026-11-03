@@ -207,53 +207,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
 
         test_database_connection(&pool, &schema, &tables).await?;
 
-        // Check for existing data if using municipality code
-        if let Some(municipality_code) = options.municipality_code {
-            if !options.truncate && !options.dry_run {
-                let (existing_streets, existing_addresses) =
-                    check_existing_osm_data(municipality_code).await?;
-
-                if existing_streets > 0 || existing_addresses > 0 {
-                    println!(
-                        "{}",
-                        format!(
-                            "Found existing OSM data for municipality code {}: {} streets, {} addresses",
-                            municipality_code.to_string().yellow(),
-                            existing_streets.to_string().cyan(),
-                            existing_addresses.to_string().cyan()
-                        ).yellow()
-                    );
-
-                    let should_delete = prompt_user_confirmation(
-                        "Do you want to delete the existing data before importing new data?",
-                    )?;
-
-                    if should_delete {
-                        println!(
-                            "Deleting existing OSM data for municipality code {}...",
-                            municipality_code.to_string().yellow()
-                        );
-                        delete_existing_osm_data(municipality_code).await?;
-                    } else {
-                        println!("{}", "Import cancelled by user.".yellow());
-                        return Ok(());
-                    }
-                }
-            }
-        }
-
-        // Truncate tables if requested
-        if options.truncate && !options.dry_run {
-            if let Some(municipality_code) = options.municipality_code {
-                // Municipality-specific deletion (delete only data for this municipality)
-                delete_data_for_municipality_code(&pool, &schema, &tables, municipality_code)
-                    .await?;
-            } else {
-                // Global truncation (clear entire tables)
-                truncate_tables(&pool, &schema, &tables).await?;
-            }
-        }
-
         db_pool = Some(pool);
     }
 
@@ -304,15 +257,81 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         ));
     };
 
+    // Fetch both payloads before deleting anything, so a failed Overpass request keeps the data
+    let streets_response = if options.import_streets {
+        println!("Fetching OpenStreetMap streets data...");
+        Some(fetch_overpass(&client, &streets_query).await?)
+    } else {
+        None
+    };
+    let addresses_response = if options.import_addresses {
+        println!("Fetching OpenStreetMap addresses data...");
+        Some(fetch_overpass(&client, &addresses_query).await?)
+    } else {
+        None
+    };
+
+    if let Some(pool) = db_pool.as_ref() {
+        let tables: Vec<&str> = vec![
+            streets_table.as_str(),
+            addresses_table.as_str(),
+            localized_tags_table.as_str(),
+        ];
+        // Check for existing data if using municipality code
+        if let Some(municipality_code) = options.municipality_code {
+            if !options.truncate && !options.dry_run {
+                let (existing_streets, existing_addresses) =
+                    check_existing_osm_data(municipality_code).await?;
+
+                if existing_streets > 0 || existing_addresses > 0 {
+                    println!(
+                        "{}",
+                        format!(
+                            "Found existing OSM data for municipality code {}: {} streets, {} addresses",
+                            municipality_code.to_string().yellow(),
+                            existing_streets.to_string().cyan(),
+                            existing_addresses.to_string().cyan()
+                        ).yellow()
+                    );
+
+                    let should_delete = prompt_user_confirmation(
+                        "Do you want to delete the existing data before importing new data?",
+                    )?;
+
+                    if should_delete {
+                        println!(
+                            "Deleting existing OSM data for municipality code {}...",
+                            municipality_code.to_string().yellow()
+                        );
+                        delete_existing_osm_data(municipality_code).await?;
+                    } else {
+                        println!("{}", "Import cancelled by user.".yellow());
+                        return Ok(());
+                    }
+                }
+            }
+        }
+
+        // Truncate tables if requested
+        if options.truncate && !options.dry_run {
+            if let Some(municipality_code) = options.municipality_code {
+                // Municipality-specific deletion (delete only data for this municipality)
+                delete_data_for_municipality_code(&pool, &schema, &tables, municipality_code)
+                    .await?;
+            } else {
+                // Global truncation (clear entire tables)
+                truncate_tables(&pool, &schema, &tables).await?;
+            }
+        }
+    }
+
     // Process streets
     let mut streets_processed = 0;
     let mut streets_inserted = 0;
 
-    if options.import_streets {
-        println!("Fetching OpenStreetMap streets data...");
+    if let Some(response_text) = streets_response {
         let (processed, inserted) = process_streets_data(
-            &client,
-            &streets_query,
+            response_text,
             options.batch_size,
             options.dry_run || options.skip_db,
             db_pool.as_ref(),
@@ -332,11 +351,9 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
     let mut addresses_processed = 0;
     let mut addresses_inserted = 0;
 
-    if options.import_addresses {
-        println!("Fetching OpenStreetMap addresses data...");
+    if let Some(response_text) = addresses_response {
         let (processed, inserted) = process_addresses_data(
-            &client,
-            &addresses_query,
+            response_text,
             options.batch_size,
             options.dry_run || options.skip_db,
             &addresses_table,
@@ -748,16 +765,13 @@ fn create_progress_bar(total: u64, message: &str) -> ProgressBar {
 
 /// Process streets data from OSM Overpass API
 async fn process_streets_data(
-    client: &Client,
-    query: &str,
+    response_text: String,
     batch_size: usize,
     dry_run: bool,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
     municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
-    let response_text = fetch_overpass(client, query).await?;
-
     // Add response size debug output
     println!("Streets response: received {} bytes", response_text.len());
 
@@ -796,8 +810,7 @@ async fn process_streets_data(
 
 /// Process addresses data from OSM Overpass API
 async fn process_addresses_data(
-    client: &Client,
-    query: &str,
+    response_text: String,
     batch_size: usize,
     dry_run: bool,
     addresses_table: &str,
@@ -809,8 +822,6 @@ async fn process_addresses_data(
     // Format output paths at the beginning to avoid ownership issues
     let data_output_path = output_file.clone();
     let error_log_path = output_file.map(|path| format!("{}_errors.log", path));
-
-    let response_text = fetch_overpass(client, query).await?;
 
     // Add response size debug output
     println!("Addresses response: received {} bytes", response_text.len());
