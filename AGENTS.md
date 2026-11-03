@@ -17,7 +17,6 @@ rules are in [`.cursor/rules/project-rule.mdc`](.cursor/rules/project-rule.mdc);
 | `rust/backend/tests`              | Integration tests (database)                                                           |
 | `backend/src/db/<source>`         | Knex migrations (`migrations/YYYY_NNN_*.ts`), `knexfile.ts`, setup and import scripts  |
 | `frontend/src`                    | React + MapLibre validation UI (`App.tsx`), `components/`, `config/`, `map/`           |
-| `legacy/`                         | Old JS pipeline, not used                                                              |
 
 Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebecMunicipalities`,
 `quebecOdonyms`, `quebecToponyms`, `rqa`, `rqrr`, `statCanOda`.
