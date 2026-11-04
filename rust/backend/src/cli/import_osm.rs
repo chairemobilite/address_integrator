@@ -1437,37 +1437,37 @@ mod tests {
         // Sample localized tags with different tag types
         let localized_tags = vec![
             (
-                123 as i32,
+                123_i32,
                 "en".to_string(),
                 "name".to_string(),
                 "Main Street".to_string(),
             ),
             (
-                123 as i32,
+                123_i32,
                 "fr".to_string(),
                 "name".to_string(),
                 "Rue Principale".to_string(),
             ),
             (
-                123 as i32,
+                123_i32,
                 "en".to_string(),
                 "old_name".to_string(),
                 "Old Main Street".to_string(),
             ),
             (
-                123 as i32,
+                123_i32,
                 "fr".to_string(),
                 "old_name".to_string(),
                 "Ancienne Rue Principale".to_string(),
             ),
             (
-                456 as i32,
+                456_i32,
                 "en".to_string(),
                 "name".to_string(),
                 "Park Avenue".to_string(),
             ),
             (
-                456 as i32,
+                456_i32,
                 "en".to_string(),
                 "official_name".to_string(),
                 "Central Park Avenue".to_string(),

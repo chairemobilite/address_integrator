@@ -184,19 +184,20 @@ mod tests {
         let keep_type = CombinedStreetValidationType::Keep;
 
         // Basic enum matching test
-        match replace_type {
-            CombinedStreetValidationType::Replace => assert!(true),
-            _ => assert!(false, "Replace type should match"),
-        }
-
-        match add_alternate_type {
-            CombinedStreetValidationType::AddAlternate => assert!(true),
-            _ => assert!(false, "AddAlternate type should match"),
-        }
-
-        match keep_type {
-            CombinedStreetValidationType::Keep => assert!(true),
-            _ => assert!(false, "Keep type should match"),
-        }
+        assert!(
+            matches!(replace_type, CombinedStreetValidationType::Replace),
+            "Replace type should match"
+        );
+        assert!(
+            matches!(
+                add_alternate_type,
+                CombinedStreetValidationType::AddAlternate
+            ),
+            "AddAlternate type should match"
+        );
+        assert!(
+            matches!(keep_type, CombinedStreetValidationType::Keep),
+            "Keep type should match"
+        );
     }
 }

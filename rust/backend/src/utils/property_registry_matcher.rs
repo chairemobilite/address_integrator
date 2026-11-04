@@ -615,7 +615,7 @@ mod tests {
         let address =
             UniqueAddress::new(123, Some(5), None, "rue saint-laurent".to_string(), 66023);
 
-        assert!(matcher.is_exact_match(&address, &pr_addr) == false); // Should not be exact match
-                                                                      // Unit-less matching would be tested in integration tests
+        assert!(!matcher.is_exact_match(&address, &pr_addr)); // Should not be exact match
+                                                              // Unit-less matching would be tested in integration tests
     }
 }

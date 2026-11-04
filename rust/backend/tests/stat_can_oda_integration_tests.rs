@@ -10,10 +10,8 @@ mod common;
 // Or all tests: RUN_INTEGRATION_TESTS=true cargo test
 
 use backend::db::stat_can_oda::connection::{get_full_table_name, get_schema, get_table_name};
-use chrono;
 use shared::types::stat_can_oda::StatCanOdaRecord;
 use sqlx::{Pool, Postgres, Row};
-use tempfile;
 
 /// Insert test StatCan ODA record with geometry
 async fn insert_test_record_with_geojson(
@@ -184,7 +182,7 @@ async fn test_stat_can_oda_postgis_geojson_query_integration() {
     let table_name = get_table_name();
 
     // Use unique ID range: 700000-700999
-    let test_points = vec![
+    let test_points = [
         (-73.5456, 45.5088), // Montreal area
         (-73.5432, 45.5076), // Nearby point
         (-73.5401, 45.5060), // Another nearby point
@@ -354,7 +352,7 @@ async fn test_stat_can_oda_comprehensive_geojson_integration() {
     let pool = common::create_test_pool().await;
 
     // Test with different coordinate precision levels
-    let test_cases = vec![
+    let test_cases = [
         (-73.5456789123, 45.5088123456), // High precision
         (-73.5, 45.5),                   // Low precision
         (-123.456, 56.789),              // Different region
@@ -497,7 +495,7 @@ test-import-{}-3,1,2,3,Test Provider,1003,Test CSD 3,,789,Pine Boulevard,Pine,Bo
         .expect("Failed to query imported records");
 
     // Expected test data
-    let expected_records = vec![
+    let expected_records = [
         (
             format!("test-import-{}-1", base_timestamp),
             "123A",

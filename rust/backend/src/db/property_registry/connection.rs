@@ -112,8 +112,8 @@ mod tests {
 
         // Force re-initialization by clearing OnceCell
         // (This is a limitation in tests, but shows the intended behavior)
-        let full_table = format!("\"testschema\".\"test_property_registry\"");
-        let full_addresses_table = format!("\"testschema\".\"test_addresses\"");
+        let full_table = "\"testschema\".\"test_property_registry\"".to_string();
+        let full_addresses_table = "\"testschema\".\"test_addresses\"".to_string();
 
         assert!(full_table.contains("testschema"));
         assert!(full_table.contains("test_property_registry"));

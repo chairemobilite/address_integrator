@@ -293,7 +293,7 @@ async fn test_search_municipalities_integration() {
 
     let municipalities = result.unwrap();
     assert!(
-        municipalities.len() >= 1,
+        !municipalities.is_empty(),
         "Should find at least 1 municipality"
     );
 

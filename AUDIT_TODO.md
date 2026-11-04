@@ -62,18 +62,7 @@ ni helper commun. Découpage proposé:
 - [ ] `utils/property_registry_matcher.rs:434` — `.contains(&"Property Registry".to_string())` →
       `.contains(&"Property Registry")`
 - [ ] `utils/street_names.rs` — `.to_string()` inutile, utiliser `.as_ref()`
-- [ ] `cli/address_validation/tests.rs:2` — `mod tests` dans un fichier déjà nommé `tests.rs`
-      (module_inception)
-- [ ] `cli/import_osm.rs` (tests) — `123 as i32` → `123_i32`
-- [ ] `cli/street_validation/actions/search.rs` — `assert!(true)` / `assert!(false, ...)` →
-      retirer / remplacer par `panic!()`/`unreachable!()`
 - [ ] `db/dgeq/queries.rs` — fonctions définies après un `mod tests` — déplacer avant
-- [ ] `tests/stat_can_oda_integration_tests.rs` — imports redondants (`use chrono;`, `use
-tempfile;`), `vec![...]` remplaçable par des tableaux (L187, L357, L500)
-- [ ] `tests/street_name_validation_integration_tests.rs:296` — `.len() >= 1` → `!is_empty()`
-- [ ] `utils/property_registry_matcher.rs:618` — `== false` → `!(...)`
-- [ ] `db/property_registry/connection.rs` (tests) — `format!("...")` sans interpolation →
-      `.to_string()`
 
 ### 3.3 Documentation désynchronisée
 
