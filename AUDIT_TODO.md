@@ -56,7 +56,23 @@ ni helper commun. Découpage proposé:
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `db/dgeq/queries.rs` — fonctions définies après un `mod tests` — déplacer avant
+- [ ] `unnecessary_unwrap` — `unwrap` après `is_some`/`is_none`: `actions/ignore.rs`,
+      `combine_data_manager.rs`, `canada_post_formatting.rs` → `if let` / `let else`
+- [ ] `ptr_arg` — `&Vec` / `&mut Vec` → `&[_]` / `&mut [_]`: `street_validation/utils/display.rs`,
+      `actions/error.rs`, `import_stat_can_oda.rs`
+- [ ] `shared/src/config.rs` (tests) — `assert_eq!(..., true/false)` → `assert!(...)`;
+      `sort_by` → `sort_by_key`
+- [ ] `cli/import_common.rs` — `.to_string()` inutile dans `.template(...)`
+- [ ] Doc comments: ligne vide après un doc comment (`db/mod.rs`, `db/combined/connection.rs`),
+      élément de liste non indenté (`db/combined/queries.rs`)
+- [ ] `shared/src/types` — `OsmId::to_string` inhérent → `impl Display`;
+      `CombinedStreetValidationType::from_str` inhérent → `impl FromStr`
+- [ ] `street_validation/models.rs` — constante avec mutabilité intérieure
+      (`declare_interior_mutable_const`)
+- [ ] `backend/Cargo.toml` — `serde_yaml = "0.9.34+deprecated"`: métadonnée semver ignorée
+- [ ] `too_many_arguments` (CLI de validation des rues, `import_osm.rs`, `combined/queries.rs`,
+      `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): à traiter avec les
+      découpages 2.1 / 2.2 (structs d'options, alias de types), pas dans une PR dédiée
 
 ### 3.3 Documentation désynchronisée
 

@@ -294,51 +294,6 @@ pub async fn search_streets_by_pattern(
     Ok(street_names)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn test_search_municipalities_empty_term() {
-        let result = search_municipalities("", 10).await.unwrap();
-        assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_search_municipalities_short_term() {
-        let result = search_municipalities("a", 10).await.unwrap();
-        assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_search_municipalities_by_code_empty_term() {
-        let result = search_municipalities_by_code("", 10).await.unwrap();
-        assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_search_municipalities_by_code_short_term() {
-        let result = search_municipalities_by_code("1", 10).await.unwrap();
-        assert!(result.is_empty());
-    }
-
-    #[test]
-    fn test_dgeq_street_struct() {
-        let street_name = DgeqStreet {
-            municipality_code: 12345,
-            street_name: "Rue Principale".to_string(),
-            dgeq_odonym_no_sequence: 123456,
-            address_count: None,
-        };
-        assert_eq!(street_name.municipality_code, 12345);
-        assert_eq!(street_name.street_name, "Rue Principale");
-        assert_eq!(street_name.dgeq_odonym_no_sequence, 123456);
-    }
-
-    // Note: These tests would require a test database with actual data
-    // For now, they just test the basic functionality without database connection
-}
-
 /// Get postal information for an address from DGEQ
 /// This function looks up postal municipality name and postal code from DGEQ data
 pub async fn get_postal_info_for_address(
@@ -388,4 +343,49 @@ pub async fn get_postal_info_for_address(
             postal_municipality_name: None,
         })
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_search_municipalities_empty_term() {
+        let result = search_municipalities("", 10).await.unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_search_municipalities_short_term() {
+        let result = search_municipalities("a", 10).await.unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_search_municipalities_by_code_empty_term() {
+        let result = search_municipalities_by_code("", 10).await.unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_search_municipalities_by_code_short_term() {
+        let result = search_municipalities_by_code("1", 10).await.unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn test_dgeq_street_struct() {
+        let street_name = DgeqStreet {
+            municipality_code: 12345,
+            street_name: "Rue Principale".to_string(),
+            dgeq_odonym_no_sequence: 123456,
+            address_count: None,
+        };
+        assert_eq!(street_name.municipality_code, 12345);
+        assert_eq!(street_name.street_name, "Rue Principale");
+        assert_eq!(street_name.dgeq_odonym_no_sequence, 123456);
+    }
+
+    // Note: These tests would require a test database with actual data
+    // For now, they just test the basic functionality without database connection
 }

@@ -189,12 +189,6 @@ async fn search_by_type(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    // Note: Interactive functions are difficult to test automatically
-    // These would require mocking user input or integration tests
-}
-
 /// Ask a yes/no confirmation, answered yes by `--yes`
 ///
 /// * `prompt` - Question shown to the user
@@ -215,4 +209,10 @@ pub fn confirm(prompt: &str, yes: bool) -> anyhow::Result<bool> {
         .default(false)
         .interact()
         .map_err(|e| anyhow::anyhow!("Failed to read the confirmation: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    // Note: Interactive functions are difficult to test automatically
+    // These would require mocking user input or integration tests
 }
