@@ -24,6 +24,7 @@ use shared::types::{
 use std::collections::HashMap;
 
 /// Main Property Registry matching engine
+#[derive(Default)]
 pub struct PropertyRegistryMatcher {
     /// Cache of PR ranges by normalized street name and municipality
     ranges_cache: HashMap<String, Vec<PropertyRegistryRange>>,
@@ -36,11 +37,7 @@ pub struct PropertyRegistryMatcher {
 impl PropertyRegistryMatcher {
     /// Create a new matcher with default configuration
     pub fn new() -> Self {
-        Self {
-            ranges_cache: HashMap::new(),
-            exact_cache: HashMap::new(),
-            config: PropertyRegistryMatchingConfig::default(),
-        }
+        Self::default()
     }
 
     /// Create a new matcher with custom configuration
@@ -429,10 +426,7 @@ pub async fn merge_addresses_with_property_registry(
 
     for mut address in addresses {
         // If address already has PR data, skip matching
-        if address
-            .data_sources
-            .contains(&"Property Registry".to_string())
-        {
+        if address.data_sources.contains("Property Registry") {
             merged_addresses.push(address);
             continue;
         }

@@ -56,12 +56,6 @@ ni helper commun. Découpage proposé:
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `mappers/property_registry_mapper.rs` — `.clone()` inutile sur `Option<Point>` (Copy)
-- [ ] `utils/canada_post.rs` — `map_or(true, ...)` → `is_none_or(...)`
-- [ ] `utils/property_registry_matcher.rs` — implémenter `Default` pour `PropertyRegistryMatcher`
-- [ ] `utils/property_registry_matcher.rs:434` — `.contains(&"Property Registry".to_string())` →
-      `.contains(&"Property Registry")`
-- [ ] `utils/street_names.rs` — `.to_string()` inutile, utiliser `.as_ref()`
 - [ ] `db/dgeq/queries.rs` — fonctions définies après un `mod tests` — déplacer avant
 
 ### 3.3 Documentation désynchronisée
