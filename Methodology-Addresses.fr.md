@@ -66,7 +66,7 @@ OpenStreetMap) sont décrits dans [Methodology-StreetNames.fr.md](Methodology-St
 - Séparation des numéros d'unité/d'appartement pour les immeubles à plusieurs unités, bien que toutes les unités ne soient pas publiées, surtout pour les bâtiments non résidentiels/commerciaux/industriels
 - Table des rues combinées qui consolide les odonymes validés de toutes les sources
 - Suivi de la validation pour les pistes d'audit et l'historique des décisions
-- Table des rues ignorées pour éviter de retraiter des entrées invalides connues
+- Statuts sur les rues combinées (`is_ignored`, `is_errored`, `is_missing_discriminator`, avec leur raison) pour éviter de retraiter des entrées invalides connues ; une rue ignorée dans toutes les municipalités n'a pas de code de municipalité
 
 ### Assurance qualité
 

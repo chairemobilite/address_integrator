@@ -66,7 +66,7 @@ OpenStreetMap) are described in [Methodology-StreetNames.md](Methodology-StreetN
 - Separation of unit/apartment numbers for multi-unit buildings, though not all units are published, especially for non-residential/commercial/industrial buildings
 - Combined streets table that consolidates validated street names across all data sources
 - Validation tracking for audit trails and decision history
-- Ignored streets table to prevent repeated processing of known invalid entries
+- Status flags on the combined streets (`is_ignored`, `is_errored`, `is_missing_discriminator`, with their reason) to prevent repeated processing of known invalid entries; a street ignored in every municipality has no municipality code
 
 ### Quality Assurance
 
