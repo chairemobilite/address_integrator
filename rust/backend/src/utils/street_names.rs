@@ -531,7 +531,7 @@ mod tests {
             .expect("Failed to open test cases YAML file");
         let reader = BufReader::new(file);
         let test_cases: TestCases =
-            serde_yaml::from_reader(reader).expect("Failed to parse YAML test cases");
+            serde_saphyr::from_reader(reader).expect("Failed to parse YAML test cases");
 
         for test_case in test_cases.test_cases {
             // Convert TestCase to ParsedStreet
