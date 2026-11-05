@@ -56,5 +56,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 
 ## Cleanup candidates
 
-The remaining cleanups (CLI robustness, N+1 queries, clippy, missing tests, long files) are the
-unchecked items of [`AUDIT_TODO.md`](AUDIT_TODO.md), verified against the code in November 2026.
+The remaining items of the Adresses Québec → RQA migration (link to the property registry by
+`matricule_unite_evaluation`, files to delete) are the unchecked items of
+[`AUDIT_TODO.md`](AUDIT_TODO.md). `cargo clippy --workspace --all-targets --all-features` has no
+warning: keep it that way.
