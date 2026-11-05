@@ -8,9 +8,7 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::cli::osm::addresses_import::process_addresses_data;
-use crate::cli::osm::existing_data::{
-    check_existing_osm_data, delete_data_for_municipality_code, delete_existing_osm_data,
-};
+use crate::cli::osm::existing_data::{check_existing_osm_data, delete_existing_osm_data};
 use crate::cli::osm::geojson::read_geojson_polygon;
 use crate::cli::osm::overpass_queries::{
     build_addresses_query_by_relation_id, build_streets_query_by_relation_id,
@@ -197,8 +195,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         if options.truncate && !options.dry_run {
             if let Some(municipality_code) = options.municipality_code {
                 // Municipality-specific deletion (delete only data for this municipality)
-                delete_data_for_municipality_code(pool, &schema, &tables, municipality_code)
-                    .await?;
+                delete_existing_osm_data(municipality_code).await?;
             } else {
                 // Global truncation (clear entire tables)
                 truncate_tables(pool, &schema, &tables).await?;
