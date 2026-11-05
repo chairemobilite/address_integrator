@@ -25,14 +25,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
 
-### 2.2 `combined/queries.rs` (457 lignes) — cœur du système à découper avant d'ajouter RQA
-
-Découpage proposé:
-
-| Module cible               | Contenu                                                                     |
-| -------------------------- | --------------------------------------------------------------------------- |
-| `combined/streets_crud.rs` | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
-
 ### 2.7 Couverture de tests — trous principaux
 
 - [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)

@@ -15,10 +15,10 @@ use crate::db::combined::address_counts::{get_address_counts, get_address_counts
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
 use crate::db::combined::manual_actions::get_manual_actions;
-use crate::db::combined::queries::get_combined_streets_by_municipality;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::link_sources;
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
+use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
 };

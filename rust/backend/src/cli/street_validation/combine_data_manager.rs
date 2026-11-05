@@ -6,10 +6,10 @@ use shared::types::combined_street_validations::{
 use shared::types::CombinedStreet;
 use std::collections::HashMap;
 
-use crate::db::combined::queries::{
+use crate::db::combined::street_status_queries::upsert_street_ignored_globally;
+use crate::db::combined::streets_crud::{
     get_combined_streets_by_municipality, get_global_ignored_combined_streets, upsert_combined,
 };
-use crate::db::combined::street_status_queries::upsert_street_ignored_globally;
 use crate::db::combined::validations_queries::{
     get_validations_simplified_by_old_normalized_by_municipality, upsert_validation,
 };
@@ -459,8 +459,11 @@ pub async fn delete_existing_street_data(normalized: &str, municipality_code: i3
     }
 
     // Delete from combined_streets (this now includes all status flags)
-    match crate::db::combined::queries::delete_combined_by_normalized(normalized, municipality_code)
-        .await
+    match crate::db::combined::streets_crud::delete_combined_by_normalized(
+        normalized,
+        municipality_code,
+    )
+    .await
     {
         Ok(count) => {
             if count > 0 {

@@ -75,11 +75,11 @@ pub mod combined {
     pub mod missing_rqa_units;
     pub mod osm_sync_queries;
     pub mod property_registry_matching_helpers;
-    pub mod queries;
     pub mod reset;
     pub mod source_links;
     pub mod split_streets;
     pub mod street_status_queries;
+    pub mod streets_crud;
     pub mod validation_summaries;
     pub mod validations_queries;
 }

@@ -8,7 +8,7 @@ use crate::cli::address_validation::{
     display_municipality_info, display_overall_validation_summary, helpers, rqa_first,
 };
 use crate::db::combined::combined_addresses_queries;
-use crate::db::combined::queries;
+use crate::db::combined::streets_crud;
 use crate::utils::canada_post::CanadaPostClient;
 
 /// Main CLI function for address validation
@@ -94,9 +94,10 @@ pub async fn run_address_validator_cli(
         "{}",
         "📋 Fetching streets with 'keep' validation action...".yellow()
     );
-    let combined_streets =
-        queries::get_combined_streets_with_keep_action(selected_municipality.code_int.unwrap_or(0))
-            .await?;
+    let combined_streets = streets_crud::get_combined_streets_with_keep_action(
+        selected_municipality.code_int.unwrap_or(0),
+    )
+    .await?;
 
     println!(
         "   {} Found {} streets to validate",

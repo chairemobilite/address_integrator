@@ -24,7 +24,7 @@ use crate::cli::street_validation::service::PERFECT_MATCH_DETAILS;
 use crate::cli::street_validation::street_processing::{
     get_keys_to_check, process_perfect_matches,
 };
-use crate::db::combined::queries::delete_automatic_combined;
+use crate::db::combined::streets_crud::delete_automatic_combined;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
