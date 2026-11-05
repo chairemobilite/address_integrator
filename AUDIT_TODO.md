@@ -21,9 +21,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 ### 2.7 Couverture de tests — trous principaux
 
 - [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)
-- [ ] **Actions de validation combined**: `keep`, `future`, `replace`, `add_alternate`, `edit` et
-      `ignore` testées sur la base de test (`street_validation_actions_integration_tests.rs`); restent
-      `split`, `perfect_match`, `error`, `validate_later` et `missing_discriminator`
 - [ ] **Import CLI municipalities/odonyms**: pas de test d'intégration bout-en-bout
 - [ ] Référence de qualité à suivre: `stat_can_oda_integration_tests.rs`
 

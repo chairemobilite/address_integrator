@@ -8,21 +8,27 @@ mod common;
 // - test_add_alternate_to_an_existing_street: 98714
 // - test_edit_action: 98715
 // - test_ignore_actions: 98716, and a global ignore of a street name only used by this test
+// - test_perfect_match: 98717
+// - test_split_in_sections: 98718
+// - test_errored_and_missing_discriminator_statuses: 98719 (errored), 98720 (missing discriminator)
+// The validate_later action saves nothing (the street comes back in the next session).
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test street_validation_actions_integration_tests
 
 use std::collections::HashMap;
 
 use backend::cli::street_validation::combine_data_manager::{
-    get_combined_group_for_municipality, save_ignored_street, CombinedStreetGroup,
+    get_combined_group_for_municipality, save_errored_street, save_ignored_street,
+    save_missing_discriminator_street, CombinedStreetGroup,
 };
 use backend::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
-use backend::cli::street_validation::service::{LinkKind, ValidationData};
+use backend::cli::street_validation::service::{LinkKind, ValidationData, PERFECT_MATCH_DETAILS};
 use backend::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
+use backend::db::combined::split_streets::get_split_streets;
 use backend::db::combined::street_status_queries::remove_ignore_status;
 use backend::db::combined::streets_crud::get_combined_streets_by_municipality;
 use backend::db::combined::validations_queries::get_validations_by_old_normalized_by_municipality;
@@ -425,4 +431,197 @@ async fn test_ignore_actions() {
     assert!(!local_after_removal.is_ignored);
     assert_eq!(global_count, 1);
     assert_eq!(global_count_after_removal, 0);
+}
+
+#[tokio::test]
+async fn test_perfect_match() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98717;
+    reset_municipality(&pool, code).await;
+
+    let erables = normalized("Rue des Érables", code);
+    let parsed = parsed_streets(
+        code,
+        &[
+            ("RQRR", "Rue des Érables"),
+            ("Property Registry", "RUE DES ERABLES"),
+            ("OpenStreetMap", "Rue des Érables"),
+        ],
+    );
+    let streets = AllStreetsByDataSource::default();
+    let empty_group = CombinedStreetGroup::new(code);
+    let data = ValidationData {
+        municipality_code: code,
+        existing_data: &empty_group,
+        all_streets_by_data_source: &streets,
+        all_parsed_streets_by_data_source: &parsed,
+    };
+    let id = data
+        .perfect_match(&erables, "Rue des Érables")
+        .await
+        .unwrap();
+
+    let combined = combined_streets(code).await;
+    let validations = validations(code).await;
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    // Named after the chosen street name, with the sources and RQRR name of the normalized name
+    let street = &combined[&erables];
+    assert_eq!(street.id, Some(id));
+    assert_eq!(street.corrected.as_deref(), Some("Rue des Érables"));
+    assert!(street.is_in_pr && street.is_in_osm);
+    assert_eq!(street.rqrr_name.as_deref(), Some("Rue des Érables"));
+    let keep = &validations[&erables];
+    assert_eq!(keep.len(), 1);
+    assert_eq!(keep[0].action, "keep");
+    assert_eq!(
+        keep[0].action_details.as_deref(),
+        Some(PERFECT_MATCH_DETAILS)
+    );
+    assert!(keep[0].related_to_rqrr && keep[0].related_to_pr && keep[0].related_to_osm);
+}
+
+#[tokio::test]
+async fn test_split_in_sections() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98718;
+    reset_municipality(&pool, code).await;
+
+    let principale = normalized("Rue Principale", code);
+    let north = normalized("Rue Principale (Nord)", code);
+    let south = normalized("Rue Principale (Sud)", code);
+    // Odonymie Québec spells the north section differently: its discriminator is to propose too
+    let qo_north = normalized("Rue Principale (Secteur Nord)", code);
+    let parsed = parsed_streets(
+        code,
+        &[
+            ("RQRR", "Rue Principale"),
+            ("Quebec Odonyms", "Rue Principale (Secteur Nord)"),
+        ],
+    );
+    let streets = AllStreetsByDataSource::default();
+    let empty_group = CombinedStreetGroup::new(code);
+    let data = ValidationData {
+        municipality_code: code,
+        existing_data: &empty_group,
+        all_streets_by_data_source: &streets,
+        all_parsed_streets_by_data_source: &parsed,
+    };
+    let sections = [
+        (
+            " Nord ".to_string(),
+            vec!["101".to_string(), "102".to_string()],
+            Some(qo_north.clone()),
+        ),
+        ("Sud".to_string(), vec!["103".to_string()], None),
+    ];
+    let ids = data.split(&principale, &sections).await.unwrap();
+
+    let combined = combined_streets(code).await;
+    let validations = validations(code).await;
+    let split_streets = get_split_streets(code).await.unwrap();
+    // (id, RQRR segment ids, discriminator to propose to Odonymie Québec) of each section
+    let proposed: HashMap<i32, (Vec<String>, bool)> =
+        sqlx::query_as::<_, (i32, Vec<String>, bool)>(&format!(
+            "SELECT id, rqrr_segment_ids, proposed_qo_discriminator FROM {} \
+             WHERE municipality_code = $1 AND proposed_rqrr_discriminator",
+            get_full_combined_streets_table()
+        ))
+        .bind(code)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(id, segments, proposed_qo)| (id, (segments, proposed_qo)))
+        .collect();
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    // One combined street per section, none for the split street
+    assert_eq!(ids.len(), 2);
+    assert!(!combined.contains_key(&principale));
+    let (north_street, south_street) = (&combined[&north], &combined[&south]);
+    assert_eq!(
+        (north_street.id, south_street.id),
+        (Some(ids[0]), Some(ids[1]))
+    );
+    assert_eq!(
+        north_street.qo_name.as_deref(),
+        Some("Rue Principale (Secteur Nord)")
+    );
+    assert!(north_street.is_in_qo && !south_street.is_in_qo);
+    assert_eq!(
+        proposed[&ids[0]],
+        (vec!["101".to_string(), "102".to_string()], true)
+    );
+    assert_eq!(proposed[&ids[1]], (vec!["103".to_string()], false));
+    // The split street keeps one validation per section, and the sections point back to it
+    let keeps = &validations[&principale];
+    let mut new_names: Vec<_> = keeps
+        .iter()
+        .map(|validation| {
+            (
+                validation.action.as_str(),
+                validation.new_normalized.clone(),
+            )
+        })
+        .collect();
+    new_names.sort();
+    assert_eq!(
+        new_names,
+        vec![("keep", Some(north.clone())), ("keep", Some(south.clone()))]
+    );
+    assert_eq!(split_streets.get(&ids[0]), Some(&principale));
+    assert_eq!(split_streets.get(&ids[1]), Some(&principale));
+}
+
+#[tokio::test]
+async fn test_errored_and_missing_discriminator_statuses() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+
+    // (municipality code, status saved)
+    let cases = [(98719, "errored"), (98720, "missing discriminator")];
+    for (code, status) in cases {
+        reset_municipality(&pool, code).await;
+        let name = "Rue du Moulin";
+        let moulin = normalized(name, code);
+        match status {
+            "errored" => save_errored_street(
+                name,
+                &moulin,
+                code,
+                None,
+                Some("Wrong name in the RQA"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                (false, false, false, false, false, false),
+            )
+            .await
+            .unwrap(),
+            _ => save_missing_discriminator_street(name, &moulin, code)
+                .await
+                .unwrap(),
+        }
+        let street = combined_streets(code).await.remove(&moulin).unwrap();
+        delete_municipality(&pool, code).await;
+
+        let errored = status == "errored";
+        assert_eq!(street.is_errored, errored, "{status}");
+        assert_eq!(
+            street.error_reason.as_deref(),
+            errored.then_some("Wrong name in the RQA"),
+            "{status}"
+        );
+        assert_eq!(street.is_missing_discriminator, !errored, "{status}");
+        assert!(!street.is_ignored, "{status}");
+    }
+    pool.close().await;
 }
