@@ -33,8 +33,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `street_validation/models.rs` — constante avec mutabilité intérieure
-      (`declare_interior_mutable_const`)
 - [ ] `backend/Cargo.toml` — `serde_yaml = "0.9.34+deprecated"`: métadonnée semver ignorée
 - [ ] `too_many_arguments` (CLI de validation des rues, `cli/osm/`, `combined/street_status_queries.rs`,
       `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): structs d'options et

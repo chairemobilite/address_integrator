@@ -112,7 +112,7 @@ pub fn get_normal_from_lowercase(lowercase: &str) -> Option<&'static str> {
 pub const REQUIRED_SOURCES: [&str; 3] = ["RQRR", "Property Registry", "OpenStreetMap"];
 
 // Legacy constants (kept for backward compatibility)
-pub const DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
+pub static DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([
         ("Property Registry", "PR"),
         ("Quebec Odonyms", "QO"),
