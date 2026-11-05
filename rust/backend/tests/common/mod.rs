@@ -69,3 +69,39 @@ pub async fn create_production_pool() -> sqlx::Pool<sqlx::Postgres> {
         .await
         .expect("Failed to create production database connection pool")
 }
+
+/// Insert test municipality data if not exists
+#[allow(dead_code)]
+pub async fn ensure_test_municipality_exists(
+    pool: &sqlx::Pool<sqlx::Postgres>,
+    municipality_code: i32,
+) -> Result<(), sqlx::Error> {
+    // Try to insert municipality with ON CONFLICT DO NOTHING for code_int constraint
+    // This should handle the case where municipality already exists
+    let result = sqlx::query(&format!(
+        r#"
+        INSERT INTO {} (code_int, name, code)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (code_int) DO NOTHING
+        "#,
+        backend::db::quebec_municipalities::connection::get_full_municipalities_table()
+    ))
+    .bind(municipality_code)
+    .bind(format!("Test Municipality {}", municipality_code))
+    .bind(format!("TEST{}", municipality_code)) // Use a different code format to avoid code constraint
+    .execute(pool)
+    .await;
+
+    // If we get a code constraint violation, just ignore it - the municipality exists
+    if let Err(sqlx::Error::Database(db_err)) = &result {
+        if db_err.code() == Some(std::borrow::Cow::Borrowed("23505")) {
+            // Unique constraint violation - municipality already exists, which is fine
+            return Ok(());
+        }
+    }
+
+    // Re-throw any other errors
+    result?;
+
+    Ok(())
+}

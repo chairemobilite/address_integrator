@@ -42,7 +42,7 @@ async fn insert_test_street_with_osm_id(
     municipality_code: i32,
 ) -> Result<i32, sqlx::Error> {
     // Ensure municipality exists first
-    ensure_test_municipality_exists(pool, municipality_code).await?;
+    common::ensure_test_municipality_exists(pool, municipality_code).await?;
 
     let schema = get_schema();
     let streets_table = get_streets_table();
@@ -129,7 +129,7 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     let pool = common::create_test_pool().await;
 
     // Setup test data - also ensure municipality exists
-    ensure_test_municipality_exists(&pool, 98701)
+    common::ensure_test_municipality_exists(&pool, 98701)
         .await
         .expect("Failed to ensure test municipality exists");
 
@@ -215,7 +215,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     let streets_table = get_streets_table();
 
     // Setup test data - ensure municipality exists and insert a street without localized tags
-    ensure_test_municipality_exists(&pool, 98702)
+    common::ensure_test_municipality_exists(&pool, 98702)
         .await
         .expect("Failed to ensure test municipality exists");
 
@@ -263,41 +263,6 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     );
 }
 
-/// Insert test municipality data if not exists
-async fn ensure_test_municipality_exists(
-    pool: &Pool<Postgres>,
-    municipality_code: i32,
-) -> Result<(), sqlx::Error> {
-    // Try to insert municipality with ON CONFLICT DO NOTHING for code_int constraint
-    // This should handle the case where municipality already exists
-    let result = sqlx::query(&format!(
-        r#"
-        INSERT INTO {} (code_int, name, code)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (code_int) DO NOTHING
-        "#,
-        backend::db::quebec_municipalities::connection::get_full_municipalities_table()
-    ))
-    .bind(municipality_code)
-    .bind(format!("Test Municipality {}", municipality_code))
-    .bind(format!("TEST{}", municipality_code)) // Use a different code format to avoid code constraint
-    .execute(pool)
-    .await;
-
-    // If we get a code constraint violation, just ignore it - the municipality exists
-    if let Err(sqlx::Error::Database(db_err)) = &result {
-        if db_err.code() == Some(std::borrow::Cow::Borrowed("23505")) {
-            // Unique constraint violation - municipality already exists, which is fine
-            return Ok(());
-        }
-    }
-
-    // Re-throw any other errors
-    result?;
-
-    Ok(())
-}
-
 /// Insert test combined street data for testing OSM updates
 async fn insert_test_combined_street(
     pool: &Pool<Postgres>,
@@ -308,7 +273,7 @@ async fn insert_test_combined_street(
     in_osm: bool,
 ) -> Result<i32, sqlx::Error> {
     // Ensure municipality exists first
-    ensure_test_municipality_exists(pool, municipality_code).await?;
+    common::ensure_test_municipality_exists(pool, municipality_code).await?;
 
     let combined_table = get_full_combined_streets_table();
 
@@ -507,7 +472,7 @@ async fn test_check_existing_osm_data_with_streets() {
         .expect("Failed to cleanup test data");
 
     // Ensure municipality exists and insert test street data
-    ensure_test_municipality_exists(&pool, 98705)
+    common::ensure_test_municipality_exists(&pool, 98705)
         .await
         .expect("Failed to ensure test municipality exists");
 
