@@ -234,8 +234,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             response_text,
             options.batch_size,
             options.dry_run || options.skip_db,
-            &addresses_table,
-            &schema,
             db_pool.as_ref(),
             options
                 .output_file

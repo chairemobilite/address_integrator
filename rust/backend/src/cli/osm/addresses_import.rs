@@ -9,16 +9,11 @@ use std::fs::File;
 use std::io::Write;
 
 use crate::cli::import_common::create_progress_bar;
-use crate::cli::osm::address_records::{create_address_record, parse_housenumber_and_units};
+use crate::cli::osm::address_records::{
+    create_address_record, parse_housenumber_and_units, EntranceNode,
+};
+use crate::db::openstreetmap::connection::{get_addresses_table, get_schema};
 use crate::db::openstreetmap::municipality_polygon::points_in_municipality;
-
-/// OSM entrance node with an address, as needed to create its address records
-struct EntranceNode<'a> {
-    id: i64,
-    lat: f64,
-    lon: f64,
-    tags: &'a serde_json::Map<String, Value>,
-}
 
 /// Whether the Overpass element is a node with a housenumber, a street and an entrance tag
 fn is_address_entrance(element: &Value) -> bool {
@@ -45,12 +40,12 @@ pub(crate) async fn process_addresses_data(
     response_text: String,
     batch_size: usize,
     dry_run: bool,
-    addresses_table: &str,
-    schema: &str,
     pool: Option<&Pool<Postgres>>,
     output_file: Option<String>,
     municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
+    let (schema, addresses_table) = (get_schema(), get_addresses_table());
+
     // Format output paths at the beginning to avoid ownership issues
     let data_output_path = output_file.clone();
     let error_log_path = output_file.map(|path| format!("{}_errors.log", path));
@@ -148,10 +143,7 @@ pub(crate) async fn process_addresses_data(
 
         // Extract address data
         let osm_id = format!("node/{}", address.id);
-        let element_id = address.id;
         let tags_obj = address.tags;
-        let lat = address.lat;
-        let lon = address.lon;
 
         // Parse housenumbers and units using shared utility function
         let housenumber_str = tags_obj
@@ -192,15 +184,10 @@ pub(crate) async fn process_addresses_data(
             // If there's a mismatch, create one record per housenumber without units
             for housenumber in &housenumbers {
                 let address_record = create_address_record(
-                    &osm_id,
-                    "node",
-                    element_id,
-                    tags_obj,
+                    address,
                     municipality_code,
                     Some(housenumber),
                     None, // No unit in case of mismatch
-                    lat,
-                    lon,
                 );
 
                 // Add to batch
@@ -209,17 +196,7 @@ pub(crate) async fn process_addresses_data(
             }
         } else if housenumbers.is_empty() {
             // No housenumbers, create a record with NULL housenumber
-            let address_record = create_address_record(
-                &osm_id,
-                "node",
-                element_id,
-                tags_obj,
-                municipality_code,
-                None,
-                None,
-                lat,
-                lon,
-            );
+            let address_record = create_address_record(address, municipality_code, None, None);
 
             // Add to batch
             db_records.push(address_record);
@@ -231,15 +208,10 @@ pub(crate) async fn process_addresses_data(
             // Create one record for each unit
             for unit in &units {
                 let address_record = create_address_record(
-                    &osm_id,
-                    "node",
-                    element_id,
-                    tags_obj,
+                    address,
                     municipality_code,
                     Some(housenumber),
                     if unit.is_empty() { None } else { Some(unit) },
-                    lat,
-                    lon,
                 );
 
                 // Add to batch
@@ -257,15 +229,10 @@ pub(crate) async fn process_addresses_data(
                 };
 
                 let address_record = create_address_record(
-                    &osm_id,
-                    "node",
-                    element_id,
-                    tags_obj,
+                    address,
                     municipality_code,
                     Some(housenumber),
                     if unit.is_empty() { None } else { Some(&unit) },
-                    lat,
-                    lon,
                 );
 
                 // Add to batch
