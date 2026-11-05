@@ -43,9 +43,9 @@ async fn insert_test_municipality(
     let municipality_id: i32 = sqlx::query_scalar(&format!(
         r#"
         INSERT INTO "{}"."{}" (
-            code, code_int, name, administrative_region, mrc
+            code, code_int, name, administrative_region
         ) VALUES (
-            $1, $2, 'Test Municipality', 'Test Region', 'Test MRC'
+            $1, $2, 'Test Municipality', 'Test Region'
         ) RETURNING id
         "#,
         schema, table
@@ -59,9 +59,9 @@ async fn insert_test_municipality(
     sqlx::query(&format!(
         r#"
         INSERT INTO "{}"."{}" (
-            code, code_int, name, administrative_region, mrc
+            code, code_int, name, administrative_region
         ) VALUES (
-            $1, $2, 'Another Test Municipality', 'Another Region', 'Another MRC'
+            $1, $2, 'Another Test Municipality', 'Another Region'
         )
         "#,
         schema, table
@@ -75,9 +75,9 @@ async fn insert_test_municipality(
     sqlx::query(&format!(
         r#"
         INSERT INTO "{}"."{}" (
-            code, code_int, name, administrative_region, mrc
+            code, code_int, name, administrative_region
         ) VALUES (
-            $1, $2, 'Test City', 'Test Region', 'Test MRC'
+            $1, $2, 'Test City', 'Test Region'
         )
         "#,
         schema, table

@@ -35,9 +35,9 @@ async fn insert_test_municipality(pool: &Pool<Postgres>) -> Result<(i32, String)
     let municipality_id: i32 = sqlx::query_scalar(&format!(
         r#"
         INSERT INTO "{}"."{}" (
-            code, code_int, name, administrative_region, mrc
+            code, code_int, name, administrative_region
         ) VALUES (
-            $1, $2, 'Test Municipality for Address Validation', 'Test Region', 'Test MRC'
+            $1, $2, 'Test Municipality for Address Validation', 'Test Region'
         ) RETURNING id
         "#,
         schema, table
