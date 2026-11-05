@@ -33,9 +33,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `cli/import_common.rs` — `.to_string()` inutile dans `.template(...)`
-- [ ] Doc comments: ligne vide après un doc comment (`db/mod.rs`, `db/combined/connection.rs`),
-      élément de liste non indenté (`db/combined/osm_sync_queries.rs`)
 - [ ] `shared/src/types` — `OsmId::to_string` inhérent → `impl Display`;
       `CombinedStreetValidationType::from_str` inhérent → `impl FromStr`
 - [ ] `street_validation/models.rs` — constante avec mutabilité intérieure

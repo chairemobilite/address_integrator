@@ -39,8 +39,6 @@ pub fn get_combined_addresses_table() -> &'static str {
         .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_ADDRESSES", "combined_addresses"))
 }
 
-/// Get the ignored streets table name from environment variables
-
 /// Get the database schema from environment variables
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_COMBINED_SCHEMA", "public"))

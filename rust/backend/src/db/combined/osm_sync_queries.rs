@@ -138,6 +138,7 @@ pub async fn update_osm_names_in_combined_streets(
 /// 1. Only exist in OSM (not in other sources)  
 /// 2. Have validation actions (ignored, errored, etc.)
 /// 3. No longer exist in current OSM data
+///
 /// And removes them to prevent cluttering the validation interface
 pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<usize> {
     let pool = get_shared_pool(None).await;

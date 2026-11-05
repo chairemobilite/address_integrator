@@ -87,29 +87,6 @@ pub mod combined {
 // Global singleton pool for production use
 static SHARED_POOL: OnceCell<Pool<Postgres>> = OnceCell::const_new();
 
-// Centralized database connection pool
-/// A singleton connection pool for all database connections.
-///
-/// This function creates a database connection pool that can be used
-/// across all data source modules.
-///
-/// # Example
-///
-/// ```
-/// use backend::db;
-///
-/// #[tokio::main]
-/// async fn main() {
-///     // Get a database pool
-///     let pool = db::get_shared_pool(None).await;
-///     
-///     // Use the pool for database operations
-///     let result = sqlx::query("SELECT 1")
-///         .fetch_one(&pool)
-///         .await;
-/// }
-/// ```
-
 /// Create a database connection pool with the specified test mode
 async fn create_pool(test_mode: bool) -> Pool<Postgres> {
     // Build connection string based on test mode
