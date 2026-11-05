@@ -1,8 +1,7 @@
 mod common;
 
-use backend::cli::import_osm::{
-    check_existing_osm_data, delete_existing_osm_data, ImportOsmOptions,
-};
+use backend::cli::import_osm::ImportOsmOptions;
+use backend::cli::osm::existing_data::{check_existing_osm_data, delete_existing_osm_data};
 use backend::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };

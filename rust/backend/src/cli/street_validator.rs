@@ -90,7 +90,7 @@ pub async fn run_street_validator_cli(
     println!("{}", "Checking OpenStreetMap data...".cyan());
 
     let (streets_count, _addresses_count) =
-        match crate::cli::import_osm::check_existing_osm_data(municipality_code).await {
+        match crate::cli::osm::existing_data::check_existing_osm_data(municipality_code).await {
             Ok(counts) => counts,
             Err(e) => {
                 eprintln!(

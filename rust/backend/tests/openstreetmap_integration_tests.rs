@@ -1,5 +1,5 @@
 mod common;
-use backend::cli::import_osm::check_existing_osm_data;
+use backend::cli::osm::existing_data::check_existing_osm_data;
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::osm_sync_queries::update_osm_names_in_combined_streets;
 use backend::db::openstreetmap::connection::{
