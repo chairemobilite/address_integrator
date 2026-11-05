@@ -8,7 +8,7 @@ use sqlx::Row;
 
 use super::connection::get_schema;
 use crate::db::get_shared_pool;
-use crate::db::rqrr::connection::get_full_table_name as get_full_rqrr_table;
+use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
 
 /// Reported differences table
 fn get_full_reported_table() -> String {

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use shared::config;
 use sqlx::Row;
 
-use super::connection::{get_full_table_name, get_schema};
+use super::connection::{get_full_road_segments_table, get_schema};
 use super::ignored_differences::{source_table, GEOMETRY_MD5_SQL};
 use super::osm_mismatch_reason::StreetSource;
 use super::queries::{compared_name_sql, is_excluded_sql};
@@ -106,7 +106,7 @@ pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<Strin
         format!(
             "SELECT id, {} AS name FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
             compared_name_sql(side),
-            get_full_table_name(),
+            get_full_road_segments_table(),
             is_excluded_sql(side)
         )
     };
@@ -158,7 +158,7 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
         FROM reports
         "#,
         reported = get_full_reported_table(),
-        rqrr = get_full_table_name(),
+        rqrr = get_full_road_segments_table(),
         osm = get_full_streets_table()
     ))
     .bind(municipality_code)

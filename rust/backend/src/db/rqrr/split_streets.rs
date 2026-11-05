@@ -6,7 +6,7 @@ use anyhow::Result;
 use sqlx::Row;
 use std::collections::HashSet;
 
-use super::connection::get_full_table_name;
+use super::connection::get_full_road_segments_table;
 use super::osm_endpoint_gaps::street_key;
 use super::queries::is_excluded_sql;
 use crate::db::get_shared_pool;
@@ -31,7 +31,7 @@ fn parts_sql() -> String {
         format!(
             "SELECT identifiant_unique_reseau_routier AS id, odonyme_recompose_normal_{side} AS name, geog \
              FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
-            get_full_table_name(),
+            get_full_road_segments_table(),
             is_excluded_sql(side)
         )
     };

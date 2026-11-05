@@ -2,7 +2,7 @@ use anyhow::Result;
 use shared::config::{RQRR_EXCLUDED_CLASSIFICATIONS, RQRR_UNNAMED_ODONYMS};
 use sqlx::Row;
 
-use super::connection::get_full_table_name;
+use super::connection::get_full_road_segments_table;
 use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
 
@@ -104,7 +104,7 @@ pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<Str
         compared_discriminator_sql("droite"),
         name_without_discriminator_sql("gauche"),
         name_without_discriminator_sql("droite"),
-        get_full_table_name(),
+        get_full_road_segments_table(),
         is_excluded_sql("gauche"),
         is_excluded_sql("droite"),
     );
@@ -129,7 +129,7 @@ pub async fn get_road_segment_attributes_json(id: i32) -> Result<Option<String>>
         FROM {} s
         WHERE id = $1
         "#,
-        get_full_table_name()
+        get_full_road_segments_table()
     );
     let row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
     Ok(row.map(|row| row.get("attributes")))
@@ -168,7 +168,7 @@ fn street_name_locations_query(condition: &str, order: &str, with_sections: bool
              {discriminator} AS discriminator, municipality_code_{side} AS code FROM {} \
              WHERE NOT {}",
             name_without_discriminator_sql(side),
-            get_full_table_name(),
+            get_full_road_segments_table(),
             is_excluded_sql(side)
         )
     };

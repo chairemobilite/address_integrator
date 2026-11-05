@@ -20,7 +20,7 @@ use crate::db::property_registry::connection::{
     get_full_pr_street_names_view, get_full_property_registry_table,
 };
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
-use crate::db::rqrr::connection::get_full_table_name as get_full_rqrr_table;
+use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Beyond this distance, in meters, a feature is not linked automatically to the nearest street

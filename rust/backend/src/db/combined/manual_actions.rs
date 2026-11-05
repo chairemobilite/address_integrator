@@ -12,7 +12,7 @@ use super::connection::{
 };
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
-use crate::db::rqrr::connection::get_full_table_name;
+use crate::db::rqrr::connection::get_full_road_segments_table;
 use crate::db::rqrr::ignored_differences::get_full_ignored_table;
 use crate::db::rqrr::reported_differences::get_full_reported_table;
 
@@ -72,7 +72,7 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
         JOIN {combined} c ON c.municipality_code = $1
             AND (c.rqrr_name = ANY(l.names) OR c.corrected = ANY(l.names))
         "#,
-        rqrr = get_full_table_name(),
+        rqrr = get_full_road_segments_table(),
         osm = get_full_streets_table(),
         ignored = get_full_ignored_table(),
         reported = get_full_reported_table(),

@@ -11,7 +11,7 @@ use serde::Serialize;
 use sqlx::Row;
 use std::collections::{BTreeSet, HashSet};
 
-use super::connection::get_full_table_name;
+use super::connection::get_full_road_segments_table;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::StreetSource;
@@ -110,7 +110,7 @@ impl KeyedLines {
                 "SELECT id, {} AS name, geog FROM {} \
                  WHERE municipality_code_{side} = $1 AND NOT {}",
                 compared_name_sql(side),
-                get_full_table_name(),
+                get_full_road_segments_table(),
                 is_excluded_sql(side)
             )
         };
@@ -197,7 +197,7 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
             "SELECT 'rqrr' AS source, id, {} AS name, geog FROM {} \
              WHERE id = ANY($1) AND municipality_code_{side} = $3 AND NOT {}",
             compared_name_sql(side),
-            get_full_table_name(),
+            get_full_road_segments_table(),
             is_excluded_sql(side)
         )
     };

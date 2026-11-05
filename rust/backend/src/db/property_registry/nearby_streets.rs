@@ -7,7 +7,7 @@ use sqlx::Row;
 use super::connection::{get_full_pr_street_names_view, get_full_property_registry_table};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
-use crate::db::rqrr::connection::get_full_table_name;
+use crate::db::rqrr::connection::get_full_road_segments_table;
 use crate::db::rqrr::queries::{compared_name_sql, is_excluded_sql};
 
 /// Distinct `(property registry name, RQRR or OSM name)` of the municipality where a unit of the property
@@ -22,7 +22,7 @@ pub async fn get_nearby_street_names(
         format!(
             "SELECT {} AS name, geog FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
             compared_name_sql(side),
-            get_full_table_name(),
+            get_full_road_segments_table(),
             is_excluded_sql(side)
         )
     };

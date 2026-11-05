@@ -8,7 +8,7 @@ use serde::Serialize;
 use sqlx::Row;
 use std::collections::HashSet;
 
-use super::connection::get_full_table_name;
+use super::connection::get_full_road_segments_table;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_mismatch_reason::StreetSource;
 use super::queries::{is_excluded_sql, name_without_discriminator_sql};
@@ -69,7 +69,7 @@ async fn street_names(municipality_code: i32) -> Result<Vec<SourceStreetName>> {
             "SELECT 'rqrr', {}, discriminant_odonyme_{side} IS NOT NULL FROM {} \
              WHERE municipality_code_{side} = $1 AND NOT {}",
             name_without_discriminator_sql(side),
-            get_full_table_name(),
+            get_full_road_segments_table(),
             is_excluded_sql(side)
         )
     };
@@ -152,7 +152,7 @@ pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<V
         format!(
             "SELECT {} AS name, geog FROM {} WHERE municipality_code_{side} = $1",
             name_without_discriminator_sql(side),
-            get_full_table_name()
+            get_full_road_segments_table()
         )
     };
     let query = format!(
@@ -213,7 +213,7 @@ pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<V
         gauche = rqrr_side("gauche"),
         droite = rqrr_side("droite"),
         osm = get_full_streets_table(),
-        table = get_full_table_name(),
+        table = get_full_road_segments_table(),
         ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
         ignored_osm = ignored_ids_sql(StreetSource::Osm),
     );

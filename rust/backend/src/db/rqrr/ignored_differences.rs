@@ -6,7 +6,7 @@
 use anyhow::Result;
 use shared::config;
 
-use super::connection::{get_full_table_name, get_schema};
+use super::connection::{get_full_road_segments_table, get_schema};
 use super::osm_mismatch_reason::StreetSource;
 use super::reported_differences::reported_ids_sql;
 use crate::db::get_shared_pool;
@@ -30,7 +30,7 @@ pub(crate) fn source_table(source: StreetSource) -> (&'static str, String, &'sta
     match source {
         StreetSource::Rqrr => (
             "rqrr",
-            get_full_table_name(),
+            get_full_road_segments_table(),
             "identifiant_unique_reseau_routier",
         ),
         StreetSource::Osm => ("osm", get_full_streets_table(), "osm_id"),

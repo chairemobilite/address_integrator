@@ -5,7 +5,7 @@ use anyhow::Result;
 use serde::Serialize;
 use sqlx::Row;
 
-use super::connection::get_full_table_name;
+use super::connection::get_full_road_segments_table;
 use crate::db::get_shared_pool;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
@@ -37,7 +37,7 @@ pub async fn get_section_discriminators(
             "SELECT 'rqrr' AS source, discriminant_odonyme_{side} AS discriminator, \
              odonyme_recompose_normal_{side} AS street_name, geog FROM {} \
              WHERE municipality_code_{side} = $1 AND discriminant_odonyme_{side} <> ''",
-            get_full_table_name()
+            get_full_road_segments_table()
         )
     };
     let query = format!(
@@ -57,7 +57,7 @@ pub async fn get_section_discriminators(
         WHERE ST_DWithin(n.geog, s.geog, $3)
         ORDER BY n.source, n.discriminator, distance_m
         "#,
-        rqrr = get_full_table_name(),
+        rqrr = get_full_road_segments_table(),
         left = rqrr_side("gauche"),
         right = rqrr_side("droite"),
         rqa = get_full_rqa_table()
