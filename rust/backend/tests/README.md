@@ -28,13 +28,13 @@ export TEST_DB_NAME="address_integrator_test"
 
 ### 3. Database Schema
 
-Make sure your test database has the required tables. You can run the migrations on your test database:
+Make sure your test database has the required tables, with the latest migrations (from the repository root):
 
 ```bash
-# Run migrations on test database
-cd backend/src/db/openStreetMap/migrations/
-# Apply migrations to your test database
+yarn migrate:test
 ```
+
+Tests failing on a missing column or relation usually mean that the test database is not migrated.
 
 ## Running Tests
 
@@ -72,16 +72,17 @@ cargo test --tests
 
 ### Common Utilities (`common/mod.rs`)
 
-- `get_test_pool()`: Creates a database connection pool for tests
-- `get_test_schema()`: Returns the test schema name
-- `should_run_integration_tests()`: Checks if integration tests should run
+- `create_test_pool()`: Creates a connection pool to the test database (sets `TEST_MODE=true`)
 - `skip_if_no_integration_tests!()`: Macro to skip tests when disabled
-- `test_data` module: Utilities for inserting and cleaning up test data
+- `ensure_test_municipality_exists()`: Creates a test municipality, referenced by the test streets
 
 ### Test Files
 
 - `openstreetmap_integration_tests.rs`: Tests for OpenStreetMap queries
+- `street_validation_actions_integration_tests.rs`: Street validation actions (keep, future, replace, add alternate, edit, ignore) saved in the combined tables
 - More test files can be added for other modules (quebec_odonyms, etc.)
+
+The tests run in parallel: each test uses its own municipality code or ids (listed at the top of its file) and only cleans up its own data.
 
 ## Best Practices
 
