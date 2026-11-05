@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 use crate::cli::osm::existing_data::{
     check_existing_osm_data, delete_data_for_municipality_code, delete_existing_osm_data,
 };
+use crate::cli::osm::overpass_queries::{
+    build_addresses_query_by_relation_id, build_streets_query_by_relation_id,
+};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
@@ -22,7 +25,6 @@ use crate::db::openstreetmap::connection::{
 use crate::db::openstreetmap::municipality_polygon::{
     build_addresses_query_by_polygons, build_streets_query_by_polygons,
     keep_streets_in_municipality, municipality_outer_rings, points_in_municipality,
-    STREET_HIGHWAYS,
 };
 use crate::db::openstreetmap::streets_import::{
     fetch_overpass, insert_streets, parse_streets, OVERPASS_USER_AGENT,
@@ -324,36 +326,6 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
     }
 
     Ok(())
-}
-
-/// Build an Overpass query to get streets by relation ID
-fn build_streets_query_by_relation_id(relation_id: &str) -> String {
-    // `out geom` gives the coordinates of each way, without a recursion on its member nodes
-    format!(
-        r#"[out:json][timeout:90];
-rel({});
-map_to_area->.municipality;
-(way(area.municipality)["highway"~"{}"]["name"];);
-out geom;"#,
-        relation_id, STREET_HIGHWAYS
-    )
-}
-
-/// Build an Overpass query to get addresses by relation ID
-fn build_addresses_query_by_relation_id(relation_id: &str) -> String {
-    format!(
-        r#"[out:json][timeout:90];
-rel({});
-map_to_area->.municipality;
-(
-  // Nodes with entrance tag
-  node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"];
-  // Nodes with routing:entrance tag
-  node(area.municipality)["routing:entrance"]["addr:housenumber"]["addr:street"];
-);
-out body; >; out body;"#,
-        relation_id
-    )
 }
 
 /// Process streets data from OSM Overpass API
@@ -1065,23 +1037,6 @@ mod tests {
         assert_eq!(format_time(0.0), "00:00:00");
         assert_eq!(format_time(3661.5), "01:01:01");
         assert_eq!(format_time(7322.0), "02:02:02");
-    }
-
-    #[test]
-    fn test_build_streets_query_by_relation_id() {
-        let query = build_streets_query_by_relation_id("12345");
-        assert!(query.contains("rel(12345);"));
-        assert!(query.contains("map_to_area->.municipality;"));
-        assert!(query.contains(r#"way(area.municipality)["highway"~"motorway|motorway_link"#));
-    }
-
-    #[test]
-    fn test_build_addresses_query_by_relation_id() {
-        let query = build_addresses_query_by_relation_id("12345");
-        assert!(query.contains("rel(12345);"));
-        assert!(query.contains("map_to_area->.municipality;"));
-        assert!(query
-            .contains(r#"node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"]"#));
     }
 
     #[test]
