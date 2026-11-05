@@ -86,6 +86,7 @@ mod tests {
 
     #[test]
     fn test_get_table_names() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_municipalities = env::var("DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES").ok();
         let original_mrcs = env::var("DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS").ok();
@@ -133,6 +134,7 @@ mod tests {
 
     #[test]
     fn test_get_schema() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_schema = env::var("DB_QUEBEC_MUNICIPALITIES_SCHEMA").ok();
 
@@ -154,6 +156,7 @@ mod tests {
 
     #[test]
     fn test_full_table_names() {
+        let _env = crate::test_env::lock_env();
         // Test full table name construction
         let municipalities_table = get_full_municipalities_table();
         let mrcs_table = get_full_mrcs_table();

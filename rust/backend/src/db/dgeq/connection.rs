@@ -133,6 +133,7 @@ mod tests {
 
     #[test]
     fn test_get_table_names() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_municipalities = env::var("DB_DGEQ_TABLE_MUNICIPALITIES").ok();
         let original_odonyms = env::var("DB_DGEQ_TABLE_ODONYMS").ok();
@@ -240,6 +241,7 @@ mod tests {
 
     #[test]
     fn test_get_schema() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_schema = env::var("DB_DGEQ_SCHEMA").ok();
 

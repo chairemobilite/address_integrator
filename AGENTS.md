@@ -45,6 +45,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Base maps, glyphs                                                           | `frontend/src/config/baseMapLayers.ts`                                                                    |
 | Map view in the URL                                                         | `frontend/src/map/urlView.ts`                                                                             |
 | Knex timestamp trigger                                                      | `backend/src/db/utils/onUpdateTimestampFunction.ts`, `backend/src/db/functions.ts`                        |
+| Unit tests changing or reading environment variables                        | `rust/backend/src/test_env.rs` (`lock_env`), `rust/shared/src/config.rs` tests (`lock_env`)               |
 
 ## Conventions
 

@@ -137,6 +137,7 @@ mod tests {
 
     #[test]
     fn test_get_table_names() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_combined_streets = env::var("DB_COMBINED_TABLE_STREETS").ok();
         let original_combined_street_validations =
@@ -185,6 +186,7 @@ mod tests {
 
     #[test]
     fn test_get_schema() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_schema = env::var("DB_COMBINED_SCHEMA").ok();
 

@@ -44,6 +44,7 @@ mod tests {
 
     #[test]
     fn test_get_table_names() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_official = env::var("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL").ok();
         let original_desofficialized = env::var("DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED").ok();
@@ -78,6 +79,7 @@ mod tests {
 
     #[test]
     fn test_get_schema() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_schema = env::var("DB_QUEBEC_ODONYMS_SCHEMA").ok();
 

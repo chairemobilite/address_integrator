@@ -23,6 +23,9 @@ pub mod db;
 pub mod mappers;
 pub mod utils;
 
+#[cfg(test)]
+pub(crate) mod test_env;
+
 // Re-export types for convenience
 pub use mappers::*;
 

@@ -65,6 +65,7 @@ mod tests {
 
     #[test]
     fn test_get_table_names() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_property_registry = env::var("DB_PROPERTY_REGISTRY_TABLE").ok();
         let original_addresses = env::var("DB_PROPERTY_REGISTRY_TABLE_ADDRESSES").ok();
@@ -102,6 +103,7 @@ mod tests {
 
     #[test]
     fn test_get_full_table_names() {
+        let _env = crate::test_env::lock_env();
         let original_schema = env::var("DB_PROPERTY_REGISTRY_SCHEMA").ok();
         let original_property_registry = env::var("DB_PROPERTY_REGISTRY_TABLE").ok();
         let original_addresses = env::var("DB_PROPERTY_REGISTRY_TABLE_ADDRESSES").ok();

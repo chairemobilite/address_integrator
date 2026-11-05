@@ -213,6 +213,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_pool_from_env_vars() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_host = env::var("DB_HOST").ok();
         let original_port = env::var("DB_PORT").ok();
@@ -288,6 +289,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_pool_uses_test_parameters_when_flag_is_true() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_test_mode = env::var("TEST_MODE").ok();
 
@@ -309,6 +311,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_env_var_test_mode_triggers_test_pool() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_test_mode = env::var("TEST_MODE").ok();
 
@@ -329,7 +332,9 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)] // The lock is held while the pools are created
     async fn test_create_test_pool_creates_new_instance() {
+        let _env = crate::test_env::lock_env();
         // Create two test pools
         let pool1 = create_test_pool().await;
         let pool2 = create_test_pool().await;

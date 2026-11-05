@@ -32,6 +32,7 @@ mod tests {
 
     #[test]
     fn test_config_env_values() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env var
         let original_table = env::var("DB_STAT_CAN_ODA_TABLE").ok();
 
@@ -53,6 +54,7 @@ mod tests {
 
     #[test]
     fn test_get_schema() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_schema = env::var("DB_STAT_CAN_ODA_SCHEMA").ok();
 

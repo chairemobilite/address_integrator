@@ -32,6 +32,7 @@ mod tests {
 
     #[test]
     fn test_config_env_values() {
+        let _env = crate::test_env::lock_env();
         let original_table = env::var("DB_RQA_TABLE_ADDRESSES").ok();
         env::set_var("DB_RQA_TABLE_ADDRESSES", "rqa_addresses");
         assert_eq!(

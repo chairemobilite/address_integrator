@@ -83,6 +83,7 @@ mod tests {
 
     #[test]
     fn test_get_table_names() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_streets = env::var("DB_OPENSTREETMAP_TABLE_STREETS").ok();
         let original_addresses = env::var("DB_OPENSTREETMAP_TABLE_ADDRESSES").ok();
@@ -124,6 +125,7 @@ mod tests {
 
     #[test]
     fn test_config_env_values() {
+        let _env = crate::test_env::lock_env();
         // Backup existing env vars
         let original_streets = env::var("DB_OPENSTREETMAP_TABLE_STREETS").ok();
 
