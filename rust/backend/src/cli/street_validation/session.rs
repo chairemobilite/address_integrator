@@ -13,7 +13,7 @@ use crate::cli::street_validation::combine_data_manager::{
 use crate::cli::street_validation::data_fetcher::fetch_all_streets_from_sources;
 use crate::cli::street_validation::helpers::{
     calculate_potential_matches, categorize_normalizeds, find_original_name_with_priority,
-    get_osm_alt_names, get_sources_for_normalized,
+    get_osm_alt_names, get_sources_for_normalized, NormalizedCategories,
 };
 use crate::cli::street_validation::input::street_search::search_streets_by_name;
 use crate::cli::street_validation::models::{
@@ -106,13 +106,6 @@ pub struct ValidationSession {
     postponed: HashSet<String>,
 }
 
-/// Categorized normalized names, see `categorize_normalizeds`
-struct Categories {
-    to_iterate: HashSet<String>,
-    to_match_with: HashSet<String>,
-    with_all_sources: HashSet<String>,
-}
-
 impl ValidationSession {
     /// Load the streets of all sources and the saved decisions of a municipality
     pub async fn load(municipality_code: i32) -> Result<Self> {
@@ -156,23 +149,18 @@ impl ValidationSession {
         self.postponed.remove(normalized);
     }
 
-    fn categories(&self) -> Categories {
+    fn categories(&self) -> NormalizedCategories {
         let all_normalizeds: HashSet<String> = self
             .all_parsed_streets_by_data_source
             .values()
             .flat_map(|streets| streets.keys().cloned())
             .collect();
-        let (_, to_iterate, to_match_with, with_all_sources, _, _) = categorize_normalizeds(
+        categorize_normalizeds(
             &all_normalizeds,
             &self.all_parsed_streets_by_data_source,
             &self.existing_data,
             false,
-        );
-        Categories {
-            to_iterate,
-            to_match_with,
-            with_all_sources,
-        }
+        )
     }
 
     fn summary_of(&self, normalized: &str) -> StreetSummary {
@@ -199,7 +187,7 @@ impl ValidationSession {
         }
     }
 
-    fn perfect_matches_to_save(&self, categories: &Categories) -> Vec<String> {
+    fn perfect_matches_to_save(&self, categories: &NormalizedCategories) -> Vec<String> {
         categories
             .with_all_sources
             .iter()

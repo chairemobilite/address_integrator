@@ -252,6 +252,24 @@ pub fn find_original_name_with_priority(
     None
 }
 
+/// Normalized street names of a municipality by validation category, see `categorize_normalizeds`
+#[derive(Debug, Default)]
+pub struct NormalizedCategories {
+    /// Ignored
+    pub to_ignore: HashSet<String>,
+    /// All except ignored, already combined, or with all sources; or all, including ignored, if
+    /// `stop_at_all_streets` is true
+    pub to_iterate: HashSet<String>,
+    /// All except ignored
+    pub to_match_with: HashSet<String>,
+    /// In all the required sources
+    pub with_all_sources: HashSet<String>,
+    /// Missing from at least one source
+    pub with_missing_sources: HashSet<String>,
+    /// Already combined
+    pub with_existing_combined: HashSet<String>,
+}
+
 /// Get the streets to validate (iterate over)
 /// If stop_at_all_streets is true, we show all streets including those with existing validations
 /// If stop_at_all_streets is false, we show only streets missing from at least one source, exclude ignored ones,
@@ -262,14 +280,7 @@ pub fn categorize_normalizeds(
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     existing_combined_group: &CombinedStreetGroup,
     stop_at_all_streets: bool,
-) -> (
-    HashSet<String>,
-    HashSet<String>,
-    HashSet<String>,
-    HashSet<String>,
-    HashSet<String>,
-    HashSet<String>,
-) {
+) -> NormalizedCategories {
     // All ignored
     let mut normalizeds_to_ignore = HashSet::new();
     // All except ignored, already combined, or 100% coverage  (all sources)
@@ -341,14 +352,14 @@ pub fn categorize_normalizeds(
             }
         }
     }
-    (
-        normalizeds_to_ignore,
-        normalizeds_to_iterate,
-        normalizeds_to_match_with,
-        normalizeds_with_all_sources,
-        normalizeds_with_missing_sources,
-        normalizeds_with_existing_combined,
-    )
+    NormalizedCategories {
+        to_ignore: normalizeds_to_ignore,
+        to_iterate: normalizeds_to_iterate,
+        to_match_with: normalizeds_to_match_with,
+        with_all_sources: normalizeds_with_all_sources,
+        with_missing_sources: normalizeds_with_missing_sources,
+        with_existing_combined: normalizeds_with_existing_combined,
+    }
 }
 
 /// Calculate potential matches for a given street against a set of candidates
@@ -723,14 +734,12 @@ mod tests {
             .combined_streets_by_normalized
             .insert("ignored street".to_string(), ignored_street);
 
-        let (
-            normalizeds_to_ignore,
-            _normalizeds_to_iterate,
-            _normalizeds_to_match_with,
-            normalizeds_with_all_sources,
-            normalizeds_with_missing_sources,
-            _normalizeds_with_existing_combined,
-        ) = categorize_normalizeds(
+        let NormalizedCategories {
+            to_ignore: normalizeds_to_ignore,
+            with_all_sources: normalizeds_with_all_sources,
+            with_missing_sources: normalizeds_with_missing_sources,
+            ..
+        } = categorize_normalizeds(
             &all_normalizeds,
             &data_sources,
             &combined_group,
@@ -748,13 +757,16 @@ mod tests {
         assert!(normalizeds_with_missing_sources.contains("boulevard laurier"));
 
         // Test with stop_at_all_streets = true
-        let (_, normalizeds_to_iterate_all, normalizeds_to_match_with_all, _, _, _) =
-            categorize_normalizeds(
-                &all_normalizeds,
-                &data_sources,
-                &combined_group,
-                true, // stop_at_all_streets = true
-            );
+        let NormalizedCategories {
+            to_iterate: normalizeds_to_iterate_all,
+            to_match_with: normalizeds_to_match_with_all,
+            ..
+        } = categorize_normalizeds(
+            &all_normalizeds,
+            &data_sources,
+            &combined_group,
+            true, // stop_at_all_streets = true
+        );
 
         // With stop_at_all_streets = true, all streets should be included (even ignored ones)
         assert_eq!(normalizeds_to_iterate_all.len(), 4); // All streets including ignored
@@ -832,7 +844,11 @@ mod tests {
                     )
                 })
                 .collect();
-            let (_, _, _, with_all_sources, with_missing_sources, _) = categorize_normalizeds(
+            let NormalizedCategories {
+                with_all_sources,
+                with_missing_sources,
+                ..
+            } = categorize_normalizeds(
                 &HashSet::from(["rue saint jean".to_string()]),
                 &data_sources,
                 &CombinedStreetGroup::new(66023),

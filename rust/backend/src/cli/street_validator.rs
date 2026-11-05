@@ -4,7 +4,7 @@ use dialoguer::{theme::ColorfulTheme, Confirm};
 use std::collections::HashSet;
 
 use crate::cli::street_validation::export::csv_export::export_to_csv;
-use crate::cli::street_validation::helpers::categorize_normalizeds;
+use crate::cli::street_validation::helpers::{categorize_normalizeds, NormalizedCategories};
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::{
     get_keys_to_check, process_perfect_matches,
@@ -295,14 +295,14 @@ pub async fn run_street_validator_cli(
     }
 
     // Categorize streets into different sets
-    let (
-        normalizeds_to_ignore,
-        normalizeds_to_iterate,
-        normalizeds_to_match_with,
-        normalizeds_with_all_sources,
-        normalizeds_with_missing_sources,
-        normalizeds_with_existing_combined,
-    ) = categorize_normalizeds(
+    let NormalizedCategories {
+        to_ignore: normalizeds_to_ignore,
+        to_iterate: normalizeds_to_iterate,
+        to_match_with: normalizeds_to_match_with,
+        with_all_sources: normalizeds_with_all_sources,
+        with_missing_sources: normalizeds_with_missing_sources,
+        with_existing_combined: normalizeds_with_existing_combined,
+    } = categorize_normalizeds(
         &all_normalizeds,
         &all_parsed_streets_by_data_source,
         &existing_combined_group,

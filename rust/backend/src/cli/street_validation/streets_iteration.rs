@@ -103,12 +103,13 @@ pub async fn iterate_for_validation(
                         }
 
                         // Recalculate normalizeds_to_iterate after refresh
-                        let (_, new_normalizeds_to_iterate, _, _, _, _) = categorize_normalizeds(
+                        let new_normalizeds_to_iterate = categorize_normalizeds(
                             all_normalizeds,
                             all_parsed_streets_by_data_source,
                             existing_combined_group,
                             stop_at_all_streets,
-                        );
+                        )
+                        .to_iterate;
                         current_normalizeds_to_iterate = new_normalizeds_to_iterate;
                         // Continue the loop to check if there are new streets to process
                         continue;
@@ -423,12 +424,13 @@ pub async fn iterate_for_validation(
             }
 
             // Recalculate normalizeds_to_iterate after refresh
-            let (_, new_normalizeds_to_iterate, _, _, _, _) = categorize_normalizeds(
+            let new_normalizeds_to_iterate = categorize_normalizeds(
                 all_normalizeds,
                 all_parsed_streets_by_data_source,
                 existing_combined_group,
                 stop_at_all_streets,
-            );
+            )
+            .to_iterate;
             current_normalizeds_to_iterate = new_normalizeds_to_iterate;
         } else {
             let alt_names =
@@ -502,12 +504,13 @@ pub async fn iterate_for_validation(
             }
 
             // Recalculate normalizeds_to_iterate after refresh
-            let (_, new_normalizeds_to_iterate, _, _, _, _) = categorize_normalizeds(
+            let new_normalizeds_to_iterate = categorize_normalizeds(
                 all_normalizeds,
                 all_parsed_streets_by_data_source,
                 existing_combined_group,
                 stop_at_all_streets,
-            );
+            )
+            .to_iterate;
             current_normalizeds_to_iterate = new_normalizeds_to_iterate;
         }
 
