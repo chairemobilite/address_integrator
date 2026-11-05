@@ -1,8 +1,6 @@
 use anyhow::Result;
 use colored::*;
-use shared::types::combined_street_validations::{
-    CombinedStreetValidation, CombinedStreetValidationSimplified, CombinedStreetValidationType,
-};
+use shared::types::combined_street_validations::CombinedStreetValidationSimplified;
 use shared::types::CombinedStreet;
 use std::collections::HashMap;
 
@@ -10,9 +8,7 @@ use crate::db::combined::street_status_queries::upsert_street_ignored_globally;
 use crate::db::combined::streets_crud::{
     get_combined_streets_by_municipality, get_global_ignored_combined_streets, upsert_combined,
 };
-use crate::db::combined::validations_queries::{
-    get_validations_simplified_by_old_normalized_by_municipality, upsert_validation,
-};
+use crate::db::combined::validations_queries::get_validations_simplified_by_old_normalized_by_municipality;
 use crate::utils::street_names::parse_street;
 
 /// Struct to hold existing combined street data for a municipality
@@ -152,114 +148,6 @@ pub async fn get_combined_group_for_municipality(
         validations_simplified_by_old_normalized: validations_simplified,
         municipality_code,
     })
-}
-
-/// Save a street validation action to the database
-pub async fn save_street_validation(
-    street_name: &str,
-    normalized: &str,
-    action_type: CombinedStreetValidationType,
-    municipality_code: i32,
-    new_normalized: Option<&str>,
-    action_details: Option<&str>,
-    sources: (bool, bool, bool, bool, bool, bool),
-    combined_group: &CombinedStreetGroup,
-) -> Result<()> {
-    // Extract street components for proper storage
-
-    let parsed_street = parse_street(street_name, municipality_code)?;
-
-    // Check if we have an existing street
-    let combined_id =
-        if let Some(existing_combined) = combined_group.get_combined_street(normalized) {
-            // Update existing street if needed
-            existing_combined.id
-        } else {
-            // Create a new combined street
-            let new_combined = CombinedStreet::new(&parsed_street).with_sources(
-                sources.0, // property_registry
-                sources.1, // quebec_odonyms
-                sources.2, // openstreetmap
-                sources.3, // stat_can_oda
-                sources.4, // dgeq
-                sources.5, // rqa
-            );
-
-            // Insert or update the street
-            let (new_combined_id, query_operation) = upsert_combined(&new_combined).await?;
-
-            let operation_verb = match query_operation {
-                "insert" => "created",
-                "update" => "updated",
-                _ => "processed",
-            };
-
-            println!(
-                "  {} Combined street {} with ID: {}",
-                "✓".green(),
-                operation_verb,
-                new_combined_id
-            );
-
-            Some(new_combined_id)
-        };
-
-    // Parse the new street name if provided
-    let new_normalized_parsed = if let Some(new_name) = new_normalized {
-        Some(parse_street(new_name, municipality_code)?)
-    } else {
-        None
-    };
-
-    // Create validation record
-    let validation = CombinedStreetValidation::new(
-        action_type,
-        municipality_code,
-        Some(&parsed_street.normalized), // Use the parsed normalized name
-        new_normalized_parsed
-            .as_ref()
-            .map(|p| p.normalized.as_str()),
-    )
-    .with_related_sources(
-        sources.0, // property_registry
-        sources.1, // quebec_odonyms
-        sources.2, // openstreetmap
-        sources.3, // stat_can_oda
-        sources.4, // dgeq
-        sources.5, // rqa
-    );
-
-    // Add action details if provided
-    let validation = if let Some(details) = action_details {
-        validation.with_action_details(details)
-    } else {
-        validation
-    };
-
-    // Add combined street ID if available
-    let validation = if let Some(id) = combined_id {
-        validation.with_combined_id(id)
-    } else {
-        validation
-    };
-
-    // Save the validation
-    let (validation_id, query_operation) = upsert_validation(&validation).await?;
-
-    let validation_verb = match query_operation {
-        "insert" => "saved",
-        "update" => "updated",
-        _ => "processed",
-    };
-
-    println!(
-        "  {} Street validation {} with ID: {}",
-        "✓".green(),
-        validation_verb,
-        validation_id
-    );
-
-    Ok(())
 }
 
 /// Save a street as ignored (either globally or for a specific municipality)

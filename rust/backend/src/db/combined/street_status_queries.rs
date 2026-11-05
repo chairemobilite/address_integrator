@@ -165,60 +165,6 @@ pub async fn is_street_missing_discriminator(
         .unwrap_or(false))
 }
 
-/// Create a minimal combined street record for status-only entries
-/// This is used when we have ignored/errored/missing_discriminator entries
-/// that don't yet exist in combined_streets
-pub async fn create_minimal_combined_street(
-    normalized: &str,
-    municipality_code: i32,
-    borough_code: Option<&str>,
-) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
-    let table = get_full_combined_streets_table();
-
-    // Check if record already exists
-    let existing_query = format!(
-        r#"
-        SELECT id FROM {}
-        WHERE normalized = $1 AND municipality_code = $2
-        LIMIT 1
-        "#,
-        table
-    );
-
-    if let Some(row) = sqlx::query(&existing_query)
-        .bind(normalized)
-        .bind(municipality_code)
-        .fetch_optional(&pool)
-        .await?
-    {
-        // Record already exists, return its ID
-        return Ok(row.get("id"));
-    }
-
-    // Create minimal record with required fields
-    let insert_query = format!(
-        r#"
-        INSERT INTO {} (
-            municipality_code, borough_code, normalized
-        ) VALUES (
-            $1, $2, $3
-        )
-        RETURNING id
-        "#,
-        table
-    );
-
-    let record = sqlx::query(&insert_query)
-        .bind(municipality_code)
-        .bind(borough_code)
-        .bind(normalized)
-        .fetch_one(&pool)
-        .await?;
-
-    Ok(record.get("id"))
-}
-
 /// Get streets that exist in status tables but not in combined_streets
 /// This helps identify orphaned status entries that need minimal records created
 pub async fn get_orphaned_status_entries(
@@ -299,52 +245,6 @@ pub async fn get_orphaned_status_entries(
         .collect();
 
     Ok(orphaned_entries)
-}
-
-/// Create or update a combined street record with status flags
-/// This is a convenience function that handles both creating missing records
-/// and setting status flags in one operation
-pub async fn upsert_combined_street_with_status(
-    normalized: &str,
-    municipality_code: i32,
-    borough_code: Option<&str>,
-    is_ignored: bool,
-    ignored_reason: Option<&str>,
-    is_errored: bool,
-    error_reason: Option<&str>,
-    is_missing_discriminator: bool,
-) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
-    let table = get_full_combined_streets_table();
-
-    // First, ensure the record exists
-    let id = create_minimal_combined_street(normalized, municipality_code, borough_code).await?;
-
-    // Then update the status flags
-    let update_query = format!(
-        r#"
-        UPDATE {} SET
-            is_ignored = $2,
-            ignored_reason = $3,
-            is_errored = $4,
-            error_reason = $5,
-            is_missing_discriminator = $6
-        WHERE id = $1
-        "#,
-        table
-    );
-
-    sqlx::query(&update_query)
-        .bind(id)
-        .bind(is_ignored)
-        .bind(ignored_reason)
-        .bind(is_errored)
-        .bind(error_reason)
-        .bind(is_missing_discriminator)
-        .execute(&pool)
-        .await?;
-
-    Ok(id)
 }
 
 /// Upsert a street as ignored globally (updates existing records to NULL municipality_code, or creates new global ignore record)
