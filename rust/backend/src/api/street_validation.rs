@@ -387,21 +387,7 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         }
         StreetAction::Error { reason } => {
             let reason = reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-            save_errored_street(
-                &name,
-                normalized,
-                code,
-                None,
-                reason,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                Default::default(),
-            )
-            .await?
+            save_errored_street(&name, normalized, code, reason).await?
         }
         StreetAction::MissingDiscriminator => {
             save_missing_discriminator_street(&name, normalized, code).await?

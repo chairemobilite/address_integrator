@@ -140,15 +140,7 @@ pub async fn handle_menu_selection(
         }
         "x" => {
             // "error - needs correction at data source level"
-            process_error_action(
-                street_name,
-                normalized,
-                sources,
-                municipality_code,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            )
-            .await?;
+            process_error_action(street_name, normalized, municipality_code).await?;
             Ok(true)
         }
         "c" => {
@@ -609,16 +601,9 @@ pub async fn process_custom_street_edit_action(
                 )
                 .await
                 .map(|_| true),
-                "x" => process_error_action(
-                    street_name,
-                    normalized,
-                    sources,
-                    municipality_code,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                )
-                .await
-                .map(|_| true),
+                "x" => process_error_action(street_name, normalized, municipality_code)
+                    .await
+                    .map(|_| true),
                 "d" => {
                     process_missing_discriminator_action(street_name, normalized, municipality_code)
                         .await

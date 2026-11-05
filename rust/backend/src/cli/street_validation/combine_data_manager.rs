@@ -361,15 +361,7 @@ pub async fn save_errored_street(
     street_name: &str,
     _normalized: &str,
     municipality_code: i32,
-    _borough_code: Option<&str>, // Keep for API compatibility but not used in new approach
     reason: Option<&str>,
-    _pr_name: Option<&str>, // These source names are stored in the main combined_streets record
-    _osm_name: Option<&str>,
-    _rqa_name: Option<&str>,
-    _oda_name: Option<&str>,
-    _qo_name: Option<&str>,
-    _dgeq_odonym_no_sequence: Option<i32>,
-    _sources: (bool, bool, bool, bool, bool, bool), // Source flags are in the main record
 ) -> Result<()> {
     // Ensure the combined_streets record exists first
     let parsed_street = parse_street(street_name, municipality_code)?;

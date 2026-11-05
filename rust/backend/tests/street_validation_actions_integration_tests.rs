@@ -590,22 +590,9 @@ async fn test_errored_and_missing_discriminator_statuses() {
         let name = "Rue du Moulin";
         let moulin = normalized(name, code);
         match status {
-            "errored" => save_errored_street(
-                name,
-                &moulin,
-                code,
-                None,
-                Some("Wrong name in the RQA"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                (false, false, false, false, false, false),
-            )
-            .await
-            .unwrap(),
+            "errored" => save_errored_street(name, &moulin, code, Some("Wrong name in the RQA"))
+                .await
+                .unwrap(),
             _ => save_missing_discriminator_street(name, &moulin, code)
                 .await
                 .unwrap(),
