@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
-use crate::db::rqa::connection::get_full_table_name as get_full_rqa_table;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
 /// Decision on a source address (`action` enum of the decisions table)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]

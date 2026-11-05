@@ -9,7 +9,7 @@ use sqlx::Row;
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::missing_rqa_units::get_missing_units_features;
 use crate::db::get_shared_pool;
-use crate::db::rqa::connection::get_full_table_name;
+use crate::db::rqa::connection::get_full_addresses_table;
 use crate::db::rqa::corrected_units::{
     civic_suffix_sql, invalid_suffix_sql, shown_suffix_sql, unit_sql,
 };
@@ -45,7 +45,7 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
         WHERE a.municipality_code = $1 AND date_fin IS NULL AND numero_municipal_suffixe IS NOT NULL
             AND ({shown} IS NULL OR {invalid})
         "#,
-        rqa = get_full_table_name(),
+        rqa = get_full_addresses_table(),
         decisions = get_full_combined_address_decisions_table(),
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),

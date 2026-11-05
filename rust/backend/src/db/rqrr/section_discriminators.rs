@@ -7,7 +7,7 @@ use sqlx::Row;
 
 use super::connection::get_full_table_name;
 use crate::db::get_shared_pool;
-use crate::db::rqa::connection::get_full_table_name as get_full_rqa_table;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
 /// Beyond this distance, in meters, from a section, the discriminators are not suggested
 pub const MAX_SUGGESTION_DISTANCE_METERS: f64 = 3000.0;

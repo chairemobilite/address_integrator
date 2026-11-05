@@ -14,7 +14,7 @@ use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
-use crate::db::rqa::connection::get_full_table_name as get_full_rqa_table;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use crate::db::rqa::corrected_units::{invalid_suffix_sql, shown_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::parse_street;

@@ -1,7 +1,7 @@
 mod common;
 
 use backend::cli::import_rqa::{import_rqa, inspect_gpkg, ImportRqaOptions};
-use backend::db::rqa::connection::{get_schema, get_table_name};
+use backend::db::rqa::connection::{get_addresses_table, get_schema};
 use sqlx::Row;
 use std::fs;
 use std::process::Command;
@@ -127,7 +127,7 @@ async fn test_import_tiny_gpkg() {
 
     let pool = common::create_test_pool().await;
     let schema = get_schema();
-    let table = get_table_name();
+    let table = get_addresses_table();
     let row = sqlx::query(&format!(
         r#"SELECT identifiant_unique_adresse, municipality_code, odonyme_recompose_normal,
                   ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat

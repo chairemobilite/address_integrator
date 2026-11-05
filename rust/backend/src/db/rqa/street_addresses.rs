@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
-use crate::db::rqa::connection::get_full_table_name;
+use crate::db::rqa::connection::get_full_addresses_table;
 use crate::db::rqa::corrected_units::{civic_with_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
@@ -34,7 +34,7 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
             "SELECT DISTINCT odonyme_recompose_normal, \
              COALESCE(REPLACE(odonyme_recompose_normal, ' (' || discriminant_odonyme || ')', ''), \
              odonyme_recompose_normal) FROM {} WHERE municipality_code = $1 AND date_fin IS NULL",
-            get_full_table_name()
+            get_full_addresses_table()
         ))
         .bind(code)
         .fetch_all(&pool)
@@ -88,7 +88,7 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
                 AND a.identifiant_reseau_routier = ANY(c.rqrr_segment_ids)
         ))
         "#,
-        rqa = get_full_table_name(),
+        rqa = get_full_addresses_table(),
         civic = civic_with_suffix_sql("a"),
         unit = unit_sql("a"),
         combined = get_full_combined_streets_table()

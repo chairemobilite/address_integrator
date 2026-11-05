@@ -9,7 +9,7 @@ use std::time::Instant;
 use tempfile::TempDir;
 
 use crate::db::get_shared_pool;
-use crate::db::rqa::connection::{get_full_street_names_view, get_schema, get_table_name};
+use crate::db::rqa::connection::{get_addresses_table, get_full_street_names_view, get_schema};
 use shared::config;
 
 /// Official RQA GPKG attribute columns, in destination-table order.
@@ -98,7 +98,7 @@ struct OgrInfoLayer {
 /// Import an RQA GPKG (or a zip containing one) into PostGIS via ogr2ogr.
 pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
     let schema = get_schema().to_string();
-    let table_name = get_table_name().to_string();
+    let table_name = get_addresses_table().to_string();
     let layer = if options.layer.is_empty() {
         DEFAULT_LAYER.to_string()
     } else {

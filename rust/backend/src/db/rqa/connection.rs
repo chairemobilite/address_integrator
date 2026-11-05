@@ -4,7 +4,7 @@ use shared::config;
 static TABLE_NAME: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
 
-pub fn get_table_name() -> &'static str {
+pub fn get_addresses_table() -> &'static str {
     TABLE_NAME.get_or_init(|| config::get_env_value("DB_RQA_TABLE_ADDRESSES", "addresses"))
 }
 
@@ -13,8 +13,8 @@ pub fn get_schema() -> &'static str {
 }
 
 /// Schema-qualified addresses table
-pub fn get_full_table_name() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_table_name())
+pub fn get_full_addresses_table() -> String {
+    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
 }
 
 /// Schema-qualified street names materialized view (name fixed by the migration)

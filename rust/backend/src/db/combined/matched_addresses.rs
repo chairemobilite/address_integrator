@@ -23,7 +23,7 @@ use crate::db::property_registry::connection::{
     get_full_property_registry_table,
 };
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
-use crate::db::rqa::connection::get_full_table_name as get_full_rqa_table;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use crate::db::rqa::corrected_units::{
     civic_suffix_sql, decision_sql, invalid_suffix_sql, unit_sql,
 };

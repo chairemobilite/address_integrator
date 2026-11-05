@@ -13,7 +13,7 @@ use super::property_registry_matching_helpers::{
 };
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
-use crate::db::rqa::connection::get_full_table_name as get_full_rqa_addresses_table;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_addresses_table;
 
 /// Helper function to extract unit_number from database row, handling both TEXT and INTEGER types
 fn extract_unit_number(row: &sqlx::postgres::PgRow) -> Result<Option<i32>, sqlx::Error> {
