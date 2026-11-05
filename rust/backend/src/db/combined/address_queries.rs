@@ -1,5 +1,6 @@
 use anyhow::Result;
 use shared::types::address_validation::UniqueAddress;
+use sqlx::postgres::PgRow;
 use sqlx::Row;
 use std::collections::HashMap;
 
@@ -301,13 +302,52 @@ pub async fn fetch_addresses_for_street(
     Ok(all_addresses.into_values().collect())
 }
 
+/// Run a per-street address query and build one address per row with a civic number
+///
+/// * `query` - SELECT bound to `$1` municipality code and `$2` normalized street name, returning
+///   `civic_number`, `unit_number` (TEXT or INTEGER), `civic_number_suffix`,
+///   `normalized_street_name` and the source columns
+/// * `municipality_code` - Municipality of the street
+/// * `normalized_street_name` - Normalized street name
+/// * `add_source_fields` - Copies the source columns (foreign keys, postal code, coordinates)
+///   onto the address
+async fn fetch_street_addresses(
+    query: &str,
+    municipality_code: i32,
+    normalized_street_name: &str,
+    add_source_fields: impl Fn(&PgRow, &mut UniqueAddress) -> Result<(), sqlx::Error>,
+) -> Result<Vec<UniqueAddress>> {
+    let pool = get_shared_pool(None).await;
+    let rows = sqlx::query(query)
+        .bind(municipality_code)
+        .bind(normalized_street_name)
+        .fetch_all(&pool)
+        .await?;
+
+    let mut addresses = Vec::new();
+    for row in rows {
+        let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? else {
+            continue;
+        };
+        let mut address = UniqueAddress::new(
+            civic_number,
+            extract_unit_number(&row)?,
+            row.try_get("civic_number_suffix")?,
+            row.try_get("normalized_street_name")?,
+            municipality_code,
+        );
+        add_source_fields(&row, &mut address)?;
+        addresses.push(address);
+    }
+
+    Ok(addresses)
+}
+
 /// Fetch DGEQ addresses for a street
 async fn fetch_dgeq_addresses(
     municipality_code: i32,
     normalized_street_name: &str,
 ) -> Result<Vec<UniqueAddress>> {
-    let pool = get_shared_pool(None).await;
-
     let dgeq_addresses_view = get_full_dgeq_addresses_view();
     let query = format!(
         r#"
@@ -327,47 +367,19 @@ async fn fetch_dgeq_addresses(
     "#,
         dgeq_addresses_view
     );
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .fetch_all(&pool)
-        .await?;
-
-    let mut addresses = Vec::new();
-    for row in rows.iter() {
-        if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
-            let unit_number: Option<i32> = match extract_unit_number(row) {
-                Ok(unit) => unit,
-                Err(e) => {
-                    return Err(e.into());
-                }
-            };
-
-            let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-            let normalized: String = row.try_get("normalized_street_name")?;
-            let postal_code: Option<String> = row.try_get("postal_code")?;
-            let postal_municipality_name: Option<String> =
-                row.try_get("municipality_name_postal")?;
-            let dgeq_no_sequence: Option<i32> = row.try_get("no_sequence")?;
-
-            let mut address = UniqueAddress::new_with_postal(
-                civic_number,
-                unit_number,
-                civic_suffix,
-                normalized,
-                municipality_code,
-                postal_code,
-                postal_municipality_name,
-            );
-
+    fetch_street_addresses(
+        &query,
+        municipality_code,
+        normalized_street_name,
+        |row, address| {
             // Set DGEQ foreign key
-            address.dgeq_no_sequence = dgeq_no_sequence;
-
-            addresses.push(address);
-        }
-    }
-
-    Ok(addresses)
+            address.dgeq_no_sequence = row.try_get("no_sequence")?;
+            address.postal_code = row.try_get("postal_code")?;
+            address.postal_municipality_name = row.try_get("municipality_name_postal")?;
+            Ok(())
+        },
+    )
+    .await
 }
 
 /// Fetch Property Registry addresses for a street
@@ -375,8 +387,6 @@ async fn fetch_property_registry_addresses(
     municipality_code: i32,
     normalized_street_name: &str,
 ) -> Result<Vec<UniqueAddress>> {
-    let pool = get_shared_pool(None).await;
-
     let pr_addresses_view = get_full_pr_addresses_view();
     let pr_table = get_full_property_registry_table();
     let query = format!(
@@ -401,41 +411,22 @@ async fn fetch_property_registry_addresses(
         pr_addresses_view, pr_table
     );
 
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .fetch_all(&pool)
-        .await?;
-
-    let mut addresses = Vec::new();
-    for row in rows {
-        if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
-            let unit_number: Option<i32> = extract_unit_number(&row)?;
-            let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-            let normalized: String = row.try_get("normalized_street_name")?;
-            let pr_id_provinc: Option<String> = row.try_get("id_provinc")?;
-
-            let mut address = UniqueAddress::new(
-                civic_number,
-                unit_number,
-                civic_suffix,
-                normalized,
-                municipality_code,
-            );
-            address.pr_latitude = optional_f64(&row, "latitude");
-            address.pr_longitude = optional_f64(&row, "longitude");
+    fetch_street_addresses(
+        &query,
+        municipality_code,
+        normalized_street_name,
+        |row, address| {
+            address.pr_latitude = optional_f64(row, "latitude");
+            address.pr_longitude = optional_f64(row, "longitude");
             address.pr_geog_changed_entrance_aligned =
-                optional_bool(&row, "geog_changed_entrance_aligned");
-
-            if let Some(id_prov) = pr_id_provinc {
+                optional_bool(row, "geog_changed_entrance_aligned");
+            if let Some(id_prov) = row.try_get::<Option<String>, _>("id_provinc")? {
                 address.pr_id_provincs.push(id_prov);
             }
-
-            addresses.push(address);
-        }
-    }
-
-    Ok(addresses)
+            Ok(())
+        },
+    )
+    .await
 }
 
 /// Fetch RQA addresses for a street
@@ -443,8 +434,6 @@ async fn fetch_rqa_addresses(
     municipality_code: i32,
     normalized_street_name: &str,
 ) -> Result<Vec<UniqueAddress>> {
-    let pool = get_shared_pool(None).await;
-
     let rqa_addresses_view = get_full_rqa_addresses_view();
     let rqa_table = get_full_rqa_addresses_table();
     let query = format!(
@@ -468,51 +457,24 @@ async fn fetch_rqa_addresses(
         rqa_addresses_view, rqa_table
     );
 
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .fetch_all(&pool)
-        .await?;
-
-    let mut addresses = Vec::new();
-    for row in rows {
-        if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
-            let unit_number: Option<i32> = row.try_get("unit_number")?;
-            let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-            let normalized: String = row.try_get("normalized_street_name")?;
-            let postal_code: Option<String> = row
+    fetch_street_addresses(
+        &query,
+        municipality_code,
+        normalized_street_name,
+        |row, address| {
+            address.postal_code = row
                 .try_get::<Option<String>, _>("address_postal_code")?
-                .and_then(|pc| {
-                    let trimmed = pc.trim();
-                    if trimmed.is_empty() {
-                        None
-                    } else {
-                        Some(trimmed.to_string())
-                    }
-                });
-            let rqa_id: Option<String> = row.try_get("rqa_id")?;
-
-            let mut address = UniqueAddress::new_with_postal(
-                civic_number,
-                unit_number,
-                civic_suffix,
-                normalized,
-                municipality_code,
-                postal_code,
-                None,
-            );
-            address.rqa_latitude = optional_f64(&row, "latitude");
-            address.rqa_longitude = optional_f64(&row, "longitude");
-
-            if let Some(id) = rqa_id {
+                .map(|pc| pc.trim().to_string())
+                .filter(|pc| !pc.is_empty());
+            address.rqa_latitude = optional_f64(row, "latitude");
+            address.rqa_longitude = optional_f64(row, "longitude");
+            if let Some(id) = row.try_get::<Option<String>, _>("rqa_id")? {
                 address.add_rqa_id(id);
             }
-
-            addresses.push(address);
-        }
-    }
-
-    Ok(addresses)
+            Ok(())
+        },
+    )
+    .await
 }
 
 /// Fetch OpenStreetMap addresses for a street
@@ -520,8 +482,6 @@ async fn fetch_osm_addresses(
     municipality_code: i32,
     normalized_street_name: &str,
 ) -> Result<Vec<UniqueAddress>> {
-    let pool = get_shared_pool(None).await;
-
     let osm_addresses_view = get_full_osm_addresses_view();
     let query = format!(
         r#"
@@ -540,38 +500,19 @@ async fn fetch_osm_addresses(
         osm_addresses_view
     );
 
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .fetch_all(&pool)
-        .await?;
-
-    let mut addresses = Vec::new();
-    for row in rows {
-        if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
-            let unit_number: Option<i32> = row.try_get("unit_number")?;
-            let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-            let normalized: String = row.try_get("normalized_street_name")?;
-            let osm_id: Option<String> = row.try_get("osm_id")?;
-
-            let mut address = UniqueAddress::new(
-                civic_number,
-                unit_number,
-                civic_suffix,
-                normalized,
-                municipality_code,
-            );
-
+    fetch_street_addresses(
+        &query,
+        municipality_code,
+        normalized_street_name,
+        |row, address| {
             // Set OSM foreign keys
-            if let Some(osm_id_str) = osm_id {
-                address.osm_ids.push(osm_id_str);
+            if let Some(osm_id) = row.try_get::<Option<String>, _>("osm_id")? {
+                address.osm_ids.push(osm_id);
             }
-
-            addresses.push(address);
-        }
-    }
-
-    Ok(addresses)
+            Ok(())
+        },
+    )
+    .await
 }
 
 /// Fetch Statistics Canada ODA addresses for a street
@@ -579,8 +520,6 @@ async fn fetch_stat_can_oda_addresses(
     municipality_code: i32,
     normalized_street_name: &str,
 ) -> Result<Vec<UniqueAddress>> {
-    let pool = get_shared_pool(None).await;
-
     let oda_addresses_view = get_full_oda_addresses_view();
     let query = format!(
         r#"
@@ -599,34 +538,15 @@ async fn fetch_stat_can_oda_addresses(
         oda_addresses_view
     );
 
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .fetch_all(&pool)
-        .await?;
-
-    let mut addresses = Vec::new();
-    for row in rows {
-        if let Some(civic_number) = row.try_get::<Option<i32>, _>("civic_number")? {
-            let unit_number: Option<i32> = row.try_get("unit_number")?;
-            let civic_suffix: Option<String> = row.try_get("civic_number_suffix")?;
-            let normalized: String = row.try_get("normalized_street_name")?;
-            let original_id: Option<String> = row.try_get("original_id")?;
-
-            let mut address = UniqueAddress::new(
-                civic_number,
-                unit_number,
-                civic_suffix,
-                normalized,
-                municipality_code,
-            );
-
+    fetch_street_addresses(
+        &query,
+        municipality_code,
+        normalized_street_name,
+        |row, address| {
             // Set Statistics Canada ODA foreign keys
-            address.stat_can_oda_original_id = original_id;
-
-            addresses.push(address);
-        }
-    }
-
-    Ok(addresses)
+            address.stat_can_oda_original_id = row.try_get("original_id")?;
+            Ok(())
+        },
+    )
+    .await
 }

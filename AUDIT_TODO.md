@@ -36,9 +36,6 @@ Découpage proposé:
 | `combined/street_status_queries.rs` | ignore / error / missing_discriminator / clear                              |
 | `combined/osm_sync_queries.rs`      | sync noms OSM, cleanup validations obsolètes                                |
 
-- [ ] `address_queries.rs`: 5 fonctions `fetch_{dgeq,pr,rqa,osm,oda}_addresses` quasi
-      identiques — factoriser
-
 ### 2.7 Couverture de tests — trous principaux
 
 - [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)
