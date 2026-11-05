@@ -317,7 +317,7 @@ Postal address data including postal codes and delivery points.
     yarn replace:propertyRegistry /path/to/property_registry_quebec_YYYY_*.sql
     ```
 
-    The dump is the source of truth: column differences are only reported as warnings. The previous schema is kept as `<schema>_old_<timestamp>` until you drop it manually.
+    The dump is the source of truth: column differences are only reported as warnings. The previous schema is kept as `<schema>_old_<timestamp>` until you drop it manually. Views of other schemas reading the property registry (ex: combined `pr_addresses`) are recreated on the new schema during the swap, so dropping the previous schema with `CASCADE` does not drop them.
 
 ## Usage
 

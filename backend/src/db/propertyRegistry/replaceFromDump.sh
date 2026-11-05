@@ -49,7 +49,30 @@ fi
 BACKUP="${TARGET}_old_$(date +%Y%m%dT%H%M%S)"
 if [ -n "$("${PSQL[@]}" -tAc "SELECT 1 FROM pg_namespace WHERE nspname = '$TARGET'")" ]; then
     echo "⏳ Swapping schemas: \"$TARGET\" → \"$BACKUP\", \"$SOURCE\" → \"$TARGET\""
-    "${PSQL[@]}" -c "BEGIN; ALTER SCHEMA \"$TARGET\" RENAME TO \"$BACKUP\"; ALTER SCHEMA \"$SOURCE\" RENAME TO \"$TARGET\"; COMMIT;"
+    # Views of other schemas (ex: combined pr_addresses) follow the renamed tables to the backup
+    # schema: they are recreated on the new schema, in the same transaction as the swap.
+    "${PSQL[@]}" -c "BEGIN; ALTER SCHEMA \"$TARGET\" RENAME TO \"$BACKUP\"; ALTER SCHEMA \"$SOURCE\" RENAME TO \"$TARGET\";
+        DO \$\$
+        DECLARE view_oid oid;
+        BEGIN
+            FOR view_oid IN
+                SELECT DISTINCT r.ev_class
+                FROM pg_depend d
+                JOIN pg_rewrite r ON r.oid = d.objid
+                JOIN pg_class v ON v.oid = r.ev_class
+                JOIN pg_class t ON t.oid = d.refobjid
+                WHERE d.classid = 'pg_rewrite'::regclass
+                AND v.relkind = 'v'
+                AND t.relnamespace = '\"$BACKUP\"'::regnamespace
+                AND v.relnamespace <> t.relnamespace
+            LOOP
+                RAISE NOTICE 'Recreating view % on \"$TARGET\"', view_oid::regclass;
+                EXECUTE format('CREATE OR REPLACE VIEW %s AS %s', view_oid::regclass,
+                    replace(pg_get_viewdef(view_oid), quote_ident('$BACKUP') || '.', quote_ident('$TARGET') || '.'));
+            END LOOP;
+        END
+        \$\$;
+        COMMIT;"
 else
     BACKUP=""
     "${PSQL[@]}" -c "ALTER SCHEMA \"$SOURCE\" RENAME TO \"$TARGET\";"
