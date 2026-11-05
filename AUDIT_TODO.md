@@ -16,17 +16,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ---
 
-## 2. 🟠 Important
-
-### 2.7 Couverture de tests — trous principaux
-
-- [ ] **Import des municipalités** (`importBoundaries.sh`: téléchargement, chargement dans un schéma
-      temporaire, `syncFromBoundaries.sql`): pas de test; tester au moins `syncFromBoundaries.sql` sur un
-      petit schéma temporaire
-- [ ] Référence de qualité à suivre: `stat_can_oda_integration_tests.rs`
-
----
-
 ## 3. 🟡 Mineur
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)

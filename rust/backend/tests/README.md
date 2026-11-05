@@ -81,6 +81,7 @@ cargo test --tests
 - `openstreetmap_integration_tests.rs`: Tests for OpenStreetMap queries
 - `street_validation_actions_integration_tests.rs`: Street validation actions (keep, future, perfect match, split, replace, add alternate, edit, ignore, errored, missing discriminator) saved in the combined tables
 - `quebec_odonyms_integration_tests.rs`: Quebec odonyms CSV import, street names (discriminator of the duplicated names), reported differences
+- `quebec_municipalities_integration_tests.rs`: `syncFromBoundaries.sql` of the municipality boundaries import, on copies of the tables in a rolled-back transaction
 - More test files can be added for other modules
 
 The tests run in parallel: each test uses its own municipality code or ids (listed at the top of its file) and only cleans up its own data.
