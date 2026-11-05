@@ -25,15 +25,14 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
 
-### 2.2 `combined/queries.rs` (1359 lignes) — cœur du système à découper avant d'ajouter RQA
+### 2.2 `combined/queries.rs` (817 lignes) — cœur du système à découper avant d'ajouter RQA
 
 Découpage proposé:
 
-| Module cible                        | Contenu                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------- |
-| `combined/streets_crud.rs`          | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
-| `combined/street_status_queries.rs` | ignore / error / missing_discriminator / clear                              |
-| `combined/osm_sync_queries.rs`      | sync noms OSM, cleanup validations obsolètes                                |
+| Module cible                   | Contenu                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `combined/streets_crud.rs`     | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
+| `combined/osm_sync_queries.rs` | sync noms OSM, cleanup validations obsolètes                                |
 
 ### 2.7 Couverture de tests — trous principaux
 
@@ -64,7 +63,7 @@ Découpage proposé:
 - [ ] `street_validation/models.rs` — constante avec mutabilité intérieure
       (`declare_interior_mutable_const`)
 - [ ] `backend/Cargo.toml` — `serde_yaml = "0.9.34+deprecated"`: métadonnée semver ignorée
-- [ ] `too_many_arguments` (CLI de validation des rues, `import_osm.rs`, `combined/queries.rs`,
+- [ ] `too_many_arguments` (CLI de validation des rues, `import_osm.rs`, `combined/street_status_queries.rs`,
       `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): à traiter avec les
       découpages 2.1 / 2.2 (structs d'options, alias de types), pas dans une PR dédiée
 

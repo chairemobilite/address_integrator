@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use crate::db::combined::queries::{
     get_combined_streets_by_municipality, get_global_ignored_combined_streets, upsert_combined,
-    upsert_street_ignored_globally,
 };
+use crate::db::combined::street_status_queries::upsert_street_ignored_globally;
 use crate::db::combined::validations_queries::{
     get_validations_simplified_by_old_normalized_by_municipality, upsert_validation,
 };
@@ -317,7 +317,7 @@ pub async fn save_ignored_street(
 
 /// Remove ignore status from a street (handles both global and municipality-specific ignores)
 pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i32>) -> Result<()> {
-    use crate::db::combined::queries::remove_ignore_status as db_remove_ignore_status;
+    use crate::db::combined::street_status_queries::remove_ignore_status as db_remove_ignore_status;
 
     let rows_affected = db_remove_ignore_status(normalized, municipality_code).await?;
 
@@ -344,7 +344,7 @@ pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i3
 /// Clear all statuses and validation actions for a street
 /// This removes ignore, error, missing discriminator statuses and all validation records
 pub async fn clear_all_street_statuses(normalized: &str, municipality_code: i32) -> Result<()> {
-    use crate::db::combined::queries::clear_all_street_statuses as db_clear_all_street_statuses;
+    use crate::db::combined::street_status_queries::clear_all_street_statuses as db_clear_all_street_statuses;
 
     db_clear_all_street_statuses(normalized, municipality_code).await?;
 

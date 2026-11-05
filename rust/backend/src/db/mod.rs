@@ -78,6 +78,7 @@ pub mod combined {
     pub mod reset;
     pub mod source_links;
     pub mod split_streets;
+    pub mod street_status_queries;
     pub mod validation_summaries;
     pub mod validations_queries;
 }
