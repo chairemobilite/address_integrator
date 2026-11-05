@@ -20,7 +20,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 2.7 Couverture de tests — trous principaux
 
-- [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)
 - [ ] **Import CLI municipalities/odonyms**: pas de test d'intégration bout-en-bout
 - [ ] Référence de qualité à suivre: `stat_can_oda_integration_tests.rs`
 
