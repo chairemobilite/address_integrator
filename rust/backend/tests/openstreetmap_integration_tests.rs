@@ -1,4 +1,14 @@
 mod common;
+
+// NOTE: These integration tests can run in parallel!
+// Each test uses its own municipality code, and OSM ids derived from it (way/<code>...):
+// - test_fetch_osm_streets_by_municipality_code_integration: 98701
+// - test_fetch_osm_streets_localized_tags_structure: 98702
+// - test_update_osm_names_in_combined_streets: 98703
+// - test_update_osm_names_empty_osm_data: 98704
+// - test_check_existing_osm_data_with_streets: 98705
+// - test_update_osm_names_multiple_streets: 98706
+// - read-only tests without data: 99999
 use backend::cli::osm::existing_data::check_existing_osm_data;
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::osm_sync_queries::update_osm_names_in_combined_streets;
@@ -9,9 +19,19 @@ use backend::db::openstreetmap::queries::fetch_osm_streets_by_municipality_code;
 use backend::utils::street_names::parse_street;
 use sqlx::{Pool, Postgres};
 
-/// Insert test street data for testing
-async fn insert_test_street(pool: &Pool<Postgres>) -> Result<i32, sqlx::Error> {
-    insert_test_street_with_osm_id(pool, "way/12345", 12345, 98765).await
+/// Insert the test street `way/<municipality_code>` of the municipality
+async fn insert_test_street(
+    pool: &Pool<Postgres>,
+    municipality_code: i32,
+) -> Result<i32, sqlx::Error> {
+    let element_id = i64::from(municipality_code);
+    insert_test_street_with_osm_id(
+        pool,
+        &format!("way/{element_id}"),
+        element_id,
+        municipality_code,
+    )
+    .await
 }
 
 /// Insert test street data with specific OSM ID and municipality code
@@ -79,16 +99,19 @@ async fn insert_test_street_with_osm_id(
     Ok(street_id)
 }
 
-/// Clean up test data
-async fn cleanup_test_data(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
+/// Clean up the test streets of the municipality (their localized tags are deleted by cascade)
+async fn cleanup_test_data(
+    pool: &Pool<Postgres>,
+    municipality_code: i32,
+) -> Result<(), sqlx::Error> {
     let schema = get_schema();
     let streets_table = get_streets_table();
 
-    // Clean up all test street data (way/12345, way/12346, way/99001, way/99002, etc.)
     sqlx::query(&format!(
-        r#"DELETE FROM "{}"."{}" WHERE osm_id LIKE 'way/1234%' OR osm_id LIKE 'way/99%'"#,
+        r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1"#,
         schema, streets_table
     ))
+    .bind(municipality_code)
     .execute(pool)
     .await?;
 
@@ -106,19 +129,19 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     let pool = common::create_test_pool().await;
 
     // Setup test data - also ensure municipality exists
-    ensure_test_municipality_exists(&pool, 98765)
+    ensure_test_municipality_exists(&pool, 98701)
         .await
         .expect("Failed to ensure test municipality exists");
 
-    let street_id = insert_test_street(&pool)
+    let street_id = insert_test_street(&pool, 98701)
         .await
         .expect("Failed to insert test street");
 
     // Test the query function
-    let result = fetch_osm_streets_by_municipality_code(98765).await;
+    let result = fetch_osm_streets_by_municipality_code(98701).await;
 
     // Cleanup test data
-    cleanup_test_data(&pool)
+    cleanup_test_data(&pool, 98701)
         .await
         .expect("Failed to cleanup test data");
 
@@ -134,10 +157,10 @@ async fn test_fetch_osm_streets_by_municipality_code_integration() {
     assert!(test_street.is_some(), "Test street should be found");
 
     let street = test_street.unwrap();
-    assert_eq!(street.osm_id, "way/12345");
+    assert_eq!(street.osm_id, "way/98701");
     assert_eq!(street.element_type, "way");
-    assert_eq!(street.element_id, 12345);
-    assert_eq!(street.municipality_code, Some(98765));
+    assert_eq!(street.element_id, 98701);
+    assert_eq!(street.municipality_code, Some(98701));
     assert_eq!(street.highway, Some("residential".to_string()));
     assert_eq!(street.name, Some("Rue de Test".to_string()));
     assert_eq!(street.official_name, Some("Rue de Test".to_string()));
@@ -192,7 +215,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     let streets_table = get_streets_table();
 
     // Setup test data - ensure municipality exists and insert a street without localized tags
-    ensure_test_municipality_exists(&pool, 98765)
+    ensure_test_municipality_exists(&pool, 98702)
         .await
         .expect("Failed to ensure test municipality exists");
 
@@ -203,7 +226,7 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
         INSERT INTO "{}"."{}" (
             osm_id, element_type, element_id, municipality_code, highway, name
         ) VALUES (
-            'way/12346', 'way', 12346, '98765', 'primary', 'Test Boulevard'
+            'way/98702', 'way', 98702, 98702, 'primary', 'Test Boulevard'
         ) RETURNING id
         "#,
         schema, streets_table
@@ -215,16 +238,12 @@ async fn test_fetch_osm_streets_localized_tags_structure() {
     tx.commit().await.expect("Failed to commit transaction");
 
     // Test the query function
-    let result = fetch_osm_streets_by_municipality_code(98765).await;
+    let result = fetch_osm_streets_by_municipality_code(98702).await;
 
     // Cleanup
-    sqlx::query(&format!(
-        r#"DELETE FROM "{}"."{}" WHERE osm_id = 'way/12346'"#,
-        schema, streets_table
-    ))
-    .execute(&pool)
-    .await
-    .expect("Failed to cleanup test data");
+    cleanup_test_data(&pool, 98702)
+        .await
+        .expect("Failed to cleanup test data");
 
     // Close the pool
     pool.close().await;
@@ -315,25 +334,30 @@ async fn insert_test_combined_street(
     Ok(id)
 }
 
-/// Clean up test combined streets data and municipalities
-async fn cleanup_test_combined_streets(pool: &Pool<Postgres>) -> Result<(), sqlx::Error> {
+/// Clean up the test combined streets and the test municipality
+async fn cleanup_test_combined_streets(
+    pool: &Pool<Postgres>,
+    municipality_code: i32,
+) -> Result<(), sqlx::Error> {
     let combined_table = get_full_combined_streets_table();
     let municipalities_table =
         backend::db::quebec_municipalities::connection::get_full_municipalities_table();
 
     // Clean up combined streets first (due to foreign key constraint)
     sqlx::query(&format!(
-        r#"DELETE FROM {} WHERE municipality_code IN (98765, 98766)"#,
+        r#"DELETE FROM {} WHERE municipality_code = $1"#,
         combined_table
     ))
+    .bind(municipality_code)
     .execute(pool)
     .await?;
 
     // Clean up test municipalities
     sqlx::query(&format!(
-        r#"DELETE FROM {} WHERE code_int IN (98765, 98766)"#,
+        r#"DELETE FROM {} WHERE code_int = $1"#,
         municipalities_table
     ))
+    .bind(municipality_code)
     .execute(pool)
     .await?;
 
@@ -346,19 +370,19 @@ async fn test_update_osm_names_in_combined_streets() {
 
     let pool = common::create_test_pool().await;
 
+    // Test municipality code
+    let municipality_code = 98703;
+
     // Clean up any existing test data
-    cleanup_test_data(&pool)
+    cleanup_test_data(&pool, municipality_code)
         .await
         .expect("Failed to cleanup test data");
-    cleanup_test_combined_streets(&pool)
+    cleanup_test_combined_streets(&pool, municipality_code)
         .await
         .expect("Failed to cleanup combined streets test data");
 
-    // Test municipality code
-    let municipality_code = 98765;
-
     // Insert OSM test street data
-    let _street_id = insert_test_street(&pool)
+    let _street_id = insert_test_street(&pool, municipality_code)
         .await
         .expect("Failed to insert test street");
 
@@ -394,10 +418,10 @@ async fn test_update_osm_names_in_combined_streets() {
     let result = update_osm_names_in_combined_streets(municipality_code).await;
 
     // Cleanup test data
-    cleanup_test_data(&pool)
+    cleanup_test_data(&pool, municipality_code)
         .await
         .expect("Failed to cleanup test data");
-    cleanup_test_combined_streets(&pool)
+    cleanup_test_combined_streets(&pool, municipality_code)
         .await
         .expect("Failed to cleanup combined streets test data");
 
@@ -422,13 +446,13 @@ async fn test_update_osm_names_empty_osm_data() {
 
     let pool = common::create_test_pool().await;
 
+    // Test with municipality that has no OSM data
+    let municipality_code = 98704;
+
     // Clean up any existing test data first
-    cleanup_test_combined_streets(&pool)
+    cleanup_test_combined_streets(&pool, municipality_code)
         .await
         .expect("Failed to cleanup combined streets test data");
-
-    // Test with municipality that has no OSM data
-    let municipality_code = 98766;
 
     // Insert combined street data
     let _combined_id = insert_test_combined_street(
@@ -446,7 +470,7 @@ async fn test_update_osm_names_empty_osm_data() {
     let result = update_osm_names_in_combined_streets(municipality_code).await;
 
     // Cleanup
-    cleanup_test_combined_streets(&pool)
+    cleanup_test_combined_streets(&pool, municipality_code)
         .await
         .expect("Failed to cleanup combined streets test data");
 
@@ -478,24 +502,24 @@ async fn test_check_existing_osm_data_with_streets() {
     let pool = common::create_test_pool().await;
 
     // Clean up any existing test data
-    cleanup_test_data(&pool)
+    cleanup_test_data(&pool, 98705)
         .await
         .expect("Failed to cleanup test data");
 
     // Ensure municipality exists and insert test street data
-    ensure_test_municipality_exists(&pool, 98765)
+    ensure_test_municipality_exists(&pool, 98705)
         .await
         .expect("Failed to ensure test municipality exists");
 
-    let _street_id = insert_test_street(&pool)
+    let _street_id = insert_test_street(&pool, 98705)
         .await
         .expect("Failed to insert test street");
 
     // Test the check function
-    let result = check_existing_osm_data(98765).await;
+    let result = check_existing_osm_data(98705).await;
 
     // Cleanup
-    cleanup_test_data(&pool)
+    cleanup_test_data(&pool, 98705)
         .await
         .expect("Failed to cleanup test data");
 
@@ -551,24 +575,26 @@ async fn test_update_osm_names_multiple_streets() {
     skip_if_no_integration_tests!();
 
     let pool = common::create_test_pool().await;
-    let municipality_code = 98765;
+    let municipality_code = 98706;
 
     // Clean up any existing test data
-    cleanup_test_data(&pool)
+    cleanup_test_data(&pool, municipality_code)
         .await
         .expect("Failed to cleanup test data");
-    cleanup_test_combined_streets(&pool)
+    cleanup_test_combined_streets(&pool, municipality_code)
         .await
         .expect("Failed to cleanup combined streets test data");
 
     // Insert multiple OSM streets with unique IDs
-    let street_id_1 = insert_test_street_with_osm_id(&pool, "way/99001", 99001, municipality_code)
-        .await
-        .expect("Failed to insert first test street");
+    let street_id_1 =
+        insert_test_street_with_osm_id(&pool, "way/9870601", 9870601, municipality_code)
+            .await
+            .expect("Failed to insert first test street");
 
-    let street_id_2 = insert_test_street_with_osm_id(&pool, "way/99002", 99002, municipality_code)
-        .await
-        .expect("Failed to insert second test street");
+    let street_id_2 =
+        insert_test_street_with_osm_id(&pool, "way/9870602", 9870602, municipality_code)
+            .await
+            .expect("Failed to insert second test street");
 
     // Update the street names to match the test expectations
     let schema = get_schema();
@@ -623,15 +649,11 @@ async fn test_update_osm_names_multiple_streets() {
     let result = update_osm_names_in_combined_streets(municipality_code).await;
 
     // Cleanup test data
-    sqlx::query(&format!(
-        r#"DELETE FROM "{}"."{}" WHERE osm_id IN ('way/99001', 'way/99002')"#,
-        schema, streets_table
-    ))
-    .execute(&pool)
-    .await
-    .expect("Failed to cleanup test streets");
+    cleanup_test_data(&pool, municipality_code)
+        .await
+        .expect("Failed to cleanup test streets");
 
-    cleanup_test_combined_streets(&pool)
+    cleanup_test_combined_streets(&pool, municipality_code)
         .await
         .expect("Failed to cleanup combined streets test data");
 
