@@ -13,7 +13,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::db::get_shared_pool;
-use crate::db::stat_can_oda::connection::{get_schema, get_table_name};
+use crate::db::stat_can_oda::connection::{get_addresses_table, get_schema};
 use crate::mappers::stat_can_oda_mapper::csv_to_db;
 
 pub struct ImportStatCanOdaOptions {
@@ -39,7 +39,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
 
     // Get schema and table from environment
     let schema = get_schema().to_string();
-    let table_name = get_table_name().to_string();
+    let table_name = get_addresses_table().to_string();
 
     // Print full table path information
     println!("Using table: {}.{}", schema, table_name);

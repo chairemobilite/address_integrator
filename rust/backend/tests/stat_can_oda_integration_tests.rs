@@ -9,7 +9,9 @@ mod common;
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test stat_can_oda_integration_tests
 // Or all tests: RUN_INTEGRATION_TESTS=true cargo test
 
-use backend::db::stat_can_oda::connection::{get_full_table_name, get_schema, get_table_name};
+use backend::db::stat_can_oda::connection::{
+    get_addresses_table, get_full_addresses_table, get_schema,
+};
 use shared::types::stat_can_oda::StatCanOdaRecord;
 use sqlx::{Pool, Postgres, Row};
 
@@ -21,7 +23,7 @@ async fn insert_test_record_with_geojson(
     latitude: f64,
 ) -> Result<i32, sqlx::Error> {
     let schema = get_schema();
-    let table_name = get_table_name();
+    let table_name = get_addresses_table();
 
     let mut tx = pool.begin().await?;
 
@@ -74,7 +76,7 @@ async fn cleanup_test_data_range(
     end_id: i32,
 ) -> Result<(), sqlx::Error> {
     let schema = get_schema();
-    let table_name = get_table_name();
+    let table_name = get_addresses_table();
 
     sqlx::query(&format!(
         r#"DELETE FROM "{}"."{}" WHERE id BETWEEN $1 AND $2"#,
@@ -118,7 +120,7 @@ async fn test_stat_can_oda_geojson_roundtrip_integration() {
         WHERE id = $1
         "#,
         get_schema(),
-        get_table_name()
+        get_addresses_table()
     );
 
     let row = sqlx::query(&query)
@@ -179,7 +181,7 @@ async fn test_stat_can_oda_postgis_geojson_query_integration() {
 
     let pool = common::create_test_pool().await;
     let schema = get_schema();
-    let table_name = get_table_name();
+    let table_name = get_addresses_table();
 
     // Use unique ID range: 700000-700999
     let test_points = [
@@ -266,7 +268,7 @@ async fn test_stat_can_oda_geometry_null_handling_integration() {
 
     let pool = common::create_test_pool().await;
     let schema = get_schema();
-    let table_name = get_table_name();
+    let table_name = get_addresses_table();
 
     // Use unique ID range: 800000-800999
     let mut tx = pool.begin().await.expect("Failed to start transaction");
@@ -368,7 +370,7 @@ async fn test_stat_can_oda_comprehensive_geojson_integration() {
     }
 
     // Test bulk query with GeoJSON
-    let full_table_name = get_full_table_name();
+    let full_table_name = get_full_addresses_table();
     let bulk_query = format!(
         r#"
         SELECT 
@@ -473,7 +475,7 @@ test-import-{}-3,1,2,3,Test Provider,1003,Test CSD 3,,789,Pine Boulevard,Pine,Bo
 
     // Query the imported records using GeoJSON
     let schema = get_schema();
-    let table_name = get_table_name();
+    let table_name = get_addresses_table();
     let query = format!(
         r#"
         SELECT 
