@@ -22,6 +22,7 @@ use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
 };
+use crate::cli::street_validation::service::ValidationData;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 
 /// Process user's menu selection
@@ -30,27 +31,21 @@ pub async fn handle_menu_selection(
     street_name: &str,
     normalized: &str,
     sources: &Vec<String>,
-    municipality_code: i32,
-    existing_data: &CombinedStreetGroup,
-    all_streets_by_data_source: &AllStreetsByDataSource,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    data: &ValidationData<'_>,
     normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<bool> {
+    let ValidationData {
+        municipality_code,
+        existing_data,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+    } = *data;
     // Handle both letter shortcuts and match numbers
     match selection {
         // Letter-based shortcuts
         "k" => {
             // "keep as is as a separate street name"
-            process_keep_action(
-                street_name,
-                normalized,
-                sources,
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            )
-            .await?;
+            process_keep_action(street_name, normalized, sources, data).await?;
             Ok(true)
         }
         "r" => {
@@ -59,10 +54,7 @@ pub async fn handle_menu_selection(
                 street_name,
                 normalized,
                 sources,
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
+                data,
                 normalizeds_to_match_with,
             )
             .await?;
@@ -74,10 +66,7 @@ pub async fn handle_menu_selection(
                 street_name,
                 normalized,
                 sources,
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
+                data,
                 normalizeds_to_match_with,
             )
             .await?;
@@ -112,30 +101,12 @@ pub async fn handle_menu_selection(
         }
         "e" => {
             // "edit name"
-            process_edit_action(
-                street_name,
-                normalized,
-                sources,
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            )
-            .await?;
+            process_edit_action(street_name, normalized, sources, data).await?;
             Ok(true)
         }
         "f" => {
             // "proposed or under construction (recheck in the future)"
-            process_future_action(
-                street_name,
-                normalized,
-                sources,
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            )
-            .await?;
+            process_future_action(street_name, normalized, sources, data).await?;
             Ok(true)
         }
         "x" => {
@@ -189,10 +160,7 @@ pub async fn handle_menu_selection(
                         street_name,
                         normalized,
                         sources,
-                        municipality_code,
-                        existing_data,
-                        all_streets_by_data_source,
-                        all_parsed_streets_by_data_source,
+                        data,
                         normalizeds_to_match_with,
                         match_number,
                     )
@@ -281,6 +249,12 @@ pub async fn process_custom_street_edit_action(
     normalizeds_to_match_with: &HashSet<String>,
     existing_data: &CombinedStreetGroup,
 ) -> Result<bool> {
+    let data = ValidationData {
+        municipality_code,
+        existing_data,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+    };
     use crate::cli::street_validation::helpers::calculate_potential_matches;
     use crate::cli::street_validation::input::street_search::get_all_streets_search_input;
     use crate::cli::street_validation::models::display_street_info;
@@ -518,26 +492,15 @@ pub async fn process_custom_street_edit_action(
 
             // Handle the action directly
             let action_result = match action.as_str() {
-                "k" => process_keep_action(
-                    street_name,
-                    normalized,
-                    sources,
-                    municipality_code,
-                    existing_data,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                )
-                .await
-                .map(|_| true),
+                "k" => process_keep_action(street_name, normalized, sources, &data)
+                    .await
+                    .map(|_| true),
                 "r" => {
                     process_search_replace_action(
                         street_name,
                         normalized,
                         sources,
-                        municipality_code,
-                        existing_data,
-                        all_streets_by_data_source,
-                        all_parsed_streets_by_data_source,
+                        &data,
                         normalizeds_to_match_with,
                     )
                     .await
@@ -547,10 +510,7 @@ pub async fn process_custom_street_edit_action(
                         street_name,
                         normalized,
                         sources,
-                        municipality_code,
-                        existing_data,
-                        all_streets_by_data_source,
-                        all_parsed_streets_by_data_source,
+                        &data,
                         normalizeds_to_match_with,
                     )
                     .await
@@ -579,28 +539,12 @@ pub async fn process_custom_street_edit_action(
                 )
                 .await
                 .map(|_| true),
-                "e" => process_edit_action(
-                    street_name,
-                    normalized,
-                    sources,
-                    municipality_code,
-                    existing_data,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                )
-                .await
-                .map(|_| true),
-                "f" => process_future_action(
-                    street_name,
-                    normalized,
-                    sources,
-                    municipality_code,
-                    existing_data,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                )
-                .await
-                .map(|_| true),
+                "e" => process_edit_action(street_name, normalized, sources, &data)
+                    .await
+                    .map(|_| true),
+                "f" => process_future_action(street_name, normalized, sources, &data)
+                    .await
+                    .map(|_| true),
                 "x" => process_error_action(street_name, normalized, municipality_code)
                     .await
                     .map(|_| true),
@@ -627,10 +571,7 @@ pub async fn process_custom_street_edit_action(
                                 street_name,
                                 normalized,
                                 sources,
-                                municipality_code,
-                                existing_data,
-                                all_streets_by_data_source,
-                                all_parsed_streets_by_data_source,
+                                &data,
                                 normalizeds_to_match_with,
                                 match_number,
                             )
@@ -677,10 +618,7 @@ pub async fn get_user_action(
     street_name: &str,
     normalized: &str,
     sources: &Vec<String>,
-    municipality_code: i32,
-    existing_data: &CombinedStreetGroup,
-    all_streets_by_data_source: &AllStreetsByDataSource,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    data: &ValidationData<'_>,
     normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<bool> {
     loop {
@@ -748,10 +686,7 @@ pub async fn get_user_action(
                 street_name,
                 normalized,
                 sources,
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
+                data,
                 normalizeds_to_match_with,
             )
             .await

@@ -16,6 +16,7 @@ use crate::cli::street_validation::models::{
     display_menu_with_current_status, get_abbreviation_from_normal, sort_by_specific,
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
 };
+use crate::cli::street_validation::service::ValidationData;
 use crate::cli::street_validation::utils::display::{
     address_counts_text, display_potential_matches, display_search_links, display_street_components,
 };
@@ -390,10 +391,12 @@ pub async fn iterate_for_validation(
                 &parsed_street1.original,
                 normalized1,
                 &sources,
-                municipality_code,
-                existing_combined_group,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
+                &ValidationData {
+                    municipality_code,
+                    existing_data: existing_combined_group,
+                    all_streets_by_data_source,
+                    all_parsed_streets_by_data_source,
+                },
                 normalizeds_to_match_with,
             )
             .await?;
@@ -470,10 +473,12 @@ pub async fn iterate_for_validation(
                 &parsed_street1.original,
                 normalized1,
                 &sources,
-                municipality_code,
-                existing_combined_group,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
+                &ValidationData {
+                    municipality_code,
+                    existing_data: existing_combined_group,
+                    all_streets_by_data_source,
+                    all_parsed_streets_by_data_source,
+                },
                 normalizeds_to_match_with,
             )
             .await?;

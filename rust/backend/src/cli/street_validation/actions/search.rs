@@ -1,11 +1,9 @@
 use anyhow::Result;
 use colored::*;
 
-use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::input::street_search::{
     get_street_search_input, StreetSearchResult,
 };
-use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::{LinkKind, ValidationData};
 use std::collections::HashSet;
 
@@ -16,12 +14,15 @@ pub async fn process_search_replace_action(
     street_name: &str,
     normalized: &str,
     _sources: &Vec<String>,
-    municipality_code: i32,
-    existing_data: &CombinedStreetGroup,
-    all_streets_by_data_source: &AllStreetsByDataSource,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    data: &ValidationData<'_>,
     normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<bool> {
+    let ValidationData {
+        municipality_code,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+        ..
+    } = *data;
     println!(
         "\n  {} Searching for street to use as replacement...",
         "🔍".blue()
@@ -45,13 +46,7 @@ pub async fn process_search_replace_action(
             );
 
             // Handle the search result directly
-            let data = ValidationData {
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            };
-            process_search_replace_with_result(normalized, &data, &search_result).await?;
+            process_search_replace_with_result(normalized, data, &search_result).await?;
 
             println!(
                 "  {} Search replace action completed successfully",
@@ -73,12 +68,15 @@ pub async fn process_search_add_alternate_action(
     street_name: &str,
     normalized: &str,
     _sources: &Vec<String>,
-    municipality_code: i32,
-    existing_data: &CombinedStreetGroup,
-    all_streets_by_data_source: &AllStreetsByDataSource,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    data: &ValidationData<'_>,
     normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<bool> {
+    let ValidationData {
+        municipality_code,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+        ..
+    } = *data;
     println!(
         "\n  {} Searching for street to add '{}' as alternate to...",
         "🔍".blue(),
@@ -103,13 +101,7 @@ pub async fn process_search_add_alternate_action(
             );
 
             // Handle the search result directly
-            let data = ValidationData {
-                municipality_code,
-                existing_data,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            };
-            process_search_add_alternate_with_result(normalized, &data, &search_result).await?;
+            process_search_add_alternate_with_result(normalized, data, &search_result).await?;
 
             println!(
                 "  {} Search add alternate action completed successfully",
