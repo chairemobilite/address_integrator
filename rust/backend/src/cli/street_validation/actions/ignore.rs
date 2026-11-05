@@ -10,19 +10,18 @@ pub async fn process_ignore_action(
     municipality_code: Option<i32>,
     reason: Option<&str>,
 ) -> Result<()> {
-    if municipality_code.is_none() {
-        println!(
+    match municipality_code {
+        None => println!(
             "  {} Ignoring street name globally: {}",
             "✓".green(),
             street_name
-        );
-    } else {
-        println!(
+        ),
+        Some(code) => println!(
             "  {} Ignoring street name for municipality {}: {}",
             "✓".green(),
-            municipality_code.unwrap(),
+            code,
             street_name
-        );
+        ),
     }
 
     // Save the street with "ignore_municipality" action

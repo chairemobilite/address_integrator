@@ -322,19 +322,18 @@ pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i3
     let rows_affected = db_remove_ignore_status(normalized, municipality_code).await?;
 
     if rows_affected > 0 {
-        if municipality_code.is_none() {
-            println!(
+        match municipality_code {
+            None => println!(
                 "  {} Removed global ignore status for street: {}",
                 "✓".green(),
                 normalized
-            );
-        } else {
-            println!(
+            ),
+            Some(code) => println!(
                 "  {} Removed ignore status for street: {} (municipality: {})",
                 "✓".green(),
                 normalized,
-                municipality_code.unwrap()
-            );
+                code
+            ),
         }
     }
 

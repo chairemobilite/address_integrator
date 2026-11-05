@@ -189,29 +189,15 @@ pub async fn format_address_for_canada_post(
     }
 
     // Combine civic components (without spaces between number and suffix)
-    let civic_part = if address.unit_number.is_some() {
+    let civic_and_suffix = match address.civic_number_suffix.as_deref().map(str::trim) {
+        Some(suffix) if !suffix.is_empty() => format!("{}{}", address.civic_number, suffix),
+        _ => address.civic_number.to_string(),
+    };
+    let civic_part = match address.unit_number {
         // Unit case: "123-456A" (unit-civic+suffix)
-        let civic_and_suffix = if let Some(suffix) = &address.civic_number_suffix {
-            if !suffix.trim().is_empty() {
-                format!("{}{}", address.civic_number, suffix.trim())
-            } else {
-                address.civic_number.to_string()
-            }
-        } else {
-            address.civic_number.to_string()
-        };
-        format!("{}-{}", address.unit_number.unwrap(), civic_and_suffix)
-    } else {
+        Some(unit) => format!("{}-{}", unit, civic_and_suffix),
         // No unit case: "456A" (civic+suffix)
-        if let Some(suffix) = &address.civic_number_suffix {
-            if !suffix.trim().is_empty() {
-                format!("{}{}", address.civic_number, suffix.trim())
-            } else {
-                address.civic_number.to_string()
-            }
-        } else {
-            address.civic_number.to_string()
-        }
+        None => civic_and_suffix,
     };
 
     // Build street name from components and abbreviate only generic and orientation
@@ -767,5 +753,41 @@ mod tests {
         assert_eq!(non_abbreviated, "Place Ville-Marie");
         assert!(non_abbreviated.contains("Place")); // Generic unchanged since Place == Place
         assert!(!non_abbreviated.contains(".")); // Confirm no periods
+    }
+
+    #[tokio::test]
+    async fn test_format_address_civic_part() {
+        let street = CombinedStreet {
+            normalized: "rue principale".to_string(),
+            generic: Some("Rue".to_string()),
+            specific: Some("Principale".to_string()),
+            ..Default::default()
+        };
+        // (unit, suffix, expected start of the formatted address)
+        let cases = [
+            (None, None, "123 Rue"),
+            (None, Some("A"), "123A Rue"),
+            (None, Some(" "), "123 Rue"),
+            (Some(5), None, "5-123 Rue"),
+            (Some(5), Some(" b "), "5-123b Rue"),
+        ];
+        for (unit, suffix, expected) in cases {
+            let address = UniqueAddress::new_with_postal(
+                123,
+                unit,
+                suffix.map(str::to_string),
+                "rue principale".to_string(),
+                1023,
+                Some("H2X 3Y7".to_string()),
+                Some("Montreal".to_string()),
+            );
+            let formatted = format_address_for_canada_post(&street, &address, "Test")
+                .await
+                .unwrap();
+            assert!(
+                formatted.starts_with(expected),
+                "{unit:?} {suffix:?}: {formatted}"
+            );
+        }
     }
 }
