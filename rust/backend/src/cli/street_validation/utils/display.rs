@@ -344,9 +344,9 @@ pub fn display_municipality_info(selected_municipality: &Municipality, stop_at_a
 }
 
 pub fn display_counts_for_all_sources_and_missing_streets(
-    streets_to_process: &Vec<String>,
-    normalizeds_in_all_sources: &Vec<String>,
-    normalizeds_missing_sources: &Vec<String>,
+    streets_to_process: &[String],
+    normalizeds_in_all_sources: &[String],
+    normalizeds_missing_sources: &[String],
     all_normalizeds: &HashSet<String>,
     stop_at_all_streets: bool,
 ) {
@@ -392,7 +392,7 @@ pub fn display_errored_streets(normalizeds_errored: &HashSet<String>) {
 /// Display potential matches with similarity scores
 /// Returns the number of matches displayed (for validation)
 pub fn display_potential_matches(
-    potential_matches: &Vec<(String, i16, i16)>,
+    potential_matches: &[(String, i16, i16)],
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     all_streets_by_data_source: &AllStreetsByDataSource,
 ) -> usize {

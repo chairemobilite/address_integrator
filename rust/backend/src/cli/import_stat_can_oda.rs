@@ -414,7 +414,7 @@ async fn process_csv_file(
                 if records.len() >= batch_size && has_db_access {
                     if let Some(ref db_pool) = pool {
                         total_inserted +=
-                            insert_and_commit(db_pool, &mut records, table_name, schema).await?;
+                            insert_and_commit(db_pool, &records, table_name, schema).await?;
                         records.clear();
                     }
                 }
@@ -441,7 +441,7 @@ async fn process_csv_file(
     // Insert any remaining records
     if !records.is_empty() && has_db_access {
         if let Some(ref db_pool) = pool {
-            let count = insert_and_commit(db_pool, &mut records, table_name, schema).await?;
+            let count = insert_and_commit(db_pool, &records, table_name, schema).await?;
             total_inserted += count;
             println!("Inserted and committed final {} records", count);
         }
@@ -458,7 +458,7 @@ async fn process_csv_file(
 /// rolled back when dropped and the error stops the import, so no batch is lost silently.
 async fn insert_and_commit(
     pool: &Pool<Postgres>,
-    records: &mut Vec<StatCanOdaRecord>,
+    records: &[StatCanOdaRecord],
     table_name: &str,
     schema: &str,
 ) -> Result<usize> {
@@ -472,7 +472,7 @@ async fn insert_and_commit(
 
 /// Insert a batch of records into the database
 async fn insert_batch(
-    records: &mut Vec<StatCanOdaRecord>,
+    records: &[StatCanOdaRecord],
     table_name: &str,
     schema: &str,
     transaction: &mut Transaction<'_, Postgres>,

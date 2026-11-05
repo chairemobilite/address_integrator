@@ -9,7 +9,7 @@ use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStr
 pub async fn process_error_action(
     street_name: &str,
     normalized: &str,
-    sources: &Vec<String>,
+    sources: &[String],
     municipality_code: i32,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
@@ -65,7 +65,7 @@ pub async fn process_error_action(
 /// Collect source information for the errored street
 fn collect_source_info(
     normalized: &str,
-    sources: &Vec<String>,
+    sources: &[String],
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> (

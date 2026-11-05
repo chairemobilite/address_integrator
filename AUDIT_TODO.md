@@ -33,8 +33,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `ptr_arg` — `&Vec` / `&mut Vec` → `&[_]` / `&mut [_]`: `street_validation/utils/display.rs`,
-      `actions/error.rs`, `import_stat_can_oda.rs`
 - [ ] `shared/src/config.rs` (tests) — `assert_eq!(..., true/false)` → `assert!(...)`;
       `sort_by` → `sort_by_key`
 - [ ] `cli/import_common.rs` — `.to_string()` inutile dans `.template(...)`
