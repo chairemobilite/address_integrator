@@ -2,4 +2,3 @@
 pub use crate::types::openstreetmap_streets::{
     OsmLocalizedTagDb, OsmStreetWithIdAndTagsDb, OsmStreetWithIdDb,
 };
-pub use crate::types::quebec_odonyms::{DbDesofficializedOdonymRecordDb, DbOfficialOdonymRecordDb};

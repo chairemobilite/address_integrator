@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
-#[cfg(feature = "database")]
-use sqlx::FromRow;
 
 /// Base type for common fields in both official and desofficialized odonyms
 #[serde_as]
@@ -308,107 +306,5 @@ mod tests {
         assert_eq!(db_record.official_name, Some("Rue Sherbrooke".to_string()));
         assert_eq!(db_record.code_int, 12345);
         assert_eq!(db_record.municipality, "Montréal");
-    }
-}
-
-/// Database wrapper for DbOfficialOdonymRecord with FromRow derive
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "database", derive(FromRow))]
-pub struct DbOfficialOdonymRecordDb {
-    pub id: i32,
-    pub name: Option<String>,
-    pub mtq_number: Option<String>,
-    pub entity_type: Option<String>,
-    pub code_int: Option<i32>,
-    pub municipality: Option<String>,
-    pub designation: Option<String>,
-    pub code_int_before_merger: Option<i32>,
-    pub municipality_before_merger: Option<String>,
-    pub designation_before_merger: Option<String>,
-    pub decision_date: Option<String>,
-    pub publication_date: Option<String>,
-    pub linguistic_origin: Option<String>,
-    pub specific_part: Option<String>,
-    pub generic_part: Option<String>,
-    pub gender: Option<String>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
-
-/// Database wrapper for DbDesofficializedOdonymRecord with FromRow derive
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "database", derive(FromRow))]
-pub struct DbDesofficializedOdonymRecordDb {
-    pub id: i32,
-    pub original_id: Option<i32>,
-    pub former_official_name: Option<String>,
-    pub official_name_id: Option<i32>,
-    pub official_name: Option<String>,
-    pub entity_type: Option<String>,
-    pub code_int: Option<i32>,
-    pub municipality: Option<String>,
-    pub designation: Option<String>,
-    pub code_int_before_merger: Option<i32>,
-    pub municipality_before_merger: Option<String>,
-    pub designation_before_merger: Option<String>,
-    pub decision_date: Option<String>,
-    pub linguistic_origin: Option<String>,
-    pub specific_part: Option<String>,
-    pub generic_part: Option<String>,
-    pub gender: Option<String>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
-
-// Conversion functions from database types to shared types
-
-impl From<DbOfficialOdonymRecordDb> for DbOfficialOdonymRecord {
-    fn from(db: DbOfficialOdonymRecordDb) -> Self {
-        DbOfficialOdonymRecord {
-            id: db.id,
-            name: db.name.unwrap_or_default(),
-            mtq_number: db.mtq_number,
-            entity_type: db.entity_type.unwrap_or_default(),
-            code_int: db.code_int.unwrap_or_default(),
-            municipality: db.municipality.unwrap_or_default(),
-            designation: db.designation,
-            code_int_before_merger: db.code_int_before_merger,
-            municipality_before_merger: db.municipality_before_merger,
-            designation_before_merger: db.designation_before_merger,
-            decision_date: db.decision_date.unwrap_or_default(),
-            publication_date: db.publication_date.unwrap_or_default(),
-            linguistic_origin: db.linguistic_origin,
-            specific_part: db.specific_part,
-            generic_part: db.generic_part,
-            gender: db.gender,
-            created_at: db.created_at,
-            updated_at: db.updated_at,
-        }
-    }
-}
-
-impl From<DbDesofficializedOdonymRecordDb> for DbDesofficializedOdonymRecord {
-    fn from(db: DbDesofficializedOdonymRecordDb) -> Self {
-        DbDesofficializedOdonymRecord {
-            id: Some(db.id),
-            original_id: db.original_id.unwrap_or_default(),
-            former_official_name: db.former_official_name.unwrap_or_default(),
-            official_name_id: db.official_name_id,
-            official_name: db.official_name,
-            entity_type: db.entity_type.unwrap_or_default(),
-            code_int: db.code_int.unwrap_or_default(),
-            municipality: db.municipality.unwrap_or_default(),
-            designation: db.designation,
-            code_int_before_merger: db.code_int_before_merger,
-            municipality_before_merger: db.municipality_before_merger,
-            designation_before_merger: db.designation_before_merger,
-            decision_date: db.decision_date.unwrap_or_default(),
-            linguistic_origin: db.linguistic_origin,
-            specific_part: db.specific_part,
-            generic_part: db.generic_part,
-            gender: db.gender,
-            created_at: db.created_at,
-            updated_at: db.updated_at,
-        }
     }
 }
