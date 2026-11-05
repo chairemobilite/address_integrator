@@ -33,8 +33,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
 
-- [ ] `shared/src/types` — `OsmId::to_string` inhérent → `impl Display`;
-      `CombinedStreetValidationType::from_str` inhérent → `impl FromStr`
 - [ ] `street_validation/models.rs` — constante avec mutabilité intérieure
       (`declare_interior_mutable_const`)
 - [ ] `backend/Cargo.toml` — `serde_yaml = "0.9.34+deprecated"`: métadonnée semver ignorée

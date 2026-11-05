@@ -23,23 +23,27 @@ pub enum CombinedStreetValidationType {
     Future,
 }
 
-impl CombinedStreetValidationType {
+impl std::str::FromStr for CombinedStreetValidationType {
+    type Err = String;
+
     /// Convert from string to enum
-    pub fn from_str(s: &str) -> Option<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "keep" => Some(Self::Keep),
-            "replace" => Some(Self::Replace),
-            "add_alternate" => Some(Self::AddAlternate),
-            "ignore_all" => Some(Self::IgnoreAll),
-            "ignore_municipality" => Some(Self::IgnoreMunicipality),
-            "ignore_boundary" => Some(Self::IgnoreBoundary),
-            "validate_later" => Some(Self::ValidateLater),
-            "edit" => Some(Self::Edit),
-            "future" => Some(Self::Future),
-            _ => None,
+            "keep" => Ok(Self::Keep),
+            "replace" => Ok(Self::Replace),
+            "add_alternate" => Ok(Self::AddAlternate),
+            "ignore_all" => Ok(Self::IgnoreAll),
+            "ignore_municipality" => Ok(Self::IgnoreMunicipality),
+            "ignore_boundary" => Ok(Self::IgnoreBoundary),
+            "validate_later" => Ok(Self::ValidateLater),
+            "edit" => Ok(Self::Edit),
+            "future" => Ok(Self::Future),
+            _ => Err(format!("Unknown street validation type: {s}")),
         }
     }
+}
 
+impl CombinedStreetValidationType {
     /// Convert enum to string
     pub fn to_str(&self) -> &'static str {
         match self {
@@ -175,34 +179,38 @@ mod tests {
     #[test]
     fn test_combined_street_validation_type_conversion() {
         assert_eq!(
-            CombinedStreetValidationType::from_str("keep"),
+            "keep".parse::<CombinedStreetValidationType>().ok(),
             Some(CombinedStreetValidationType::Keep)
         );
         assert_eq!(
-            CombinedStreetValidationType::from_str("replace"),
+            "replace".parse::<CombinedStreetValidationType>().ok(),
             Some(CombinedStreetValidationType::Replace)
         );
         assert_eq!(
-            CombinedStreetValidationType::from_str("add_alternate"),
+            "add_alternate".parse::<CombinedStreetValidationType>().ok(),
             Some(CombinedStreetValidationType::AddAlternate)
         );
         assert_eq!(
-            CombinedStreetValidationType::from_str("ignore_all"),
+            "ignore_all".parse::<CombinedStreetValidationType>().ok(),
             Some(CombinedStreetValidationType::IgnoreAll)
         );
         assert_eq!(
-            CombinedStreetValidationType::from_str("ignore_municipality"),
+            "ignore_municipality"
+                .parse::<CombinedStreetValidationType>()
+                .ok(),
             Some(CombinedStreetValidationType::IgnoreMunicipality)
         );
         assert_eq!(
-            CombinedStreetValidationType::from_str("validate_later"),
+            "validate_later"
+                .parse::<CombinedStreetValidationType>()
+                .ok(),
             Some(CombinedStreetValidationType::ValidateLater)
         );
         assert_eq!(
-            CombinedStreetValidationType::from_str("edit"),
+            "edit".parse::<CombinedStreetValidationType>().ok(),
             Some(CombinedStreetValidationType::Edit)
         );
-        assert_eq!(CombinedStreetValidationType::from_str("unknown"), None);
+        assert_eq!("unknown".parse::<CombinedStreetValidationType>().ok(), None);
 
         assert_eq!(CombinedStreetValidationType::Keep.to_str(), "keep");
         assert_eq!(CombinedStreetValidationType::Replace.to_str(), "replace");

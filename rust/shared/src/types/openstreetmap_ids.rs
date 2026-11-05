@@ -25,10 +25,6 @@ impl OsmId {
         Self { element_type, id }
     }
 
-    pub fn to_string(&self) -> String {
-        format!("{}/{}", self.element_type, self.id)
-    }
-
     pub fn from_string(s: &str) -> Option<Self> {
         let parts: Vec<&str> = s.split('/').collect();
         if parts.len() != 2 {
@@ -46,6 +42,13 @@ impl OsmId {
             OsmElementType::Relation => "r",
         };
         format!("{}{}", prefix, self.id)
+    }
+}
+
+/// `<type>/<id>`, ex: `way/123`
+impl std::fmt::Display for OsmId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.element_type, self.id)
     }
 }
 
