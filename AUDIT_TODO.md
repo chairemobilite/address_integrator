@@ -18,13 +18,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ## 2. 🟠 Important
 
-### 2.1 Architecture / duplication CLI d'import
-
-- [ ] **Découper `import_osm.rs` (2290 lignes ; les rues sont déjà dans `db/openstreetmap/streets_import.rs`)** en modules dans `rust/backend/src/cli/osm/`. Découpage proposé:
-      `options.rs`, `overpass_queries.rs`, `overpass_client.rs`, `parse_streets.rs`,
-      `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
-      `import.rs` (orchestration courte)
-
 ### 2.7 Couverture de tests — trous principaux
 
 - [ ] **Quebec Odonyms**: aucun test d'intégration DB/CLI (le README l'admet déjà)
@@ -54,9 +47,9 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 - [ ] `street_validation/models.rs` — constante avec mutabilité intérieure
       (`declare_interior_mutable_const`)
 - [ ] `backend/Cargo.toml` — `serde_yaml = "0.9.34+deprecated"`: métadonnée semver ignorée
-- [ ] `too_many_arguments` (CLI de validation des rues, `import_osm.rs`, `combined/street_status_queries.rs`,
-      `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): à traiter avec les
-      découpages 2.1 / 2.2 (structs d'options, alias de types), pas dans une PR dédiée
+- [ ] `too_many_arguments` (CLI de validation des rues, `cli/osm/`, `combined/street_status_queries.rs`,
+      `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): structs d'options et
+      alias de types, au fil des modifications de ces fonctions
 
 ### 3.3 Documentation désynchronisée
 
@@ -68,7 +61,7 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 3.4 Autres
 
-- [ ] `import_osm.rs`: `unwrap_or(0)` sur id/lat/lon manquants crée de faux nœuds `way/0`
+- [ ] `cli/osm/addresses_import.rs`: `unwrap_or(0)` sur id/lat/lon manquants crée de faux nœuds `node/0`
       plutôt que de skip/logger l'anomalie
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs
       `get_table_name`/`get_full_table_name` pour ODA, `get_official_table` pour QO,
