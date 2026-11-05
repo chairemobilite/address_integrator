@@ -561,12 +561,12 @@ async fn test_update_osm_names_multiple_streets() {
             .await
             .expect("Failed to insert second test street");
 
-    // Update the street names to match the test expectations
+    // Update the street names (the OSM street name is the official_name when present)
     let schema = get_schema();
     let streets_table = get_streets_table();
 
     sqlx::query(&format!(
-        r#"UPDATE "{}"."{}" SET name = 'Rue Premier' WHERE id = $1"#,
+        r#"UPDATE "{}"."{}" SET name = 'Rue Premier', official_name = 'Rue Premier' WHERE id = $1"#,
         schema, streets_table
     ))
     .bind(street_id_1)
@@ -575,7 +575,7 @@ async fn test_update_osm_names_multiple_streets() {
     .expect("Failed to update first street name");
 
     sqlx::query(&format!(
-        r#"UPDATE "{}"."{}" SET name = 'Boulevard Second' WHERE id = $1"#,
+        r#"UPDATE "{}"."{}" SET name = 'Boulevard Second', official_name = 'Boulevard Second' WHERE id = $1"#,
         schema, streets_table
     ))
     .bind(street_id_2)
