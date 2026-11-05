@@ -11,6 +11,33 @@ use crate::db::combined::connection::{
 };
 use crate::db::get_shared_pool;
 
+/// Columns selected for a full `CombinedStreet` (matching its `FromRow` fields)
+const COMBINED_STREET_COLUMNS: &str = r#"
+    id, uuid::TEXT AS uuid, municipality_code, borough_code, corrected,
+    normalized, generic, generic_normalized, specific, specific_normalized,
+    determinant, determinant_normalized, orientation, orientation_normalized,
+    discriminator, discriminator_normalized,
+    postal_full_name, sign_name, postal_municipality_name, alt_names,
+    is_number, "number", number_suffix, pr_name,
+    osm_name, rqa_name, oda_name,
+    qo_name, dgeq_odonym_no_sequence, is_in_pr,
+    is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
+    is_in_rqa, note,
+    is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
+    rqrr_name, is_in_rqrr
+"#;
+
+/// SELECT list of a full `CombinedStreet`
+///
+/// * `prefix` - Table alias with its dot (`"s."`), or `""` without alias
+fn combined_street_columns(prefix: &str) -> String {
+    COMBINED_STREET_COLUMNS
+        .split(',')
+        .map(|column| format!("{prefix}{}", column.trim()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Insert a new combined street record into the database
 pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -> Result<i32> {
     let table = get_full_combined_streets_table();
@@ -511,23 +538,12 @@ pub async fn get_combined_streets_by_municipality(
 
     let query = format!(
         r#"
-        SELECT 
-            id, uuid::TEXT as uuid, municipality_code, borough_code, corrected,
-            normalized, generic, generic_normalized, specific, specific_normalized,
-            determinant, determinant_normalized, orientation, orientation_normalized,
-            discriminator, discriminator_normalized,
-            postal_full_name, sign_name, postal_municipality_name, alt_names,
-            is_number, "number", number_suffix, pr_name,
-            osm_name, rqa_name, oda_name,
-            qo_name, dgeq_odonym_no_sequence, is_in_pr,
-            is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
-            is_in_rqa, note,
-            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
-            rqrr_name, is_in_rqrr
+        SELECT {}
         FROM {}
         WHERE municipality_code = $1
         ORDER BY normalized
         "#,
+        combined_street_columns(""),
         table
     );
 
@@ -546,24 +562,13 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
 
     let query = format!(
         r#"
-        SELECT 
-            id, uuid::TEXT as uuid, municipality_code, borough_code, corrected,
-            normalized, generic, generic_normalized, specific, specific_normalized,
-            determinant, determinant_normalized, orientation, orientation_normalized,
-            discriminator, discriminator_normalized,
-            postal_full_name, sign_name, postal_municipality_name, alt_names,
-            is_number, "number", number_suffix, pr_name,
-            osm_name, rqa_name, oda_name,
-            qo_name, dgeq_odonym_no_sequence, is_in_pr,
-            is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
-            is_in_rqa, note,
-            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
-            rqrr_name, is_in_rqrr
+        SELECT {}
         FROM {}
         WHERE municipality_code IS NULL
         AND is_ignored = true
         ORDER BY normalized
         "#,
+        combined_street_columns(""),
         table
     );
 
@@ -1699,19 +1704,7 @@ pub async fn get_combined_streets_with_keep_action(
 
     let query = format!(
         r#"
-        SELECT DISTINCT
-            s.id, s.uuid::TEXT as uuid, s.municipality_code, s.borough_code, s.corrected,
-            s.normalized, s.generic, s.generic_normalized, s.specific, s.specific_normalized,
-            s.determinant, s.determinant_normalized, s.orientation, s.orientation_normalized,
-            s.discriminator, s.discriminator_normalized,
-            s.postal_full_name, s.sign_name, s.postal_municipality_name, s.alt_names,
-            s.is_number, s."number", s.number_suffix, s.pr_name,
-            s.osm_name, s.rqa_name, s.oda_name,
-            s.qo_name, s.dgeq_odonym_no_sequence, s.is_in_pr,
-            s.is_in_qo, s.is_in_osm, s.is_in_oda, s.is_in_dgeq,
-            s.is_in_rqa, s.note,
-            s.is_ignored, s.ignored_reason, s.is_errored, s.error_reason, s.is_missing_discriminator,
-            s.rqrr_name, s.is_in_rqrr
+        SELECT DISTINCT {}
         FROM {} s
         LEFT JOIN {} v ON s.id = v.combined_street_id
         WHERE s.municipality_code = $1
@@ -1721,7 +1714,9 @@ pub async fn get_combined_streets_with_keep_action(
             /* AND s.is_missing_discriminator IS FALSE */ /* For now we accept with missing discriminators since DGEQ will include the correct postal municipality name */
         ORDER BY s.specific_normalized, s.normalized
         "#,
-        streets_table, validations_table
+        combined_street_columns("s."),
+        streets_table,
+        validations_table
     );
 
     let streets = sqlx::query_as::<_, CombinedStreet>(&query)
@@ -1730,4 +1725,25 @@ pub async fn get_combined_streets_with_keep_action(
         .await?;
 
     Ok(streets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_combined_street_columns() {
+        let cases = [
+            ("", "id", "uuid::TEXT AS uuid", "is_in_rqrr"),
+            ("s.", "s.id", "s.uuid::TEXT AS uuid", "s.is_in_rqrr"),
+        ];
+        for (prefix, first, second, last) in cases {
+            let columns = combined_street_columns(prefix);
+            let columns: Vec<&str> = columns.split(", ").collect();
+            assert_eq!(columns.len(), 43, "prefix {prefix:?}");
+            assert_eq!(columns[0], first, "prefix {prefix:?}");
+            assert_eq!(columns[1], second, "prefix {prefix:?}");
+            assert_eq!(columns[42], last, "prefix {prefix:?}");
+        }
+    }
 }

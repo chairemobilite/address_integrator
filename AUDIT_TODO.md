@@ -25,10 +25,9 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
 
-### 2.2 `combined/queries.rs` (1733 lignes) — cœur du système à découper avant d'ajouter RQA
+### 2.2 `combined/queries.rs` (1749 lignes) — cœur du système à découper avant d'ajouter RQA
 
-La liste des colonnes `CombinedStreet` des `SELECT` est dupliquée 3× (`get_combined_streets_by_municipality`,
-`get_global_ignored_combined_streets`, `get_combined_streets_with_keep_action`). Découpage proposé:
+Découpage proposé:
 
 | Module cible                        | Contenu                                                                     |
 | ----------------------------------- | --------------------------------------------------------------------------- |
