@@ -143,16 +143,20 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
     Ok(())
 }
 
+/// Decision row on a property registry address: source id, civic number, street name, action,
+/// report, reason
+type PrDecisionRow = (
+    String,
+    i32,
+    String,
+    Option<AddressAction>,
+    bool,
+    Option<String>,
+);
+
 /// Decisions on the property registry addresses of the municipality
 pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddressDecisions> {
-    let rows: Vec<(
-        String,
-        i32,
-        String,
-        Option<AddressAction>,
-        bool,
-        Option<String>,
-    )> = sqlx::query_as(&format!(
+    let rows: Vec<PrDecisionRow> = sqlx::query_as(&format!(
         "SELECT source_id, civic_number, source_street_name, action::text, report, reason FROM {} \
          WHERE source = 'pr' AND municipality_code = $1",
         get_full_combined_address_decisions_table()

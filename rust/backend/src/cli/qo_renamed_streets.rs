@@ -14,6 +14,9 @@ use crate::utils::street_names::parse_street;
 const ODONYM_STREET_NAME_SQL: &str =
     "REPLACE(TRIM(CONCAT(COALESCE({t}.generic_part, ''), ' ', COALESCE({t}.specific_part, ''))), ''' ', '''')";
 
+/// (id, corrected name) of the combined streets, by (municipality code, normalized name)
+type CombinedStreetsByKey = HashMap<(i32, String), Vec<(i32, Option<String>)>>;
+
 /// Print, as CSV on stdout, the combined streets whose normalized name matches a desofficialized
 /// odonym of the same municipality, with the official name that replaced it. These streets were
 /// probably renamed and should be reviewed with the street validator (replace or add alternate).
@@ -27,7 +30,7 @@ pub async fn run_qo_renamed_streets_report() -> Result<()> {
     ))
     .fetch_all(&pool)
     .await?;
-    let mut combined_by_key: HashMap<(i32, String), Vec<(i32, Option<String>)>> = HashMap::new();
+    let mut combined_by_key: CombinedStreetsByKey = HashMap::new();
     for row in &combined_rows {
         combined_by_key
             .entry((row.get("municipality_code"), row.get("normalized")))

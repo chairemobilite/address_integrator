@@ -163,19 +163,22 @@ pub async fn process_perfect_matches(
     Ok(new_streets_added)
 }
 
-/// Collect all source-specific street names for a given normalized street name
-pub fn collect_source_names(
-    normalized: &str,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    all_streets_by_data_source: &AllStreetsByDataSource,
-) -> (
+/// Street names of a normalized name in each source
+pub type SourceNames = (
     Option<String>, // property_registry_street
     Option<String>, // openstreetmap_street
     Option<String>, // rqa_street
     Option<String>, // stat_can_oda_street
     Option<String>, // qo_name
     Option<i32>,    // dgeq_odonym_no_sequence
-) {
+);
+
+/// Collect all source-specific street names for a given normalized street name
+pub fn collect_source_names(
+    normalized: &str,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+) -> SourceNames {
     let mut pr_name = None;
     let mut osm_name = None;
     let mut rqa_name = None;
