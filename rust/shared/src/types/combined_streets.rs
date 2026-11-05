@@ -14,6 +14,7 @@ pub struct CombinedStreetSimplified {
 
 /// Combined street record that works for both database insertion and retrieval
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "database", derive(sqlx::FromRow))]
 pub struct CombinedStreet {
     // Auto-generated fields
     pub id: Option<i32>,

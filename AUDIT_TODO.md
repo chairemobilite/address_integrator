@@ -25,18 +25,17 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
 
-### 2.2 `combined/queries.rs` (1807 lignes) — cœur du système à découper avant d'ajouter RQA
+### 2.2 `combined/queries.rs` (1733 lignes) — cœur du système à découper avant d'ajouter RQA
 
-Le mapping `PgRow → CombinedStreet` est dupliqué 3× (L525-567, L604-640, L1761-1797) sans `FromRow`
-ni helper commun. Découpage proposé:
+La liste des colonnes `CombinedStreet` des `SELECT` est dupliquée 3× (`get_combined_streets_by_municipality`,
+`get_global_ignored_combined_streets`, `get_combined_streets_with_keep_action`). Découpage proposé:
 
-| Module cible                        | Contenu                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `combined/streets_crud.rs`          | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized`           |
-| `combined/validations_queries.rs`   | CRUD `CombinedStreetValidation`                                                       |
-| `combined/street_status_queries.rs` | ignore / error / missing_discriminator / clear                                        |
-| `combined/osm_sync_queries.rs`      | sync noms OSM, cleanup validations obsolètes                                          |
-| `combined/row_mappers.rs`           | `fn combined_street_from_row(row: &PgRow) -> CombinedStreet` — **à faire en premier** |
+| Module cible                        | Contenu                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `combined/streets_crud.rs`          | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
+| `combined/validations_queries.rs`   | CRUD `CombinedStreetValidation`                                             |
+| `combined/street_status_queries.rs` | ignore / error / missing_discriminator / clear                              |
+| `combined/osm_sync_queries.rs`      | sync noms OSM, cleanup validations obsolètes                                |
 
 - [ ] `address_queries.rs`: 5 fonctions `fetch_{dgeq,pr,rqa,osm,oda}_addresses` quasi
       identiques — factoriser

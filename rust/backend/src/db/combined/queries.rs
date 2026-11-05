@@ -531,60 +531,10 @@ pub async fn get_combined_streets_by_municipality(
         table
     );
 
-    let rows = sqlx::query(&query)
+    let streets = sqlx::query_as::<_, CombinedStreet>(&query)
         .bind(municipality_code)
         .fetch_all(&pool)
         .await?;
-
-    // Convert rows to CombinedStreet objects
-    let streets = rows
-        .into_iter()
-        .map(|row| CombinedStreet {
-            id: row.get("id"),
-            uuid: row.get("uuid"),
-            municipality_code: row.get("municipality_code"),
-            borough_code: row.get("borough_code"),
-            corrected: row.get("corrected"),
-            normalized: row.get("normalized"),
-            generic: row.get("generic"),
-            generic_normalized: row.get("generic_normalized"),
-            specific: row.get("specific"),
-            specific_normalized: row.get("specific_normalized"),
-            determinant: row.get("determinant"),
-            determinant_normalized: row.get("determinant_normalized"),
-            orientation: row.get("orientation"),
-            orientation_normalized: row.get("orientation_normalized"),
-            discriminator: row.get("discriminator"),
-            discriminator_normalized: row.get("discriminator_normalized"),
-            postal_full_name: row.get("postal_full_name"),
-            sign_name: row.get("sign_name"),
-            postal_municipality_name: row.get("postal_municipality_name"),
-            alt_names: row.get("alt_names"),
-            is_number: row.get("is_number"),
-            number: row.get("number"),
-            number_suffix: row.get("number_suffix"),
-            pr_name: row.get("pr_name"),
-            osm_name: row.get("osm_name"),
-            rqa_name: row.get("rqa_name"),
-            oda_name: row.get("oda_name"),
-            qo_name: row.get("qo_name"),
-            dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
-            is_in_pr: row.get("is_in_pr"),
-            is_in_qo: row.get("is_in_qo"),
-            is_in_osm: row.get("is_in_osm"),
-            is_in_oda: row.get("is_in_oda"),
-            is_in_dgeq: row.get("is_in_dgeq"),
-            is_in_rqa: row.get("is_in_rqa"),
-            rqrr_name: row.get("rqrr_name"),
-            is_in_rqrr: row.get("is_in_rqrr"),
-            note: row.get("note"),
-            is_ignored: row.get("is_ignored"),
-            ignored_reason: row.get("ignored_reason"),
-            is_errored: row.get("is_errored"),
-            error_reason: row.get("error_reason"),
-            is_missing_discriminator: row.get("is_missing_discriminator"),
-        })
-        .collect();
 
     Ok(streets)
 }
@@ -617,56 +567,9 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
         table
     );
 
-    let rows = sqlx::query(&query).fetch_all(&pool).await?;
-
-    let streets = rows
-        .into_iter()
-        .map(|row| CombinedStreet {
-            id: row.get("id"),
-            uuid: row.get("uuid"),
-            municipality_code: row.get("municipality_code"),
-            borough_code: row.get("borough_code"),
-            corrected: row.get("corrected"),
-            normalized: row.get("normalized"),
-            generic: row.get("generic"),
-            generic_normalized: row.get("generic_normalized"),
-            specific: row.get("specific"),
-            specific_normalized: row.get("specific_normalized"),
-            determinant: row.get("determinant"),
-            determinant_normalized: row.get("determinant_normalized"),
-            orientation: row.get("orientation"),
-            orientation_normalized: row.get("orientation_normalized"),
-            discriminator: row.get("discriminator"),
-            discriminator_normalized: row.get("discriminator_normalized"),
-            postal_full_name: row.get("postal_full_name"),
-            sign_name: row.get("sign_name"),
-            postal_municipality_name: row.get("postal_municipality_name"),
-            alt_names: row.get("alt_names"),
-            is_number: row.get("is_number"),
-            number: row.get("number"),
-            number_suffix: row.get("number_suffix"),
-            pr_name: row.get("pr_name"),
-            osm_name: row.get("osm_name"),
-            rqa_name: row.get("rqa_name"),
-            oda_name: row.get("oda_name"),
-            qo_name: row.get("qo_name"),
-            dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
-            is_in_pr: row.get("is_in_pr"),
-            is_in_qo: row.get("is_in_qo"),
-            is_in_osm: row.get("is_in_osm"),
-            is_in_oda: row.get("is_in_oda"),
-            is_in_dgeq: row.get("is_in_dgeq"),
-            is_in_rqa: row.get("is_in_rqa"),
-            rqrr_name: row.get("rqrr_name"),
-            is_in_rqrr: row.get("is_in_rqrr"),
-            note: row.get("note"),
-            is_ignored: row.get("is_ignored"),
-            ignored_reason: row.get("ignored_reason"),
-            is_errored: row.get("is_errored"),
-            error_reason: row.get("error_reason"),
-            is_missing_discriminator: row.get("is_missing_discriminator"),
-        })
-        .collect();
+    let streets = sqlx::query_as::<_, CombinedStreet>(&query)
+        .fetch_all(&pool)
+        .await?;
 
     Ok(streets)
 }
@@ -1821,60 +1724,10 @@ pub async fn get_combined_streets_with_keep_action(
         streets_table, validations_table
     );
 
-    let rows = sqlx::query(&query)
+    let streets = sqlx::query_as::<_, CombinedStreet>(&query)
         .bind(municipality_code)
         .fetch_all(&pool)
         .await?;
-
-    // Convert rows to CombinedStreet objects
-    let streets = rows
-        .into_iter()
-        .map(|row| CombinedStreet {
-            id: row.get("id"),
-            uuid: row.get("uuid"),
-            municipality_code: row.get("municipality_code"),
-            borough_code: row.get("borough_code"),
-            corrected: row.get("corrected"),
-            normalized: row.get("normalized"),
-            generic: row.get("generic"),
-            generic_normalized: row.get("generic_normalized"),
-            specific: row.get("specific"),
-            specific_normalized: row.get("specific_normalized"),
-            determinant: row.get("determinant"),
-            determinant_normalized: row.get("determinant_normalized"),
-            orientation: row.get("orientation"),
-            orientation_normalized: row.get("orientation_normalized"),
-            discriminator: row.get("discriminator"),
-            discriminator_normalized: row.get("discriminator_normalized"),
-            postal_full_name: row.get("postal_full_name"),
-            sign_name: row.get("sign_name"),
-            postal_municipality_name: row.get("postal_municipality_name"),
-            alt_names: row.get("alt_names"),
-            is_number: row.get("is_number"),
-            number: row.get("number"),
-            number_suffix: row.get("number_suffix"),
-            pr_name: row.get("pr_name"),
-            osm_name: row.get("osm_name"),
-            rqa_name: row.get("rqa_name"),
-            oda_name: row.get("oda_name"),
-            qo_name: row.get("qo_name"),
-            dgeq_odonym_no_sequence: row.get("dgeq_odonym_no_sequence"),
-            is_in_pr: row.get("is_in_pr"),
-            is_in_qo: row.get("is_in_qo"),
-            is_in_osm: row.get("is_in_osm"),
-            is_in_oda: row.get("is_in_oda"),
-            is_in_dgeq: row.get("is_in_dgeq"),
-            is_in_rqa: row.get("is_in_rqa"),
-            rqrr_name: row.get("rqrr_name"),
-            is_in_rqrr: row.get("is_in_rqrr"),
-            note: row.get("note"),
-            is_ignored: row.get("is_ignored"),
-            ignored_reason: row.get("ignored_reason"),
-            is_errored: row.get("is_errored"),
-            error_reason: row.get("error_reason"),
-            is_missing_discriminator: row.get("is_missing_discriminator"),
-        })
-        .collect();
 
     Ok(streets)
 }
