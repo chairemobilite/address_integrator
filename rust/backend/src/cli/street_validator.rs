@@ -9,6 +9,7 @@ use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStr
 use crate::cli::street_validation::street_processing::{
     get_keys_to_check, process_perfect_matches,
 };
+use crate::cli::street_validation::streets_iteration::IterationOptions;
 use crate::cli::street_validation::utils::display::{
     display_count_of_streets_by_coverage_and_ignored, display_errored_streets,
     display_ignored_streets, display_municipality_info, display_streets_in_all_sources,
@@ -295,42 +296,42 @@ pub async fn run_street_validator_cli(
     }
 
     // Categorize streets into different sets
-    let NormalizedCategories {
-        to_ignore: normalizeds_to_ignore,
-        to_iterate: normalizeds_to_iterate,
-        to_match_with: normalizeds_to_match_with,
-        with_all_sources: normalizeds_with_all_sources,
-        with_missing_sources: normalizeds_with_missing_sources,
-        with_existing_combined: normalizeds_with_existing_combined,
-    } = categorize_normalizeds(
+    let categories = categorize_normalizeds(
         &all_normalizeds,
         &all_parsed_streets_by_data_source,
         &existing_combined_group,
         stop_at_all_streets,
     );
+    let NormalizedCategories {
+        to_ignore: normalizeds_to_ignore,
+        with_all_sources: normalizeds_with_all_sources,
+        with_missing_sources: normalizeds_with_missing_sources,
+        with_existing_combined: normalizeds_with_existing_combined,
+        ..
+    } = &categories;
 
     // Display count of streets by coverage in data sources + count of ignored streets:
     display_count_of_streets_by_coverage_and_ignored(
-        &normalizeds_with_all_sources,
-        &normalizeds_with_missing_sources,
-        &normalizeds_to_ignore,
+        normalizeds_with_all_sources,
+        normalizeds_with_missing_sources,
+        normalizeds_to_ignore,
         &all_normalizeds,
     );
 
     // Display all normalized street names present in all sources
     display_streets_in_all_sources(
-        &normalizeds_with_all_sources,
-        &normalizeds_with_existing_combined,
+        normalizeds_with_all_sources,
+        normalizeds_with_existing_combined,
     );
 
     // Display all normalized street names missing from at least one source
     display_streets_missing_from_at_least_one_source(
-        &normalizeds_with_missing_sources,
-        &normalizeds_with_existing_combined,
+        normalizeds_with_missing_sources,
+        normalizeds_with_existing_combined,
     );
 
     // Display all normalized street names that are ignored
-    display_ignored_streets(&normalizeds_to_ignore);
+    display_ignored_streets(normalizeds_to_ignore);
 
     // Get errored streets for display
     let normalizeds_errored: HashSet<String> = existing_combined_group
@@ -361,7 +362,7 @@ pub async fn run_street_validator_cli(
     println!();
     if !normalizeds_with_all_sources.is_empty() && !stop_at_all_streets {
         process_perfect_matches(
-            &normalizeds_with_all_sources,
+            normalizeds_with_all_sources,
             &all_parsed_streets_by_data_source,
             &all_streets_by_data_source,
             municipality_code,
@@ -380,20 +381,16 @@ pub async fn run_street_validator_cli(
 
     // Analyse/validate data and display results and stats
     super::street_validation::streets_iteration::iterate_for_validation(
-        &normalizeds_to_ignore,
-        &normalizeds_to_iterate,
-        &normalizeds_to_match_with,
-        &normalizeds_with_all_sources,
-        &normalizeds_with_missing_sources,
-        &normalizeds_with_existing_combined,
-        &all_normalizeds,
+        &categories,
         &all_streets_by_data_source,
         &all_parsed_streets_by_data_source,
         municipality_code,
         &selected_municipality.name,
         &mut existing_combined_group,
-        stop_at_all_streets,
-        start_at,
+        &IterationOptions {
+            stop_at_all_streets,
+            start_at,
+        },
     )
     .await
     .context("Error analyzing street names")?;

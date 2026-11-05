@@ -9,6 +9,7 @@ use crate::cli::street_validation::actions::menu::{
 use crate::cli::street_validation::combine_data_manager::{
     get_combined_group_for_municipality, CombinedStreetGroup,
 };
+use crate::cli::street_validation::helpers::NormalizedCategories;
 use crate::cli::street_validation::helpers::{
     calculate_potential_matches, get_osm_alt_names, get_sources_for_normalized,
 };
@@ -21,23 +22,43 @@ use crate::cli::street_validation::utils::display::{
     address_counts_text, display_potential_matches, display_search_links, display_street_components,
 };
 
+/// How the street validator iterates over the streets
+pub struct IterationOptions {
+    /// Show all the streets, including the ignored and validated ones (otherwise only the streets to
+    /// validate)
+    pub stop_at_all_streets: bool,
+    /// With `stop_at_all_streets`, skip the streets whose specific part starts before this letter
+    pub start_at: Option<char>,
+}
+
 /// Analyze street names and display results with interactive prompts
 pub async fn iterate_for_validation(
-    _normalizeds_to_ignore: &HashSet<String>,
-    normalizeds_to_iterate: &HashSet<String>,
-    normalizeds_to_match_with: &HashSet<String>,
-    normalizeds_with_all_sources: &HashSet<String>,
-    normalizeds_with_missing_sources: &HashSet<String>,
-    normalizeds_with_existing_combined: &HashSet<String>,
-    all_normalizeds: &HashSet<String>,
+    categories: &NormalizedCategories,
     all_streets_by_data_source: &AllStreetsByDataSource,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     municipality_code: i32,
     municipality_name: &str,
     existing_combined_group: &mut CombinedStreetGroup,
-    stop_at_all_streets: bool,
-    start_at: Option<char>,
+    options: &IterationOptions,
 ) -> Result<()> {
+    let NormalizedCategories {
+        to_iterate: normalizeds_to_iterate,
+        to_match_with: normalizeds_to_match_with,
+        with_all_sources: normalizeds_with_all_sources,
+        with_missing_sources: normalizeds_with_missing_sources,
+        with_existing_combined: normalizeds_with_existing_combined,
+        ..
+    } = categories;
+    let IterationOptions {
+        stop_at_all_streets,
+        start_at,
+    } = *options;
+    // All the normalized names of the sources
+    let all_normalizeds = &all_parsed_streets_by_data_source
+        .values()
+        .flat_map(|streets| streets.keys().cloned())
+        .collect::<HashSet<String>>();
+
     // Import the categorize function to recalculate iteration list
     use crate::cli::street_validation::helpers::categorize_normalizeds;
 
