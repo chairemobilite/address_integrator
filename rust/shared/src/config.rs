@@ -294,7 +294,7 @@ pub static SORTED_STREET_DETERMINANTS: Lazy<Vec<(&'static str, &'static str)>> =
         .collect();
 
     // Sort by key length in descending order
-    determinants.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    determinants.sort_by_key(|d| std::cmp::Reverse(d.0.len()));
     determinants
 });
 
@@ -1009,23 +1009,23 @@ mod tests {
 
         // Test default (false) - TEST_MODE not set
         // Since init() uses call_once(), it won't run again, so TEST_MODE stays removed
-        assert_eq!(is_test_mode(), false);
+        assert!(!is_test_mode());
 
         // Test true
         env::set_var("TEST_MODE", "true");
-        assert_eq!(is_test_mode(), true);
+        assert!(is_test_mode());
 
         // Test TRUE (case insensitive)
         env::set_var("TEST_MODE", "TRUE");
-        assert_eq!(is_test_mode(), true);
+        assert!(is_test_mode());
 
         // Test false
         env::set_var("TEST_MODE", "false");
-        assert_eq!(is_test_mode(), false);
+        assert!(!is_test_mode());
 
         // Test other values (should be false)
         env::set_var("TEST_MODE", "1");
-        assert_eq!(is_test_mode(), false);
+        assert!(!is_test_mode());
 
         // Restore original values
         match original_value {
