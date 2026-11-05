@@ -369,21 +369,24 @@ impl CanadaPostClient {
                         };
 
                     // Create cache entry for successful response
-                    let cache_entry = CanadaPostCacheEntry::from_successful_response(
-                        formatted_address.to_string(),
-                        input_postal_code.map(|s| s.to_string()),
-                        input_civic_number,
-                        input_civic_suffix.map(|s| s.to_string()),
-                        response.street_address.clone(),
-                        response.full_description.clone(),
-                        false, // Will be updated after validation
+                    let cache_entry = CanadaPostCacheEntry {
+                        cp_response_text: response.street_address.clone(),
+                        cp_response_description: response.full_description.clone(),
+                        is_valid_match: false, // Will be updated after validation
                         cp_civic_number,
                         cp_civic_suffix,
-                        response.postal_code.clone(),
-                        response.municipality.clone(),
-                        response.province.clone(),
-                        api_call_time_ms,
-                    );
+                        cp_postal_code: response.postal_code.clone(),
+                        cp_municipality: response.municipality.clone(),
+                        cp_province: response.province.clone(),
+                        api_success: true,
+                        ..CanadaPostCacheEntry::for_input(
+                            formatted_address.to_string(),
+                            input_postal_code.map(|s| s.to_string()),
+                            input_civic_number,
+                            input_civic_suffix.map(|s| s.to_string()),
+                            api_call_time_ms,
+                        )
+                    };
 
                     // Save to cache (don't wait for result to avoid slowing down validation)
                     tokio::spawn(async move {

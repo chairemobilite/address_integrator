@@ -39,53 +39,13 @@ pub struct CanadaPostCacheEntry {
 }
 
 impl CanadaPostCacheEntry {
-    /// Create a new cache entry from a successful Canada Post API response
-    pub fn from_successful_response(
+    /// Cache entry of a Canada Post API call for the input address, without response: the
+    /// response fields are set by the caller for a successful call (`api_success`)
+    pub fn for_input(
         input_address: String,
         input_postal_code: Option<String>,
         input_civic_number: i32,
         input_civic_suffix: Option<String>,
-        cp_response_text: Option<String>,
-        cp_response_description: Option<String>,
-        is_valid_match: bool,
-        cp_civic_number: Option<i32>,
-        cp_civic_suffix: Option<String>,
-        cp_postal_code: Option<String>,
-        cp_municipality: Option<String>,
-        cp_province: Option<String>,
-        response_time_ms: Option<i32>,
-    ) -> Self {
-        Self {
-            id: None,
-            uuid: None,
-            input_address,
-            input_postal_code,
-            input_civic_number,
-            input_civic_suffix,
-            cp_response_text,
-            cp_response_description,
-            is_valid_match,
-            cp_civic_number,
-            cp_civic_suffix,
-            cp_postal_code,
-            cp_municipality,
-            cp_province,
-            api_success: true,
-            api_error_message: None,
-            api_response_time_ms: response_time_ms,
-            cached_at: None,    // Will be set by database
-            last_used_at: None, // Will be set by database
-            use_count: 1,
-        }
-    }
-
-    /// Create a new cache entry from a failed Canada Post API call
-    pub fn from_failed_response(
-        input_address: String,
-        input_postal_code: Option<String>,
-        input_civic_number: i32,
-        input_civic_suffix: Option<String>,
-        error_message: String,
         response_time_ms: Option<i32>,
     ) -> Self {
         Self {
@@ -104,11 +64,32 @@ impl CanadaPostCacheEntry {
             cp_municipality: None,
             cp_province: None,
             api_success: false,
-            api_error_message: Some(error_message),
+            api_error_message: None,
             api_response_time_ms: response_time_ms,
             cached_at: None,    // Will be set by database
             last_used_at: None, // Will be set by database
             use_count: 1,
+        }
+    }
+
+    /// Create a new cache entry from a failed Canada Post API call
+    pub fn from_failed_response(
+        input_address: String,
+        input_postal_code: Option<String>,
+        input_civic_number: i32,
+        input_civic_suffix: Option<String>,
+        error_message: String,
+        response_time_ms: Option<i32>,
+    ) -> Self {
+        Self {
+            api_error_message: Some(error_message),
+            ..Self::for_input(
+                input_address,
+                input_postal_code,
+                input_civic_number,
+                input_civic_suffix,
+                response_time_ms,
+            )
         }
     }
 
