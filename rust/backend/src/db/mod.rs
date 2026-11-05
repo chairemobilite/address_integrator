@@ -73,6 +73,7 @@ pub mod combined {
     pub mod matched_address_attributes;
     pub mod matched_addresses;
     pub mod missing_rqa_units;
+    pub mod osm_sync_queries;
     pub mod property_registry_matching_helpers;
     pub mod queries;
     pub mod reset;

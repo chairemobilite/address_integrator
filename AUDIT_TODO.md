@@ -25,14 +25,13 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
 
-### 2.2 `combined/queries.rs` (817 lignes) — cœur du système à découper avant d'ajouter RQA
+### 2.2 `combined/queries.rs` (457 lignes) — cœur du système à découper avant d'ajouter RQA
 
 Découpage proposé:
 
-| Module cible                   | Contenu                                                                     |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| `combined/streets_crud.rs`     | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
-| `combined/osm_sync_queries.rs` | sync noms OSM, cleanup validations obsolètes                                |
+| Module cible               | Contenu                                                                     |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `combined/streets_crud.rs` | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
 
 ### 2.7 Couverture de tests — trous principaux
 
@@ -57,7 +56,7 @@ Découpage proposé:
       `sort_by` → `sort_by_key`
 - [ ] `cli/import_common.rs` — `.to_string()` inutile dans `.template(...)`
 - [ ] Doc comments: ligne vide après un doc comment (`db/mod.rs`, `db/combined/connection.rs`),
-      élément de liste non indenté (`db/combined/queries.rs`)
+      élément de liste non indenté (`db/combined/osm_sync_queries.rs`)
 - [ ] `shared/src/types` — `OsmId::to_string` inhérent → `impl Display`;
       `CombinedStreetValidationType::from_str` inhérent → `impl FromStr`
 - [ ] `street_validation/models.rs` — constante avec mutabilité intérieure

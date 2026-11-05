@@ -210,8 +210,10 @@ pub async fn run_street_validator_cli(
             "{}",
             "Updating OpenStreetMap data in combined streets...".cyan()
         );
-        match crate::db::combined::queries::update_osm_names_in_combined_streets(municipality_code)
-            .await
+        match crate::db::combined::osm_sync_queries::update_osm_names_in_combined_streets(
+            municipality_code,
+        )
+        .await
         {
             Ok((updated, cleared)) => {
                 if updated > 0 || cleared > 0 {
@@ -242,7 +244,9 @@ pub async fn run_street_validator_cli(
         "{}",
         "Checking for obsolete OSM validation records...".cyan()
     );
-    match crate::db::combined::queries::cleanup_obsolete_osm_validations(municipality_code).await {
+    match crate::db::combined::osm_sync_queries::cleanup_obsolete_osm_validations(municipality_code)
+        .await
+    {
         Ok(deleted_count) => {
             if deleted_count > 0 {
                 println!(
