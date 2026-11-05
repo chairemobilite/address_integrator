@@ -5,9 +5,11 @@ mod common;
 // (<code> * 100 + n), deleted before and after the test:
 // - test_fetch_streets_by_municipality_code: 98731, and 98734 for an odonym of another municipality
 // - test_reported_differences: 98733
+// - test_import_quebec_odonyms: 98741 (import), 98742 (dry run)
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test quebec_odonyms_integration_tests
 
+use backend::cli::import_quebec_odonyms::{import_quebec_odonyms, ImportQuebecOdonymsOptions};
 use backend::db::quebec_odonyms::connection::{
     get_full_desofficialized_table, get_full_official_table,
 };
@@ -175,4 +177,103 @@ async fn test_reported_differences() {
     assert_eq!(replaced.len(), 1);
     assert_eq!(replaced[0].note.as_deref(), Some("Two sectors"));
     assert!(deleted.is_empty());
+}
+
+/// Header of the official odonyms CSV file of Toponymie Québec
+const OFFICIAL_CSV_HEADER: &str = "Identifiant,Toponyme,Numero_MTQ,Type_entite,Code_geographique,Municipalite,Designation,Code_geographique_avant_fusion,Municipalite_avant_fusion,Designation_avant_fusion,Date_decision,Date_parution,Origine_linguistique,Partie_specifique,Partie_generique,Sexe";
+
+/// Header of the desofficialized odonyms CSV file of Toponymie Québec
+const DESOFFICIALIZED_CSV_HEADER: &str = "Identifiant,Ancien_nom_officiel,Identifiant_du_nom_officiel,Nom_officiel,Type_entite,Code_geographique,Municipalite,Designation,Code_geographique_avant_fusion,Municipalite_avant_fusion,Designation_avant_fusion,Date_decision,Origine_linguistique,Partie_specifique,Partie_generique,Sexe";
+
+#[tokio::test]
+async fn test_import_quebec_odonyms() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+
+    // (municipality code, dry run)
+    let cases = [(98741, false), (98742, true)];
+    for (code, dry_run) in cases {
+        delete_odonyms(&pool, code).await;
+        let id = code * 100;
+        let official = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(
+            official.path(),
+            format!(
+                "{OFFICIAL_CSV_HEADER}\n\
+                 {},Chemin du Lac,,Chemin,{code},Test,Municipalité,,Saint-Alban,,2001-02-03,2001-03-04,,du Lac,Chemin,\n\
+                 {},Chemin du Lac,,Chemin,{code},Test,Municipalité,,Deschambault,,2001-02-03,,,du Lac,Chemin,\n",
+                id,
+                id + 1
+            ),
+        )
+        .unwrap();
+        let desofficialized = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(
+            desofficialized.path(),
+            format!(
+                "{DESOFFICIALIZED_CSV_HEADER}\n\
+                 {},Chemin du Petit-Lac,{id},Chemin du Lac,Chemin,{code},Test,Municipalité,,,,1999-01-02,,du Petit-Lac,Chemin,\n",
+                id + 2
+            ),
+        )
+        .unwrap();
+
+        let result = import_quebec_odonyms(ImportQuebecOdonymsOptions {
+            official_file: official.path().to_str().unwrap().to_string(),
+            desofficialized_file: desofficialized.path().to_str().unwrap().to_string(),
+            batch_size: 1,
+            dry_run,
+            // Truncating would empty the tables of the other tests running in parallel
+            truncate: false,
+            skip_db: false,
+        })
+        .await;
+        let streets = fetch_streets_by_municipality_code(code).await.unwrap();
+        let desofficialized_names: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT former_official_name FROM {} WHERE code_int = $1",
+            get_full_desofficialized_table()
+        ))
+        .bind(code)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        // The empty publication date is imported as NULL
+        let publication_dates: Vec<Option<String>> = sqlx::query_scalar(&format!(
+            "SELECT publication_date::text FROM {} WHERE code_int = $1 ORDER BY id",
+            get_full_official_table()
+        ))
+        .bind(code)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        delete_odonyms(&pool, code).await;
+
+        assert!(result.is_ok(), "dry run {dry_run}: {:?}", result.err());
+        let mut names: Vec<&str> = streets
+            .iter()
+            .map(|street| street.street_name.as_str())
+            .collect();
+        names.sort();
+        if dry_run {
+            assert!(names.is_empty() && desofficialized_names.is_empty());
+        } else {
+            // Imported in batches of one row: both rows of the duplicated name get their discriminator
+            assert_eq!(
+                names,
+                vec![
+                    "Chemin du Lac (Deschambault)",
+                    "Chemin du Lac (Saint-Alban)"
+                ]
+            );
+            assert_eq!(
+                desofficialized_names,
+                vec!["Chemin du Petit-Lac".to_string()]
+            );
+            assert_eq!(
+                publication_dates,
+                vec![Some("2001-03-04".to_string()), None]
+            );
+        }
+    }
+    pool.close().await;
 }
