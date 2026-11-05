@@ -51,14 +51,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): structs d'options et
       alias de types, au fil des modifications de ces fonctions
 
-### 3.3 Documentation désynchronisée
-
-- [ ] `Methodology-Addresses.md` / `.fr.md` parlent d'une "Ignored streets table" / "Table des rues
-      ignorées" alors que ce sont des flags `is_ignored` sur les tables existantes
-- [ ] Typos: `Methodology-Addresses.md` ("publicy"), `2025_008_createCombinedAddressesTables.ts`
-      (caractère parasite dans un commentaire) et nom de join table mal orthographié
-      (`prIdProvincs…`)
-
 ### 3.4 Autres
 
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs

@@ -135,7 +135,7 @@ export const up = async function (knex: Knex): Promise<void> {
             .inTable(`${odaSchema}.${odaTable}`)
             .onDelete('SET NULL');
 
-        // Canada Post data (no FK as we don't have a Canada Post table yet)à
+        // Canada Post data (no FK as we don't have a Canada Post table yet)
         table.string('canada_post_id').nullable(); // we may have to pay to get detail address data including id
         table.string('canada_post_full_address').nullable();
 

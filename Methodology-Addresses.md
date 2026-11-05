@@ -10,7 +10,7 @@ OpenStreetMap) are described in [Methodology-StreetNames.md](Methodology-StreetN
 ### Primary Sources
 
 1. **DGEQ (Directeur général des élections)**
-   Contains all residential and non-residential addresses no matter if there is an elector residing there or not, with unique unit/apartment numbers, civic number, street name, postal code, municipality code and postal municipality name (could differ from official municipality name). Not yet publicy available.
+   Contains all residential and non-residential addresses no matter if there is an elector residing there or not, with unique unit/apartment numbers, civic number, street name, postal code, municipality code and postal municipality name (could differ from official municipality name). Not yet publicly available.
 
 2. **Rôle foncier (Property Registry)**
    Sourced from Données ouvertes Québec, the enhanced version by Chaire Mobilité, Polytechnique Montréal provides property-level address data stored in PostGIS and is required.
