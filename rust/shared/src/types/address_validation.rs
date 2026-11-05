@@ -587,7 +587,9 @@ mod tests {
 
     #[test]
     fn meets_save_criteria_requires_rqa_exact_pr_and_aligned() {
-        let cases: [(&[&str], Option<i32>, Option<bool>, bool); 5] = [
+        /// (sources, unit, PR geography aligned on the entrance, expected save criteria met)
+        type Case<'a> = (&'a [&'a str], Option<i32>, Option<bool>, bool);
+        let cases: [Case; 5] = [
             (&["RQA", "Property Registry"], None, Some(true), true),
             (&["RQA", "Property Registry"], None, Some(false), false),
             (&["RQA", "Property Registry"], None, None, false),

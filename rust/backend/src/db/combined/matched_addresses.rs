@@ -798,13 +798,15 @@ mod tests {
             HashMap::from([("route 199 (fatima)".to_string(), "route 199".to_string())]);
         let pr = address("route 199 (fatima)", 371, true);
         use Unmatched::*;
-        let cases: Vec<(
-            &str,
+        /// (name, all property registry addresses, RQA addresses, DGEQ addresses, expected match)
+        type Case<'a> = (
+            &'a str,
             Vec<KeyedAddress>,
             Vec<KeyedAddress>,
             Vec<KeyedAddress>,
             Result<bool, Unmatched>,
-        )> = vec![
+        );
+        let cases: Vec<Case> = vec![
             (
                 "not in RQA",
                 vec![pr.clone()],

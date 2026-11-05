@@ -214,7 +214,13 @@ mod tests {
     #[test]
     fn test_spelling_matches() {
         // (description, OSM names, property registry names, expected matches)
-        let cases: [(&str, &[&str], &[&str], &[(&str, &str)]); 10] = [
+        type Case<'a> = (
+            &'a str,
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a [(&'a str, &'a str)],
+        );
+        let cases: [Case; 10] = [
             (
                 "hyphens instead of spaces",
                 &["Chemin de la Gravel Point"],

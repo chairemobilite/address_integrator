@@ -271,7 +271,14 @@ mod tests {
     #[test]
     fn test_discriminator_ambiguous_keys() {
         // (RQRR names, other source, its names, keys with a near OSM base, expected normalized names)
-        let cases: Vec<(Vec<&str>, &str, Vec<&str>, Vec<&str>, Vec<&str>)> = vec![
+        type Case<'a> = (
+            Vec<&'a str>,
+            &'a str,
+            Vec<&'a str>,
+            Vec<&'a str>,
+            Vec<&'a str>,
+        );
+        let cases: Vec<Case> = vec![
             (
                 vec!["Chemin Massé"],
                 "Property Registry",

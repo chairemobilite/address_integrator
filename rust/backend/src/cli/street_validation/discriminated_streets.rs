@@ -94,7 +94,9 @@ mod tests {
 
     #[test]
     fn test_spread_to_discriminated() {
-        let cases: [(&str, &[&str], &[&str], &[&str]); 4] = [
+        /// (description, RQRR names, property registry names, expected property registry normalized names)
+        type Case<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str]);
+        let cases: [Case; 4] = [
             (
                 "moved to each RQRR street with a discriminator",
                 &["Chemin Boudreau (Havre-Aubert)", "Chemin Boudreau (Fatima)"],

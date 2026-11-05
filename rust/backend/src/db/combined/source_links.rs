@@ -334,7 +334,9 @@ mod tests {
 
     #[test]
     fn test_auto_link() {
-        let cases: Vec<(&str, Vec<(i32, f64)>, Option<(i32, f64)>)> = vec![
+        /// (name, (section id, distance) sorted by distance, expected automatic link)
+        type Case<'a> = (&'a str, Vec<(i32, f64)>, Option<(i32, f64)>);
+        let cases: Vec<Case> = vec![
             ("no section", vec![], None),
             ("single near section", vec![(1, 50.0)], Some((1, 50.0))),
             ("single section too far", vec![(1, 250.0)], None),
