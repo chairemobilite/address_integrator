@@ -27,10 +27,7 @@ pub fn get_sources_for_normalized(
 /// Returns 100.0 if numbers match exactly, 0.0 if they don't match, or 0.0 if either doesn't have a number
 pub fn calculate_number_similarity(street1: &ParsedStreet, street2: &ParsedStreet) -> i16 {
     match (street1.number, street2.number) {
-        (Some(num1), Some(num2))
-            if num1 == num2 => {
-                100
-            }
+        (Some(num1), Some(num2)) if num1 == num2 => 100,
         _ => 0,
     }
 }

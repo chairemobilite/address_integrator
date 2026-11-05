@@ -316,9 +316,7 @@ impl UniqueAddress {
         format!(
             "{}-{}-{}-{}",
             self.civic_number,
-            self.unit_number
-                .map(|u| u.to_string())
-                .unwrap_or_default(),
+            self.unit_number.map(|u| u.to_string()).unwrap_or_default(),
             self.civic_number_suffix.as_deref().unwrap_or(""),
             self.normalized_street_name
         )

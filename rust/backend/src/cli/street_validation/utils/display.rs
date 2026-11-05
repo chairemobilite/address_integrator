@@ -264,9 +264,8 @@ pub fn display_streets_in_all_sources(
     normalizeds_with_all_sources: &HashSet<String>,
     normalizeds_with_existing_combined: &HashSet<String>,
 ) {
-    let mut sorted_normalizeds_with_all_sources: Vec<String> = normalizeds_with_all_sources
-        .iter().cloned()
-        .collect();
+    let mut sorted_normalizeds_with_all_sources: Vec<String> =
+        normalizeds_with_all_sources.iter().cloned().collect();
     sorted_normalizeds_with_all_sources.sort();
 
     if !normalizeds_with_all_sources.is_empty() {
@@ -292,9 +291,8 @@ pub fn display_streets_missing_from_at_least_one_source(
     normalizeds_with_missing_sources: &HashSet<String>,
     normalizeds_with_existing_combined: &HashSet<String>,
 ) {
-    let mut sorted_normalizeds_with_missing_sources: Vec<String> = normalizeds_with_missing_sources
-        .iter().cloned()
-        .collect();
+    let mut sorted_normalizeds_with_missing_sources: Vec<String> =
+        normalizeds_with_missing_sources.iter().cloned().collect();
     sorted_normalizeds_with_missing_sources.sort();
 
     if !normalizeds_with_missing_sources.is_empty() {

@@ -23,7 +23,8 @@ pub fn export_to_csv(
     pr_writer.write_record(["original_name", "normalized"])?;
     for parsed_street in all_parsed_streets_by_data_source
         .get("Property Registry")
-        .unwrap_or(&HashMap::new()).values()
+        .unwrap_or(&HashMap::new())
+        .values()
     {
         pr_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
@@ -37,7 +38,8 @@ pub fn export_to_csv(
     odonym_writer.write_record(["original_name", "normalized"])?;
     for parsed_street in all_parsed_streets_by_data_source
         .get("Quebec Odonyms")
-        .unwrap_or(&HashMap::new()).values()
+        .unwrap_or(&HashMap::new())
+        .values()
     {
         odonym_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
@@ -48,7 +50,8 @@ pub fn export_to_csv(
     osm_writer.write_record(["original_name", "normalized"])?;
     for parsed_street in all_parsed_streets_by_data_source
         .get("OpenStreetMap")
-        .unwrap_or(&HashMap::new()).values()
+        .unwrap_or(&HashMap::new())
+        .values()
     {
         osm_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
@@ -60,7 +63,8 @@ pub fn export_to_csv(
     stat_can_oda_writer.write_record(["original_name", "normalized"])?;
     for parsed_street in all_parsed_streets_by_data_source
         .get("Statistics Canada ODA")
-        .unwrap_or(&HashMap::new()).values()
+        .unwrap_or(&HashMap::new())
+        .values()
     {
         stat_can_oda_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }
@@ -71,7 +75,8 @@ pub fn export_to_csv(
     dgeq_writer.write_record(["original_name", "normalized"])?;
     for parsed_street in all_parsed_streets_by_data_source
         .get("DGEQ")
-        .unwrap_or(&HashMap::new()).values()
+        .unwrap_or(&HashMap::new())
+        .values()
     {
         dgeq_writer.write_record([&parsed_street.original, &parsed_street.normalized])?;
     }

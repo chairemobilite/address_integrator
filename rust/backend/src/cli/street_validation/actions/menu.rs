@@ -480,12 +480,11 @@ pub async fn process_custom_street_edit_action(
                                 println!("\n  {} Cancelled", "↩️".yellow());
                                 break Ok("cancel".to_string());
                             }
-                            KeyCode::Backspace
-                                if !action_input.is_empty() => {
-                                    action_input.pop();
-                                    print!("\x08 \x08"); // Backspace, space, backspace
-                                    io::stdout().flush()?;
-                                }
+                            KeyCode::Backspace if !action_input.is_empty() => {
+                                action_input.pop();
+                                print!("\x08 \x08"); // Backspace, space, backspace
+                                io::stdout().flush()?;
+                            }
                             _ => {} // Ignore other keys
                         }
                     }

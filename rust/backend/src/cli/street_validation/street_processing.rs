@@ -72,9 +72,8 @@ pub async fn process_perfect_matches(
         normalizeds_with_all_sources.len()
     );
 
-    let mut sorted_normalizeds_with_all_sources: Vec<String> = normalizeds_with_all_sources
-        .iter().cloned()
-        .collect();
+    let mut sorted_normalizeds_with_all_sources: Vec<String> =
+        normalizeds_with_all_sources.iter().cloned().collect();
     sorted_normalizeds_with_all_sources.sort();
 
     let mut new_streets_added = 0;

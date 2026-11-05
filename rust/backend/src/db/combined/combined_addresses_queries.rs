@@ -218,9 +218,7 @@ pub async fn get_existing_high_quality_addresses_for_municipality(
         let key = format!(
             "{}-{}-{}-{}",
             civic_number,
-            unit_number
-                .map(|u| u.to_string())
-                .unwrap_or_default(),
+            unit_number.map(|u| u.to_string()).unwrap_or_default(),
             civic_number_suffix.as_deref().unwrap_or(""),
             combined_street_id
         );
@@ -354,9 +352,7 @@ pub fn existing_combined_key(addr: &UniqueAddress, combined_street_id: i32) -> S
     format!(
         "{}-{}-{}-{}",
         addr.civic_number,
-        addr.unit_number
-            .map(|u| u.to_string())
-            .unwrap_or_default(),
+        addr.unit_number.map(|u| u.to_string()).unwrap_or_default(),
         addr.civic_number_suffix.as_deref().unwrap_or(""),
         combined_street_id
     )
