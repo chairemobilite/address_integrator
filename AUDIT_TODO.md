@@ -18,12 +18,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ## 3. 🟡 Mineur
 
-### 3.1 Clippy (`cargo clippy --workspace --all-targets --all-features`)
-
-- [ ] `too_many_arguments` (CLI de validation des rues, `cli/osm/`, `combined/street_status_queries.rs`,
-      `canada_post_cache.rs`) et `type_complexity` (surtout des `cases` de tests): structs d'options et
-      alias de types, au fil des modifications de ces fonctions
-
 ### 3.4 Autres
 
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs
