@@ -25,14 +25,13 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
       `parse_addresses.rs`, `geojson.rs`, `db_streets.rs`, `db_addresses.rs`, `db_delete.rs`,
       `import.rs` (orchestration courte)
 
-### 2.2 `combined/queries.rs` (1749 lignes) — cœur du système à découper avant d'ajouter RQA
+### 2.2 `combined/queries.rs` (1359 lignes) — cœur du système à découper avant d'ajouter RQA
 
 Découpage proposé:
 
 | Module cible                        | Contenu                                                                     |
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | `combined/streets_crud.rs`          | `insert/upsert_combined`, `get_combined_*`, `delete_combined_by_normalized` |
-| `combined/validations_queries.rs`   | CRUD `CombinedStreetValidation`                                             |
 | `combined/street_status_queries.rs` | ignore / error / missing_discriminator / clear                              |
 | `combined/osm_sync_queries.rs`      | sync noms OSM, cleanup validations obsolètes                                |
 

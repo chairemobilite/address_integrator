@@ -7,9 +7,11 @@ use shared::types::CombinedStreet;
 use std::collections::HashMap;
 
 use crate::db::combined::queries::{
-    get_combined_streets_by_municipality, get_global_ignored_combined_streets,
-    get_validations_simplified_by_old_normalized_by_municipality, upsert_combined,
-    upsert_street_ignored_globally, upsert_validation,
+    get_combined_streets_by_municipality, get_global_ignored_combined_streets, upsert_combined,
+    upsert_street_ignored_globally,
+};
+use crate::db::combined::validations_queries::{
+    get_validations_simplified_by_old_normalized_by_municipality, upsert_validation,
 };
 use crate::utils::street_names::parse_street;
 
@@ -436,7 +438,7 @@ pub async fn delete_existing_street_data(normalized: &str, municipality_code: i3
     );
 
     // Delete from combined_street_validations first (due to foreign key constraints)
-    match crate::db::combined::queries::delete_validations_by_old_normalized(
+    match crate::db::combined::validations_queries::delete_validations_by_old_normalized(
         normalized,
         municipality_code,
     )

@@ -79,6 +79,7 @@ pub mod combined {
     pub mod source_links;
     pub mod split_streets;
     pub mod validation_summaries;
+    pub mod validations_queries;
 }
 
 // Global singleton pool for production use
