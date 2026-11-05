@@ -44,7 +44,7 @@ socketioxide = "0.18.7"
 [dev-dependencies]
 tempfile = "3.27.0"
 mockall = "0.15.0"
-serde_yaml = "0.9.34+deprecated"
+serde_yaml = "0.9.34"
 testcontainers = "0.28.0"
 pretty_assertions = "1.4.1"
 tokio-test = "0.4.6"
