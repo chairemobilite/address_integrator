@@ -2,6 +2,7 @@
 //! and insert them by batch
 
 use anyhow::{Context, Result};
+use serde_json::Value;
 use shared::types::openstreetmap_addresses::DbOpenStreetMapAddressRecord;
 use sqlx::{Pool, Postgres, Transaction};
 use std::fs::File;
@@ -10,6 +11,34 @@ use std::io::Write;
 use crate::cli::import_common::create_progress_bar;
 use crate::cli::osm::address_records::{create_address_record, parse_housenumber_and_units};
 use crate::db::openstreetmap::municipality_polygon::points_in_municipality;
+
+/// OSM entrance node with an address, as needed to create its address records
+struct EntranceNode<'a> {
+    id: i64,
+    lat: f64,
+    lon: f64,
+    tags: &'a serde_json::Map<String, Value>,
+}
+
+/// Whether the Overpass element is a node with a housenumber, a street and an entrance tag
+fn is_address_entrance(element: &Value) -> bool {
+    element["type"].as_str().unwrap_or("") == "node"
+        && element["tags"]["addr:housenumber"].is_string()
+        && element["tags"]["addr:street"].is_string()
+        && (element["tags"]["entrance"].is_string()
+            || element["tags"]["routing:entrance"].is_string())
+}
+
+/// The entrance node, `None` when its id or coordinates are missing (it is skipped rather than
+/// imported as `node/0` at (0, 0))
+fn entrance_node(element: &Value) -> Option<EntranceNode<'_>> {
+    Some(EntranceNode {
+        id: element["id"].as_i64()?,
+        lat: element["lat"].as_f64()?,
+        lon: element["lon"].as_f64()?,
+        tags: element["tags"].as_object()?,
+    })
+}
 
 /// Process addresses data from OSM Overpass API
 pub(crate) async fn process_addresses_data(
@@ -51,27 +80,20 @@ pub(crate) async fn process_addresses_data(
     println!("Found {} OSM elements in response", elements.len());
 
     // Extract nodes with address tags
-    let mut addresses: Vec<&serde_json::Value> = elements
-        .iter()
-        .filter(|e| {
-            e["type"].as_str().unwrap_or("") == "node"
-                && e["tags"]["addr:housenumber"].is_string()
-                && e["tags"]["addr:street"].is_string()
-                && (e["tags"]["entrance"].is_string() || e["tags"]["routing:entrance"].is_string())
-        })
-        .collect();
+    let entrances: Vec<&Value> = elements.iter().filter(|e| is_address_entrance(e)).collect();
+    let mut addresses: Vec<EntranceNode> =
+        entrances.iter().filter_map(|e| entrance_node(e)).collect();
+    let incomplete_count = entrances.len() - addresses.len();
+    if incomplete_count > 0 {
+        println!(
+            "Warning: skipped {} address entrances without id or coordinates",
+            incomplete_count
+        );
+    }
 
     // The rings sent to Overpass are buffered and have no holes: keep the entrances within the exact boundary
     if let Some(code) = municipality_code {
-        let points: Vec<(f64, f64)> = addresses
-            .iter()
-            .map(|e| {
-                (
-                    e["lon"].as_f64().unwrap_or(0.0),
-                    e["lat"].as_f64().unwrap_or(0.0),
-                )
-            })
-            .collect();
+        let points: Vec<(f64, f64)> = addresses.iter().map(|node| (node.lon, node.lat)).collect();
         let mut inside = points_in_municipality(&points, code).await?.into_iter();
         addresses.retain(|_| inside.next().unwrap_or(false));
     }
@@ -108,7 +130,7 @@ pub(crate) async fn process_addresses_data(
     if let Some(tx) = transaction.as_mut() {
         let osm_ids: Vec<String> = addresses
             .iter()
-            .map(|address| format!("node/{}", address["id"].as_i64().unwrap_or(0)))
+            .map(|address| format!("node/{}", address.id))
             .collect();
         sqlx::query(&format!(
             "DELETE FROM \"{}\".\"{}\" WHERE osm_id = ANY($1)",
@@ -125,12 +147,11 @@ pub(crate) async fn process_addresses_data(
         progress_bar.set_position(i as u64 + 1);
 
         // Extract address data
-        let osm_id = format!("node/{}", address["id"].as_i64().unwrap_or(0));
-        let element_id = address["id"].as_i64().unwrap_or(0);
-        let empty_map = serde_json::Map::new();
-        let tags_obj = address["tags"].as_object().unwrap_or(&empty_map);
-        let lat = address["lat"].as_f64().unwrap_or(0.0);
-        let lon = address["lon"].as_f64().unwrap_or(0.0);
+        let osm_id = format!("node/{}", address.id);
+        let element_id = address.id;
+        let tags_obj = address.tags;
+        let lat = address.lat;
+        let lon = address.lon;
 
         // Parse housenumbers and units using shared utility function
         let housenumber_str = tags_obj
@@ -404,4 +425,83 @@ async fn insert_addresses_batch(
     records.clear(); // Clear the vector after insertion
 
     Ok(inserted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn test_entrance_node() {
+        let tags =
+            json!({"addr:housenumber": "12", "addr:street": "Rue Principale", "entrance": "main"});
+        // (label, element, expected (id, lat, lon) when it is imported)
+        let cases = [
+            (
+                "complete",
+                json!({"type": "node", "id": 7, "lat": 45.5, "lon": -73.6, "tags": tags}),
+                Some((7, 45.5, -73.6)),
+            ),
+            (
+                "no id",
+                json!({"type": "node", "lat": 45.5, "lon": -73.6, "tags": tags}),
+                None,
+            ),
+            (
+                "no lat",
+                json!({"type": "node", "id": 7, "lon": -73.6, "tags": tags}),
+                None,
+            ),
+            (
+                "no lon",
+                json!({"type": "node", "id": 7, "lat": 45.5, "tags": tags}),
+                None,
+            ),
+            (
+                "text id",
+                json!({"type": "node", "id": "7", "lat": 45.5, "lon": -73.6, "tags": tags}),
+                None,
+            ),
+        ];
+        for (label, element, expected) in cases {
+            assert!(is_address_entrance(&element), "{label}");
+            let node = entrance_node(&element).map(|n| (n.id, n.lat, n.lon));
+            assert_eq!(node, expected, "{label}");
+        }
+    }
+
+    #[test]
+    fn test_is_address_entrance() {
+        let cases = [
+            (
+                "entrance",
+                json!({"type": "node", "tags": {"addr:housenumber": "1", "addr:street": "Rue A", "entrance": "yes"}}),
+                true,
+            ),
+            (
+                "routing entrance",
+                json!({"type": "node", "tags": {"addr:housenumber": "1", "addr:street": "Rue A", "routing:entrance": "main"}}),
+                true,
+            ),
+            (
+                "no entrance",
+                json!({"type": "node", "tags": {"addr:housenumber": "1", "addr:street": "Rue A"}}),
+                false,
+            ),
+            (
+                "no street",
+                json!({"type": "node", "tags": {"addr:housenumber": "1", "entrance": "yes"}}),
+                false,
+            ),
+            (
+                "way",
+                json!({"type": "way", "tags": {"addr:housenumber": "1", "addr:street": "Rue A", "entrance": "yes"}}),
+                false,
+            ),
+        ];
+        for (label, element, expected) in cases {
+            assert_eq!(is_address_entrance(&element), expected, "{label}");
+        }
+    }
 }

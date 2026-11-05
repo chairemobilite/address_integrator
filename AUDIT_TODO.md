@@ -61,8 +61,6 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ### 3.4 Autres
 
-- [ ] `cli/osm/addresses_import.rs`: `unwrap_or(0)` sur id/lat/lon manquants crée de faux nœuds `node/0`
-      plutôt que de skip/logger l'anomalie
 - [ ] Conventions de nommage des getters de table incohérentes entre sources (`get_*_table` vs
       `get_table_name`/`get_full_table_name` pour ODA, `get_official_table` pour QO,
       `get_property_registry_table` pour PR) — harmoniser au fil des refactors ci-dessus, pas dans une
