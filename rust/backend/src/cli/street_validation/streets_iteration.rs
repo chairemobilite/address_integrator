@@ -11,8 +11,8 @@ use crate::cli::street_validation::combine_data_manager::{
     get_combined_group_for_municipality, CombinedStreetGroup,
 };
 use crate::cli::street_validation::helpers::{
-    calculate_potential_matches, categorize_normalizeds, find_parsed_street_with_priority,
-    get_osm_alt_names, get_sources_for_normalized, starts_before, NormalizedCategories,
+    calculate_potential_matches, categorize_normalizeds, find_parsed_street, get_osm_alt_names,
+    get_sources_for_normalized, starts_before, NormalizedCategories,
 };
 use crate::cli::street_validation::models::{
     display_menu_with_current_status, get_abbreviation_from_normal, sort_by_specific,
@@ -113,16 +113,8 @@ pub async fn iterate_for_validation(
         // Mark this street as processed to prevent reprocessing
         processed_streets.insert(normalized1.clone());
 
-        // A normalized street to iterate comes from the sources, but not always from a source of
-        // the priority order
-        let parsed_street1 =
-            find_parsed_street_with_priority(normalized1, all_parsed_streets_by_data_source)
-                .or_else(|| {
-                    all_parsed_streets_by_data_source
-                        .values()
-                        .find_map(|source_data| source_data.get(normalized1))
-                })
-                .expect("A street to iterate is in at least one source");
+        let parsed_street1 = find_parsed_street(normalized1, all_parsed_streets_by_data_source)
+            .expect("A street to iterate is in at least one source");
 
         // Skip streets before start_at letter if specified (only when stop_at_all_streets is true)
         if let Some(start_letter) = start_at {

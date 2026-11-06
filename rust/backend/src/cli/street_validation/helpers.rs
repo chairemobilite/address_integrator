@@ -251,6 +251,34 @@ pub fn find_parsed_street_with_priority<'a>(
     })
 }
 
+/// Find the parsed street of a normalized name: in the first source of the priority order having it
+/// (see [`find_parsed_street_with_priority`]), else in any source (e.g. only in the RQRR)
+///
+/// * `normalized_street` - Normalized street name
+/// * `all_parsed_streets_by_data_source` - Parsed streets by source, then by normalized name
+pub fn find_parsed_street<'a>(
+    normalized_street: &str,
+    all_parsed_streets_by_data_source: &'a AllParsedStreetsByDataSource,
+) -> Option<&'a ParsedStreet> {
+    find_parsed_street_with_priority(normalized_street, all_parsed_streets_by_data_source).or_else(
+        || {
+            all_parsed_streets_by_data_source
+                .values()
+                .find_map(|source_data| source_data.get(normalized_street))
+        },
+    )
+}
+
+/// Whether the sources of a street include all the `REQUIRED_SOURCES` (a perfect match when it has
+/// no status)
+///
+/// * `sources` - Sources having the street
+pub fn in_required_sources(sources: &[String]) -> bool {
+    REQUIRED_SOURCES
+        .iter()
+        .all(|required| sources.iter().any(|source| source == required))
+}
+
 /// Find the original street name with proper priority order for display, see
 /// [`find_parsed_street_with_priority`]
 pub fn find_original_name_with_priority(
@@ -332,11 +360,8 @@ pub fn categorize_normalizeds(
         }
 
         let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
-        let in_required_sources = REQUIRED_SOURCES
-            .iter()
-            .all(|required| sources.iter().any(|source| source == required));
-
-        if !is_ignored && !is_errored && !has_missing_discriminator && in_required_sources {
+        if !is_ignored && !is_errored && !has_missing_discriminator && in_required_sources(&sources)
+        {
             has_all_sources = true;
             normalizeds_with_all_sources.insert(normalized.clone());
         } else if !is_ignored && !is_errored && !has_missing_discriminator {
@@ -946,6 +971,43 @@ mod tests {
                 expected,
                 "{start_at:?}"
             );
+        }
+    }
+
+    #[test]
+    fn test_find_parsed_street() {
+        let mut data_sources = create_test_data_sources();
+        data_sources.insert(
+            "RQRR".to_string(),
+            HashMap::from([(
+                "chemin du lac".to_string(),
+                create_test_parsed_street("Chemin du Lac", "chemin du lac", Some("lac"), None),
+            )]),
+        );
+        // (normalized name, expected original name): the priority source first, else any source
+        let cases = [
+            ("rue saint jean", Some("Rue Saint-Jean")),
+            ("avenue maple", Some("Avenue Maple")),
+            ("chemin du lac", Some("Chemin du Lac")),
+            ("nonexistent", None),
+        ];
+        for (normalized, expected) in cases {
+            let original =
+                find_parsed_street(normalized, &data_sources).map(|p| p.original.as_str());
+            assert_eq!(original, expected, "{normalized}");
+        }
+    }
+
+    #[test]
+    fn test_in_required_sources() {
+        let cases: [(&[&str], bool); 3] = [
+            (&["RQRR", "Property Registry", "OpenStreetMap", "RQA"], true),
+            (&["RQRR", "Property Registry"], false),
+            (&[], false),
+        ];
+        for (sources, expected) in cases {
+            let sources: Vec<String> = sources.iter().map(|s| s.to_string()).collect();
+            assert_eq!(in_required_sources(&sources), expected, "{sources:?}");
         }
     }
 }
