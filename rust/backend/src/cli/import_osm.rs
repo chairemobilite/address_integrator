@@ -246,9 +246,9 @@ async fn build_queries(options: &ImportOsmOptions) -> Result<(String, String)> {
     ))
 }
 
-/// Remove the data replaced by the import, outside a dry run: with `truncate`, the data of the
-/// municipality, or all the tables without a municipality; otherwise the existing data of the
-/// municipality, after the user confirms
+/// Remove the data replaced by the import (the streets with their localized tags, and/or the
+/// addresses), outside a dry run: with `truncate`, that data of the municipality, or its tables
+/// without a municipality; otherwise that data of the municipality, after the user confirms
 ///
 /// Returns `false` when the user refuses to delete the existing data: the import is cancelled.
 async fn clear_existing_data(
@@ -260,14 +260,31 @@ async fn clear_existing_data(
     if options.dry_run {
         return Ok(true);
     }
+    let (streets, addresses) = (options.import_streets, options.import_addresses);
     match (options.municipality_code, options.truncate) {
         (Some(municipality_code), true) => {
-            delete_existing_osm_data(municipality_code).await?;
+            delete_existing_osm_data(municipality_code, streets, addresses).await?;
         }
-        (None, true) => truncate_tables(pool, schema, tables).await?,
+        (None, true) => {
+            // The streets table and its localized tags, and/or the addresses table
+            let imported: Vec<&str> = tables
+                .iter()
+                .copied()
+                .filter(|table| {
+                    if *table == get_addresses_table() {
+                        addresses
+                    } else {
+                        streets
+                    }
+                })
+                .collect();
+            truncate_tables(pool, schema, &imported).await?;
+        }
         (Some(municipality_code), false) => {
-            let (existing_streets, existing_addresses) =
-                check_existing_osm_data(municipality_code).await?;
+            let (all_streets, all_addresses) = check_existing_osm_data(municipality_code).await?;
+            // Only the data replaced by the import is deleted
+            let existing_streets = if streets { all_streets } else { 0 };
+            let existing_addresses = if addresses { all_addresses } else { 0 };
             if existing_streets == 0 && existing_addresses == 0 {
                 return Ok(true);
             }
@@ -291,7 +308,7 @@ async fn clear_existing_data(
                 "Deleting existing OSM data for municipality code {}...",
                 municipality_code.to_string().yellow()
             );
-            delete_existing_osm_data(municipality_code).await?;
+            delete_existing_osm_data(municipality_code, streets, addresses).await?;
         }
         (None, false) => {}
     }

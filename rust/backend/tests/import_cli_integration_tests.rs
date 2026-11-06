@@ -236,104 +236,41 @@ async fn test_check_existing_osm_data_integration() {
         .await
         .expect("Failed to cleanup existing test data");
 
-    // Setup test data
-    let (_street_id, _address_id) =
-        insert_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
+    let code = test_municipality_code.parse::<i32>().unwrap();
+    // (delete streets, delete addresses, expected streets and addresses left): only the data replaced
+    // by an import is deleted
+    let cases = [
+        (true, true, (0, 0)),
+        (true, false, (0, 1)),
+        (false, true, (1, 0)),
+    ];
+    for (streets, addresses, expected_left) in cases {
+        // Only the data of this test: the other tests of the file run at the same time
+        delete_existing_osm_data(code, true, true)
+            .await
+            .expect("Failed to cleanup the test data");
+        insert_test_osm_data(&pool, code)
             .await
             .expect("Failed to insert test OSM data");
+        assert_eq!(check_existing_osm_data(code).await.unwrap(), (1, 1));
 
-    // Test checking existing data
-    let result = check_existing_osm_data(test_municipality_code.parse::<i32>().unwrap()).await;
-    assert!(
-        result.is_ok(),
-        "Check existing data should succeed: {:?}",
-        result.err()
-    );
-
-    let (streets_count, addresses_count) = result.unwrap();
-    assert_eq!(streets_count, 1, "Should find 1 test street");
-    assert_eq!(addresses_count, 1, "Should find 1 test address");
-
-    // Test with non-existent municipality code
-    let result = check_existing_osm_data(99999).await;
-    assert!(
-        result.is_ok(),
-        "Check should succeed for non-existent municipality"
-    );
-
-    let (streets_count, addresses_count) = result.unwrap();
-    assert_eq!(
-        streets_count, 0,
-        "Should find 0 streets for non-existent municipality"
-    );
-    assert_eq!(
-        addresses_count, 0,
-        "Should find 0 addresses for non-existent municipality"
-    );
-
-    // Cleanup test data
-    cleanup_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
-        .await
-        .expect("Failed to cleanup test OSM data");
-
-    // Close the pool
-    pool.close().await;
-}
-
-#[tokio::test]
-async fn test_delete_existing_osm_data_integration() {
-    skip_if_no_integration_tests!();
-
-    let pool = common::create_test_pool().await;
-    let test_municipality_code = "99902";
-
-    // Clean up any existing test data first
-    cleanup_all_test_osm_data(&pool)
-        .await
-        .expect("Failed to cleanup existing test data");
-
-    // Setup test data
-    let (_street_id, _address_id) =
-        insert_test_osm_data(&pool, test_municipality_code.parse::<i32>().unwrap())
+        let deleted = delete_existing_osm_data(code, streets, addresses)
             .await
-            .expect("Failed to insert test OSM data");
-
-    // Verify data exists
-    let (streets_count, addresses_count) =
-        check_existing_osm_data(test_municipality_code.parse::<i32>().unwrap())
-            .await
-            .expect("Failed to check existing data");
-    assert_eq!(
-        streets_count, 1,
-        "Should have 1 test street before deletion"
-    );
-    assert_eq!(
-        addresses_count, 1,
-        "Should have 1 test address before deletion"
-    );
-
-    // Test deleting existing data
-    let result = delete_existing_osm_data(test_municipality_code.parse::<i32>().unwrap()).await;
-    assert!(
-        result.is_ok(),
-        "Delete existing data should succeed: {:?}",
-        result.err()
-    );
-
-    let (deleted_streets, deleted_addresses) = result.unwrap();
-    assert_eq!(deleted_streets, 1, "Should delete 1 street");
-    assert_eq!(deleted_addresses, 1, "Should delete 1 address");
-
-    // Verify data is deleted
-    let (streets_count, addresses_count) =
-        check_existing_osm_data(test_municipality_code.parse::<i32>().unwrap())
-            .await
-            .expect("Failed to check data after deletion");
-    assert_eq!(streets_count, 0, "Should have 0 streets after deletion");
-    assert_eq!(addresses_count, 0, "Should have 0 addresses after deletion");
+            .expect("Delete existing data should succeed");
+        assert_eq!(
+            deleted,
+            (usize::from(streets), usize::from(addresses)),
+            "{streets} {addresses}"
+        );
+        assert_eq!(
+            check_existing_osm_data(code).await.unwrap(),
+            expected_left,
+            "{streets} {addresses}"
+        );
+    }
 
     // Test deleting from non-existent municipality (should not error)
-    let result = delete_existing_osm_data(99999).await;
+    let result = delete_existing_osm_data(99999, true, true).await;
     assert!(
         result.is_ok(),
         "Delete should succeed for non-existent municipality"

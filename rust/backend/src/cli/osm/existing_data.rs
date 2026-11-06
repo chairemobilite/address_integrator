@@ -48,63 +48,56 @@ pub async fn check_existing_osm_data(municipality_code: i32) -> Result<(usize, u
     Ok((streets_count as usize, addresses_count as usize))
 }
 
-/// Delete existing OSM data for a municipality code with optional custom pool
-pub async fn delete_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
+/// Delete the OSM streets (with their localized tags) and/or the OSM addresses of a municipality,
+/// those an import replaces
+///
+/// * `municipality_code` - Municipality of the data
+/// * `streets` - Delete the streets and their localized tags
+/// * `addresses` - Delete the addresses
+///
+/// Returns the numbers of deleted streets and addresses.
+pub async fn delete_existing_osm_data(
+    municipality_code: i32,
+    streets: bool,
+    addresses: bool,
+) -> Result<(usize, usize)> {
     let pool = get_shared_pool(None).await;
     let schema = get_schema();
     let streets_table = get_streets_table();
-    let addresses_table = get_addresses_table();
-    let localized_tags_table = get_localized_tags_table();
-
     let mut transaction = pool.begin().await?;
 
-    // Delete localized tags for streets that belong to this municipality
-    let localized_tags_query = format!(
-        r#"
-        DELETE FROM "{}"."{}" 
-        WHERE street_id IN (
-            SELECT id FROM "{}"."{}" 
-            WHERE municipality_code = $1
-        )
-        "#,
-        schema, localized_tags_table, schema, streets_table
-    );
-
-    let localized_tags_deleted = sqlx::query(&localized_tags_query)
+    let mut localized_tags_deleted = 0;
+    let mut streets_deleted = 0;
+    if streets {
+        localized_tags_deleted = sqlx::query(&format!(
+            r#"DELETE FROM "{schema}"."{}" WHERE street_id IN (
+                SELECT id FROM "{schema}"."{streets_table}" WHERE municipality_code = $1
+            )"#,
+            get_localized_tags_table()
+        ))
         .bind(municipality_code)
         .execute(&mut *transaction)
         .await?
         .rows_affected();
-
-    // Delete streets
-    let streets_query = format!(
-        r#"
-        DELETE FROM "{}"."{}"
-        WHERE municipality_code = $1
-        "#,
-        schema, streets_table
-    );
-
-    let streets_deleted = sqlx::query(&streets_query)
+        streets_deleted = sqlx::query(&format!(
+            r#"DELETE FROM "{schema}"."{streets_table}" WHERE municipality_code = $1"#
+        ))
         .bind(municipality_code)
         .execute(&mut *transaction)
         .await?
         .rows_affected();
-
-    // Delete addresses
-    let addresses_query = format!(
-        r#"
-        DELETE FROM "{}"."{}"
-        WHERE municipality_code = $1
-        "#,
-        schema, addresses_table
-    );
-
-    let addresses_deleted = sqlx::query(&addresses_query)
+    }
+    let mut addresses_deleted = 0;
+    if addresses {
+        addresses_deleted = sqlx::query(&format!(
+            r#"DELETE FROM "{schema}"."{}" WHERE municipality_code = $1"#,
+            get_addresses_table()
+        ))
         .bind(municipality_code)
         .execute(&mut *transaction)
         .await?
         .rows_affected();
+    }
 
     transaction.commit().await?;
 
