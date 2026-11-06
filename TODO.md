@@ -30,6 +30,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] RQRR abbreviated discriminator in Montréal (66023): "Rue Saint-Louis (Ste-Geneviève)"
 - [ ] RQRR streets in several parts more than 100 m apart without discriminator (listed "À vérifier" in the UI): add a discriminator to each part, then propose them to the RQRR. Les Îles-de-la-Madeleine (1023): Chemin Massé, Chemin Arsenault, Chemin Central, Chemin du Parc, Chemin du Rivage and Chemin Forest split in the UI, their discriminators remain to propose to the RQRR. Chemin des Chalets is one street (its two parts are linked by a path along the beach): confirmed, nothing to report
 - [ ] Confirm the RQRR `sens_circulation` codes in the official documentation (inferred: 0 two-way, 1 one-way along the digitization, 2 one-way against it; 3 to 8 unknown)
+- [ ] Validate the one-way streets and the other attributes between RQRR and OSM, on all the segments. A sample matched to the nearest OSM street of the same name within 15 m confirms codes 0, 1 and 2 (about 90%), but has too few matches for codes 3 to 8 (e.g. Rue Laurier in Laval (65005): codes 3 and 6, one-way in OSM). Download again first the OSM streets imported before the traffic direction was stored (`oneway` null, e.g. 12 885 of the 13 018 streets of Laval)
 
 ## OSM edits after a street name correction
 
