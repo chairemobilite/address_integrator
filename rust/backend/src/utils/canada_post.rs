@@ -328,6 +328,8 @@ impl CanadaPostClient {
         )
         .await?;
 
+        // Cache entry of a fresh API call, saved once the validation result is known
+        let mut new_cache_entry = None;
         let (response, _api_call_time_ms) = if let Some(cached) = cached_response {
             // Use cached response
             let combined_response = if cached.api_success {
@@ -372,7 +374,7 @@ impl CanadaPostClient {
                     let cache_entry = CanadaPostCacheEntry {
                         cp_response_text: response.street_address.clone(),
                         cp_response_description: response.full_description.clone(),
-                        is_valid_match: false, // Will be updated after validation
+                        is_valid_match: false, // Set below, after the validation
                         cp_civic_number,
                         cp_civic_suffix,
                         cp_postal_code: response.postal_code.clone(),
@@ -388,18 +390,7 @@ impl CanadaPostClient {
                         )
                     };
 
-                    // Save to cache (don't wait for result to avoid slowing down validation)
-                    tokio::spawn(async move {
-                        if let Err(e) =
-                            crate::db::combined::canada_post_cache_queries::insert_cache_entry(
-                                &cache_entry,
-                            )
-                            .await
-                        {
-                            eprintln!("Warning: Failed to cache Canada Post response: {}", e);
-                        }
-                    });
-
+                    new_cache_entry = Some(cache_entry);
                     (response, api_call_time_ms)
                 }
                 Err(e) => {
@@ -519,10 +510,18 @@ impl CanadaPostClient {
             }
         );
 
-        // TODO: Update cache with final validation result if this was a fresh API call
-        // This would require storing the cache entry ID and updating it
-        // For now, we'll let the initial cache entry remain with is_valid_match = false
-        // and rely on cache expiration to refresh the data
+        if let Some(mut cache_entry) = new_cache_entry {
+            cache_entry.is_valid_match = is_valid;
+            // Save to cache (don't wait for result to avoid slowing down validation)
+            tokio::spawn(async move {
+                if let Err(e) =
+                    crate::db::combined::canada_post_cache_queries::insert_cache_entry(&cache_entry)
+                        .await
+                {
+                    eprintln!("Warning: Failed to cache Canada Post response: {}", e);
+                }
+            });
+        }
 
         Ok(CanadaPostValidationResult {
             response,
