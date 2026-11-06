@@ -118,6 +118,6 @@ présents à plusieurs endroits.
   `handle_menu_selection`; `fetch_all_streets_from_sources` a une fonction par source; `parse_street`
   est simplifiée, même résultat sur les 121 467 noms distincts du RQA, du rôle foncier et d'OSM. Le
   résumé final du validateur d'adresses comptait toutes les adresses comme valides (corrigé).
-- `db/*/connection.rs`: un `OnceCell` et une fonction par table; une fonction commune
-  (`table_name(cell, variable, défaut)`) les raccourcirait.
+- Fait: `db/*/connection.rs`, les noms de schémas et de tables sont définis par la macro
+  `env_names!` et les noms complets par `qualified_table` (`db/env_names.rs`).
 - Les dix `knexfile.ts` répètent la même connexion (base de test ou non).
