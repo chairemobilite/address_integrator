@@ -11,6 +11,11 @@ use crate::db::combined::streets_crud::{
 use crate::db::combined::validations_queries::get_validations_simplified_by_old_normalized_by_municipality;
 use crate::utils::street_names::parse_street;
 
+/// Ignore reason of a street touching the municipality boundary without being in the municipality
+pub const BOUNDARY_IGNORE_REASON: &str = "Street touches boundary but not in municipality";
+/// Ignore reason when the user gives none
+pub const DEFAULT_IGNORE_REASON: &str = "User selected to ignore this street name";
+
 /// Struct to hold existing combined street data for a municipality
 pub struct CombinedStreetGroup {
     pub combined_streets_by_normalized: HashMap<String, CombinedStreet>,
@@ -64,6 +69,63 @@ impl CombinedStreetGroup {
     /// Get a street by its normalized name
     pub fn get_combined_street(&self, normalized: &str) -> Option<&CombinedStreet> {
         self.combined_streets_by_normalized.get(normalized)
+    }
+
+    /// Labels of the current status of a street, for the CLI: combined, its validation actions,
+    /// ignored (boundary or municipality), errored, missing discriminator
+    pub fn status_labels(&self, normalized: &str) -> Vec<String> {
+        let mut labels = Vec::new();
+        if self.has_combined(normalized) {
+            labels.push("Combined".to_string());
+        }
+        for validation in self
+            .get_validations_simplified_for_old_normalized(normalized)
+            .into_iter()
+            .flatten()
+        {
+            let target = validation.new_normalized.as_ref();
+            labels.push(match (validation.action.as_str(), target) {
+                ("keep", _) => "Keep".to_string(),
+                ("replace", Some(new)) => format!("Replace (replaced by {new})"),
+                ("replace", None) => "Replace".to_string(),
+                ("add_alternate", Some(new)) => {
+                    format!("Add Alternate (added as alternate to {new})")
+                }
+                ("add_alternate", None) => "Add Alternate".to_string(),
+                ("edit", Some(new)) => {
+                    let corrected = self
+                        .get_combined_street(new)
+                        .and_then(|street| street.corrected.as_ref())
+                        .unwrap_or(new);
+                    format!("Edit (corrected to '{corrected}')")
+                }
+                ("edit", None) => "Edit".to_string(),
+                ("future", _) => "Future".to_string(),
+                ("validate_later", _) => "Validate Later".to_string(),
+                (action, _) => action.to_string(),
+            });
+        }
+        if self.is_ignored(normalized) {
+            let at_boundary = self
+                .get_combined_street(normalized)
+                .and_then(|street| street.ignored_reason.as_deref())
+                .is_some_and(|reason| reason.contains(BOUNDARY_IGNORE_REASON));
+            labels.push(
+                if at_boundary {
+                    "Ignored (Boundary)"
+                } else {
+                    "Ignored (Municipality)"
+                }
+                .to_string(),
+            );
+        }
+        if self.is_errored(normalized) {
+            labels.push("Errored".to_string());
+        }
+        if self.has_missing_discriminator(normalized) {
+            labels.push("Missing Discriminator".to_string());
+        }
+        labels
     }
 
     /// Get validations for a street
@@ -305,4 +367,71 @@ pub async fn save_missing_discriminator_street(
     );
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn validation(
+        action: &str,
+        new_normalized: Option<&str>,
+    ) -> CombinedStreetValidationSimplified {
+        CombinedStreetValidationSimplified {
+            action: action.to_string(),
+            new_normalized: new_normalized.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn test_status_labels() {
+        let mut group = CombinedStreetGroup::new(1);
+        let streets = [
+            ("ignoredboundary", true, Some(BOUNDARY_IGNORE_REASON), false),
+            ("ignored", true, None, false),
+            ("errored", false, None, true),
+            ("ruedeschenes", false, None, false),
+        ];
+        for (normalized, is_ignored, reason, is_errored) in streets {
+            group.combined_streets_by_normalized.insert(
+                normalized.to_string(),
+                CombinedStreet {
+                    normalized: normalized.to_string(),
+                    corrected: Some("Rue des Chênes".to_string()),
+                    is_ignored,
+                    ignored_reason: reason.map(str::to_string),
+                    is_errored,
+                    ..Default::default()
+                },
+            );
+        }
+        group.validations_simplified_by_old_normalized.insert(
+            "ruedeschene".to_string(),
+            vec![
+                validation("edit", Some("ruedeschenes")),
+                validation("replace", None),
+                validation("other", None),
+            ],
+        );
+
+        let cases = [
+            ("ignoredboundary", vec!["Combined", "Ignored (Boundary)"]),
+            ("ignored", vec!["Combined", "Ignored (Municipality)"]),
+            ("errored", vec!["Combined", "Errored"]),
+            (
+                "ruedeschene",
+                vec![
+                    "Combined",
+                    "Edit (corrected to 'Rue des Chênes')",
+                    "Replace",
+                    "other",
+                ],
+            ),
+            ("unknown", vec![]),
+        ];
+        for (normalized, expected) in cases {
+            assert_eq!(group.status_labels(normalized), expected, "{normalized}");
+        }
+    }
 }

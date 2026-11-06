@@ -1,7 +1,9 @@
 use anyhow::Result;
 use colored::*;
 
-use crate::cli::street_validation::combine_data_manager::save_ignored_street;
+use crate::cli::street_validation::combine_data_manager::{
+    save_ignored_street, DEFAULT_IGNORE_REASON,
+};
 
 /// Process "ignore_municipality" action for a street
 pub async fn process_ignore_action(
@@ -29,7 +31,7 @@ pub async fn process_ignore_action(
         street_name,
         normalized,
         municipality_code, // Specific municipality code
-        reason.or(Some("User selected to ignore this street name")),
+        reason.or(Some(DEFAULT_IGNORE_REASON)),
     )
     .await
     {

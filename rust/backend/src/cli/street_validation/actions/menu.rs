@@ -18,7 +18,9 @@ use crate::cli::street_validation::actions::search::{
     process_search_add_alternate_action, process_search_replace_action,
 };
 use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
-use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
+use crate::cli::street_validation::combine_data_manager::{
+    CombinedStreetGroup, BOUNDARY_IGNORE_REASON,
+};
 use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
 };
@@ -83,7 +85,7 @@ pub async fn handle_menu_selection(
                 street_name,
                 normalized,
                 Some(municipality_code),
-                Some("Street touches boundary but not in municipality"),
+                Some(BOUNDARY_IGNORE_REASON),
             )
             .await?;
             Ok(true)
@@ -296,81 +298,7 @@ pub async fn process_custom_street_edit_action(
             }
 
             // Show current validation status
-            let mut status_parts = Vec::new();
-
-            // Check for combined street
-            if existing_data.has_combined(normalized) {
-                status_parts.push("Combined".to_string());
-            }
-
-            // Check for validation actions
-            if let Some(validations) =
-                existing_data.get_validations_simplified_for_old_normalized(normalized)
-            {
-                for validation in validations {
-                    let validation_type = match validation.action.as_str() {
-                        "keep" => "Keep".to_string(),
-                        "replace" => {
-                            if let Some(new_normalized) = &validation.new_normalized {
-                                format!("Replace (replaced by {})", new_normalized)
-                            } else {
-                                "Replace".to_string()
-                            }
-                        }
-                        "add_alternate" => {
-                            if let Some(new_normalized) = &validation.new_normalized {
-                                format!("Add Alternate (added as alternate to {})", new_normalized)
-                            } else {
-                                "Add Alternate".to_string()
-                            }
-                        }
-                        "edit" => {
-                            if let Some(new_normalized) = &validation.new_normalized {
-                                // Try to get the corrected name from the combined street data
-                                let corrected_name = existing_data
-                                    .get_combined_street(new_normalized)
-                                    .and_then(|street| street.corrected.as_ref())
-                                    .unwrap_or(new_normalized);
-
-                                format!("Edit (corrected to '{}')", corrected_name)
-                            } else {
-                                "Edit".to_string()
-                            }
-                        }
-                        "future" => "Future".to_string(),
-                        "validate_later" => "Validate Later".to_string(),
-                        _ => validation.action.clone(),
-                    };
-                    status_parts.push(validation_type);
-                }
-            }
-
-            // Check for ignored status
-            if existing_data.is_ignored(normalized) {
-                let ignore_reason = existing_data
-                    .get_combined_street(normalized)
-                    .and_then(|street| street.ignored_reason.as_ref())
-                    .map(|s| s.as_str())
-                    .unwrap_or("No reason");
-
-                let ignore_type =
-                    if ignore_reason.contains("Street touches boundary but not in municipality") {
-                        "Ignored (Boundary)"
-                    } else {
-                        "Ignored (Municipality)" // Municipality-specific ignore
-                    };
-                status_parts.push(ignore_type.to_string());
-            }
-
-            // Check for errored status
-            if existing_data.is_errored(normalized) {
-                status_parts.push("Errored".to_string());
-            }
-
-            // Check for missing discriminator
-            if existing_data.has_missing_discriminator(normalized) {
-                status_parts.push("Missing Discriminator".to_string());
-            }
+            let status_parts = existing_data.status_labels(normalized);
 
             // Display current status if any exists
             if !status_parts.is_empty() {
@@ -516,7 +444,7 @@ pub async fn process_custom_street_edit_action(
                     street_name,
                     normalized,
                     Some(municipality_code),
-                    Some("Street touches boundary but not in municipality"),
+                    Some(BOUNDARY_IGNORE_REASON),
                 )
                 .await
                 .map(|_| true),

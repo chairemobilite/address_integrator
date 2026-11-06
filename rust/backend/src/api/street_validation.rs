@@ -8,6 +8,7 @@ use tokio::sync::Mutex;
 use super::{SelectedStreet, Status};
 use crate::cli::street_validation::combine_data_manager::{
     save_errored_street, save_ignored_street, save_missing_discriminator_street,
+    BOUNDARY_IGNORE_REASON, DEFAULT_IGNORE_REASON,
 };
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
@@ -27,11 +28,6 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
-
-/// Ignore reason used by the CLI for the boundary ignore action
-const BOUNDARY_REASON: &str = "Street touches boundary but not in municipality";
-/// Default ignore reason used by the CLI
-const IGNORE_REASON: &str = "User selected to ignore this street name";
 
 /// Action on a street, same as the CLI menu (`actions/menu.rs`)
 #[derive(Debug, Deserialize)]
@@ -377,13 +373,13 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
             data.edit(normalized, &corrected).await?;
         }
         StreetAction::IgnoreAll => {
-            save_ignored_street(&name, normalized, None, Some(IGNORE_REASON)).await?
+            save_ignored_street(&name, normalized, None, Some(DEFAULT_IGNORE_REASON)).await?
         }
         StreetAction::IgnoreMunicipality => {
-            save_ignored_street(&name, normalized, Some(code), Some(IGNORE_REASON)).await?
+            save_ignored_street(&name, normalized, Some(code), Some(DEFAULT_IGNORE_REASON)).await?
         }
         StreetAction::IgnoreBoundary => {
-            save_ignored_street(&name, normalized, Some(code), Some(BOUNDARY_REASON)).await?
+            save_ignored_street(&name, normalized, Some(code), Some(BOUNDARY_IGNORE_REASON)).await?
         }
         StreetAction::Error { reason } => {
             let reason = reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
