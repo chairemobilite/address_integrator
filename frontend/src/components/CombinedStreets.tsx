@@ -1,7 +1,6 @@
 import React, { JSX } from 'react';
 import { createPortal } from 'react-dom';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
-import WaDialog from '@awesome.me/webawesome/dist/react/dialog/index.js';
 
 import { request, socket } from '../socket.js';
 import type { FeatureCollection, Point } from 'geojson';
@@ -12,6 +11,7 @@ import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetLi
 import { downloadGeojson } from './downloadGeojson.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
+import ResetCombinedStreets from './ResetCombinedStreets.js';
 import {
     missingSourcesReason,
     streetWithoutDiscriminator,
@@ -27,7 +27,6 @@ import {
     type LinkedStreet,
     type MismatchedStreet,
     type NamedOsmStreet,
-    type ResetCounts,
     type StartSummary,
     type StreetDifference,
     type StreetLocation,
@@ -90,9 +89,6 @@ const CombinedStreets = ({
     const [summary, setSummary] = React.useState<StartSummary>();
     // Street of the "À vérifier" list being split into sections
     const [splitting, setSplitting] = React.useState<ListedStreet>();
-    // What the reset would delete while its confirmation dialog is open, and the reset result
-    const [resetCounts, setResetCounts] = React.useState<ResetCounts>();
-    const [resetMessage, setResetMessage] = React.useState<string>();
     // Odonymie Québec odonyms reported to the Commission de toponymie, and the one being reported
     const [qoReports, setQoReports] = React.useState<string[]>([]);
     const [reportingQo, setReportingQo] = React.useState<QoMissingDiscriminator>();
@@ -249,28 +245,6 @@ const CombinedStreets = ({
                 )}
             </section>
         );
-    };
-
-    // Delete all the combined streets of the municipality, with their validations and changes, after a
-    // confirmation dialog giving what will be deleted (to redo the validation, e.g. for tests)
-    const askReset = () =>
-        request<ResetCounts>('combinedStreets.resetCounts', municipalityCode)
-            .then(setResetCounts)
-            .catch((e: Error) => onError(e.message));
-    const reset = () => {
-        setResetCounts(undefined);
-        setResetMessage('Réinitialisation…');
-        request<number>('combinedStreets.reset', municipalityCode)
-            .then((deleted) => {
-                setSummary(undefined);
-                setSplitting(undefined);
-                setResetMessage(`${deleted} rues combinées supprimées`);
-                return load();
-            })
-            .catch((e: Error) => {
-                setResetMessage(undefined);
-                onError(e.message);
-            });
     };
 
     // An action returns the updated summary, without the perfect matches saved at start
@@ -437,40 +411,17 @@ const CombinedStreets = ({
                 onClose={() => setReportingQo(undefined)}
                 onError={onError}
             />
-            <WaButton
-                size="s"
-                variant="danger"
+            <ResetCombinedStreets
+                municipalityCode={municipalityCode}
+                municipalityName={municipalityName}
                 disabled={progress !== undefined}
-                onClick={askReset}
-            >
-                Réinitialiser les noms de rue et les changements
-            </WaButton>
-            {resetMessage && <p>{resetMessage}</p>}
-            <WaDialog
-                label={`Réinitialiser ${municipalityName} ?`}
-                open={resetCounts !== undefined}
-                onWaAfterHide={() => setResetCounts(undefined)}
-            >
-                {resetCounts && (
-                    <p>
-                        {resetCounts.streets} rues combinées, {resetCounts.validations} validations
-                        (CLI comprises) et {resetCounts.addresses} adresses combinées seront
-                        supprimées, ainsi que les scissions, discriminants ajoutés et liens
-                        d’adresses. Cette action est irréversible.
-                    </p>
-                )}
-                <WaButton slot="footer" size="s" variant="danger" onClick={reset}>
-                    Supprimer
-                </WaButton>
-                <WaButton
-                    slot="footer"
-                    size="s"
-                    appearance="plain"
-                    onClick={() => setResetCounts(undefined)}
-                >
-                    Annuler
-                </WaButton>
-            </WaDialog>
+                onReset={() => {
+                    setSummary(undefined);
+                    setSplitting(undefined);
+                    return load();
+                }}
+                onError={onError}
+            />
             {progress && <p>{progress}</p>}
             {summary && <p>{summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM)</p>}
             <h3 className="street-group">Confirmées et/ou corrigées</h3>

@@ -60,9 +60,6 @@ export type StreetSummary = {
     sources: string[];
 };
 
-/** Rows deleted by `combinedStreets.reset` (rust/backend/src/db/combined/reset.rs) */
-export type ResetCounts = { streets: number; validations: number; addresses: number };
-
 /** Fields used here of the `streetValidation.start` summary (rust/backend/src/api/street_validation.rs) */
 export type StartSummary = {
     saved_perfect_matches: number;
