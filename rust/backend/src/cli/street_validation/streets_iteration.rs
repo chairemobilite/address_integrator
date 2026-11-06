@@ -288,59 +288,6 @@ pub async fn iterate_for_validation(
             );
 
             println!(); // Add a newline for better spacing
-
-            // Check if we should show the "don't change current status" option
-            let has_existing_data = existing_combined_group.has_combined(normalized1)
-                || existing_combined_group.is_ignored(normalized1)
-                || existing_combined_group.is_errored(normalized1)
-                || existing_combined_group.has_missing_discriminator(normalized1);
-
-            display_menu_with_current_status(
-                normalized1,
-                existing_combined_group,
-                has_existing_data,
-            );
-
-            let prompt_text = format!(
-                "({} of {}) Action for \"{}\"{}? ",
-                iteration_count,
-                original_total_count,
-                normalized1,
-                if is_in_all_sources {
-                    " (in all sources)"
-                } else {
-                    ""
-                }
-            );
-
-            let action_taken = get_user_action(
-                &prompt_text,
-                &parsed_street1.original,
-                normalized1,
-                &sources,
-                &ValidationData {
-                    municipality_code,
-                    existing_data: existing_combined_group,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                },
-                normalizeds_to_match_with,
-            )
-            .await?;
-
-            if !action_taken {
-                println!("Exiting...");
-                return Ok(());
-            }
-
-            current_normalizeds_to_iterate = refresh_streets_to_iterate(
-                municipality_code,
-                all_normalizeds,
-                all_parsed_streets_by_data_source,
-                existing_combined_group,
-                stop_at_all_streets,
-            )
-            .await;
         } else {
             let alt_names =
                 get_osm_alt_names(normalized1, &all_streets_by_data_source.openstreetmap);
@@ -349,60 +296,56 @@ pub async fn iterate_for_validation(
             }
 
             println!("  -> No potential matches found");
-
-            // Check if we should show the "don't change current status" option
-            let has_existing_data = existing_combined_group.has_combined(normalized1)
-                || existing_combined_group.is_ignored(normalized1)
-                || existing_combined_group.is_errored(normalized1)
-                || existing_combined_group.has_missing_discriminator(normalized1);
-
-            display_menu_with_current_status(
-                normalized1,
-                existing_combined_group,
-                has_existing_data,
-            );
-
-            let prompt_text = format!(
-                "({} of {}) Action for \"{}\"{}? ",
-                iteration_count,
-                original_total_count,
-                normalized1,
-                if is_in_all_sources {
-                    " (in all sources) "
-                } else {
-                    " "
-                }
-            );
-
-            let action_taken = get_user_action(
-                &prompt_text,
-                &parsed_street1.original,
-                normalized1,
-                &sources,
-                &ValidationData {
-                    municipality_code,
-                    existing_data: existing_combined_group,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                },
-                normalizeds_to_match_with,
-            )
-            .await?;
-
-            if !action_taken {
-                println!("Exiting...");
-                return Ok(());
-            }
-
-            current_normalizeds_to_iterate = refresh_streets_to_iterate(
-                municipality_code,
-                all_normalizeds,
-                all_parsed_streets_by_data_source,
-                existing_combined_group,
-                stop_at_all_streets,
-            )
-            .await;
         }
+
+        // Check if we should show the "don't change current status" option
+        let has_existing_data = existing_combined_group.has_combined(normalized1)
+            || existing_combined_group.is_ignored(normalized1)
+            || existing_combined_group.is_errored(normalized1)
+            || existing_combined_group.has_missing_discriminator(normalized1);
+
+        display_menu_with_current_status(normalized1, existing_combined_group, has_existing_data);
+
+        let prompt_text = format!(
+            "({} of {}) Action for \"{}\"{}? ",
+            iteration_count,
+            original_total_count,
+            normalized1,
+            if is_in_all_sources {
+                " (in all sources)"
+            } else {
+                ""
+            }
+        );
+
+        let action_taken = get_user_action(
+            &prompt_text,
+            &parsed_street1.original,
+            normalized1,
+            &sources,
+            &ValidationData {
+                municipality_code,
+                existing_data: existing_combined_group,
+                all_streets_by_data_source,
+                all_parsed_streets_by_data_source,
+            },
+            normalizeds_to_match_with,
+        )
+        .await?;
+
+        if !action_taken {
+            println!("Exiting...");
+            return Ok(());
+        }
+
+        current_normalizeds_to_iterate = refresh_streets_to_iterate(
+            municipality_code,
+            all_normalizeds,
+            all_parsed_streets_by_data_source,
+            existing_combined_group,
+            stop_at_all_streets,
+        )
+        .await;
 
         // Debug: Print progress after each street
         println!(
