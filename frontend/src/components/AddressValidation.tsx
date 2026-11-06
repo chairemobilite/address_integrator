@@ -3,6 +3,7 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
+import CopyOsmNodesButton from './CopyOsmNodesButton.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
@@ -75,6 +76,14 @@ const AddressValidation = ({
             })),
         [addresses, municipalityCode]
     );
+    const municipalityAddresses = React.useMemo<FeatureCollection | undefined>(
+        () =>
+            addresses && {
+                ...addresses,
+                features: addresses.features.filter((f) => f.properties?.code === municipalityCode),
+            },
+        [addresses, municipalityCode]
+    );
     const undo = (feature: Feature<Point>) => {
         const { id_provinc, numero, odonyme } = feature.properties ?? {};
         request('addresses.undoDecision', { source: 'pr', id_provinc, numero, odonyme })
@@ -140,6 +149,7 @@ const AddressValidation = ({
             >
                 Exporter le rôle foncier Chaire Mobilité à corriger
             </WaButton>
+            <CopyOsmNodesButton addresses={municipalityAddresses} onError={onError} />
             {addresses === undefined ? (
                 <p>Zoomer davantage pour voir les adresses.</p>
             ) : (
