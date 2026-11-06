@@ -9,9 +9,9 @@ use crate::cli::street_validation::actions::menu::{
 use crate::cli::street_validation::combine_data_manager::{
     get_combined_group_for_municipality, CombinedStreetGroup,
 };
-use crate::cli::street_validation::helpers::NormalizedCategories;
 use crate::cli::street_validation::helpers::{
-    calculate_potential_matches, get_osm_alt_names, get_sources_for_normalized,
+    calculate_potential_matches, categorize_normalizeds, get_osm_alt_names,
+    get_sources_for_normalized, NormalizedCategories,
 };
 use crate::cli::street_validation::models::{
     display_menu_with_current_status, get_abbreviation_from_normal, sort_by_specific,
@@ -59,9 +59,6 @@ pub async fn iterate_for_validation(
         .flat_map(|streets| streets.keys().cloned())
         .collect::<HashSet<String>>();
 
-    // Import the categorize function to recalculate iteration list
-    use crate::cli::street_validation::helpers::categorize_normalizeds;
-
     // Track current iteration state
     let mut current_normalizeds_to_iterate: HashSet<String> = normalizeds_to_iterate.clone();
     let mut processed_streets: HashSet<String> = HashSet::new();
@@ -108,31 +105,14 @@ pub async fn iterate_for_validation(
                 {
                     Ok(_) => {
                         // After editing, refresh the data and recalculate iteration list
-                        println!("  {} Refreshing street data...", "🔄".yellow());
-                        match get_combined_group_for_municipality(municipality_code).await {
-                            Ok(refreshed_data) => {
-                                *existing_combined_group = refreshed_data;
-                                println!("  {} Street data refreshed successfully", "✅".green());
-                            }
-                            Err(e) => {
-                                println!(
-                                    "  {} Warning: Failed to refresh street data: {}",
-                                    "⚠️".yellow(),
-                                    e
-                                );
-                                println!("  Continuing with existing data...");
-                            }
-                        }
-
-                        // Recalculate normalizeds_to_iterate after refresh
-                        let new_normalizeds_to_iterate = categorize_normalizeds(
+                        current_normalizeds_to_iterate = refresh_streets_to_iterate(
+                            municipality_code,
                             all_normalizeds,
                             all_parsed_streets_by_data_source,
                             existing_combined_group,
                             stop_at_all_streets,
                         )
-                        .to_iterate;
-                        current_normalizeds_to_iterate = new_normalizeds_to_iterate;
+                        .await;
                         // Continue the loop to check if there are new streets to process
                         continue;
                     }
@@ -427,35 +407,14 @@ pub async fn iterate_for_validation(
                 return Ok(());
             }
 
-            // Refresh the combined street data after successful action
-            // This ensures that any new combined streets created during the action
-            // (e.g., for matching streets in replace/add alternate actions) are
-            // reflected in subsequent iterations
-            println!("  {} Refreshing street data...", "🔄".yellow());
-            match get_combined_group_for_municipality(municipality_code).await {
-                Ok(refreshed_data) => {
-                    *existing_combined_group = refreshed_data;
-                    println!("  {} Street data refreshed successfully", "✅".green());
-                }
-                Err(e) => {
-                    println!(
-                        "  {} Warning: Failed to refresh street data: {}",
-                        "⚠️".yellow(),
-                        e
-                    );
-                    println!("  Continuing with existing data...");
-                }
-            }
-
-            // Recalculate normalizeds_to_iterate after refresh
-            let new_normalizeds_to_iterate = categorize_normalizeds(
+            current_normalizeds_to_iterate = refresh_streets_to_iterate(
+                municipality_code,
                 all_normalizeds,
                 all_parsed_streets_by_data_source,
                 existing_combined_group,
                 stop_at_all_streets,
             )
-            .to_iterate;
-            current_normalizeds_to_iterate = new_normalizeds_to_iterate;
+            .await;
         } else {
             let alt_names =
                 get_osm_alt_names(normalized1, &all_streets_by_data_source.openstreetmap);
@@ -509,35 +468,14 @@ pub async fn iterate_for_validation(
                 return Ok(());
             }
 
-            // Refresh the combined street data after successful action
-            // This ensures that any new combined streets created during the action
-            // (e.g., for matching streets in replace/add alternate actions) are
-            // reflected in subsequent iterations
-            println!("  {} Refreshing street data...", "🔄".yellow());
-            match get_combined_group_for_municipality(municipality_code).await {
-                Ok(refreshed_data) => {
-                    *existing_combined_group = refreshed_data;
-                    println!("  {} Street data refreshed successfully", "✅".green());
-                }
-                Err(e) => {
-                    println!(
-                        "  {} Warning: Failed to refresh street data: {}",
-                        "⚠️".yellow(),
-                        e
-                    );
-                    println!("  Continuing with existing data...");
-                }
-            }
-
-            // Recalculate normalizeds_to_iterate after refresh
-            let new_normalizeds_to_iterate = categorize_normalizeds(
+            current_normalizeds_to_iterate = refresh_streets_to_iterate(
+                municipality_code,
                 all_normalizeds,
                 all_parsed_streets_by_data_source,
                 existing_combined_group,
                 stop_at_all_streets,
             )
-            .to_iterate;
-            current_normalizeds_to_iterate = new_normalizeds_to_iterate;
+            .await;
         }
 
         // Debug: Print progress after each street
@@ -550,4 +488,38 @@ pub async fn iterate_for_validation(
     println!();
     println!("Street name analysis completed!");
     Ok(())
+}
+
+/// Reload the combined streets of the municipality after an action (it can create combined streets
+/// for other names, ex: the matching street of a replacement), and return the streets left to iterate.
+/// On a reload error, the current combined streets are kept.
+async fn refresh_streets_to_iterate(
+    municipality_code: i32,
+    all_normalizeds: &HashSet<String>,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    existing_combined_group: &mut CombinedStreetGroup,
+    stop_at_all_streets: bool,
+) -> HashSet<String> {
+    println!("  {} Refreshing street data...", "🔄".yellow());
+    match get_combined_group_for_municipality(municipality_code).await {
+        Ok(refreshed_data) => {
+            *existing_combined_group = refreshed_data;
+            println!("  {} Street data refreshed successfully", "✅".green());
+        }
+        Err(e) => {
+            println!(
+                "  {} Warning: Failed to refresh street data: {}",
+                "⚠️".yellow(),
+                e
+            );
+            println!("  Continuing with existing data...");
+        }
+    }
+    categorize_normalizeds(
+        all_normalizeds,
+        all_parsed_streets_by_data_source,
+        existing_combined_group,
+        stop_at_all_streets,
+    )
+    .to_iterate
 }
