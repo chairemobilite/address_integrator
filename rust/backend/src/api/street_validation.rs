@@ -4,6 +4,7 @@ use shared::types::CombinedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use tokio::task::AbortHandle;
 
 use super::{SelectedStreet, Status};
 use crate::cli::street_validation::combine_data_manager::{
@@ -28,6 +29,36 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
+
+/// Municipality and task of the validation start or session load running for the socket: a request for
+/// another municipality aborts it, so that a long validation (e.g. Laval) does not delay the next one
+type RunningTask = Arc<std::sync::Mutex<Option<(i32, AbortHandle)>>>;
+
+/// Error of a validation start aborted by a request for another municipality
+const ABORTED_MESSAGE: &str = "Validation annulée : une autre municipalité a été choisie";
+
+/// Abort the task running for another municipality than `code`; the writes done before stay (they are
+/// redone by the next validation)
+fn abort_other_municipality(running: &RunningTask, code: i32) {
+    let mut running = running
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if running
+        .as_ref()
+        .is_some_and(|(running_code, _)| *running_code != code)
+    {
+        if let Some((_, task)) = running.take() {
+            task.abort();
+        }
+    }
+}
+
+/// Keep the task running for the municipality `code`, to abort it on a request for another one
+fn track(running: &RunningTask, code: i32, task: AbortHandle) {
+    *running
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((code, task));
+}
 
 /// Action on a street, same as the CLI menu (`actions/menu.rs`)
 #[derive(Debug, Deserialize)]
@@ -167,6 +198,7 @@ pub fn register(socket: &SocketRef) {
     );
 
     let session = SharedSession::default();
+    let running = RunningTask::default();
 
     // Delete the combined streets of the municipality (tests); the session is closed, a new start is needed
     let shared = session.clone();
@@ -178,24 +210,31 @@ pub fn register(socket: &SocketRef) {
         },
     );
 
-    let shared = session.clone();
+    let (shared, tasks) = (session.clone(), running.clone());
     socket.on(
         "streetValidation.start",
         async move |socket: SocketRef, Data(code): Data<i32>, ack: AckSender| {
-            let progress = |message: &str| {
+            abort_other_municipality(&tasks, code);
+            let progress = move |message: &str| {
                 socket.emit("streetValidation.progress", message).ok();
             };
-            ack.send(&Status::from(start(&shared, code, progress).await))
-                .ok();
+            let task = tokio::spawn(start(shared.clone(), code, progress));
+            track(&tasks, code, task.abort_handle());
+            let result = match task.await {
+                Ok(result) => result,
+                Err(error) if error.is_cancelled() => Err(anyhow!(ABORTED_MESSAGE)),
+                Err(error) => Err(error.into()),
+            };
+            ack.send(&Status::from(result)).ok();
         },
     );
 
     // Summary saved by the last start or action, `null` when none, so that the UI does not start again
-    let shared = session.clone();
+    let (shared, tasks) = (session.clone(), running);
     socket.on(
         "streetValidation.summary",
         async move |Data(code): Data<i32>, ack: AckSender| {
-            ack.send(&Status::from(saved_summary(&shared, code).await))
+            ack.send(&Status::from(saved_summary(&shared, &tasks, code).await))
                 .ok();
         },
     );
@@ -254,7 +293,7 @@ pub fn register(socket: &SocketRef) {
     );
 }
 
-async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Result<StartSummary> {
+async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Result<StartSummary> {
     progress("Chargement des rues de toutes les sources et des validations existantes…");
     let mut session = ValidationSession::load(code).await?;
     progress("Enregistrement des rues présentes dans RQRR, le rôle foncier et OSM…");
@@ -272,18 +311,25 @@ async fn start(shared: &SharedSession, code: i32, progress: impl Fn(&str)) -> Re
 }
 
 /// Saved summary of the municipality. When there is one, the session of the municipality is loaded again
-/// in the background, unless already loaded: the other events wait for it.
-async fn saved_summary(shared: &SharedSession, code: i32) -> Result<Option<serde_json::Value>> {
+/// in the background, unless already loaded: the other events wait for it. The start or load running for
+/// another municipality is aborted first, since it holds the session.
+async fn saved_summary(
+    shared: &SharedSession,
+    running: &RunningTask,
+    code: i32,
+) -> Result<Option<serde_json::Value>> {
+    abort_other_municipality(running, code);
     let summary = get_validation_summary(code).await?;
     let mut guard = shared.clone().lock_owned().await;
     let loaded = guard.as_ref().is_some_and(|s| s.municipality_code == code);
     if summary.is_some() && !loaded {
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             *guard = ValidationSession::load(code)
                 .await
                 .inspect_err(|error| tracing::error!("{error:#}"))
                 .ok();
         });
+        track(running, code, task.abort_handle());
     }
     Ok(summary)
 }
@@ -415,4 +461,29 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
     let summary = session.summary();
     update_validation_summary(code, &summary).await?;
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_abort_other_municipality() {
+        // (municipality of the running task, municipality asked, whether the task is aborted)
+        let cases = [(65005, 1042, true), (1042, 1042, false)];
+        for (running_code, code, aborted) in cases {
+            let running = RunningTask::default();
+            let task = tokio::spawn(std::future::pending::<()>());
+            track(&running, running_code, task.abort_handle());
+            abort_other_municipality(&running, code);
+            tokio::task::yield_now().await;
+            assert_eq!(task.is_finished(), aborted, "{running_code} {code}");
+            assert_eq!(
+                running.lock().unwrap().is_none(),
+                aborted,
+                "{running_code} {code}"
+            );
+            task.abort();
+        }
+    }
 }
