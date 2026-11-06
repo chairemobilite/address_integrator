@@ -1,40 +1,20 @@
-use once_cell::sync::OnceCell;
 use shared::config;
 
-static MUNICIPALITIES_TABLE_NAME: OnceCell<String> = OnceCell::new();
-static MRCS_TABLE_NAME: OnceCell<String> = OnceCell::new();
-static ARRONDISSEMENTS_TABLE_NAME: OnceCell<String> = OnceCell::new();
-static SCHEMA: OnceCell<String> = OnceCell::new();
-
-/// Get the database schema from environment variables
-pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| config::get_env_value("DB_QUEBEC_MUNICIPALITIES_SCHEMA", "public"))
-}
-
-/// Get the municipalities table name from environment variables
-pub fn get_municipalities_table() -> &'static str {
-    MUNICIPALITIES_TABLE_NAME.get_or_init(|| {
-        config::get_env_value(
-            "DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES",
-            "quebec_municipalities",
-        )
-    })
-}
-
-/// Get the MRCs table name from environment variables
-pub fn get_mrcs_table() -> &'static str {
-    MRCS_TABLE_NAME
-        .get_or_init(|| config::get_env_value("DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS", "quebec_mrcs"))
-}
-
-/// Get the boroughs table name from environment variables
-pub fn get_boroughs_table() -> &'static str {
-    ARRONDISSEMENTS_TABLE_NAME.get_or_init(|| {
-        config::get_env_value(
-            "DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS",
-            "quebec_arrondissements",
-        )
-    })
+env_names! {
+    /// Get the database schema from environment variables
+    get_schema = ("DB_QUEBEC_MUNICIPALITIES_SCHEMA", "public");
+    /// Get the municipalities table name from environment variables
+    get_municipalities_table = (
+        "DB_QUEBEC_MUNICIPALITIES_TABLE_MUNICIPALITES",
+        "quebec_municipalities"
+    );
+    /// Get the MRCs table name from environment variables
+    get_mrcs_table = ("DB_QUEBEC_MUNICIPALITIES_TABLE_MRCS", "quebec_mrcs");
+    /// Get the boroughs table name from environment variables
+    get_boroughs_table = (
+        "DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS",
+        "quebec_arrondissements"
+    );
 }
 
 /// Get the full table name, with schema prefix, of the bilingual territories (article 29.1 of the Charte de la

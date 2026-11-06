@@ -1,30 +1,13 @@
-use once_cell::sync::OnceCell;
-use shared::config;
-
-static OFFICIAL_TABLE_NAME: OnceCell<String> = OnceCell::new();
-static DESOFFICIALIZED_TABLE_NAME: OnceCell<String> = OnceCell::new();
-static SCHEMA: OnceCell<String> = OnceCell::new();
-
-pub fn get_official_table() -> &'static str {
-    OFFICIAL_TABLE_NAME.get_or_init(|| {
-        config::get_env_value(
-            "DB_QUEBEC_ODONYMS_TABLE_OFFICIAL",
-            "quebec_official_odonyms",
-        )
-    })
-}
-
-pub fn get_desofficialized_table() -> &'static str {
-    DESOFFICIALIZED_TABLE_NAME.get_or_init(|| {
-        config::get_env_value(
-            "DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED",
-            "quebec_desofficialized_odonyms",
-        )
-    })
-}
-
-pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| config::get_env_value("DB_QUEBEC_ODONYMS_SCHEMA", "public"))
+env_names! {
+    /// Name of the official table
+    get_official_table = ("DB_QUEBEC_ODONYMS_TABLE_OFFICIAL", "quebec_official_odonyms");
+    /// Name of the desofficialized table
+    get_desofficialized_table = (
+        "DB_QUEBEC_ODONYMS_TABLE_DESOFFICIALIZED",
+        "quebec_desofficialized_odonyms"
+    );
+    /// Schema of the Quebec odonyms tables
+    get_schema = ("DB_QUEBEC_ODONYMS_SCHEMA", "public");
 }
 
 /// Get the full official table name with schema prefix

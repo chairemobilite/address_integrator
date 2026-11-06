@@ -1,8 +1,8 @@
 use shared::config;
 
-/// Schema of the Toponymie Québec tables
-pub fn get_schema() -> String {
-    config::get_env_value("DB_QUEBEC_TOPONYMS_SCHEMA", "public")
+env_names! {
+    /// Schema of the Toponymie Québec tables
+    get_schema = ("DB_QUEBEC_TOPONYMS_SCHEMA", "public");
 }
 
 /// Full name, with schema, of the desofficialized toponyms table

@@ -1,36 +1,17 @@
-use once_cell::sync::OnceCell;
 use shared::config;
 
-static DB_COMBINED_TABLE_STREETS: OnceCell<String> = OnceCell::new();
-static DB_COMBINED_TABLE_STREET_VALIDATIONS: OnceCell<String> = OnceCell::new();
-static DB_COMBINED_TABLE_ADDRESSES: OnceCell<String> = OnceCell::new();
-static SCHEMA: OnceCell<String> = OnceCell::new();
-
-/// Get the combined streets table name from environment variables
-pub fn get_combined_streets_table() -> &'static str {
-    DB_COMBINED_TABLE_STREETS
-        .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_STREETS", "combined_streets"))
-}
-
-/// Get the combined street validations table name from environment variables
-pub fn get_combined_street_validations_table() -> &'static str {
-    DB_COMBINED_TABLE_STREET_VALIDATIONS.get_or_init(|| {
-        config::get_env_value(
-            "DB_COMBINED_TABLE_STREET_VALIDATIONS",
-            "combined_street_validations",
-        )
-    })
-}
-
-/// Get the combined addresses table name from environment variables
-pub fn get_combined_addresses_table() -> &'static str {
-    DB_COMBINED_TABLE_ADDRESSES
-        .get_or_init(|| config::get_env_value("DB_COMBINED_TABLE_ADDRESSES", "combined_addresses"))
-}
-
-/// Get the database schema from environment variables
-pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| config::get_env_value("DB_COMBINED_SCHEMA", "public"))
+env_names! {
+    /// Get the combined streets table name from environment variables
+    get_combined_streets_table = ("DB_COMBINED_TABLE_STREETS", "combined_streets");
+    /// Get the combined street validations table name from environment variables
+    get_combined_street_validations_table = (
+        "DB_COMBINED_TABLE_STREET_VALIDATIONS",
+        "combined_street_validations"
+    );
+    /// Get the combined addresses table name from environment variables
+    get_combined_addresses_table = ("DB_COMBINED_TABLE_ADDRESSES", "combined_addresses");
+    /// Get the database schema from environment variables
+    get_schema = ("DB_COMBINED_SCHEMA", "public");
 }
 
 /// Get the full combined streets table name with schema prefix

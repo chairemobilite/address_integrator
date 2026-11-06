@@ -1,15 +1,8 @@
-use once_cell::sync::OnceCell;
-use shared::config;
-
-static TABLE_NAME: OnceCell<String> = OnceCell::new();
-static SCHEMA: OnceCell<String> = OnceCell::new();
-
-pub fn get_addresses_table() -> &'static str {
-    TABLE_NAME.get_or_init(|| config::get_env_value("DB_STAT_CAN_ODA_TABLE", "stat_can_oda"))
-}
-
-pub fn get_schema() -> &'static str {
-    SCHEMA.get_or_init(|| config::get_env_value("DB_STAT_CAN_ODA_SCHEMA", "public"))
+env_names! {
+    /// Name of the addresses table
+    get_addresses_table = ("DB_STAT_CAN_ODA_TABLE", "stat_can_oda");
+    /// Schema of the Statistics Canada ODA tables
+    get_schema = ("DB_STAT_CAN_ODA_SCHEMA", "public");
 }
 
 /// Get the full table name with schema prefix
