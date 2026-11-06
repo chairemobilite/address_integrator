@@ -65,6 +65,9 @@ const RQA_SOURCE_COLUMNS: &[&str] = &[
     "latitude",
 ];
 
+/// `matricule_unite_evaluation` of the RQA addresses whose assessment unit is unknown, imported as NULL
+const UNKNOWN_ASSESSMENT_UNIT: &str = "Inconnu";
+
 const DEFAULT_LAYER: &str = "RQA";
 const STAGING_SUFFIX: &str = "_ogr_import";
 
@@ -388,9 +391,16 @@ pub fn build_copy_sql(
     truncated: bool,
 ) -> String {
     let dest_cols = format!("{}, municipality_code, geog", RQA_SOURCE_COLUMNS.join(", "));
+    let source_cols: Vec<String> = RQA_SOURCE_COLUMNS
+        .iter()
+        .map(|col| match *col {
+            "matricule_unite_evaluation" => format!("NULLIF({col}, '{UNKNOWN_ASSESSMENT_UNIT}')"),
+            _ => col.to_string(),
+        })
+        .collect();
     let select_cols = format!(
         "{}, CASE WHEN code_municipalite ~ '^[0-9]+$' THEN code_municipalite::integer ELSE NULL END, ST_Force2D(wkb_geometry)::geography",
-        RQA_SOURCE_COLUMNS.join(", ")
+        source_cols.join(", ")
     );
 
     let mut sql = format!(
@@ -486,6 +496,7 @@ mod tests {
         assert!(sql.starts_with("INSERT INTO \"rqa_2026\".\"addresses\""));
         assert!(sql.contains("municipality_code"));
         assert!(sql.contains("ST_Force2D(wkb_geometry)::geography"));
+        assert!(sql.contains("NULLIF(matricule_unite_evaluation, 'Inconnu')"));
         assert!(!sql.contains("ON CONFLICT"));
     }
 

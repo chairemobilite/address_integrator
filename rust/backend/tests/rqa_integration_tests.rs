@@ -1,6 +1,6 @@
 mod common;
 
-use backend::cli::import_rqa::{import_rqa, inspect_gpkg, ImportRqaOptions};
+use backend::cli::import_rqa::{build_copy_sql, import_rqa, inspect_gpkg, ImportRqaOptions};
 use backend::db::rqa::connection::{get_addresses_table, get_schema};
 use sqlx::Row;
 use std::fs;
@@ -151,4 +151,50 @@ async fn test_import_tiny_gpkg() {
     assert!((lat - 46.6795448067156).abs() < 0.0001);
 
     pool.close().await;
+}
+
+/// The copy of the ogr2ogr staging table converts the unknown assessment unit to NULL (runs without
+/// ogr2ogr, on a copy of the addresses table in a rolled-back transaction)
+#[tokio::test]
+async fn test_copy_unknown_assessment_unit_as_null() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let mut tx = pool.begin().await.unwrap();
+    let schema = "test_rqa_copy";
+    sqlx::raw_sql(&format!(
+        "CREATE SCHEMA {schema};
+         CREATE TABLE {schema}.addresses (LIKE \"{}\".\"{}\" INCLUDING ALL);
+         CREATE TABLE {schema}.staging AS SELECT * FROM {schema}.addresses WITH NO DATA;
+         ALTER TABLE {schema}.staging DROP COLUMN id, DROP COLUMN municipality_code, DROP COLUMN geog,
+             ADD COLUMN wkb_geometry geometry(Point, 4326);
+         INSERT INTO {schema}.staging (identifiant_unique_adresse, matricule_unite_evaluation, code_municipalite, wkb_geometry) VALUES
+             ('known', '667056662000000000', '19068', 'SRID=4326;POINT(-71 46.7)'),
+             ('unknown', 'Inconnu', '66023', 'SRID=4326;POINT(-73.6 45.5)');",
+        get_schema(),
+        get_addresses_table()
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    sqlx::raw_sql(&build_copy_sql(schema, "addresses", "staging", true))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(&format!(
+        "SELECT identifiant_unique_adresse, matricule_unite_evaluation FROM {schema}.addresses ORDER BY 1"
+    ))
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.rollback().await.unwrap();
+    pool.close().await;
+
+    assert_eq!(
+        rows,
+        vec![
+            ("known".to_string(), Some("667056662000000000".to_string())),
+            ("unknown".to_string(), None),
+        ]
+    );
 }
