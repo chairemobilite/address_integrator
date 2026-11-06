@@ -120,4 +120,4 @@ présents à plusieurs endroits.
   résumé final du validateur d'adresses comptait toutes les adresses comme valides (corrigé).
 - Fait: `db/*/connection.rs`, les noms de schémas et de tables sont définis par la macro
   `env_names!` et les noms complets par `qualified_table` (`db/env_names.rs`).
-- Les dix `knexfile.ts` répètent la même connexion (base de test ou non).
+- Fait: les dix `knexfile.ts` appellent `knexConfig` (`backend/src/db/knexConfig.ts`).

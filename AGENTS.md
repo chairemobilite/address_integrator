@@ -45,6 +45,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Source row text (civic, units, postal codes)                                | `frontend/src/components/sourceRowSummary.ts`                                                             |
 | Base maps, glyphs                                                           | `frontend/src/config/baseMapLayers.ts`                                                                    |
 | Map view in the URL                                                         | `frontend/src/map/urlView.ts`                                                                             |
+| Knex configuration of the migrations of a source (`knexfile.ts`)            | `backend/src/db/knexConfig.ts` (`knexConfig`)                                                             |
 | Knex timestamp trigger                                                      | `backend/src/db/utils/onUpdateTimestampFunction.ts`, `backend/src/db/functions.ts`                        |
 | Unit tests changing or reading environment variables                        | `rust/backend/src/test_env.rs` (`lock_env`), `rust/shared/src/config.rs` tests (`lock_env`)               |
 
