@@ -9,19 +9,16 @@ use crate::db::quebec_odonyms::connection::get_full_official_table;
 pub struct QuebecOdonymStreet {
     pub municipality_code: i32,
     pub street_name: String,
-    //pub source: String, // "official" or "desofficialized"
 }
 
-/// Fetch street names from both official and desofficialized odonyms by municipality code
+/// Fetch the street names of the official odonyms of a municipality
 pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<QuebecOdonymStreet>> {
     let pool = get_shared_pool(None).await;
 
     let official_table = get_full_official_table();
-    //let desofficialized_table = get_full_desofficialized_table();
 
-    // Query to get street names from both tables
     // Concatenate generic_part and specific_part in the correct order
     // Add municipality_before_merger as discriminator only when there are duplicates in the same municipality
     let query = format!(
