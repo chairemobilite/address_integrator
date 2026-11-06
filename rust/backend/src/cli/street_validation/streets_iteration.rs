@@ -1,6 +1,7 @@
 use anyhow::Result;
 use colored::*;
 use dialoguer::{theme::ColorfulTheme, Select};
+use shared::types::parsed_street::ParsedStreet;
 use std::collections::HashSet;
 
 use crate::cli::street_validation::actions::menu::{
@@ -10,8 +11,8 @@ use crate::cli::street_validation::combine_data_manager::{
     get_combined_group_for_municipality, CombinedStreetGroup,
 };
 use crate::cli::street_validation::helpers::{
-    calculate_potential_matches, categorize_normalizeds, get_osm_alt_names,
-    get_sources_for_normalized, NormalizedCategories,
+    calculate_potential_matches, categorize_normalizeds, find_parsed_street_with_priority,
+    get_osm_alt_names, get_sources_for_normalized, NormalizedCategories,
 };
 use crate::cli::street_validation::models::{
     display_menu_with_current_status, get_abbreviation_from_normal, sort_by_specific,
@@ -45,8 +46,6 @@ pub async fn iterate_for_validation(
         to_iterate: normalizeds_to_iterate,
         to_match_with: normalizeds_to_match_with,
         with_all_sources: normalizeds_with_all_sources,
-        with_missing_sources: normalizeds_with_missing_sources,
-        with_existing_combined: normalizeds_with_existing_combined,
         ..
     } = categories;
     let IterationOptions {
@@ -81,222 +80,81 @@ pub async fn iterate_for_validation(
             sort_by_specific(&current_streets_vec, all_parsed_streets_by_data_source);
 
         // If no more streets to process, ask if user wants to edit a custom street
-        if normalizeds_to_iterate_sorted.is_empty() {
+        let Some(normalized1) = normalizeds_to_iterate_sorted.first() else {
             println!("✅ All streets have been processed!");
             println!();
-
-            let theme = ColorfulTheme::default();
-            let selection = Select::with_theme(&theme)
-                .with_prompt("No matching issues found. What would you like to do?")
-                .items(["Edit a custom street", "Quit"])
-                .default(0)
-                .interact()?;
-
-            if selection == 0 {
-                // User chose to edit a custom street
-                match process_custom_street_edit_action(
-                    municipality_code,
-                    all_streets_by_data_source,
-                    all_parsed_streets_by_data_source,
-                    normalizeds_to_match_with,
-                    existing_combined_group,
-                )
-                .await
-                {
-                    Ok(_) => {
-                        // After editing, refresh the data and recalculate iteration list
-                        current_normalizeds_to_iterate = refresh_streets_to_iterate(
-                            municipality_code,
-                            all_normalizeds,
-                            all_parsed_streets_by_data_source,
-                            existing_combined_group,
-                            stop_at_all_streets,
-                        )
-                        .await;
-                        // Continue the loop to check if there are new streets to process
-                        continue;
-                    }
-                    Err(e) => {
-                        eprintln!("  {} Error editing custom street: {}", "❌".red(), e);
-                        println!("Exiting...");
-                        return Ok(());
-                    }
+            match edit_custom_street_if_asked(
+                municipality_code,
+                all_streets_by_data_source,
+                all_parsed_streets_by_data_source,
+                normalizeds_to_match_with,
+                existing_combined_group,
+            )
+            .await?
+            {
+                CustomStreetEdit::Edited => {
+                    // Refresh the data and check if there are new streets to process
+                    current_normalizeds_to_iterate = refresh_streets_to_iterate(
+                        municipality_code,
+                        all_normalizeds,
+                        all_parsed_streets_by_data_source,
+                        existing_combined_group,
+                        stop_at_all_streets,
+                    )
+                    .await;
+                    continue;
                 }
-            } else {
-                // User chose to quit
-                println!("Exiting...");
-                break;
+                CustomStreetEdit::Failed => return Ok(()),
+                CustomStreetEdit::Quit => break,
             }
-        }
-
-        // Get the next street to process
-        let normalized1 = &normalizeds_to_iterate_sorted[0];
+        };
         iteration_count += 1;
 
         // Mark this street as processed to prevent reprocessing
         processed_streets.insert(normalized1.clone());
 
-        // Skip streets before start_at letter if specified (only when stop_at_all_streets is true)
-        if let Some(start_letter) = start_at {
-            if stop_at_all_streets {
-                // Get the specific part of the street name to check
-                let parsed_street = all_parsed_streets_by_data_source
-                    .values()
-                    .find_map(|source_data| source_data.get(normalized1));
-
-                if let Some(street) = parsed_street {
-                    if let Some(specific_normalized) = &street.specific_normalized {
-                        let first_char = specific_normalized.chars().next().unwrap_or('z');
-                        if first_char < start_letter {
-                            continue; // Skip this street
-                        }
-                    } else {
-                        // Fallback to normalized name if no specific part found
-                        let first_char = normalized1.chars().next().unwrap_or('z');
-                        if first_char < start_letter {
-                            continue; // Skip this street
-                        }
-                    }
-                } else {
-                    // Fallback to normalized name if no parsed data found
-                    let first_char = normalized1.chars().next().unwrap_or('z');
-                    if first_char < start_letter {
-                        continue; // Skip this street
-                    }
-                }
-            }
-        }
-
-        let is_in_all_sources = normalizeds_with_all_sources.contains(normalized1);
-        let _is_missing_from_sources = normalizeds_with_missing_sources.contains(normalized1);
-        let _is_in_existing_combined = normalizeds_with_existing_combined.contains(normalized1);
-
-        // get the parsed street name object from the first matching data source using priority order
-        use crate::cli::street_validation::helpers::find_original_name_with_priority;
-
-        let prioritized_original_name =
-            find_original_name_with_priority(normalized1, all_parsed_streets_by_data_source);
-
-        // Get the parsed street object from the prioritized source or fallback to first available
-        let parsed_street1 = if let Some(priority_name) = &prioritized_original_name {
-            // Find the source that has this prioritized name
-            all_parsed_streets_by_data_source
-                .values()
-                .find_map(|source_data| {
-                    source_data
-                        .get(normalized1)
-                        .filter(|parsed| &parsed.original == priority_name)
-                })
+        // A normalized street to iterate comes from the sources, but not always from a source of
+        // the priority order
+        let parsed_street1 =
+            find_parsed_street_with_priority(normalized1, all_parsed_streets_by_data_source)
                 .or_else(|| {
-                    // Fallback to first available if something goes wrong
                     all_parsed_streets_by_data_source
                         .values()
                         .find_map(|source_data| source_data.get(normalized1))
                 })
-                .unwrap()
-        } else {
-            // Fallback to first available
-            all_parsed_streets_by_data_source
-                .values()
-                .find_map(|source_data| source_data.get(normalized1))
-                .unwrap()
-        };
+                .expect("A street to iterate is in at least one source");
 
-        // Check if this street is present in all sources
+        // Skip streets before start_at letter if specified (only when stop_at_all_streets is true)
+        if let Some(start_letter) = start_at {
+            if stop_at_all_streets && starts_before(parsed_street1, start_letter) {
+                continue;
+            }
+        }
+
+        let is_in_all_sources = normalizeds_with_all_sources.contains(normalized1);
         let sources = get_sources_for_normalized(normalized1, all_parsed_streets_by_data_source);
 
-        let sources_abbrev_for_display = sources
-            .iter()
-            .map(|source| get_abbreviation_from_normal(source.as_str()).unwrap())
-            .collect::<Vec<_>>()
-            .join("|");
-
-        let address_count_text =
-            address_counts_text(normalized1, &sources, all_streets_by_data_source);
-
         println!(
-            "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
+            "\n\n\n\n=== Street {}/{}: {} ===",
             iteration_count,
             original_total_count,
-            parsed_street1.original.cyan(),
-            parsed_street1.corrected.green(),
-            normalized1.magenta().italic(),
-            sources_abbrev_for_display,
-            address_count_text.cyan(),
-            if is_in_all_sources { " (All)" } else { "" }
+            parsed_street1.original.cyan()
         );
-
-        // Show current validation status if stop_at_all_streets is enabled
-        if stop_at_all_streets {
-            let status_parts = existing_combined_group.status_labels(normalized1);
-
-            // Display current status if any exists
-            if !status_parts.is_empty() {
-                println!("  Current status: {}", status_parts.join(", ").green());
-            }
-        }
-
-        // Display street components
-        display_street_components(parsed_street1);
-
-        // Get coordinates from RQA data if available
-        let rqa_coordinates =
-            all_streets_by_data_source
-                .rqa
-                .get(normalized1)
-                .and_then(
-                    |rqa_street| match (rqa_street.latitude, rqa_street.longitude) {
-                        (Some(lat), Some(lon)) => Some((lat, lon)),
-                        _ => None,
-                    },
-                );
-
-        // Display search links for the current street
-        display_search_links(&parsed_street1.original, municipality_name, rqa_coordinates);
-
-        // Show alt_names if available for OpenStreetMap streets
-        if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized1) {
-            let alt_names = &osm_street.alt_names;
-            if !alt_names.is_empty() {
-                println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
-            }
-        }
-
-        // Find similar streets using the helper function
-        let potential_matches = calculate_potential_matches(
-            normalized1,
-            normalizeds_to_match_with,
+        let data = ValidationData {
+            municipality_code,
+            existing_data: existing_combined_group,
+            all_streets_by_data_source,
             all_parsed_streets_by_data_source,
+        };
+        display_street(
+            parsed_street1,
+            &sources,
+            is_in_all_sources,
+            &data,
+            municipality_name,
+            stop_at_all_streets,
+            normalizeds_to_match_with,
         );
-
-        // Display matches for this street
-        if !potential_matches.is_empty() {
-            let header_text = "\n--- Potential matches ---".to_string();
-
-            // Use green for streets present in all sources
-            if is_in_all_sources {
-                println!("{}", header_text.green());
-            } else {
-                println!("{}", header_text);
-            }
-
-            // Display matches using the helper function
-            display_potential_matches(
-                &potential_matches,
-                all_parsed_streets_by_data_source,
-                all_streets_by_data_source,
-            );
-
-            println!(); // Add a newline for better spacing
-        } else {
-            let alt_names =
-                get_osm_alt_names(normalized1, &all_streets_by_data_source.openstreetmap);
-            if !alt_names.is_empty() {
-                println!("   Alternative names: {}", alt_names.join(", ").yellow());
-            }
-
-            println!("  -> No potential matches found");
-        }
 
         // Check if we should show the "don't change current status" option
         let has_existing_data = existing_combined_group.has_combined(normalized1)
@@ -323,12 +181,7 @@ pub async fn iterate_for_validation(
             &parsed_street1.original,
             normalized1,
             &sources,
-            &ValidationData {
-                municipality_code,
-                existing_data: existing_combined_group,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-            },
+            &data,
             normalizeds_to_match_with,
         )
         .await?;
@@ -357,6 +210,150 @@ pub async fn iterate_for_validation(
     println!();
     println!("Street name analysis completed!");
     Ok(())
+}
+
+/// Whether the street sorts before `start_letter`: the first letter of its specific part, or of its
+/// normalized name when it has no specific part
+fn starts_before(parsed_street: &ParsedStreet, start_letter: char) -> bool {
+    let name = parsed_street
+        .specific_normalized
+        .as_deref()
+        .unwrap_or(&parsed_street.normalized);
+    name.chars().next().unwrap_or('z') < start_letter
+}
+
+/// Outcome of the prompt shown once all the streets are processed
+enum CustomStreetEdit {
+    /// A custom street was edited: the streets to iterate may have changed
+    Edited,
+    /// The edit failed: the validation stops
+    Failed,
+    /// The user quit
+    Quit,
+}
+
+/// Ask whether to edit a custom street, and edit it
+async fn edit_custom_street_if_asked(
+    municipality_code: i32,
+    all_streets_by_data_source: &AllStreetsByDataSource,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    normalizeds_to_match_with: &HashSet<String>,
+    existing_combined_group: &mut CombinedStreetGroup,
+) -> Result<CustomStreetEdit> {
+    let selection = Select::with_theme(&ColorfulTheme::default())
+        .with_prompt("No matching issues found. What would you like to do?")
+        .items(["Edit a custom street", "Quit"])
+        .default(0)
+        .interact()?;
+    if selection != 0 {
+        println!("Exiting...");
+        return Ok(CustomStreetEdit::Quit);
+    }
+    match process_custom_street_edit_action(
+        municipality_code,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+        normalizeds_to_match_with,
+        existing_combined_group,
+    )
+    .await
+    {
+        Ok(_) => Ok(CustomStreetEdit::Edited),
+        Err(e) => {
+            eprintln!("  {} Error editing custom street: {}", "❌".red(), e);
+            println!("Exiting...");
+            Ok(CustomStreetEdit::Failed)
+        }
+    }
+}
+
+/// Print a street to validate: its names, sources, status, components, search links, OSM
+/// alternative names and potential matches
+///
+/// * `parsed_street` - Parsed street of the priority source
+/// * `sources` - Sources having the street
+/// * `is_in_all_sources` - The street is in all the required sources
+/// * `data` - Municipality, combined streets and streets of the sources
+/// * `municipality_name` - Name of the municipality, for the search links
+/// * `show_status` - Print the current validation status of the street
+/// * `normalizeds_to_match_with` - Streets the potential matches are searched in
+fn display_street(
+    parsed_street: &ParsedStreet,
+    sources: &[String],
+    is_in_all_sources: bool,
+    data: &ValidationData,
+    municipality_name: &str,
+    show_status: bool,
+    normalizeds_to_match_with: &HashSet<String>,
+) {
+    let normalized = &parsed_street.normalized;
+    let all_streets_by_data_source = data.all_streets_by_data_source;
+    let all_parsed_streets_by_data_source = data.all_parsed_streets_by_data_source;
+
+    let sources_abbrev_for_display = sources
+        .iter()
+        .map(|source| get_abbreviation_from_normal(source.as_str()).unwrap())
+        .collect::<Vec<_>>()
+        .join("|");
+    println!(
+        "  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
+        parsed_street.corrected.green(),
+        normalized.magenta().italic(),
+        sources_abbrev_for_display,
+        address_counts_text(normalized, sources, all_streets_by_data_source).cyan(),
+        if is_in_all_sources { " (All)" } else { "" }
+    );
+
+    if show_status {
+        let status_parts = data.existing_data.status_labels(normalized);
+        if !status_parts.is_empty() {
+            println!("  Current status: {}", status_parts.join(", ").green());
+        }
+    }
+
+    display_street_components(parsed_street);
+
+    // Coordinates of the RQA street, if any
+    let rqa_coordinates = all_streets_by_data_source
+        .rqa
+        .get(normalized)
+        .and_then(|rqa_street| rqa_street.latitude.zip(rqa_street.longitude));
+    display_search_links(&parsed_street.original, municipality_name, rqa_coordinates);
+
+    // Show alt_names if available for OpenStreetMap streets
+    if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized) {
+        let alt_names = &osm_street.alt_names;
+        if !alt_names.is_empty() {
+            println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
+        }
+    }
+
+    let potential_matches = calculate_potential_matches(
+        normalized,
+        normalizeds_to_match_with,
+        all_parsed_streets_by_data_source,
+    );
+    if potential_matches.is_empty() {
+        let alt_names = get_osm_alt_names(normalized, &all_streets_by_data_source.openstreetmap);
+        if !alt_names.is_empty() {
+            println!("   Alternative names: {}", alt_names.join(", ").yellow());
+        }
+        println!("  -> No potential matches found");
+        return;
+    }
+    // Use green for streets present in all sources
+    let header_text = "\n--- Potential matches ---";
+    if is_in_all_sources {
+        println!("{}", header_text.green());
+    } else {
+        println!("{}", header_text);
+    }
+    display_potential_matches(
+        &potential_matches,
+        all_parsed_streets_by_data_source,
+        all_streets_by_data_source,
+    );
+    println!(); // Add a newline for better spacing
 }
 
 /// Reload the combined streets of the municipality after an action (it can create combined streets
@@ -391,4 +388,34 @@ async fn refresh_streets_to_iterate(
         stop_at_all_streets,
     )
     .to_iterate
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_starts_before() {
+        // (specific part, normalized name, start letter, expected)
+        let cases = [
+            (Some("alfred"), "rue alfred", 'b', true),
+            (Some("bernard"), "rue bernard", 'b', false),
+            (None, "chemin", 'd', true),
+            (None, "rue", 'd', false),
+            // No letter: sorted at the end
+            (None, "", 'y', false),
+        ];
+        for (specific, normalized, start_letter, expected) in cases {
+            let parsed_street = ParsedStreet {
+                specific_normalized: specific.map(str::to_string),
+                normalized: normalized.to_string(),
+                ..Default::default()
+            };
+            assert_eq!(
+                starts_before(&parsed_street, start_letter),
+                expected,
+                "{specific:?} {normalized} {start_letter}"
+            );
+        }
+    }
 }
