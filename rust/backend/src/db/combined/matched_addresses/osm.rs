@@ -12,8 +12,10 @@ use crate::db::openstreetmap::connection::{
 };
 
 /// Largest distance, in metres, between a combined address and its OSM address: the combined point
-/// is on the door, farther the OSM address is to correct or confirm
-pub(in crate::db::combined) const MAX_OSM_DISTANCE_M: f64 = 1.0;
+/// is on the door, farther the OSM address is to correct or confirm. A door placed by hand on the
+/// imagery, in the property registry or in OSM, is often 1 or 2 m from the other one: within this
+/// tolerance, both are on the same door.
+pub(in crate::db::combined) const MAX_OSM_DISTANCE_M: f64 = 3.0;
 /// Largest distance, in metres, of an OSM address on another section of the street (its OSM street has
 /// another discriminator): farther, it is another address with the same civic number on another section
 /// (e.g. a route through several former municipalities), not this address on the wrong section

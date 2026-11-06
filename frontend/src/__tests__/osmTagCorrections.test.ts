@@ -46,7 +46,7 @@ describe('osmTagCorrections', () => {
         // Another postal code or city is corrected by hand
         ['other postal code only', { osm_code_postal: 'G4T 6B5' }, true, undefined, 0],
         [
-            'farther than 1 m',
+            'farther than the tolerance',
             { osm: 'a_corriger', osm_tags_manquants: ['addr:city'] },
             true,
             undefined,

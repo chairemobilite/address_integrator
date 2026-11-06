@@ -4,8 +4,9 @@ import { ADDRESS_COLORS } from './addressColors.js';
 export type OsmAddressStatus = {
     /**
      * Street to validate first (its combined street is not complete), on several OSM points without
-     * entrance (`osm_doublons`, to correct in OSM), in OSM within 1 m of the combined
-     * point with the whole address, within 1 m with a missing address tag or another postal code (to complete),
+     * entrance (`osm_doublons`, to correct in OSM), in OSM on the combined point (within
+     * `MAX_OSM_DISTANCE_M` of matched_addresses/osm.rs) with the whole address, on the point with a missing address
+     * tag or another postal code (to complete),
      * farther (to correct or confirm), only on another section of the street (its OSM street has
      * another discriminator in its `official_name`, to check), or not in OSM
      */
@@ -43,7 +44,7 @@ export type OsmAddressStatus = {
     osm_accepte?: string | null;
 };
 
-/** Outline of the combined address points in OSM, within 1 m, to complete, farther, on another section or on several
+/** Outline of the combined address points in OSM, on the point, to complete, farther, on another section or on several
  * points; white otherwise */
 export const OSM_STATUS_COLORS = {
     presente: '#a5d6a7',
@@ -53,9 +54,9 @@ export const OSM_STATUS_COLORS = {
     doublon_osm: '#c62828',
 };
 
-/** Fill opacity of the points already in OSM within 1 m, faded so the addresses to add or correct stand out */
+/** Fill opacity of the points already in OSM on the point, faded so the addresses to add or correct stand out */
 export const PRESENT_FILL_OPACITY = 0.2;
-/** Outline width in pixels of the points already in OSM within 1 m, wider than the others to show the confirmation */
+/** Outline width in pixels of the points already in OSM on the point, wider than the others to show the confirmation */
 export const PRESENT_STROKE_WIDTH = 3;
 
 /** OSM element types, as shown */

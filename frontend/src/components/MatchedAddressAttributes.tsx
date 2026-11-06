@@ -139,7 +139,7 @@ const MatchedAddressAttributes = ({
     const street = sources?.street?.original ?? address.odonyme;
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
-    // The OSM address farther than 1 m can be the right point: the property registry point is then wrong
+    // The OSM address farther than the tolerance of the combined point can be the right point: the property registry point is then wrong
     const canAcceptOsm =
         address.combinee &&
         !!address.osm_id &&

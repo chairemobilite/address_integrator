@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 /** Largest distance, in metres, between the points of the same address to add a single node, as the tolerance of
  * a combined address on its OSM address (`MAX_OSM_DISTANCE_M` in matched_addresses/osm.rs); farther, the points are
  * of distinct properties of the property registry with the same address, to validate by hand */
-const MAX_SAME_POINT_M = 1;
+const MAX_SAME_POINT_M = 3;
 
 /** Whether the copies for iD include `addr:postcode`; without it, the postal codes neither are copied nor leave
  * addresses out. TODO: copy them once Canada Post confirms that the RQA postal codes can go in OSM (see also

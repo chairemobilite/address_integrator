@@ -74,7 +74,7 @@ describe('osmNodesToAdd', () => {
     // Two property registry units with the same address (e.g. the units of a lot): one node on the same point
     test.each<[string, number[], number, string | undefined]>([
         ['same point', [-61.5, 47.6], 1, undefined],
-        ['within 1 m', [-61.500005, 47.6], 1, undefined],
+        ['within the tolerance', [-61.50003, 47.6], 1, undefined],
         ['distinct points', [-61.5003, 47.6], 0, 'plusieurs_points'],
     ])('two units, %s', (_, otherCoordinates, nodeCount, skippedReason) => {
         const { nodes, skipped } = osmNodesToAdd(
