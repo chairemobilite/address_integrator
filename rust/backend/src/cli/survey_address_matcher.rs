@@ -131,7 +131,7 @@ async fn process_addresses(
     let mut stats = MatchingStats::new();
     for (record, key) in input_records.iter().zip(keys) {
         let Some(key) = key else {
-            results.push(create_error_result(record, String::new()));
+            results.push(unmatched_result(record));
             stats.not_found += 1;
             continue;
         };
@@ -399,10 +399,8 @@ struct AddressMatchRow {
     municipality_name: String,
 }
 
-fn create_error_result(
-    record: &SurveyAddressCsvRecord,
-    _error_msg: String,
-) -> SurveyAddressMatchResult {
+/// Result of an address without a combined address: only the survey fields
+fn unmatched_result(record: &SurveyAddressCsvRecord) -> SurveyAddressMatchResult {
     SurveyAddressMatchResult {
         access_code: record.access_code.clone(),
         strate: record.strate.clone(),
@@ -429,95 +427,40 @@ fn create_error_result(
     }
 }
 
+/// Result of an address: the survey fields and, when found (once or several times), the fields of
+/// the combined address
 fn create_match_result(
     record: &SurveyAddressCsvRecord,
     match_result: AddressMatchResult,
 ) -> SurveyAddressMatchResult {
-    match match_result {
-        AddressMatchResult::Found { row } => SurveyAddressMatchResult {
-            access_code: record.access_code.clone(),
-            strate: record.strate.clone(),
-            combined_address_id: Some(row.combined_address_id),
-            combined_street_id: Some(row.combined_street_id),
-            id_provinc: row.pr_id_provinc,
-            municipality_code: Some(row.municipality_code),
-            unit_number: row.unit_number,
-            civic_number: Some(row.civic_number),
-            civic_number_suffix: row.civic_number_suffix.clone(),
-            corrected_name: Some(row.corrected_name.clone()),
-            postal_municipality_name: row.postal_municipality_name,
-            postal_code: row.postal_code,
-            latitude: row.latitude,
-            longitude: row.longitude,
-            geog_changed_entrance_aligned: row.geog_changed_entrance_aligned,
-            geog_approximate: row.geog_approximate,
-            geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
-            municipality_name: Some(row.municipality_name),
-            full_street_address_line1:
-                format_unabbreviated_address_unit_civic_suffix_with_street_name(
-                    row.unit_number,
-                    Some(row.civic_number),
-                    row.civic_number_suffix.as_deref(),
-                    Some(&row.corrected_name),
-                ),
-            original_address: record.address.clone(),
-            original_municipality_name: record.municipality_name.clone(),
-            original_postal_code: record.postal_code.clone(),
-        },
-        AddressMatchResult::Multiple { row } => SurveyAddressMatchResult {
-            access_code: record.access_code.clone(),
-            strate: record.strate.clone(),
-            combined_address_id: Some(row.combined_address_id),
-            combined_street_id: Some(row.combined_street_id),
-            id_provinc: row.pr_id_provinc,
-            municipality_code: Some(row.municipality_code),
-            unit_number: row.unit_number,
-            civic_number: Some(row.civic_number),
-            civic_number_suffix: row.civic_number_suffix.clone(),
-            corrected_name: Some(row.corrected_name.clone()),
-            postal_municipality_name: row.postal_municipality_name,
-            postal_code: row.postal_code,
-            latitude: row.latitude,
-            longitude: row.longitude,
-            geog_changed_entrance_aligned: row.geog_changed_entrance_aligned,
-            geog_approximate: row.geog_approximate,
-            geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
-            municipality_name: Some(row.municipality_name),
-            full_street_address_line1:
-                format_unabbreviated_address_unit_civic_suffix_with_street_name(
-                    row.unit_number,
-                    Some(row.civic_number),
-                    row.civic_number_suffix.as_deref(),
-                    Some(&row.corrected_name),
-                ),
-            original_address: record.address.clone(),
-            original_municipality_name: record.municipality_name.clone(),
-            original_postal_code: record.postal_code.clone(),
-        },
-        AddressMatchResult::NotFound => SurveyAddressMatchResult {
-            access_code: record.access_code.clone(),
-            strate: record.strate.clone(),
-            combined_address_id: None,
-            combined_street_id: None,
-            id_provinc: None,
-            municipality_code: None,
-            unit_number: None,
-            civic_number: None,
-            civic_number_suffix: None,
-            corrected_name: None,
-            postal_municipality_name: None,
-            postal_code: None,
-            latitude: None,
-            longitude: None,
-            geog_changed_entrance_aligned: None,
-            geog_approximate: None,
-            geog_approximate_max_error_distance_m: None,
-            municipality_name: None,
-            full_street_address_line1: None,
-            original_address: record.address.clone(),
-            original_municipality_name: record.municipality_name.clone(),
-            original_postal_code: record.postal_code.clone(),
-        },
+    let (AddressMatchResult::Found { row } | AddressMatchResult::Multiple { row }) = match_result
+    else {
+        return unmatched_result(record);
+    };
+    SurveyAddressMatchResult {
+        combined_address_id: Some(row.combined_address_id),
+        combined_street_id: Some(row.combined_street_id),
+        id_provinc: row.pr_id_provinc,
+        municipality_code: Some(row.municipality_code),
+        unit_number: row.unit_number,
+        civic_number: Some(row.civic_number),
+        full_street_address_line1: format_unabbreviated_address_unit_civic_suffix_with_street_name(
+            row.unit_number,
+            Some(row.civic_number),
+            row.civic_number_suffix.as_deref(),
+            Some(&row.corrected_name),
+        ),
+        civic_number_suffix: row.civic_number_suffix,
+        corrected_name: Some(row.corrected_name),
+        postal_municipality_name: row.postal_municipality_name,
+        postal_code: row.postal_code,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        geog_changed_entrance_aligned: row.geog_changed_entrance_aligned,
+        geog_approximate: row.geog_approximate,
+        geog_approximate_max_error_distance_m: row.geog_approximate_max_error_distance_m,
+        municipality_name: Some(row.municipality_name),
+        ..unmatched_result(record)
     }
 }
 
@@ -643,6 +586,44 @@ mod tests {
         ];
         for (key, expected) in cases {
             assert_eq!(outcome(find_match(&rows, &key)), expected, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn test_create_match_result() {
+        let record = SurveyAddressCsvRecord {
+            access_code: "A1".to_string(),
+            address: "10 rue des Pins".to_string(),
+            municipality_name: "Laval".to_string(),
+            postal_code: "H1H1H1".to_string(),
+            strate: "1".to_string(),
+        };
+        let found = || row(7, "rue des pins", 10, Some("B"), Some(3), Some("H1H1H1"));
+        let cases = [
+            // (match, expected combined address id, civic number suffix)
+            (
+                AddressMatchResult::Found { row: found() },
+                Some(7),
+                Some("B"),
+            ),
+            (
+                AddressMatchResult::Multiple { row: found() },
+                Some(7),
+                Some("B"),
+            ),
+            (AddressMatchResult::NotFound, None, None),
+        ];
+        for (match_result, combined_address_id, suffix) in cases {
+            let result = create_match_result(&record, match_result);
+            assert_eq!(result.combined_address_id, combined_address_id);
+            assert_eq!(result.civic_number_suffix.as_deref(), suffix);
+            assert_eq!(
+                (
+                    result.access_code.as_str(),
+                    result.original_address.as_str()
+                ),
+                ("A1", "10 rue des Pins")
+            );
         }
     }
 }
