@@ -24,6 +24,7 @@ use crate::db::property_registry::connection::{
     get_full_property_registry_table,
 };
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
+use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use crate::db::rqa::corrected_units::{
     civic_suffix_sql, decision_sql, invalid_suffix_sql, unit_sql,
@@ -35,8 +36,8 @@ mod pr;
 mod rqa;
 
 use osm::{
-    in_buildings_with_entrance, osm_addresses, osm_match, osm_tag_differences, OsmMatch,
-    MAX_OSM_DISTANCE_M, MAX_OTHER_SECTION_DISTANCE_M,
+    accepted_cities, in_buildings_with_entrance, osm_addresses, osm_match, osm_tag_differences,
+    postal_city_names, OsmMatch, MAX_OSM_DISTANCE_M, MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::address_label;
 pub(super) use pr::{pr_addresses, pr_keys, Area};
@@ -144,7 +145,8 @@ fn match_address(
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
 /// `presente` within `MAX_OSM_DISTANCE_M` with the whole address, `a_completer` within it with a missing address tag
-/// (`osm_tags_manquants`) or another postal code (`osm_code_postal`) than those of the RQA (`code_postal`, see
+/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`) or another
+/// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the accepted names `villes`, see
 /// `osm_tag_differences`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
@@ -190,6 +192,12 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             simple_index(&dgeq_addresses(code, &civics).await?),
         );
         let osm = osm_addresses(code, &civics).await?;
+        let municipality_name = get_municipality_by_code(code)
+            .await?
+            .map(|m| m.name)
+            .unwrap_or_default();
+        let postal_names =
+            postal_city_names(&postal_codes.values().flatten().collect::<Vec<_>>()).await?;
         // Index in `features` and point of the combined addresses not in OSM, to tell how to add them
         let mut not_in_osm: Vec<(usize, (f64, f64))> = Vec::new();
         let base_keys: HashMap<String, String> = rqa_names
@@ -302,6 +310,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 .get(&(key.clone(), address.civic))
                 .map(Vec::as_slice)
                 .unwrap_or_default();
+            let cities = accepted_cities(&municipality_name, codes, &postal_names);
             // Ids of the OSM points with the address, without entrance: to correct in OSM
             let mut duplicate_ids: Vec<&String> = Vec::new();
             let (osm_status, in_osm) = match in_osm {
@@ -312,7 +321,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 }
                 Some(OsmMatch::Found(found))
                     if found.1 <= MAX_OSM_DISTANCE_M
-                        && osm_tag_differences(found.0, codes).is_empty() =>
+                        && osm_tag_differences(found.0, codes, &cities).is_empty() =>
                 {
                     ("presente", Some(found))
                 }
@@ -329,7 +338,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 },
             };
             let differences = in_osm
-                .map(|(osm, _)| osm_tag_differences(osm, codes))
+                .map(|(osm, _)| osm_tag_differences(osm, codes, &cities))
                 .unwrap_or_default();
             features.push(json!({
                 "type": "Feature",
@@ -354,6 +363,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
                     "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
                     "osm_code_postal": differences.other_postcode,
+                    "villes": cities,
+                    "osm_ville": differences.other_city.as_ref().map(|other| other.city),
+                    "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
             }));

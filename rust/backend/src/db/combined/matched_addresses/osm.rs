@@ -1,9 +1,11 @@
 //! OSM addresses of the map: whether a combined address is already in OSM, and how to add it
 
 use super::*;
+use shared::config::normalize_latin_text;
 use shared::types::address_validation::distance_meters;
 use shared::utils::format_postal_code_with_space;
 
+use crate::db::dgeq::connection::get_full_postal_codes_table;
 use crate::db::openstreetmap::connection::{
     get_full_addresses_table as get_full_osm_addresses_table, get_full_buildings_table,
     get_full_streets_table as get_full_osm_streets_table,
@@ -16,6 +18,9 @@ pub(super) const MAX_OSM_DISTANCE_M: f64 = 1.0;
 /// another discriminator): farther, it is another address with the same civic number on another section
 /// (e.g. a route through several former municipalities), not this address on the wrong section
 pub(super) const MAX_OTHER_SECTION_DISTANCE_M: f64 = 200.0;
+/// Largest edit distance between an `addr:city` and an accepted city name, compared without case, accents,
+/// spaces and punctuation, for a typo of this name (e.g. `Cap-aux-Meiles`); farther, it is another city
+const MAX_CITY_TYPO_DISTANCE: usize = 2;
 /// Buffer, in metres, around the OSM buildings having an entrance: a combined address within it goes
 /// on an entrance (in the iD editor), otherwise it is added as a node
 const BUILDING_BUFFER_M: f64 = 2.0;
@@ -184,6 +189,15 @@ pub(super) fn osm_match(
     )))
 }
 
+/// `addr:city` of an OSM address that is not an accepted city name of its combined address
+#[derive(Debug, PartialEq)]
+pub(super) struct OtherCity<'a> {
+    /// `addr:city`
+    pub(super) city: &'a str,
+    /// The accepted name it is a typo of, none for another city
+    pub(super) typo_of: Option<&'a str>,
+}
+
 /// Differences of the address tags of an OSM address with its combined address, see `osm_tag_differences`
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct OsmTagDifferences<'a> {
@@ -192,24 +206,30 @@ pub(super) struct OsmTagDifferences<'a> {
     pub(super) missing: Vec<&'static str>,
     /// `addr:postcode`, when it is not one of the postal codes of the combined address
     pub(super) other_postcode: Option<&'a str>,
+    /// `addr:city`, when it is not one of the accepted city names of the combined address
+    pub(super) other_city: Option<OtherCity<'a>>,
 }
 
 impl OsmTagDifferences<'_> {
     /// Whether the OSM address has the whole combined address
     pub(super) fn is_empty(&self) -> bool {
-        self.missing.is_empty() && self.other_postcode.is_none()
+        self.missing.is_empty() && self.other_postcode.is_none() && self.other_city.is_none()
     }
 }
 
 /// Differences of the address tags of an OSM address with its combined address: the OSM address must have its
 /// postal code and city, the postal code being one of those of the combined address (the spaces and case are
-/// ignored); without postal code in the combined address, only its presence is checked
+/// ignored) and the city one of its accepted names, else a typo of the closest one (see
+/// `MAX_CITY_TYPO_DISTANCE`) or another city; without postal codes or accepted names, only the presence of
+/// the tag is checked
 ///
 /// * `osm` - OSM address matched with the combined address
 /// * `postal_codes` - Postal codes of the combined address, with a space
+/// * `cities` - Accepted city names of the combined address (see `accepted_cities`)
 pub(super) fn osm_tag_differences<'a>(
     osm: &'a OsmAddress,
     postal_codes: &[String],
+    cities: &'a [String],
 ) -> OsmTagDifferences<'a> {
     let missing = [("addr:postcode", &osm.postcode), ("addr:city", &osm.city)]
         .into_iter()
@@ -219,10 +239,88 @@ pub(super) fn osm_tag_differences<'a>(
     let other_postcode = osm.postcode.as_deref().filter(|postcode| {
         !postal_codes.is_empty() && !postal_codes.contains(&format_postal_code_with_space(postcode))
     });
+    let other_city = osm
+        .city
+        .as_deref()
+        .filter(|city| !cities.is_empty() && !cities.iter().any(|name| name == city))
+        .map(|city| {
+            let key = city_key(city);
+            let typo_of = cities
+                .iter()
+                .map(|name| (name, strsim::levenshtein(&key, &city_key(name))))
+                .min_by_key(|(_, distance)| *distance)
+                .filter(|(_, distance)| *distance <= MAX_CITY_TYPO_DISTANCE)
+                .map(|(name, _)| name.as_str());
+            OtherCity { city, typo_of }
+        });
     OsmTagDifferences {
         missing,
         other_postcode,
+        other_city,
     }
+}
+
+/// City name without case, accents, spaces and punctuation, to find the typos
+fn city_key(city: &str) -> String {
+    normalize_latin_text(&city.to_lowercase())
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
+
+/// Canada Post municipality names of postal codes, from the DGEQ postal codes (several for some codes)
+///
+/// * `postal_codes` - Postal codes, with a space
+///
+/// Returns the names by postal code, with a space.
+pub(super) async fn postal_city_names(
+    postal_codes: &[&String],
+) -> Result<HashMap<String, Vec<String>>> {
+    let codes: Vec<String> = postal_codes
+        .iter()
+        .map(|code| code.replace(' ', ""))
+        .collect();
+    let rows = sqlx::query(&format!(
+        "SELECT DISTINCT postal_code, municipality_name_postal AS name FROM {} \
+         WHERE postal_code IN (SELECT unnest($1::text[])) AND municipality_name_postal IS NOT NULL",
+        get_full_postal_codes_table()
+    ))
+    .bind(&codes)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    let mut names: HashMap<String, Vec<String>> = HashMap::new();
+    for r in &rows {
+        names
+            .entry(format_postal_code_with_space(
+                &r.get::<String, _>("postal_code"),
+            ))
+            .or_default()
+            .push(r.get("name"));
+    }
+    Ok(names)
+}
+
+/// Accepted city names of a combined address: the name of its municipality, and the Canada Post municipality
+/// names of its postal codes
+///
+/// * `municipality_name` - Name of the municipality of the address
+/// * `postal_codes` - Postal codes of the address, with a space
+/// * `postal_names` - Canada Post municipality names by postal code (see `postal_city_names`)
+pub(super) fn accepted_cities(
+    municipality_name: &str,
+    postal_codes: &[String],
+    postal_names: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    let mut cities = vec![municipality_name.to_string()];
+    for name in postal_codes
+        .iter()
+        .flat_map(|code| postal_names.get(code).into_iter().flatten())
+    {
+        if !cities.contains(name) {
+            cities.push(name.clone());
+        }
+    }
+    cities
 }
 
 /// Whether each `(lon, lat)` point is within `BUILDING_BUFFER_M` of an OSM building having an entrance
@@ -383,11 +481,99 @@ mod tests {
             };
             let postal_codes = if with_codes { &codes[..] } else { &[] };
             assert_eq!(
-                osm_tag_differences(&osm, postal_codes),
+                osm_tag_differences(&osm, postal_codes, &[]),
                 OsmTagDifferences {
                     missing,
-                    other_postcode
+                    other_postcode,
+                    other_city: None,
                 },
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_osm_city_differences() {
+        let cities = [
+            "Les Îles-de-la-Madeleine".to_string(),
+            "Cap-aux-Meules".to_string(),
+        ];
+        // (case, addr:city, accepted names, expected typo of an accepted name or another city)
+        let cases = [
+            (
+                "municipality name",
+                "Les Îles-de-la-Madeleine",
+                &cities[..],
+                None,
+            ),
+            ("postal name", "Cap-aux-Meules", &cities, None),
+            (
+                "typo",
+                "Cap-aux-Meiles",
+                &cities,
+                Some(Some("Cap-aux-Meules")),
+            ),
+            (
+                "hyphen",
+                "Les-Îles-de-la-Madeleine",
+                &cities,
+                Some(Some("Les Îles-de-la-Madeleine")),
+            ),
+            (
+                "case, spaces",
+                "cap aux meules",
+                &cities,
+                Some(Some("Cap-aux-Meules")),
+            ),
+            ("other city", "Fatima", &cities, Some(None)),
+            ("no accepted name", "Fatima", &[], None),
+        ];
+        for (label, city, accepted, expected) in cases {
+            let osm = OsmAddress {
+                osm_id: "node/1".to_string(),
+                element_type: "node".to_string(),
+                entrance: false,
+                unit: None,
+                postcode: Some("G4T 1A1".to_string()),
+                city: Some(city.to_string()),
+                lon: -61.0,
+                lat: 47.0,
+            };
+            assert_eq!(
+                osm_tag_differences(&osm, &[], accepted).other_city,
+                expected.map(|typo_of| OtherCity { city, typo_of }),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_accepted_cities() {
+        let postal_names = HashMap::from([
+            ("G4T 1A1".to_string(), vec!["Cap-aux-Meules".to_string()]),
+            (
+                "G4T 1A2".to_string(),
+                vec!["Cap-aux-Meules".to_string(), "Fatima".to_string()],
+            ),
+        ]);
+        let codes = |list: &[&str]| list.iter().map(|code| code.to_string()).collect::<Vec<_>>();
+        // (case, postal codes of the address, expected accepted names after the municipality name)
+        let cases = [
+            ("no postal code", codes(&[]), vec![]),
+            ("unknown postal code", codes(&["G4T 9Z9"]), vec![]),
+            ("one name", codes(&["G4T 1A1"]), vec!["Cap-aux-Meules"]),
+            (
+                "names of several codes, once each",
+                codes(&["G4T 1A1", "G4T 1A2"]),
+                vec!["Cap-aux-Meules", "Fatima"],
+            ),
+        ];
+        for (label, postal_codes, expected) in cases {
+            let mut all = vec!["Les Îles-de-la-Madeleine"];
+            all.extend(expected);
+            assert_eq!(
+                accepted_cities("Les Îles-de-la-Madeleine", &postal_codes, &postal_names),
+                all,
                 "{label}"
             );
         }

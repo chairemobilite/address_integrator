@@ -36,6 +36,11 @@ pub fn get_full_addresses_table() -> String {
     qualified_table(get_schema(), get_addresses_table())
 }
 
+/// Get the full postal codes table name with schema prefix
+pub fn get_full_postal_codes_table() -> String {
+    qualified_table(get_schema(), get_postal_codes_table())
+}
+
 /// Get the full MRCs table name with schema prefix
 pub fn get_full_mrcs_table() -> String {
     qualified_table(get_schema(), get_mrcs_table())
