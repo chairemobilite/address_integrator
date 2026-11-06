@@ -23,15 +23,6 @@ export type StreetLocation = {
     bounds: MismatchedStreet['bounds'];
 };
 
-/** Extent of all the extents */
-export const unionBounds = (all: MismatchedStreet['bounds'][]): MismatchedStreet['bounds'] =>
-    all.reduce(([w, s, e, n], [w2, s2, e2, n2]) => [
-        Math.min(w, w2),
-        Math.min(s, s2),
-        Math.max(e, e2),
-        Math.max(n, n2),
-    ]);
-
 /** Fields used here of `CombinedStreet` (rust/shared/src/types/combined_streets.rs) */
 export type CombinedStreet = {
     id: number;

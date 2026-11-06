@@ -3,15 +3,15 @@ import { createPortal } from 'react-dom';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request, socket } from '../socket.js';
-import type { FeatureCollection, Point } from 'geojson';
+import type { FeatureCollection } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
 import StreetCandidates, { type CandidateLink, type StreetCandidate } from './StreetCandidates.js';
 import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetList.js';
 import { downloadGeojson } from './downloadGeojson.js';
-import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
 import ResetCombinedStreets from './ResetCombinedStreets.js';
+import { findDifference, findRqrrStreet, locateStreet } from './streetMapLocation.js';
 import {
     missingSourcesReason,
     streetWithoutDiscriminator,
@@ -22,11 +22,8 @@ import {
     LINK_LABELS,
     listedCombined,
     listedSummary,
-    unionBounds,
     type CombinedStreet,
     type LinkedStreet,
-    type MismatchedStreet,
-    type NamedOsmStreet,
     type StartSummary,
     type StreetDifference,
     type StreetLocation,
@@ -314,38 +311,17 @@ const CombinedStreets = ({
 
     // The RQRR names are searched with the street search, which also gives the segments extent. A section
     // of a split street is found by its name (with its discriminator), the others by their RQRR name.
-    const select = ({ name, rqrrName }: ListedStreet) =>
-        request<StreetNameLocation[]>('rqrr.streetNames', {
-            municipalityCodes: [municipalityCode],
-            query: rqrrName,
-        })
-            .then((found) => {
-                const street =
-                    found.find((s) => s.name === name) ?? found.find((s) => s.name === rqrrName);
-                if (street) {
-                    onSelect(street);
-                } else {
-                    onError(`Rue RQRR introuvable : ${rqrrName}`);
-                }
-            })
+    const select = (street: ListedStreet) =>
+        findRqrrStreet(municipalityCode, street)
+            .then((found) =>
+                found ? onSelect(found) : onError(`Rue RQRR introuvable : ${street.rqrrName}`)
+            )
             .catch((e: Error) => onError(e.message));
 
-    // A street of the differences list selects its first RQRR segment or OSM street differing from the
-    // other source and fits all of them, often away from its RQRR segments (e.g. an OSM street named like
-    // it over a RQRR segment named otherwise)
-    const selectDifference = (street: ListedStreet) => {
-        const name = street.splitFrom ? street.name : street.rqrrName;
-        request<MismatchedStreet[]>('rqrr.mismatchedStreets', { municipalityCode, name })
-            .then((found) => {
-                if (found.length === 0) {
-                    select(street);
-                    return;
-                }
-                const bounds = unionBounds(found.map((street) => street.bounds));
-                onSelectDifference({ source: found[0].source, id: found[0].id, bounds });
-            })
+    const selectDifference = (street: ListedStreet) =>
+        findDifference(municipalityCode, street)
+            .then((difference) => (difference ? onSelectDifference(difference) : select(street)))
             .catch((e: Error) => onError(e.message));
-    };
 
     const byKey = (street: StreetSummary) => street.normalized === checkingKey;
     const toCheck = summary?.to_check.find(byKey);
@@ -356,36 +332,14 @@ const CombinedStreets = ({
         setCheckingKey(street.key);
         return street.rqrrName ? select(street) : locate(street);
     };
-    // A street without RQRR segment is shown with its OSM streets and property registry points
-    const locate = ({ name, sources }: ListedStreet) => {
-        const named = { municipalityCode, name };
-        Promise.all([
-            sources.includes('OSM')
-                ? request<NamedOsmStreet[]>('osm.namedStreets', named)
-                : Promise.resolve([]),
-            sources.includes('PR')
-                ? request<FeatureCollection<Point>>('propertyRegistry.namedStreetAddresses', named)
-                : Promise.resolve(EMPTY_FEATURE_COLLECTION as FeatureCollection<Point>),
-        ])
-            .then(([osmStreets, prAddresses]) => {
-                const all = [
-                    ...osmStreets.map((street) => street.bounds),
-                    ...prAddresses.features.map(
-                        ({
-                            geometry: {
-                                coordinates: [x, y],
-                            },
-                        }) => [x, y, x, y] as MismatchedStreet['bounds']
-                    ),
-                ];
-                if (all.length === 0) {
-                    onError(`Rue introuvable sur la carte : ${name}`);
-                    return;
-                }
-                onLocate({ osmId: osmStreets[0]?.id, prAddresses, bounds: unionBounds(all) });
-            })
+    const locate = (street: ListedStreet) =>
+        locateStreet(municipalityCode, street)
+            .then((location) =>
+                location
+                    ? onLocate(location)
+                    : onError(`Rue introuvable sur la carte : ${street.name}`)
+            )
             .catch((e: Error) => onError(e.message));
-    };
     // A street of the lists to correct can be shown when in RQRR, OSM or the property registry
     const isLocatable = (street: ListedStreet) =>
         !!street.rqrrName || street.sources.includes('OSM') || street.sources.includes('PR');
