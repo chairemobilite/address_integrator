@@ -39,7 +39,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Municipality codes                                                          | `rust/backend/src/utils/municipality.rs`                                                                  |
 | Postal code, full address text                                              | `rust/shared/src/utils.rs`                                                                                |
 | RQA corrected units and suffixes                                            | `rust/backend/src/db/rqa/corrected_units.rs`                                                              |
-| Combined addresses on the map, PR units and ranges                          | `rust/backend/src/db/combined/matched_addresses.rs`, `missing_rqa_units.rs`                               |
+| Combined addresses on the map, PR units and ranges                          | `rust/backend/src/db/combined/matched_addresses/`, `missing_rqa_units.rs`                                 |
 | Address decisions (ignore, postpone, report)                                | `rust/backend/src/db/combined/address_decisions.rs`, UI `AddressDecisionMenu.tsx`                         |
 | Socket.IO request from the UI                                               | `frontend/src/socket.ts` (`request`, ack `{status, result}`)                                              |
 | Source row text (civic, units, postal codes)                                | `frontend/src/components/sourceRowSummary.ts`                                                             |

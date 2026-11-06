@@ -1,0 +1,496 @@
+//! Simple addresses (civic number without suffix nor unit) of the property registry found with the same civic
+//! number on the same street in the RQA, and also in the DGEQ, shown on the map in the address validation,
+//! with the other property registry addresses and why they are not combined yet.
+//! On a street in sections, a property registry unit uses the section it is linked to (see `source_links`);
+//! units of a street in sections without a link are doubtful.
+
+use anyhow::Result;
+use serde::Serialize;
+use serde_json::{json, Value};
+use shared::types::address_validation::distance_m;
+use shared::types::address_validation::pr_matricule;
+use sqlx::Row;
+use std::collections::{HashMap, HashSet};
+
+use crate::db::combined::address_decisions::get_pr_address_decisions;
+use crate::db::combined::connection::{
+    get_full_combined_street_source_links_table, get_full_combined_streets_table,
+    get_full_dgeq_addresses_view,
+};
+use crate::db::combined::missing_rqa_units::{missing_units, missing_units_text, rqa_key};
+use crate::db::get_shared_pool;
+use crate::db::property_registry::connection::{
+    get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_street_names_view,
+    get_full_property_registry_table,
+};
+use crate::db::property_registry::matched_names::get_pr_names_by_key;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use crate::db::rqa::corrected_units::{
+    civic_suffix_sql, decision_sql, invalid_suffix_sql, unit_sql,
+};
+use crate::db::rqrr::osm_endpoint_gaps::street_key;
+
+mod pr;
+mod rqa;
+
+use pr::address_label;
+pub(super) use pr::{pr_addresses, pr_keys, Area};
+use rqa::with_matricule_keys;
+pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
+
+/// Address of a source with the street keys it can match
+#[derive(Debug, Clone)]
+pub(super) struct KeyedAddress {
+    pub(super) keys: Vec<String>,
+    pub(super) civic: i32,
+    /// No civic suffix, no unit and no civic number range
+    pub(super) simple: bool,
+}
+
+/// Whether each (street key, civic number) of a source has only simple addresses
+pub(super) type SimpleIndex = HashMap<(String, i32), bool>;
+
+pub(super) fn simple_index(addresses: &[KeyedAddress]) -> SimpleIndex {
+    let mut index = SimpleIndex::new();
+    for address in addresses {
+        for key in &address.keys {
+            *index.entry((key.clone(), address.civic)).or_insert(true) &= address.simple;
+        }
+    }
+    index
+}
+
+fn only_simple(index: &SimpleIndex, key: &str, civic: i32) -> bool {
+    index.get(&(key.to_string(), civic)) == Some(&true)
+}
+
+/// Why a property registry address is not combined
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Unmatched {
+    /// On a street in sections, without a link to a section
+    Doubtful,
+    /// With a civic suffix, a unit or a civic number range in the property registry, or a civic suffix in the RQA
+    NotSimple,
+    /// Civic number not found on the street in the RQA
+    NotInRqa,
+    /// RQA civic suffix neither a letter, a fraction nor a number (e.g. B6), to put in the unit or the suffix by
+    /// hand (see `corrected_units`)
+    InvalidSuffix,
+}
+
+/// (Street key, civic number) of the RQA addresses with an invalid civic suffix to validate
+pub(super) type ToValidate = HashSet<(String, i32)>;
+
+/// Street key of a property registry address matched in the RQA, with whether the DGEQ has it too, else why it
+/// is not matched. The DGEQ has no discriminator: it is matched on the key of the name without discriminator.
+fn match_address(
+    address: &KeyedAddress,
+    pr: &SimpleIndex,
+    rqa: &SimpleIndex,
+    rqa_to_validate: &ToValidate,
+    dgeq: &SimpleIndex,
+    base_keys: &HashMap<String, String>,
+) -> Result<(String, bool), Unmatched> {
+    if address.keys.is_empty() {
+        return Err(Unmatched::Doubtful);
+    }
+    if !address.simple {
+        return Err(Unmatched::NotSimple);
+    }
+    if address
+        .keys
+        .iter()
+        .any(|key| rqa_to_validate.contains(&(key.clone(), address.civic)))
+    {
+        return Err(Unmatched::InvalidSuffix);
+    }
+    let Some(key) = address
+        .keys
+        .iter()
+        .find(|key| only_simple(pr, key, address.civic) && only_simple(rqa, key, address.civic))
+    else {
+        let in_rqa = address
+            .keys
+            .iter()
+            .any(|key| rqa.contains_key(&(key.clone(), address.civic)));
+        return Err(if in_rqa {
+            Unmatched::NotSimple
+        } else {
+            Unmatched::NotInRqa
+        });
+    };
+    let base = base_keys.get(key).unwrap_or(key);
+    Ok((key.clone(), only_simple(dgeq, base, address.civic)))
+}
+
+/// Addresses of the property registry units in the bounds (west, south, east, north), as a GeoJSON
+/// FeatureCollection of the unit points with `combinee`. The matched simple addresses have the civic number, the
+/// RQA street name, the corrected (homogenized) name of its combined street (`rue`), the RQA units at this
+/// civic number at the same point (`unites`, comma separated, combined on the property registry point; a unit
+/// with its own point, `Étalement Horizontal`, is a combined address on its RQA point), the municipality `code`, `dgeq`, `logements`
+/// (whether the unit has dwellings) and the distance to the RQA point in meters (`distance_rqa_m`). The others
+/// have the civic number, the property registry street name, the RQA street name with this civic number on
+/// the same street (`odonyme_rqa`), the units in the numeric civic letters (`unites_pr`) with those missing in
+/// the RQA (`unites_manquantes_rqa`, see `missing_rqa_units`), `dgeq`, the municipality `code`, why they are not
+/// combined (`raison`, see `Unmatched`) and the decision taken by hand (`decision`: `ignore` or `postpone`, with
+/// `raison_decision`) and whether it is reported (`signalee`).
+pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
+    let mut features = Vec::new();
+    for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
+        let (mut pr, name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
+            .iter()
+            .zip(pr_keys(code, &addresses).await?)
+            .map(|(address, (keys, name_keys))| {
+                let keyed = KeyedAddress {
+                    keys,
+                    civic: address.civic,
+                    simple: address.simple,
+                };
+                (keyed, name_keys)
+            })
+            .unzip();
+        let civics: Vec<i32> = pr.iter().map(|a| a.civic).collect();
+        let RqaAddresses {
+            addresses: rqa,
+            names: rqa_names,
+            points: rqa_points,
+            units: rqa_units,
+            horizontal_units,
+            to_validate: rqa_to_validate,
+            keys_by_unit,
+        } = rqa_addresses(code, &civics).await?;
+        let rqa_index = simple_index(&rqa);
+        for (address, keyed) in addresses.iter().zip(pr.iter_mut()) {
+            let matricule = pr_matricule(&address.id_provinc).to_string();
+            let matricule_keys = keys_by_unit.get(&(matricule, address.civic));
+            keyed.keys =
+                with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
+        }
+        let corrected = combined_names(code, &rqa_names).await?;
+        let (pr_index, rqa, dgeq) = (
+            simple_index(&pr),
+            rqa_index,
+            simple_index(&dgeq_addresses(code, &civics).await?),
+        );
+        let base_keys: HashMap<String, String> = rqa_names
+            .iter()
+            .map(|name| {
+                let base = name.split(" (").next().unwrap_or(name);
+                (street_key(name, code), street_key(base, code))
+            })
+            .collect();
+        let names_by_key: HashMap<String, &String> = rqa_names
+            .iter()
+            .map(|name| (street_key(name, code), name))
+            .collect();
+        let decisions = get_pr_address_decisions(code).await?;
+        // A unit has one address row per dwelling: one point per unit, civic number and street
+        let mut seen = HashSet::new();
+        for ((address, keyed), name_keys) in addresses.iter().zip(&pr).zip(&name_keys) {
+            if !address.in_bounds
+                || !seen.insert((&address.id_provinc, address.civic, &address.street_name))
+            {
+                continue;
+            }
+            let (key, in_dgeq) = match match_address(
+                keyed,
+                &pr_index,
+                &rqa,
+                &rqa_to_validate,
+                &dgeq,
+                &base_keys,
+            ) {
+                Ok(matched) => matched,
+                Err(reason) => {
+                    let decision = decisions.get(&(
+                        address.id_provinc.clone(),
+                        address.civic,
+                        address.street_name.clone(),
+                    ));
+                    let rqa_key = rqa_key(name_keys, address.civic, &rqa);
+                    let rqa_name = rqa_key.and_then(|key| names_by_key.get(key));
+                    let missing_units = rqa_key.map(|key| {
+                        missing_units(
+                            &address.letter_units,
+                            all_units(&rqa_units, &horizontal_units, &(key.clone(), address.civic))
+                                .as_ref(),
+                        )
+                    });
+                    let in_dgeq = name_keys.iter().any(|key| {
+                        let base = base_keys.get(key).unwrap_or(key);
+                        dgeq.contains_key(&(base.clone(), address.civic))
+                    });
+                    features.push(json!({
+                        "type": "Feature",
+                        "properties": {
+                            "combinee": false,
+                            "raison": reason,
+                            "decision": decision.and_then(|d| d.action),
+                            "signalee": decision.is_some_and(|d| d.report),
+                            "raison_decision": decision.and_then(|d| d.reason.as_ref()),
+                            "numero": address.civic,
+                            "etiquette": address_label(address),
+                            "odonyme": address.street_name,
+                            "odonyme_rqa": rqa_name,
+                            "unites_pr": match address.letter_units.as_slice() {
+                                [] => None,
+                                [unit] => Some(unit.clone()),
+                                [first, .., last] => Some(format!("{first} à {last}")),
+                            },
+                            "unites_manquantes_rqa": missing_units
+                                .filter(|units| !units.is_empty())
+                                .map(|units| missing_units_text(address.letter_units.len(), &units)),
+                            "dgeq": in_dgeq,
+                            "id_provinc": address.id_provinc,
+                            "code": code,
+                        },
+                        "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
+                    }));
+                    continue;
+                }
+            };
+            let rqa_name = names_by_key.get(&key);
+            let units = rqa_units.get(&(key.clone(), address.civic));
+            let horizontal = horizontal_units.get(&(key.clone(), address.civic));
+            // The DGEQ has the units of a building as distinct addresses
+            let in_dgeq = in_dgeq
+                || (units.is_some() || horizontal.is_some()) && {
+                    let base = base_keys.get(&key).unwrap_or(&key);
+                    dgeq.contains_key(&(base.clone(), address.civic))
+                };
+            let distance = rqa_points
+                .get(&(key.clone(), address.civic))
+                .and_then(|&(lon, lat)| {
+                    distance_m(Some(address.lat), Some(address.lon), Some(lat), Some(lon))
+                });
+            features.push(json!({
+                "type": "Feature",
+                "properties": {
+                    "combinee": true,
+                    "code": code,
+                    "numero": address.civic,
+                    "etiquette": address.civic.to_string(),
+                    "odonyme": rqa_name,
+                    "rue": rqa_name.and_then(|name| corrected.get(*name)),
+                    "unites": units.map(|units| units.join(", ")),
+                    "distance_rqa_m": distance,
+                    "id_provinc": address.id_provinc,
+                    "dgeq": in_dgeq,
+                    "logements": address.has_flats,
+                },
+                "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
+            }));
+            // A unit with its own point is a combined address on its RQA point
+            for (unit, lon, lat) in horizontal.into_iter().flatten() {
+                features.push(json!({
+                    "type": "Feature",
+                    "properties": {
+                        "combinee": true,
+                        "code": code,
+                        "numero": address.civic,
+                        "etiquette": format!("{unit}-{}", address.civic),
+                        "odonyme": rqa_name,
+                        "rue": rqa_name.and_then(|name| corrected.get(*name)),
+                        "unites": unit,
+                        "id_provinc": address.id_provinc,
+                        "dgeq": in_dgeq,
+                        "logements": address.has_flats,
+                    },
+                    "geometry": { "type": "Point", "coordinates": [lon, lat] },
+                }));
+            }
+        }
+    }
+    Ok(json!({ "type": "FeatureCollection", "features": features }))
+}
+
+/// Corrected (homogenized) name of the combined streets of the municipality, by their RQA name
+async fn combined_names(code: i32, rqa_names: &HashSet<String>) -> Result<HashMap<String, String>> {
+    let names: Vec<&String> = rqa_names.iter().collect();
+    let rows: Vec<(String, String)> = sqlx::query_as(&format!(
+        "SELECT rqa_name, corrected FROM {} \
+         WHERE municipality_code = $1 AND rqa_name = ANY($2) AND corrected IS NOT NULL",
+        get_full_combined_streets_table()
+    ))
+    .bind(code)
+    .bind(&names)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// DGEQ addresses of the municipality with the civic numbers
+async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<Vec<KeyedAddress>> {
+    // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
+    let rows = sqlx::query(&format!(
+        "SELECT DISTINCT dgeq_odonym_street_name AS name, civic_number AS civic, \
+         civic_number_suffix IS NULL AND unit_number IS NULL AND unit_number_suffix IS NULL AS simple \
+         FROM {} WHERE municipality_code = $1 AND civic_number IN (SELECT unnest($2::int[])) \
+         AND dgeq_odonym_street_name IS NOT NULL",
+        get_full_dgeq_addresses_view()
+    ))
+    .bind(code)
+    .bind(civics)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    // Parsing a street name is costly: one key per distinct name, not per address
+    let mut keys: HashMap<String, String> = HashMap::new();
+    for r in &rows {
+        keys.entry(r.get("name"))
+            .or_insert_with_key(|name| street_key(name, code));
+    }
+    Ok(rows
+        .iter()
+        .map(|r| KeyedAddress {
+            keys: vec![keys[&r.get::<String, _>("name")].clone()],
+            civic: r.get("civic"),
+            simple: r.get("simple"),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn address(key: &str, civic: i32, simple: bool) -> KeyedAddress {
+        KeyedAddress {
+            keys: vec![key.to_string()],
+            civic,
+            simple,
+        }
+    }
+
+    #[test]
+    fn test_match_address() {
+        let base_keys =
+            HashMap::from([("route 199 (fatima)".to_string(), "route 199".to_string())]);
+        let pr = address("route 199 (fatima)", 371, true);
+        use Unmatched::*;
+        /// (name, all property registry addresses, RQA addresses, DGEQ addresses, expected match)
+        type Case<'a> = (
+            &'a str,
+            Vec<KeyedAddress>,
+            Vec<KeyedAddress>,
+            Vec<KeyedAddress>,
+            Result<bool, Unmatched>,
+        );
+        let cases: Vec<Case> = vec![
+            (
+                "not in RQA",
+                vec![pr.clone()],
+                vec![],
+                vec![],
+                Err(NotInRqa),
+            ),
+            (
+                "RQA only",
+                vec![pr.clone()],
+                vec![address("route 199 (fatima)", 371, true)],
+                vec![],
+                Ok(false),
+            ),
+            (
+                "RQA and DGEQ without discriminator",
+                vec![pr.clone()],
+                vec![address("route 199 (fatima)", 371, true)],
+                vec![address("route 199", 371, true)],
+                Ok(true),
+            ),
+            (
+                "RQA on another section",
+                vec![pr.clone()],
+                vec![address("route 199 (havre-aux-maisons)", 371, true)],
+                vec![],
+                Err(NotInRqa),
+            ),
+            (
+                "RQA with a suffix too",
+                vec![pr.clone()],
+                vec![
+                    address("route 199 (fatima)", 371, true),
+                    address("route 199 (fatima)", 371, false),
+                ],
+                vec![],
+                Err(NotSimple),
+            ),
+            (
+                "property registry unit with a unit too",
+                vec![pr.clone(), address("route 199 (fatima)", 371, false)],
+                vec![address("route 199 (fatima)", 371, true)],
+                vec![],
+                Err(NotSimple),
+            ),
+            (
+                "DGEQ with units",
+                vec![pr.clone()],
+                vec![address("route 199 (fatima)", 371, true)],
+                vec![address("route 199", 371, false)],
+                Ok(false),
+            ),
+        ];
+        for (name, all_pr, rqa, dgeq, expected) in cases {
+            let result = match_address(
+                &pr,
+                &simple_index(&all_pr),
+                &simple_index(&rqa),
+                &ToValidate::new(),
+                &simple_index(&dgeq),
+                &base_keys,
+            );
+            assert_eq!(result.map(|(_, in_dgeq)| in_dgeq), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_match_address_of_the_address_itself() {
+        use Unmatched::*;
+        let rqa = simple_index(&[address("rue a", 1, true)]);
+        let invalid_suffix = ToValidate::from([("rue a".to_string(), 1)]);
+        let none = ToValidate::new();
+        let cases: Vec<(&str, KeyedAddress, &ToValidate, Result<bool, Unmatched>)> = vec![
+            ("simple", address("rue a", 1, true), &none, Ok(false)),
+            (
+                "with a suffix",
+                address("rue a", 1, false),
+                &none,
+                Err(NotSimple),
+            ),
+            (
+                "RQA suffix to validate",
+                address("rue a", 1, true),
+                &invalid_suffix,
+                Err(InvalidSuffix),
+            ),
+            (
+                "RQA suffix to validate, with a suffix too",
+                address("rue a", 1, false),
+                &invalid_suffix,
+                Err(NotSimple),
+            ),
+            (
+                "doubtful, without key",
+                KeyedAddress {
+                    keys: vec![],
+                    civic: 1,
+                    simple: true,
+                },
+                &invalid_suffix,
+                Err(Doubtful),
+            ),
+        ];
+        for (name, pr, to_validate, expected) in cases {
+            let index = simple_index(std::slice::from_ref(&pr));
+            let result = match_address(
+                &pr,
+                &index,
+                &rqa,
+                to_validate,
+                &SimpleIndex::new(),
+                &HashMap::new(),
+            );
+            assert_eq!(result.map(|(_, in_dgeq)| in_dgeq), expected, "{name}");
+        }
+    }
+}

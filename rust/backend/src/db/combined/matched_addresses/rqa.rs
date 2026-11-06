@@ -1,0 +1,283 @@
+//! RQA addresses of the map: street keys, units and points
+
+use super::*;
+
+/// (longitude, latitude) of a RQA address, by street key and civic number
+pub(in crate::db::combined) type RqaPoints = HashMap<(String, i32), (f64, f64)>;
+
+/// Sorted RQA unit numbers, by street key and civic number
+pub(in crate::db::combined) type RqaUnits = HashMap<(String, i32), Vec<String>>;
+
+/// RQA units with their own point (`Étalement Horizontal`, e.g. chalets or mobile homes on the same property), with
+/// their (longitude, latitude), by street key and civic number
+pub(in crate::db::combined) type RqaHorizontalUnits =
+    HashMap<(String, i32), Vec<(String, f64, f64)>>;
+
+/// Current RQA addresses of a municipality, see `rqa_addresses`
+pub(in crate::db::combined) struct RqaAddresses {
+    pub(in crate::db::combined) addresses: Vec<KeyedAddress>,
+    /// Distinct street names
+    pub(in crate::db::combined) names: HashSet<String>,
+    pub(in crate::db::combined) points: RqaPoints,
+    /// Units at the same point as their civic number (`Étalement Vertical` or without type), combined on the
+    /// property registry point
+    pub(in crate::db::combined) units: RqaUnits,
+    pub(in crate::db::combined) horizontal_units: RqaHorizontalUnits,
+    /// Those with an invalid civic suffix to validate (see `corrected_units`)
+    pub(in crate::db::combined) to_validate: ToValidate,
+    /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
+    pub(in crate::db::combined) keys_by_unit: KeysByUnit,
+}
+
+/// RQA street keys by (assessment unit matricule, civic number)
+pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
+
+/// Street keys of a property registry address at `civic`: its own, followed by those of the RQA addresses whose
+/// matricule is its unit with the same civic number when the civic number is not in the RQA on its own keys (a
+/// street spelled differently in the property registry, or a street in sections without a link)
+pub(super) fn with_matricule_keys(
+    keys: &[String],
+    civic: i32,
+    rqa: &SimpleIndex,
+    matricule_keys: Option<&Vec<String>>,
+) -> Vec<String> {
+    let mut all = keys.to_vec();
+    if !keys
+        .iter()
+        .any(|key| rqa.contains_key(&(key.clone(), civic)))
+    {
+        all.extend(
+            matricule_keys
+                .into_iter()
+                .flatten()
+                .filter(|key| !keys.contains(key))
+                .cloned(),
+        );
+    }
+    all
+}
+
+/// RQA units at a street key and civic number, on its point or their own point, none when without units
+pub(in crate::db::combined) fn all_units(
+    units: &RqaUnits,
+    horizontal_units: &RqaHorizontalUnits,
+    key: &(String, i32),
+) -> Option<Vec<String>> {
+    let mut all: Vec<String> = units.get(key).cloned().unwrap_or_default();
+    all.extend(
+        horizontal_units
+            .get(key)
+            .into_iter()
+            .flatten()
+            .map(|(unit, ..)| unit.clone()),
+    );
+    (!all.is_empty()).then_some(all)
+}
+
+/// Unit numbers in numeric order, then the others in alphabetical order, without duplicates
+fn sort_units(units: &mut Vec<String>) {
+    units.sort_by_key(|unit| (unit.parse::<u32>().map_err(|_| unit.clone()), unit.clone()));
+    units.dedup();
+}
+
+/// Current RQA addresses of the municipality with the civic numbers, except the ignored ones, simple when without
+/// civic suffix (the units of a building are combined)
+pub(in crate::db::combined) async fn rqa_addresses(
+    code: i32,
+    civics: &[i32],
+) -> Result<RqaAddresses> {
+    // `IN (SELECT unnest(...))` is a hashed semi-join: `= ANY($2)` reads the whole array (hundreds of
+    // thousands of civic numbers in a city) for each row once the prepared statement has a generic plan
+    let rows = sqlx::query(&format!(
+        "SELECT odonyme_recompose_normal AS name, numero_municipal AS civic, {unit} AS unit, \
+         {suffix} IS NULL AS simple, \
+         COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
+         type_unite = 'Étalement Horizontal' AS horizontal, \
+         ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
+         matricule_unite_evaluation AS matricule \
+         FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
+         AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
+         AND {decision} <> 'ignore'",
+        unit = unit_sql("a"),
+        suffix = civic_suffix_sql("a"),
+        invalid = invalid_suffix_sql("a"),
+        decision = decision_sql("a"),
+        table = get_full_rqa_table()
+    ))
+    .bind(code)
+    .bind(civics)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    let names: HashSet<String> = rows.iter().map(|r| r.get::<String, _>("name")).collect();
+    // Parsing a street name is costly: one key per distinct name, not per address
+    let keys: HashMap<&String, String> = names
+        .iter()
+        .map(|name| (name, street_key(name, code)))
+        .collect();
+    let key_of = |r: &sqlx::postgres::PgRow| keys[&r.get::<String, _>("name")].clone();
+    let mut points = RqaPoints::new();
+    let mut units = RqaUnits::new();
+    let mut horizontal_units = RqaHorizontalUnits::new();
+    let mut to_validate = ToValidate::new();
+    let mut keys_by_unit = KeysByUnit::new();
+    for r in &rows {
+        if let Some(matricule) = r.get::<Option<String>, _>("matricule") {
+            let key = key_of(r);
+            let unit_keys = keys_by_unit.entry((matricule, r.get("civic"))).or_default();
+            if !unit_keys.contains(&key) {
+                unit_keys.push(key);
+            }
+        }
+        if r.get("to_validate") {
+            to_validate.insert((key_of(r), r.get("civic")));
+        }
+        let lon_lat: (Option<f64>, Option<f64>) = (r.get("lon"), r.get("lat"));
+        if let Some(unit) = r.get::<Option<String>, _>("unit") {
+            let key = (key_of(r), r.get("civic"));
+            match (r.get::<Option<bool>, _>("horizontal"), lon_lat) {
+                (Some(true), (Some(lon), Some(lat))) => horizontal_units
+                    .entry(key)
+                    .or_default()
+                    .push((unit, lon, lat)),
+                _ => units.entry(key).or_default().push(unit),
+            }
+        }
+        if let (Some(lon), Some(lat)) = lon_lat {
+            let key = (key_of(r), r.get("civic"));
+            points.entry(key).or_insert((lon, lat));
+        }
+    }
+    let addresses = rows
+        .iter()
+        .map(|r| KeyedAddress {
+            keys: vec![key_of(r)],
+            civic: r.get("civic"),
+            simple: r.get("simple"),
+        })
+        .collect();
+    units.values_mut().for_each(sort_units);
+    Ok(RqaAddresses {
+        addresses,
+        names,
+        points,
+        units,
+        horizontal_units,
+        to_validate,
+        keys_by_unit,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_all_units() {
+        let key = ("chemin park".to_string(), 38);
+        let units = |list: &[&str]| -> RqaUnits {
+            HashMap::from([(key.clone(), list.iter().map(|u| u.to_string()).collect())])
+        };
+        let horizontal = |list: &[&str]| -> RqaHorizontalUnits {
+            HashMap::from([(
+                key.clone(),
+                list.iter().map(|u| (u.to_string(), 0.0, 0.0)).collect(),
+            )])
+        };
+        let to_vec = |list: &[&str]| list.iter().map(|u| u.to_string()).collect::<Vec<_>>();
+        let cases = [
+            ("none", RqaUnits::new(), RqaHorizontalUnits::new(), None),
+            (
+                "vertical",
+                units(&["1"]),
+                RqaHorizontalUnits::new(),
+                Some(to_vec(&["1"])),
+            ),
+            (
+                "horizontal",
+                RqaUnits::new(),
+                horizontal(&["2"]),
+                Some(to_vec(&["2"])),
+            ),
+            (
+                "both",
+                units(&["1"]),
+                horizontal(&["2"]),
+                Some(to_vec(&["1", "2"])),
+            ),
+        ];
+        for (name, units, horizontal, expected) in cases {
+            assert_eq!(all_units(&units, &horizontal, &key), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_sort_units() {
+        let cases = [
+            ("numeric order", vec!["10", "2", "1"], vec!["1", "2", "10"]),
+            ("letters after", vec!["B", "3", "A"], vec!["3", "A", "B"]),
+            ("duplicates", vec!["2", "1", "2"], vec!["1", "2"]),
+        ];
+        for (name, units, expected) in cases {
+            let mut units: Vec<String> = units.into_iter().map(String::from).collect();
+            sort_units(&mut units);
+            assert_eq!(units, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_with_matricule_keys() {
+        let keys = |list: &[&str]| list.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        // RQA civic number 10 on rue a and rue b
+        let rqa = simple_index(&[
+            KeyedAddress {
+                keys: keys(&["rue a"]),
+                civic: 10,
+                simple: true,
+            },
+            KeyedAddress {
+                keys: keys(&["rue b"]),
+                civic: 10,
+                simple: true,
+            },
+        ]);
+        // (label, own keys, civic, keys of the RQA addresses of the unit, expected keys)
+        let cases = [
+            ("no matricule", keys(&["rue x"]), 10, None, keys(&["rue x"])),
+            (
+                "not in the RQA on its keys",
+                keys(&["rue x"]),
+                10,
+                Some(keys(&["rue b"])),
+                keys(&["rue x", "rue b"]),
+            ),
+            (
+                "in the RQA on its keys",
+                keys(&["rue a"]),
+                10,
+                Some(keys(&["rue b"])),
+                keys(&["rue a"]),
+            ),
+            (
+                "doubtful without keys",
+                keys(&[]),
+                10,
+                Some(keys(&["rue a"])),
+                keys(&["rue a"]),
+            ),
+            (
+                "other civic number",
+                keys(&["rue a"]),
+                12,
+                Some(keys(&["rue b"])),
+                keys(&["rue a", "rue b"]),
+            ),
+        ];
+        for (label, own, civic, matricule, expected) in cases {
+            assert_eq!(
+                with_matricule_keys(&own, civic, &rqa, matricule.as_ref()),
+                expected,
+                "{label}"
+            );
+        }
+    }
+}
