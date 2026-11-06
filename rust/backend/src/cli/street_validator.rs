@@ -52,22 +52,6 @@ pub async fn run_street_validator_cli(
     let selected_municipality = select_municipality(municipality_code).await?;
     check_start_at(start_at, stop_at_all_streets)?;
 
-    // If stop_at_all_streets wasn't provided via command line, ask the user interactively
-    // Uncomment if you want to ask the user for stop_at_all_streets flag at launch
-    // instead of using the default value from the command line
-    // Also uncomment "use dialoguer::{theme::ColorfulTheme, Select};" above
-    /* let stop_at_all_streets = if stop_at_all_streets {
-        true
-    } else {
-        let theme = ColorfulTheme::default();
-        Select::with_theme(&theme)
-            .with_prompt("Show all streets in prompts (including perfect matches)?")
-            .items(&["No (default)", "Yes"])
-            .default(0)
-            .interact()?
-            == 1
-    };*/
-
     display_municipality_info(&selected_municipality, stop_at_all_streets);
 
     let municipality_code = selected_municipality
