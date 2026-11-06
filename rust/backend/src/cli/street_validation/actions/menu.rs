@@ -187,57 +187,62 @@ pub async fn handle_menu_selection(
     }
 }
 
-/// Handle number input with backspace support and Ctrl-C
-fn handle_number_input_with_backspace(first_digit: char) -> Result<String> {
-    let mut input_buffer = String::new();
-    input_buffer.push(first_digit);
+/// Line typed in raw mode
+enum RawLine {
+    /// Enter pressed: the typed text
+    Entered(String),
+    /// Escape pressed
+    Escaped,
+    /// Ctrl-C pressed
+    Interrupted,
+}
 
-    // Print the first digit
-    print!("{}", first_digit);
+/// Read a line in raw mode, with backspace support, Escape and Ctrl-C
+///
+/// * `initial` - Text already typed, printed first
+/// * `accept` - Characters kept in the line, the other keys are ignored
+fn read_raw_line(initial: &str, accept: impl Fn(char) -> bool) -> Result<RawLine> {
+    let mut line = initial.to_string();
+    print!("{}", line);
     io::stdout().flush()?;
-
-    // Enable raw mode for character-by-character input
     terminal::enable_raw_mode()?;
+    let result = read_raw_keys(&mut line, accept);
+    // Raw mode is left on every exit, errors included
+    terminal::disable_raw_mode()?;
+    result
+}
 
+/// Keys of [`read_raw_line`], with the terminal in raw mode
+fn read_raw_keys(line: &mut String, accept: impl Fn(char) -> bool) -> Result<RawLine> {
     loop {
-        if let Ok(Event::Key(key_event)) = event::read() {
-            match key_event.code {
-                KeyCode::Char(c) if c.is_ascii_digit() => {
-                    // Add more digits
-                    input_buffer.push(c);
-                    print!("{}", c);
+        let Event::Key(key_event) = event::read()? else {
+            continue;
+        };
+        match key_event.code {
+            KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => {
+                println!("^C");
+                return Ok(RawLine::Interrupted);
+            }
+            KeyCode::Char(c) if accept(c) => {
+                line.push(c);
+                print!("{}", c);
+                io::stdout().flush()?;
+            }
+            KeyCode::Backspace => {
+                if line.pop().is_some() {
+                    print!("\x08 \x08"); // Move back, print space, move back again
                     io::stdout().flush()?;
                 }
-                KeyCode::Backspace => {
-                    // Delete last character if any
-                    if !input_buffer.is_empty() {
-                        input_buffer.pop();
-                        print!("\x08 \x08"); // Move back, print space, move back again
-                        io::stdout().flush()?;
-                    }
-                }
-                KeyCode::Enter => {
-                    // Finish input
-                    println!();
-                    terminal::disable_raw_mode()?;
-                    return Ok(input_buffer);
-                }
-                KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => {
-                    // Handle Ctrl-C
-                    println!("^C");
-                    terminal::disable_raw_mode()?;
-                    return Err(anyhow::anyhow!("User cancelled with Ctrl-C"));
-                }
-                KeyCode::Esc => {
-                    // Handle Escape key as cancel
-                    println!();
-                    terminal::disable_raw_mode()?;
-                    return Ok(String::new());
-                }
-                _ => {
-                    // Ignore other keys
-                }
             }
+            KeyCode::Enter => {
+                println!();
+                return Ok(RawLine::Entered(std::mem::take(line)));
+            }
+            KeyCode::Esc => {
+                println!();
+                return Ok(RawLine::Escaped);
+            }
+            _ => {} // Ignore other keys
         }
     }
 }
@@ -261,12 +266,6 @@ pub async fn process_custom_street_edit_action(
     use crate::cli::street_validation::input::street_search::get_street_search_input;
     use crate::cli::street_validation::models::display_street_info;
     use crate::cli::street_validation::utils::display::display_potential_matches;
-    use colored::*;
-    use crossterm::{
-        event::{self, Event, KeyCode, KeyModifiers},
-        terminal,
-    };
-    use std::io::{self, Write};
 
     println!("\n{}", "--- Edit Custom Street ---".bold().cyan());
 
@@ -343,50 +342,9 @@ pub async fn process_custom_street_edit_action(
             print!("\n  {}", prompt_text);
             io::stdout().flush()?;
 
-            // Enable raw mode for key detection
-            terminal::enable_raw_mode()?;
-            let mut action_input = String::new();
-
-            let input_result = loop {
-                match event::read() {
-                    Ok(Event::Key(key_event)) => {
-                        match key_event.code {
-                            KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => {
-                                println!("^C");
-                                break Ok("cancel".to_string());
-                            }
-                            KeyCode::Char(c) => {
-                                action_input.push(c);
-                                print!("{}", c);
-                                io::stdout().flush()?;
-                            }
-                            KeyCode::Enter => {
-                                println!(); // New line after input
-                                break Ok(action_input.trim().to_string());
-                            }
-                            KeyCode::Esc => {
-                                println!("\n  {} Cancelled", "↩️".yellow());
-                                break Ok("cancel".to_string());
-                            }
-                            KeyCode::Backspace if !action_input.is_empty() => {
-                                action_input.pop();
-                                print!("\x08 \x08"); // Backspace, space, backspace
-                                io::stdout().flush()?;
-                            }
-                            _ => {} // Ignore other keys
-                        }
-                    }
-                    Err(e) => {
-                        break Err(e);
-                    }
-                    _ => {} // Ignore other events
-                }
-            };
-
-            terminal::disable_raw_mode()?;
-
-            let action = match input_result {
-                Ok(action) => action,
+            let action = match read_raw_line("", |_| true) {
+                Ok(RawLine::Entered(action)) => action.trim().to_string(),
+                Ok(RawLine::Escaped | RawLine::Interrupted) => String::new(),
                 Err(e) => {
                     println!("  {} Error reading input: {}", "❌".red(), e);
                     return Ok(true); // Continue with iteration, don't exit
@@ -394,7 +352,7 @@ pub async fn process_custom_street_edit_action(
             };
 
             // Check for cancel
-            if action.as_str() == "cancel" || action.is_empty() {
+            if action.is_empty() || action == "cancel" {
                 println!("  {} Custom street edit cancelled", "↩️".yellow());
                 return Ok(true); // Return true to continue iteration, not exit
             }
@@ -565,9 +523,10 @@ pub async fn get_user_action(
                     match key_event.code {
                         KeyCode::Char(c) if c.is_ascii_digit() => {
                             // For digits, start multi-character input with backspace support
-                            match handle_number_input_with_backspace(c) {
-                                Ok(result) => break result,
-                                Err(_) => return Ok(false), // User cancelled with Ctrl-C
+                            match read_raw_line(&c.to_string(), |c| c.is_ascii_digit()) {
+                                Ok(RawLine::Entered(number)) => break number,
+                                Ok(RawLine::Escaped) => break String::new(),
+                                Ok(RawLine::Interrupted) | Err(_) => return Ok(false),
                             }
                         }
                         KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => {
