@@ -70,6 +70,31 @@ describe('osmStatusText', () => {
             },
             'À corriger ou confirmer (nœud node/9, à 3 m ; manque addr:postcode)',
         ],
+        [
+            'city typo',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/10',
+                osm_type: 'node',
+                distance_osm_m: 0.1,
+                villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules'],
+                osm_ville: 'Cap-aux-Meiles',
+                osm_ville_corrigee: 'Cap-aux-Meules',
+            },
+            'À compléter (nœud node/10, à 0.1 m ; addr:city Cap-aux-Meiles : faute, Cap-aux-Meules)',
+        ],
+        [
+            'other city',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/11',
+                osm_type: 'node',
+                distance_osm_m: 0.1,
+                villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules'],
+                osm_ville: 'Fatima',
+            },
+            'À compléter (nœud node/11, à 0.1 m ; addr:city Fatima au lieu de Les Îles-de-la-Madeleine ou Cap-aux-Meules)',
+        ],
         ['without status', {}, undefined],
     ])('%s', (_, status, expected) => {
         expect(osmStatusText(status)).toBe(expected);

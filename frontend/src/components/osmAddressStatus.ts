@@ -33,6 +33,12 @@ export type OsmAddressStatus = {
     osm_tags_manquants?: string[] | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
+    /** Accepted `addr:city`: the municipality name and the Canada Post names of the postal codes */
+    villes?: string[];
+    /** `addr:city` of the OSM address, when it is not one of `villes` */
+    osm_ville?: string | null;
+    /** Name of `villes` of which `osm_ville` is a typo, none for another city */
+    osm_ville_corrigee?: string | null;
 };
 
 /** Outline of the combined address points in OSM, within 1 m, to complete, farther, on another section or on several
@@ -58,6 +64,26 @@ const OSM_TYPES: Record<string, string> = {
 };
 
 /**
+ * Text of the `addr:city` of the OSM address when it is not an accepted name
+ * @param villes Accepted names
+ * @param osm_ville `addr:city`, undefined when accepted
+ * @param osm_ville_corrigee Accepted name of which `osm_ville` is a typo
+ * @returns The text, undefined when accepted
+ */
+const cityText = (
+    villes: OsmAddressStatus['villes'],
+    osm_ville: OsmAddressStatus['osm_ville'],
+    osm_ville_corrigee: OsmAddressStatus['osm_ville_corrigee']
+): string | undefined => {
+    if (!osm_ville) {
+        return undefined;
+    }
+    return osm_ville_corrigee
+        ? `addr:city ${osm_ville} : faute, ${osm_ville_corrigee}`
+        : `addr:city ${osm_ville} au lieu de ${villes?.join(' ou ')}`;
+};
+
+/**
  * Text of the differences of the address tags of the OSM address with the combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
@@ -66,10 +92,14 @@ const tagDifferencesText = ({
     osm_tags_manquants,
     osm_code_postal,
     code_postal,
+    villes,
+    osm_ville,
+    osm_ville_corrigee,
 }: OsmAddressStatus): string =>
     [
         osm_tags_manquants?.length ? `manque ${osm_tags_manquants.join(', ')}` : undefined,
         osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
+        cityText(villes, osm_ville, osm_ville_corrigee),
     ]
         .filter(Boolean)
         .join(' ; ');
