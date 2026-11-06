@@ -1,32 +1,3 @@
-import { Knex } from 'knex';
-import '../../dotenv.config.js';
+import { knexConfig } from '../knexConfig.js';
 
-const isTestMode = process.env.TEST_MODE === 'true';
-
-if (process.env.DB_RQA_SCHEMA === undefined) {
-    throw new Error('env variable DB_RQA_SCHEMA is not set');
-}
-
-const config: { [key: string]: Knex.Config } = {
-    development: {
-        client: 'postgresql',
-        connection: {
-            database: isTestMode ? process.env.TEST_DB_NAME : process.env.DB_NAME,
-            host: isTestMode ? process.env.TEST_DB_HOST : process.env.DB_HOST,
-            port: Number(isTestMode ? process.env.TEST_DB_PORT : process.env.DB_PORT),
-            user: isTestMode ? process.env.TEST_DB_USER : process.env.DB_USER,
-            password: isTestMode ? process.env.TEST_DB_PASSWORD : process.env.DB_PASSWORD,
-        },
-        pool: {
-            min: 2,
-            max: 10,
-        },
-        migrations: {
-            tableName: 'knex_migrations_rqa',
-            directory: './migrations',
-        },
-        searchPath: [process.env.DB_RQA_SCHEMA, 'public'],
-    },
-};
-
-export default config;
+export default knexConfig('DB_RQA_SCHEMA', 'knex_migrations_rqa');

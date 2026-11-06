@@ -12,8 +12,11 @@ const sources = fs
 const configs = new Map<string, Knex.Config>();
 
 beforeAll(async () => {
-    // Some knexfiles refuse to load without their schema
-    process.env.DB_RQA_SCHEMA ??= 'rqa';
+    // The knexfiles refuse to load without their schema: the schemas of .env.example are the defaults
+    const envExample = fs.readFileSync(path.join(dbDirectory, '../../../.env.example'), 'utf8');
+    for (const [, variable, schema] of envExample.matchAll(/^(DB_\w+_SCHEMA)=(\S+)$/gm)) {
+        process.env[variable] ??= schema;
+    }
     for (const source of sources) {
         const knexfile = await import(path.join(dbDirectory, source, 'knexfile.ts'));
         configs.set(source, knexfile.default.development);
