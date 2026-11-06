@@ -6,6 +6,11 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
  * of distinct properties of the property registry with the same address, to validate by hand */
 const MAX_SAME_POINT_M = 1;
 
+/** Whether the copies for iD include `addr:postcode`; without it, the postal codes neither are copied nor leave
+ * addresses out. TODO: copy them once Canada Post confirms that the RQA postal codes can go in OSM (see also
+ * `CHECK_POSTCODES` in matched_addresses/osm.rs). */
+export const COPY_POSTCODES = false;
+
 /** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous, or it is on
  * several points (property registry units with the same address farther than `MAX_SAME_POINT_M`) */
 export type SkippedReason = 'sans_code_postal' | 'plusieurs_codes_postaux' | 'plusieurs_points';
@@ -39,13 +44,17 @@ export const addrCity = (cities: string[]): string | undefined =>
 /**
  * Combined addresses of the map view to add in OSM as nodes, as GeoJSON points with their OSM tags: those not in
  * OSM and not in a building having an entrance (`ajout_osm` = `noeud`; an address in such a building goes on an
- * entrance in iD), on a complete combined street. An address without a single RQA postal code is left out, the
- * whole address being required in OSM. An address of several property registry units (e.g. the units of a lot)
+ * entrance in iD), on a complete combined street. With the postal codes, an address without a single RQA postal
+ * code is left out, the whole address being required in OSM. An address of several property registry units (e.g. the units of a lot)
  * is added once when they are on the same point, and left out otherwise.
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
+ * @param withPostcode Whether to add `addr:postcode` (see `COPY_POSTCODES`)
  * @returns The nodes and the numbers of addresses left out
  */
-export const osmNodesToAdd = (addresses: FeatureCollection | undefined): OsmNodesToAdd => {
+export const osmNodesToAdd = (
+    addresses: FeatureCollection | undefined,
+    withPostcode = COPY_POSTCODES
+): OsmNodesToAdd => {
     const skipped: Record<SkippedReason, number> = {
         sans_code_postal: 0,
         plusieurs_codes_postaux: 0,
@@ -64,15 +73,17 @@ export const osmNodesToAdd = (addresses: FeatureCollection | undefined): OsmNode
             continue;
         }
         const postalCodes: string[] = properties.code_postal?.split(', ') ?? [];
-        if (postalCodes.length !== 1) {
+        if (withPostcode && postalCodes.length !== 1) {
             skipped[postalCodes.length ? 'plusieurs_codes_postaux' : 'sans_code_postal']++;
             continue;
         }
         const tags: Record<string, string> = {
             'addr:housenumber': String(properties.numero),
             'addr:street': addrStreet(properties.rue),
-            'addr:postcode': postalCodes[0],
         };
+        if (withPostcode) {
+            tags['addr:postcode'] = postalCodes[0];
+        }
         const city = addrCity(properties.villes ?? []);
         if (city) {
             tags['addr:city'] = city;

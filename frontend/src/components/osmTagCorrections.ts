@@ -1,12 +1,12 @@
 import type { Feature, FeatureCollection, Point } from 'geojson';
 
-import { addrCity } from './osmNodesToAdd.js';
+import { addrCity, COPY_POSTCODES } from './osmNodesToAdd.js';
 
 /** Missing address tags to add to OSM addresses, see `osmTagCorrections` */
 export type OsmTagCorrections = {
     /** Points of the combined addresses with the `osm_id` of their OSM address and the tags to add, to paste in iD */
     corrections: FeatureCollection<Point>;
-    /** Number of addresses left out: their postal code to add is not a single RQA postal code */
+    /** Number of addresses left out, with the postal codes: their postal code to add is not a single RQA postal code */
     skipped: number;
 };
 
@@ -14,16 +14,23 @@ export type OsmTagCorrections = {
  * Missing address tags of the OSM addresses of the combined addresses of the map view to complete (`a_completer`:
  * on their point, see `osm_tag_differences` in matched_addresses/osm.rs), as GeoJSON points with the `osm_id` of
  * the OSM address and the tags to add (the iD fork of the Chaire Mobilité adds them without replacing a tag): the
- * single RQA postal code and the city (as `osmNodesToAdd`). The other differences (another postal code or city) are
- * corrected by hand. An address whose postal code is missing without a single RQA postal code is left out.
+ * city (as `osmNodesToAdd`) and, with the postal codes, the single RQA postal code. The other differences (another
+ * postal code or city) are corrected by hand. With the postal codes, an address whose postal code is missing
+ * without a single RQA postal code is left out.
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
+ * @param withPostcode Whether to add `addr:postcode` (see `COPY_POSTCODES`)
  * @returns The corrections and the number of addresses left out
  */
-export const osmTagCorrections = (addresses: FeatureCollection | undefined): OsmTagCorrections => {
+export const osmTagCorrections = (
+    addresses: FeatureCollection | undefined,
+    withPostcode = COPY_POSTCODES
+): OsmTagCorrections => {
     let skipped = 0;
     const features: Feature<Point>[] = [];
     for (const { properties, geometry } of addresses?.features ?? []) {
-        const missing: string[] = properties?.osm_tags_manquants ?? [];
+        const missing: string[] = (properties?.osm_tags_manquants ?? []).filter(
+            (tag: string) => withPostcode || tag !== 'addr:postcode'
+        );
         if (properties?.osm !== 'a_completer' || !properties.osm_id || geometry.type !== 'Point') {
             continue;
         }

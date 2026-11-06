@@ -59,10 +59,10 @@ describe('osmNodesToAdd', () => {
             'plusieurs_codes_postaux',
         ],
     ])('%s', (_, properties, expectedTags, skippedReason) => {
-        const { nodes, skipped } = osmNodesToAdd({
-            type: 'FeatureCollection',
-            features: [address(properties)],
-        });
+        const { nodes, skipped } = osmNodesToAdd(
+            { type: 'FeatureCollection', features: [address(properties)] },
+            true
+        );
         expect(nodes.features.map((node) => node.properties)).toEqual(
             expectedTags ? [expectedTags] : []
         );
@@ -77,13 +77,32 @@ describe('osmNodesToAdd', () => {
         ['within 1 m', [-61.500005, 47.6], 1, undefined],
         ['distinct points', [-61.5003, 47.6], 0, 'plusieurs_points'],
     ])('two units, %s', (_, otherCoordinates, nodeCount, skippedReason) => {
-        const { nodes, skipped } = osmNodesToAdd({
-            type: 'FeatureCollection',
-            features: [address({}), address({ id_provinc: 'other' }, otherCoordinates)],
-        });
+        const { nodes, skipped } = osmNodesToAdd(
+            {
+                type: 'FeatureCollection',
+                features: [address({}), address({ id_provinc: 'other' }, otherCoordinates)],
+            },
+            true
+        );
         expect(nodes.features).toHaveLength(nodeCount);
         expect(skipped).toEqual(
             skippedReason ? { ...NONE_SKIPPED, [skippedReason]: 1 } : NONE_SKIPPED
         );
+    });
+
+    // Without the postal codes, they neither are copied nor leave addresses out
+    test.each<[string, GeoJsonProperties]>([
+        ['one postal code', {}],
+        ['without postal code', { code_postal: null }],
+        ['several postal codes', { code_postal: 'G4T 6A6, G4T 6A7' }],
+    ])('without the postal codes, %s', (_, properties) => {
+        const { nodes, skipped } = osmNodesToAdd(
+            { type: 'FeatureCollection', features: [address(properties)] },
+            false
+        );
+        expect(nodes.features.map((node) => node.properties)).toEqual([
+            { ...tags, 'addr:postcode': undefined },
+        ]);
+        expect(skipped).toEqual(NONE_SKIPPED);
     });
 });

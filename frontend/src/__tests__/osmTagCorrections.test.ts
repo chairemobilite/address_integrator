@@ -4,11 +4,26 @@ import type { GeoJsonProperties } from 'geojson';
 import { osmTagCorrections } from '../components/osmTagCorrections.js';
 
 describe('osmTagCorrections', () => {
-    test.each<[string, GeoJsonProperties, Record<string, string> | undefined, number]>([
+    test.each<[string, GeoJsonProperties, boolean, Record<string, string> | undefined, number]>([
         [
             'missing postal code and city',
             { osm_tags_manquants: ['addr:postcode', 'addr:city'] },
+            true,
             { osm_id: 'node/1', 'addr:postcode': 'G4T 6A6', 'addr:city': 'Grosse-Île' },
+            0,
+        ],
+        [
+            'missing postal code and city, without the postal codes',
+            { osm_tags_manquants: ['addr:postcode', 'addr:city'] },
+            false,
+            { osm_id: 'node/1', 'addr:city': 'Grosse-Île' },
+            0,
+        ],
+        [
+            'missing postal code only, without the postal codes',
+            { osm_tags_manquants: ['addr:postcode'], code_postal: 'G4T 6A6, G4T 6A7' },
+            false,
+            undefined,
             0,
         ],
         [
@@ -17,40 +32,46 @@ describe('osmTagCorrections', () => {
                 osm_tags_manquants: ['addr:city'],
                 villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules'],
             },
+            true,
             { osm_id: 'node/1', 'addr:city': 'Cap-aux-Meules' },
             0,
         ],
         [
             'missing postal code, several RQA postal codes',
             { osm_tags_manquants: ['addr:postcode'], code_postal: 'G4T 6A6, G4T 6A7' },
+            true,
             undefined,
             1,
         ],
         // Another postal code or city is corrected by hand
-        ['other postal code only', { osm_code_postal: 'G4T 6B5' }, undefined, 0],
+        ['other postal code only', { osm_code_postal: 'G4T 6B5' }, true, undefined, 0],
         [
             'farther than 1 m',
             { osm: 'a_corriger', osm_tags_manquants: ['addr:city'] },
+            true,
             undefined,
             0,
         ],
-    ])('%s', (_, properties, expected, skipped) => {
-        const result = osmTagCorrections({
-            type: 'FeatureCollection',
-            features: [
-                {
-                    type: 'Feature',
-                    properties: {
-                        osm: 'a_completer',
-                        osm_id: 'node/1',
-                        code_postal: 'G4T 6A6',
-                        villes: ['Grosse-Île'],
-                        ...properties,
+    ])('%s', (_, properties, withPostcode, expected, skipped) => {
+        const result = osmTagCorrections(
+            {
+                type: 'FeatureCollection',
+                features: [
+                    {
+                        type: 'Feature',
+                        properties: {
+                            osm: 'a_completer',
+                            osm_id: 'node/1',
+                            code_postal: 'G4T 6A6',
+                            villes: ['Grosse-Île'],
+                            ...properties,
+                        },
+                        geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
                     },
-                    geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
-                },
-            ],
-        });
+                ],
+            },
+            withPostcode
+        );
         expect(result.corrections.features.map((f) => f.properties)).toEqual(
             expected ? [expected] : []
         );

@@ -18,6 +18,10 @@ pub(in crate::db::combined) const MAX_OSM_DISTANCE_M: f64 = 1.0;
 /// another discriminator): farther, it is another address with the same civic number on another section
 /// (e.g. a route through several former municipalities), not this address on the wrong section
 pub(super) const MAX_OTHER_SECTION_DISTANCE_M: f64 = 200.0;
+/// Whether the `addr:postcode` of the OSM addresses is checked (missing, or another postal code than the RQA ones).
+/// TODO: check it once Canada Post confirms that the RQA postal codes can go in OSM (see also `COPY_POSTCODES` in
+/// the frontend `osmNodesToAdd.ts`).
+pub(super) const CHECK_POSTCODES: bool = false;
 /// Largest edit distance between an `addr:city` and an accepted city name, compared without case, accents,
 /// spaces and punctuation, for a typo of this name (e.g. `Cap-aux-Meiles`); farther, it is another city
 const MAX_CITY_TYPO_DISTANCE: usize = 2;
@@ -218,26 +222,30 @@ impl OsmTagDifferences<'_> {
 }
 
 /// Differences of the address tags of an OSM address with its combined address: the OSM address must have its
-/// postal code and city, the postal code being one of those of the combined address (the spaces and case are
-/// ignored) and the city one of its accepted names, else a typo of the closest one (see
+/// city, and with `check_postcodes` its postal code, the postal code being one of those of the combined address
+/// (the spaces and case are ignored) and the city one of its accepted names, else a typo of the closest one (see
 /// `MAX_CITY_TYPO_DISTANCE`) or another city; without postal codes or accepted names, only the presence of
 /// the tag is checked
 ///
 /// * `osm` - OSM address matched with the combined address
 /// * `postal_codes` - Postal codes of the combined address, with a space
 /// * `cities` - Accepted city names of the combined address (see `accepted_cities`)
+/// * `check_postcodes` - Whether to check the postal code (see `CHECK_POSTCODES`)
 pub(super) fn osm_tag_differences<'a>(
     osm: &'a OsmAddress,
     postal_codes: &[String],
     cities: &'a [String],
+    check_postcodes: bool,
 ) -> OsmTagDifferences<'a> {
     let missing = [("addr:postcode", &osm.postcode), ("addr:city", &osm.city)]
         .into_iter()
-        .filter(|(_, value)| value.is_none())
+        .filter(|(tag, value)| value.is_none() && (check_postcodes || *tag != "addr:postcode"))
         .map(|(tag, _)| tag)
         .collect();
     let other_postcode = osm.postcode.as_deref().filter(|postcode| {
-        !postal_codes.is_empty() && !postal_codes.contains(&format_postal_code_with_space(postcode))
+        check_postcodes
+            && !postal_codes.is_empty()
+            && !postal_codes.contains(&format_postal_code_with_space(postcode))
     });
     let other_city = osm
         .city
@@ -469,6 +477,7 @@ mod tests {
             ),
         ];
         for (label, postcode, city, with_codes, missing, other_postcode) in cases {
+            let check_postcodes = true;
             let osm = OsmAddress {
                 osm_id: "node/1".to_string(),
                 element_type: "node".to_string(),
@@ -481,7 +490,7 @@ mod tests {
             };
             let postal_codes = if with_codes { &codes[..] } else { &[] };
             assert_eq!(
-                osm_tag_differences(&osm, postal_codes, &[]),
+                osm_tag_differences(&osm, postal_codes, &[], check_postcodes),
                 OsmTagDifferences {
                     missing,
                     other_postcode,
@@ -540,7 +549,7 @@ mod tests {
                 lat: 47.0,
             };
             assert_eq!(
-                osm_tag_differences(&osm, &[], accepted).other_city,
+                osm_tag_differences(&osm, &[], accepted, true).other_city,
                 expected.map(|typo_of| OtherCity { city, typo_of }),
                 "{label}"
             );
@@ -574,6 +583,43 @@ mod tests {
             assert_eq!(
                 accepted_cities("Les Îles-de-la-Madeleine", &postal_codes, &postal_names),
                 all,
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_osm_tag_differences_without_postcodes() {
+        let codes = ["G4T 6A8".to_string()];
+        // (case, addr:postcode, addr:city, expected missing tags): the postal code is neither missing nor another one
+        let cases = [
+            (
+                "other postal code",
+                Some("G4T 6B5"),
+                Some("Grosse-Île"),
+                vec![],
+            ),
+            ("missing postal code", None, Some("Grosse-Île"), vec![]),
+            ("missing city", None, None, vec!["addr:city"]),
+        ];
+        for (label, postcode, city, missing) in cases {
+            let osm = OsmAddress {
+                osm_id: "node/1".to_string(),
+                element_type: "node".to_string(),
+                entrance: false,
+                unit: None,
+                postcode: postcode.map(str::to_string),
+                city: city.map(str::to_string),
+                lon: -61.0,
+                lat: 47.0,
+            };
+            assert_eq!(
+                osm_tag_differences(&osm, &codes, &[], false),
+                OsmTagDifferences {
+                    missing,
+                    other_postcode: None,
+                    other_city: None,
+                },
                 "{label}"
             );
         }

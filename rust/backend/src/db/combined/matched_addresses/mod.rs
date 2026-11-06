@@ -38,7 +38,8 @@ mod rqa;
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, in_buildings_with_entrance, osm_addresses, osm_match, osm_tag_differences,
-    postal_city_names, with_distance, OsmDistance, OsmMatch, MAX_OTHER_SECTION_DISTANCE_M,
+    postal_city_names, with_distance, OsmDistance, OsmMatch, CHECK_POSTCODES,
+    MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::address_label;
 pub(super) use pr::{pr_addresses, pr_keys, Area};
@@ -343,7 +344,8 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 }
                 Some(OsmMatch::Found(found))
                     if on_point(found)
-                        && osm_tag_differences(found.0, codes, &cities).is_empty() =>
+                        && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
+                            .is_empty() =>
                 {
                     ("presente", Some(found))
                 }
@@ -358,7 +360,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 },
             };
             let differences = in_osm
-                .map(|(osm, _)| osm_tag_differences(osm, codes, &cities))
+                .map(|(osm, _)| osm_tag_differences(osm, codes, &cities, CHECK_POSTCODES))
                 .unwrap_or_default();
             features.push(json!({
                 "type": "Feature",
