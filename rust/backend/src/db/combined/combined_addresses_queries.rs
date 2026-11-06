@@ -34,10 +34,10 @@ pub async fn insert_combined_address_with_transaction(
             municipality_code, postal_code, postal_municipality_name, is_in_pr, is_in_dgeq, is_in_osm,
             is_in_rqa, is_in_oda, is_in_cp, dgeq_no_sequence,
             stat_can_oda_original_id, canada_post_id,
-            canada_post_full_address, geog, updated_at, rqa_id
+            canada_post_full_address, geog, updated_at, rqa_id, geog_entrance_aligned
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-            ST_GeogFromText($18), NULL, $19
+            ST_GeogFromText($18), NULL, $19, $20
         )
         RETURNING id
         "#,
@@ -64,6 +64,7 @@ pub async fn insert_combined_address_with_transaction(
         .bind(&address.canada_post_full_address)
         .bind(&address.geog)
         .bind(&address.rqa_id)
+        .bind(address.geog_entrance_aligned)
         .fetch_one(&mut **transaction)
         .await?;
 
@@ -309,8 +310,17 @@ pub async fn save_validated_addresses_with_transaction(
     Ok(saved_count)
 }
 
+/// New point of an already-saved combined address
+pub struct GeogUpdate {
+    pub id: i32,
+    /// Point as WKT
+    pub wkt: String,
+    /// The point is on the building entrance
+    pub entrance_aligned: Option<bool>,
+}
+
 /// Overwrite geog on already-saved rows (null or different from current PR).
-pub async fn update_combined_address_geogs(updates: &[(i32, String)]) -> Result<usize> {
+pub async fn update_combined_address_geogs(updates: &[GeogUpdate]) -> Result<usize> {
     if updates.is_empty() {
         return Ok(0);
     }
@@ -319,15 +329,16 @@ pub async fn update_combined_address_geogs(updates: &[(i32, String)]) -> Result<
     let mut transaction = pool.begin().await?;
     let table_name = get_full_combined_addresses_table();
     let query = format!(
-        "UPDATE {} SET geog = ST_GeogFromText($1) WHERE id = $2",
+        "UPDATE {} SET geog = ST_GeogFromText($1), geog_entrance_aligned = $2 WHERE id = $3",
         table_name
     );
     let mut updated = 0;
 
-    for (id, wkt) in updates {
+    for update in updates {
         let result = sqlx::query(&query)
-            .bind(wkt)
-            .bind(id)
+            .bind(&update.wkt)
+            .bind(update.entrance_aligned)
+            .bind(update.id)
             .execute(&mut *transaction)
             .await?;
         updated += result.rows_affected() as usize;

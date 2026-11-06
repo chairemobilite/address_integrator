@@ -33,6 +33,8 @@ pub struct CombinedAddress {
 
     // Geographic data
     pub geog: Option<String>, // PostGIS geography as WKT string
+    /// The point is on the building entrance
+    pub geog_entrance_aligned: Option<bool>,
 
     // Collections for many-to-many relationships (not stored in main table, but used for join tables)
     pub rqa_id: Option<String>,
@@ -80,6 +82,7 @@ impl CombinedAddress {
             canada_post_full_address: canada_post_response,
 
             geog: unique_address.pr_geog_wkt(),
+            geog_entrance_aligned: unique_address.pr_geog_changed_entrance_aligned,
             rqa_id: unique_address.rqa_ids.first().cloned(),
 
             pr_id_provincs: unique_address.pr_id_provincs.clone(),
@@ -193,6 +196,7 @@ mod tests {
             canada_post_id: None,
             canada_post_full_address: None,
             geog: None,
+            geog_entrance_aligned: None,
             rqa_id: None,
             pr_id_provincs: vec![],
             osm_ids: vec![],
@@ -268,5 +272,16 @@ mod tests {
         assert!(db_combined(true, false, true, false, false).is_high_quality());
         assert!(!db_combined(true, true, false, true, false).is_high_quality());
         assert!(!db_combined(false, true, true, true, false).is_high_quality());
+    }
+
+    #[test]
+    fn from_validation_result_keeps_the_entrance_alignment() {
+        // PR unit alignment, expected combined address alignment
+        for aligned in [Some(true), Some(false), None] {
+            let mut address = UniqueAddress::new(12, None, None, "rue test".to_string(), 98799);
+            address.pr_geog_changed_entrance_aligned = aligned;
+            let combined = CombinedAddress::from_validation_result(1, &address, None);
+            assert_eq!(combined.geog_entrance_aligned, aligned, "{aligned:?}");
+        }
     }
 }

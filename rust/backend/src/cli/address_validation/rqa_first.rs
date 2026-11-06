@@ -16,7 +16,7 @@ use std::io::{self, Write};
 
 use super::helpers::validate_single_address;
 use crate::db::combined::address_queries;
-use crate::db::combined::combined_addresses_queries;
+use crate::db::combined::combined_addresses_queries::{self, GeogUpdate};
 use crate::utils::canada_post::CanadaPostClient;
 
 /// Match RQA unitless addresses for one kept street and auto-save the required-source hits.
@@ -60,7 +60,7 @@ pub async fn process_street_rqa_first(
         .map(|addr| addr.civic_match_key())
         .collect();
 
-    let geog_refresh: HashMap<String, (i32, String)> = addresses
+    let geog_refresh: HashMap<String, GeogUpdate> = addresses
         .iter()
         .filter_map(|addr| {
             let existing = existing_by_key.get(
@@ -73,7 +73,14 @@ pub async fn process_street_rqa_first(
                 addr.pr_latitude,
                 addr.pr_longitude,
             )
-            .then(|| (addr.civic_match_key(), (existing.id, wkt)))
+            .then(|| {
+                let update = GeogUpdate {
+                    id: existing.id,
+                    wkt,
+                    entrance_aligned: addr.pr_geog_changed_entrance_aligned,
+                };
+                (addr.civic_match_key(), update)
+            })
         })
         .collect();
 
@@ -172,7 +179,7 @@ pub async fn process_street_rqa_first(
         }
     }
 
-    let geog_updates: Vec<(i32, String)> = geog_refresh.into_values().collect();
+    let geog_updates: Vec<GeogUpdate> = geog_refresh.into_values().collect();
     if !geog_updates.is_empty() {
         match combined_addresses_queries::update_combined_address_geogs(&geog_updates).await {
             Ok(updated) => {
@@ -213,7 +220,7 @@ fn display_rqa_unique_matches(
     street: &CombinedStreet,
     addresses: &[UniqueAddress],
     already_saved: &HashSet<String>,
-    geog_refresh: &HashMap<String, (i32, String)>,
+    geog_refresh: &HashMap<String, GeogUpdate>,
     street_index: usize,
     total_streets: usize,
     require_canada_post: bool,
