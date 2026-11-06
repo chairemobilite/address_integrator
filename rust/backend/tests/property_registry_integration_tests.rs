@@ -222,13 +222,15 @@ async fn test_assign_unorganized_territories() {
     sqlx::raw_sql(&format!(
         "CREATE SCHEMA {schema};
          CREATE TABLE {schema}.property_registry (id_provinc varchar PRIMARY KEY, code_mun varchar, code_int integer, geog geography(Point, 4326));
+         CREATE TABLE {schema}.property_registry_addresses (id_provinc varchar, code_int integer);
          CREATE TABLE {schema}.municipalites (code_int integer, geog geography(MultiPolygon, 4326));
          INSERT INTO {schema}.municipalites VALUES (96902, '{}'), (96025, '{}');
          INSERT INTO {schema}.property_registry VALUES
              ('NR960000000000000000001', 'NR960', NULL, 'SRID=4326;POINT(-68.5 49.5)'),
              ('NR960000000000000000002', 'NR960', NULL, 'SRID=4326;POINT(-67.5 49.5)'),
              ('96025000000000000000003', '96025', 96025, 'SRID=4326;POINT(-68.5 49.5)'),
-             ('NR960000000000000000004', 'NR960', NULL, 'SRID=4326;POINT(-60 40)');",
+             ('NR960000000000000000004', 'NR960', NULL, 'SRID=4326;POINT(-60 40)');
+         INSERT INTO {schema}.property_registry_addresses SELECT id_provinc, code_int FROM {schema}.property_registry;",
         square(-69.0, 49.0),
         square(-68.0, 49.0)
     ))
@@ -242,13 +244,17 @@ async fn test_assign_unorganized_territories() {
     .expect("Failed to read assignUnorganizedTerritories.sql")
     .replace(":\"schema\"", &format!("\"{schema}\""))
     .replace(":\"table\"", "\"property_registry\"")
+    .replace(":\"addresses\"", "\"property_registry_addresses\"")
     .replace(":\"municipalities_schema\"", &format!("\"{schema}\""))
     .replace(":\"municipalities\"", "\"municipalites\"");
     assert!(!script.contains(":\""), "psql variable left in the script");
     sqlx::raw_sql(&script).execute(&mut *tx).await.unwrap();
 
     let rows: Vec<(String, Option<i32>)> = sqlx::query_as(&format!(
-        "SELECT id_provinc, code_int FROM {schema}.property_registry ORDER BY 1"
+        // The addresses get the code_int of their unit
+        "SELECT p.id_provinc, p.code_int FROM {schema}.property_registry p \
+         JOIN {schema}.property_registry_addresses a ON a.id_provinc = p.id_provinc \
+         AND a.code_int IS NOT DISTINCT FROM p.code_int ORDER BY 1"
     ))
     .fetch_all(&mut *tx)
     .await
