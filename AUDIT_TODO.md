@@ -47,16 +47,16 @@ croisé?
 
 Méthode: fonctions publiques jamais nommées hors de leur définition (grep sur `rust/`), requêtes
 dans des boucles, index en double et index jamais lus (`pg_indexes`, `pg_stat_user_indexes`),
-exportations du frontend, fichiers de plus de 600 lignes. Un commit par point, pour pouvoir en
-refuser un à la revue.
+exportations du frontend, fichiers de plus de 600 lignes, blocs de 8 lignes identiques (normalisées)
+présents à plusieurs endroits. Un commit par point, pour pouvoir en refuser un à la revue.
 
 ### 5.1 Code mort
 
 Pour vérifier de nouveau: chercher chaque `pub fn` nommée nulle part ailleurs que dans sa
 définition, puis `cargo clippy` pour les fonctions privées devenues mortes en cascade.
 
-TODO restants: `canada_post.rs` (le cache ne reçoit pas le résultat final de la validation),
-`street_validation/models.rs` (coordonnées des autres sources).
+TODO gardé volontairement: les coordonnées d'OSM et du rôle foncier pour les liens de recherche
+quand le RQA n'en a pas (`display_street`, `street_validation/utils/display.rs`).
 
 ### 5.2 Doublons gardés volontairement
 
@@ -66,32 +66,19 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 5.3 Performances
 
-- `get_address_counts`: 5 requêtes par nom de rue (peu de noms par tronçon, peu prioritaire)
-- Carte (`get_matched_addresses_geojson`, en cours): profilée en build de débogage, comme
-  `cargo run --bin api-server`, sur deux vues au zoom 12 (Montréal, 21 territoires; rurale autour de
-  47,6 N 69,1 O, 10 territoires).
-    - Le temps est surtout dans le Rust, pas dans PostgreSQL: le processus reste à 96 % de CPU pendant
-      plus de 10 minutes sur la vue de Montréal sans requête active. La requête des unités du rôle
-      foncier dans la vue rurale prend 29 ms (`EXPLAIN ANALYZE`).
-    - Point chaud: `rqa_addresses` appelle `street_key`, donc `parse_street`, jusqu'à 5 fois par
-      adresse du RQA, sur le même nom; `dgeq_addresses` une fois par adresse. Correctif: une clé par
-      nom distinct.
-    - `pr_addresses`: 38 s pour la vue de Montréal, 0,3 s pour la vue rurale; à détailler (requête
-      principale ou requête de la vue des noms par territoire).
-    - À mesurer aussi: `api-server` en `--release`.
+- Carte (`get_matched_addresses_geojson`), vue de Montréal au zoom 12 (21 territoires, 671 130
+  points): 54 s en build de débogage (`cargo run --bin api-server`), 26,5 s en `--release`. Pistes
+  restantes: la requête principale des unités du rôle foncier (5,7 s) et la boucle d'appariement.
+- `get_address_counts_by_key`: 2,4 s par clic pour Montréal en build de débogage (20 ms pour une
+  petite municipalité): `count_by_key` et `get_pr_names_by_key` analysent (`parse_street`) toutes
+  les rues de la municipalité à chaque appel.
+- Méthode de profilage: durées par étape (`eprintln!` temporaires), `sample <pid>` (macOS) pour le
+  Rust, `pg_stat_activity` et `EXPLAIN ANALYZE` pour PostgreSQL. Pièges trouvés: `= ANY($n)` sur un
+  grand tableau (lu en entier pour chaque ligne une fois le plan générique), `&&` entre grands
+  tableaux, `parse_street` appelé pour chaque adresse au lieu de chaque nom distinct.
 
 ### 5.4 Gros fichiers
 
 À découper seulement si on y travaille: `shared/src/config.rs` (836 lignes avant les tests),
-`utils/canada_post.rs` (781), `combined/matched_addresses.rs` (710),
+`utils/canada_post.rs` (780), `combined/matched_addresses.rs` (717),
 `frontend/src/components/CombinedStreets.tsx` (786).
-
-### 5.5 Doublons de code et lisibilité
-
-Méthode: blocs de 8 lignes identiques (normalisées) présents à plusieurs endroits.
-
-À décider:
-
-- `streets_crud.rs`: l'insertion et la mise à jour d'une rue combinée lient les mêmes 40 champs dans
-  deux ordres différents; la mise à jour garde les valeurs existantes (`COALESCE`, `CASE`). Une liste
-  unique de colonnes (nom, valeur, règle de mise à jour) les remplacerait, mais touche le SQL central.

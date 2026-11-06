@@ -55,6 +55,8 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 - Rust unit tests at the end of their file, parametric (`cases` arrays or `test.each`)
 - Bilingual docs: `NAME.md` and `NAME.fr.md`, changed in the same commit
 - Never commit `renamed.csv`; never push or force-push (the developer does it)
+- SQL filters on a large array: `col IN (SELECT unnest($1::int[]))`, not `col = ANY($1)`, which reads
+  the whole array for each row once the prepared statement has a generic plan
 
 ## Cleanup candidates
 
