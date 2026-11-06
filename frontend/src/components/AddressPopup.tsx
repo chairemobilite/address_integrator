@@ -34,6 +34,7 @@ const LABELS: Record<ClickedAddress['source'], Record<string, string>> = {
         sources: 'Sources',
         rue: 'Rue',
         unites: 'Unités',
+        code_postal: 'Code postal',
         distance_rqa_m: 'Distance RQA–PR (m)',
         osm: 'OSM',
     },

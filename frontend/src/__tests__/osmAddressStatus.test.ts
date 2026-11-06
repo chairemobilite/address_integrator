@@ -46,6 +46,30 @@ describe('osmStatusText', () => {
             { osm: 'doublon_osm', osm_doublons: ['node/6', 'way/7'] },
             'Plusieurs points OSM avec cette adresse, sans entrée : à corriger (node/6, way/7)',
         ],
+        [
+            'to complete',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/8',
+                osm_type: 'node',
+                distance_osm_m: 0.3,
+                code_postal: 'G4T 6A8',
+                osm_tags_manquants: ['addr:city'],
+                osm_code_postal: 'G4T 6B5',
+            },
+            'À compléter (nœud node/8, à 0.3 m ; manque addr:city ; addr:postcode G4T 6B5 au lieu de G4T 6A8)',
+        ],
+        [
+            'farther, without postcode',
+            {
+                osm: 'a_corriger',
+                osm_id: 'node/9',
+                osm_type: 'node',
+                distance_osm_m: 3,
+                osm_tags_manquants: ['addr:postcode'],
+            },
+            'À corriger ou confirmer (nœud node/9, à 3 m ; manque addr:postcode)',
+        ],
         ['without status', {}, undefined],
     ])('%s', (_, status, expected) => {
         expect(osmStatusText(status)).toBe(expected);

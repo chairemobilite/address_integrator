@@ -111,14 +111,17 @@ const MatchedAddresses = ({
                 ]}
                 addresses={matched}
                 label="etiquette"
-                // Outline: in OSM within 1 m (wide, pale green, the point faded), farther (OSM orange), on
-                // another section of the street (purple) or on several OSM points (red), thicker when the OSM
-                // address is a building or relation, at its center, rather than a node
+                // Outline: in OSM within 1 m (wide, pale green, the point faded), within 1 m with a missing
+                // address tag or another postal code (amber), farther (OSM orange), on another section of the
+                // street (purple) or on several OSM points (red), thicker when the OSM address is a building or
+                // relation, at its center, rather than a node
                 strokeColor={[
                     'match',
                     ['get', 'osm'],
                     'presente',
                     OSM_STATUS_COLORS.presente,
+                    'a_completer',
+                    OSM_STATUS_COLORS.a_completer,
                     'a_corriger',
                     OSM_STATUS_COLORS.a_corriger,
                     'autre_section',
