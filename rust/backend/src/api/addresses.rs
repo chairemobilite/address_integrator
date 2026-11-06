@@ -30,6 +30,8 @@ struct Decision {
     address: DecidedAddress,
     action: AddressAction,
     reason: Option<String>,
+    /// OSM id of the accepted OSM address, with the `accept_osm` decision
+    accepted_osm_id: Option<String>,
 }
 
 /// Register the address validation socket events on a connected socket
@@ -68,6 +70,7 @@ pub fn register(socket: &SocketRef) {
                 &decision.address,
                 decision.action,
                 decision.reason.as_deref(),
+                decision.accepted_osm_id.as_deref(),
             )
             .await;
             ack.send(&Status::from(result)).ok();

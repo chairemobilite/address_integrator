@@ -1,7 +1,9 @@
 //! Decisions taken by hand in the address validation on the source addresses not combined automatically (see
 //! `matched_addresses`): a property registry address ignored or postponed, or a RQA address whose civic suffix is
 //! invalid (see `corrected_units`) put in the unit or the suffix, ignored or postponed. A postponed address is to
-//! validate again later, e.g. under construction or not yet in the official data. Any address can also be
+//! validate again later, e.g. under construction or not yet in the official data. The property registry address of
+//! a combined address can have its OSM address accepted: the point of its unit is to correct in the corrected
+//! property registry of the Chaire Mobilité (see `pr_reports`). Any address can also be
 //! reported: its correction is to report to the RQA, and only reported corrections are exported (see
 //! `rqa::reports`).
 
@@ -27,6 +29,9 @@ pub enum AddressAction {
     Unit,
     /// Invalid RQA civic suffix which is a civic suffix
     Suffix,
+    /// The OSM address (`accepted_osm_id`) of a combined address is on the right point, the point of its property
+    /// registry unit is to correct in the corrected property registry of the Chaire Mobilité
+    AcceptOsm,
     /// Correction to report to the RQA (`report` column of the decisions table), kept with the other action
     Report,
 }
@@ -38,6 +43,8 @@ pub struct SavedDecision {
     pub action: Option<AddressAction>,
     pub report: bool,
     pub reason: Option<String>,
+    /// OSM id of the accepted OSM address, with `AddressAction::AcceptOsm` only
+    pub accepted_osm_id: Option<String>,
 }
 
 /// Property registry address, identified by its unit, civic number and street name in the property registry
@@ -74,22 +81,36 @@ impl DecidedAddress {
 }
 
 /// Save the decision on a source address with an optional reason, replacing the previous action and reason; a
-/// report is added to the previous action. A property registry address can only be ignored, postponed or
-/// reported.
+/// report is added to the previous action. A property registry address can only be ignored, postponed, reported
+/// or have its OSM address accepted.
+///
+/// * `address` - Source address
+/// * `action` - Decision
+/// * `reason` - Optional reason
+/// * `accepted_osm_id` - OSM id of the accepted OSM address, required with `AddressAction::AcceptOsm` only
 pub async fn decide_address(
     address: &DecidedAddress,
     action: AddressAction,
     reason: Option<&str>,
+    accepted_osm_id: Option<&str>,
 ) -> Result<()> {
+    ensure!(
+        (action == AddressAction::AcceptOsm) == accepted_osm_id.is_some(),
+        "The accepted OSM id is required with the accept_osm decision only"
+    );
     // Civic number, street name and municipality code of the address, from its source table
     let select = match address {
         DecidedAddress::Pr(_) => {
             ensure!(
                 matches!(
                     action,
-                    AddressAction::Ignore | AddressAction::Postpone | AddressAction::Report
+                    AddressAction::Ignore
+                        | AddressAction::Postpone
+                        | AddressAction::Report
+                        | AddressAction::AcceptOsm
                 ),
-                "A property registry address can only be ignored, postponed or reported"
+                "A property registry address can only be ignored, postponed, reported or have its OSM \
+                 address accepted"
             );
             format!(
                 "SELECT $3::int, $4::text, code_int FROM {} WHERE id_provinc = $2",
@@ -106,10 +127,12 @@ pub async fn decide_address(
     let saved = sqlx::query(&format!(
         r#"
         INSERT INTO {table} AS t
-            (source, source_id, civic_number, source_street_name, municipality_code, action, report, reason)
-        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 = 'report', NULLIF(TRIM($6), '') FROM ({select}) s
+            (source, source_id, civic_number, source_street_name, municipality_code, action, report, reason,
+             accepted_osm_id)
+        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 = 'report', NULLIF(TRIM($6), ''), $7 FROM ({select}) s
         ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE
         SET action = CASE WHEN EXCLUDED.report THEN t.action ELSE EXCLUDED.action END,
+            accepted_osm_id = CASE WHEN EXCLUDED.report THEN t.accepted_osm_id ELSE EXCLUDED.accepted_osm_id END,
             report = t.report OR EXCLUDED.report, reason = COALESCE(EXCLUDED.reason, t.reason)
         "#,
         table = get_full_combined_address_decisions_table(),
@@ -120,6 +143,7 @@ pub async fn decide_address(
     .bind(name)
     .bind(action)
     .bind(reason)
+    .bind(accepted_osm_id)
     .execute(&get_shared_pool(None).await)
     .await?;
     ensure!(saved.rows_affected() == 1, "Address not found");
@@ -144,7 +168,7 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
 }
 
 /// Decision row on a property registry address: source id, civic number, street name, action,
-/// report, reason
+/// report, reason, accepted OSM id
 type PrDecisionRow = (
     String,
     i32,
@@ -152,12 +176,13 @@ type PrDecisionRow = (
     Option<AddressAction>,
     bool,
     Option<String>,
+    Option<String>,
 );
 
 /// Decisions on the property registry addresses of the municipality
 pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddressDecisions> {
     let rows: Vec<PrDecisionRow> = sqlx::query_as(&format!(
-        "SELECT source_id, civic_number, source_street_name, action::text, report, reason FROM {} \
+        "SELECT source_id, civic_number, source_street_name, action::text, report, reason, accepted_osm_id FROM {} \
          WHERE source = 'pr' AND municipality_code = $1",
         get_full_combined_address_decisions_table()
     ))
@@ -166,15 +191,18 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, civic, name, action, report, reason)| {
-            (
-                (id, civic, name),
-                SavedDecision {
-                    action,
-                    report,
-                    reason,
-                },
-            )
-        })
+        .map(
+            |(id, civic, name, action, report, reason, accepted_osm_id)| {
+                (
+                    (id, civic, name),
+                    SavedDecision {
+                        action,
+                        report,
+                        reason,
+                        accepted_osm_id,
+                    },
+                )
+            },
+        )
         .collect())
 }

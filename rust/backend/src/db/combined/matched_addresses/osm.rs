@@ -13,7 +13,7 @@ use crate::db::openstreetmap::connection::{
 
 /// Largest distance, in metres, between a combined address and its OSM address: the combined point
 /// is on the door, farther the OSM address is to correct or confirm
-pub(super) const MAX_OSM_DISTANCE_M: f64 = 1.0;
+pub(in crate::db::combined) const MAX_OSM_DISTANCE_M: f64 = 1.0;
 /// Largest distance, in metres, of an OSM address on another section of the street (its OSM street has
 /// another discriminator): farther, it is another address with the same civic number on another section
 /// (e.g. a route through several former municipalities), not this address on the wrong section
@@ -138,7 +138,7 @@ impl<'a> OsmMatch<'a> {
 }
 
 /// The address with its distance in metres to `(lon, lat)`
-fn with_distance(address: &OsmAddress, (lon, lat): (f64, f64)) -> OsmDistance<'_> {
+pub(super) fn with_distance(address: &OsmAddress, (lon, lat): (f64, f64)) -> OsmDistance<'_> {
     (address, distance_meters(lat, lon, address.lat, address.lon))
 }
 

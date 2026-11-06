@@ -35,9 +35,10 @@ mod osm;
 mod pr;
 mod rqa;
 
+pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, in_buildings_with_entrance, osm_addresses, osm_match, osm_tag_differences,
-    postal_city_names, OsmMatch, MAX_OSM_DISTANCE_M, MAX_OTHER_SECTION_DISTANCE_M,
+    postal_city_names, with_distance, OsmDistance, OsmMatch, MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::address_label;
 pub(super) use pr::{pr_addresses, pr_keys, Area};
@@ -144,7 +145,9 @@ fn match_address(
 /// also has its OSM address with the same civic number and street, its entrance when it has one (`osm_id`,
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
-/// `presente` within `MAX_OSM_DISTANCE_M` with the whole address, `a_completer` within it with a missing address tag
+/// `presente` within `MAX_OSM_DISTANCE_M` (or on the OSM address accepted by hand, `osm_accepte`, see
+/// `AddressAction::AcceptOsm`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
+/// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`) or another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the accepted names `villes`, see
 /// `osm_tag_differences`), `a_corriger` farther, `autre_section` when only on
@@ -295,9 +298,28 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             // street may lack its discriminator in its `official_name`
             let street_complete = rqa_name.is_some_and(|name| complete.contains(*name));
             let point = (address.lon, address.lat);
+            let decision = decisions.get(&(
+                address.id_provinc.clone(),
+                address.civic,
+                address.street_name.clone(),
+            ));
+            let found = osm.by_key.get(&(key.clone(), address.civic));
+            // The OSM address accepted by hand (its property registry point is to correct), while it still has
+            // the address
+            let accepted = decision
+                .and_then(|d| d.accepted_osm_id.as_ref())
+                .and_then(|id| found?.iter().find(|osm| &osm.osm_id == id))
+                .map(|osm| with_distance(osm, point));
             let in_osm = street_complete
-                .then(|| osm_match(osm.by_key.get(&(key.clone(), address.civic)), point))
+                .then(|| {
+                    accepted
+                        .map(OsmMatch::Found)
+                        .or_else(|| osm_match(found, point))
+                })
                 .flatten();
+            // On the point within `MAX_OSM_DISTANCE_M`, or accepted by hand
+            let on_point =
+                |(_, distance): OsmDistance| accepted.is_some() || distance <= MAX_OSM_DISTANCE_M;
             // Not accepted on another section: its OSM street has another discriminator in its
             // `official_name`, to check before adding the address again
             let base = base_keys.get(&key).unwrap_or(&key);
@@ -320,14 +342,12 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     ("doublon_osm", None)
                 }
                 Some(OsmMatch::Found(found))
-                    if found.1 <= MAX_OSM_DISTANCE_M
+                    if on_point(found)
                         && osm_tag_differences(found.0, codes, &cities).is_empty() =>
                 {
                     ("presente", Some(found))
                 }
-                Some(OsmMatch::Found(found)) if found.1 <= MAX_OSM_DISTANCE_M => {
-                    ("a_completer", Some(found))
-                }
+                Some(OsmMatch::Found(found)) if on_point(found) => ("a_completer", Some(found)),
                 Some(OsmMatch::Found(found)) => ("a_corriger", Some(found)),
                 None => match on_other_section() {
                     Some(other) => ("autre_section", Some(other)),
@@ -364,6 +384,10 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
                     "osm_code_postal": differences.other_postcode,
                     "villes": cities,
+                    "odonyme_pr": address.street_name,
+                    "decision": decision.and_then(|d| d.action),
+                    "raison_decision": decision.and_then(|d| d.reason.as_ref()),
+                    "osm_accepte": decision.and_then(|d| d.accepted_osm_id.as_ref()),
                     "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                     "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                 },
