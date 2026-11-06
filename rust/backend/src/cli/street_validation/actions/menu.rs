@@ -19,12 +19,16 @@ use crate::cli::street_validation::actions::search::{
 };
 use crate::cli::street_validation::actions::validate_later::process_validate_later_action;
 use crate::cli::street_validation::combine_data_manager::{
-    CombinedStreetGroup, BOUNDARY_IGNORE_REASON,
+    clear_all_street_statuses, CombinedStreetGroup, BOUNDARY_IGNORE_REASON,
 };
+use crate::cli::street_validation::helpers::calculate_potential_matches;
+use crate::cli::street_validation::input::street_search::get_street_search_input;
+use crate::cli::street_validation::models::display_street_info;
 use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
 };
 use crate::cli::street_validation::service::ValidationData;
+use crate::cli::street_validation::utils::display::display_potential_matches;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 
 /// Process user's menu selection
@@ -117,14 +121,14 @@ pub async fn handle_menu_selection(
             Ok(true)
         }
         "c" => {
-            // "edit a custom street"
-            let completed = process_custom_street_edit_action(
+            // "edit a custom street", boxed since the custom street edit calls this function
+            let completed = Box::pin(process_custom_street_edit_action(
                 municipality_code,
                 all_streets_by_data_source,
                 all_parsed_streets_by_data_source,
                 normalizeds_to_match_with,
                 existing_data,
-            )
+            ))
             .await?;
             Ok(completed)
         }
@@ -247,8 +251,16 @@ fn read_raw_keys(line: &mut String, accept: impl Fn(char) -> bool) -> Result<Raw
     }
 }
 
+/// Actions of the custom street edit: those of the street menu, except the custom street edit (c)
+/// and keeping the current status (h), since the statuses are cleared before the action
+const CUSTOM_EDIT_ACTIONS: &[&str] = &["k", "r", "a", "d", "i", "b", "m", "v", "e", "f", "x"];
+/// Ignore actions set their own status: the statuses of the street are kept before them
+const IGNORE_ACTIONS: &[&str] = &["i", "b", "m"];
+
 /// Process custom street edit action
 /// Allows user to search for any street and edit its validation status
+///
+/// Returns `true`: the validation continues, whether the edit is done, cancelled or failed.
 pub async fn process_custom_street_edit_action(
     municipality_code: i32,
     all_streets_by_data_source: &AllStreetsByDataSource,
@@ -262,10 +274,6 @@ pub async fn process_custom_street_edit_action(
         all_streets_by_data_source,
         all_parsed_streets_by_data_source,
     };
-    use crate::cli::street_validation::helpers::calculate_potential_matches;
-    use crate::cli::street_validation::input::street_search::get_street_search_input;
-    use crate::cli::street_validation::models::display_street_info;
-    use crate::cli::street_validation::utils::display::display_potential_matches;
 
     println!("\n{}", "--- Edit Custom Street ---".bold().cyan());
 
@@ -276,223 +284,121 @@ pub async fn process_custom_street_edit_action(
     };
 
     // Search among all the streets, ignored, errored and validated ones included
-    match get_street_search_input(all_parsed_streets_by_data_source, None)? {
-        Some(search_result) => {
-            let normalized = &search_result.normalized;
-            let street_name = &search_result.original_name;
-            let sources = &search_result.sources;
+    let Some(search_result) = get_street_search_input(all_parsed_streets_by_data_source, None)?
+    else {
+        println!("  {} Custom street edit cancelled", "↩️".yellow());
+        return Ok(true);
+    };
+    let normalized = &search_result.normalized;
+    let street_name = &search_result.original_name;
+    let sources = &search_result.sources;
 
-            // Display street information using the standard format
-            if let Err(e) = display_street_info(
-                normalized,
-                all_streets_by_data_source,
-                all_parsed_streets_by_data_source,
-                municipality_code,
-                &municipality_name,
-                None, // No iteration info for custom edit
-            )
-            .await
-            {
-                println!("  {} Error displaying street info: {}", "⚠️".yellow(), e);
-            }
+    // Display street information using the standard format
+    if let Err(e) = display_street_info(
+        normalized,
+        all_streets_by_data_source,
+        all_parsed_streets_by_data_source,
+        municipality_code,
+        &municipality_name,
+        None, // No iteration info for custom edit
+    )
+    .await
+    {
+        println!("  {} Error displaying street info: {}", "⚠️".yellow(), e);
+    }
 
-            // Show current validation status
-            let status_parts = existing_data.status_labels(normalized);
+    let status_parts = existing_data.status_labels(normalized);
+    if !status_parts.is_empty() {
+        println!("  Current status: {}", status_parts.join(", ").green());
+    }
 
-            // Display current status if any exists
-            if !status_parts.is_empty() {
-                println!("  Current status: {}", status_parts.join(", ").green());
-            }
+    let potential_matches = calculate_potential_matches(
+        normalized,
+        normalizeds_to_match_with,
+        all_parsed_streets_by_data_source,
+    );
+    if !potential_matches.is_empty() {
+        println!("\n--- Potential matches ---");
+        display_potential_matches(
+            &potential_matches,
+            all_parsed_streets_by_data_source,
+            all_streets_by_data_source,
+        );
+        println!(); // Add a newline for better spacing
+    }
 
-            // Find similar streets using the helper function
-            let potential_matches = calculate_potential_matches(
-                normalized,
-                normalizeds_to_match_with,
-                all_parsed_streets_by_data_source,
-            );
-
-            // Display matches for this street
-            if !potential_matches.is_empty() {
-                let header_text = "\n--- Potential matches ---".to_string();
-                println!("{}", header_text);
-
-                // Display matches using the helper function
-                display_potential_matches(
-                    &potential_matches,
-                    all_parsed_streets_by_data_source,
-                    all_streets_by_data_source,
-                );
-
-                println!(); // Add a newline for better spacing
-            }
-
-            // Display menu options (exclude custom street edit to avoid recursion)
-            println!("\n--- Actions for Custom Street ---");
-            for &item in STREET_VARIANT_MENU_ITEMS.iter() {
-                // Skip the custom street edit option to avoid recursion
-                if !item.contains("edit a custom street") {
-                    println!("  {}", item);
-                }
-            }
-            println!("  (cancel) return to main menu");
-
-            let prompt_text = format!("Action for custom street \"{}\"? ", normalized,);
-
-            // Get user input directly (not through get_user_action to avoid recursion)
-            print!("\n  {}", prompt_text);
-            io::stdout().flush()?;
-
-            let action = match read_raw_line("", |_| true) {
-                Ok(RawLine::Entered(action)) => action.trim().to_string(),
-                Ok(RawLine::Escaped | RawLine::Interrupted) => String::new(),
-                Err(e) => {
-                    println!("  {} Error reading input: {}", "❌".red(), e);
-                    return Ok(true); // Continue with iteration, don't exit
-                }
-            };
-
-            // Check for cancel
-            if action.is_empty() || action == "cancel" {
-                println!("  {} Custom street edit cancelled", "↩️".yellow());
-                return Ok(true); // Return true to continue iteration, not exit
-            }
-
-            // Clear all existing statuses and validation actions before applying new action
-            // (except for ignore actions which set their own status)
-            if !matches!(action.as_str(), "i" | "b" | "m") {
-                use crate::cli::street_validation::combine_data_manager::clear_all_street_statuses;
-                if let Err(e) = clear_all_street_statuses(normalized, municipality_code).await {
-                    println!(
-                        "  {} Warning: Failed to clear existing statuses: {}",
-                        "⚠️".yellow(),
-                        e
-                    );
-                }
-            }
-
-            // Handle the action directly
-            let action_result = match action.as_str() {
-                "k" => process_keep_action(street_name, normalized, sources, &data)
-                    .await
-                    .map(|_| true),
-                "r" => {
-                    process_search_replace_action(
-                        street_name,
-                        normalized,
-                        sources,
-                        &data,
-                        normalizeds_to_match_with,
-                    )
-                    .await
-                }
-                "a" => {
-                    process_search_add_alternate_action(
-                        street_name,
-                        normalized,
-                        sources,
-                        &data,
-                        normalizeds_to_match_with,
-                    )
-                    .await
-                }
-                "i" => process_ignore_action(street_name, normalized, None, None)
-                    .await
-                    .map(|_| true),
-                "b" => process_ignore_action(
-                    street_name,
-                    normalized,
-                    Some(municipality_code),
-                    Some(BOUNDARY_IGNORE_REASON),
-                )
-                .await
-                .map(|_| true),
-                "m" => {
-                    process_ignore_action(street_name, normalized, Some(municipality_code), None)
-                        .await
-                        .map(|_| true)
-                }
-                "v" => process_validate_later_action(
-                    street_name,
-                    normalized,
-                    sources,
-                    municipality_code,
-                )
-                .await
-                .map(|_| true),
-                "e" => process_edit_action(street_name, normalized, sources, &data)
-                    .await
-                    .map(|_| true),
-                "f" => process_future_action(street_name, normalized, sources, &data)
-                    .await
-                    .map(|_| true),
-                "x" => process_error_action(street_name, normalized, municipality_code)
-                    .await
-                    .map(|_| true),
-                "d" => {
-                    process_missing_discriminator_action(street_name, normalized, municipality_code)
-                        .await
-                        .map(|_| true)
-                }
-                _ => {
-                    // Try to parse as number for numbered matches
-                    if let Ok(match_number) = action.parse::<usize>() {
-                        if match_number > 0 && match_number <= potential_matches.len() {
-                            let selected_match = &potential_matches[match_number - 1];
-                            println!(
-                                "  {} Processing numbered match: {} -> {}",
-                                "🔄".yellow(),
-                                street_name,
-                                selected_match.0
-                            );
-
-                            // For numbered matches, we'll do a replacement by default
-                            use crate::cli::street_validation::actions::replace::process_replace_action_with_match_number;
-                            process_replace_action_with_match_number(
-                                street_name,
-                                normalized,
-                                sources,
-                                &data,
-                                normalizeds_to_match_with,
-                                match_number,
-                            )
-                            .await
-                            .map(|_| true)
-                        } else {
-                            println!("  {} Invalid match number: {}", "❌".red(), match_number);
-                            Ok(false)
-                        }
-                    } else {
-                        println!("  {} Invalid action: '{}'", "❌".red(), action);
-                        Ok(false)
-                    }
-                }
-            };
-
-            match action_result {
-                Ok(true) => {
-                    println!(
-                        "  {} Custom street edit completed successfully",
-                        "✅".green()
-                    );
-                    Ok(true)
-                }
-                Ok(false) => {
-                    println!("  {} Action was not completed", "⚠️".yellow());
-                    Ok(true) // Continue with iteration, don't exit
-                }
-                Err(e) => {
-                    println!("  {} Error processing action: {}", "❌".red(), e);
-                    Ok(true) // Continue with iteration, don't exit
-                }
-            }
-        }
-        None => {
-            println!("  {} Custom street edit cancelled", "↩️".yellow());
-            Ok(true) // Continue with iteration, don't exit
+    // Display menu options (exclude custom street edit to avoid recursion)
+    println!("\n--- Actions for Custom Street ---");
+    for &item in STREET_VARIANT_MENU_ITEMS.iter() {
+        if !item.contains("edit a custom street") {
+            println!("  {}", item);
         }
     }
+    println!("  (cancel) return to main menu");
+    print!("\n  Action for custom street \"{}\"? ", normalized);
+    io::stdout().flush()?;
+
+    let action = match read_raw_line("", |_| true) {
+        Ok(RawLine::Entered(action)) => action.trim().to_string(),
+        Ok(RawLine::Escaped | RawLine::Interrupted) => String::new(),
+        Err(e) => {
+            println!("  {} Error reading input: {}", "❌".red(), e);
+            return Ok(true);
+        }
+    };
+    if action.is_empty() || action == "cancel" {
+        println!("  {} Custom street edit cancelled", "↩️".yellow());
+        return Ok(true);
+    }
+    let is_match_number = action
+        .parse::<usize>()
+        .is_ok_and(|number| (1..=potential_matches.len()).contains(&number));
+    if !is_match_number && !CUSTOM_EDIT_ACTIONS.contains(&action.as_str()) {
+        println!("  {} Invalid action: '{}'", "❌".red(), action);
+        return Ok(true);
+    }
+
+    // Clear all existing statuses and validation actions before applying new action
+    if !IGNORE_ACTIONS.contains(&action.as_str()) {
+        if let Err(e) = clear_all_street_statuses(normalized, municipality_code).await {
+            println!(
+                "  {} Warning: Failed to clear existing statuses: {}",
+                "⚠️".yellow(),
+                e
+            );
+        }
+    }
+
+    match handle_menu_selection(
+        &action,
+        street_name,
+        normalized,
+        sources,
+        &data,
+        normalizeds_to_match_with,
+    )
+    .await
+    {
+        Ok(true) => println!(
+            "  {} Custom street edit completed successfully",
+            "✅".green()
+        ),
+        Ok(false) => println!("  {} Action was not completed", "⚠️".yellow()),
+        Err(e) => println!("  {} Error processing action: {}", "❌".red(), e),
+    }
+    Ok(true)
 }
 
+/// Prompt for the action on a street until one is completed
+///
+/// * `prompt_text` - Prompt printed before the input
+/// * `street_name` - Original name of the street
+/// * `normalized` - Normalized name of the street
+/// * `sources` - Sources having the street
+/// * `data` - Municipality, combined streets and streets of the sources
+/// * `normalizeds_to_match_with` - Streets the potential matches are searched in
+///
+/// Returns `false` when the user interrupts with Ctrl-C.
 pub async fn get_user_action(
     prompt_text: &str,
     street_name: &str,
@@ -586,6 +492,30 @@ pub async fn get_user_action(
                 }
             }
             Err(e) => return Err(e),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_custom_edit_actions_are_menu_actions() {
+        for action in CUSTOM_EDIT_ACTIONS.iter().chain(IGNORE_ACTIONS) {
+            // Shortcuts of an item: "(r/#) replace ..." has "r" and "#"
+            let has_shortcut = |item: &&str| {
+                item.strip_prefix('(')
+                    .and_then(|rest| rest.split(')').next())
+                    .is_some_and(|keys| keys.split('/').any(|key| key == *action))
+            };
+            assert!(
+                STREET_VARIANT_MENU_ITEMS.iter().any(has_shortcut),
+                "{action} is not in the street menu"
+            );
+        }
+        for action in IGNORE_ACTIONS {
+            assert!(CUSTOM_EDIT_ACTIONS.contains(action), "{action}");
         }
     }
 }
