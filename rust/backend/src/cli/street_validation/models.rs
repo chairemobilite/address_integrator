@@ -1,7 +1,6 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
-use crate::cli::street_validation::utils::display::address_counts_text;
 use crate::db::dgeq::queries::DgeqStreet;
 use crate::db::openstreetmap::queries::OsmStreet;
 use crate::db::property_registry::queries::PropertyRegistryStreet;
@@ -169,124 +168,6 @@ pub fn sort_by_specific(
     });
 
     sorted_streets
-}
-
-/// Display street information in the standard format used during validation
-/// This is the main display function used for both normal iteration and custom street editing
-pub async fn display_street_info(
-    normalized: &str,
-    all_streets_by_data_source: &AllStreetsByDataSource,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-    _municipality_code: i32,
-    municipality_name: &str,
-    iteration_info: Option<(usize, usize)>, // (current, total) for iteration display
-) -> Result<(), Box<dyn std::error::Error>> {
-    use crate::cli::street_validation::helpers::{
-        find_original_name_with_priority, get_sources_for_normalized,
-    };
-    use crate::cli::street_validation::utils::display::{
-        display_search_links, display_street_components,
-    };
-    use colored::*;
-
-    // Get the prioritized original name
-    let prioritized_original_name =
-        find_original_name_with_priority(normalized, all_parsed_streets_by_data_source);
-
-    // Get the parsed street object from the prioritized source or fallback to first available
-    let parsed_street = if let Some(priority_name) = &prioritized_original_name {
-        // Find the source that has this prioritized name
-        all_parsed_streets_by_data_source
-            .values()
-            .find_map(|source_data| {
-                source_data
-                    .get(normalized)
-                    .filter(|parsed| &parsed.original == priority_name)
-            })
-            .or_else(|| {
-                // Fallback to first available if something goes wrong
-                all_parsed_streets_by_data_source
-                    .values()
-                    .find_map(|source_data| source_data.get(normalized))
-            })
-            .ok_or("Street not found in parsed data")?
-    } else {
-        // Fallback to first available
-        all_parsed_streets_by_data_source
-            .values()
-            .find_map(|source_data| source_data.get(normalized))
-            .ok_or("Street not found in parsed data")?
-    };
-
-    // Get sources for this street
-    let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
-    let is_in_all_sources = sources.len() >= 6; // Assuming 6 total data sources
-
-    let sources_abbrev_for_display = sources
-        .iter()
-        .map(|source| get_abbreviation_from_normal(source.as_str()).unwrap())
-        .collect::<Vec<_>>()
-        .join("|");
-
-    // Get coordinates from RQA data if available
-    let rqa_coordinates = all_streets_by_data_source
-        .rqa
-        .get(normalized)
-        .and_then(
-            |rqa_street| match (rqa_street.latitude, rqa_street.longitude) {
-                (Some(lat), Some(lon)) => Some((lat, lon)),
-                _ => None,
-            },
-        );
-
-    // TODO: Could extend coordinate support to other data sources:
-    // - OpenStreetMap has geometry data that could provide coordinates
-    // - Property Registry will have associated nodes with geometry
-
-    let address_count_text = address_counts_text(normalized, &sources, all_streets_by_data_source);
-
-    // Display street header
-    if let Some((current, total)) = iteration_info {
-        println!(
-            "\n\n\n\n=== Street {}/{}: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
-            current,
-            total,
-            parsed_street.original.cyan(),
-            parsed_street.corrected.green(),
-            normalized.magenta().italic(),
-            sources_abbrev_for_display,
-            address_count_text.cyan(),
-            if is_in_all_sources { " (All)" } else { "" }
-        );
-    } else {
-        println!(
-            "\n\n=== Street: {} ===\n  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
-            parsed_street.original.cyan(),
-            parsed_street.corrected.green(),
-            normalized.magenta().italic(),
-            sources_abbrev_for_display,
-            address_count_text.cyan(),
-            if is_in_all_sources { " (All)" } else { "" }
-        );
-    }
-
-    // Display search links// Display search links
-    display_search_links(&parsed_street.original, municipality_name, rqa_coordinates);
-
-    // Display street components
-    display_street_components(parsed_street);
-
-    // Show alt_names if available for OpenStreetMap streets
-    if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized) {
-        let alt_names = &osm_street.alt_names;
-        if !alt_names.is_empty() {
-            println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
-        }
-    }
-
-    println!();
-
-    Ok(())
 }
 
 /// Display the menu with current status items underlined

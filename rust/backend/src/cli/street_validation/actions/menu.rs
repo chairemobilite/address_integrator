@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use colored::*;
 use crossterm::{
     event::{self, Event, KeyCode, KeyModifiers},
@@ -21,14 +21,13 @@ use crate::cli::street_validation::actions::validate_later::process_validate_lat
 use crate::cli::street_validation::combine_data_manager::{
     clear_all_street_statuses, CombinedStreetGroup, BOUNDARY_IGNORE_REASON,
 };
-use crate::cli::street_validation::helpers::calculate_potential_matches;
+use crate::cli::street_validation::helpers::{find_parsed_street, in_required_sources};
 use crate::cli::street_validation::input::street_search::get_street_search_input;
-use crate::cli::street_validation::models::display_street_info;
 use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
 };
 use crate::cli::street_validation::service::ValidationData;
-use crate::cli::street_validation::utils::display::display_potential_matches;
+use crate::cli::street_validation::utils::display::display_street;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 
 /// Process user's menu selection
@@ -293,39 +292,18 @@ pub async fn process_custom_street_edit_action(
     let street_name = &search_result.original_name;
     let sources = &search_result.sources;
 
-    // Display street information using the standard format
-    if let Err(e) = display_street_info(
-        normalized,
-        all_streets_by_data_source,
-        all_parsed_streets_by_data_source,
-        municipality_code,
+    let parsed_street = find_parsed_street(normalized, all_parsed_streets_by_data_source)
+        .context("The searched street is in no source")?;
+    println!("\n\n=== Street: {} ===", parsed_street.original.cyan());
+    let potential_matches = display_street(
+        parsed_street,
+        sources,
+        in_required_sources(sources),
+        &data,
         &municipality_name,
-        None, // No iteration info for custom edit
-    )
-    .await
-    {
-        println!("  {} Error displaying street info: {}", "⚠️".yellow(), e);
-    }
-
-    let status_parts = existing_data.status_labels(normalized);
-    if !status_parts.is_empty() {
-        println!("  Current status: {}", status_parts.join(", ").green());
-    }
-
-    let potential_matches = calculate_potential_matches(
-        normalized,
+        true,
         normalizeds_to_match_with,
-        all_parsed_streets_by_data_source,
     );
-    if !potential_matches.is_empty() {
-        println!("\n--- Potential matches ---");
-        display_potential_matches(
-            &potential_matches,
-            all_parsed_streets_by_data_source,
-            all_streets_by_data_source,
-        );
-        println!(); // Add a newline for better spacing
-    }
 
     // Display menu options (exclude custom street edit to avoid recursion)
     println!("\n--- Actions for Custom Street ---");

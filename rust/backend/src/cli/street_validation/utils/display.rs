@@ -4,11 +4,14 @@ use colored::*;
 use std::collections::HashSet;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::helpers::{find_original_name_with_priority, get_osm_alt_names};
+use crate::cli::street_validation::helpers::{
+    calculate_potential_matches, find_original_name_with_priority, get_osm_alt_names,
+};
 use crate::cli::street_validation::models::{
     get_abbreviation_from_normal, AllParsedStreetsByDataSource, AllStreetsByDataSource,
     DATA_SOURCES,
 };
+use crate::cli::street_validation::service::ValidationData;
 
 use crate::db::quebec_municipalities::queries::Municipality;
 use shared::config;
@@ -588,6 +591,101 @@ pub fn display_search_links(
         println!("      • Coordinates: {:.6},{:.6}", lat, lon);
         println!();
     }
+}
+
+/// Print a street to validate: its names, sources, status, components, search links, OSM
+/// alternative names and potential matches
+///
+/// * `parsed_street` - Parsed street of the priority source
+/// * `sources` - Sources having the street
+/// * `is_in_all_sources` - The street is in all the required sources
+/// * `data` - Municipality, combined streets and streets of the sources
+/// * `municipality_name` - Name of the municipality, for the search links
+/// * `show_status` - Print the current validation status of the street
+/// * `normalizeds_to_match_with` - Streets the potential matches are searched in
+///
+/// Returns the potential matches shown, numbered from 1 in the menu.
+pub fn display_street(
+    parsed_street: &ParsedStreet,
+    sources: &[String],
+    is_in_all_sources: bool,
+    data: &ValidationData,
+    municipality_name: &str,
+    show_status: bool,
+    normalizeds_to_match_with: &HashSet<String>,
+) -> Vec<(String, i16, i16)> {
+    let normalized = &parsed_street.normalized;
+    let all_streets_by_data_source = data.all_streets_by_data_source;
+    let all_parsed_streets_by_data_source = data.all_parsed_streets_by_data_source;
+
+    let sources_abbrev_for_display = sources
+        .iter()
+        .map(|source| get_abbreviation_from_normal(source.as_str()).unwrap())
+        .collect::<Vec<_>>()
+        .join("|");
+    println!(
+        "  Corrected: {}\n  Normalized: {}\n  Sources: {}{}{}",
+        parsed_street.corrected.green(),
+        normalized.magenta().italic(),
+        sources_abbrev_for_display,
+        address_counts_text(normalized, sources, all_streets_by_data_source).cyan(),
+        if is_in_all_sources { " (All)" } else { "" }
+    );
+
+    if show_status {
+        let status_parts = data.existing_data.status_labels(normalized);
+        if !status_parts.is_empty() {
+            println!("  Current status: {}", status_parts.join(", ").green());
+        }
+    }
+
+    display_street_components(parsed_street);
+
+    // Coordinates of the RQA street, if any
+    let rqa_coordinates = all_streets_by_data_source
+        .rqa
+        .get(normalized)
+        .and_then(|rqa_street| rqa_street.latitude.zip(rqa_street.longitude));
+    // TODO: Could extend coordinate support to other data sources:
+    // - OpenStreetMap has geometry data that could provide coordinates
+    // - Property Registry will have associated nodes with geometry
+    display_search_links(&parsed_street.original, municipality_name, rqa_coordinates);
+
+    // Show alt_names if available for OpenStreetMap streets
+    if let Some(osm_street) = all_streets_by_data_source.openstreetmap.get(normalized) {
+        let alt_names = &osm_street.alt_names;
+        if !alt_names.is_empty() {
+            println!("   OSM alt names: {}", alt_names.join(" / ").yellow());
+        }
+    }
+
+    let potential_matches = calculate_potential_matches(
+        normalized,
+        normalizeds_to_match_with,
+        all_parsed_streets_by_data_source,
+    );
+    if potential_matches.is_empty() {
+        let alt_names = get_osm_alt_names(normalized, &all_streets_by_data_source.openstreetmap);
+        if !alt_names.is_empty() {
+            println!("   Alternative names: {}", alt_names.join(", ").yellow());
+        }
+        println!("  -> No potential matches found");
+        return potential_matches;
+    }
+    // Use green for streets present in all sources
+    let header_text = "\n--- Potential matches ---";
+    if is_in_all_sources {
+        println!("{}", header_text.green());
+    } else {
+        println!("{}", header_text);
+    }
+    display_potential_matches(
+        &potential_matches,
+        all_parsed_streets_by_data_source,
+        all_streets_by_data_source,
+    );
+    println!(); // Add a newline for better spacing
+    potential_matches
 }
 
 #[cfg(test)]
