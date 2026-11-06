@@ -461,7 +461,6 @@ async fn insert_streets_batch(
 }
 
 /// Create a street record from OSM data
-///
 fn create_street_record(
     osm_id: &str,
     element_type: &str,
@@ -469,92 +468,32 @@ fn create_street_record(
     tags: &serde_json::Map<String, Value>,
     municipality_code: Option<i32>,
 ) -> DbOpenStreetMapStreetRecord {
+    let tag = |key: &str| tags.get(key).and_then(Value::as_str).map(str::to_string);
     DbOpenStreetMapStreetRecord {
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
         element_id,
         municipality_code,
-        highway: tags
-            .get("highway")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        name: tags
-            .get("name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        name_left: tags
-            .get("name:left")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        name_right: tags
-            .get("name:right")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        int_name: tags
-            .get("int_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        loc_name: tags
-            .get("loc_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        nat_name: tags
-            .get("nat_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        official_name: tags
-            .get("official_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        old_name: tags
-            .get("old_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        ref_name: tags
-            .get("ref_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        reg_name: tags
-            .get("reg_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        short_name: tags
-            .get("short_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        sorting_name: tags
-            .get("sorting_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        alt_name: tags
-            .get("alt_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        nickname: tags
-            .get("nickname")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        proposed_name: tags
-            .get("proposed:name")
-            .or_else(|| tags.get("proposed_name"))
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        full_name: tags
-            .get("full_name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        bridge_name: tags
-            .get("bridge:name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        tunnel_name: tags
-            .get("tunnel:name")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        r#ref: tags
-            .get("ref")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
+        highway: tag("highway"),
+        name: tag("name"),
+        name_left: tag("name:left"),
+        name_right: tag("name:right"),
+        int_name: tag("int_name"),
+        loc_name: tag("loc_name"),
+        nat_name: tag("nat_name"),
+        official_name: tag("official_name"),
+        old_name: tag("old_name"),
+        ref_name: tag("ref_name"),
+        reg_name: tag("reg_name"),
+        short_name: tag("short_name"),
+        sorting_name: tag("sorting_name"),
+        alt_name: tag("alt_name"),
+        nickname: tag("nickname"),
+        proposed_name: tag("proposed:name").or_else(|| tag("proposed_name")),
+        full_name: tag("full_name"),
+        bridge_name: tag("bridge:name"),
+        tunnel_name: tag("tunnel:name"),
+        r#ref: tag("ref"),
     }
 }
 
