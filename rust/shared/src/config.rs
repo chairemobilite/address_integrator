@@ -9,13 +9,6 @@ use std::sync::Once;
 
 static INIT: Once = Once::new();
 
-/// Configuration for database connections and other settings
-#[derive(Debug, Clone)]
-pub struct Config {
-    pub database_url: String,
-    pub test_database_url: Option<String>,
-}
-
 // Pre-compile regexes for saint/sainte abbreviations (also inside discriminators, ex: "(Ste-Geneviève)")
 static SAINT_REGEXES: Lazy<[Regex; 12]> = Lazy::new(|| {
     [
@@ -838,20 +831,6 @@ pub fn is_test_mode() -> bool {
     match env::var("TEST_MODE") {
         Ok(value) => value.to_lowercase() == "true",
         Err(_) => false,
-    }
-}
-
-impl Config {
-    pub fn from_env() -> Self {
-        let database_url = env::var("DATABASE_URL")
-            .unwrap_or_else(|_| "postgresql://localhost/address_integrator".to_string());
-
-        let test_database_url = env::var("TEST_DATABASE_URL").ok();
-
-        Config {
-            database_url,
-            test_database_url,
-        }
     }
 }
 

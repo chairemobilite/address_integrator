@@ -92,16 +92,6 @@ impl CanadaPostCacheEntry {
             )
         }
     }
-
-    /// Generate cache key for lookup
-    pub fn cache_key(&self) -> String {
-        format!(
-            "{}-{}-{}",
-            self.input_address,
-            self.input_civic_number,
-            self.input_civic_suffix.as_deref().unwrap_or("")
-        )
-    }
 }
 
 /// Database representation of the cache entry (matches DB column names)

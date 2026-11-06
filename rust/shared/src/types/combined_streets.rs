@@ -151,33 +151,6 @@ impl CombinedStreet {
         self
     }
 
-    /// Set alternate names
-    pub fn with_alt_names(mut self, alt_names: Vec<String>) -> Self {
-        if !alt_names.is_empty() {
-            self.alt_names = Some(alt_names);
-        }
-        self
-    }
-
-    /// Set numeric street properties
-    pub fn with_numeric_properties(
-        mut self,
-        is_number: bool,
-        number: Option<i32>,
-        number_suffix: Option<&str>,
-    ) -> Self {
-        self.is_number = is_number;
-        self.number = number;
-        self.number_suffix = number_suffix.map(|s| s.to_string());
-        self
-    }
-
-    /// Set note
-    pub fn with_note(mut self, note: &str) -> Self {
-        self.note = Some(note.to_string());
-        self
-    }
-
     /// Set status flags for ignored street
     pub fn with_ignored_status(mut self, is_ignored: bool, reason: Option<&str>) -> Self {
         self.is_ignored = is_ignored;

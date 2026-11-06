@@ -134,26 +134,9 @@ impl UniqueAddress {
         self.pr_match_type = Some(match_type.to_string());
     }
 
-    /// Add foreign key references for data source linking
-    pub fn add_dgeq_reference(&mut self, no_sequence: i32) {
-        self.dgeq_no_sequence = Some(no_sequence);
-    }
-
     pub fn add_rqa_id(&mut self, rqa_id: String) {
         if !self.rqa_ids.contains(&rqa_id) {
             self.rqa_ids.push(rqa_id);
-        }
-    }
-
-    pub fn add_pr_id_provinc_reference(&mut self, id_provinc: String) {
-        if !self.pr_id_provincs.contains(&id_provinc) {
-            self.pr_id_provincs.push(id_provinc);
-        }
-    }
-
-    pub fn add_osm_id_reference(&mut self, osm_id: String) {
-        if !self.osm_ids.contains(&osm_id) {
-            self.osm_ids.push(osm_id);
         }
     }
 

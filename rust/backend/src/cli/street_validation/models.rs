@@ -86,25 +86,12 @@ pub const DATA_SOURCES: &[DataSourceNames] = &[
 ];
 
 // Helper functions to convert between naming conventions
-pub fn get_abbreviation_from_lowercase(lowercase: &str) -> Option<&'static str> {
-    DATA_SOURCES
-        .iter()
-        .find(|ds| ds.lowercase == lowercase)
-        .map(|ds| ds.abbreviation)
-}
 
 pub fn get_abbreviation_from_normal(normal: &str) -> Option<&'static str> {
     DATA_SOURCES
         .iter()
         .find(|ds| ds.normal == normal)
         .map(|ds| ds.abbreviation)
-}
-
-pub fn get_normal_from_lowercase(lowercase: &str) -> Option<&'static str> {
-    DATA_SOURCES
-        .iter()
-        .find(|ds| ds.lowercase == lowercase)
-        .map(|ds| ds.normal)
 }
 
 /// Sources in which a street must have the same normalized name to be added to the combined streets

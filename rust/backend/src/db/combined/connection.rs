@@ -3,7 +3,6 @@ use shared::config;
 
 static DB_COMBINED_TABLE_STREETS: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_STREET_VALIDATIONS: OnceCell<String> = OnceCell::new();
-static DB_COMBINED_TABLE_STREETS_IGNORED: OnceCell<String> = OnceCell::new();
 static DB_COMBINED_TABLE_ADDRESSES: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
 
@@ -19,16 +18,6 @@ pub fn get_combined_street_validations_table() -> &'static str {
         config::get_env_value(
             "DB_COMBINED_TABLE_STREET_VALIDATIONS",
             "combined_street_validations",
-        )
-    })
-}
-
-/// Get the ignored streets table name from environment variables
-pub fn get_combined_streets_ignored_table() -> &'static str {
-    DB_COMBINED_TABLE_STREETS_IGNORED.get_or_init(|| {
-        config::get_env_value(
-            "DB_COMBINED_TABLE_STREETS_IGNORED",
-            "combined_streets_ignored",
         )
     })
 }

@@ -11,15 +11,6 @@ use std::collections::HashSet;
 use super::connection::{get_full_combined_addresses_table, get_schema};
 use crate::db::get_shared_pool;
 
-/// Insert a new combined address into the database
-pub async fn insert_combined_address(address: &CombinedAddress) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
-    let mut transaction = pool.begin().await?;
-    let result = insert_combined_address_with_transaction(address, &mut transaction).await?;
-    transaction.commit().await?;
-    Ok(result)
-}
-
 /// Insert a new combined address into the database using a transaction
 pub async fn insert_combined_address_with_transaction(
     address: &CombinedAddress,
@@ -348,17 +339,6 @@ pub async fn update_combined_address_geogs(updates: &[GeogUpdate]) -> Result<usi
     Ok(updated)
 }
 
-/// Filter out addresses that already exist in combined_addresses for a given street
-pub fn filter_existing_addresses(
-    addresses: Vec<UniqueAddress>,
-    existing_combined_keys: &HashSet<String>,
-    combined_street_id: i32,
-) -> Vec<UniqueAddress> {
-    let (_, remaining) =
-        partition_existing_addresses(addresses, existing_combined_keys, combined_street_id);
-    remaining
-}
-
 pub fn existing_combined_key(addr: &UniqueAddress, combined_street_id: i32) -> String {
     format!(
         "{}-{}-{}-{}",
@@ -367,15 +347,4 @@ pub fn existing_combined_key(addr: &UniqueAddress, combined_street_id: i32) -> S
         addr.civic_number_suffix.as_deref().unwrap_or(""),
         combined_street_id
     )
-}
-
-/// Partition addresses into already existing and remaining to validate
-pub fn partition_existing_addresses(
-    addresses: Vec<UniqueAddress>,
-    existing_combined_keys: &HashSet<String>,
-    combined_street_id: i32,
-) -> (Vec<UniqueAddress>, Vec<UniqueAddress>) {
-    addresses.into_iter().partition(|addr| {
-        existing_combined_keys.contains(&existing_combined_key(addr, combined_street_id))
-    })
 }
