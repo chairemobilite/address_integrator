@@ -78,6 +78,7 @@ cargo test --tests
 
 ### Test Files
 
+- `combined_addresses_integration_tests.rs`: Update of the points of the combined addresses
 - `openstreetmap_integration_tests.rs`: Tests for OpenStreetMap queries
 - `street_validation_actions_integration_tests.rs`: Street validation actions (keep, future, perfect match, split, replace, add alternate, edit, ignore, errored, missing discriminator) saved in the combined tables
 - `quebec_odonyms_integration_tests.rs`: Quebec odonyms CSV import, street names (discriminator of the duplicated names), reported differences
