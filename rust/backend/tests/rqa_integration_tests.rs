@@ -14,8 +14,10 @@ fn ogr2ogr_available() -> bool {
         .unwrap_or(false)
 }
 
-fn write_tiny_gpkg() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("rqa_test_{}", std::process::id()));
+/// Write a one-address RQA GPKG in a temporary folder of its own: the tests run in parallel, and
+/// ogr2ogr fails when two of them write the same file
+fn write_tiny_gpkg(test_name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("rqa_test_{}_{test_name}", std::process::id()));
     fs::create_dir_all(&dir).expect("temp dir");
     let geojson_path = dir.join("RQA.geojson");
     let gpkg_path = dir.join("RQA.gpkg");
@@ -99,7 +101,7 @@ async fn test_inspect_tiny_gpkg() {
         println!("Skipping: ogr2ogr is not installed");
         return;
     }
-    let gpkg = write_tiny_gpkg();
+    let gpkg = write_tiny_gpkg("inspect");
     let info = inspect_gpkg(&gpkg, "RQA").expect("inspect");
     assert_eq!(info.name, "RQA");
     assert_eq!(info.feature_count, Some(1));
@@ -113,7 +115,7 @@ async fn test_import_tiny_gpkg() {
         return;
     }
 
-    let gpkg = write_tiny_gpkg();
+    let gpkg = write_tiny_gpkg("import");
     import_rqa(ImportRqaOptions {
         file: gpkg.to_string_lossy().into_owned(),
         layer: "RQA".to_string(),
