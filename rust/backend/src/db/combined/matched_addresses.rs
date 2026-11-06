@@ -8,6 +8,7 @@ use anyhow::Result;
 use serde::Serialize;
 use serde_json::{json, Value};
 use shared::types::address_validation::distance_m;
+use shared::types::address_validation::pr_matricule;
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 
@@ -364,7 +365,8 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
         } = rqa_addresses(code, &civics).await?;
         let rqa_index = simple_index(&rqa);
         for (address, keyed) in addresses.iter().zip(pr.iter_mut()) {
-            let matricule_keys = keys_by_unit.get(&(address.id_provinc.clone(), address.civic));
+            let matricule = pr_matricule(&address.id_provinc).to_string();
+            let matricule_keys = keys_by_unit.get(&(matricule, address.civic));
             keyed.keys =
                 with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
         }
@@ -528,11 +530,11 @@ pub(super) struct RqaAddresses {
     pub(super) horizontal_units: RqaHorizontalUnits,
     /// Those with an invalid civic suffix to validate (see `corrected_units`)
     pub(super) to_validate: ToValidate,
-    /// Street keys of the RQA addresses by (property registry unit of their matricule, civic number)
+    /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
     pub(super) keys_by_unit: KeysByUnit,
 }
 
-/// RQA street keys by (property registry unit `id_provinc`, civic number)
+/// RQA street keys by (assessment unit matricule, civic number)
 pub(super) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
 
 /// Street keys of a property registry address at `civic`: its own, followed by those of the RQA addresses whose
@@ -592,7 +594,7 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
-         code_municipalite || matricule_unite_evaluation AS pr_id_provinc \
+         matricule_unite_evaluation AS matricule \
          FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal = ANY($2) AND odonyme_recompose_normal IS NOT NULL \
          AND {decision} <> 'ignore'",
@@ -613,11 +615,9 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
     let mut to_validate = ToValidate::new();
     let mut keys_by_unit = KeysByUnit::new();
     for r in &rows {
-        if let Some(id_provinc) = r.get::<Option<String>, _>("pr_id_provinc") {
+        if let Some(matricule) = r.get::<Option<String>, _>("matricule") {
             let key = street_key(&r.get::<String, _>("name"), code);
-            let keys = keys_by_unit
-                .entry((id_provinc, r.get("civic")))
-                .or_default();
+            let keys = keys_by_unit.entry((matricule, r.get("civic"))).or_default();
             if !keys.contains(&key) {
                 keys.push(key);
             }

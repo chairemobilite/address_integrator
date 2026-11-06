@@ -56,7 +56,6 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 
 ## Cleanup candidates
 
-The remaining items of the Adresses Québec → RQA migration (link to the property registry by
-`matricule_unite_evaluation`, files to delete) are the unchecked items of
-[`AUDIT_TODO.md`](AUDIT_TODO.md). `cargo clippy --workspace --all-targets --all-features` has no
+[`AUDIT_TODO.md`](AUDIT_TODO.md) has no open item left; it keeps the results of the study of the
+RQA matricule to property registry link. `cargo clippy --workspace --all-targets --all-features` has no
 warning: keep it that way.

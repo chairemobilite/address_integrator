@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shared::types::address_validation::UniqueAddress;
+use shared::types::address_validation::{pr_matricule, UniqueAddress, MATRICULE_LENGTH};
 use sqlx::postgres::{PgArguments, PgRow};
 use sqlx::query::Query;
 use sqlx::Postgres;
@@ -69,31 +69,34 @@ fn index_unitless_by_civic(addresses: Vec<UniqueAddress>) -> HashMap<String, Uni
     map
 }
 
-/// Unitless property registry addresses by (unit `id_provinc`, civic+suffix key)
+/// Unitless property registry addresses by (unit matricule, civic+suffix key)
 fn index_unitless_by_unit_and_civic(
     addresses: Vec<UniqueAddress>,
 ) -> HashMap<(String, String), UniqueAddress> {
     let mut map = HashMap::new();
     for addr in addresses.into_iter().filter(UniqueAddress::is_unitless) {
         for id_provinc in addr.pr_id_provincs.clone() {
-            map.entry((id_provinc, addr.civic_match_key()))
-                .or_insert_with(|| addr.clone());
+            map.entry((
+                pr_matricule(&id_provinc).to_string(),
+                addr.civic_match_key(),
+            ))
+            .or_insert_with(|| addr.clone());
         }
     }
     map
 }
 
-/// Property registry address of an unitless RQA address: the unit of its matricule when it has the
-/// same civic number and suffix, else the same civic number and suffix on the street
+/// Property registry address of an unitless RQA address: the unit of its matricule (in the municipality) when it
+/// has the same civic number and suffix, else the same civic number and suffix on the street
 fn find_pr_match<'a>(
     rqa: &UniqueAddress,
     pr_by_unit: &'a HashMap<(String, String), UniqueAddress>,
     pr_by_key: &'a HashMap<String, UniqueAddress>,
 ) -> Option<&'a UniqueAddress> {
     let key = rqa.civic_match_key();
-    rqa.rqa_pr_id_provinc
+    rqa.rqa_matricule
         .as_ref()
-        .and_then(|id_provinc| pr_by_unit.get(&(id_provinc.clone(), key.clone())))
+        .and_then(|matricule| pr_by_unit.get(&(matricule.clone(), key.clone())))
         .or_else(|| pr_by_key.get(&key))
 }
 
@@ -118,12 +121,12 @@ pub async fn fetch_rqa_first_unitless_addresses_for_street(
 
     let rqa_addresses = fetch_rqa_addresses(municipality_code, normalized_street_name).await?;
     // Units of the RQA matricules, which can be on a street spelled differently in the property registry
-    let rqa_units: Vec<String> = rqa_addresses
+    let rqa_matricules: Vec<String> = rqa_addresses
         .iter()
-        .filter_map(|addr| addr.rqa_pr_id_provinc.clone())
+        .filter_map(|addr| addr.rqa_matricule.clone())
         .collect();
     let pr_by_unit = index_unitless_by_unit_and_civic(
-        fetch_property_registry_addresses_of_units(municipality_code, &rqa_units).await?,
+        fetch_property_registry_addresses_of_units(municipality_code, &rqa_matricules).await?,
     );
     let pr_by_key = index_unitless_by_civic(
         fetch_property_registry_addresses(municipality_code, normalized_street_name).await?,
@@ -470,16 +473,17 @@ async fn fetch_property_registry_addresses(
     .await
 }
 
-/// Fetch the Property Registry addresses of these units (`id_provinc`), whatever their street name
+/// Fetch the Property Registry addresses of the units of these matricules in the municipality, whatever their street
+/// name
 async fn fetch_property_registry_addresses_of_units(
     municipality_code: i32,
-    id_provincs: &[String],
+    matricules: &[String],
 ) -> Result<Vec<UniqueAddress>> {
-    let query = pr_addresses_query("v.id_provinc = ANY($2)");
+    let query = pr_addresses_query(&format!(
+        "right(v.id_provinc, {MATRICULE_LENGTH}) = ANY($2)"
+    ));
     fetch_street_addresses(
-        sqlx::query(&query)
-            .bind(municipality_code)
-            .bind(id_provincs),
+        sqlx::query(&query).bind(municipality_code).bind(matricules),
         municipality_code,
         add_pr_fields,
     )
@@ -504,7 +508,7 @@ async fn fetch_rqa_addresses(
             v.rqa_id,
             r.latitude,
             r.longitude,
-            r.code_municipalite || r.matricule_unite_evaluation AS pr_id_provinc
+            r.matricule_unite_evaluation AS matricule
         FROM {} v
         LEFT JOIN {} r ON r.identifiant_unique_adresse = v.rqa_id
         WHERE v.address_municipality_code = $1
@@ -527,7 +531,7 @@ async fn fetch_rqa_addresses(
                 .filter(|pc| !pc.is_empty());
             address.rqa_latitude = optional_f64(row, "latitude");
             address.rqa_longitude = optional_f64(row, "longitude");
-            address.rqa_pr_id_provinc = row.try_get("pr_id_provinc")?;
+            address.rqa_matricule = row.try_get("matricule")?;
             if let Some(id) = row.try_get::<Option<String>, _>("rqa_id")? {
                 address.add_rqa_id(id);
             }
@@ -617,6 +621,10 @@ async fn fetch_stat_can_oda_addresses(
 mod tests {
     use super::*;
 
+    /// Property registry units of the municipality 19068: municipality code, then the matricule
+    const UNIT_1: &str = "19068000000000000000001";
+    const UNIT_2: &str = "19068000000000000000002";
+
     /// Unitless address at `civic` with a suffix, linked to the property registry unit `id_provinc`
     fn pr_address(civic: i32, suffix: Option<&str>, id_provinc: &str) -> UniqueAddress {
         let mut address = UniqueAddress::new(
@@ -634,54 +642,55 @@ mod tests {
     fn test_find_pr_match() {
         // Unit 1 of the matricule has 10 and 12A; unit 2, on the street, has 10 and 14
         let pr_by_unit = index_unitless_by_unit_and_civic(vec![
-            pr_address(10, None, "unit 1"),
-            pr_address(12, Some("A"), "unit 1"),
-            pr_address(10, None, "unit 2"),
+            pr_address(10, None, UNIT_1),
+            pr_address(12, Some("A"), UNIT_1),
+            pr_address(10, None, UNIT_2),
         ]);
         let pr_by_key = index_unitless_by_civic(vec![
-            pr_address(10, None, "unit 2"),
-            pr_address(14, None, "unit 2"),
+            pr_address(10, None, UNIT_2),
+            pr_address(14, None, UNIT_2),
         ]);
-        // (label, RQA civic, suffix, unit of its matricule, expected property registry unit)
+        let matricule_1 = Some(pr_matricule(UNIT_1));
+        // (label, RQA civic, suffix, its matricule, expected property registry unit)
         let cases = [
             (
                 "unit of the matricule first",
                 10,
                 None,
-                Some("unit 1"),
-                Some("unit 1"),
+                matricule_1,
+                Some(UNIT_1),
             ),
             (
                 "unit of the matricule, same suffix",
                 12,
                 Some("a"),
-                Some("unit 1"),
-                Some("unit 1"),
+                matricule_1,
+                Some(UNIT_1),
             ),
             (
                 "civic not in the unit: street",
                 14,
                 None,
-                Some("unit 1"),
-                Some("unit 2"),
+                matricule_1,
+                Some(UNIT_2),
             ),
             (
                 "matricule of another unit: street",
                 10,
                 None,
-                Some("unit 3"),
-                Some("unit 2"),
+                Some("000000000000000003"),
+                Some(UNIT_2),
             ),
-            ("without matricule: street", 10, None, None, Some("unit 2")),
+            ("without matricule: street", 10, None, None, Some(UNIT_2)),
             (
                 "suffix not in the unit nor the street",
                 12,
                 None,
-                Some("unit 1"),
+                matricule_1,
                 None,
             ),
         ];
-        for (label, civic, suffix, unit, expected) in cases {
+        for (label, civic, suffix, matricule, expected) in cases {
             let mut rqa = UniqueAddress::new(
                 civic,
                 None,
@@ -689,7 +698,7 @@ mod tests {
                 "rue principale".to_string(),
                 19068,
             );
-            rqa.rqa_pr_id_provinc = unit.map(str::to_string);
+            rqa.rqa_matricule = matricule.map(str::to_string);
             let found = find_pr_match(&rqa, &pr_by_unit, &pr_by_key)
                 .map(|pr| pr.pr_id_provincs[0].as_str());
             assert_eq!(found, expected, "{label}");

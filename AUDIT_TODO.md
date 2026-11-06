@@ -40,5 +40,3 @@ croisé?
 - Sur les 3 287 812 adresses RQA reliées: numéro civique dans les plages d'adresses du PR pour
   99,3 %, même `code_utilisation` pour 98,1 %; les autres sont surtout des civiques voisins de la
   même unité (58 pour 60, 1501 pour 1499) ou des lots de coin
-
-- [ ] Faire correspondre les codes `NRxxx` du PR aux territoires non organisés du RQA
