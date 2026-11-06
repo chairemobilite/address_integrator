@@ -9,15 +9,15 @@ use shared::config;
 use super::connection::{get_full_road_segments_table, get_schema};
 use super::osm_mismatch_reason::StreetSource;
 use super::reported_differences::reported_ids_sql;
+use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
 /// Ignored differences table
 pub(crate) fn get_full_ignored_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
+    qualified_table(
         get_schema(),
-        config::get_env_value("DB_RQRR_TABLE_IGNORED_DIFFERENCES", "ignored_differences")
+        &config::get_env_value("DB_RQRR_TABLE_IGNORED_DIFFERENCES", "ignored_differences"),
     )
 }
 

@@ -1,3 +1,4 @@
+use crate::db::env_names::qualified_table;
 use shared::config;
 
 env_names! {
@@ -20,27 +21,26 @@ env_names! {
 /// Get the full table name, with schema prefix, of the bilingual territories (article 29.1 of the Charte de la
 /// langue française)
 pub fn get_full_bilingual_territories_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
+    qualified_table(
         get_schema(),
-        config::get_env_value(
+        &config::get_env_value(
             "DB_QUEBEC_MUNICIPALITIES_TABLE_TERRITOIRES_BILINGUES",
-            "territoires_bilingues"
-        )
+            "territoires_bilingues",
+        ),
     )
 }
 
 /// Get the full municipalities table name with schema prefix
 pub fn get_full_municipalities_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_municipalities_table())
+    qualified_table(get_schema(), get_municipalities_table())
 }
 
 /// Get the full MRCs table name with schema prefix
 pub fn get_full_mrcs_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_mrcs_table())
+    qualified_table(get_schema(), get_mrcs_table())
 }
 
 /// Get the full boroughs table name with schema prefix
 pub fn get_full_boroughs_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_boroughs_table())
+    qualified_table(get_schema(), get_boroughs_table())
 }

@@ -1,3 +1,4 @@
+use crate::db::env_names::qualified_table;
 use shared::config;
 
 env_names! {
@@ -7,12 +8,11 @@ env_names! {
 
 /// Full name, with schema, of the desofficialized toponyms table
 pub fn get_full_desofficialized_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
+    qualified_table(
         get_schema(),
-        config::get_env_value(
+        &config::get_env_value(
             "DB_QUEBEC_TOPONYMS_TABLE_DESOFFICIALIZED",
-            "desofficialized_toponyms"
-        )
+            "desofficialized_toponyms",
+        ),
     )
 }

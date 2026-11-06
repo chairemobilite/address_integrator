@@ -1,3 +1,5 @@
+use crate::db::env_names::qualified_table;
+
 env_names! {
     /// Name of the road segments table
     get_road_segments_table = ("DB_RQRR_TABLE_ROAD_SEGMENTS", "road_segments");
@@ -7,5 +9,5 @@ env_names! {
 
 /// Schema-qualified road segments table
 pub fn get_full_road_segments_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_road_segments_table())
+    qualified_table(get_schema(), get_road_segments_table())
 }

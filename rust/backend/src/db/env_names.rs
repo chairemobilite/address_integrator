@@ -22,8 +22,17 @@ macro_rules! env_names {
     };
 }
 
+/// Schema-qualified name of a table or view, both quoted
+///
+/// * `schema` - Schema of the table
+/// * `table` - Name of the table or view
+pub fn qualified_table(schema: &str, table: &str) -> String {
+    format!("\"{}\".\"{}\"", schema, table)
+}
+
 #[cfg(test)]
 mod tests {
+    use super::qualified_table;
     use crate::test_env::lock_env;
 
     env_names! {
@@ -48,5 +57,13 @@ mod tests {
         }
         assert_eq!(get_set_name(), "from_env");
         std::env::remove_var("ENV_NAMES_TEST_SET");
+    }
+
+    #[test]
+    fn test_qualified_table() {
+        assert_eq!(
+            qualified_table("rqa_2026", "addresses"),
+            "\"rqa_2026\".\"addresses\""
+        );
     }
 }

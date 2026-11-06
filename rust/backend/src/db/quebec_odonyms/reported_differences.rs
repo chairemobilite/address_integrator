@@ -7,18 +7,18 @@ use shared::config;
 use sqlx::Row;
 
 use super::connection::get_schema;
+use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
 
 /// Reported differences table
 fn get_full_reported_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
+    qualified_table(
         get_schema(),
-        config::get_env_value(
+        &config::get_env_value(
             "DB_QUEBEC_ODONYMS_TABLE_REPORTED_DIFFERENCES",
-            "reported_differences"
-        )
+            "reported_differences",
+        ),
     )
 }
 

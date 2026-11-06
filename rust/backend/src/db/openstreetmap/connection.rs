@@ -1,3 +1,5 @@
+use crate::db::env_names::qualified_table;
+
 env_names! {
     /// Get the database schema from environment variables
     get_schema = ("DB_OPENSTREETMAP_SCHEMA", "public");
@@ -14,23 +16,20 @@ env_names! {
 
 /// Get the full streets table name with schema prefix
 pub fn get_full_streets_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_streets_table())
+    qualified_table(get_schema(), get_streets_table())
 }
 
 /// Get the full addresses table name with schema prefix
 pub fn get_full_addresses_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
+    qualified_table(get_schema(), get_addresses_table())
 }
 
 /// Get the full localized tags table name with schema prefix
 pub fn get_full_localized_tags_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_localized_tags_table())
+    qualified_table(get_schema(), get_localized_tags_table())
 }
 
 /// Get full view names with schema prefix (view names are fixed by migrations)
 pub fn get_full_osm_street_names_view() -> String {
-    format!(
-        "\"{}\".\"osm_street_names_by_municipality_code\"",
-        get_schema()
-    )
+    qualified_table(get_schema(), "osm_street_names_by_municipality_code")
 }

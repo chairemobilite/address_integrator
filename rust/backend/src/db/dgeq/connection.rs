@@ -1,3 +1,5 @@
+use crate::db::env_names::qualified_table;
+
 env_names! {
     /// Name of the municipalities table
     get_municipalities_table = ("DB_DGEQ_TABLE_MUNICIPALITIES", "municipalities");
@@ -26,23 +28,20 @@ env_names! {
 
 /// Get the full municipalities table name with schema prefix
 pub fn get_full_municipalities_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_municipalities_table())
+    qualified_table(get_schema(), get_municipalities_table())
 }
 
 /// Get the full addresses table name with schema prefix
 pub fn get_full_addresses_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
+    qualified_table(get_schema(), get_addresses_table())
 }
 
 /// Get the full MRCs table name with schema prefix
 pub fn get_full_mrcs_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_mrcs_table())
+    qualified_table(get_schema(), get_mrcs_table())
 }
 
 /// Get full view names with schema prefix (view names are fixed by migrations)
 pub fn get_full_dgeq_street_names_view() -> String {
-    format!(
-        "\"{}\".\"dgeq_street_names_by_municipality_code\"",
-        get_schema()
-    )
+    qualified_table(get_schema(), "dgeq_street_names_by_municipality_code")
 }

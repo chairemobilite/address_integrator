@@ -12,15 +12,15 @@ use super::connection::{get_full_road_segments_table, get_schema};
 use super::ignored_differences::{source_table, GEOMETRY_MD5_SQL};
 use super::osm_mismatch_reason::StreetSource;
 use super::queries::{compared_name_sql, is_excluded_sql};
+use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
 /// Reported differences table
 pub(crate) fn get_full_reported_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
+    qualified_table(
         get_schema(),
-        config::get_env_value("DB_RQRR_TABLE_REPORTED_DIFFERENCES", "reported_differences")
+        &config::get_env_value("DB_RQRR_TABLE_REPORTED_DIFFERENCES", "reported_differences"),
     )
 }
 

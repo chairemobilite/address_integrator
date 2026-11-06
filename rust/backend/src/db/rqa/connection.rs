@@ -1,3 +1,5 @@
+use crate::db::env_names::qualified_table;
+
 env_names! {
     /// Name of the addresses table
     get_addresses_table = ("DB_RQA_TABLE_ADDRESSES", "addresses");
@@ -7,13 +9,10 @@ env_names! {
 
 /// Schema-qualified addresses table
 pub fn get_full_addresses_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
+    qualified_table(get_schema(), get_addresses_table())
 }
 
 /// Schema-qualified street names materialized view (name fixed by the migration)
 pub fn get_full_street_names_view() -> String {
-    format!(
-        "\"{}\".\"rqa_street_names_by_municipality_code\"",
-        get_schema()
-    )
+    qualified_table(get_schema(), "rqa_street_names_by_municipality_code")
 }
