@@ -340,7 +340,7 @@ pub(super) async fn pr_keys(
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
-        let (pr, name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
+        let (mut pr, name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
             .iter()
             .zip(pr_keys(code, &addresses).await?)
             .map(|(address, (keys, name_keys))| {
@@ -360,11 +360,18 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             units: rqa_units,
             horizontal_units,
             to_validate: rqa_to_validate,
+            keys_by_unit,
         } = rqa_addresses(code, &civics).await?;
+        let rqa_index = simple_index(&rqa);
+        for (address, keyed) in addresses.iter().zip(pr.iter_mut()) {
+            let matricule_keys = keys_by_unit.get(&(address.id_provinc.clone(), address.civic));
+            keyed.keys =
+                with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
+        }
         let corrected = combined_names(code, &rqa_names).await?;
         let (pr_index, rqa, dgeq) = (
             simple_index(&pr),
-            simple_index(&rqa),
+            rqa_index,
             simple_index(&dgeq_addresses(code, &civics).await?),
         );
         let base_keys: HashMap<String, String> = rqa_names
@@ -521,6 +528,36 @@ pub(super) struct RqaAddresses {
     pub(super) horizontal_units: RqaHorizontalUnits,
     /// Those with an invalid civic suffix to validate (see `corrected_units`)
     pub(super) to_validate: ToValidate,
+    /// Street keys of the RQA addresses by (property registry unit of their matricule, civic number)
+    pub(super) keys_by_unit: KeysByUnit,
+}
+
+/// RQA street keys by (property registry unit `id_provinc`, civic number)
+pub(super) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
+
+/// Street keys of a property registry address at `civic`: its own, followed by those of the RQA addresses whose
+/// matricule is its unit with the same civic number when the civic number is not in the RQA on its own keys (a
+/// street spelled differently in the property registry, or a street in sections without a link)
+fn with_matricule_keys(
+    keys: &[String],
+    civic: i32,
+    rqa: &SimpleIndex,
+    matricule_keys: Option<&Vec<String>>,
+) -> Vec<String> {
+    let mut all = keys.to_vec();
+    if !keys
+        .iter()
+        .any(|key| rqa.contains_key(&(key.clone(), civic)))
+    {
+        all.extend(
+            matricule_keys
+                .into_iter()
+                .flatten()
+                .filter(|key| !keys.contains(key))
+                .cloned(),
+        );
+    }
+    all
 }
 
 /// RQA units at a street key and civic number, on its point or their own point, none when without units
@@ -554,7 +591,8 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
          {suffix} IS NULL AS simple, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
-         ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat \
+         ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
+         code_municipalite || matricule_unite_evaluation AS pr_id_provinc \
          FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal = ANY($2) AND odonyme_recompose_normal IS NOT NULL \
          AND {decision} <> 'ignore'",
@@ -573,7 +611,17 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
     let mut units = RqaUnits::new();
     let mut horizontal_units = RqaHorizontalUnits::new();
     let mut to_validate = ToValidate::new();
+    let mut keys_by_unit = KeysByUnit::new();
     for r in &rows {
+        if let Some(id_provinc) = r.get::<Option<String>, _>("pr_id_provinc") {
+            let key = street_key(&r.get::<String, _>("name"), code);
+            let keys = keys_by_unit
+                .entry((id_provinc, r.get("civic")))
+                .or_default();
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
         if r.get("to_validate") {
             to_validate.insert((
                 street_key(&r.get::<String, _>("name"), code),
@@ -618,6 +666,7 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
         units,
         horizontal_units,
         to_validate,
+        keys_by_unit,
     })
 }
 
@@ -921,6 +970,63 @@ mod tests {
                 &HashMap::new(),
             );
             assert_eq!(result.map(|(_, in_dgeq)| in_dgeq), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_with_matricule_keys() {
+        let keys = |list: &[&str]| list.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        // RQA civic number 10 on rue a and rue b
+        let rqa = simple_index(&[
+            KeyedAddress {
+                keys: keys(&["rue a"]),
+                civic: 10,
+                simple: true,
+            },
+            KeyedAddress {
+                keys: keys(&["rue b"]),
+                civic: 10,
+                simple: true,
+            },
+        ]);
+        // (label, own keys, civic, keys of the RQA addresses of the unit, expected keys)
+        let cases = [
+            ("no matricule", keys(&["rue x"]), 10, None, keys(&["rue x"])),
+            (
+                "not in the RQA on its keys",
+                keys(&["rue x"]),
+                10,
+                Some(keys(&["rue b"])),
+                keys(&["rue x", "rue b"]),
+            ),
+            (
+                "in the RQA on its keys",
+                keys(&["rue a"]),
+                10,
+                Some(keys(&["rue b"])),
+                keys(&["rue a"]),
+            ),
+            (
+                "doubtful without keys",
+                keys(&[]),
+                10,
+                Some(keys(&["rue a"])),
+                keys(&["rue a"]),
+            ),
+            (
+                "other civic number",
+                keys(&["rue a"]),
+                12,
+                Some(keys(&["rue b"])),
+                keys(&["rue a", "rue b"]),
+            ),
+        ];
+        for (label, own, civic, matricule, expected) in cases {
+            assert_eq!(
+                with_matricule_keys(&own, civic, &rqa, matricule.as_ref()),
+                expected,
+                "{label}"
+            );
         }
     }
 }

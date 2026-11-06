@@ -41,6 +41,4 @@ croisé?
   99,3 %, même `code_utilisation` pour 98,1 %; les autres sont surtout des civiques voisins de la
   même unité (58 pour 60, 1501 pour 1499) ou des lots de coin
 
-- [ ] Relier d'abord par le matricule quand il est présent et trouvé, puis garder
-      `property_registry_matcher.rs` pour les adresses sans matricule ou au matricule absent du PR
 - [ ] Faire correspondre les codes `NRxxx` du PR aux territoires non organisés du RQA
