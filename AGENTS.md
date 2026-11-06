@@ -56,6 +56,6 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 
 ## Cleanup candidates
 
-[`AUDIT_TODO.md`](AUDIT_TODO.md) has no open item left; it keeps the results of the study of the
-RQA matricule to property registry link. `cargo clippy --workspace --all-targets --all-features` has no
+[`AUDIT_TODO.md`](AUDIT_TODO.md) section 5 lists the open cleanups (dead code, duplicates, indexes,
+slow queries); it also keeps the results of the study of the RQA matricule to property registry link. `cargo clippy --workspace --all-targets --all-features` has no
 warning: keep it that way.
