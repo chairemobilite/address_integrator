@@ -1,0 +1,59 @@
+import { describe, expect, test } from 'vitest';
+import type { GeoJsonProperties } from 'geojson';
+
+import { osmTagCorrections } from '../components/osmTagCorrections.js';
+
+describe('osmTagCorrections', () => {
+    test.each<[string, GeoJsonProperties, Record<string, string> | undefined, number]>([
+        [
+            'missing postal code and city',
+            { osm_tags_manquants: ['addr:postcode', 'addr:city'] },
+            { osm_id: 'node/1', 'addr:postcode': 'G4T 6A6', 'addr:city': 'Grosse-Île' },
+            0,
+        ],
+        [
+            'missing city, Canada Post name',
+            {
+                osm_tags_manquants: ['addr:city'],
+                villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules'],
+            },
+            { osm_id: 'node/1', 'addr:city': 'Cap-aux-Meules' },
+            0,
+        ],
+        [
+            'missing postal code, several RQA postal codes',
+            { osm_tags_manquants: ['addr:postcode'], code_postal: 'G4T 6A6, G4T 6A7' },
+            undefined,
+            1,
+        ],
+        // Another postal code or city is corrected by hand
+        ['other postal code only', { osm_code_postal: 'G4T 6B5' }, undefined, 0],
+        [
+            'farther than 1 m',
+            { osm: 'a_corriger', osm_tags_manquants: ['addr:city'] },
+            undefined,
+            0,
+        ],
+    ])('%s', (_, properties, expected, skipped) => {
+        const result = osmTagCorrections({
+            type: 'FeatureCollection',
+            features: [
+                {
+                    type: 'Feature',
+                    properties: {
+                        osm: 'a_completer',
+                        osm_id: 'node/1',
+                        code_postal: 'G4T 6A6',
+                        villes: ['Grosse-Île'],
+                        ...properties,
+                    },
+                    geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
+                },
+            ],
+        });
+        expect(result.corrections.features.map((f) => f.properties)).toEqual(
+            expected ? [expected] : []
+        );
+        expect(result.skipped).toBe(skipped);
+    });
+});

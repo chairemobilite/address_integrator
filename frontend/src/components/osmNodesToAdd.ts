@@ -33,7 +33,7 @@ const addrStreet = (street: string): string => street.split(' (')[0];
  * @param cities Accepted city names, the municipality name first (`villes` of the combined address)
  * @returns The city, undefined without names
  */
-const addrCity = (cities: string[]): string | undefined =>
+export const addrCity = (cities: string[]): string | undefined =>
     cities.length === 2 ? cities[1] : cities[0];
 
 /**

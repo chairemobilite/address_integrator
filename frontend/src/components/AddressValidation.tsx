@@ -3,8 +3,10 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
-import CopyOsmNodesButton from './CopyOsmNodesButton.js';
+import CopyGeojsonButton from './CopyGeojsonButton.js';
 import { downloadGeojson } from './downloadGeojson.js';
+import { osmNodesToAdd } from './osmNodesToAdd.js';
+import { osmTagCorrections } from './osmTagCorrections.js';
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
 
@@ -149,7 +151,35 @@ const AddressValidation = ({
             >
                 Exporter le rôle foncier Chaire Mobilité à corriger
             </WaButton>
-            <CopyOsmNodesButton addresses={municipalityAddresses} onError={onError} />
+            <CopyGeojsonButton
+                addresses={municipalityAddresses}
+                label="Copier les adresses à ajouter dans OSM"
+                title="Adresses absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD"
+                build={(view) => {
+                    const { nodes, skipped } = osmNodesToAdd(view);
+                    return {
+                        geojson: nodes,
+                        message:
+                            `${nodes.features.length} adresses copiées ; sans code postal : ${skipped.sans_code_postal}, ` +
+                            `plusieurs codes postaux : ${skipped.plusieurs_codes_postaux}, ` +
+                            `sur plusieurs points : ${skipped.plusieurs_points}`,
+                    };
+                }}
+                onError={onError}
+            />
+            <CopyGeojsonButton
+                addresses={municipalityAddresses}
+                label="Copier les corrections d'adresses OSM"
+                title="Code postal et ville manquants des adresses OSM à compléter, à coller dans iD sur les mêmes éléments"
+                build={(view) => {
+                    const { corrections, skipped } = osmTagCorrections(view);
+                    return {
+                        geojson: corrections,
+                        message: `${corrections.features.length} corrections copiées ; plusieurs codes postaux : ${skipped}`,
+                    };
+                }}
+                onError={onError}
+            />
             {addresses === undefined ? (
                 <p>Zoomer davantage pour voir les adresses.</p>
             ) : (
