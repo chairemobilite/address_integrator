@@ -37,6 +37,7 @@ pub mod openstreetmap {
     pub mod named_streets;
     pub mod osm_api;
     pub mod queries;
+    pub mod replace_osm;
     pub mod streets_import;
 }
 pub mod rqa {

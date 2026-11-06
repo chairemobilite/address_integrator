@@ -18,7 +18,7 @@ import ErrorsOnlyControl from './ErrorsOnlyControl.js';
 import ValidationModeControl, { type ValidationMode } from './ValidationModeControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
-import OsmStreetsDownloadControl, { type ReplacedStreets } from './OsmStreetsDownloadControl.js';
+import OsmDownloadControl, { type ReplacedOsm } from './OsmDownloadControl.js';
 import OsmStreets, { OSM_CLICK_LAYER } from './OsmStreets.js';
 import StreetAddresses, { AddressPoints } from './StreetAddresses.js';
 import StreetChoiceMenu, { streetChoices, type StreetChoice } from './StreetChoiceMenu.js';
@@ -97,7 +97,8 @@ type Props = {
     splitSections?: FeatureCollection;
     /** Property registry address points of a street of the property registry only, without RQRR segment */
     namedPrAddresses?: FeatureCollection;
-    onOsmStreetsDownloaded: (replaced: ReplacedStreets[]) => void;
+    /** Called after a download of the OSM data, whose streets are then loaded again */
+    onOsmDownloaded: (replaced: ReplacedOsm[]) => void;
     /** Changed after the difference of a street is ignored or no longer ignored, to compare again */
     ignoredVersion: number;
     /** Validation of the street names or of the addresses, switched by a map button */
@@ -133,7 +134,7 @@ const MunicipalityMap: React.FC<Props> = ({
     focusBounds,
     splitSections,
     namedPrAddresses,
-    onOsmStreetsDownloaded,
+    onOsmDownloaded,
     ignoredVersion,
     mode,
     onModeChange,
@@ -294,11 +295,11 @@ const MunicipalityMap: React.FC<Props> = ({
             <NavigationControl position="top-right" />
             <ValidationModeControl mode={mode} onChange={onModeChange} />
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />
-            <OsmStreetsDownloadControl
+            <OsmDownloadControl
                 municipalityCodes={municipalityCodes}
                 onDownloaded={(replaced) => {
                     setOsmStreetsVersion((version) => version + 1);
-                    onOsmStreetsDownloaded(replaced);
+                    onOsmDownloaded(replaced);
                 }}
                 onError={onError}
             />

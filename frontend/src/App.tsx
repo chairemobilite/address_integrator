@@ -20,7 +20,7 @@ import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
-import type { ReplacedStreets } from './components/OsmStreetsDownloadControl.js';
+import type { ReplacedOsm } from './components/OsmDownloadControl.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { usePanelWidth } from './components/usePanelWidth.js';
 import type { ValidationMode } from './components/ValidationModeControl.js';
@@ -67,8 +67,8 @@ const App = (): JSX.Element => {
         () => setAddressesVersion((v) => v + 1),
         []
     );
-    // Result of the last OSM streets download
-    const [osmStreetsDownloaded, setOsmStreetsDownloaded] = React.useState<ReplacedStreets[]>();
+    // Result of the last OSM download
+    const [osmDownloaded, setOsmDownloaded] = React.useState<ReplacedOsm[]>();
     // Incremented after the difference of a street with the other source is ignored or no longer ignored
     const [ignoredVersion, setIgnoredVersion] = React.useState(0);
     const incrementIgnoredVersion = React.useCallback(() => setIgnoredVersion((v) => v + 1), []);
@@ -266,7 +266,7 @@ const App = (): JSX.Element => {
                                 <OsmMismatchReasons
                                     source="osm"
                                     id={osmStreetId}
-                                    osmStreetsVersion={osmStreetsDownloaded}
+                                    osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
                                 />
@@ -279,7 +279,7 @@ const App = (): JSX.Element => {
                                 <OsmMismatchReasons
                                     source="rqrr"
                                     id={segmentId}
-                                    osmStreetsVersion={osmStreetsDownloaded}
+                                    osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
                                 />
@@ -292,17 +292,6 @@ const App = (): JSX.Element => {
                                 onStreetSelect={selectStreet}
                                 onError={setError}
                             />
-                        )}
-                        {osmStreetsDownloaded && (
-                            <p>
-                                Rues OSM téléchargées :{' '}
-                                {osmStreetsDownloaded
-                                    .map(
-                                        ({ municipalityCode, streets }) =>
-                                            `${streets} (${municipalityCode})`
-                                    )
-                                    .join(', ')}
-                            </p>
                         )}
                     </>
                 )}
@@ -317,6 +306,17 @@ const App = (): JSX.Element => {
                         }}
                         onError={setError}
                     />
+                )}
+                {osmDownloaded && (
+                    <p>
+                        Téléchargés d’OSM :{' '}
+                        {osmDownloaded
+                            .map(
+                                ({ municipalityCode, streets, addresses, buildings }) =>
+                                    `${streets} rues, ${addresses} adresses, ${buildings} bâtiments (${municipalityCode})`
+                            )
+                            .join(', ')}
+                    </p>
                 )}
                 {error && <p className="error">{error}</p>}
             </aside>
@@ -348,7 +348,10 @@ const App = (): JSX.Element => {
                         focusBounds={streetBounds}
                         splitSections={splitSections}
                         namedPrAddresses={namedPrAddresses}
-                        onOsmStreetsDownloaded={setOsmStreetsDownloaded}
+                        onOsmDownloaded={(replaced) => {
+                            setOsmDownloaded(replaced);
+                            incrementAddressesVersion();
+                        }}
                         ignoredVersion={ignoredVersion}
                         mode={mode}
                         onModeChange={setMode}

@@ -10,27 +10,30 @@ import { request } from '../socket.js';
 /** Largest map area, in square degrees, accepted by the OSM API map call used by the bounds download */
 const MAX_BOUNDS_AREA = 0.25;
 
-/** Number of OSM streets downloaded for a municipality, see `osm.replaceStreets` */
-export type ReplacedStreets = { municipalityCode: number; streets: number };
+/** Numbers of OSM streets, address records and buildings downloaded for a municipality, see `ReplacedOsm` in
+ * replace_osm.rs */
+export type ReplacedOsm = {
+    municipalityCode: number;
+    streets: number;
+    addresses: number;
+    buildings: number;
+};
 
 type Props = {
     municipalityCodes: number[];
-    onDownloaded: (replaced: ReplacedStreets[]) => void;
+    onDownloaded: (replaced: ReplacedOsm[]) => void;
     onError: (message: string) => void;
 };
 
 /**
- * Button (top right of the map) downloading the OpenStreetMap streets of the selected municipalities from
- * Overpass. Each download replaces the OSM streets of these municipalities in the database. The second
- * button, shown when the map is zoomed in enough, downloads only the streets within the map bounds from
- * the main OSM API, for when Overpass times out or limits the requests.
+ * Button (top right of the map) downloading the OpenStreetMap streets, addresses and buildings of the selected
+ * municipalities from Overpass. Each download replaces the OSM data of these municipalities in the database.
+ * The second button, shown when the map is zoomed in enough, downloads only the OSM data within the map bounds
+ * from the main OSM API: real-time, while the Overpass server can be updated only daily, and for when Overpass
+ * times out or limits the requests.
  * Must be rendered as a child of `Map` (react-map-gl).
  */
-const OsmStreetsDownloadControl: React.FC<Props> = ({
-    municipalityCodes,
-    onDownloaded,
-    onError,
-}) => {
+const OsmDownloadControl: React.FC<Props> = ({ municipalityCodes, onDownloaded, onError }) => {
     const control = useControl(() => new PortalControl('osm-streets-download-control'), {
         position: 'top-right',
     });
@@ -40,7 +43,7 @@ const OsmStreetsDownloadControl: React.FC<Props> = ({
 
     const download = (event: string, arg: unknown) => {
         setDownloading(event);
-        request<ReplacedStreets[]>(event, arg)
+        request<ReplacedOsm[]>(event, arg)
             .then(onDownloaded)
             .catch((e: Error) => onError(e.message))
             .finally(() => setDownloading(null));
@@ -68,15 +71,17 @@ const OsmStreetsDownloadControl: React.FC<Props> = ({
     const downloadInBounds = () => {
         const bounds = map?.getBounds();
         if (bounds) {
-            download('osm.replaceStreetsInBounds', {
+            download('osm.replaceInBounds', {
                 municipalityCodes,
                 bounds: bounds.toArray().flat(),
             });
         }
     };
 
-    const title = 'Télécharger (ou retélécharger) les rues OSM des municipalités sélectionnées';
-    const boundsTitle = 'Télécharger (ou retélécharger) les rues OSM visibles sur la carte';
+    const title =
+        'Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM des municipalités sélectionnées';
+    const boundsTitle =
+        'Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM visibles sur la carte (en temps réel)';
     const disabled = downloading !== null || municipalityCodes.length === 0;
     return createPortal(
         <>
@@ -84,9 +89,9 @@ const OsmStreetsDownloadControl: React.FC<Props> = ({
                 size="s"
                 appearance="filled-outlined"
                 title={title}
-                loading={downloading === 'osm.replaceStreets'}
+                loading={downloading === 'osm.replace'}
                 disabled={disabled}
-                onClick={() => download('osm.replaceStreets', municipalityCodes)}
+                onClick={() => download('osm.replace', municipalityCodes)}
             >
                 <WaIcon family="brands" name="openstreetmap" label="OpenStreetMap" />
                 <WaIcon name="road" label={title} />
@@ -96,7 +101,7 @@ const OsmStreetsDownloadControl: React.FC<Props> = ({
                     size="s"
                     appearance="filled-outlined"
                     title={boundsTitle}
-                    loading={downloading === 'osm.replaceStreetsInBounds'}
+                    loading={downloading === 'osm.replaceInBounds'}
                     disabled={disabled}
                     onClick={downloadInBounds}
                 >
@@ -109,4 +114,4 @@ const OsmStreetsDownloadControl: React.FC<Props> = ({
     );
 };
 
-export default OsmStreetsDownloadControl;
+export default OsmDownloadControl;

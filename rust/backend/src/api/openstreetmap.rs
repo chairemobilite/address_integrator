@@ -6,25 +6,24 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 use super::{NamedStreet, Status};
 use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
-use crate::db::openstreetmap::streets_import::{
-    replace_osm_streets, replace_osm_streets_in_bounds, Bounds,
-};
+use crate::db::openstreetmap::replace_osm::{replace_osm, replace_osm_in_bounds, ReplacedOsm};
+use crate::db::openstreetmap::streets_import::Bounds;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::parse_street;
 
 /// Register the OpenStreetMap socket events on a connected socket
 pub fn register(socket: &SocketRef) {
     socket.on(
-        "osm.replaceStreets",
+        "osm.replace",
         async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
-            ack.send(&Status::from(replace_streets(&codes).await)).ok();
+            ack.send(&Status::from(replace(&codes).await)).ok();
         },
     );
     socket.on(
-        "osm.replaceStreetsInBounds",
-        async |Data(area): Data<StreetsArea>, ack: AckSender| {
+        "osm.replaceInBounds",
+        async |Data(area): Data<OsmArea>, ack: AckSender| {
             ack.send(&Status::from(
-                replace_streets_in_bounds(&area.municipality_codes, area.bounds).await,
+                replace_osm_in_bounds(&area.municipality_codes, area.bounds).await,
             ))
             .ok();
         },
@@ -110,23 +109,12 @@ async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
     }))
 }
 
-/// Number of OSM streets downloaded for a municipality
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ReplacedStreets {
-    municipality_code: i32,
-    streets: usize,
-}
-
-/// Download the OSM streets of the municipalities and replace them in the OSM streets table, one
+/// Download the OSM streets, addresses and buildings of the municipalities and replace them, one
 /// municipality at a time to limit the load on the Overpass server
-async fn replace_streets(codes: &[i32]) -> anyhow::Result<Vec<ReplacedStreets>> {
+async fn replace(codes: &[i32]) -> anyhow::Result<Vec<ReplacedOsm>> {
     let mut replaced = Vec::with_capacity(codes.len());
     for &municipality_code in codes {
-        replaced.push(ReplacedStreets {
-            municipality_code,
-            streets: replace_osm_streets(municipality_code).await?,
-        });
+        replaced.push(replace_osm(municipality_code).await?);
     }
     Ok(replaced)
 }
@@ -134,22 +122,7 @@ async fn replace_streets(codes: &[i32]) -> anyhow::Result<Vec<ReplacedStreets>> 
 /// Map bounds of the selected municipalities
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct StreetsArea {
+struct OsmArea {
     municipality_codes: Vec<i32>,
     bounds: Bounds,
-}
-
-/// Download the OSM streets within the map bounds and replace them for the municipalities
-async fn replace_streets_in_bounds(
-    codes: &[i32],
-    bounds: Bounds,
-) -> anyhow::Result<Vec<ReplacedStreets>> {
-    Ok(replace_osm_streets_in_bounds(codes, bounds)
-        .await?
-        .into_iter()
-        .map(|(municipality_code, streets)| ReplacedStreets {
-            municipality_code,
-            streets,
-        })
-        .collect())
 }
