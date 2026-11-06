@@ -110,18 +110,6 @@ dist
 
 .DS_Store
 
-legacy/input/municipalityCodes
-legacy/input/other
-legacy/output
-legacy/input/addressesGeoBati2022.csv
-legacy/input/addressesGeoBati2022WithGeometry.csv
-legacy/input/addressesElectors2022_UTF-8.csv
-legacy/input/addressesElectors2022_UTF-8.csv
-legacy/input/addressesElectors2022_UTF-8WithId.csv
-legacy/input/addressesElectors2022_WINDOWS-1252.csv
-legacy/input/DGEQ_complete_20220906/*
-legacy/input/DGEQ_complete_2023/*
-
 frontend/dist/*
 frontend/www/*
 backend/dist/*

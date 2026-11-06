@@ -28,20 +28,3 @@ croisé?
 
 - [ ] Étudier si `matricule_unite_evaluation` (RQA) == matricule (PR) permet un lien direct fiable
       sans passer par `property_registry_matcher.rs` (actuellement basé sur adresse+plage de civiques)
-
-### 4.4 Inventaire des fichiers à supprimer (AQ pur)
-
-**Rust:**
-
-- [ ] `rust/backend/tmp/66023_streets_adresses_quebec.csv` (déjà non versionné — voir note ci-dessous)
-
-**TypeScript:**
-
-**Legacy (si nettoyage souhaité, moins urgent):**
-
-- [ ] `legacy/0_importGeobatiData.js`, `legacy/src/addresses/getAndValidateAddressesFromGeoBati.js`,
-      `legacy/src/streetNames/getAndValidateStreetNamesFromGeoBati.js`,
-      `legacy/src/knex/fetchGeobatiAddressesByMunicipalityCode.js` et références `is_in_geobati`
-
-> ⚠️ Ne pas supprimer `legacy/` sans confirmation explicite — hors périmètre probable de cette
-> migration, à traiter séparément si souhaité.
