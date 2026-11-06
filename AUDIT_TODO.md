@@ -74,13 +74,17 @@ couche CLI (message affiché) de la requête du même nom, comme les autres `sav
 
 ### 5.4 Base de données
 
-- Index en double: `property_registry` (`property_registry_geog_idx`,
-  `property_registry_original_geog_idx`, recréé par chaque dump: à retirer dans `replaceFromDump.sh`),
-  `dgeq.addresses` (`addresses_no_sequence_odonym_index`, `idx_addresses_odonym`), `dgeq.odonyms`
-  (`idx_odonyms_municipality`, `odonyms_no_sequence_municipality_index`)
-- Jamais lus depuis la remise à zéro des statistiques, à confirmer avant de supprimer:
-  `rqa.addresses_geog_index` (359 Mo), `idx_pr_street_names_by_municipality_code_id_provincs`
-  (315 Mo), `dgeq.sample_all_adresse_postale_ligne_1_idx` (181 Mo)
+Fait: les index en double de la DGEQ sont retirés (migration `2026_001_dropDuplicateIndexes`), et ceux
+du dump du rôle foncier par `dropDuplicateIndexes.sql`, lancé par `replaceFromDump.sh`.
+
+À décider (aucune requête du code ne les lit):
+
+- `idx_pr_street_names_by_municipality_code_id_provincs` (GIN, 315 Mo): les jointures écrivent
+  `id_provinc = ANY(v.id_provincs)`, qu'un index GIN ne sert pas (il faudrait `@>`)
+- `rqa.addresses_geog_index` (GiST, 359 Mo): aucune requête spatiale sur les adresses du RQA
+- `dgeq.sample_all` (4,9 millions de lignes, 1,3 Go avec ses index), `od_nationale_2025_samples` et la
+  vue `stratified_sample_with_surplus`: pas créées par les migrations ni lues par le code
+  (échantillonnage d'enquête?)
 
 ### 5.5 Performances
 
