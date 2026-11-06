@@ -380,3 +380,16 @@ body,
 .original-address {
     color: var(--wa-color-danger-fill-loud, #c00);
 }
+
+/* Dialog of the SQL update of the property registry, wide enough for its lines */
+.sql-dialog {
+    --width: min(60rem, 95vw);
+}
+
+/* SQL update of the property registry in its dialog: scrollable, selectable */
+.sql-update {
+    max-height: 60vh;
+    overflow: auto;
+    font-size: 0.75rem;
+    user-select: text;
+}

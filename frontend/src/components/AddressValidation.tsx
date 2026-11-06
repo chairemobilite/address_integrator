@@ -4,6 +4,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import CopyGeojsonButton from './CopyGeojsonButton.js';
+import PrReportsSqlDialog from './PrReportsSqlDialog.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
@@ -151,6 +152,7 @@ const AddressValidation = ({
             >
                 Exporter le rôle foncier Chaire Mobilité à corriger
             </WaButton>
+            <PrReportsSqlDialog municipalityCode={municipalityCode} onError={onError} />
             <CopyGeojsonButton
                 addresses={municipalityAddresses}
                 label="Copier les adresses à ajouter dans OSM"
