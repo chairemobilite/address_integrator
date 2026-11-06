@@ -223,13 +223,16 @@ pub fn get_osm_alt_names(
     }
 }
 
-/// Find the original street name with proper priority order for display
+/// Find the parsed street of a normalized name in the first source, by priority order, that has it.
 /// Priority order: QO (Quebec Odonyms), RQA, OSM (OpenStreetMap),
 /// ODA (Statistics Canada ODA), DGEQ, PR (Property Registry)
-pub fn find_original_name_with_priority(
+///
+/// * `normalized_street` - Normalized street name
+/// * `all_parsed_streets_by_data_source` - Parsed streets by source, then by normalized name
+pub fn find_parsed_street_with_priority<'a>(
     normalized_street: &str,
-    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
-) -> Option<String> {
+    all_parsed_streets_by_data_source: &'a AllParsedStreetsByDataSource,
+) -> Option<&'a ParsedStreet> {
     // Define priority order of data sources
     let priority_sources = [
         "Quebec Odonyms",
@@ -240,16 +243,21 @@ pub fn find_original_name_with_priority(
         "Property Registry",
     ];
 
-    // Check each source in priority order
-    for source_name in &priority_sources {
-        if let Some(parsed_streets) = all_parsed_streets_by_data_source.get(*source_name) {
-            if let Some(parsed_street) = parsed_streets.get(normalized_street) {
-                return Some(parsed_street.original.clone());
-            }
-        }
-    }
+    priority_sources.iter().find_map(|source_name| {
+        all_parsed_streets_by_data_source
+            .get(*source_name)?
+            .get(normalized_street)
+    })
+}
 
-    None
+/// Find the original street name with proper priority order for display, see
+/// [`find_parsed_street_with_priority`]
+pub fn find_original_name_with_priority(
+    normalized_street: &str,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+) -> Option<String> {
+    find_parsed_street_with_priority(normalized_street, all_parsed_streets_by_data_source)
+        .map(|parsed_street| parsed_street.original.clone())
 }
 
 /// Normalized street names of a municipality by validation category, see `categorize_normalizeds`
