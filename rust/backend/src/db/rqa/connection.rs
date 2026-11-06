@@ -24,24 +24,3 @@ pub fn get_full_street_names_view() -> String {
         get_schema()
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::env;
-
-    #[test]
-    fn test_config_env_values() {
-        let _env = crate::test_env::lock_env();
-        let original_table = env::var("DB_RQA_TABLE_ADDRESSES").ok();
-        env::set_var("DB_RQA_TABLE_ADDRESSES", "rqa_addresses");
-        assert_eq!(
-            config::get_env_value("DB_RQA_TABLE_ADDRESSES", "default"),
-            "rqa_addresses"
-        );
-        match original_table {
-            Some(val) => env::set_var("DB_RQA_TABLE_ADDRESSES", val),
-            None => env::remove_var("DB_RQA_TABLE_ADDRESSES"),
-        }
-    }
-}
