@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { combinedStreetSources, type CombinedStreet } from '../components/CombinedStreets.js';
+import { combinedStreetSources, type CombinedStreet } from '../components/combinedStreetModels.js';
 
 const street = (flags: Partial<CombinedStreet>): CombinedStreet => ({
     id: 1,

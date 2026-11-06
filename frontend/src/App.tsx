@@ -12,10 +12,8 @@ import MatchedAddressAttributes, {
     useMatchedAddressSources,
 } from './components/MatchedAddressAttributes.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
-import CombinedStreets, {
-    type StreetDifference,
-    type StreetLocation,
-} from './components/CombinedStreets.js';
+import CombinedStreets from './components/CombinedStreets.js';
+import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
