@@ -124,6 +124,22 @@ const AddressValidation = ({
             >
                 Exporter les signalements RQA (GeoJSON)
             </WaButton>
+            {/* Points of the property registry units whose OSM address is accepted, for the corrected property
+                registry of the Chaire Mobilité, not the MAMH one whose points are at the centroid of the lot */}
+            <WaButton
+                size="s"
+                appearance="outlined"
+                title="Pour le rôle foncier corrigé de la Chaire Mobilité, pas celui du MAMH (points aux centroïdes des terrains)"
+                onClick={() =>
+                    downloadGeojson(
+                        'addresses.prReportsGeojson',
+                        municipalityCode,
+                        `role-foncier-chaire-mobilite-signalements-${municipalityCode}.geojson`
+                    ).catch((e: Error) => onError(e.message))
+                }
+            >
+                Exporter le rôle foncier Chaire Mobilité à corriger
+            </WaButton>
             {addresses === undefined ? (
                 <p>Zoomer davantage pour voir les adresses.</p>
             ) : (

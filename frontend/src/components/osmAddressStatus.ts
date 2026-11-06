@@ -39,6 +39,8 @@ export type OsmAddressStatus = {
     osm_ville?: string | null;
     /** Name of `villes` of which `osm_ville` is a typo, none for another city */
     osm_ville_corrigee?: string | null;
+    /** OSM id of the OSM address accepted by hand: the point of the property registry unit is to correct */
+    osm_accepte?: string | null;
 };
 
 /** Outline of the combined address points in OSM, within 1 m, to complete, farther, on another section or on several
@@ -127,7 +129,11 @@ export const osmStatusText = (status: OsmAddressStatus): string | undefined => {
     }
     const type = osm_entree ? 'entrée' : (OSM_TYPES[osm_type ?? ''] ?? osm_type);
     const differences = tagDifferencesText(status);
-    const element = `${type} ${osm_id}, à ${distance_osm_m} m${differences ? ` ; ${differences}` : ''}`;
+    const accepted =
+        status.osm_accepte && status.osm_accepte === osm_id
+            ? ' ; accepté, rôle foncier à corriger'
+            : '';
+    const element = `${type} ${osm_id}, à ${distance_osm_m} m${accepted}${differences ? ` ; ${differences}` : ''}`;
     if (osm === 'autre_section') {
         return `Sur une autre section de la rue, à vérifier (${element})`;
     }

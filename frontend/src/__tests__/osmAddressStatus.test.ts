@@ -95,6 +95,18 @@ describe('osmStatusText', () => {
             },
             'À compléter (nœud node/11, à 0.1 m ; addr:city Fatima au lieu de Les Îles-de-la-Madeleine ou Cap-aux-Meules)',
         ],
+        [
+            'accepted by hand',
+            {
+                osm: 'presente',
+                osm_id: 'node/12',
+                osm_type: 'node',
+                osm_entree: true,
+                distance_osm_m: 8,
+                osm_accepte: 'node/12',
+            },
+            'Présente (entrée node/12, à 8 m ; accepté, rôle foncier à corriger)',
+        ],
         ['without status', {}, undefined],
     ])('%s', (_, status, expected) => {
         expect(osmStatusText(status)).toBe(expected);

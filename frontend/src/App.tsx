@@ -63,6 +63,23 @@ const App = (): JSX.Element => {
     );
     // Addresses in the map view in the address validation, none below their minimum zoom
     const [viewAddresses, setViewAddresses] = React.useState<FeatureCollection>();
+    // After the addresses in view are loaded again (e.g. after a decision), the clicked address gets its new
+    // properties (e.g. its OSM status), found by its unit, civic number, label and whether it is combined
+    React.useEffect(
+        () =>
+            setMatchedAddress((address) => {
+                const clicked = address as Record<string, unknown> | undefined;
+                const same = viewAddresses?.features.find(
+                    ({ properties }) =>
+                        clicked &&
+                        ['id_provinc', 'numero', 'etiquette', 'combinee'].every(
+                            (key) => properties?.[key] === clicked[key]
+                        )
+                );
+                return same ? ({ ...address, ...same.properties } as MatchedAddress) : address;
+            }),
+        [viewAddresses]
+    );
     const incrementAddressesVersion = React.useCallback(
         () => setAddressesVersion((v) => v + 1),
         []

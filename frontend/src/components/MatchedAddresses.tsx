@@ -21,7 +21,8 @@ export const MATCHED_ADDRESSES_ID = 'matched-addresses';
 /** Id of the map source of the addresses not combined, its clickable layer is followed by `-points` */
 export const UNMATCHED_ADDRESSES_ID = 'unmatched-addresses';
 
-/** Addresses with `combinee`, or without it and without a decision taken by hand (ignored or postponed) */
+/** Addresses with `combinee` (with their OSM address accepted by hand or not), or without it and without a decision
+ * taken by hand (ignored or postponed) */
 const byCombined = (
     addresses: FeatureCollection | undefined,
     combined: boolean
@@ -29,7 +30,7 @@ const byCombined = (
     type: 'FeatureCollection',
     features: (addresses?.features ?? []).filter(
         (feature: Feature) =>
-            feature.properties?.combinee === combined && !feature.properties?.decision
+            feature.properties?.combinee === combined && (combined || !feature.properties?.decision)
     ),
 });
 

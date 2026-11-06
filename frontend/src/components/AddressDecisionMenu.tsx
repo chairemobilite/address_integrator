@@ -5,7 +5,7 @@ import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
 import { request } from '../socket.js';
 
 /** Decision on a source address (`AddressAction` in rust/backend/src/db/combined/address_decisions.rs) */
-export type AddressAction = 'ignore' | 'postpone' | 'unit' | 'suffix' | 'report';
+export type AddressAction = 'ignore' | 'postpone' | 'unit' | 'suffix' | 'accept_osm' | 'report';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
 export type DecidedAddress =
@@ -19,6 +19,8 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
         'Reporter (à revalider plus tard : en construction, pas encore dans les données officielles)',
     unit: "Mettre dans l'unité",
     suffix: 'Mettre dans le suffixe',
+    accept_osm:
+        'Point OSM correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
 };
 
@@ -59,6 +61,8 @@ type Props = {
     actions: AddressAction[];
     /** Saved decision, none when undefined */
     saved?: SavedDecision;
+    /** OSM id of the OSM address to accept with the `accept_osm` decision */
+    acceptedOsmId?: string | null;
     /** Called with the new saved decision after it is saved, without it after it is cancelled */
     onChange: (saved?: SavedDecision) => void;
     onError: (message: string) => void;
@@ -72,6 +76,7 @@ type Props = {
  * @param props.title Title of the menu
  * @param props.actions Decisions offered
  * @param props.saved Saved decision
+ * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm` decision
  * @param props.onChange Called with the new saved decision after the change, none when cancelled
  * @param props.onError Called with the server error message
  */
@@ -80,9 +85,13 @@ const AddressDecisionMenu = ({
     title,
     actions,
     saved,
+    acceptedOsmId,
     onChange,
     onError,
 }: Props): React.JSX.Element => {
+    // The OSM id goes with the `accept_osm` decision only
+    const osmId = (decided: AddressAction | null) =>
+        decided === 'accept_osm' ? { accepted_osm_id: acceptedOsmId } : {};
     const [action, setAction] = React.useState<AddressAction | ''>('');
     const [reason, setReason] = React.useState('');
     // Reason of the saved decision, edited and saved again with the same decision
@@ -120,7 +129,12 @@ const AddressDecisionMenu = ({
                             onClick={() =>
                                 change(
                                     'addresses.decide',
-                                    { ...address, action: saved.action ?? 'report', reason: note },
+                                    {
+                                        ...address,
+                                        ...osmId(saved.action),
+                                        action: saved.action ?? 'report',
+                                        reason: note,
+                                    },
                                     { ...saved, reason: note.trim() || saved.reason }
                                 )
                             }
@@ -165,7 +179,7 @@ const AddressDecisionMenu = ({
                                 onClick={() =>
                                     change(
                                         'addresses.decide',
-                                        { ...address, action, reason },
+                                        { ...address, ...osmId(action), action, reason },
                                         // Same merge as `decide_address`: a report is kept with the other action
                                         {
                                             action:

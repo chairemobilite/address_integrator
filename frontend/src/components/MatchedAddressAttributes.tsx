@@ -27,6 +27,8 @@ export type MatchedAddress = OsmAddressStatus & {
     code: number;
     /** RQA street name with this civic number on the street of an address not combined */
     odonyme_rqa?: string;
+    /** Property registry street name of a combined address, in the key of its decision */
+    odonyme_pr?: string;
     /** RQA units of a combined address, comma separated, each one a combined address on the same point */
     unites?: string;
     /** Why the address is not combined (see `UNMATCHED_REASONS`) */
@@ -137,6 +139,11 @@ const MatchedAddressAttributes = ({
     const street = sources?.street?.original ?? address.odonyme;
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
+    // The OSM address farther than 1 m can be the right point: the property registry point is then wrong
+    const canAcceptOsm =
+        address.combinee &&
+        !!address.osm_id &&
+        (address.osm === 'a_corriger' || address.decision === 'accept_osm');
     return (
         <div className="matched-address">
             <h3>
@@ -159,6 +166,27 @@ const MatchedAddressAttributes = ({
             )}
             {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
             {address.combinee && osmStatusText(address) && <p>OSM : {osmStatusText(address)}</p>}
+            {canAcceptOsm && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'pr',
+                        id_provinc: address.id_provinc,
+                        numero: address.numero,
+                        odonyme: address.odonyme_pr ?? address.odonyme,
+                    }}
+                    title="Le point OSM est-il le bon ?"
+                    actions={['accept_osm']}
+                    saved={savedDecision(address.decision, false, address.raison_decision)}
+                    acceptedOsmId={address.osm_accepte ?? address.osm_id}
+                    onChange={(saved) =>
+                        onDecision({
+                            decision: saved?.action ?? null,
+                            raison_decision: saved?.reason ?? null,
+                        })
+                    }
+                    onError={onError}
+                />
+            )}
             {!address.combinee && (
                 <>
                     <p>
