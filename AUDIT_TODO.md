@@ -52,28 +52,10 @@ refuser un à la revue.
 
 ### 5.1 Code mort
 
-Fonctions publiques appelées nulle part (ni code, ni tests), par groupe:
-
-- Statuts de rue: `mark_street_ignored`, `mark_street_errored`, `mark_street_missing_discriminator`,
-  `is_street_*`, `upsert_validation`, `get_validation_by_id`, `get_simplified_validation_by_id`,
-  `get_orphaned_status_entries`, `get_unmatched_global_ignores`
-- Ancienne validation de rue (CLI): `process_street_validation*`, `display_street_validation_results`,
-  `display_counts_for_all_sources_and_missing_streets`,
-  `get_sorted_streets_in_all_sources_and_with_missing_sources`, `select_municipality_interactive`,
-  `process_add_alternate_action_with_match_number`
-- Rôle foncier: `merge_addresses_with_property_registry`, `find_pr_records_near_point`,
-  `fetch_pr_addresses_by_property_id`, `fetch_pr_records_by_municipality_code`,
-  `search_pr_records_by_address_street`
-- Canada Post: `cleanup_old_cache_entries`, `get_cache_stats`, `insert_cache_entry_with_transaction`,
-  `is_fresh`, `format_for_canada_post`, `get_postal_info_for_address`, `validate_address`
-- Getters et recherches: `get_full_*_table` (régions administratives, rues combinées ignorées, codes
-  d'éléments, composantes d'odonymes), `get_connection_string` (3 copies), `search_streets_by_pattern`
-  (3 copies), `get_municipality_by_sequence`, `get_combineds_simplified_by_municipality`
-- Divers: `add_dgeq_reference`, `add_osm_id_reference`, `insert_combined_address`,
-  `filter_existing_addresses`, `delete_existing_street_data`, `contains_civic_letter`,
-  `is_numeric_range`, `is_suffix_range`, `get_abbreviation_from_lowercase`,
-  `get_normal_from_lowercase`, constructeurs `with_*` et compteurs (`success_rate`,
-  `valid_match_rate`, `no_match`) jamais appelés
+Fait: plus aucune fonction publique sans appelant dans `rust/` (environ 3 900 lignes retirées, dont
+`property_registry_matcher.rs` et l'ancienne validation rue par rue). Pour vérifier de nouveau:
+chercher chaque `pub fn` nommée nulle part ailleurs que dans sa définition, puis `cargo clippy` pour
+les fonctions privées devenues mortes en cascade.
 
 TODO restants: `canada_post.rs` (le cache ne reçoit pas le résultat final de la validation),
 `street_validation/models.rs` (coordonnées des autres sources), `property_registry/connection.rs`
@@ -113,5 +95,5 @@ testés. À supprimer, `get_env_value` étant testé une fois dans `shared`.
 ### 5.6 Gros fichiers
 
 À découper seulement si on y travaille: `shared/src/config.rs` (858 lignes avant les tests),
-`utils/canada_post.rs` (845, réduit par 5.1), `combined/matched_addresses.rs` (711),
+`utils/canada_post.rs` (environ 780), `combined/matched_addresses.rs` (711),
 `street_validation/actions/menu.rs` (710), `frontend/src/components/CombinedStreets.tsx` (786).
