@@ -132,7 +132,7 @@ The system maintains combined street records that include:
 **Unnamed RQRR segments.** RQRR names the private roads and highway interchange ramps `Voie`, without
 a specific part (17 773 segments in 625 municipalities in 2026). The segments named `Voie` on both
 sides stay in the RQRR table but are excluded from the map and from every analysis
-(`RQRR_UNNAMED_ODONYMS` in `rust/shared/src/config.rs`); a segment with a real name on one side is
+(`RQRR_UNNAMED_ODONYMS` in `rust/shared/src/config/rqrr.rs`); a segment with a real name on one side is
 kept. Rarer generic-only names (`Chemin Privé`, `Rue Privée`, `Rue Sans Nom`, etc., 2 to 39 segments
 each) may be real names and are checked case by case. Odonymie Québec has no such placeholder: all its
 2026 official and desofficialized odonyms have a specific part, `Voie` alone is never official, and the
@@ -141,7 +141,7 @@ names containing `Sans Nom`, `Privé` or `Voie` are real names (`Lac-Sans-Nom, C
 
 **RQRR ferry links.** The 99 segments classified `Liaison maritime` (`classification_routiere`) are not
 streets: like the unnamed segments, they stay in the RQRR table but are excluded from the map and from
-every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config.rs`).
+every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config/rqrr.rs`).
 
 **RQRR corrections reported to the ministry.** A RQRR segment that no longer exists (e.g. the end of
 a street eroded by the shore), whose geometry is to correct or whose discriminator is missing (e.g. a
@@ -195,7 +195,7 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   different `alt_name`, it is flagged for the user to decide. Always the ASCII apostrophe `'`, never
   the typographic `’`, which older search engines do not handle.
 - **No abbreviations** in any name tag (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, etc.).
-  The parser already detects the abbreviations listed in `rust/shared/src/config.rs`.
+  The parser already detects the abbreviations listed in `rust/shared/src/config/street_names.rs`.
 - **Numbered streets** are the only exception: their ordinal is always abbreviated, `1re`, `2e`, `3e`,
   `100e`, never `1ère`, `1ière`, `2ième` or `2ème` (e.g. `1re Avenue`, `2e Rue`).
 - **Different names on each side** (RQRR left/right names differ, e.g. La Pocatière): `name:left` and
@@ -325,7 +325,7 @@ replayed after each source import.
    only one `official_name`, the RQRR odonym with its discriminator. The usage will be documented on the Quebec wiki page, with the two municipalities of Les Îles-de-la-Madeleine as
    examples.
 2. **Stability of the homogenized keys.** The keys linking the OSM streets to the database are
-   computed by the parser: a change of the parser or of `rust/shared/src/config.rs` can change keys
+   computed by the parser: a change of the parser or of `rust/shared/src/config/street_names.rs` can change keys
    and break these links. A tool must detect the changed keys before such a change is merged.
 3. **English street names of the article 29.1 territories.** Odonymie Québec `linguistic_origin` is the origin of the specific part
    (e.g. "Anglais"), not a bilingual designation. Westmount has 1 officialized odonym in Odonymie
@@ -348,7 +348,7 @@ replayed after each source import.
 
 | Element                                              | Status                                             |
 | ---------------------------------------------------- | -------------------------------------------------- |
-| Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config.rs`)              |
+| Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config/street_names.rs`) |
 | `œ` kept in the corrected name, `oe` when normalized | Done                                               |
 | Typographic apostrophe `’` replaced by `'`           | Done                                               |
 | `oe` form added to `alt_name`, conflict flag         | Not yet                                            |

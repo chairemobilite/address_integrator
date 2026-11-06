@@ -8,7 +8,7 @@ rules are in [`.cursor/rules/project-rule.mdc`](.cursor/rules/project-rule.mdc);
 
 | Path                              | Role                                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------------------- |
-| `rust/shared/src`                 | Types, street parsing config (`config.rs`), postal and address formatters (`utils.rs`) |
+| `rust/shared/src`                 | Types, street parsing settings (`config/`), postal and address formatters (`utils.rs`) |
 | `rust/backend/src/api`            | Socket.IO handlers of the web UI (`router()` in `api/mod.rs`), one file per namespace  |
 | `rust/backend/src/db`             | sqlx queries, one folder per source; `combined/` holds the cross-source logic          |
 | `rust/backend/src/cli`, `src/bin` | Import tools, street and address validators, `parse-street`, `api-server`              |
@@ -32,7 +32,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 
 | Need                                                                        | Where                                                                                                     |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Generics, determinants (particules), orientations, number suffixes, accents | `rust/shared/src/config.rs` (`normalize_latin_text`, `unabbreviate_saint`, `standardize_orientation`)     |
+| Generics, determinants (particules), orientations, number suffixes, accents | `rust/shared/src/config/` (`normalize_latin_text`, `unabbreviate_saint`, `standardize_orientation`)       |
 | Parse, correct, normalize a street name                                     | `rust/backend/src/utils/street_names.rs` (`parse_street`, `correct_street_name`, `normalize_street_name`) |
 | Database pool                                                               | `db::get_shared_pool` (`rust/backend/src/db/mod.rs`), honours `TEST_MODE`                                 |
 | Schema and table names from the environment, schema-qualified names         | `rust/backend/src/db/env_names.rs` (`env_names!`, `qualified_table`)                                      |
@@ -47,7 +47,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Map view in the URL                                                         | `frontend/src/map/urlView.ts`                                                                             |
 | Knex configuration of the migrations of a source (`knexfile.ts`)            | `backend/src/db/knexConfig.ts` (`knexConfig`)                                                             |
 | Knex timestamp trigger                                                      | `backend/src/db/utils/onUpdateTimestampFunction.ts`, `backend/src/db/functions.ts`                        |
-| Unit tests changing or reading environment variables                        | `rust/backend/src/test_env.rs` (`lock_env`), `rust/shared/src/config.rs` tests (`lock_env`)               |
+| Unit tests changing or reading environment variables                        | `rust/backend/src/test_env.rs` (`lock_env`), `rust/shared/src/config/mod.rs` tests (`lock_env`)           |
 
 ## Conventions
 

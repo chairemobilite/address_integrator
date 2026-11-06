@@ -28,7 +28,7 @@ Quebec street names are parsed into semantic components using advanced parsing l
 
 ### Central Configuration File
 
-**IMPORTANT**: All street name parsing configurations are centralized in [`rust/shared/src/config.rs`](rust/shared/src/config.rs). This file contains:
+**IMPORTANT**: All street name parsing configurations are centralized in [`rust/shared/src/config/street_names.rs`](rust/shared/src/config/street_names.rs). This file contains:
 
 - **Street generics** (Rue, Avenue, Boulevard, etc.) for French and English
 - **Determinants** (de la, du, des, etc.) with normalized versions
@@ -266,7 +266,7 @@ cargo run --bin parse-street
 - `municipality.rs` - Municipality code validation and formatting
 
 ### Configuration (`rust/shared/src/`)
-- `config.rs` - **CENTRAL CONFIG FILE** - All street parsing rules, generics, determinants, orientations, normalization mappings. Always use this file instead of creating alternative configurations.
+- `config/street_names.rs` - **CENTRAL CONFIG FILE** - All street parsing rules, generics, determinants, orientations, normalization mappings. Always use this file instead of creating alternative configurations.
 
 ### Mappers (`rust/backend/src/mappers/`)
 - Convert between database and application types

@@ -136,7 +136,7 @@ Le système conserve des enregistrements de rues combinées qui comprennent :
 **Segments RQRR sans nom.** Le RQRR nomme `Voie` les chemins privés et les bretelles d'échangeurs
 autoroutiers, sans partie spécifique (17 773 segments dans 625 municipalités en 2026). Les segments
 nommés `Voie` des deux côtés restent dans la table RQRR, mais sont exclus de la carte et de toute
-analyse (`RQRR_UNNAMED_ODONYMS` dans `rust/shared/src/config.rs`); un segment ayant un vrai nom d'un
+analyse (`RQRR_UNNAMED_ODONYMS` dans `rust/shared/src/config/rqrr.rs`); un segment ayant un vrai nom d'un
 côté est conservé. Les noms génériques plus rares (`Chemin Privé`, `Rue Privée`, `Rue Sans Nom`,
 etc., de 2 à 39 segments chacun) peuvent être de vrais noms et sont vérifiés au cas par cas. Odonymie
 Québec n'a aucun nom de ce type : tous ses odonymes officiels et désofficialisés de 2026 ont une
@@ -146,7 +146,7 @@ partie spécifique, `Voie` seul n'est jamais officiel, et les noms contenant `Sa
 
 **Liaisons maritimes RQRR.** Les 99 segments classés `Liaison maritime` (`classification_routiere`) ne
 sont pas des rues : comme les segments sans nom, ils restent dans la table RQRR, mais sont exclus de la
-carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config.rs`).
+carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config/rqrr.rs`).
 
 **Corrections du RQRR signalées au ministère.** Un segment RQRR qui n'existe plus (ex. le bout d'une
 rue érodé par le littoral), dont la géométrie est à corriger ou dont le discriminant manque (ex. une
@@ -202,7 +202,7 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   `alt_name` différent, il est signalé pour que l'utilisateur tranche. Toujours l'apostrophe ASCII
   `'`, jamais l'apostrophe typographique `’`, que les anciens moteurs de recherche ne gèrent pas.
 - **Aucune abréviation** dans les tags de nom (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, etc.).
-  Le parseur détecte déjà les abréviations listées dans `rust/shared/src/config.rs`.
+  Le parseur détecte déjà les abréviations listées dans `rust/shared/src/config/street_names.rs`.
 - **Les rues numérotées** sont la seule exception : leur ordinal est toujours abrégé, `1re`, `2e`,
   `3e`, `100e`, jamais `1ère`, `1ière`, `2ième` ou `2ème` (p. ex. `1re Avenue`, `2e Rue`).
 - **Noms différents de chaque côté** (noms gauche/droite RQRR différents, p. ex. La Pocatière) :
@@ -343,7 +343,7 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
    discriminant. L'usage sera documenté sur la
    page wiki du Québec, avec les deux municipalités des Îles-de-la-Madeleine comme exemples.
 2. **Stabilité des clés homogénéisées.** Les clés qui relient les rues OSM à la base de données sont
-   calculées par le parseur : un changement du parseur ou de `rust/shared/src/config.rs` peut
+   calculées par le parseur : un changement du parseur ou de `rust/shared/src/config/street_names.rs` peut
    changer des clés et briser ces liens. Un outil doit détecter les clés changées avant qu'un tel
    changement soit fusionné.
 3. **Odonymes anglais des territoires de l'article 29.1.** Le champ `linguistic_origin`
@@ -371,7 +371,7 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 
 | Élément                                                   | État                                                      |
 | --------------------------------------------------------- | --------------------------------------------------------- |
-| Clé normalisée, parsing, expansion des abréviations       | Fait (`street_names.rs`, `config.rs`)                     |
+| Clé normalisée, parsing, expansion des abréviations       | Fait (`street_names.rs`, `config/street_names.rs`)        |
 | `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait                                                      |
 | Apostrophe typographique `’` remplacée par `'`            | Fait                                                      |
 | Forme `oe` ajoutée à `alt_name`, signalement de conflit   | Pas encore                                                |
