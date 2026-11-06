@@ -6,7 +6,7 @@ use reqwest::Client;
 use serde_json::Value;
 use shared::config;
 use shared::types::openstreetmap_streets::DbOpenStreetMapStreetRecord;
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{Postgres, QueryBuilder, Row, Transaction};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -243,28 +243,20 @@ async fn insert_localized_tags(
         .flat_map(|(id, tags)| tags.iter().map(move |(l, t, v)| (id, l, t, v)))
         .collect();
     for batch in tags.chunks(batch_size) {
-        let placeholders: Vec<String> = (0..batch.len())
-            .map(|i| {
-                format!(
-                    "(${}, ${}, ${}, ${})",
-                    4 * i + 1,
-                    4 * i + 2,
-                    4 * i + 3,
-                    4 * i + 4
-                )
-            })
-            .collect();
-        let query_text = format!(
-            r#"INSERT INTO "{}"."{}" (street_id, language, tag, value) VALUES {} ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value"#,
+        let mut query = QueryBuilder::<Postgres>::new(format!(
+            r#"INSERT INTO "{}"."{}" (street_id, language, tag, value) "#,
             schema,
-            get_localized_tags_table(),
-            placeholders.join(", ")
-        );
-        let mut query = sqlx::query(&query_text);
-        for (street_id, language, tag, value) in batch {
-            query = query.bind(street_id).bind(language).bind(tag).bind(value);
-        }
+            get_localized_tags_table()
+        ));
+        query.push_values(batch, |mut row, (street_id, language, tag, value)| {
+            row.push_bind(*street_id)
+                .push_bind(*language)
+                .push_bind(*tag)
+                .push_bind(*value);
+        });
+        query.push(" ON CONFLICT (street_id, language, tag) DO UPDATE SET value = EXCLUDED.value");
         query
+            .build()
             .execute(&mut **transaction)
             .await
             .context("Failed to insert localized tags")?;
@@ -345,210 +337,127 @@ pub async fn replace_osm_streets_in_bounds(
     Ok(replaced)
 }
 
-/// Insert a batch of streets records
+/// How the update of an existing OSM street detects a change of a column
+#[derive(Clone, Copy)]
+enum Change {
+    /// Not updated: identifies the OSM element
+    Key,
+    /// Changed when different, a null being equal to this SQL value
+    NullAs(&'static str),
+    /// Changed when different, null included
+    Distinct,
+}
+
+use Change::{Distinct, Key, NullAs};
+
+/// Columns of the streets table written by the import, in the order of the values of
+/// `insert_streets_batch`
+const STREET_COLUMNS: &[(&str, Change)] = &[
+    ("osm_id", Key),
+    ("element_type", Key),
+    ("element_id", Key),
+    ("municipality_code", NullAs("0")),
+    ("highway", NullAs("''")),
+    ("name", NullAs("''")),
+    ("name_left", NullAs("''")),
+    ("name_right", NullAs("''")),
+    ("int_name", NullAs("''")),
+    ("loc_name", NullAs("''")),
+    ("nat_name", NullAs("''")),
+    ("official_name", NullAs("''")),
+    ("old_name", NullAs("''")),
+    ("ref_name", NullAs("''")),
+    ("reg_name", NullAs("''")),
+    ("short_name", NullAs("''")),
+    ("sorting_name", NullAs("''")),
+    ("alt_name", NullAs("''")),
+    ("nickname", NullAs("''")),
+    ("proposed_name", NullAs("''")),
+    ("full_name", Distinct),
+    ("bridge_name", Distinct),
+    ("tunnel_name", Distinct),
+    ("ref", Distinct),
+    ("geog", Distinct),
+    ("oneway", Distinct),
+];
+
+/// `ON CONFLICT` clause updating an existing street of `table_name` only when a column changed
+fn street_upsert_sql(table_name: &str) -> String {
+    let updated: Vec<(&str, Change)> = STREET_COLUMNS
+        .iter()
+        .copied()
+        .filter(|(_, change)| !matches!(change, Key))
+        .collect();
+    let set: Vec<String> = updated
+        .iter()
+        .map(|(column, _)| format!("{column} = EXCLUDED.{column}"))
+        .collect();
+    let changed: Vec<String> = updated
+        .iter()
+        .map(|(column, change)| match change {
+            NullAs(null) => format!(
+                "COALESCE(\"{table_name}\".{column}, {null}) IS DISTINCT FROM COALESCE(EXCLUDED.{column}, {null})"
+            ),
+            _ => format!("\"{table_name}\".{column} IS DISTINCT FROM EXCLUDED.{column}"),
+        })
+        .collect();
+    format!(
+        " ON CONFLICT (osm_id) DO UPDATE SET {} WHERE {}",
+        set.join(", "),
+        changed.join(" OR ")
+    )
+}
+
+/// Insert a batch of streets records, or update the existing ones that changed
 async fn insert_streets_batch(
     streets: &[OsmStreet],
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
-    let schema = get_schema();
-    let table_name = get_streets_table();
     if streets.is_empty() {
         return Ok(0);
     }
-
-    // Create a multi-row insert query
-    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
-    query_builder
-        .push_str(" (osm_id, element_type, element_id, municipality_code, highway, name, name_left, name_right, ");
-    query_builder
-        .push_str("int_name, loc_name, nat_name, official_name, old_name, ref_name, reg_name, ");
-    query_builder.push_str(
-        "short_name, sorting_name, alt_name, nickname, proposed_name, full_name, bridge_name, tunnel_name, ref, geog, oneway) VALUES ",
-    );
-
-    // Build placeholders for each row
-    let mut param_index = 1;
-    let mut value_placeholders = Vec::new();
-
-    for _ in 0..streets.len() {
-        let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ST_GeomFromText(${}, 4326), ${})",
-            param_index,
-            param_index + 1,
-            param_index + 2,
-            param_index + 3,
-            param_index + 4,
-            param_index + 5,
-            param_index + 6,
-            param_index + 7,
-            param_index + 8,
-            param_index + 9,
-            param_index + 10,
-            param_index + 11,
-            param_index + 12,
-            param_index + 13,
-            param_index + 14,
-            param_index + 15,
-            param_index + 16,
-            param_index + 17,
-            param_index + 18,
-            param_index + 19,
-            param_index + 20,
-            param_index + 21,
-            param_index + 22,
-            param_index + 23,
-            param_index + 24,
-            param_index + 25,
-        );
-        value_placeholders.push(placeholders);
-        param_index += 26;
-    }
-
-    query_builder.push_str(&value_placeholders.join(", "));
-
-    // Add on conflict clause to avoid duplicate OSM IDs
-    // Only update if at least one field has changed
-    query_builder.push_str(" ON CONFLICT (osm_id) DO UPDATE SET ");
-    query_builder.push_str("municipality_code = EXCLUDED.municipality_code, ");
-    query_builder.push_str("highway = EXCLUDED.highway, ");
-    query_builder.push_str("name = EXCLUDED.name, ");
-    query_builder.push_str("name_left = EXCLUDED.name_left, ");
-    query_builder.push_str("name_right = EXCLUDED.name_right, ");
-    query_builder.push_str("int_name = EXCLUDED.int_name, ");
-    query_builder.push_str("loc_name = EXCLUDED.loc_name, ");
-    query_builder.push_str("nat_name = EXCLUDED.nat_name, ");
-    query_builder.push_str("official_name = EXCLUDED.official_name, ");
-    query_builder.push_str("old_name = EXCLUDED.old_name, ");
-    query_builder.push_str("ref_name = EXCLUDED.ref_name, ");
-    query_builder.push_str("reg_name = EXCLUDED.reg_name, ");
-    query_builder.push_str("short_name = EXCLUDED.short_name, ");
-    query_builder.push_str("sorting_name = EXCLUDED.sorting_name, ");
-    query_builder.push_str("alt_name = EXCLUDED.alt_name, ");
-    query_builder.push_str("nickname = EXCLUDED.nickname, ");
-    query_builder.push_str("proposed_name = EXCLUDED.proposed_name, ");
-    query_builder.push_str("full_name = EXCLUDED.full_name, ");
-    query_builder.push_str("bridge_name = EXCLUDED.bridge_name, ");
-    query_builder.push_str("tunnel_name = EXCLUDED.tunnel_name, ");
-    query_builder.push_str("ref = EXCLUDED.ref, ");
-    query_builder.push_str("geog = EXCLUDED.geog, ");
-    query_builder.push_str("oneway = EXCLUDED.oneway ");
-
-    // Only update if at least one field is different
-    query_builder.push_str("WHERE ");
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".municipality_code, 0) IS DISTINCT FROM COALESCE(EXCLUDED.municipality_code, 0) OR ",
-        table_name
+    let table_name = get_streets_table();
+    let columns: Vec<&str> = STREET_COLUMNS.iter().map(|(column, _)| *column).collect();
+    let mut query = QueryBuilder::<Postgres>::new(format!(
+        r#"INSERT INTO "{}"."{}" ({}) "#,
+        get_schema(),
+        table_name,
+        columns.join(", ")
     ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".highway, '') IS DISTINCT FROM COALESCE(EXCLUDED.highway, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".name, '') IS DISTINCT FROM COALESCE(EXCLUDED.name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".name_left, '') IS DISTINCT FROM COALESCE(EXCLUDED.name_left, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".name_right, '') IS DISTINCT FROM COALESCE(EXCLUDED.name_right, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".int_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.int_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".loc_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.loc_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".nat_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.nat_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!("COALESCE(\"{}\".official_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.official_name, '') OR ", table_name));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".old_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.old_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".ref_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.ref_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".reg_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.reg_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".short_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.short_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!("COALESCE(\"{}\".sorting_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.sorting_name, '') OR ", table_name));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".alt_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.alt_name, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".nickname, '') IS DISTINCT FROM COALESCE(EXCLUDED.nickname, '') OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "COALESCE(\"{}\".proposed_name, '') IS DISTINCT FROM COALESCE(EXCLUDED.proposed_name, '') OR ",
-        table_name
-    ));
-    for column in ["full_name", "bridge_name", "tunnel_name", "ref"] {
-        query_builder.push_str(&format!(
-            "\"{table_name}\".{column} IS DISTINCT FROM EXCLUDED.{column} OR "
-        ));
-    }
-    query_builder.push_str(&format!(
-        "\"{}\".geog IS DISTINCT FROM EXCLUDED.geog OR ",
-        table_name
-    ));
-    query_builder.push_str(&format!(
-        "\"{}\".oneway IS DISTINCT FROM EXCLUDED.oneway",
-        table_name
-    ));
-
-    // Build query and bind parameters
-    let mut query = sqlx::query(&query_builder);
-
-    for street in streets {
+    query.push_values(streets, |mut row, street| {
         let record = &street.record;
-        query = query
-            .bind(&record.osm_id)
-            .bind(&record.element_type)
-            .bind(record.element_id)
-            .bind(record.municipality_code)
-            .bind(&record.highway)
-            .bind(&record.name)
-            .bind(&record.name_left)
-            .bind(&record.name_right)
-            .bind(&record.int_name)
-            .bind(&record.loc_name)
-            .bind(&record.nat_name)
-            .bind(&record.official_name)
-            .bind(&record.old_name)
-            .bind(&record.ref_name)
-            .bind(&record.reg_name)
-            .bind(&record.short_name)
-            .bind(&record.sorting_name)
-            .bind(&record.alt_name)
-            .bind(&record.nickname)
-            .bind(&record.proposed_name)
-            .bind(&record.full_name)
-            .bind(&record.bridge_name)
-            .bind(&record.tunnel_name)
-            .bind(&record.r#ref)
-            .bind(&street.wkt)
-            .bind(street.oneway);
-    }
-
-    let result = query.execute(&mut **transaction).await?;
-    let inserted = result.rows_affected() as usize;
-
-    Ok(inserted)
+        row.push_bind(&record.osm_id)
+            .push_bind(&record.element_type)
+            .push_bind(record.element_id)
+            .push_bind(record.municipality_code)
+            .push_bind(&record.highway)
+            .push_bind(&record.name)
+            .push_bind(&record.name_left)
+            .push_bind(&record.name_right)
+            .push_bind(&record.int_name)
+            .push_bind(&record.loc_name)
+            .push_bind(&record.nat_name)
+            .push_bind(&record.official_name)
+            .push_bind(&record.old_name)
+            .push_bind(&record.ref_name)
+            .push_bind(&record.reg_name)
+            .push_bind(&record.short_name)
+            .push_bind(&record.sorting_name)
+            .push_bind(&record.alt_name)
+            .push_bind(&record.nickname)
+            .push_bind(&record.proposed_name)
+            .push_bind(&record.full_name)
+            .push_bind(&record.bridge_name)
+            .push_bind(&record.tunnel_name)
+            .push_bind(&record.r#ref)
+            .push("ST_GeomFromText(")
+            .push_bind_unseparated(&street.wkt)
+            .push_unseparated(", 4326)")
+            .push_bind(street.oneway);
+    });
+    query.push(street_upsert_sql(table_name));
+    let result = query.build().execute(&mut **transaction).await?;
+    Ok(result.rows_affected() as usize)
 }
 
 /// Create a street record from OSM data
@@ -791,5 +700,26 @@ mod tests {
         for response in ["not json", r#"{"no_elements": []}"#] {
             assert!(parse_streets(response, None).is_err(), "{}", response);
         }
+    }
+
+    #[test]
+    fn test_street_upsert_sql() {
+        let sql = street_upsert_sql("t");
+        // (part of the clause, expected in it): the id of the OSM element is never updated
+        let cases = [
+            ("municipality_code = EXCLUDED.municipality_code", true),
+            ("COALESCE(\"t\".municipality_code, 0) IS DISTINCT FROM COALESCE(EXCLUDED.municipality_code, 0)", true),
+            ("COALESCE(\"t\".name, '') IS DISTINCT FROM COALESCE(EXCLUDED.name, '')", true),
+            ("\"t\".geog IS DISTINCT FROM EXCLUDED.geog", true),
+            ("osm_id = EXCLUDED.osm_id", false),
+            ("element_id = EXCLUDED", false),
+        ];
+        for (part, expected) in cases {
+            assert_eq!(sql.contains(part), expected, "{part}");
+        }
+        assert!(
+            sql.starts_with(" ON CONFLICT (osm_id) DO UPDATE SET "),
+            "{sql}"
+        );
     }
 }
