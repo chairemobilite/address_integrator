@@ -77,14 +77,13 @@ couche CLI (message affiché) de la requête du même nom, comme les autres `sav
 Fait: les index en double de la DGEQ sont retirés (migration `2026_001_dropDuplicateIndexes`), et ceux
 du dump du rôle foncier par `dropDuplicateIndexes.sql`, lancé par `replaceFromDump.sh`.
 
-À décider (aucune requête du code ne les lit):
+Fait aussi, aucune requête ne les lisant: l'index GIN de `pr_street_names_by_municipality_code.id_provincs`
+(les jointures écrivent `id_provinc = ANY(v.id_provincs)`, qu'un index GIN ne sert pas) et l'index GiST
+de `rqa.addresses.geog` (migrations `2026_001` du rôle foncier et `2026_006` du RQA).
 
-- `idx_pr_street_names_by_municipality_code_id_provincs` (GIN, 315 Mo): les jointures écrivent
-  `id_provinc = ANY(v.id_provincs)`, qu'un index GIN ne sert pas (il faudrait `@>`)
-- `rqa.addresses_geog_index` (GiST, 359 Mo): aucune requête spatiale sur les adresses du RQA
-- `dgeq.sample_all` (4,9 millions de lignes, 1,3 Go avec ses index), `od_nationale_2025_samples` et la
-  vue `stratified_sample_with_surplus`: pas créées par les migrations ni lues par le code
-  (échantillonnage d'enquête?)
+À décider: `dgeq.sample_all` (4,9 millions de lignes, 1,3 Go avec ses index),
+`od_nationale_2025_samples` et la vue `stratified_sample_with_surplus`, ni créées par les migrations ni
+lues par le code (échantillonnage d'enquête?).
 
 ### 5.5 Performances
 
