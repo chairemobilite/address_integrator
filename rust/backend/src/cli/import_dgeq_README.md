@@ -245,6 +245,12 @@ The import process follows a specific order to maintain referential integrity:
 8. Addresses (depends on odonyms)
 9. Postal Codes (depends on municipalities and odonyms)
 
+## Tables outside the migrations
+
+The DGEQ schema can also hold survey sampling objects, created by hand and read by no code of this
+repository: `sample_all`, `od_nationale_2025_samples` and the `stratified_sample_with_surplus` view.
+They are not imported by this tool nor created by the migrations: keep them when cleaning the schema.
+
 ## Error Handling
 
 The tool includes comprehensive error handling:

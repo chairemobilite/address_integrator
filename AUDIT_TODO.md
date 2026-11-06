@@ -64,13 +64,7 @@ TODO restants: `canada_post.rs` (le cache ne reçoit pas le résultat final de l
 même nom, comme les autres `save_*`; les deux `get_full_reported_table` désignent des tables
 distinctes (`quebec_odonyms` et `rqrr`).
 
-### 5.3 Base de données
-
-À décider: `dgeq.sample_all` (4,9 millions de lignes, 1,3 Go avec ses index),
-`od_nationale_2025_samples` et la vue `stratified_sample_with_surplus`, ni créées par les migrations ni
-lues par le code (échantillonnage d'enquête?).
-
-### 5.4 Performances
+### 5.3 Performances
 
 - `get_address_counts`: 5 requêtes par nom de rue (peu de noms par tronçon, peu prioritaire)
 - Carte (`get_matched_addresses_geojson`, en cours): profilée en build de débogage, comme
@@ -86,13 +80,13 @@ lues par le code (échantillonnage d'enquête?).
       principale ou requête de la vue des noms par territoire).
     - À mesurer aussi: `api-server` en `--release`.
 
-### 5.5 Gros fichiers
+### 5.4 Gros fichiers
 
 À découper seulement si on y travaille: `shared/src/config.rs` (836 lignes avant les tests),
 `utils/canada_post.rs` (781), `combined/matched_addresses.rs` (710),
 `frontend/src/components/CombinedStreets.tsx` (786).
 
-### 5.6 Doublons de code et lisibilité
+### 5.5 Doublons de code et lisibilité
 
 Méthode: blocs de 8 lignes identiques (normalisées) présents à plusieurs endroits.
 
