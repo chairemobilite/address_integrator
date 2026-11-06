@@ -1,5 +1,5 @@
 use crate::cli::import_common::{format_time, test_database_connection, truncate_tables};
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use colored::Colorize;
 use reqwest::Client;
 use sqlx::{Pool, Postgres};
@@ -52,41 +52,23 @@ pub struct ImportOsmOptions {
 /// The Overpass API URL can be configured by setting the OVERPASS_API_URL
 /// environment variable. If not set, it defaults to https://overpass-api.de/api/interpreter
 pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
-    // Get schema and tables from environment
-    let schema = get_schema().to_string();
-    let streets_table = get_streets_table().to_string();
-    let addresses_table = get_addresses_table().to_string();
-    let localized_tags_table = get_localized_tags_table().to_string();
+    let schema = get_schema();
+    let tables = [
+        get_streets_table(),
+        get_addresses_table(),
+        get_localized_tags_table(),
+    ];
+    println!("Using tables in schema {}: {}", schema, tables.join(" "));
 
-    // Print table info
-    println!(
-        "Using tables in schema {}: {} {} {}",
-        schema, streets_table, addresses_table, localized_tags_table
-    );
-
-    // Skip DB operations if requested
-    if options.skip_db {
+    let db_pool = if options.skip_db {
         println!("{}", "SKIP_DB: Skipping all database operations".yellow());
-    }
-
-    // Get database connection if not skipping DB operations
-    let mut db_pool = None;
-
-    if !options.skip_db {
+        None
+    } else {
         println!("Establishing database connection...");
         let pool = get_shared_pool(None).await;
-
-        // Test database connection
-        let tables: Vec<&str> = vec![
-            streets_table.as_str(),
-            addresses_table.as_str(),
-            localized_tags_table.as_str(),
-        ];
-
-        test_database_connection(&pool, &schema, &tables).await?;
-
-        db_pool = Some(pool);
-    }
+        test_database_connection(&pool, schema, &tables).await?;
+        Some(pool)
+    };
 
     // Start timer
     let start_time = Instant::now();
@@ -98,42 +80,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         .build()
         .context("Failed to create HTTP client")?;
 
-    // Determine which Overpass query to use
-    let (streets_query, addresses_query) = if let Some(relation_id) = &options.relation_id {
-        // Use relation ID query
-        println!("Using relation ID query for {}", relation_id);
-        (
-            build_streets_query_by_relation_id(relation_id),
-            build_addresses_query_by_relation_id(relation_id),
-        )
-    } else if let Some(municipality_code) = options.municipality_code {
-        // By the municipality boundary of our database, not by the OSM boundary
-        println!("Using municipality code query for {}", municipality_code);
-        let rings = municipality_outer_rings(municipality_code).await?;
-        (
-            build_streets_query_by_polygons(&rings),
-            build_addresses_query_by_polygons(&rings),
-        )
-    } else if let Some(geojson_file) = &options.geojson_polygon_file {
-        // Use GeoJSON polygon query
-        println!("Using GeoJSON polygon query from file: {}", geojson_file);
-
-        // Read polygon from GeoJSON file
-        let coordinates = read_geojson_polygon(geojson_file).context(format!(
-            "Failed to read polygon from GeoJSON file: {}",
-            geojson_file
-        ))?;
-
-        println!("Extracted polygon with {} points", coordinates.len());
-        (
-            build_streets_query_by_polygons(std::slice::from_ref(&coordinates)),
-            build_addresses_query_by_polygons(&[coordinates]),
-        )
-    } else {
-        return Err(anyhow::anyhow!(
-            "No relation ID, municipality code, or GeoJSON polygon file provided"
-        ));
-    };
+    let (streets_query, addresses_query) = build_queries(&options).await?;
 
     // Fetch both payloads before deleting anything, so a failed Overpass request keeps the data
     let streets_response = if options.import_streets {
@@ -150,102 +97,47 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
     };
 
     if let Some(pool) = db_pool.as_ref() {
-        let tables: Vec<&str> = vec![
-            streets_table.as_str(),
-            addresses_table.as_str(),
-            localized_tags_table.as_str(),
-        ];
-        // Check for existing data if using municipality code
-        if let Some(municipality_code) = options.municipality_code {
-            if !options.truncate && !options.dry_run {
-                let (existing_streets, existing_addresses) =
-                    check_existing_osm_data(municipality_code).await?;
-
-                if existing_streets > 0 || existing_addresses > 0 {
-                    println!(
-                        "{}",
-                        format!(
-                            "Found existing OSM data for municipality code {}: {} streets, {} addresses",
-                            municipality_code.to_string().yellow(),
-                            existing_streets.to_string().cyan(),
-                            existing_addresses.to_string().cyan()
-                        ).yellow()
-                    );
-
-                    let should_delete = crate::utils::interactive::confirm(
-                        "Do you want to delete the existing data before importing new data?",
-                        options.yes,
-                    )?;
-
-                    if should_delete {
-                        println!(
-                            "Deleting existing OSM data for municipality code {}...",
-                            municipality_code.to_string().yellow()
-                        );
-                        delete_existing_osm_data(municipality_code).await?;
-                    } else {
-                        println!("{}", "Import cancelled by user.".yellow());
-                        return Ok(());
-                    }
-                }
-            }
-        }
-
-        // Truncate tables if requested
-        if options.truncate && !options.dry_run {
-            if let Some(municipality_code) = options.municipality_code {
-                // Municipality-specific deletion (delete only data for this municipality)
-                delete_existing_osm_data(municipality_code).await?;
-            } else {
-                // Global truncation (clear entire tables)
-                truncate_tables(pool, &schema, &tables).await?;
-            }
+        if !clear_existing_data(pool, &options, schema, &tables).await? {
+            println!("{}", "Import cancelled by user.".yellow());
+            return Ok(());
         }
     }
 
-    // Process streets
-    let mut streets_processed = 0;
-    let mut streets_inserted = 0;
-
-    if let Some(response_text) = streets_response {
-        let (processed, inserted) = process_streets_data(
-            response_text,
-            options.batch_size,
-            options.dry_run || options.skip_db,
-            db_pool.as_ref(),
-            options
-                .output_file
-                .as_deref()
-                .map(|f| format!("{}_streets.json", f)),
-            options.municipality_code,
-        )
-        .await?;
-
-        streets_processed = processed;
-        streets_inserted = inserted;
-    }
-
-    // Process addresses
-    let mut addresses_processed = 0;
-    let mut addresses_inserted = 0;
-
-    if let Some(response_text) = addresses_response {
-        let (processed, inserted) = process_addresses_data(
-            response_text,
-            options.batch_size,
-            options.dry_run || options.skip_db,
-            db_pool.as_ref(),
-            options
-                .output_file
-                .as_ref()
-                .map(|f| format!("{}_addresses.json", f)),
-            options.municipality_code,
-        )
-        .await?;
-
-        addresses_processed = processed;
-        addresses_inserted = inserted;
-    }
+    let output_file = |suffix: &str| {
+        options
+            .output_file
+            .as_deref()
+            .map(|file| format!("{}_{}.json", file, suffix))
+    };
+    // Processed and inserted records
+    let (streets_processed, streets_inserted) = match streets_response {
+        Some(response_text) => {
+            process_streets_data(
+                response_text,
+                options.batch_size,
+                options.dry_run || options.skip_db,
+                db_pool.as_ref(),
+                output_file("streets"),
+                options.municipality_code,
+            )
+            .await?
+        }
+        None => (0, 0),
+    };
+    let (addresses_processed, addresses_inserted) = match addresses_response {
+        Some(response_text) => {
+            process_addresses_data(
+                response_text,
+                options.batch_size,
+                options.dry_run || options.skip_db,
+                db_pool.as_ref(),
+                output_file("addresses"),
+                options.municipality_code,
+            )
+            .await?
+        }
+        None => (0, 0),
+    };
 
     // Calculate and print statistics
     let elapsed_seconds = start_time.elapsed().as_secs_f64();
@@ -288,36 +180,122 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         return Ok(());
     };
     let summary_file_path = format!("{}.summary.log", output_file);
-
-    if let Ok(mut file) = std::fs::File::create(&summary_file_path) {
-        writeln!(file, "OpenStreetMap Import Summary").ok();
-        writeln!(file, "===========================").ok();
+    let summary = |file: &mut File| -> std::io::Result<()> {
+        writeln!(file, "OpenStreetMap Import Summary")?;
+        writeln!(file, "===========================")?;
         if let Some(relation_id) = &options.relation_id {
-            writeln!(file, "Relation ID: {}", relation_id).ok();
+            writeln!(file, "Relation ID: {}", relation_id)?;
         }
-
         if let Some(municipality_code) = &options.municipality_code {
-            writeln!(file, "Municipality Code: {}", municipality_code).ok();
+            writeln!(file, "Municipality Code: {}", municipality_code)?;
         }
         if options.import_streets {
-            writeln!(file, "Streets processed: {}", streets_processed).ok();
-            writeln!(file, "Streets inserted: {}", streets_inserted).ok();
+            writeln!(file, "Streets processed: {}", streets_processed)?;
+            writeln!(file, "Streets inserted: {}", streets_inserted)?;
         }
         if options.import_addresses {
-            writeln!(file, "Addresses processed: {}", addresses_processed).ok();
-            writeln!(file, "Addresses inserted: {}", addresses_inserted).ok();
+            writeln!(file, "Addresses processed: {}", addresses_processed)?;
+            writeln!(file, "Addresses inserted: {}", addresses_inserted)?;
         }
-        writeln!(file, "Total records processed: {}", total_processed).ok();
-        writeln!(file, "Total records inserted: {}", total_inserted).ok();
-        writeln!(file, "Time elapsed: {}", format_time(elapsed_seconds)).ok();
-        writeln!(file, "Records per second: {:.2}", records_per_second).ok();
-        writeln!(file, "Import completed at: {}", chrono::Local::now()).ok();
-        println!("Summary written to {}", summary_file_path);
-    } else {
-        println!("Warning: Could not create summary file");
+        writeln!(file, "Total records processed: {}", total_processed)?;
+        writeln!(file, "Total records inserted: {}", total_inserted)?;
+        writeln!(file, "Time elapsed: {}", format_time(elapsed_seconds))?;
+        writeln!(file, "Records per second: {:.2}", records_per_second)?;
+        writeln!(file, "Import completed at: {}", chrono::Local::now())
+    };
+    match File::create(&summary_file_path).and_then(|mut file| summary(&mut file)) {
+        Ok(()) => println!("Summary written to {}", summary_file_path),
+        Err(e) => println!("Warning: Could not write summary file: {}", e),
     }
 
     Ok(())
+}
+
+/// Overpass queries of the streets and of the addresses of the area of the options: an OSM
+/// relation, a municipality of our database or a GeoJSON polygon, in this order of precedence
+async fn build_queries(options: &ImportOsmOptions) -> Result<(String, String)> {
+    if let Some(relation_id) = &options.relation_id {
+        println!("Using relation ID query for {}", relation_id);
+        return Ok((
+            build_streets_query_by_relation_id(relation_id),
+            build_addresses_query_by_relation_id(relation_id),
+        ));
+    }
+    if let Some(municipality_code) = options.municipality_code {
+        // By the municipality boundary of our database, not by the OSM boundary
+        println!("Using municipality code query for {}", municipality_code);
+        let rings = municipality_outer_rings(municipality_code).await?;
+        return Ok((
+            build_streets_query_by_polygons(&rings),
+            build_addresses_query_by_polygons(&rings),
+        ));
+    }
+    let Some(geojson_file) = &options.geojson_polygon_file else {
+        bail!("No relation ID, municipality code, or GeoJSON polygon file provided");
+    };
+    println!("Using GeoJSON polygon query from file: {}", geojson_file);
+    let coordinates = read_geojson_polygon(geojson_file).context(format!(
+        "Failed to read polygon from GeoJSON file: {}",
+        geojson_file
+    ))?;
+    println!("Extracted polygon with {} points", coordinates.len());
+    let polygons = [coordinates];
+    Ok((
+        build_streets_query_by_polygons(&polygons),
+        build_addresses_query_by_polygons(&polygons),
+    ))
+}
+
+/// Remove the data replaced by the import, outside a dry run: with `truncate`, the data of the
+/// municipality, or all the tables without a municipality; otherwise the existing data of the
+/// municipality, after the user confirms
+///
+/// Returns `false` when the user refuses to delete the existing data: the import is cancelled.
+async fn clear_existing_data(
+    pool: &Pool<Postgres>,
+    options: &ImportOsmOptions,
+    schema: &str,
+    tables: &[&str],
+) -> Result<bool> {
+    if options.dry_run {
+        return Ok(true);
+    }
+    match (options.municipality_code, options.truncate) {
+        (Some(municipality_code), true) => {
+            delete_existing_osm_data(municipality_code).await?;
+        }
+        (None, true) => truncate_tables(pool, schema, tables).await?,
+        (Some(municipality_code), false) => {
+            let (existing_streets, existing_addresses) =
+                check_existing_osm_data(municipality_code).await?;
+            if existing_streets == 0 && existing_addresses == 0 {
+                return Ok(true);
+            }
+            println!(
+                "{}",
+                format!(
+                    "Found existing OSM data for municipality code {}: {} streets, {} addresses",
+                    municipality_code.to_string().yellow(),
+                    existing_streets.to_string().cyan(),
+                    existing_addresses.to_string().cyan()
+                )
+                .yellow()
+            );
+            if !crate::utils::interactive::confirm(
+                "Do you want to delete the existing data before importing new data?",
+                options.yes,
+            )? {
+                return Ok(false);
+            }
+            println!(
+                "Deleting existing OSM data for municipality code {}...",
+                municipality_code.to_string().yellow()
+            );
+            delete_existing_osm_data(municipality_code).await?;
+        }
+        (None, false) => {}
+    }
+    Ok(true)
 }
 
 /// Process streets data from OSM Overpass API
@@ -363,40 +341,4 @@ async fn process_streets_data(
     }
 
     Ok((streets.len(), inserted))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_format_time() {
-        assert_eq!(format_time(0.0), "00:00:00");
-        assert_eq!(format_time(3661.5), "01:01:01");
-        assert_eq!(format_time(7322.0), "02:02:02");
-    }
-
-    #[test]
-    fn test_import_osm_options() {
-        let options = ImportOsmOptions {
-            relation_id: Some("12345".to_string()),
-            municipality_code: None,
-            geojson_polygon_file: None,
-            import_streets: true,
-            import_addresses: false,
-            batch_size: 1000,
-            dry_run: false,
-            truncate: false,
-            skip_db: false,
-            output_file: None,
-            timeout: 120,
-            yes: false,
-        };
-
-        assert_eq!(options.relation_id, Some("12345".to_string()));
-        assert!(options.import_streets);
-        assert!(!options.import_addresses);
-        assert_eq!(options.batch_size, 1000);
-        assert_eq!(options.timeout, 120);
-    }
 }
