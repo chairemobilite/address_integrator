@@ -97,3 +97,26 @@ lues par le code (échantillonnage d'enquête?).
 À découper seulement si on y travaille: `shared/src/config.rs` (858 lignes avant les tests),
 `utils/canada_post.rs` (environ 780), `combined/matched_addresses.rs` (711),
 `street_validation/actions/menu.rs` (710), `frontend/src/components/CombinedStreets.tsx` (786).
+
+### 5.7 Doublons de code et lisibilité
+
+Fait: une seule recherche de rue dans le validateur de rues (filtrée ou non), une fonction pour
+recharger les rues à parcourir, `CombinedStreetGroup::status_labels` et les raisons d'ignorer en
+constantes, un seul résultat d'adresse trouvée dans `survey_address_matcher.rs`, les imports ODA et
+Odonymie Québec qui réutilisent `import_common.rs`, un import générique des deux fichiers d'Odonymie
+Québec (`OdonymTable`, comme `DgeqCsvTable`). Méthode: blocs de 8 lignes identiques (normalisées)
+présents à plusieurs endroits.
+
+À décider:
+
+- `streets_crud.rs`: l'insertion et la mise à jour d'une rue combinée lient les mêmes 40 champs dans
+  deux ordres différents; la mise à jour garde les valeurs existantes (`COALESCE`, `CASE`). Une liste
+  unique de colonnes (nom, valeur, règle de mise à jour) les remplacerait, mais touche le SQL central.
+- Fonctions de plus de 250 lignes, toutes dans les CLI: `run_street_validator_cli`, `import_dgeq`,
+  `iterate_for_validation`, `process_custom_street_edit_action`, `fetch_all_streets_from_sources`,
+  `import_osm`, `run_address_validator_cli`. Le validateur de rues en CLI est-il encore utilisé, la
+  validation se faisant dans l'interface?
+- `parse_street` (235 lignes): des `unwrap` après des `is_some`, à remplacer par des `if let`.
+- `db/*/connection.rs`: un `OnceCell` et une fonction par table; une fonction commune
+  (`table_name(cell, variable, défaut)`) les raccourcirait.
+- Les dix `knexfile.ts` répètent la même connexion (base de test ou non).
