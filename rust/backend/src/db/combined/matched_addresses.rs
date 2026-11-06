@@ -608,7 +608,13 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
     .bind(civics)
     .fetch_all(&get_shared_pool(None).await)
     .await?;
-    let names = rows.iter().map(|r| r.get::<String, _>("name")).collect();
+    let names: HashSet<String> = rows.iter().map(|r| r.get::<String, _>("name")).collect();
+    // Parsing a street name is costly: one key per distinct name, not per address
+    let keys: HashMap<&String, String> = names
+        .iter()
+        .map(|name| (name, street_key(name, code)))
+        .collect();
+    let key_of = |r: &sqlx::postgres::PgRow| keys[&r.get::<String, _>("name")].clone();
     let mut points = RqaPoints::new();
     let mut units = RqaUnits::new();
     let mut horizontal_units = RqaHorizontalUnits::new();
@@ -616,24 +622,18 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
     let mut keys_by_unit = KeysByUnit::new();
     for r in &rows {
         if let Some(matricule) = r.get::<Option<String>, _>("matricule") {
-            let key = street_key(&r.get::<String, _>("name"), code);
-            let keys = keys_by_unit.entry((matricule, r.get("civic"))).or_default();
-            if !keys.contains(&key) {
-                keys.push(key);
+            let key = key_of(r);
+            let unit_keys = keys_by_unit.entry((matricule, r.get("civic"))).or_default();
+            if !unit_keys.contains(&key) {
+                unit_keys.push(key);
             }
         }
         if r.get("to_validate") {
-            to_validate.insert((
-                street_key(&r.get::<String, _>("name"), code),
-                r.get("civic"),
-            ));
+            to_validate.insert((key_of(r), r.get("civic")));
         }
         let lon_lat: (Option<f64>, Option<f64>) = (r.get("lon"), r.get("lat"));
         if let Some(unit) = r.get::<Option<String>, _>("unit") {
-            let key = (
-                street_key(&r.get::<String, _>("name"), code),
-                r.get("civic"),
-            );
+            let key = (key_of(r), r.get("civic"));
             match (r.get::<Option<bool>, _>("horizontal"), lon_lat) {
                 (Some(true), (Some(lon), Some(lat))) => horizontal_units
                     .entry(key)
@@ -643,17 +643,14 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
             }
         }
         if let (Some(lon), Some(lat)) = lon_lat {
-            let key = (
-                street_key(&r.get::<String, _>("name"), code),
-                r.get("civic"),
-            );
+            let key = (key_of(r), r.get("civic"));
             points.entry(key).or_insert((lon, lat));
         }
     }
     let addresses = rows
         .iter()
         .map(|r| KeyedAddress {
-            keys: vec![street_key(&r.get::<String, _>("name"), code)],
+            keys: vec![key_of(r)],
             civic: r.get("civic"),
             simple: r.get("simple"),
         })
@@ -698,10 +695,16 @@ async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<Vec<KeyedAddress>> 
     .bind(civics)
     .fetch_all(&get_shared_pool(None).await)
     .await?;
+    // Parsing a street name is costly: one key per distinct name, not per address
+    let mut keys: HashMap<String, String> = HashMap::new();
+    for r in &rows {
+        keys.entry(r.get("name"))
+            .or_insert_with_key(|name| street_key(name, code));
+    }
     Ok(rows
         .iter()
         .map(|r| KeyedAddress {
-            keys: vec![street_key(&r.get::<String, _>("name"), code)],
+            keys: vec![keys[&r.get::<String, _>("name")].clone()],
             civic: r.get("civic"),
             simple: r.get("simple"),
         })
