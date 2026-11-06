@@ -14,6 +14,7 @@ use crate::cli::osm::overpass_queries::{
     build_addresses_query_by_relation_id, build_streets_query_by_relation_id,
 };
 use crate::db::get_shared_pool;
+use crate::db::openstreetmap::buildings_import::replace_osm_buildings;
 use crate::db::openstreetmap::connection::{
     get_addresses_table, get_localized_tags_table, get_schema, get_streets_table,
 };
@@ -32,6 +33,8 @@ pub struct ImportOsmOptions {
     pub geojson_polygon_file: Option<String>, // Path to a GeoJSON file containing a polygon
     pub import_streets: bool,
     pub import_addresses: bool,
+    /// Replace the buildings of the municipality (see `replace_osm_buildings`), with `municipality_code`
+    pub import_buildings: bool,
     pub batch_size: usize,
     pub dry_run: bool,
     pub truncate: bool,
@@ -52,6 +55,9 @@ pub struct ImportOsmOptions {
 /// The Overpass API URL can be configured by setting the OVERPASS_API_URL
 /// environment variable. If not set, it defaults to https://overpass-api.de/api/interpreter
 pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
+    if options.import_buildings && options.municipality_code.is_none() {
+        bail!("The buildings are imported by municipality: --buildings needs --municipality-code");
+    }
     let schema = get_schema();
     let tables = [
         get_streets_table(),
@@ -138,6 +144,9 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         }
         None => (0, 0),
     };
+    if options.import_buildings {
+        import_buildings(&options).await?;
+    }
 
     // Calculate and print statistics
     let elapsed_seconds = start_time.elapsed().as_secs_f64();
@@ -208,6 +217,21 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         Err(e) => println!("Warning: Could not write summary file: {}", e),
     }
 
+    Ok(())
+}
+
+/// Download and replace the buildings of the municipality, skipped in a dry run or without database
+async fn import_buildings(options: &ImportOsmOptions) -> Result<()> {
+    if options.dry_run || options.skip_db {
+        println!("Buildings skipped: they are only imported in the database");
+        return Ok(());
+    }
+    let municipality_code = options
+        .municipality_code
+        .context("The buildings are imported by municipality")?;
+    println!("Fetching OpenStreetMap buildings data...");
+    let stored = replace_osm_buildings(municipality_code).await?;
+    println!("Buildings: {} stored", stored.to_string().cyan());
     Ok(())
 }
 

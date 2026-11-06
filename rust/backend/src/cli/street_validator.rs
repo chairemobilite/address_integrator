@@ -233,6 +233,7 @@ async fn import_osm_if_asked(municipality_code: i32) -> Result<bool> {
         geojson_polygon_file: None,
         import_streets: true,
         import_addresses: true,
+        import_buildings: false,
         batch_size: OSM_IMPORT_BATCH_SIZE,
         dry_run: false,
         truncate: true, // Now uses municipality-specific deletion when municipality_code is provided

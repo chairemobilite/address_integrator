@@ -12,6 +12,13 @@ env_names! {
         "DB_OPENSTREETMAP_TABLE_LOCALIZED_TAGS",
         "openstreetmap_localized_tags"
     );
+    /// Name of the buildings table
+    get_buildings_table = ("DB_OPENSTREETMAP_TABLE_BUILDINGS", "openstreetmap_buildings");
+}
+
+/// Get the full buildings table name with schema prefix
+pub fn get_full_buildings_table() -> String {
+    qualified_table(get_schema(), get_buildings_table())
 }
 
 /// Get the full streets table name with schema prefix

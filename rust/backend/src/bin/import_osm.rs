@@ -25,6 +25,10 @@ struct Cli {
     #[clap(long)]
     addresses: bool,
 
+    /// Import the buildings, with their entrance nodes (needs --municipality-code)
+    #[clap(long)]
+    buildings: bool,
+
     /// Number of records to insert at once
     #[clap(long, default_value = "1000")]
     batch_size: usize,
@@ -60,10 +64,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args = Cli::parse();
 
     // At least one import type must be specified
-    if !args.streets && !args.addresses {
+    if !args.streets && !args.addresses && !args.buildings {
         eprintln!(
             "{}",
-            "Error: You must specify at least one of --streets or --addresses".red()
+            "Error: You must specify at least one of --streets, --addresses or --buildings".red()
         );
         std::process::exit(1);
     }
@@ -87,6 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         geojson_polygon_file: args.geojson_polygon_file,
         import_streets: args.streets,
         import_addresses: args.addresses,
+        import_buildings: args.buildings,
         batch_size: args.batch_size,
         dry_run: args.dry_run,
         truncate: args.truncate,

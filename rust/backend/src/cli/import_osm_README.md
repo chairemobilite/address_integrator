@@ -35,6 +35,8 @@ Or directly after installation:
 - `--geojson-polygon-file <file>`: Path to a GeoJSON file containing a polygon for the area to import
 - `--streets`: Import streets data
 - `--addresses`: Import addresses data
+- `--buildings`: Replace the buildings of the municipality (with `--municipality-code`), with the number of entrance nodes on their outline; each building is kept in the municipality containing the mean of its outline points. Not run with `--dry-run`
+- The streets, addresses and buildings are each deleted only when imported: `--addresses` alone keeps the streets
 - `--batch-size <number>`: Number of records to insert in a batch (default: 1000)
 - `--dry-run`: Run without inserting data into the database
 - `--truncate`: Truncate the tables before inserting data
@@ -167,6 +169,18 @@ The OpenStreetMap addresses table stores the OSM nodes, ways and relations with 
 - `plot`: Plot identifier
 - `block_number`: Block number
 - `geog`: Geography in WKT format (POINT)
+
+### Buildings Table
+
+The OpenStreetMap buildings table stores the building ways (`building=*`) of the municipality. An address within a building having an entrance is placed on the entrance in the iD editor; otherwise it is added as a node.
+
+- `osm_id`: Unique OSM identifier (`way/*`)
+- `element_type`: Type of OSM element (way)
+- `element_id`: Numeric ID of the way
+- `municipality_code`: Municipality containing the building
+- `building`: Value of the `building` tag
+- `entrance_count`: Nodes of the outline tagged `entrance` or `routing:entrance`
+- `geog`: Outline (MultiPolygon)
 
 ### Localized Tags Table
 

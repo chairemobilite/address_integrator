@@ -30,6 +30,7 @@ pub mod dgeq {
     pub mod queries;
 }
 pub mod openstreetmap {
+    pub mod buildings_import;
     pub mod connection;
     pub mod municipality_polygon;
     pub mod named_streets;
