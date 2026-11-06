@@ -1,6 +1,7 @@
 //! RQA addresses of the map: street keys, units and points
 
 use super::*;
+use shared::utils::format_postal_code_with_space;
 
 /// (longitude, latitude) of a RQA address, by street key and civic number
 pub(in crate::db::combined) type RqaPoints = HashMap<(String, i32), (f64, f64)>;
@@ -13,6 +14,10 @@ pub(in crate::db::combined) type RqaUnits = HashMap<(String, i32), Vec<String>>;
 pub(in crate::db::combined) type RqaHorizontalUnits =
     HashMap<(String, i32), Vec<(String, f64, f64)>>;
 
+/// RQA postal codes, with a space, sorted, by street key and civic number (several for the units of some
+/// buildings)
+pub(in crate::db::combined) type RqaPostalCodes = HashMap<(String, i32), Vec<String>>;
+
 /// Current RQA addresses of a municipality, see `rqa_addresses`
 pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) addresses: Vec<KeyedAddress>,
@@ -23,6 +28,7 @@ pub(in crate::db::combined) struct RqaAddresses {
     /// property registry point
     pub(in crate::db::combined) units: RqaUnits,
     pub(in crate::db::combined) horizontal_units: RqaHorizontalUnits,
+    pub(in crate::db::combined) postal_codes: RqaPostalCodes,
     /// Those with an invalid civic suffix to validate (see `corrected_units`)
     pub(in crate::db::combined) to_validate: ToValidate,
     /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
@@ -94,7 +100,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
-         matricule_unite_evaluation AS matricule \
+         matricule_unite_evaluation AS matricule, NULLIF(code_postal, '') AS postal_code \
          FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
          AND {decision} <> 'ignore'",
@@ -118,6 +124,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
     let mut points = RqaPoints::new();
     let mut units = RqaUnits::new();
     let mut horizontal_units = RqaHorizontalUnits::new();
+    let mut postal_codes = RqaPostalCodes::new();
     let mut to_validate = ToValidate::new();
     let mut keys_by_unit = KeysByUnit::new();
     for r in &rows {
@@ -127,6 +134,12 @@ pub(in crate::db::combined) async fn rqa_addresses(
             if !unit_keys.contains(&key) {
                 unit_keys.push(key);
             }
+        }
+        if let Some(postal_code) = r.get::<Option<String>, _>("postal_code") {
+            postal_codes
+                .entry((key_of(r), r.get("civic")))
+                .or_default()
+                .push(format_postal_code_with_space(&postal_code));
         }
         if r.get("to_validate") {
             to_validate.insert((key_of(r), r.get("civic")));
@@ -156,12 +169,17 @@ pub(in crate::db::combined) async fn rqa_addresses(
         })
         .collect();
     units.values_mut().for_each(sort_units);
+    postal_codes.values_mut().for_each(|codes| {
+        codes.sort();
+        codes.dedup();
+    });
     Ok(RqaAddresses {
         addresses,
         names,
         points,
         units,
         horizontal_units,
+        postal_codes,
         to_validate,
         keys_by_unit,
     })

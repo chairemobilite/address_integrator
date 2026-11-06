@@ -35,8 +35,8 @@ mod pr;
 mod rqa;
 
 use osm::{
-    in_buildings_with_entrance, osm_addresses, osm_match, OsmMatch, MAX_OSM_DISTANCE_M,
-    MAX_OTHER_SECTION_DISTANCE_M,
+    in_buildings_with_entrance, osm_addresses, osm_match, osm_tag_differences, OsmMatch,
+    MAX_OSM_DISTANCE_M, MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::address_label;
 pub(super) use pr::{pr_addresses, pr_keys, Area};
@@ -143,7 +143,9 @@ fn match_address(
 /// also has its OSM address with the same civic number and street, its entrance when it has one (`osm_id`,
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
-/// `presente` within `MAX_OSM_DISTANCE_M`, `a_corriger` farther, `autre_section` when only on
+/// `presente` within `MAX_OSM_DISTANCE_M` with the whole address, `a_completer` within it with a missing address tag
+/// (`osm_tags_manquants`) or another postal code (`osm_code_postal`) than those of the RQA (`code_postal`, see
+/// `osm_tag_differences`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
@@ -170,6 +172,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             points: rqa_points,
             units: rqa_units,
             horizontal_units,
+            postal_codes,
             to_validate: rqa_to_validate,
             keys_by_unit,
         } = rqa_addresses(code, &civics).await?;
@@ -295,6 +298,10 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     .map(|other| other.closest())
                     .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M)
             };
+            let codes = postal_codes
+                .get(&(key.clone(), address.civic))
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             // Ids of the OSM points with the address, without entrance: to correct in OSM
             let mut duplicate_ids: Vec<&String> = Vec::new();
             let (osm_status, in_osm) = match in_osm {
@@ -303,8 +310,14 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
                     ("doublon_osm", None)
                 }
-                Some(OsmMatch::Found(found)) if found.1 <= MAX_OSM_DISTANCE_M => {
+                Some(OsmMatch::Found(found))
+                    if found.1 <= MAX_OSM_DISTANCE_M
+                        && osm_tag_differences(found.0, codes).is_empty() =>
+                {
                     ("presente", Some(found))
+                }
+                Some(OsmMatch::Found(found)) if found.1 <= MAX_OSM_DISTANCE_M => {
+                    ("a_completer", Some(found))
                 }
                 Some(OsmMatch::Found(found)) => ("a_corriger", Some(found)),
                 None => match on_other_section() {
@@ -315,6 +328,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     }
                 },
             };
+            let differences = in_osm
+                .map(|(osm, _)| osm_tag_differences(osm, codes))
+                .unwrap_or_default();
             features.push(json!({
                 "type": "Feature",
                 "properties": {
@@ -335,6 +351,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "osm_entree": in_osm.map(|(osm, _)| osm.entrance),
                     "osm_doublons": (!duplicate_ids.is_empty()).then_some(duplicate_ids),
                     "distance_osm_m": in_osm.map(|(_, distance)| (distance * 10.0).round() / 10.0),
+                    "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
+                    "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
+                    "osm_code_postal": differences.other_postcode,
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
             }));

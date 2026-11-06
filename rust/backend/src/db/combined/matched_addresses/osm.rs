@@ -2,6 +2,7 @@
 
 use super::*;
 use shared::types::address_validation::distance_meters;
+use shared::utils::format_postal_code_with_space;
 
 use crate::db::openstreetmap::connection::{
     get_full_addresses_table as get_full_osm_addresses_table, get_full_buildings_table,
@@ -28,6 +29,10 @@ pub(super) struct OsmAddress {
     pub(super) entrance: bool,
     /// `addr:unit`
     pub(super) unit: Option<String>,
+    /// `addr:postcode`
+    pub(super) postcode: Option<String>,
+    /// `addr:city`
+    pub(super) city: Option<String>,
     pub(super) lon: f64,
     pub(super) lat: f64,
 }
@@ -55,7 +60,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     let rows = sqlx::query(&format!(
         "SELECT a.osm_id, a.element_type, COALESCE(s.street_name, a.street) AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
-         ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat FROM {addresses} a \
+         NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat FROM {addresses} a \
          LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(s.official_name, ''), s.name) AS street_name \
              FROM {streets} s WHERE s.municipality_code = a.municipality_code AND s.name = a.street \
              ORDER BY s.geog <-> a.geog LIMIT 1) s ON true \
@@ -97,6 +102,8 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
                     element_type: r.get("element_type"),
                     entrance: r.get("entrance"),
                     unit: r.get("unit"),
+                    postcode: r.get("postcode"),
+                    city: r.get("city"),
                     lon: r.get("lon"),
                     lat: r.get("lat"),
                 });
@@ -177,6 +184,47 @@ pub(super) fn osm_match(
     )))
 }
 
+/// Differences of the address tags of an OSM address with its combined address, see `osm_tag_differences`
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct OsmTagDifferences<'a> {
+    /// Address tags missing in OSM, besides `addr:housenumber` and `addr:street` with which the OSM address
+    /// is matched
+    pub(super) missing: Vec<&'static str>,
+    /// `addr:postcode`, when it is not one of the postal codes of the combined address
+    pub(super) other_postcode: Option<&'a str>,
+}
+
+impl OsmTagDifferences<'_> {
+    /// Whether the OSM address has the whole combined address
+    pub(super) fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.other_postcode.is_none()
+    }
+}
+
+/// Differences of the address tags of an OSM address with its combined address: the OSM address must have its
+/// postal code and city, the postal code being one of those of the combined address (the spaces and case are
+/// ignored); without postal code in the combined address, only its presence is checked
+///
+/// * `osm` - OSM address matched with the combined address
+/// * `postal_codes` - Postal codes of the combined address, with a space
+pub(super) fn osm_tag_differences<'a>(
+    osm: &'a OsmAddress,
+    postal_codes: &[String],
+) -> OsmTagDifferences<'a> {
+    let missing = [("addr:postcode", &osm.postcode), ("addr:city", &osm.city)]
+        .into_iter()
+        .filter(|(_, value)| value.is_none())
+        .map(|(tag, _)| tag)
+        .collect();
+    let other_postcode = osm.postcode.as_deref().filter(|postcode| {
+        !postal_codes.is_empty() && !postal_codes.contains(&format_postal_code_with_space(postcode))
+    });
+    OsmTagDifferences {
+        missing,
+        other_postcode,
+    }
+}
+
 /// Whether each `(lon, lat)` point is within `BUILDING_BUFFER_M` of an OSM building having an entrance
 ///
 /// * `points` - Points of the combined addresses not in OSM
@@ -211,6 +259,8 @@ mod tests {
             element_type: "node".to_string(),
             entrance,
             unit: unit.map(str::to_string),
+            postcode: None,
+            city: None,
             lon,
             lat: 47.0,
         };
@@ -270,5 +320,76 @@ mod tests {
             assert_eq!(found, expected, "{label}");
         }
         assert!(osm_match(None, (-61.0, 47.0)).is_none());
+    }
+
+    #[test]
+    fn test_osm_tag_differences() {
+        let codes = ["G4T 6A8".to_string(), "G4T 6A9".to_string()];
+        let city = Some("Grosse-Île");
+        // (case, addr:postcode, addr:city, with the combined postal codes, missing tags, other postcode)
+        let cases = [
+            ("complete", Some("G4T 6A8"), city, true, vec![], None),
+            (
+                "without space, lowercase",
+                Some("g4t6a9"),
+                city,
+                true,
+                vec![],
+                None,
+            ),
+            (
+                "other postal code",
+                Some("G4T 6B5"),
+                city,
+                true,
+                vec![],
+                Some("G4T 6B5"),
+            ),
+            (
+                "missing tags",
+                None,
+                None,
+                true,
+                vec!["addr:postcode", "addr:city"],
+                None,
+            ),
+            (
+                "no combined postal code",
+                Some("G4T 6B5"),
+                city,
+                false,
+                vec![],
+                None,
+            ),
+            (
+                "no combined postal code, missing",
+                None,
+                city,
+                false,
+                vec!["addr:postcode"],
+                None,
+            ),
+        ];
+        for (label, postcode, city, with_codes, missing, other_postcode) in cases {
+            let osm = OsmAddress {
+                osm_id: "node/1".to_string(),
+                element_type: "node".to_string(),
+                entrance: false,
+                unit: None,
+                postcode: postcode.map(str::to_string),
+                city: city.map(str::to_string),
+                lon: -61.0,
+                lat: 47.0,
+            };
+            let postal_codes = if with_codes { &codes[..] } else { &[] };
+            assert_eq!(
+                osm_tag_differences(&osm, postal_codes),
+                OsmTagDifferences {
+                    missing,
+                    other_postcode
+                },
+                "{label}"
+            );
+        }
     }
 }
