@@ -58,22 +58,19 @@ chercher chaque `pub fn` nommée nulle part ailleurs que dans sa définition, pu
 les fonctions privées devenues mortes en cascade.
 
 TODO restants: `canada_post.rs` (le cache ne reçoit pas le résultat final de la validation),
-`street_validation/models.rs` (coordonnées des autres sources), `property_registry/connection.rs`
-(test qui ne peut pas tester le `OnceCell`, voir 5.2).
+`street_validation/models.rs` (coordonnées des autres sources).
 
 ### 5.2 Tests sans valeur
 
-Les tests des `db/*/connection.rs` (environ 500 lignes) vérifient que `config::get_env_value` renvoie
-la variable qu'ils viennent de poser; les getters, mémorisés dans un `OnceCell`, ne sont jamais
-testés. À supprimer, `get_env_value` étant testé une fois dans `shared`.
+Fait: les tests des `db/*/connection.rs`, qui ne vérifiaient que `config::get_env_value` (déjà testé
+dans `shared`) ou des littéraux, sont retirés.
 
 ### 5.3 Doublons
 
-- `deserialize_optional_point` (3 copies) et `serialize_optional_point` (2) dans `shared/src/types`:
-  un module commun
-- `combine_data_manager::clear_all_street_statuses` n'ajoute qu'un `println!` à la fonction du même
-  nom de `street_status_queries.rs`
-- `get_full_reported_table` dans `quebec_odonyms` et `rqrr`: même motif, à vérifier
+Fait: `deserialize_optional_point` et `serialize_optional_point` sont dans
+`shared/src/types/geojson_point.rs`. Gardés: `combine_data_manager::clear_all_street_statuses` est la
+couche CLI (message affiché) de la requête du même nom, comme les autres `save_*`; les deux
+`get_full_reported_table` désignent des tables distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 5.4 Base de données
 
