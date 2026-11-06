@@ -1,12 +1,15 @@
 //! Address validation CLI - main orchestration
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use colored::*;
 use indicatif::{ProgressBar, ProgressStyle};
+use std::collections::HashSet;
 
 use crate::cli::address_validation::{
     display_municipality_info, display_overall_validation_summary, helpers, rqa_first,
 };
+use crate::cli::street_validation::helpers::{check_start_letter, starts_before};
+use crate::cli::street_validation::input::municipality::select_municipality;
 use crate::db::combined::combined_addresses_queries;
 use crate::db::combined::streets_crud;
 use crate::utils::canada_post::CanadaPostClient;
@@ -23,57 +26,11 @@ pub async fn run_address_validator_cli(
     println!("{}", "======================".cyan());
     println!();
 
-    // Get the municipality to validate
-    let selected_municipality = if let Some(code) = municipality_code {
-        // Use provided municipality code
-        match super::street_validation::input::municipality::get_municipality_by_code_input(code)
-            .await
-        {
-            Ok(municipality) => {
-                println!(
-                    "✅ Using municipality: {} ({})",
-                    municipality.name.green(),
-                    code.to_string().yellow()
-                );
-                municipality
-            }
-            Err(e) => {
-                eprintln!(
-                    "{} Invalid municipality code {}: {}",
-                    "❌".red(),
-                    code.to_string().yellow(),
-                    e.to_string().red()
-                );
-                std::process::exit(1);
-            }
-        }
-    } else {
-        // Ask for municipality interactively
-        match super::street_validation::input::municipality::get_municipality_input().await {
-            Ok(municipality) => municipality,
-            Err(e) => {
-                eprintln!("{} {}", "❌".red(), e.to_string().red());
-                std::process::exit(1);
-            }
-        }
-    };
-
-    // Validate start_at parameter
-    if let Some(start_letter) = start_at {
-        if !start_letter.is_ascii_lowercase() {
-            eprintln!(
-                "{} The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
-                "❌".red(),
-                start_letter
-            );
-            std::process::exit(1);
-        }
-
-        println!(
-            "Starting validation at streets beginning with '{}'",
-            start_letter.to_string().yellow()
-        );
-    }
+    let selected_municipality = select_municipality(municipality_code).await?;
+    check_start_letter(start_at)?;
+    let municipality_code = selected_municipality
+        .code_int
+        .context("The selected municipality has no code")?;
 
     // Display municipality information
     display_municipality_info(
@@ -89,15 +46,13 @@ pub async fn run_address_validator_cli(
     );
     println!();
 
-    // Step 1: Fetch combined streets with "keep" action
+    // Fetch combined streets with "keep" action
     println!(
         "{}",
         "📋 Fetching streets with 'keep' validation action...".yellow()
     );
-    let combined_streets = streets_crud::get_combined_streets_with_keep_action(
-        selected_municipality.code_int.unwrap_or(0),
-    )
-    .await?;
+    let combined_streets =
+        streets_crud::get_combined_streets_with_keep_action(municipality_code).await?;
 
     println!(
         "   {} Found {} streets to validate",
@@ -113,49 +68,17 @@ pub async fn run_address_validator_cli(
         return Ok(());
     }
 
-    // Step 2: Fetch existing high-quality addresses (unless showing all addresses)
-    let existing_high_quality_addresses = if !stop_at_all_addresses {
-        println!(
-            "{}",
-            "📊 Fetching existing high-quality addresses to filter out...".yellow()
-        );
-
-        match combined_addresses_queries::get_existing_high_quality_addresses_for_municipality(
-            selected_municipality.code_int.unwrap_or(0),
-        )
-        .await
-        {
-            Ok(addresses) => {
-                println!(
-                    "   {} Found {} existing high-quality addresses (will be skipped)",
-                    "✓".green(),
-                    addresses.len()
-                );
-                Some(addresses)
-            }
-            Err(e) => {
-                println!(
-                    "   {} Warning: Could not fetch existing addresses ({}), proceeding without filtering",
-                    "⚠️".yellow(),
-                    e
-                );
-                None
-            }
-        }
-    } else {
+    let existing_high_quality_addresses = if stop_at_all_addresses {
         println!(
             "   {} Show-all-addresses mode: Will validate all addresses including existing ones",
             "🔍".cyan()
         );
         None
+    } else {
+        fetch_existing_high_quality_addresses(municipality_code).await
     };
-
     let canada_post_client = if use_canada_post {
-        println!("{}", "🇨🇦 Initializing Canada Post API client...".yellow());
-        let client = CanadaPostClient::new()?;
-        println!("   {} Canada Post client ready", "✓".green());
-        helpers::reset_incomplete_cp_response_count();
-        Some(client)
+        Some(init_canada_post_client()?)
     } else {
         println!(
             "   {} Canada Post skipped (not required for this first slice)",
@@ -163,19 +86,8 @@ pub async fn run_address_validator_cli(
         );
         None
     };
-
-    let pb = if confirm {
-        None
-    } else {
-        let pb = ProgressBar::new(combined_streets.len() as u64);
-        pb.set_style(
-            ProgressStyle::default_bar()
-                .template("{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {pos}/{len} streets ({eta})")
-                .unwrap()
-                .progress_chars("#>-"),
-        );
-        Some(pb)
-    };
+    // The progress bar is shown only without the pause after each street
+    let pb = (!confirm).then(|| streets_progress_bar(combined_streets.len()));
 
     let mut total_addresses = 0;
     let mut total_valid = 0;
@@ -201,15 +113,11 @@ pub async fn run_address_validator_cli(
 
         // Skip streets before start_at letter if specified
         if let Some(start_letter) = start_at {
-            // Get the specific part of the street name to check (similar to street validation)
-            let first_char = if let Some(specific_normalized) = &street.specific_normalized {
-                specific_normalized.chars().next().unwrap_or('z')
-            } else {
-                // Fallback to normalized name if no specific part found
-                street.normalized.chars().next().unwrap_or('z')
-            };
-
-            if first_char < start_letter {
+            if starts_before(
+                street.specific_normalized.as_deref(),
+                &street.normalized,
+                start_letter,
+            ) {
                 if let Some(pb) = &pb {
                     pb.inc(1);
                 }
@@ -246,7 +154,7 @@ pub async fn run_address_validator_cli(
         pb.finish_with_message("Address validation completed!");
     }
 
-    // Step 4: Display overall summary
+    // Display overall summary
     display_overall_validation_summary(
         total_addresses,
         total_valid,
@@ -256,22 +164,82 @@ pub async fn run_address_validator_cli(
 
     let incomplete_count = helpers::get_incomplete_cp_response_count();
     if use_canada_post && incomplete_count > 0 {
-        println!("\n{}", "📊 Canada Post Response Summary".cyan());
-        println!(
-            "   {} {} incomplete Canada Post responses detected (missing municipality/postal info)",
-            "⚠️".yellow(),
-            incomplete_count
-        );
-        println!(
-            "   {} This appears to be a temporary Canada Post API issue affecting ~{:.1}% of responses",
-            "ℹ️".blue(),
-            (incomplete_count as f64 / total_addresses as f64) * 100.0
-        );
-        println!(
-            "   {} The responses still contain street addresses, just missing description details",
-            "ℹ️".blue()
-        );
+        print_incomplete_canada_post_responses(incomplete_count, total_addresses);
     }
 
     Ok(())
+}
+
+/// Existing high-quality addresses of the municipality, skipped by the validation; `None`, after a
+/// warning, when they cannot be fetched
+async fn fetch_existing_high_quality_addresses(municipality_code: i32) -> Option<HashSet<String>> {
+    println!(
+        "{}",
+        "📊 Fetching existing high-quality addresses to filter out...".yellow()
+    );
+    match combined_addresses_queries::get_existing_high_quality_addresses_for_municipality(
+        municipality_code,
+    )
+    .await
+    {
+        Ok(addresses) => {
+            println!(
+                "   {} Found {} existing high-quality addresses (will be skipped)",
+                "✓".green(),
+                addresses.len()
+            );
+            Some(addresses)
+        }
+        Err(e) => {
+            println!(
+                "   {} Warning: Could not fetch existing addresses ({}), proceeding without filtering",
+                "⚠️".yellow(),
+                e
+            );
+            None
+        }
+    }
+}
+
+/// Canada Post client, with the count of incomplete responses reset
+fn init_canada_post_client() -> Result<CanadaPostClient> {
+    println!("{}", "🇨🇦 Initializing Canada Post API client...".yellow());
+    let client = CanadaPostClient::new()?;
+    println!("   {} Canada Post client ready", "✓".green());
+    helpers::reset_incomplete_cp_response_count();
+    Ok(client)
+}
+
+/// Progress bar of the validated streets
+fn streets_progress_bar(streets_count: usize) -> ProgressBar {
+    let pb = ProgressBar::new(streets_count as u64);
+    pb.set_style(
+        ProgressStyle::default_bar()
+            .template("{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {pos}/{len} streets ({eta})")
+            .unwrap()
+            .progress_chars("#>-"),
+    );
+    pb
+}
+
+/// Print the number of Canada Post responses without municipality or postal information
+///
+/// * `incomplete_count` - Incomplete responses
+/// * `total_addresses` - Addresses sent to Canada Post
+fn print_incomplete_canada_post_responses(incomplete_count: usize, total_addresses: usize) {
+    println!("\n{}", "📊 Canada Post Response Summary".cyan());
+    println!(
+        "   {} {} incomplete Canada Post responses detected (missing municipality/postal info)",
+        "⚠️".yellow(),
+        incomplete_count
+    );
+    println!(
+        "   {} This appears to be a temporary Canada Post API issue affecting ~{:.1}% of responses",
+        "ℹ️".blue(),
+        (incomplete_count as f64 / total_addresses as f64) * 100.0
+    );
+    println!(
+        "   {} The responses still contain street addresses, just missing description details",
+        "ℹ️".blue()
+    );
 }
