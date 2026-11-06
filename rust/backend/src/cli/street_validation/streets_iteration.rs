@@ -18,7 +18,7 @@ use crate::cli::street_validation::models::{
     AllStreetsByDataSource,
 };
 use crate::cli::street_validation::service::ValidationData;
-use crate::cli::street_validation::utils::display::display_street;
+use crate::cli::street_validation::utils::street_display::display_street;
 
 /// How the street validator iterates over the streets
 pub struct IterationOptions {

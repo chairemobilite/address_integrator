@@ -2,7 +2,7 @@ use anyhow::Result;
 use colored::Colorize;
 use std::io::{self, Write};
 
-use crate::cli::street_validation::utils::display::display_street_components;
+use crate::cli::street_validation::utils::street_display::display_street_components;
 use crate::utils::street_names::parse_street;
 
 /// Main CLI function for parsing street names

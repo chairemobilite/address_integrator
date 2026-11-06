@@ -27,7 +27,7 @@ use crate::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource, STREET_VARIANT_MENU_ITEMS,
 };
 use crate::cli::street_validation::service::ValidationData;
-use crate::cli::street_validation::utils::display::display_street;
+use crate::cli::street_validation::utils::street_display::display_street;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 
 /// Process user's menu selection
