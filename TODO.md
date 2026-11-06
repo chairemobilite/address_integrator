@@ -32,6 +32,11 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Confirm the RQRR `sens_circulation` codes in the official documentation (inferred: 0 two-way, 1 one-way along the digitization, 2 one-way against it; 3 to 8 unknown)
 - [ ] Validate the one-way streets and the other attributes between RQRR and OSM, on all the segments. A sample matched to the nearest OSM street of the same name within 15 m confirms codes 0, 1 and 2 (about 90%), but has too few matches for codes 3 to 8 (e.g. Rue Laurier in Laval (65005): codes 3 and 6, one-way in OSM). Download again first the OSM streets imported before the traffic direction was stored (`oneway` null, e.g. 12 885 of the 13 018 streets of Laval)
 
+## English street names
+
+- [ ] Parse and build the English street names, e.g. East Cape Alley in Grosse-Île (1042), parsed today with "East Cape Alley" as specific: add the missing English generics (Alley, etc.) to `STREET_GENERICS_BY_LANGUAGE` and the generics suffix map, so `detect_language_context` (`utils/street_names.rs`) finds the language and the generic goes in the generic part
+- [ ] Add a `language` column (`fr`, `en`) to the combined streets, set from the parsed name and editable in the validation, so the corrected name is rebuilt in the order of its language (English: specific, then generic and orientation, e.g. East Cape Alley)
+
 ## OSM edits after a street name correction
 
 - [ ] Once a street name is corrected in OSM, update its adjacent sidewalks (`footway=sidewalk`) and separate cycleways (`highway=cycleway`) too (see Methodology-StreetNames.md)
