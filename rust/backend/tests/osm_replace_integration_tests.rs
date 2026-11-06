@@ -6,7 +6,8 @@ mod common;
 
 use backend::db::get_shared_pool;
 use backend::db::openstreetmap::addresses_replace::store_addresses;
-use backend::db::openstreetmap::connection::get_full_addresses_table;
+use backend::db::openstreetmap::buildings_import::{store_buildings, OsmBuilding};
+use backend::db::openstreetmap::connection::{get_full_addresses_table, get_full_buildings_table};
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use serde_json::{json, Value};
 
@@ -21,6 +22,8 @@ const WEST_HALF: [f64; 4] = [-73.6, 45.5, -73.55, 45.6];
 const WEST: (f64, f64) = (-73.58, 45.55);
 const EAST: (f64, f64) = (-73.52, 45.55);
 const OUTSIDE: (f64, f64) = (-73.4, 45.55);
+/// Municipality of the buildings test
+const BUILDINGS_MUNICIPALITY: i32 = 98755;
 /// OSM ids of the addresses test
 const OSM_IDS: [&str; 3] = ["node/990000000001", "node/990000000002", "way/990000000003"];
 
@@ -140,4 +143,91 @@ async fn test_store_addresses() {
 
     delete_addresses().await;
     reset_municipality(ADDRESSES_MUNICIPALITY, false).await;
+}
+
+/// Square building of 0.002 degree centered on a point, with its number of entrances
+fn building(element_id: i64, (lon, lat): (f64, f64), entrance_count: i32) -> OsmBuilding {
+    let (west, south, east, north) = (lon - 0.001, lat - 0.001, lon + 0.001, lat + 0.001);
+    OsmBuilding {
+        element_id,
+        building: "house".to_string(),
+        entrance_count,
+        wkt: format!(
+            "POLYGON(({west} {south}, {east} {south}, {east} {north}, {west} {north}, {west} {south}))"
+        ),
+        center: (lon, lat),
+    }
+}
+
+/// Stored `(osm_id, entrance_count)` of the buildings test municipality
+async fn stored_buildings() -> Vec<(String, i32)> {
+    sqlx::query_as(&format!(
+        "SELECT osm_id, entrance_count FROM {} WHERE municipality_code = $1 ORDER BY osm_id",
+        get_full_buildings_table()
+    ))
+    .bind(BUILDINGS_MUNICIPALITY)
+    .fetch_all(&get_shared_pool(None).await)
+    .await
+    .unwrap()
+}
+
+/// Delete the test buildings
+async fn delete_buildings() {
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE municipality_code = $1 OR element_id IN (990000000011, 990000000012, 990000000013)",
+        get_full_buildings_table()
+    ))
+    .bind(BUILDINGS_MUNICIPALITY)
+    .execute(&get_shared_pool(None).await)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_store_buildings() {
+    skip_if_no_integration_tests!();
+    delete_buildings().await;
+    reset_municipality(BUILDINGS_MUNICIPALITY, true).await;
+
+    let (first, second, third) = (990000000011, 990000000012, 990000000013);
+    let row = |id: i64, entrances: i32| (format!("way/{id}"), entrances);
+    // (buildings, bounds, buildings stored, expected buildings of the municipality), in sequence
+    let cases = [
+        // The whole municipality: the building outside the boundary is skipped
+        (
+            vec![
+                building(first, WEST, 0),
+                building(second, EAST, 1),
+                building(third, OUTSIDE, 0),
+            ],
+            None,
+            2,
+            vec![row(first, 0), row(second, 1)],
+        ),
+        // The west half: the building of the east half is kept
+        (
+            vec![building(first, WEST, 2)],
+            Some(WEST_HALF),
+            1,
+            vec![row(first, 2), row(second, 1)],
+        ),
+        // The west half without buildings: the one of the west half is deleted
+        (Vec::new(), Some(WEST_HALF), 0, vec![row(second, 1)]),
+        // The whole municipality without buildings
+        (Vec::new(), None, 0, Vec::new()),
+    ];
+    for (index, (buildings, bounds, count, expected)) in cases.into_iter().enumerate() {
+        let pool = get_shared_pool(None).await;
+        let mut transaction = pool.begin().await.unwrap();
+        let stored_count =
+            store_buildings(&mut transaction, BUILDINGS_MUNICIPALITY, &buildings, bounds)
+                .await
+                .unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(stored_count, count, "count of case {index}");
+        assert_eq!(stored_buildings().await, expected, "case {index}");
+    }
+
+    delete_buildings().await;
+    reset_municipality(BUILDINGS_MUNICIPALITY, false).await;
 }

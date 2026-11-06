@@ -4,7 +4,7 @@
 
 use anyhow::{Context, Result};
 use serde_json::Value;
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Postgres, QueryBuilder, Transaction};
 use std::collections::HashSet;
 
 use crate::db::get_shared_pool;
@@ -12,7 +12,7 @@ use crate::db::openstreetmap::connection::get_full_buildings_table;
 use crate::db::openstreetmap::municipality_polygon::{
     municipality_outer_rings, overpass_poly, points_in_municipality,
 };
-use crate::db::openstreetmap::streets_import::{fetch_overpass, overpass_client};
+use crate::db::openstreetmap::streets_import::{fetch_overpass, overpass_client, Bounds};
 
 /// Timeout of the Overpass request, the buildings of a city being many more than its streets
 const BUILDINGS_TIMEOUT_SECONDS: u64 = 300;
@@ -117,21 +117,51 @@ pub async fn replace_osm_buildings(municipality_code: i32) -> Result<usize> {
     let client = overpass_client(BUILDINGS_TIMEOUT_SECONDS)?;
     let query =
         build_buildings_query_by_polygons(&municipality_outer_rings(municipality_code).await?);
-    let mut buildings = parse_buildings(&fetch_overpass(&client, &query).await?)?;
-    // The rings sent to Overpass are buffered and have no holes
-    let centers: Vec<(f64, f64)> = buildings.iter().map(|b| b.center).collect();
-    let mut inside = points_in_municipality(&centers, municipality_code)
-        .await?
-        .into_iter();
-    buildings.retain(|_| inside.next().unwrap_or(false));
-
-    let table = get_full_buildings_table();
+    let buildings = parse_buildings(&fetch_overpass(&client, &query).await?)?;
     let pool = get_shared_pool(None).await;
     let mut transaction = pool.begin().await?;
-    sqlx::query(&format!("DELETE FROM {table} WHERE municipality_code = $1"))
-        .bind(municipality_code)
-        .execute(&mut *transaction)
-        .await?;
+    let stored = store_buildings(&mut transaction, municipality_code, &buildings, None).await?;
+    transaction.commit().await?;
+    Ok(stored)
+}
+
+/// Replace the OSM buildings of a municipality, all of them or those within the bounds, by the
+/// buildings whose center is within the municipality
+///
+/// * `transaction` - Transaction of the replacement
+/// * `municipality_code` - Municipality of the buildings
+/// * `buildings` - Downloaded buildings, of any municipality
+/// * `bounds` - Bounds of the downloaded area, `None` for the whole municipality
+///
+/// Returns the number of buildings stored.
+pub async fn store_buildings(
+    transaction: &mut Transaction<'_, Postgres>,
+    municipality_code: i32,
+    buildings: &[OsmBuilding],
+    bounds: Option<Bounds>,
+) -> Result<usize> {
+    // The rings sent to Overpass are buffered and have no holes
+    let centers: Vec<(f64, f64)> = buildings.iter().map(|b| b.center).collect();
+    let inside = points_in_municipality(&centers, municipality_code).await?;
+    let buildings: Vec<&OsmBuilding> = buildings
+        .iter()
+        .zip(inside)
+        .filter_map(|(building, inside)| inside.then_some(building))
+        .collect();
+
+    let table = get_full_buildings_table();
+    let [west, south, east, north] = bounds.map_or([None; 4], |b| b.map(Some));
+    sqlx::query(&format!(
+        "DELETE FROM {table} WHERE municipality_code = $1 AND ($2::float8 IS NULL \
+         OR ST_Intersects(geog, ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography))"
+    ))
+    .bind(municipality_code)
+    .bind(west)
+    .bind(south)
+    .bind(east)
+    .bind(north)
+    .execute(&mut **transaction)
+    .await?;
     for batch in buildings.chunks(BUILDINGS_BATCH_SIZE) {
         let mut insert = QueryBuilder::<Postgres>::new(format!(
             "INSERT INTO {table} (osm_id, element_type, element_id, municipality_code, building, \
@@ -153,9 +183,8 @@ pub async fn replace_osm_buildings(municipality_code: i32) -> Result<usize> {
             " ON CONFLICT (osm_id) DO UPDATE SET municipality_code = EXCLUDED.municipality_code, \
              building = EXCLUDED.building, entrance_count = EXCLUDED.entrance_count, geog = EXCLUDED.geog",
         );
-        insert.build().execute(&mut *transaction).await?;
+        insert.build().execute(&mut **transaction).await?;
     }
-    transaction.commit().await?;
     Ok(buildings.len())
 }
 
