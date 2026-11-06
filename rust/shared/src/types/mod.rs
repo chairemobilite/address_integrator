@@ -5,6 +5,7 @@ pub mod combined_street_validations;
 pub mod combined_streets;
 pub mod database_types;
 pub mod dgeq;
+mod geojson_point;
 pub mod openstreetmap_addresses;
 pub mod openstreetmap_ids;
 pub mod openstreetmap_streets;

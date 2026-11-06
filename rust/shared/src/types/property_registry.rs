@@ -1,41 +1,9 @@
 //! Rust type definitions for Property Registry data
 
+use super::geojson_point::{deserialize_optional_point, serialize_optional_point};
 use geo_types::Point;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
-
-/// Custom deserializer for Point from GeoJSON
-fn deserialize_optional_point<'de, D>(deserializer: D) -> Result<Option<Point<f64>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    use geo_types::Geometry as GeoGeometry;
-    use serde::de::Error as DeError;
-
-    let geom: Option<GeoGeometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
-
-    match geom {
-        Some(GeoGeometry::Point(point)) => Ok(Some(point)),
-        Some(_) => Err(D::Error::custom(
-            "Expected Point geometry, got other geometry type",
-        )),
-        None => Ok(None),
-    }
-}
-
-/// Custom serializer for Point to GeoJSON
-fn serialize_optional_point<S>(point: &Option<Point<f64>>, serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    match point {
-        Some(pt) => {
-            let geom = geo_types::Geometry::Point(*pt);
-            geojson::ser::serialize_geometry(&geom, serializer)
-        }
-        None => serializer.serialize_none(),
-    }
-}
 
 /// Represents a property registry record
 #[serde_as]

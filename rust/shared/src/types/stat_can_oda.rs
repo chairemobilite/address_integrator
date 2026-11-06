@@ -18,28 +18,10 @@
 //!
 //! The result can be directly deserialized into `StatCanOdaRecord` structs.
 
+use super::geojson_point::deserialize_optional_point;
 use geo_types::Point;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
-
-/// Custom deserializer for Point from GeoJSON
-fn deserialize_optional_point<'de, D>(deserializer: D) -> Result<Option<Point<f64>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    use geo_types::Geometry;
-    use serde::de::Error as DeError;
-
-    let geom: Option<Geometry<f64>> = geojson::de::deserialize_optional_geometry(deserializer)?;
-
-    match geom {
-        Some(Geometry::Point(point)) => Ok(Some(point)),
-        Some(_) => Err(D::Error::custom(
-            "Expected Point geometry, got other geometry type",
-        )),
-        None => Ok(None),
-    }
-}
 
 /// Represents a record from Statistics Canada Open Database of Addresses
 #[serde_as]
