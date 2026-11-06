@@ -107,9 +107,9 @@ const MatchedAddresses = ({
                 ]}
                 addresses={matched}
                 label="etiquette"
-                // Outline: in OSM within 1 m (dark green), farther (OSM orange) or on another section of the
-                // street (purple), thicker when the OSM address is a building or relation, at its center,
-                // rather than a node
+                // Outline: in OSM within 1 m (dark green), farther (OSM orange), on another section of the
+                // street (purple) or on several OSM points (red), thicker when the OSM address is a building
+                // or relation, at its center, rather than a node
                 strokeColor={[
                     'match',
                     ['get', 'osm'],
@@ -119,6 +119,8 @@ const MatchedAddresses = ({
                     OSM_STATUS_COLORS.a_corriger,
                     'autre_section',
                     OSM_STATUS_COLORS.autre_section,
+                    'doublon_osm',
+                    OSM_STATUS_COLORS.doublon_osm,
                     '#fff',
                 ]}
                 strokeWidth={['match', ['get', 'osm_type'], ['way', 'relation'], 3, 'node', 2, 1]}

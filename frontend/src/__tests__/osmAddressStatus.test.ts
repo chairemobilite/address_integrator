@@ -30,6 +30,22 @@ describe('osmStatusText', () => {
             'Sur une autre section de la rue, à vérifier (nœud node/3, à 6 m)',
         ],
         ['street to validate first', { osm: 'rue_a_valider' }, 'Rue à valider avant l’adresse'],
+        [
+            'on an entrance',
+            {
+                osm: 'presente',
+                osm_id: 'node/5',
+                osm_type: 'node',
+                osm_entree: true,
+                distance_osm_m: 0.2,
+            },
+            'Présente (entrée node/5, à 0.2 m)',
+        ],
+        [
+            'on several points without entrance',
+            { osm: 'doublon_osm', osm_doublons: ['node/6', 'way/7'] },
+            'Plusieurs points OSM avec cette adresse, sans entrée : à corriger (node/6, way/7)',
+        ],
         ['without status', {}, undefined],
     ])('%s', (_, status, expected) => {
         expect(osmStatusText(status)).toBe(expected);
