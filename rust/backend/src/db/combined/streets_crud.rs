@@ -1,6 +1,8 @@
 use anyhow::Result;
 use shared::types::CombinedStreet;
-use sqlx::postgres::PgConnection;
+use sqlx::postgres::{PgArguments, PgConnection};
+use sqlx::query::Query;
+use sqlx::Postgres;
 use sqlx::Row;
 
 use crate::db::combined::connection::{
@@ -35,36 +37,70 @@ fn combined_street_columns(prefix: &str) -> String {
         .join(", ")
 }
 
-/// Insert a new combined street record into the database
-pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -> Result<i32> {
-    let table = get_full_combined_streets_table();
+/// How updating an existing combined street sets a column
+#[derive(Clone, Copy)]
+enum OnUpdate {
+    /// Set at the insert only: the municipality and the normalized name identify the street
+    Never,
+    /// The new value, or the saved one when the new value is null
+    Coalesce,
+    /// True once true: a source having the street stays a source of it
+    KeepTrue,
+}
 
-    let query = format!(
-        r#"
-        INSERT INTO {} (
-            municipality_code, borough_code, corrected, normalized,
-            generic, generic_normalized, specific, specific_normalized, determinant,
-            determinant_normalized, orientation, orientation_normalized,
-            discriminator, discriminator_normalized,
-            postal_full_name, sign_name, postal_municipality_name, alt_names,
-            is_number, number, number_suffix,
-            pr_name, osm_name, rqa_name,
-            oda_name, qo_name, dgeq_odonym_no_sequence,
-            is_in_pr, is_in_qo, is_in_osm, is_in_oda,
-            is_in_dgeq, is_in_rqa, note,
-            is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
-            rqrr_name, is_in_rqrr
-        ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-            $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
-            $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41
-        )
-        RETURNING id
-        "#,
-        table
-    );
+use OnUpdate::{Coalesce, KeepTrue, Never};
 
-    let record = sqlx::query(&query)
+/// Columns written by the insert and the update, in the order of the values of [`bind_street`]
+const WRITTEN_COLUMNS: &[(&str, OnUpdate)] = &[
+    ("municipality_code", Never),
+    ("borough_code", Coalesce),
+    ("corrected", Coalesce),
+    ("normalized", Never),
+    ("generic", Coalesce),
+    ("generic_normalized", Coalesce),
+    ("specific", Coalesce),
+    ("specific_normalized", Coalesce),
+    ("determinant", Coalesce),
+    ("determinant_normalized", Coalesce),
+    ("orientation", Coalesce),
+    ("orientation_normalized", Coalesce),
+    ("discriminator", Coalesce),
+    ("discriminator_normalized", Coalesce),
+    ("postal_full_name", Coalesce),
+    ("sign_name", Coalesce),
+    ("postal_municipality_name", Coalesce),
+    ("alt_names", Coalesce),
+    ("is_number", Coalesce),
+    (r#""number""#, Coalesce),
+    ("number_suffix", Coalesce),
+    ("pr_name", Coalesce),
+    ("osm_name", Coalesce),
+    ("rqa_name", Coalesce),
+    ("oda_name", Coalesce),
+    ("qo_name", Coalesce),
+    ("dgeq_odonym_no_sequence", Coalesce),
+    ("is_in_pr", KeepTrue),
+    ("is_in_qo", KeepTrue),
+    ("is_in_osm", KeepTrue),
+    ("is_in_oda", KeepTrue),
+    ("is_in_dgeq", KeepTrue),
+    ("is_in_rqa", KeepTrue),
+    ("note", Coalesce),
+    ("is_ignored", Coalesce),
+    ("ignored_reason", Coalesce),
+    ("is_errored", Coalesce),
+    ("error_reason", Coalesce),
+    ("is_missing_discriminator", Coalesce),
+    ("rqrr_name", Coalesce),
+    ("is_in_rqrr", KeepTrue),
+];
+
+/// Bind the values of the written columns of a combined street, in the order of [`WRITTEN_COLUMNS`]
+fn bind_street<'q>(
+    query: Query<'q, Postgres, PgArguments>,
+    street: &'q CombinedStreet,
+) -> Query<'q, Postgres, PgArguments> {
+    query
         .bind(street.municipality_code)
         .bind(&street.borough_code)
         .bind(&street.corrected)
@@ -106,9 +142,50 @@ pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -
         .bind(street.is_missing_discriminator)
         .bind(&street.rqrr_name)
         .bind(street.is_in_rqrr)
+}
+
+/// INSERT of a combined street into `table`, returning its id
+fn insert_sql(table: &str) -> String {
+    let columns: Vec<&str> = WRITTEN_COLUMNS.iter().map(|(column, _)| *column).collect();
+    let values: Vec<String> = (1..=columns.len()).map(|i| format!("${i}")).collect();
+    format!(
+        "INSERT INTO {table} ({}) VALUES ({}) RETURNING id",
+        columns.join(", "),
+        values.join(", ")
+    )
+}
+
+/// UPDATE of the combined street of id `$n + 1` in `table`, `n` being the number of written columns
+/// (their values are bound first, as for the insert)
+fn update_sql(table: &str) -> String {
+    let assignments: Vec<String> = WRITTEN_COLUMNS
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (column, on_update))| {
+            let value = format!("${}", i + 1);
+            match on_update {
+                Never => None,
+                Coalesce => Some(format!("{column} = COALESCE({value}, {column})")),
+                KeepTrue => Some(format!(
+                    "{column} = CASE WHEN {value} THEN TRUE ELSE {column} END"
+                )),
+            }
+        })
+        .collect();
+    format!(
+        "UPDATE {table} SET {} WHERE id = ${}",
+        // One assignment per line, the values having commas (COALESCE)
+        assignments.join(",\n"),
+        WRITTEN_COLUMNS.len() + 1
+    )
+}
+
+/// Insert a new combined street record into the database
+pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -> Result<i32> {
+    let query = insert_sql(&get_full_combined_streets_table());
+    let record = bind_street(sqlx::query(&query), street)
         .fetch_one(conn)
         .await?;
-
     Ok(record.get("id"))
 }
 
@@ -194,97 +271,11 @@ pub async fn upsert_combined_with_connection(
     if let Some(row) = maybe_existing {
         // Street exists, update it
         let id: i32 = row.get("id");
-        let update_query = format!(
-            r#"
-            UPDATE {} SET
-                borough_code = COALESCE($1, borough_code),
-                corrected = COALESCE($2, corrected),
-                generic = COALESCE($3, generic),
-                generic_normalized = COALESCE($4, generic_normalized),
-                specific = COALESCE($5, specific),
-                specific_normalized = COALESCE($6, specific_normalized),
-                determinant = COALESCE($7, determinant),
-                determinant_normalized = COALESCE($8, determinant_normalized),
-                orientation = COALESCE($9, orientation),
-                orientation_normalized = COALESCE($10, orientation_normalized),
-                discriminator = COALESCE($11, discriminator),
-                discriminator_normalized = COALESCE($12, discriminator_normalized),
-                postal_full_name = COALESCE($13, postal_full_name),
-                sign_name = COALESCE($14, sign_name),
-                postal_municipality_name = COALESCE($15, postal_municipality_name),
-                alt_names = COALESCE($16, alt_names),
-                is_number = COALESCE($17, is_number),
-                "number" = COALESCE($18, "number"),
-                number_suffix = COALESCE($19, number_suffix),
-                pr_name = COALESCE($20, pr_name),
-                osm_name = COALESCE($21, osm_name),
-                rqa_name = COALESCE($22, rqa_name),
-                oda_name = COALESCE($23, oda_name),
-                qo_name = COALESCE($24, qo_name),
-                dgeq_odonym_no_sequence = COALESCE($25, dgeq_odonym_no_sequence),
-                is_in_pr = CASE WHEN $26 THEN TRUE ELSE is_in_pr END,
-                is_in_qo = CASE WHEN $27 THEN TRUE ELSE is_in_qo END,
-                is_in_osm = CASE WHEN $28 THEN TRUE ELSE is_in_osm END,
-                is_in_oda = CASE WHEN $29 THEN TRUE ELSE is_in_oda END,
-                is_in_dgeq = CASE WHEN $30 THEN TRUE ELSE is_in_dgeq END,
-                is_in_rqa = CASE WHEN $31 THEN TRUE ELSE is_in_rqa END,
-                note = COALESCE($32, note),
-                is_ignored = COALESCE($33, is_ignored),
-                ignored_reason = COALESCE($34, ignored_reason),
-                is_errored = COALESCE($35, is_errored),
-                error_reason = COALESCE($36, error_reason),
-                is_missing_discriminator = COALESCE($37, is_missing_discriminator),
-                rqrr_name = COALESCE($39, rqrr_name),
-                is_in_rqrr = CASE WHEN $40 THEN TRUE ELSE is_in_rqrr END
-            WHERE id = $38
-            "#,
-            table
-        );
-
-        sqlx::query(&update_query)
-            .bind(&street.borough_code)
-            .bind(&street.corrected)
-            .bind(&street.generic)
-            .bind(&street.generic_normalized)
-            .bind(&street.specific)
-            .bind(&street.specific_normalized)
-            .bind(&street.determinant)
-            .bind(&street.determinant_normalized)
-            .bind(&street.orientation)
-            .bind(&street.orientation_normalized)
-            .bind(&street.discriminator)
-            .bind(&street.discriminator_normalized)
-            .bind(&street.postal_full_name)
-            .bind(&street.sign_name)
-            .bind(&street.postal_municipality_name)
-            .bind(&street.alt_names)
-            .bind(street.is_number)
-            .bind(street.number)
-            .bind(&street.number_suffix)
-            .bind(&street.pr_name)
-            .bind(&street.osm_name)
-            .bind(&street.rqa_name)
-            .bind(&street.oda_name)
-            .bind(&street.qo_name)
-            .bind(street.dgeq_odonym_no_sequence)
-            .bind(street.is_in_pr)
-            .bind(street.is_in_qo)
-            .bind(street.is_in_osm)
-            .bind(street.is_in_oda)
-            .bind(street.is_in_dgeq)
-            .bind(street.is_in_rqa)
-            .bind(&street.note)
-            .bind(street.is_ignored)
-            .bind(&street.ignored_reason)
-            .bind(street.is_errored)
-            .bind(&street.error_reason)
-            .bind(street.is_missing_discriminator)
+        let query = update_sql(&table);
+        bind_street(sqlx::query(&query), street)
             .bind(id)
-            .bind(&street.rqrr_name)
-            .bind(street.is_in_rqrr)
             .execute(&mut *conn)
             .await?;
-
         Ok((id, "update"))
     } else {
         // Street doesn't exist, insert new
@@ -378,5 +369,39 @@ mod tests {
             assert_eq!(columns[1], second, "prefix {prefix:?}");
             assert_eq!(columns[42], last, "prefix {prefix:?}");
         }
+    }
+
+    #[test]
+    fn test_insert_sql() {
+        let sql = insert_sql("t");
+        assert!(sql.starts_with("INSERT INTO t (municipality_code, borough_code, corrected, "));
+        assert!(sql.ends_with(", $40, $41) RETURNING id"), "{sql}");
+    }
+
+    #[test]
+    fn test_update_sql() {
+        let sql = update_sql("t");
+        let (set, filter) = sql
+            .strip_prefix("UPDATE t SET ")
+            .and_then(|rest| rest.split_once(" WHERE "))
+            .unwrap();
+        assert_eq!(filter, "id = $42");
+        let assignments: Vec<&str> = set.split(",\n").collect();
+        // (assignment, expected in the update): the key of the street is never updated
+        let cases = [
+            ("corrected = COALESCE($3, corrected)", true),
+            (r#""number" = COALESCE($20, "number")"#, true),
+            ("is_in_pr = CASE WHEN $28 THEN TRUE ELSE is_in_pr END", true),
+            (
+                "is_in_rqrr = CASE WHEN $41 THEN TRUE ELSE is_in_rqrr END",
+                true,
+            ),
+            ("municipality_code = COALESCE($1, municipality_code)", false),
+            ("normalized = COALESCE($4, normalized)", false),
+        ];
+        for (assignment, expected) in cases {
+            assert_eq!(assignments.contains(&assignment), expected, "{assignment}");
+        }
+        assert_eq!(assignments.len(), WRITTEN_COLUMNS.len() - 2);
     }
 }
