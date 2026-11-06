@@ -4,11 +4,13 @@ use crate::cli::import_common::{
 use anyhow::{Context, Result};
 use colored::Colorize;
 use indicatif::ProgressBar;
+use serde::de::DeserializeOwned;
 use shared::types::quebec_odonyms::{
     DbDesofficializedOdonymRecord, DbOfficialOdonymRecord, DesofficializedOdonymCsvRecord,
     OfficialOdonymCsvRecord,
 };
-use sqlx::{Pool, Postgres, Transaction};
+use sqlx::query_builder::Separated;
+use sqlx::{Pool, Postgres, QueryBuilder, Transaction};
 use std::path::Path;
 use std::time::Instant;
 
@@ -106,7 +108,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
     let official_total_lines = count_lines(official_file_path)?;
     let official_progress_bar = create_progress_bar(official_total_lines, "Official odonyms");
 
-    let (official_processed, official_inserted) = process_official_csv_file(
+    let (official_processed, official_inserted) = process_csv_file::<DbOfficialOdonymRecord>(
         official_file_path,
         batch_size,
         Some(official_progress_bar.clone()),
@@ -132,16 +134,17 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
     let desofficialized_progress_bar =
         create_progress_bar(desofficialized_total_lines, "Desofficialized odonyms");
 
-    let (desofficialized_processed, desofficialized_inserted) = process_desofficialized_csv_file(
-        desofficialized_file_path,
-        batch_size,
-        Some(desofficialized_progress_bar.clone()),
-        dry_run || skip_db,
-        &desofficialized_table,
-        &schema,
-        db_pool.as_ref(),
-    )
-    .await?;
+    let (desofficialized_processed, desofficialized_inserted) =
+        process_csv_file::<DbDesofficializedOdonymRecord>(
+            desofficialized_file_path,
+            batch_size,
+            Some(desofficialized_progress_bar.clone()),
+            dry_run || skip_db,
+            &desofficialized_table,
+            &schema,
+            db_pool.as_ref(),
+        )
+        .await?;
 
     // Display summary
     let elapsed_seconds = start_time.elapsed().as_secs_f64();
@@ -211,8 +214,131 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
     Ok(())
 }
 
-/// Process official odonyms CSV file
-async fn process_official_csv_file(
+/// A Quebec odonyms CSV file, read as `Csv` records and inserted as the implementing records
+trait OdonymTable: Sized {
+    /// CSV record of the file
+    type Csv: DeserializeOwned;
+    /// Table columns, in the order of the values pushed by [`OdonymTable::bind_values`]
+    const COLUMNS: &'static [&'static str];
+
+    /// Database record of a CSV record
+    fn from_csv(csv_record: &Self::Csv) -> Self;
+
+    /// Push the values of this record, one per column of [`OdonymTable::COLUMNS`]
+    ///
+    /// * `row` - Separated builder of the current `VALUES` tuple
+    fn bind_values<'args>(&'args self, row: &mut Separated<'_, 'args, Postgres, &'static str>);
+}
+
+/// Push a date given as text, empty for none
+fn push_date<'args>(row: &mut Separated<'_, 'args, Postgres, &'static str>, date: &'args str) {
+    row.push("NULLIF(")
+        .push_bind_unseparated(date)
+        .push_unseparated(", '')::date");
+}
+
+impl OdonymTable for DbOfficialOdonymRecord {
+    type Csv = OfficialOdonymCsvRecord;
+    const COLUMNS: &'static [&'static str] = &[
+        "id",
+        "name",
+        "mtq_number",
+        "entity_type",
+        "code_int",
+        "municipality",
+        "designation",
+        "code_int_before_merger",
+        "municipality_before_merger",
+        "designation_before_merger",
+        "decision_date",
+        "publication_date",
+        "linguistic_origin",
+        "specific_part",
+        "generic_part",
+        "gender",
+    ];
+
+    fn from_csv(csv_record: &Self::Csv) -> Self {
+        csv_official_to_db(csv_record)
+    }
+
+    fn bind_values<'args>(&'args self, row: &mut Separated<'_, 'args, Postgres, &'static str>) {
+        row.push_bind(self.id)
+            .push_bind(&self.name)
+            .push_bind(&self.mtq_number)
+            .push_bind(&self.entity_type)
+            .push_bind(self.code_int)
+            .push_bind(&self.municipality)
+            .push_bind(&self.designation)
+            .push_bind(self.code_int_before_merger)
+            .push_bind(&self.municipality_before_merger)
+            .push_bind(&self.designation_before_merger);
+        push_date(row, &self.decision_date);
+        push_date(row, &self.publication_date);
+        row.push_bind(&self.linguistic_origin)
+            .push_bind(&self.specific_part)
+            .push_bind(&self.generic_part)
+            .push_bind(&self.gender);
+    }
+}
+
+impl OdonymTable for DbDesofficializedOdonymRecord {
+    type Csv = DesofficializedOdonymCsvRecord;
+    const COLUMNS: &'static [&'static str] = &[
+        "original_id",
+        "former_official_name",
+        "official_name_id",
+        "official_name",
+        "entity_type",
+        "code_int",
+        "municipality",
+        "designation",
+        "code_int_before_merger",
+        "municipality_before_merger",
+        "designation_before_merger",
+        "decision_date",
+        "linguistic_origin",
+        "specific_part",
+        "generic_part",
+        "gender",
+    ];
+
+    fn from_csv(csv_record: &Self::Csv) -> Self {
+        csv_desofficialized_to_db(csv_record)
+    }
+
+    fn bind_values<'args>(&'args self, row: &mut Separated<'_, 'args, Postgres, &'static str>) {
+        row.push_bind(self.original_id)
+            .push_bind(&self.former_official_name)
+            .push_bind(self.official_name_id)
+            .push_bind(&self.official_name)
+            .push_bind(&self.entity_type)
+            .push_bind(self.code_int)
+            .push_bind(&self.municipality)
+            .push_bind(&self.designation)
+            .push_bind(self.code_int_before_merger)
+            .push_bind(&self.municipality_before_merger)
+            .push_bind(&self.designation_before_merger);
+        push_date(row, &self.decision_date);
+        row.push_bind(&self.linguistic_origin)
+            .push_bind(&self.specific_part)
+            .push_bind(&self.generic_part)
+            .push_bind(&self.gender);
+    }
+}
+
+/// Import an odonyms CSV file into its table, in batches, within one transaction
+///
+/// * `file_path` - Path of the CSV file
+/// * `batch_size` - Number of records per multi-row insert
+/// * `progress_bar` - Progress bar advanced at each record
+/// * `dry_run` - Parse the file without writing to the database
+/// * `table_name` - Target table
+/// * `schema` - Schema of the target table
+/// * `pool` - Database pool; nothing is written when `None`
+///
+/// Returns the numbers of processed and inserted records.
+async fn process_csv_file<T: OdonymTable>(
     file_path: &str,
     batch_size: usize,
     progress_bar: Option<ProgressBar>,
@@ -225,63 +351,39 @@ async fn process_official_csv_file(
     let mut total_processed = 0;
     let mut total_inserted = 0;
 
-    // Create CSV reader
     let mut reader = csv::ReaderBuilder::new()
         .from_path(file_path)
         .context("Failed to create CSV reader")?;
 
-    // Begin transaction if not in dry run mode
-    let mut transaction = if !dry_run && pool.is_some() {
-        if let Some(p) = pool {
-            Some(p.begin().await.context("Failed to start transaction")?)
-        } else {
-            None
-        }
-    } else {
-        None
+    let mut transaction = match pool {
+        Some(pool) if !dry_run => Some(pool.begin().await.context("Failed to start transaction")?),
+        _ => None,
     };
 
-    let mut records: Vec<DbOfficialOdonymRecord> = Vec::with_capacity(batch_size);
-
-    // Process the CSV file row by row
-    for result in reader.deserialize() {
-        // Convert to OfficialOdonymCsvRecord
-        let csv_record: OfficialOdonymCsvRecord =
-            result.context("Failed to deserialize CSV record")?;
-
-        let db_record = csv_official_to_db(&csv_record);
-        records.push(db_record);
+    let mut records: Vec<T> = Vec::with_capacity(batch_size);
+    for result in reader.deserialize::<T::Csv>() {
+        let csv_record = result.context("Failed to deserialize CSV record")?;
+        records.push(T::from_csv(&csv_record));
         total_processed += 1;
-
         if let Some(pb) = &progress_bar {
             pb.inc(1);
         }
 
-        // Insert batch when it reaches the batch size
         if records.len() >= batch_size {
             if let Some(tx) = transaction.as_mut() {
-                if !dry_run {
-                    total_inserted +=
-                        insert_official_batch(&mut records, table_name, schema, tx).await?;
-                }
+                total_inserted += insert_batch(&records, table_name, schema, tx).await?;
             }
             records.clear();
         }
     }
-
-    // Insert any remaining records
-    if !records.is_empty() && !dry_run {
-        if let Some(tx) = transaction.as_mut() {
-            total_inserted += insert_official_batch(&mut records, table_name, schema, tx).await?;
-        }
+    if let Some(tx) = transaction.as_mut() {
+        total_inserted += insert_batch(&records, table_name, schema, tx).await?;
     }
 
-    // Commit transaction
     if let Some(tx) = transaction {
         tx.commit().await.context("Failed to commit transaction")?;
     }
 
-    // Finalize progress bar
     if let Some(pb) = progress_bar {
         let elapsed = start_time.elapsed();
         let records_per_sec = if elapsed.as_secs() > 0 {
@@ -289,7 +391,6 @@ async fn process_official_csv_file(
         } else {
             total_processed as f64
         };
-
         pb.finish_with_message(format!(
             "Processed {} records in {} ({:.1} records/sec)",
             total_processed,
@@ -301,100 +402,9 @@ async fn process_official_csv_file(
     Ok((total_processed, total_inserted))
 }
 
-/// Process desofficialized odonyms CSV file
-async fn process_desofficialized_csv_file(
-    file_path: &str,
-    batch_size: usize,
-    progress_bar: Option<ProgressBar>,
-    dry_run: bool,
-    table_name: &str,
-    schema: &str,
-    pool: Option<&Pool<Postgres>>,
-) -> Result<(usize, usize)> {
-    let start_time = Instant::now();
-    let mut total_processed = 0;
-    let mut total_inserted = 0;
-
-    // Create CSV reader
-    let mut reader = csv::ReaderBuilder::new()
-        .from_path(file_path)
-        .context("Failed to create CSV reader")?;
-
-    // Begin transaction if not in dry run mode
-    let mut transaction = if !dry_run && pool.is_some() {
-        if let Some(p) = pool {
-            Some(p.begin().await.context("Failed to start transaction")?)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    let mut records: Vec<DbDesofficializedOdonymRecord> = Vec::with_capacity(batch_size);
-
-    // Process the CSV file row by row
-    for result in reader.deserialize() {
-        // Convert to DesofficializedOdonymCsvRecord
-        let csv_record: DesofficializedOdonymCsvRecord =
-            result.context("Failed to deserialize CSV record")?;
-
-        let db_record = csv_desofficialized_to_db(&csv_record);
-        records.push(db_record);
-        total_processed += 1;
-
-        if let Some(pb) = &progress_bar {
-            pb.inc(1);
-        }
-
-        // Insert batch when it reaches the batch size
-        if records.len() >= batch_size {
-            if let Some(tx) = transaction.as_mut() {
-                if !dry_run {
-                    total_inserted +=
-                        insert_desofficialized_batch(&mut records, table_name, schema, tx).await?;
-                }
-            }
-            records.clear();
-        }
-    }
-
-    // Insert any remaining records
-    if !records.is_empty() && !dry_run {
-        if let Some(tx) = transaction.as_mut() {
-            total_inserted +=
-                insert_desofficialized_batch(&mut records, table_name, schema, tx).await?;
-        }
-    }
-
-    // Commit transaction
-    if let Some(tx) = transaction {
-        tx.commit().await.context("Failed to commit transaction")?;
-    }
-
-    // Finalize progress bar
-    if let Some(pb) = progress_bar {
-        let elapsed = start_time.elapsed();
-        let records_per_sec = if elapsed.as_secs() > 0 {
-            total_processed as f64 / elapsed.as_secs_f64()
-        } else {
-            total_processed as f64
-        };
-
-        pb.finish_with_message(format!(
-            "Processed {} records in {} ({:.1} records/sec)",
-            total_processed,
-            format_time(elapsed.as_secs_f64()),
-            records_per_sec
-        ));
-    }
-
-    Ok((total_processed, total_inserted))
-}
-
-/// Insert a batch of official odonyms records
-async fn insert_official_batch(
-    records: &mut Vec<DbOfficialOdonymRecord>,
+/// Insert `records` with one multi-row `INSERT`, returning the number of inserted rows
+async fn insert_batch<T: OdonymTable>(
+    records: &[T],
     table_name: &str,
     schema: &str,
     transaction: &mut Transaction<'_, Postgres>,
@@ -402,157 +412,15 @@ async fn insert_official_batch(
     if records.is_empty() {
         return Ok(0);
     }
-
-    // Create a multi-row insert query
-    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
-    query_builder
-        .push_str(" (id, name, mtq_number, entity_type, code_int, municipality, designation, ");
-    query_builder.push_str(
-        "code_int_before_merger, municipality_before_merger, designation_before_merger, ",
-    );
-    query_builder.push_str("decision_date, publication_date, linguistic_origin, specific_part, generic_part, gender) VALUES ");
-
-    // Build placeholders for each row
-    let mut param_index = 1;
-    let mut value_placeholders = Vec::new();
-
-    for _ in 0..records.len() {
-        let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, NULLIF(${},'')::date, NULLIF(${},'')::date, ${}, ${}, ${}, ${})",
-            param_index,
-            param_index + 1,
-            param_index + 2,
-            param_index + 3,
-            param_index + 4,
-            param_index + 5,
-            param_index + 6,
-            param_index + 7,
-            param_index + 8,
-            param_index + 9,
-            param_index + 10,
-            param_index + 11,
-            param_index + 12,
-            param_index + 13,
-            param_index + 14,
-            param_index + 15
-        );
-        value_placeholders.push(placeholders);
-        param_index += 16;
-    }
-
-    query_builder.push_str(&value_placeholders.join(", "));
-
-    // Build query and bind parameters
-    let mut query = sqlx::query(&query_builder);
-
-    for record in records.iter() {
-        query = query
-            .bind(record.id)
-            .bind(&record.name)
-            .bind(&record.mtq_number)
-            .bind(&record.entity_type)
-            .bind(record.code_int)
-            .bind(&record.municipality)
-            .bind(&record.designation)
-            .bind(record.code_int_before_merger)
-            .bind(&record.municipality_before_merger)
-            .bind(&record.designation_before_merger)
-            .bind(&record.decision_date)
-            .bind(&record.publication_date)
-            .bind(&record.linguistic_origin)
-            .bind(&record.specific_part)
-            .bind(&record.generic_part)
-            .bind(&record.gender);
-    }
-
-    let result = query.execute(&mut **transaction).await?;
-    let inserted = result.rows_affected() as usize;
-
-    records.clear(); // Clear the vector after insertion
-
-    Ok(inserted)
-}
-
-/// Insert a batch of desofficialized odonyms records
-async fn insert_desofficialized_batch(
-    records: &mut Vec<DbDesofficializedOdonymRecord>,
-    table_name: &str,
-    schema: &str,
-    transaction: &mut Transaction<'_, Postgres>,
-) -> Result<usize> {
-    if records.is_empty() {
-        return Ok(0);
-    }
-
-    // Create a multi-row insert query
-    let mut query_builder = format!("INSERT INTO \"{}\".\"{}\"", schema, table_name);
-    query_builder.push_str(
-        " (original_id, former_official_name, official_name_id, official_name, entity_type, ",
-    );
-    query_builder.push_str("code_int, municipality, designation, code_int_before_merger, ");
-    query_builder
-        .push_str("municipality_before_merger, designation_before_merger, decision_date, ");
-    query_builder.push_str("linguistic_origin, specific_part, generic_part, gender) VALUES ");
-
-    // Build placeholders for each row
-    let mut param_index = 1;
-    let mut value_placeholders = Vec::new();
-
-    for _ in 0..records.len() {
-        let placeholders = format!(
-            "(${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, NULLIF(${},'')::date, ${}, ${}, ${}, ${})",
-            param_index,
-            param_index + 1,
-            param_index + 2,
-            param_index + 3,
-            param_index + 4,
-            param_index + 5,
-            param_index + 6,
-            param_index + 7,
-            param_index + 8,
-            param_index + 9,
-            param_index + 10,
-            param_index + 11,
-            param_index + 12,
-            param_index + 13,
-            param_index + 14,
-            param_index + 15
-        );
-        value_placeholders.push(placeholders);
-        param_index += 16;
-    }
-
-    query_builder.push_str(&value_placeholders.join(", "));
-
-    // Build query and bind parameters
-    let mut query = sqlx::query(&query_builder);
-
-    for record in records.iter() {
-        query = query
-            .bind(record.original_id)
-            .bind(&record.former_official_name)
-            .bind(record.official_name_id)
-            .bind(&record.official_name)
-            .bind(&record.entity_type)
-            .bind(record.code_int)
-            .bind(&record.municipality)
-            .bind(&record.designation)
-            .bind(record.code_int_before_merger)
-            .bind(&record.municipality_before_merger)
-            .bind(&record.designation_before_merger)
-            .bind(&record.decision_date)
-            .bind(&record.linguistic_origin)
-            .bind(&record.specific_part)
-            .bind(&record.generic_part)
-            .bind(&record.gender);
-    }
-
-    let result = query.execute(&mut **transaction).await?;
-    let inserted = result.rows_affected() as usize;
-
-    records.clear(); // Clear the vector after insertion
-
-    Ok(inserted)
+    let mut query = QueryBuilder::new(format!(
+        "INSERT INTO \"{}\".\"{}\" ({}) ",
+        schema,
+        table_name,
+        T::COLUMNS.join(", ")
+    ));
+    query.push_values(records, |mut row, record| record.bind_values(&mut row));
+    let result = query.build().execute(&mut **transaction).await?;
+    Ok(result.rows_affected() as usize)
 }
 
 #[cfg(test)]
@@ -617,5 +485,32 @@ mod tests {
 
         let result = import_quebec_odonyms(options).await;
         assert!(result.is_ok());
+    }
+
+    /// Number of bound values and of columns of the insert of the records of a CSV file
+    fn bound_and_column_counts<T: OdonymTable>(file: &NamedTempFile) -> (usize, usize) {
+        let records: Vec<T> = csv::Reader::from_path(file.path())
+            .unwrap()
+            .deserialize::<T::Csv>()
+            .map(|csv_record| T::from_csv(&csv_record.unwrap()))
+            .collect();
+        let mut query = QueryBuilder::<Postgres>::new("INSERT INTO t ");
+        query.push_values(&records, |mut row, record| record.bind_values(&mut row));
+        let bound = query.sql().matches('$').count();
+        (bound, records.len() * T::COLUMNS.len())
+    }
+
+    #[test]
+    fn test_one_value_per_column() {
+        let cases = [
+            bound_and_column_counts::<DbOfficialOdonymRecord>(&create_test_official_csv()),
+            bound_and_column_counts::<DbDesofficializedOdonymRecord>(
+                &create_test_desofficialized_csv(),
+            ),
+        ];
+        for (bound, columns) in cases {
+            assert!(columns > 0);
+            assert_eq!(bound, columns);
+        }
     }
 }
