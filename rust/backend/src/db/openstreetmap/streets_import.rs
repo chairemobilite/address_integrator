@@ -17,7 +17,7 @@ use crate::db::openstreetmap::connection::{
 use crate::db::openstreetmap::municipality_polygon::{
     build_streets_query_by_polygons, keep_streets_in_municipality, municipality_outer_rings,
 };
-use crate::db::openstreetmap::osm_api::fetch_streets_in_bounds;
+use crate::db::openstreetmap::osm_api::{fetch_map_in_bounds, streets_as_overpass};
 
 /// Required by overpass-api.de since ~Apr 2026: scripts must identify themselves with a
 /// non-stock User-Agent (<https://github.com/drolbr/Overpass-API/issues/791>).
@@ -304,7 +304,9 @@ pub async fn replace_osm_streets_in_bounds(
     [west, south, east, north]: Bounds,
 ) -> Result<Vec<(i32, usize)>> {
     let client = overpass_client(REPLACE_TIMEOUT_SECONDS)?;
-    let fetched = fetch_streets_in_bounds(&client, [west, south, east, north]).await?;
+    let fetched =
+        streets_as_overpass(&fetch_map_in_bounds(&client, [west, south, east, north]).await?)
+            .to_string();
 
     let pool = get_shared_pool(None).await;
     let mut transaction = pool.begin().await?;

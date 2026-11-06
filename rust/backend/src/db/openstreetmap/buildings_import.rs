@@ -19,7 +19,7 @@ const BUILDINGS_TIMEOUT_SECONDS: u64 = 300;
 /// Buildings per insert query
 const BUILDINGS_BATCH_SIZE: usize = 1000;
 /// Tags of an entrance node, as in the addresses import
-const ENTRANCE_TAGS: [&str; 2] = ["entrance", "routing:entrance"];
+pub(crate) const ENTRANCE_TAGS: [&str; 2] = ["entrance", "routing:entrance"];
 
 /// An OSM building way
 #[derive(Debug, PartialEq)]
