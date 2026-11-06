@@ -463,22 +463,6 @@ impl StreetValidationSummary {
             .extend(result.address.data_sources.clone());
         self.civic_numbers.insert(result.address.civic_number);
     }
-
-    pub fn get_validation_rate(&self) -> f64 {
-        if self.total_addresses == 0 {
-            0.0
-        } else {
-            self.valid_in_canada_post as f64 / self.total_addresses as f64
-        }
-    }
-
-    pub fn get_source_postal_rate(&self) -> f64 {
-        if self.total_addresses == 0 {
-            0.0
-        } else {
-            self.with_source_postal as f64 / self.total_addresses as f64
-        }
-    }
 }
 
 /// Haversine distance in metres. PR has no postal code; matching never uses it.

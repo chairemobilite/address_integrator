@@ -1,9 +1,7 @@
 //! Display utilities for the address validator CLI
 
 use colored::*;
-use shared::types::address_validation::{
-    save_criteria_label, AddressValidationResult, StreetValidationSummary,
-};
+use shared::types::address_validation::{save_criteria_label, AddressValidationResult};
 
 /// Format data sources in consistent order with fixed spacing
 /// Order: PR | DGEQ | RQA | OSM | ODA | CP
@@ -114,49 +112,6 @@ pub fn display_municipality_info(
         "Save criteria".bold(),
         save_criteria_label(use_canada_post).cyan()
     );
-}
-
-/// Display validation results for a single street immediately after processing
-pub fn display_street_validation_results(
-    street_summary: &StreetValidationSummary,
-    validation_results: &[AddressValidationResult],
-    street_index: usize,
-    total_streets: usize,
-) {
-    let rate = street_summary.get_validation_rate() * 100.0;
-    let rate_color = if rate >= 90.0 {
-        rate.to_string().green()
-    } else if rate >= 70.0 {
-        rate.to_string().yellow()
-    } else {
-        rate.to_string().red()
-    };
-
-    println!();
-    println!(
-        "🏠 [{}/{}] {}",
-        street_index,
-        total_streets,
-        street_summary.street_name.bold()
-    );
-    println!(
-        "   Summary: {} addresses | {} found | {} not found | {}% found rate",
-        street_summary.total_addresses.to_string().cyan(),
-        street_summary.valid_in_canada_post.to_string().green(),
-        street_summary.invalid_in_canada_post.to_string().red(),
-        rate_color
-    );
-
-    // Show data sources
-    let sources = abbreviate_data_sources(street_summary.data_sources.clone());
-    println!(
-        "   Data Sources: {}",
-        format_data_sources_consistent(&sources)
-    );
-    println!();
-
-    // Display detailed address table
-    display_address_table(validation_results, &street_summary.street_name, true);
 }
 
 /// Display overall validation summary at the end
@@ -270,15 +225,6 @@ fn get_save_criteria_status(result: &AddressValidationResult, require_canada_pos
     format!("❌ Missing: {}", missing.join(", "))
         .red()
         .to_string()
-}
-
-/// Display a table of addresses for a street with saved/non-saved separation
-pub fn display_address_table(
-    validation_results: &[AddressValidationResult],
-    street_name: &str,
-    require_canada_post: bool,
-) {
-    display_address_table_with_filtered(validation_results, street_name, &[], require_canada_post)
 }
 
 /// Display a table of addresses for a street with saved/non-saved separation and filtered addresses

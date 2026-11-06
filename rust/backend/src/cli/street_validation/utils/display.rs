@@ -343,31 +343,6 @@ pub fn display_municipality_info(selected_municipality: &Municipality, stop_at_a
     }
 }
 
-pub fn display_counts_for_all_sources_and_missing_streets(
-    streets_to_process: &[String],
-    normalizeds_in_all_sources: &[String],
-    normalizeds_missing_sources: &[String],
-    all_normalizeds: &HashSet<String>,
-    stop_at_all_streets: bool,
-) {
-    // The total number of prompts is the number of streets we'll process
-    println!("\n{}", "🔍 Starting street processing...".bold().blue());
-    println!("Total streets to process: {}", streets_to_process.len());
-    println!(
-        "Streets missing from sources: {}",
-        normalizeds_missing_sources.len()
-    );
-    println!(
-        "Streets in all sources: {}",
-        normalizeds_in_all_sources.len()
-    );
-    println!("Total unique normalized streets: {}", all_normalizeds.len());
-    println!(
-        "Show all streets: {}",
-        if stop_at_all_streets { "Yes" } else { "No" }
-    );
-}
-
 pub fn display_ignored_streets(normalizeds_to_ignore: &HashSet<String>) {
     if !normalizeds_to_ignore.is_empty() {
         println!("\n   {} Streets ignored:", "🚫".red());
