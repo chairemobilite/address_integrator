@@ -256,8 +256,7 @@ pub(crate) async fn process_addresses_data(
             if let Some(tx) = transaction.as_mut() {
                 if !dry_run {
                     let inserted =
-                        insert_addresses_batch(&mut db_records, addresses_table, schema, tx)
-                            .await?;
+                        insert_addresses_batch(&db_records, addresses_table, schema, tx).await?;
                     total_inserted += inserted;
                 }
             }
@@ -268,8 +267,7 @@ pub(crate) async fn process_addresses_data(
     // Insert any remaining records
     if !db_records.is_empty() && !dry_run {
         if let Some(tx) = transaction.as_mut() {
-            let inserted =
-                insert_addresses_batch(&mut db_records, addresses_table, schema, tx).await?;
+            let inserted = insert_addresses_batch(&db_records, addresses_table, schema, tx).await?;
             total_inserted += inserted;
         }
     }
@@ -286,8 +284,8 @@ pub(crate) async fn process_addresses_data(
 }
 
 /// Insert a batch of addresses records
-async fn insert_addresses_batch(
-    records: &mut Vec<DbOpenStreetMapAddressRecord>,
+pub(crate) async fn insert_addresses_batch(
+    records: &[DbOpenStreetMapAddressRecord],
     table_name: &str,
     schema: &str,
     transaction: &mut Transaction<'_, Postgres>,
@@ -397,11 +395,7 @@ async fn insert_addresses_batch(
     }
 
     let result = query.execute(&mut **transaction).await?;
-    let inserted = result.rows_affected() as usize;
-
-    records.clear(); // Clear the vector after insertion
-
-    Ok(inserted)
+    Ok(result.rows_affected() as usize)
 }
 
 #[cfg(test)]
