@@ -3,7 +3,7 @@
 use anyhow::Result;
 use shared::types::combined_street_validations::CombinedStreetValidation;
 use shared::types::CombinedStreetValidationSimplified;
-use sqlx::postgres::{PgConnection, PgRow};
+use sqlx::postgres::PgConnection;
 use sqlx::Row;
 use std::collections::HashMap;
 
@@ -52,12 +52,6 @@ pub async fn insert_validation(
         .await?;
 
     Ok(record.get("id"))
-}
-
-/// Insert or update a validation record
-pub async fn upsert_validation(action: &CombinedStreetValidation) -> Result<(i32, &'static str)> {
-    let mut conn = get_shared_pool(None).await.acquire().await?;
-    upsert_validation_with_connection(action, &mut conn).await
 }
 
 /// Insert or update a validation record on the given connection (or transaction)
@@ -289,92 +283,6 @@ pub async fn get_validations_by_old_normalized_by_municipality(
     }
 
     Ok(validations_by_old_normalized)
-}
-
-pub async fn get_simplified_validation_by_id(id: i32) -> Result<Option<CombinedStreetValidation>> {
-    let pool = get_shared_pool(None).await;
-    let table = get_full_combined_street_validations_table();
-
-    let query = format!(
-        r#"
-        SELECT id, combined_street_id, action, action_details, 
-        specific_similarity_percentage, global_similarity_percentage, 
-        municipality_code, related_to_pr,
-        related_to_qo, related_to_osm, 
-        related_to_oda, related_to_dgeq, 
-        related_to_rqa, related_to_rqrr, old_normalized, new_normalized
-        FROM {}
-        WHERE id = $1
-        "#,
-        table
-    );
-
-    let maybe_row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
-
-    // Convert the optional row to an optional CombinedStreetValidation
-    let validation = maybe_row.map(|row: PgRow| CombinedStreetValidation {
-        id: row.get("id"),
-        combined_street_id: row.get("combined_street_id"),
-        action: row.get("action"),
-        action_details: row.get("action_details"),
-        specific_similarity_percentage: row.get("specific_similarity_percentage"),
-        global_similarity_percentage: row.get("global_similarity_percentage"),
-        municipality_code: row.get("municipality_code"),
-        related_to_pr: row.get("related_to_pr"),
-        related_to_qo: row.get("related_to_qo"),
-        related_to_osm: row.get("related_to_osm"),
-        related_to_oda: row.get("related_to_oda"),
-        related_to_dgeq: row.get("related_to_dgeq"),
-        related_to_rqa: row.get("related_to_rqa"),
-        related_to_rqrr: row.get("related_to_rqrr"),
-        old_normalized: row.get("old_normalized"),
-        new_normalized: row.get("new_normalized"),
-    });
-
-    Ok(validation)
-}
-
-pub async fn get_validation_by_id(id: i32) -> Result<Option<CombinedStreetValidation>> {
-    let pool = get_shared_pool(None).await;
-    let table = get_full_combined_street_validations_table();
-
-    let query = format!(
-        r#"
-        SELECT id, combined_street_id, action, action_details, 
-        specific_similarity_percentage, global_similarity_percentage, 
-        municipality_code, related_to_pr,
-        related_to_qo, related_to_osm, 
-        related_to_oda, related_to_dgeq, 
-        related_to_rqa, related_to_rqrr, old_normalized, new_normalized
-        FROM {}
-        WHERE id = $1
-        "#,
-        table
-    );
-
-    let maybe_row = sqlx::query(&query).bind(id).fetch_optional(&pool).await?;
-
-    // Convert the optional row to an optional CombinedStreetValidation
-    let validation = maybe_row.map(|row: PgRow| CombinedStreetValidation {
-        id: row.get("id"),
-        combined_street_id: row.get("combined_street_id"),
-        action: row.get("action"),
-        action_details: row.get("action_details"),
-        specific_similarity_percentage: row.get("specific_similarity_percentage"),
-        global_similarity_percentage: row.get("global_similarity_percentage"),
-        municipality_code: row.get("municipality_code"),
-        related_to_pr: row.get("related_to_pr"),
-        related_to_qo: row.get("related_to_qo"),
-        related_to_osm: row.get("related_to_osm"),
-        related_to_oda: row.get("related_to_oda"),
-        related_to_dgeq: row.get("related_to_dgeq"),
-        related_to_rqa: row.get("related_to_rqa"),
-        related_to_rqrr: row.get("related_to_rqrr"),
-        old_normalized: row.get("old_normalized"),
-        new_normalized: row.get("new_normalized"),
-    });
-
-    Ok(validation)
 }
 
 /// Delete combined street validations by old_normalized for a specific municipality
