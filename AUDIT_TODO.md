@@ -79,6 +79,5 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 5.4 Gros fichiers
 
-À découper seulement si on y travaille: `shared/src/config.rs` (836 lignes avant les tests),
-`utils/canada_post.rs` (780), `combined/matched_addresses.rs` (717),
-`frontend/src/components/CombinedStreets.tsx` (786).
+À découper seulement si on y travaille: `db/openstreetmap/streets_import.rs` (652 lignes avant les
+tests), `frontend/src/map/customLayers/AnimatedArrowPathLayer.ts` (689).
