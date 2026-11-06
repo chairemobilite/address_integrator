@@ -34,7 +34,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 ## English street names
 
-- [ ] Parse and build the English street names, e.g. East Cape Alley in Grosse-Île (1042), parsed today with "East Cape Alley" as specific: add the missing English generics (Alley, etc.) to `STREET_GENERICS_BY_LANGUAGE` and the generics suffix map, so `detect_language_context` (`utils/street_names.rs`) finds the language and the generic goes in the generic part
 - [ ] Add a `language` column (`fr`, `en`) to the combined streets, set from the parsed name and editable in the validation, so the corrected name is rebuilt in the order of its language (English: specific, then generic and orientation, e.g. East Cape Alley)
 
 ## OSM edits after a street name correction

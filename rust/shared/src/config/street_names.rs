@@ -153,6 +153,7 @@ pub static STREET_GENERICS_BY_LANGUAGE: Lazy<HashMap<&str, Vec<&str>>> = Lazy::n
         (
             "en",
             Vec::from([
+                "Alley",
                 "Avenue",
                 "Boulevard",
                 "Circle",
@@ -161,12 +162,14 @@ pub static STREET_GENERICS_BY_LANGUAGE: Lazy<HashMap<&str, Vec<&str>>> = Lazy::n
                 "Drive",
                 "Garden",
                 "Court",
+                "Highway",
                 "Crescent",
                 "Lane",
                 "Place",
                 "Road",
                 "Ridge",
                 "Route",
+                "Row",
                 "Square",
                 "Street",
                 "Terrace",
@@ -216,6 +219,7 @@ pub static STREET_GENERICS_PREFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = L
 pub static STREET_GENERICS_SUFFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
     HashMap::from([
         ("allee", "Allée"), // Grande Allée would return generic: Allée and specific: Grande
+        ("alley", "Alley"),
         ("avenue", "Avenue"),
         ("boulevard", "Boulevard"),
         ("circle", "Circle"),
@@ -225,12 +229,14 @@ pub static STREET_GENERICS_SUFFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = L
         ("drive", "Drive"),
         ("garden", "Garden"),
         ("court", "Court"),
+        ("highway", "Highway"),
         ("lane", "Lane"),
         ("place", "Place"),
         ("rang", "Rang"),
         ("road", "Road"),
         ("ridge", "Ridge"),
         ("route", "Route"),
+        ("row", "Row"),
         ("rue", "Rue"),
         ("square", "Square"),
         ("street", "Street"),

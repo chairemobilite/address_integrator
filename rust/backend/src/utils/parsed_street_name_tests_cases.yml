@@ -834,3 +834,53 @@ test_cases:
     number: null
     number_suffix: null
 
+  - original: "East Cape Alley"
+    municipality_code: 1
+    corrected: "East Cape Alley"
+    normalized: "east cape alley"
+    generic: "Alley"
+    generic_normalized: "alley"
+    specific: "East Cape"
+    specific_normalized: "east cape"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Old Malone Highway"
+    municipality_code: 1
+    corrected: "Old Malone Highway"
+    normalized: "old malone highway"
+    generic: "Highway"
+    generic_normalized: "highway"
+    specific: "Old Malone"
+    specific_normalized: "old malone"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Redpath Row"
+    municipality_code: 1
+    corrected: "Redpath Row"
+    normalized: "redpath row"
+    generic: "Row"
+    generic_normalized: "row"
+    specific: "Redpath"
+    specific_normalized: "redpath"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
