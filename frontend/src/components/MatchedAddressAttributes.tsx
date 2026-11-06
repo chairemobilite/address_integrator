@@ -3,6 +3,7 @@ import React from 'react';
 import { request } from '../socket.js';
 import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
+import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 import AttributesTable from './AttributesTable.js';
 import {
     rowValue,
@@ -17,7 +18,7 @@ import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
  * Address of the address validation, combined or not, from the properties of its map point (see
  * `MatchedAddresses`). `odonyme` is the RQA street name of a combined address, else the property registry one.
  */
-export type MatchedAddress = {
+export type MatchedAddress = OsmAddressStatus & {
     id_provinc: string;
     numero: number;
     odonyme: string;
@@ -157,6 +158,7 @@ const MatchedAddressAttributes = ({
                 </details>
             )}
             {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
+            {address.combinee && osmStatusText(address) && <p>OSM : {osmStatusText(address)}</p>}
             {!address.combinee && (
                 <>
                     <p>

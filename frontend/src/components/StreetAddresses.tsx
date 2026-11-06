@@ -50,17 +50,23 @@ const StreetAddresses: React.FC<Props> = ({ event, id, color, street, onError })
  * @param props.color Color of the dots, or an expression of their properties
  * @param props.addresses Address points, none shown when undefined
  * @param props.label Property of the label of the points (e.g. `etiquette`), none when undefined
+ * @param props.strokeColor Color of the outline of the dots, or an expression of their properties (white by default)
+ * @param props.strokeWidth Width of the outline in pixels, or an expression of their properties (1 by default)
  */
 export const AddressPoints = ({
     id,
     color,
     addresses,
     label,
+    strokeColor = '#fff',
+    strokeWidth = 1,
 }: {
     id: string;
     color: string | ExpressionSpecification;
     addresses?: FeatureCollection;
     label?: string;
+    strokeColor?: string | ExpressionSpecification;
+    strokeWidth?: number | ExpressionSpecification;
 }): React.JSX.Element => {
     return (
         <Source id={id} type="geojson" data={addresses ?? EMPTY_FEATURE_COLLECTION}>
@@ -70,8 +76,8 @@ export const AddressPoints = ({
                 paint={{
                     'circle-color': color,
                     'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 18, 4],
-                    'circle-stroke-color': '#fff',
-                    'circle-stroke-width': 1,
+                    'circle-stroke-color': strokeColor,
+                    'circle-stroke-width': strokeWidth,
                 }}
             />
             {label && (

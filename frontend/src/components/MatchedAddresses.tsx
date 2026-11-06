@@ -5,6 +5,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
 import { MATCHED_ADDRESS_COLORS } from './addressColors.js';
+import { OSM_STATUS_COLORS } from './osmAddressStatus.js';
 import { AddressPoints } from './StreetAddresses.js';
 
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
@@ -31,7 +32,8 @@ const byCombined = (
 /**
  * Simple addresses of the property registry found on the same street in the RQA (light green), and also in
  * the DGEQ (light blue), light pink for the units without dwellings, on the property registry points (see
- * `get_matched_addresses_geojson`), and the property registry addresses not combined yet in dark red when
+ * `get_matched_addresses_geojson`), outlined by their OSM status (see `OSM_STATUS_COLORS`), and the property
+ * registry addresses not combined yet in dark red when
  * `showUnmatched`. Reloaded after each move,
  * nothing is loaded below `MIN_MATCHED_ADDRESSES_ZOOM`, with a spinner while loading. Must be a child of the react-map-gl `Map`.
  * @param props.showUnmatched Whether the addresses not combined yet (and not ignored) are shown
@@ -105,6 +107,21 @@ const MatchedAddresses = ({
                 ]}
                 addresses={matched}
                 label="etiquette"
+                // Outline: in OSM within 1 m (dark green), farther (OSM orange) or on another section of the
+                // street (purple), thicker when the OSM address is a building or relation, at its center,
+                // rather than a node
+                strokeColor={[
+                    'match',
+                    ['get', 'osm'],
+                    'presente',
+                    OSM_STATUS_COLORS.presente,
+                    'a_corriger',
+                    OSM_STATUS_COLORS.a_corriger,
+                    'autre_section',
+                    OSM_STATUS_COLORS.autre_section,
+                    '#fff',
+                ]}
+                strokeWidth={['match', ['get', 'osm_type'], ['way', 'relation'], 3, 'node', 2, 1]}
             />
             <AddressPoints
                 id={UNMATCHED_ADDRESSES_ID}

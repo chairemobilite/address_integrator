@@ -2,6 +2,7 @@ import React from 'react';
 import { Popup } from 'react-map-gl/maplibre';
 
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
+import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 
 /** Clicked or hovered address point: its source and its GeoJSON properties */
 export type ClickedAddress = {
@@ -34,6 +35,7 @@ const LABELS: Record<ClickedAddress['source'], Record<string, string>> = {
         rue: 'Rue',
         unites: 'Unités',
         distance_rqa_m: 'Distance RQA–PR (m)',
+        osm: 'OSM',
     },
     unmatched: {
         sources: 'Sources',
@@ -75,9 +77,14 @@ const AddressPopup = ({
     address: ClickedAddress;
     onClose?: () => void;
 }): React.JSX.Element => {
+    const matched: Record<string, unknown> = {
+        ...address.properties,
+        sources: addressSources(address.properties, true),
+        osm: osmStatusText(address.properties as OsmAddressStatus),
+    };
     const properties =
         address.source === 'matched'
-            ? { ...address.properties, sources: addressSources(address.properties, true) }
+            ? matched
             : address.source === 'unmatched'
               ? {
                     ...address.properties,
