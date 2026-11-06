@@ -428,13 +428,20 @@ pub fn distance_m(
     lat2: Option<f64>,
     lon2: Option<f64>,
 ) -> Option<i32> {
-    let (lat1, lon1, lat2, lon2) = (lat1?, lon1?, lat2?, lon2?);
+    Some(distance_meters(lat1?, lon1?, lat2?, lon2?).round() as i32)
+}
+
+/// Haversine distance in metres between two points, unrounded
+///
+/// * `lat1`, `lon1` - First point, in degrees
+/// * `lat2`, `lon2` - Second point, in degrees
+pub fn distance_meters(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     const EARTH_M: f64 = 6_371_000.0;
     let dlat = (lat2 - lat1).to_radians();
     let dlon = (lon2 - lon1).to_radians();
     let a = (dlat / 2.0).sin().powi(2)
         + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
-    Some((EARTH_M * 2.0 * a.sqrt().asin()).round() as i32)
+    EARTH_M * 2.0 * a.sqrt().asin()
 }
 
 /// Sources required to auto-save. DGEQ, OSM, ODA, and CP are informational only.

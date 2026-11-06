@@ -30,9 +30,14 @@ use crate::db::rqa::corrected_units::{
 };
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
+mod osm;
 mod pr;
 mod rqa;
 
+use osm::{
+    closest_osm_address, in_buildings_with_entrance, osm_addresses, MAX_OSM_DISTANCE_M,
+    MAX_OTHER_SECTION_DISTANCE_M,
+};
 use pr::address_label;
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::with_matricule_keys;
@@ -134,7 +139,14 @@ fn match_address(
 /// the same street (`odonyme_rqa`), the units in the numeric civic letters (`unites_pr`) with those missing in
 /// the RQA (`unites_manquantes_rqa`, see `missing_rqa_units`), `dgeq`, the municipality `code`, why they are not
 /// combined (`raison`, see `Unmatched`) and the decision taken by hand (`decision`: `ignore` or `postpone`, with
-/// `raison_decision`) and whether it is reported (`signalee`).
+/// `raison_decision`) and whether it is reported (`signalee`). A combined address on its property registry point
+/// also has its OSM address with the same civic number and street (`osm_id`, `osm_type`: node, way or relation, and
+/// `distance_osm_m`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
+/// first), otherwise `presente` within `MAX_OSM_DISTANCE_M`, `a_corriger` farther, `autre_section` when only on
+/// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
+/// another discriminator), or `absente`, with
+/// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
+/// editor), otherwise `noeud` (added as a node).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
@@ -167,12 +179,15 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             keyed.keys =
                 with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
         }
-        let corrected = combined_names(code, &rqa_names).await?;
+        let (corrected, complete) = combined_names(code, &rqa_names).await?;
         let (pr_index, rqa, dgeq) = (
             simple_index(&pr),
             rqa_index,
             simple_index(&dgeq_addresses(code, &civics).await?),
         );
+        let osm = osm_addresses(code, &civics).await?;
+        // Index in `features` and point of the combined addresses not in OSM, to tell how to add them
+        let mut not_in_osm: Vec<(usize, (f64, f64))> = Vec::new();
         let base_keys: HashMap<String, String> = rqa_names
             .iter()
             .map(|name| {
@@ -264,6 +279,32 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 .and_then(|&(lon, lat)| {
                     distance_m(Some(address.lat), Some(address.lon), Some(lat), Some(lon))
                 });
+            // The streets are validated before the addresses: the OSM street of an incomplete combined
+            // street may lack its discriminator in its `official_name`
+            let street_complete = rqa_name.is_some_and(|name| complete.contains(*name));
+            let point = (address.lon, address.lat);
+            let in_osm = street_complete
+                .then(|| closest_osm_address(osm.by_key.get(&(key.clone(), address.civic)), point))
+                .flatten();
+            // Not accepted on another section: its OSM street has another discriminator in its
+            // `official_name`, to check before adding the address again
+            let base = base_keys.get(&key).unwrap_or(&key);
+            let on_other_section = || {
+                closest_osm_address(osm.by_base_key.get(&(base.clone(), address.civic)), point)
+                    .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M)
+            };
+            let (osm_status, in_osm) = match in_osm {
+                _ if !street_complete => ("rue_a_valider", None),
+                Some((_, distance)) if distance <= MAX_OSM_DISTANCE_M => ("presente", in_osm),
+                Some(_) => ("a_corriger", in_osm),
+                None => match on_other_section() {
+                    Some(other) => ("autre_section", Some(other)),
+                    None => {
+                        not_in_osm.push((features.len(), point));
+                        ("absente", None)
+                    }
+                },
+            };
             features.push(json!({
                 "type": "Feature",
                 "properties": {
@@ -278,6 +319,10 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "id_provinc": address.id_provinc,
                     "dgeq": in_dgeq,
                     "logements": address.has_flats,
+                    "osm": osm_status,
+                    "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
+                    "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
+                    "distance_osm_m": in_osm.map(|(_, distance)| (distance * 10.0).round() / 10.0),
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
             }));
@@ -301,23 +346,45 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 }));
             }
         }
+        // Not in OSM: placed on an entrance of its building in the iD editor, or added as a node
+        let points: Vec<(f64, f64)> = not_in_osm.iter().map(|(_, point)| *point).collect();
+        for ((index, _), on_entrance) in not_in_osm
+            .iter()
+            .zip(in_buildings_with_entrance(&points).await?)
+        {
+            features[*index]["properties"]["ajout_osm"] =
+                json!(if on_entrance { "porte" } else { "noeud" });
+        }
     }
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
-/// Corrected (homogenized) name of the combined streets of the municipality, by their RQA name
-async fn combined_names(code: i32, rqa_names: &HashSet<String>) -> Result<HashMap<String, String>> {
+/// Corrected (homogenized) name of the combined streets of the municipality by their RQA name, and the RQA
+/// names of the complete ones (see `completeness`)
+async fn combined_names(
+    code: i32,
+    rqa_names: &HashSet<String>,
+) -> Result<(HashMap<String, String>, HashSet<String>)> {
     let names: Vec<&String> = rqa_names.iter().collect();
-    let rows: Vec<(String, String)> = sqlx::query_as(&format!(
-        "SELECT rqa_name, corrected FROM {} \
-         WHERE municipality_code = $1 AND rqa_name = ANY($2) AND corrected IS NOT NULL",
+    let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(&format!(
+        "SELECT rqa_name, corrected, is_complete FROM {} \
+         WHERE municipality_code = $1 AND rqa_name = ANY($2)",
         get_full_combined_streets_table()
     ))
     .bind(code)
     .bind(&names)
     .fetch_all(&get_shared_pool(None).await)
     .await?;
-    Ok(rows.into_iter().collect())
+    let complete = rows
+        .iter()
+        .filter(|(_, _, complete)| *complete)
+        .map(|(name, _, _)| name.clone())
+        .collect();
+    let corrected = rows
+        .into_iter()
+        .filter_map(|(name, corrected, _)| Some((name, corrected?)))
+        .collect();
+    Ok((corrected, complete))
 }
 
 /// DGEQ addresses of the municipality with the civic numbers
