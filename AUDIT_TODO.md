@@ -89,8 +89,18 @@ lues par le code (échantillonnage d'enquête?).
 
 - Fait: `update_combined_address_geogs`, un seul `UPDATE … FROM unnest(...)`, avec un test d'intégration
 - `get_address_counts`: 5 requêtes par nom de rue (peu de noms par tronçon, peu prioritaire)
-- Carte: environ 40 s pour 6 territoires; profiler (`EXPLAIN ANALYZE`) les requêtes de
-  `matched_addresses.rs` avant de changer quoi que ce soit
+- Carte (`get_matched_addresses_geojson`, en cours): profilée en build de débogage, comme
+  `cargo run --bin api-server`, sur deux vues au zoom 12 (Montréal, 21 territoires; rurale autour de
+  47,6 N 69,1 O, 10 territoires).
+    - Le temps est surtout dans le Rust, pas dans PostgreSQL: le processus reste à 96 % de CPU pendant
+      plus de 10 minutes sur la vue de Montréal sans requête active. La requête des unités du rôle
+      foncier dans la vue rurale prend 29 ms (`EXPLAIN ANALYZE`).
+    - Point chaud: `rqa_addresses` appelle `street_key`, donc `parse_street`, jusqu'à 5 fois par
+      adresse du RQA, sur le même nom; `dgeq_addresses` une fois par adresse. Correctif: une clé par
+      nom distinct.
+    - `pr_addresses`: 38 s pour la vue de Montréal, 0,3 s pour la vue rurale; à détailler (requête
+      principale ou requête de la vue des noms par territoire).
+    - À mesurer aussi: `api-server` en `--release`.
 
 ### 5.6 Gros fichiers
 
