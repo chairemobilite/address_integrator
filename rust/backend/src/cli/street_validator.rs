@@ -11,9 +11,7 @@ use crate::cli::street_validation::combine_data_manager::{
 use crate::cli::street_validation::data_fetcher::fetch_all_streets_from_sources;
 use crate::cli::street_validation::export::csv_export::export_to_csv;
 use crate::cli::street_validation::helpers::{categorize_normalizeds, NormalizedCategories};
-use crate::cli::street_validation::input::municipality::{
-    get_municipality_by_code_input, get_municipality_input,
-};
+use crate::cli::street_validation::input::municipality::select_municipality;
 use crate::cli::street_validation::street_processing::{
     get_keys_to_check, process_perfect_matches,
 };
@@ -27,7 +25,6 @@ use crate::db::combined::completeness::refresh_completeness;
 use crate::db::combined::osm_sync_queries::{
     cleanup_obsolete_osm_validations, update_osm_names_in_combined_streets,
 };
-use crate::db::quebec_municipalities::queries::Municipality;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Records per insert of the OSM import, the default of the import-osm CLI
@@ -152,22 +149,6 @@ pub async fn run_street_validator_cli(
     refresh_completeness(municipality_code).await?;
 
     Ok(())
-}
-
-/// Municipality of `municipality_code`, or asked to the user when `None`
-async fn select_municipality(municipality_code: Option<i32>) -> Result<Municipality> {
-    let Some(code) = municipality_code else {
-        return get_municipality_input().await;
-    };
-    let municipality = get_municipality_by_code_input(code)
-        .await
-        .with_context(|| format!("Invalid municipality code {code}"))?;
-    println!(
-        "✅ Using municipality: {} ({})",
-        municipality.name.green(),
-        code.to_string().yellow()
-    );
-    Ok(municipality)
 }
 
 /// Check the `--start-at` option: a lowercase ASCII letter, only with `--stop-at-all-streets`

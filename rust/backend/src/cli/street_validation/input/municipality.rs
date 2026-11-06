@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use colored::*;
 use dialoguer::{theme::ColorfulTheme, Input, Select};
 
@@ -72,6 +72,22 @@ pub async fn get_municipality_by_code_input(code: i32) -> Result<Municipality> {
         Some(municipality) => Ok(municipality),
         None => Err(anyhow!("No municipality found with code: {}", code)),
     }
+}
+
+/// Municipality of `municipality_code`, or asked to the user when `None`
+pub async fn select_municipality(municipality_code: Option<i32>) -> Result<Municipality> {
+    let Some(code) = municipality_code else {
+        return get_municipality_input().await;
+    };
+    let municipality = get_municipality_by_code_input(code)
+        .await
+        .with_context(|| format!("Invalid municipality code {code}"))?;
+    println!(
+        "✅ Using municipality: {} ({})",
+        municipality.name.green(),
+        code.to_string().yellow()
+    );
+    Ok(municipality)
 }
 
 #[cfg(test)]
