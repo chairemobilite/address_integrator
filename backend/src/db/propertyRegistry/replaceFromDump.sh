@@ -77,6 +77,7 @@ else
     BACKUP=""
     "${PSQL[@]}" -c "ALTER SCHEMA \"$SOURCE\" RENAME TO \"$TARGET\";"
 fi
+"${PSQL[@]}" -v schema="$TARGET" -f "$(dirname "$0")/dropDuplicateIndexes.sql"
 # The dump has no code_int for the units of the unorganized territories (NRxxx)
 bash "$(dirname "$0")/assignUnorganizedTerritories.sh"
 "${PSQL[@]}" -c "ANALYZE \"$TARGET\".property_registry; ANALYZE \"$TARGET\".property_registry_addresses;"
