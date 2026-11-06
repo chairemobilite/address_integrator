@@ -87,7 +87,7 @@ lues par le code (échantillonnage d'enquête?).
 
 ### 5.5 Performances
 
-- `update_combined_address_geogs`: un `UPDATE` par adresse; un seul `UPDATE … FROM unnest(...)`
+- Fait: `update_combined_address_geogs`, un seul `UPDATE … FROM unnest(...)`, avec un test d'intégration
 - `get_address_counts`: 5 requêtes par nom de rue (peu de noms par tronçon, peu prioritaire)
 - Carte: environ 40 s pour 6 territoires; profiler (`EXPLAIN ANALYZE`) les requêtes de
   `matched_addresses.rs` avant de changer quoi que ce soit
