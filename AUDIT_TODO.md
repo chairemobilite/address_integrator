@@ -112,11 +112,10 @@ présents à plusieurs endroits.
 - `streets_crud.rs`: l'insertion et la mise à jour d'une rue combinée lient les mêmes 40 champs dans
   deux ordres différents; la mise à jour garde les valeurs existantes (`COALESCE`, `CASE`). Une liste
   unique de colonnes (nom, valeur, règle de mise à jour) les remplacerait, mais touche le SQL central.
-- Fonctions de plus de 250 lignes, toutes dans les CLI: `run_street_validator_cli`, `import_dgeq`,
+- Fonctions de plus de 250 lignes, toutes dans les CLI encore utilisées: `import_dgeq`,
   `iterate_for_validation`, `process_custom_street_edit_action`, `fetch_all_streets_from_sources`,
-  `import_osm`, `run_address_validator_cli`. Le validateur de rues en CLI est-il encore utilisé, la
-  validation se faisant dans l'interface?
-- `parse_street` (235 lignes): des `unwrap` après des `is_some`, à remplacer par des `if let`.
+  `import_osm`, `run_address_validator_cli` (fait: `run_street_validator_cli`, découpée; `parse_street`
+  simplifiée, même résultat sur les 121 467 noms distincts du RQA, du rôle foncier et d'OSM).
 - `db/*/connection.rs`: un `OnceCell` et une fonction par table; une fonction commune
   (`table_name(cell, variable, défaut)`) les raccourcirait.
 - Les dix `knexfile.ts` répètent la même connexion (base de test ou non).
