@@ -1,4 +1,6 @@
-use crate::cli::import_common::{count_lines, create_progress_bar, format_time};
+use crate::cli::import_common::{
+    count_lines, create_progress_bar, format_time, test_database_connection, truncate_tables,
+};
 use anyhow::{Context, Result};
 use chrono;
 use colored::Colorize;
@@ -45,151 +47,25 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
     println!("Using table: {}.{}", schema, table_name);
 
     // Get database connection info even if we don't have a file, just to verify the settings
-    if !skip_db {
-        println!("Establishing database connection...");
-        println!("Database connection parameters loaded");
-    } else {
-        println!("{}", "SKIP_DB: Skipping all database operations".yellow());
-    }
-
     if !path.exists() {
         let err = format!("File not found: {}", file_path);
         println!("{}", err.red());
         return Err(anyhow::anyhow!(err));
     }
 
-    // Get database connection if not skipping DB operations
-    let mut db_pool = None;
-
-    if !skip_db {
+    let db_pool = if skip_db {
+        println!("{}", "SKIP_DB: Skipping all database operations".yellow());
+        None
+    } else {
         println!("Establishing database connection...");
         let pool = get_shared_pool(None).await;
-
-        // Test database connection with timeout
-        println!("Testing database connection...");
-        match tokio::time::timeout(
-            Duration::from_secs(5),
-            sqlx::query("SELECT 1").execute(&pool),
-        )
-        .await
-        {
-            Ok(result) => match result {
-                Ok(_) => {
-                    println!("Database connection test successful");
-
-                    // Get database and schema information
-                    println!("Getting database connection details...");
-                    let db_info = sqlx::query_scalar::<_, String>(
-                        "SELECT current_database() || '.' || current_schema()",
-                    )
-                    .fetch_optional(&pool)
-                    .await;
-
-                    match db_info {
-                        Ok(Some(info)) => println!("Connected to database.schema: {}", info),
-                        Ok(None) => {
-                            println!("Connected but couldn't determine database and schema")
-                        }
-                        Err(e) => println!("Error getting database info: {}", e),
-                    }
-
-                    // Test table exists using more sophisticated approach
-                    println!("Testing if table {}.{} exists...", schema, table_name);
-
-                    // Show complete query for finding the table
-                    let query = format!(
-                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '{}' AND table_name = '{}'",
-                        schema, table_name
-                    );
-
-                    println!("Table existence query: {}", query);
-
-                    // Test table exists
-                    match tokio::time::timeout(
-                        Duration::from_secs(5),
-                        sqlx::query_scalar::<_, i64>(&query).fetch_one(&pool),
-                    )
-                    .await
-                    {
-                        Ok(result) => match result {
-                            Ok(count) => {
-                                if count > 0 {
-                                    println!("Table {}.{} exists", schema, table_name);
-                                } else {
-                                    let err =
-                                        format!("Table {}.{} does not exist", schema, table_name);
-                                    println!("{}", err.red());
-                                    return Err(anyhow::anyhow!(err));
-                                }
-                            }
-                            Err(e) => {
-                                let err = format!(
-                                    "Failed to check if table {}.{} exists: {}",
-                                    schema, table_name, e
-                                );
-                                println!("{}", err.red());
-                                return Err(anyhow::anyhow!(err));
-                            }
-                        },
-                        Err(_) => {
-                            let err = "Table existence check timed out after 5 seconds".to_string();
-                            println!("{}", err.red());
-                            return Err(anyhow::anyhow!(err));
-                        }
-                    }
-
-                    // Truncate table if requested
-                    if truncate && !dry_run {
-                        println!(
-                            "{}",
-                            format!("Truncating table {}.{} as requested", schema, table_name)
-                                .red()
-                        );
-
-                        match tokio::time::timeout(
-                            Duration::from_secs(10),
-                            sqlx::query(&format!(
-                                "TRUNCATE TABLE \"{}\".\"{}\" CASCADE",
-                                schema, table_name
-                            ))
-                            .execute(&pool),
-                        )
-                        .await
-                        {
-                            Ok(result) => match result {
-                                Ok(_) => println!("Table truncated successfully"),
-                                Err(e) => {
-                                    let err = format!("Failed to truncate table: {}", e);
-                                    println!("{}", err.red());
-                                    return Err(anyhow::anyhow!(err));
-                                }
-                            },
-                            Err(_) => {
-                                let err =
-                                    "Truncate operation timed out after 10 seconds".to_string();
-                                println!("{}", err.red());
-                                return Err(anyhow::anyhow!(err));
-                            }
-                        }
-                    }
-
-                    db_pool = Some(pool);
-                }
-                Err(e) => {
-                    let err = format!("Database connection test failed: {}", e);
-                    println!("{}", err.red());
-                    return Err(anyhow::anyhow!(err));
-                }
-            },
-            Err(_) => {
-                let err = "Database connection test timed out after 5 seconds".to_string();
-                println!("{}", err.red());
-                return Err(anyhow::anyhow!(err));
-            }
+        let tables = [table_name.as_str()];
+        test_database_connection(&pool, &schema, &tables).await?;
+        if truncate && !dry_run {
+            truncate_tables(&pool, &schema, &tables).await?;
         }
-    } else {
-        println!("{}", "SKIP_DB: Skipping all database operations".yellow());
-    }
+        Some(pool)
+    };
 
     println!(
         "{}",
