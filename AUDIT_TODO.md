@@ -76,8 +76,3 @@ distinctes (`quebec_odonyms` et `rqrr`).
   Rust, `pg_stat_activity` et `EXPLAIN ANALYZE` pour PostgreSQL. Pièges trouvés: `= ANY($n)` sur un
   grand tableau (lu en entier pour chaque ligne une fois le plan générique), `&&` entre grands
   tableaux, `parse_street` appelé pour chaque adresse au lieu de chaque nom distinct.
-
-### 5.4 Gros fichiers
-
-À découper seulement si on y travaille: `db/openstreetmap/streets_import.rs` (652 lignes avant les
-tests), `frontend/src/map/customLayers/AnimatedArrowPathLayer.ts` (689).
