@@ -39,6 +39,99 @@ fn address_element(element: &Value) -> Option<AddressElement<'_>> {
     })
 }
 
+/// The elements with an address of an Overpass response, and the number of those skipped without id or
+/// coordinates
+///
+/// * `elements` - Elements of the Overpass response
+pub(crate) fn address_elements(elements: &[Value]) -> (Vec<AddressElement<'_>>, usize) {
+    let with_address: Vec<&Value> = elements.iter().filter(|e| is_address_element(e)).collect();
+    let addresses: Vec<AddressElement> = with_address
+        .iter()
+        .filter_map(|e| address_element(e))
+        .collect();
+    let incomplete = with_address.len() - addresses.len();
+    (addresses, incomplete)
+}
+
+/// Keep the addresses within the exact boundary of the municipality: the rings sent to Overpass are
+/// buffered and have no holes
+///
+/// * `addresses` - Addresses of the Overpass response
+/// * `municipality_code` - Municipality of the import
+pub(crate) async fn keep_in_municipality(
+    addresses: &mut Vec<AddressElement<'_>>,
+    municipality_code: i32,
+) -> Result<()> {
+    let points: Vec<(f64, f64)> = addresses.iter().map(|a| (a.lon, a.lat)).collect();
+    let mut inside = points_in_municipality(&points, municipality_code)
+        .await?
+        .into_iter();
+    addresses.retain(|_| inside.next().unwrap_or(false));
+    Ok(())
+}
+
+/// Address records of an OSM element, one per housenumber and unit, and the warning when the numbers of
+/// housenumbers and units differ (one record per housenumber is then created, without unit)
+///
+/// * `address` - OSM element with an address
+/// * `municipality_code` - Municipality of the import, if any
+pub(crate) fn element_records(
+    address: &AddressElement,
+    municipality_code: Option<i32>,
+) -> (Vec<DbOpenStreetMapAddressRecord>, Option<String>) {
+    let osm_id = format!("{}/{}", address.element_type, address.id);
+    let tags_obj = address.tags;
+
+    // Parse housenumbers and units using shared utility function
+    let housenumber_str = tags_obj
+        .get("addr:housenumber")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let unit_str = tags_obj
+        .get("addr:unit")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let (housenumbers, units, mismatch) = parse_housenumber_and_units(housenumber_str, unit_str);
+    let record = |housenumber: Option<&str>, unit: Option<&str>| {
+        create_address_record(address, municipality_code, housenumber, unit)
+    };
+
+    // Handle housenumber/unit combinations
+    if mismatch {
+        // If there's a mismatch, create one record per housenumber without units
+        let message = format!("OSM ID {} has mismatched housenumber ({}) and unit ({}) counts. Housenumbers: {:?}, Units: {:?}",
+            osm_id, housenumbers.len(), units.len(), housenumbers, units);
+        let records = housenumbers.iter().map(|h| record(Some(h), None)).collect();
+        return (records, Some(message));
+    }
+    let records = if housenumbers.is_empty() {
+        // No housenumbers, create a record with NULL housenumber
+        vec![record(None, None)]
+    } else if housenumbers.len() == 1 && units.len() > 1 {
+        // Special case: One housenumber with multiple units, one record for each unit
+        units
+            .iter()
+            .map(|unit| {
+                record(
+                    Some(&housenumbers[0]),
+                    Some(unit.as_str()).filter(|u| !u.is_empty()),
+                )
+            })
+            .collect()
+    } else {
+        // Create records for each housenumber and corresponding unit
+        housenumbers
+            .iter()
+            .enumerate()
+            .map(|(idx, housenumber)| {
+                let unit = units.get(idx).filter(|u| !u.is_empty());
+                record(Some(housenumber), unit.map(String::as_str))
+            })
+            .collect()
+    };
+    (records, None)
+}
+
 /// Process addresses data from OSM Overpass API
 pub(crate) async fn process_addresses_data(
     response_text: String,
@@ -78,25 +171,15 @@ pub(crate) async fn process_addresses_data(
 
     println!("Found {} OSM elements in response", elements.len());
 
-    // Extract the elements with an address
-    let with_address: Vec<&Value> = elements.iter().filter(|e| is_address_element(e)).collect();
-    let mut addresses: Vec<AddressElement> = with_address
-        .iter()
-        .filter_map(|e| address_element(e))
-        .collect();
-    let incomplete_count = with_address.len() - addresses.len();
+    let (mut addresses, incomplete_count) = address_elements(elements);
     if incomplete_count > 0 {
         println!(
             "Warning: skipped {} addresses without id or coordinates",
             incomplete_count
         );
     }
-
-    // The rings sent to Overpass are buffered and have no holes: keep the addresses within the exact boundary
     if let Some(code) = municipality_code {
-        let points: Vec<(f64, f64)> = addresses.iter().map(|a| (a.lon, a.lat)).collect();
-        let mut inside = points_in_municipality(&points, code).await?.into_iter();
-        addresses.retain(|_| inside.next().unwrap_or(false));
+        keep_in_municipality(&mut addresses, code).await?;
     }
 
     println!(
@@ -147,105 +230,26 @@ pub(crate) async fn process_addresses_data(
         // Update progress
         progress_bar.set_position(i as u64 + 1);
 
-        // Extract address data
-        let osm_id = format!("{}/{}", address.element_type, address.id);
-        let tags_obj = address.tags;
-
-        // Parse housenumbers and units using shared utility function
-        let housenumber_str = tags_obj
-            .get("addr:housenumber")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let unit_str = tags_obj
-            .get("addr:unit")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let (housenumbers, units, mismatch) =
-            parse_housenumber_and_units(housenumber_str, unit_str);
-
+        let (records, mismatch) = element_records(address, municipality_code);
         // Log warning for mismatched housenumbers and units
-        if mismatch {
-            println!("Warning: OSM ID {} has mismatched housenumber ({}) and unit ({}) counts. Housenumbers: {:?}, Units: {:?}",
-                osm_id, housenumbers.len(), units.len(), housenumbers, units);
+        if let Some(message) = mismatch {
+            println!("Warning: {}", message);
 
             // Log to error file if path is available
             if let Some(log_path) = &error_log_path {
-                let error_msg = format!("OSM ID {} has mismatched housenumber ({}) and unit ({}) counts. Housenumbers: {:?}, Units: {:?}\n",
-                    osm_id, housenumbers.len(), units.len(), housenumbers, units);
-
                 if let Ok(mut file) = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(log_path)
                 {
-                    if let Err(e) = std::io::Write::write_all(&mut file, error_msg.as_bytes()) {
+                    if let Err(e) = writeln!(file, "{}", message) {
                         println!("Warning: Failed to write to error log file: {}", e);
                     }
                 }
             }
         }
-
-        // Handle housenumber/unit combinations
-        if mismatch {
-            // If there's a mismatch, create one record per housenumber without units
-            for housenumber in &housenumbers {
-                let address_record = create_address_record(
-                    address,
-                    municipality_code,
-                    Some(housenumber),
-                    None, // No unit in case of mismatch
-                );
-
-                // Add to batch
-                db_records.push(address_record);
-                total_processed += 1;
-            }
-        } else if housenumbers.is_empty() {
-            // No housenumbers, create a record with NULL housenumber
-            let address_record = create_address_record(address, municipality_code, None, None);
-
-            // Add to batch
-            db_records.push(address_record);
-            total_processed += 1;
-        } else if housenumbers.len() == 1 && units.len() > 1 {
-            // Special case: One housenumber with multiple units
-            let housenumber = &housenumbers[0];
-
-            // Create one record for each unit
-            for unit in &units {
-                let address_record = create_address_record(
-                    address,
-                    municipality_code,
-                    Some(housenumber),
-                    if unit.is_empty() { None } else { Some(unit) },
-                );
-
-                // Add to batch
-                db_records.push(address_record);
-                total_processed += 1;
-            }
-        } else {
-            // Create records for each housenumber and corresponding unit
-            for (idx, housenumber) in housenumbers.iter().enumerate() {
-                // Get the corresponding unit or an empty string
-                let unit = if idx < units.len() {
-                    units[idx].clone()
-                } else {
-                    String::new()
-                };
-
-                let address_record = create_address_record(
-                    address,
-                    municipality_code,
-                    Some(housenumber),
-                    if unit.is_empty() { None } else { Some(&unit) },
-                );
-
-                // Add to batch
-                db_records.push(address_record);
-                total_processed += 1;
-            }
-        }
+        total_processed += records.len();
+        db_records.extend(records);
 
         // Insert batch if needed
         if db_records.len() >= batch_size {
