@@ -1,8 +1,7 @@
 use anyhow::Result;
-use shared::types::{CombinedStreet, CombinedStreetSimplified};
+use shared::types::CombinedStreet;
 use sqlx::postgres::PgConnection;
 use sqlx::Row;
-use std::collections::HashMap;
 
 use crate::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
@@ -111,55 +110,6 @@ pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -
         .await?;
 
     Ok(record.get("id"))
-}
-
-/// Get all combined streets for a specific municipality (simplified for validation)
-pub async fn get_combineds_simplified_by_municipality(
-    municipality_code: i32,
-) -> Result<HashMap<String, CombinedStreetSimplified>> {
-    // key: normalized (including old_normalized), value: CombinedStreetSimplified
-    let pool = get_shared_pool(None).await;
-    let combined_table = get_full_combined_streets_table();
-    let validations_table = get_full_combined_street_validations_table();
-
-    let query = format!(
-        r#"
-        SELECT
-            c.id,
-            c.municipality_code,
-            c.borough_code,
-            c.normalized,
-            v.old_normalized,
-            v.action
-        FROM {} c
-		RIGHT JOIN {} v
-		ON v.combined_street_id = c.id
-        WHERE c.municipality_code = $1
-        ORDER BY normalized
-        "#,
-        combined_table, validations_table,
-    );
-
-    let rows = sqlx::query(&query)
-        .bind(municipality_code)
-        .fetch_all(&pool)
-        .await?;
-
-    // Convert rows to CombinedStreet objects
-    let mut combineds: HashMap<String, CombinedStreetSimplified> = HashMap::new();
-    for row in rows {
-        let combined = CombinedStreetSimplified {
-            id: row.get("id"),
-            municipality_code: row.get("municipality_code"),
-            borough_code: row.get("borough_code"),
-            normalized: row.get("normalized"),
-            old_normalized: row.get("old_normalized"),
-            action: row.get("action"),
-        };
-        combineds.insert(combined.normalized.clone(), combined);
-    }
-
-    Ok(combineds)
 }
 
 /// Get all combined streets for a specific municipality

@@ -70,52 +70,14 @@ pub fn get_full_municipalities_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_municipalities_table())
 }
 
-/// Get the full odonyms table name with schema prefix
-pub fn get_full_odonyms_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_odonyms_table())
-}
-
-/// Get the full odonym components table name with schema prefix
-pub fn get_full_odonym_components_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_odonym_components_table())
-}
-
 /// Get the full addresses table name with schema prefix
 pub fn get_full_addresses_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_addresses_table())
 }
 
-/// Get the full element codes table name with schema prefix
-pub fn get_full_element_codes_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_element_codes_table())
-}
-
-/// Get the full element code values table name with schema prefix
-pub fn get_full_element_code_values_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
-        get_schema(),
-        get_element_code_values_table()
-    )
-}
-
-/// Get the full postal codes table name with schema prefix
-pub fn get_full_postal_codes_table() -> String {
-    format!("\"{}\".\"{}\"", get_schema(), get_postal_codes_table())
-}
-
 /// Get the full MRCs table name with schema prefix
 pub fn get_full_mrcs_table() -> String {
     format!("\"{}\".\"{}\"", get_schema(), get_mrcs_table())
-}
-
-/// Get the full administrative regions table name with schema prefix
-pub fn get_full_administrative_regions_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
-        get_schema(),
-        get_administrative_regions_table()
-    )
 }
 
 /// Get full view names with schema prefix (view names are fixed by migrations)

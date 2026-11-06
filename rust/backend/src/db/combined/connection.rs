@@ -57,14 +57,6 @@ pub fn get_full_combined_street_validations_table() -> String {
     )
 }
 
-pub fn get_full_combined_streets_ignored_table() -> String {
-    format!(
-        "\"{}\".\"{}\"",
-        get_schema(),
-        get_combined_streets_ignored_table()
-    )
-}
-
 /// Get the full table name of the source addresses and streets linked to combined streets
 pub fn get_full_combined_street_source_links_table() -> String {
     format!(

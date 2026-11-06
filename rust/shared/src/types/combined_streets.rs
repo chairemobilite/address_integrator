@@ -1,17 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::parsed_street::ParsedStreet;
-/// Combined street record that works for database retrieval only (simplified)
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct CombinedStreetSimplified {
-    pub id: Option<i32>,
-    pub municipality_code: Option<i32>, // NULL means global ignore (applies to all municipalities)
-    pub borough_code: Option<String>,
-    pub normalized: String,
-    pub old_normalized: Option<String>, // for associated validation actions
-    pub action: Option<String>,         // for associated validation actions
-}
-
 /// Combined street record that works for both database insertion and retrieval
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "database", derive(sqlx::FromRow))]

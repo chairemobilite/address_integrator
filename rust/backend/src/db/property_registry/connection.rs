@@ -5,20 +5,6 @@ static PROPERTY_REGISTRY_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static ADDRESSES_TABLE_NAME: OnceCell<String> = OnceCell::new();
 static SCHEMA: OnceCell<String> = OnceCell::new();
 
-/// Get the database connection string from environment variables
-pub fn get_connection_string() -> String {
-    let host = config::get_env_value("DB_HOST", "localhost");
-    let port = config::get_env_value("DB_PORT", "5432");
-    let user = config::get_env_value("DB_USER", "postgres");
-    let password = config::get_env_value("DB_PASSWORD", "");
-    let db_name = config::get_env_value("DB_NAME", "postgres");
-
-    format!(
-        "postgres://{}:{}@{}:{}/{}",
-        user, password, host, port, db_name
-    )
-}
-
 /// Get the database schema from environment variables
 pub fn get_schema() -> &'static str {
     SCHEMA.get_or_init(|| config::get_env_value("DB_PROPERTY_REGISTRY_SCHEMA", "property_registry"))

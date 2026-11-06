@@ -1,10 +1,7 @@
 use anyhow::Result;
-use sqlx::{Pool, Postgres, Row};
+use sqlx::Row;
 
-use crate::db::dgeq::connection::{
-    get_full_addresses_table, get_full_dgeq_street_names_view, get_full_municipalities_table,
-    get_full_odonyms_table, get_full_postal_codes_table,
-};
+use crate::db::dgeq::connection::{get_full_dgeq_street_names_view, get_full_municipalities_table};
 use crate::db::get_shared_pool;
 
 /// A simplified municipality record for autocomplete
@@ -139,33 +136,6 @@ pub async fn search_municipalities_by_code(
     Ok(municipalities)
 }
 
-/// Get a municipality by its sequence number
-pub async fn get_municipality_by_sequence(no_sequence: i32) -> Result<Option<Municipality>> {
-    let pool = get_shared_pool(None).await;
-    let table_name = get_full_municipalities_table();
-
-    let query = format!(
-        r#"
-        SELECT no_sequence, name, sortable_name, code
-        FROM {}
-        WHERE no_sequence = $1
-        "#,
-        table_name
-    );
-
-    let row = sqlx::query(&query)
-        .bind(no_sequence)
-        .fetch_optional(&pool)
-        .await?;
-
-    Ok(row.map(|row| Municipality {
-        no_sequence: row.get("no_sequence"),
-        name: row.get("name"),
-        sortable_name: row.get("sortable_name"),
-        code: row.get("code"),
-    }))
-}
-
 /// Get a municipality by its exact code
 pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>> {
     let pool = get_shared_pool(None).await;
@@ -236,113 +206,6 @@ pub async fn fetch_streets_by_municipality_code(municipality_code: i32) -> Resul
     }
 
     Ok(street_names)
-}
-
-/// Search street names from DGEQ by name pattern and optional municipality code
-pub async fn search_streets_by_pattern(
-    name_pattern: &str,
-    municipality_code: Option<i32>,
-    limit: Option<i32>,
-    pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<DgeqStreet>, sqlx::Error> {
-    let pool = match pool {
-        Some(pool) => pool,
-        None => &get_shared_pool(None).await,
-    };
-    let odonyms_table = get_full_odonyms_table();
-
-    let mut query_builder = sqlx::QueryBuilder::new(format!(
-        "SELECT o.no_sequence, m.code_int as municipality_code, o.full_name_normal as street_name
-         FROM {} o
-         INNER JOIN {} m ON o.no_sequence_municipality = m.no_sequence
-         WHERE o.full_name_normal ILIKE $1",
-        odonyms_table,
-        get_full_municipalities_table()
-    ));
-
-    if let Some(code) = municipality_code {
-        query_builder.push(" AND m.code_int = ");
-        query_builder.push_bind(code);
-    }
-
-    query_builder.push(" ORDER BY o.full_name_normal");
-
-    if let Some(limit) = limit {
-        query_builder.push(" LIMIT ");
-        query_builder.push_bind(limit);
-    }
-
-    let query = query_builder.build();
-
-    let rows = query
-        .bind(format!("%{}%", name_pattern))
-        .fetch_all(pool)
-        .await?;
-
-    let street_names = rows
-        .into_iter()
-        .map(|row| {
-            Ok(DgeqStreet {
-                municipality_code: row.try_get("municipality_code")?,
-                street_name: row.try_get("street_name")?,
-                dgeq_odonym_no_sequence: row.try_get("dgeq_odonym_no_sequence")?,
-                address_count: None, // Will be populated by a separate function if needed
-            })
-        })
-        .collect::<Result<Vec<DgeqStreet>, sqlx::Error>>()?;
-
-    Ok(street_names)
-}
-
-/// Get postal information for an address from DGEQ
-/// This function looks up postal municipality name and postal code from DGEQ data
-pub async fn get_postal_info_for_address(
-    municipality_code: i32,
-    normalized_street_name: &str,
-    civic_number: i32,
-) -> Result<PostalAddressInfo> {
-    let pool = get_shared_pool(None).await;
-    let addresses_table = get_full_addresses_table();
-    let odonyms_table = get_full_odonyms_table();
-    let municipalities_table = get_full_municipalities_table();
-    let postal_codes_table = get_full_postal_codes_table();
-
-    let query = format!(
-        r#"
-        SELECT 
-            addr.postal_code,
-            pc.municipality_name_postal as postal_municipality_name
-        FROM {} addr
-        JOIN {} o ON o.no_sequence = addr.no_sequence_odonym
-        JOIN {} m ON o.no_sequence_municipality = m.no_sequence
-        LEFT JOIN {} pc ON addr.postal_code = pc.postal_code
-            AND pc.no_sequence_municipality = m.no_sequence
-        WHERE m.code_int = $1
-            AND o.full_name_normal = $2
-            AND addr.civic_number = $3
-        LIMIT 1
-        "#,
-        addresses_table, odonyms_table, municipalities_table, postal_codes_table
-    );
-
-    let row = sqlx::query(&query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .bind(civic_number.to_string())
-        .fetch_optional(&pool)
-        .await?;
-
-    if let Some(row) = row {
-        Ok(PostalAddressInfo {
-            postal_code: row.try_get("postal_code").ok(),
-            postal_municipality_name: row.try_get("postal_municipality_name").ok(),
-        })
-    } else {
-        Ok(PostalAddressInfo {
-            postal_code: None,
-            postal_municipality_name: None,
-        })
-    }
 }
 
 #[cfg(test)]

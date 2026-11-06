@@ -1,5 +1,5 @@
 use anyhow::Result;
-use sqlx::{Pool, Postgres, Row};
+use sqlx::Row;
 
 use crate::db::get_shared_pool;
 
@@ -56,73 +56,6 @@ pub async fn fetch_streets_by_municipality_code(
             } else {
                 None
             },
-        };
-        street_names.push(street_name);
-    }
-
-    Ok(street_names)
-}
-
-/// Search street names from Statistics Canada ODA by name pattern with optional spatial filtering
-pub async fn search_streets_by_pattern(
-    name_pattern: &str,
-    quebec_municipality_code: Option<i32>,
-    limit: Option<i32>,
-    pool: Option<&Pool<Postgres>>,
-) -> Result<Vec<StatCanOdaStreet>, sqlx::Error> {
-    let db_pool = match pool {
-        Some(p) => p,
-        None => &get_shared_pool(None).await,
-    };
-
-    let oda_street_names_view =
-        crate::db::stat_can_oda::connection::get_full_oda_street_names_view();
-    let limit_clause = limit.map_or("".to_string(), |l| format!("LIMIT {}", l));
-
-    let (where_clause, bind_count) = if quebec_municipality_code.is_some() {
-        (
-            "WHERE LOWER(street_name) LIKE LOWER($1) AND municipality_code = $2".to_string(),
-            2,
-        )
-    } else {
-        ("WHERE LOWER(street_name) LIKE LOWER($1)".to_string(), 1)
-    };
-
-    let query = format!(
-        r#"
-        SELECT
-            municipality_code,
-            street_name,
-            address_ids
-        FROM {}
-        {}
-        ORDER BY street_name
-        {}
-        "#,
-        oda_street_names_view, where_clause, limit_clause
-    );
-
-    let search_pattern = format!("%{}%", name_pattern);
-
-    let rows = if bind_count == 2 {
-        sqlx::query(&query)
-            .bind(&search_pattern)
-            .bind(quebec_municipality_code.unwrap())
-            .fetch_all(db_pool)
-            .await?
-    } else {
-        sqlx::query(&query)
-            .bind(&search_pattern)
-            .fetch_all(db_pool)
-            .await?
-    };
-
-    let mut street_names = Vec::new();
-    for row in rows {
-        let street_name = StatCanOdaStreet {
-            municipality_code: row.get("municipality_code"),
-            street_name: row.get("street_name"),
-            address_ids: row.get("address_ids"),
         };
         street_names.push(street_name);
     }
