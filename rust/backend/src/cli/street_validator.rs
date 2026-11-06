@@ -76,7 +76,9 @@ pub async fn run_street_validator_cli(
 
     let osm_imported = import_osm_if_asked(municipality_code).await?;
 
-    // Load existing combined street data for this municipality
+    sync_combined_streets_with_osm(municipality_code, osm_imported).await;
+
+    // Load existing combined street data for this municipality, after the OSM sync that changes it
     // (combined streets, street validations and ignored streets)
     let mut existing_combined_group =
         match get_combined_group_for_municipality(municipality_code).await {
@@ -91,8 +93,6 @@ pub async fn run_street_validator_cli(
                 CombinedStreetGroup::new(municipality_code)
             }
         };
-
-    sync_combined_streets_with_osm(municipality_code, osm_imported).await;
 
     // Fetch all street names from all sources root key is data source name, value is a
     // HashMap<normalized street name -> (data source street object, parsed street name object))
