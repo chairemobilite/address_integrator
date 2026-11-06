@@ -286,10 +286,11 @@ pub(super) async fn pr_keys(
     addresses: &[PrAddress],
 ) -> Result<Vec<(Vec<String>, Vec<String>)>> {
     let names: Vec<&String> = addresses.iter().map(|a| &a.street_name).collect();
+    // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
     let links: Vec<(String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT l.source_id, l.source_street_name, c.rqrr_name FROM {} l \
          LEFT JOIN {} c ON c.id = l.combined_street_id \
-         WHERE l.source = 'pr' AND l.source_street_name = ANY($1)",
+         WHERE l.source = 'pr' AND l.source_street_name IN (SELECT unnest($1::varchar[]))",
         get_full_combined_street_source_links_table(),
         get_full_combined_streets_table()
     ))
@@ -588,6 +589,8 @@ fn sort_units(units: &mut Vec<String>) {
 /// Current RQA addresses of the municipality with the civic numbers, except the ignored ones, simple when without
 /// civic suffix (the units of a building are combined)
 pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddresses> {
+    // `IN (SELECT unnest(...))` is a hashed semi-join: `= ANY($2)` reads the whole array (hundreds of
+    // thousands of civic numbers in a city) for each row once the prepared statement has a generic plan
     let rows = sqlx::query(&format!(
         "SELECT odonyme_recompose_normal AS name, numero_municipal AS civic, {unit} AS unit, \
          {suffix} IS NULL AS simple, \
@@ -596,7 +599,7 @@ pub(super) async fn rqa_addresses(code: i32, civics: &[i32]) -> Result<RqaAddres
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
          matricule_unite_evaluation AS matricule \
          FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
-         AND numero_municipal = ANY($2) AND odonyme_recompose_normal IS NOT NULL \
+         AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
          AND {decision} <> 'ignore'",
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),
@@ -684,10 +687,11 @@ async fn combined_names(code: i32, rqa_names: &HashSet<String>) -> Result<HashMa
 
 /// DGEQ addresses of the municipality with the civic numbers
 async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<Vec<KeyedAddress>> {
+    // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
     let rows = sqlx::query(&format!(
         "SELECT DISTINCT dgeq_odonym_street_name AS name, civic_number AS civic, \
          civic_number_suffix IS NULL AND unit_number IS NULL AND unit_number_suffix IS NULL AS simple \
-         FROM {} WHERE municipality_code = $1 AND civic_number = ANY($2) \
+         FROM {} WHERE municipality_code = $1 AND civic_number IN (SELECT unnest($2::int[])) \
          AND dgeq_odonym_street_name IS NOT NULL",
         get_full_dgeq_addresses_view()
     ))
