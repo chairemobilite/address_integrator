@@ -336,33 +336,6 @@ impl UniqueAddress {
             self.normalized_street_name
         )
     }
-
-    /// Format address for Canada Post validation
-    pub fn format_for_canada_post(&self, street_name: &str, municipality_name: &str) -> String {
-        let mut address_parts = vec![];
-
-        // Add unit if present
-        if let Some(unit) = self.unit_number {
-            address_parts.push(format!("{}-", unit));
-        }
-
-        // Add civic number and suffix
-        let civic_part = if let Some(suffix) = &self.civic_number_suffix {
-            if !suffix.trim().is_empty() {
-                format!("{}{}", self.civic_number, suffix.trim())
-            } else {
-                self.civic_number.to_string()
-            }
-        } else {
-            self.civic_number.to_string()
-        };
-        address_parts.push(civic_part);
-
-        // Add street name and municipality
-        address_parts.push(street_name.to_string());
-
-        format!("{}, {}, QC", address_parts.join(" "), municipality_name)
-    }
 }
 
 /// Results from address validation against Canada Post

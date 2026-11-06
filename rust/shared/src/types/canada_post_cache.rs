@@ -102,16 +102,6 @@ impl CanadaPostCacheEntry {
             self.input_civic_suffix.as_deref().unwrap_or("")
         )
     }
-
-    /// Check if this cache entry is still fresh (within 30 days)
-    pub fn is_fresh(&self) -> bool {
-        if let Some(cached_at) = self.cached_at {
-            let age = Utc::now().signed_duration_since(cached_at);
-            age.num_days() < 30
-        } else {
-            false
-        }
-    }
 }
 
 /// Database representation of the cache entry (matches DB column names)

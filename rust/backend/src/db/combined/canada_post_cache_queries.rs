@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use shared::types::canada_post_cache::{CanadaPostCacheEntry, DbCanadaPostCacheEntry};
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::Row;
 
 use crate::db::get_shared_pool;
 use shared::config;
@@ -155,129 +155,6 @@ pub async fn insert_cache_entry(entry: &CanadaPostCacheEntry) -> Result<i32> {
         .await?;
 
     Ok(row.get("id"))
-}
-
-/// Insert a cache entry within a transaction
-pub async fn insert_cache_entry_with_transaction(
-    entry: &CanadaPostCacheEntry,
-    tx: &mut Transaction<'_, Postgres>,
-) -> Result<i32> {
-    let cache_table = get_cache_table();
-
-    let query = format!(
-        r#"
-        INSERT INTO {} (
-            input_address, input_postal_code, input_civic_number, input_civic_suffix,
-            cp_response_text, cp_response_description, is_valid_match,
-            cp_civic_number, cp_civic_suffix, cp_postal_code, cp_municipality, cp_province,
-            api_success, api_error_message, api_response_time_ms
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-        RETURNING id
-        "#,
-        cache_table
-    );
-
-    let row = sqlx::query(&query)
-        .bind(&entry.input_address)
-        .bind(&entry.input_postal_code)
-        .bind(entry.input_civic_number)
-        .bind(&entry.input_civic_suffix)
-        .bind(&entry.cp_response_text)
-        .bind(&entry.cp_response_description)
-        .bind(entry.is_valid_match)
-        .bind(entry.cp_civic_number)
-        .bind(&entry.cp_civic_suffix)
-        .bind(&entry.cp_postal_code)
-        .bind(&entry.cp_municipality)
-        .bind(&entry.cp_province)
-        .bind(entry.api_success)
-        .bind(&entry.api_error_message)
-        .bind(entry.api_response_time_ms)
-        .fetch_one(&mut **tx)
-        .await?;
-
-    Ok(row.get("id"))
-}
-
-/// Get cache statistics
-pub async fn get_cache_stats() -> Result<CacheStats> {
-    let pool = get_shared_pool(None).await;
-    let cache_table = get_cache_table();
-
-    let query = format!(
-        r#"
-        SELECT 
-            COUNT(*) as total_entries,
-            COUNT(CASE WHEN api_success = true THEN 1 END) as successful_entries,
-            COUNT(CASE WHEN is_valid_match = true THEN 1 END) as valid_matches,
-            AVG(api_response_time_ms) as avg_response_time_ms,
-            SUM(use_count) as total_usage_count,
-            COUNT(CASE WHEN cached_at > NOW() - INTERVAL '1 day' THEN 1 END) as entries_last_24h,
-            COUNT(CASE WHEN cached_at > NOW() - INTERVAL '7 days' THEN 1 END) as entries_last_7d
-        FROM {}
-        "#,
-        cache_table
-    );
-
-    let row = sqlx::query(&query).fetch_one(&pool).await?;
-
-    Ok(CacheStats {
-        total_entries: row.get::<i64, _>("total_entries") as u64,
-        successful_entries: row.get::<i64, _>("successful_entries") as u64,
-        valid_matches: row.get::<i64, _>("valid_matches") as u64,
-        avg_response_time_ms: row.get::<Option<f64>, _>("avg_response_time_ms"),
-        total_usage_count: row.get::<i64, _>("total_usage_count") as u64,
-        entries_last_24h: row.get::<i64, _>("entries_last_24h") as u64,
-        entries_last_7d: row.get::<i64, _>("entries_last_7d") as u64,
-    })
-}
-
-/// Clean up old cache entries (older than 90 days)
-pub async fn cleanup_old_cache_entries() -> Result<u64> {
-    let pool = get_shared_pool(None).await;
-    let cache_table = get_cache_table();
-
-    let query = format!(
-        r#"
-        DELETE FROM {}
-        WHERE cached_at < NOW() - INTERVAL '90 days'
-        "#,
-        cache_table
-    );
-
-    let result = sqlx::query(&query).execute(&pool).await?;
-    Ok(result.rows_affected())
-}
-
-/// Cache statistics structure
-#[derive(Debug)]
-pub struct CacheStats {
-    pub total_entries: u64,
-    pub successful_entries: u64,
-    pub valid_matches: u64,
-    pub avg_response_time_ms: Option<f64>,
-    pub total_usage_count: u64,
-    pub entries_last_24h: u64,
-    pub entries_last_7d: u64,
-}
-
-impl CacheStats {
-    pub fn success_rate(&self) -> f64 {
-        if self.total_entries > 0 {
-            self.successful_entries as f64 / self.total_entries as f64 * 100.0
-        } else {
-            0.0
-        }
-    }
-
-    pub fn valid_match_rate(&self) -> f64 {
-        if self.successful_entries > 0 {
-            self.valid_matches as f64 / self.successful_entries as f64 * 100.0
-        } else {
-            0.0
-        }
-    }
 }
 
 #[cfg(test)]

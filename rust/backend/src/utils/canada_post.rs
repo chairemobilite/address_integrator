@@ -627,69 +627,6 @@ impl CanadaPostClient {
 
         Ok((is_valid, canada_post_response))
     }
-
-    /// Check if an address exists in Canada Post
-    /// Returns true if the address is found and matches our criteria
-    pub async fn validate_address(
-        &self,
-        civic_number: i32,
-        unit_number: Option<i32>,
-        civic_number_suffix: Option<&str>,
-        street_name: &str,
-        municipality_name: &str,
-    ) -> Result<bool> {
-        // Format the address for Canada Post search
-        let mut address_parts = vec![];
-
-        // Add unit if present
-        if let Some(unit) = unit_number {
-            address_parts.push(format!("{}-", unit));
-        }
-
-        // Add civic number and suffix
-        let civic_part = if let Some(suffix) = civic_number_suffix {
-            format!("{}{}", civic_number, suffix)
-        } else {
-            civic_number.to_string()
-        };
-        address_parts.push(civic_part);
-
-        // Add street name and municipality
-        address_parts.push(street_name.to_string());
-
-        let search_term = format!("{}, {}, QC", address_parts.join(" "), municipality_name);
-
-        // Search for the address
-        let find_response = self.find_address(&search_term, None, Some("fr")).await?;
-
-        if let Some(items) = find_response.items {
-            // Look for exact matches or retrievable addresses
-            for item in items {
-                if let Some(next) = &item.next {
-                    if next == "Retrieve" {
-                        // This is a direct match - address exists
-                        return Ok(true);
-                    } else if next == "Find" && item.id.is_some() {
-                        // Need to drill down further
-                        let sub_response = self
-                            .find_address(&search_term, item.id.as_deref(), Some("fr"))
-                            .await?;
-                        if let Some(sub_items) = sub_response.items {
-                            for sub_item in sub_items {
-                                if let Some(sub_next) = &sub_item.next {
-                                    if sub_next == "Retrieve" {
-                                        return Ok(true);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(false)
-    }
 }
 
 /// Parse address components (municipality, province, postal code) from Canada Post description
