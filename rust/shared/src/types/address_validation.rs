@@ -31,6 +31,10 @@ pub struct UniqueAddress {
     pub pr_rqa_distance_m: Option<i32>,
     /// PR parcel geog was moved to the building entrance (required to save).
     pub pr_geog_changed_entrance_aligned: Option<bool>,
+    /// Property registry unit (`id_provinc`) of an RQA address, from its municipality code and
+    /// assessment unit matricule (`matricule_unite_evaluation`)
+    #[serde(default)]
+    pub rqa_pr_id_provinc: Option<String>,
 }
 
 impl std::hash::Hash for UniqueAddress {
@@ -73,6 +77,7 @@ impl UniqueAddress {
             pr_longitude: None,
             pr_rqa_distance_m: None,
             pr_geog_changed_entrance_aligned: None,
+            rqa_pr_id_provinc: None,
         }
     }
 
@@ -107,6 +112,7 @@ impl UniqueAddress {
             pr_longitude: None,
             pr_rqa_distance_m: None,
             pr_geog_changed_entrance_aligned: None,
+            rqa_pr_id_provinc: None,
         }
     }
 

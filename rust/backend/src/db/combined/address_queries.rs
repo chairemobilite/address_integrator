@@ -1,6 +1,8 @@
 use anyhow::Result;
 use shared::types::address_validation::UniqueAddress;
-use sqlx::postgres::PgRow;
+use sqlx::postgres::{PgArguments, PgRow};
+use sqlx::query::Query;
+use sqlx::Postgres;
 use sqlx::Row;
 use std::collections::HashMap;
 
@@ -67,6 +69,34 @@ fn index_unitless_by_civic(addresses: Vec<UniqueAddress>) -> HashMap<String, Uni
     map
 }
 
+/// Unitless property registry addresses by (unit `id_provinc`, civic+suffix key)
+fn index_unitless_by_unit_and_civic(
+    addresses: Vec<UniqueAddress>,
+) -> HashMap<(String, String), UniqueAddress> {
+    let mut map = HashMap::new();
+    for addr in addresses.into_iter().filter(UniqueAddress::is_unitless) {
+        for id_provinc in addr.pr_id_provincs.clone() {
+            map.entry((id_provinc, addr.civic_match_key()))
+                .or_insert_with(|| addr.clone());
+        }
+    }
+    map
+}
+
+/// Property registry address of an unitless RQA address: the unit of its matricule when it has the
+/// same civic number and suffix, else the same civic number and suffix on the street
+fn find_pr_match<'a>(
+    rqa: &UniqueAddress,
+    pr_by_unit: &'a HashMap<(String, String), UniqueAddress>,
+    pr_by_key: &'a HashMap<String, UniqueAddress>,
+) -> Option<&'a UniqueAddress> {
+    let key = rqa.civic_match_key();
+    rqa.rqa_pr_id_provinc
+        .as_ref()
+        .and_then(|id_provinc| pr_by_unit.get(&(id_provinc.clone(), key.clone())))
+        .or_else(|| pr_by_key.get(&key))
+}
+
 fn optional_f64(row: &sqlx::postgres::PgRow, column: &str) -> Option<f64> {
     row.try_get::<Option<f64>, _>(column).ok().flatten()
 }
@@ -87,6 +117,14 @@ pub async fn fetch_rqa_first_unitless_addresses_for_street(
     );
 
     let rqa_addresses = fetch_rqa_addresses(municipality_code, normalized_street_name).await?;
+    // Units of the RQA matricules, which can be on a street spelled differently in the property registry
+    let rqa_units: Vec<String> = rqa_addresses
+        .iter()
+        .filter_map(|addr| addr.rqa_pr_id_provinc.clone())
+        .collect();
+    let pr_by_unit = index_unitless_by_unit_and_civic(
+        fetch_property_registry_addresses_of_units(municipality_code, &rqa_units).await?,
+    );
     let pr_by_key = index_unitless_by_civic(
         fetch_property_registry_addresses(municipality_code, normalized_street_name).await?,
     );
@@ -120,7 +158,7 @@ pub async fn fetch_rqa_first_unitless_addresses_for_street(
         }
 
         // PR match is civic + suffix only. PR has no postal code.
-        if let Some(pr) = pr_by_key.get(&key) {
+        if let Some(pr) = find_pr_match(&addr, &pr_by_unit, &pr_by_key) {
             addr.apply_pr_match(pr);
         }
         if let Some(dgeq) = dgeq_by_key.get(&key) {
@@ -302,27 +340,20 @@ pub async fn fetch_addresses_for_street(
     Ok(all_addresses.into_values().collect())
 }
 
-/// Run a per-street address query and build one address per row with a civic number
+/// Run an address query of a municipality and build one address per row with a civic number
 ///
-/// * `query` - SELECT bound to `$1` municipality code and `$2` normalized street name, returning
-///   `civic_number`, `unit_number` (TEXT or INTEGER), `civic_number_suffix`,
-///   `normalized_street_name` and the source columns
-/// * `municipality_code` - Municipality of the street
-/// * `normalized_street_name` - Normalized street name
+/// * `query` - SELECT with its bound parameters, returning `civic_number`, `unit_number` (TEXT or
+///   INTEGER), `civic_number_suffix`, `normalized_street_name` and the source columns
+/// * `municipality_code` - Municipality of the addresses
 /// * `add_source_fields` - Copies the source columns (foreign keys, postal code, coordinates)
 ///   onto the address
 async fn fetch_street_addresses(
-    query: &str,
+    query: Query<'_, Postgres, PgArguments>,
     municipality_code: i32,
-    normalized_street_name: &str,
     add_source_fields: impl Fn(&PgRow, &mut UniqueAddress) -> Result<(), sqlx::Error>,
 ) -> Result<Vec<UniqueAddress>> {
     let pool = get_shared_pool(None).await;
-    let rows = sqlx::query(query)
-        .bind(municipality_code)
-        .bind(normalized_street_name)
-        .fetch_all(&pool)
-        .await?;
+    let rows = query.fetch_all(&pool).await?;
 
     let mut addresses = Vec::new();
     for row in rows {
@@ -368,9 +399,10 @@ async fn fetch_dgeq_addresses(
         dgeq_addresses_view
     );
     fetch_street_addresses(
-        &query,
+        sqlx::query(&query)
+            .bind(municipality_code)
+            .bind(normalized_street_name),
         municipality_code,
-        normalized_street_name,
         |row, address| {
             // Set DGEQ foreign key
             address.dgeq_no_sequence = row.try_get("no_sequence")?;
@@ -382,20 +414,18 @@ async fn fetch_dgeq_addresses(
     .await
 }
 
-/// Fetch Property Registry addresses for a street
-async fn fetch_property_registry_addresses(
-    municipality_code: i32,
-    normalized_street_name: &str,
-) -> Result<Vec<UniqueAddress>> {
-    let pr_addresses_view = get_full_pr_addresses_view();
-    let pr_table = get_full_property_registry_table();
-    let query = format!(
+/// Property registry addresses of the municipality (`$1`) matching `where_clause`, with the
+/// coordinates of their unit
+fn pr_addresses_query(where_clause: &str) -> String {
+    format!(
         r#"
         SELECT
             v.civic_number,
             v.unit_number,
             v.civic_number_suffix,
-            v.normalized_street_name,
+            -- NULL when the property registry street is not linked to a street: its units can still
+            -- match an RQA matricule
+            COALESCE(v.normalized_street_name, '') AS normalized_street_name,
             v.id,
             v.id_provinc,
             ST_Y(pr.geog::geometry) AS latitude,
@@ -404,27 +434,54 @@ async fn fetch_property_registry_addresses(
         FROM {} v
         LEFT JOIN {} pr ON pr.id_provinc = v.id_provinc
         WHERE v.municipality_code = $1
-        AND v.normalized_street_name = $2
+        AND {where_clause}
         AND v.civic_number IS NOT NULL
         ORDER BY v.civic_number, v.unit_number
     "#,
-        pr_addresses_view, pr_table
-    );
+        get_full_pr_addresses_view(),
+        get_full_property_registry_table()
+    )
+}
 
+/// Copy the property registry unit and its coordinates onto the address
+fn add_pr_fields(row: &PgRow, address: &mut UniqueAddress) -> Result<(), sqlx::Error> {
+    address.pr_latitude = optional_f64(row, "latitude");
+    address.pr_longitude = optional_f64(row, "longitude");
+    address.pr_geog_changed_entrance_aligned = optional_bool(row, "geog_changed_entrance_aligned");
+    if let Some(id_prov) = row.try_get::<Option<String>, _>("id_provinc")? {
+        address.pr_id_provincs.push(id_prov);
+    }
+    Ok(())
+}
+
+/// Fetch Property Registry addresses for a street
+async fn fetch_property_registry_addresses(
+    municipality_code: i32,
+    normalized_street_name: &str,
+) -> Result<Vec<UniqueAddress>> {
+    let query = pr_addresses_query("v.normalized_street_name = $2");
     fetch_street_addresses(
-        &query,
+        sqlx::query(&query)
+            .bind(municipality_code)
+            .bind(normalized_street_name),
         municipality_code,
-        normalized_street_name,
-        |row, address| {
-            address.pr_latitude = optional_f64(row, "latitude");
-            address.pr_longitude = optional_f64(row, "longitude");
-            address.pr_geog_changed_entrance_aligned =
-                optional_bool(row, "geog_changed_entrance_aligned");
-            if let Some(id_prov) = row.try_get::<Option<String>, _>("id_provinc")? {
-                address.pr_id_provincs.push(id_prov);
-            }
-            Ok(())
-        },
+        add_pr_fields,
+    )
+    .await
+}
+
+/// Fetch the Property Registry addresses of these units (`id_provinc`), whatever their street name
+async fn fetch_property_registry_addresses_of_units(
+    municipality_code: i32,
+    id_provincs: &[String],
+) -> Result<Vec<UniqueAddress>> {
+    let query = pr_addresses_query("v.id_provinc = ANY($2)");
+    fetch_street_addresses(
+        sqlx::query(&query)
+            .bind(municipality_code)
+            .bind(id_provincs),
+        municipality_code,
+        add_pr_fields,
     )
     .await
 }
@@ -446,7 +503,8 @@ async fn fetch_rqa_addresses(
             v.address_postal_code,
             v.rqa_id,
             r.latitude,
-            r.longitude
+            r.longitude,
+            r.code_municipalite || r.matricule_unite_evaluation AS pr_id_provinc
         FROM {} v
         LEFT JOIN {} r ON r.identifiant_unique_adresse = v.rqa_id
         WHERE v.address_municipality_code = $1
@@ -458,9 +516,10 @@ async fn fetch_rqa_addresses(
     );
 
     fetch_street_addresses(
-        &query,
+        sqlx::query(&query)
+            .bind(municipality_code)
+            .bind(normalized_street_name),
         municipality_code,
-        normalized_street_name,
         |row, address| {
             address.postal_code = row
                 .try_get::<Option<String>, _>("address_postal_code")?
@@ -468,6 +527,7 @@ async fn fetch_rqa_addresses(
                 .filter(|pc| !pc.is_empty());
             address.rqa_latitude = optional_f64(row, "latitude");
             address.rqa_longitude = optional_f64(row, "longitude");
+            address.rqa_pr_id_provinc = row.try_get("pr_id_provinc")?;
             if let Some(id) = row.try_get::<Option<String>, _>("rqa_id")? {
                 address.add_rqa_id(id);
             }
@@ -501,9 +561,10 @@ async fn fetch_osm_addresses(
     );
 
     fetch_street_addresses(
-        &query,
+        sqlx::query(&query)
+            .bind(municipality_code)
+            .bind(normalized_street_name),
         municipality_code,
-        normalized_street_name,
         |row, address| {
             // Set OSM foreign keys
             if let Some(osm_id) = row.try_get::<Option<String>, _>("osm_id")? {
@@ -539,9 +600,10 @@ async fn fetch_stat_can_oda_addresses(
     );
 
     fetch_street_addresses(
-        &query,
+        sqlx::query(&query)
+            .bind(municipality_code)
+            .bind(normalized_street_name),
         municipality_code,
-        normalized_street_name,
         |row, address| {
             // Set Statistics Canada ODA foreign keys
             address.stat_can_oda_original_id = row.try_get("original_id")?;
@@ -549,4 +611,88 @@ async fn fetch_stat_can_oda_addresses(
         },
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Unitless address at `civic` with a suffix, linked to the property registry unit `id_provinc`
+    fn pr_address(civic: i32, suffix: Option<&str>, id_provinc: &str) -> UniqueAddress {
+        let mut address = UniqueAddress::new(
+            civic,
+            None,
+            suffix.map(str::to_string),
+            "rue principale".to_string(),
+            19068,
+        );
+        address.pr_id_provincs.push(id_provinc.to_string());
+        address
+    }
+
+    #[test]
+    fn test_find_pr_match() {
+        // Unit 1 of the matricule has 10 and 12A; unit 2, on the street, has 10 and 14
+        let pr_by_unit = index_unitless_by_unit_and_civic(vec![
+            pr_address(10, None, "unit 1"),
+            pr_address(12, Some("A"), "unit 1"),
+            pr_address(10, None, "unit 2"),
+        ]);
+        let pr_by_key = index_unitless_by_civic(vec![
+            pr_address(10, None, "unit 2"),
+            pr_address(14, None, "unit 2"),
+        ]);
+        // (label, RQA civic, suffix, unit of its matricule, expected property registry unit)
+        let cases = [
+            (
+                "unit of the matricule first",
+                10,
+                None,
+                Some("unit 1"),
+                Some("unit 1"),
+            ),
+            (
+                "unit of the matricule, same suffix",
+                12,
+                Some("a"),
+                Some("unit 1"),
+                Some("unit 1"),
+            ),
+            (
+                "civic not in the unit: street",
+                14,
+                None,
+                Some("unit 1"),
+                Some("unit 2"),
+            ),
+            (
+                "matricule of another unit: street",
+                10,
+                None,
+                Some("unit 3"),
+                Some("unit 2"),
+            ),
+            ("without matricule: street", 10, None, None, Some("unit 2")),
+            (
+                "suffix not in the unit nor the street",
+                12,
+                None,
+                Some("unit 1"),
+                None,
+            ),
+        ];
+        for (label, civic, suffix, unit, expected) in cases {
+            let mut rqa = UniqueAddress::new(
+                civic,
+                None,
+                suffix.map(str::to_string),
+                "rue principale".to_string(),
+                19068,
+            );
+            rqa.rqa_pr_id_provinc = unit.map(str::to_string);
+            let found = find_pr_match(&rqa, &pr_by_unit, &pr_by_key)
+                .map(|pr| pr.pr_id_provincs[0].as_str());
+            assert_eq!(found, expected, "{label}");
+        }
+    }
 }
