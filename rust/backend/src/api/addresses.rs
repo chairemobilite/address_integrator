@@ -10,6 +10,7 @@ use crate::db::combined::matched_address_attributes::{
     get_matched_address_attributes, MatchedAddress,
 };
 use crate::db::combined::matched_addresses::get_matched_addresses_geojson;
+use crate::db::combined::pr_reports::get_pr_reports_geojson;
 
 /// Property registry unit of a municipality, on its property registry street name
 #[derive(Deserialize)]
@@ -74,6 +75,13 @@ pub fn register(socket: &SocketRef) {
             )
             .await;
             ack.send(&Status::from(result)).ok();
+        },
+    );
+    socket.on(
+        "addresses.prReportsGeojson",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_pr_reports_geojson(code).await))
+                .ok();
         },
     );
     socket.on(
