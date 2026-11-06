@@ -10,19 +10,37 @@ use shared::config::{
     STREET_GENERICS_SUFFIXES_BY_NORMALIZED, STREET_NUMBER_SUFFIXES,
 };
 use shared::types::parsed_street::ParsedStreet;
-use std::collections::HashMap;
 
-// Pre-compile regexes for number suffixes to avoid recompiling on every parse
-static NUMBER_SUFFIX_REGEXES: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| {
-    let mut map = HashMap::new();
-    for suffix in STREET_NUMBER_SUFFIXES.iter() {
-        let pattern = format!(r"^(\d+){}$", suffix);
-        if let Ok(regex) = Regex::new(&pattern) {
-            map.insert(*suffix, regex);
-        }
-    }
-    map
+// Pre-compile regexes for number suffixes to avoid recompiling on every parse: a word made of a
+// number and the suffix (anchored, so a word matches one suffix at most)
+static NUMBER_SUFFIX_REGEXES: Lazy<Vec<(&'static str, Regex)>> = Lazy::new(|| {
+    STREET_NUMBER_SUFFIXES
+        .iter()
+        .map(|suffix| {
+            let regex = Regex::new(&format!(r"^(\d+){}$", suffix))
+                .expect("Failed to compile number suffix regex");
+            (*suffix, regex)
+        })
+        .collect()
 });
+
+/// Suffix of the first word made of a number and a suffix (ex: "e" for "3e"), if any
+fn first_number_suffix(words: &[String]) -> Option<&'static str> {
+    words.iter().find_map(|word| {
+        NUMBER_SUFFIX_REGEXES
+            .iter()
+            .find(|(_, regex)| regex.is_match(word))
+            .map(|(suffix, _)| *suffix)
+    })
+}
+
+/// Number and suffix of a word made of a number and a suffix (ex: (3, "e") for "3e")
+fn number_with_suffix(word: &str) -> Option<(i32, String)> {
+    NUMBER_SUFFIX_REGEXES.iter().find_map(|(suffix, regex)| {
+        let number = regex.captures(word)?.get(1)?.as_str().parse().ok()?;
+        Some((number, suffix.to_string()))
+    })
+}
 
 // Pre-compile regex for discriminator extraction: text in parentheses, at the end or before the
 // orientation (ex: RQA "Boulevard Dagenais (Fabreville) Ouest")
@@ -34,69 +52,47 @@ static DISCRIMINATOR_REGEX: Lazy<Regex> =
 enum LanguageContext {
     French,
     English,
-    #[allow(dead_code)]
-    Ambiguous,
 }
 
 fn detect_language_context(
     normalized_words: &[String],
-    has_number_suffix: bool,
     number_suffix: Option<&str>,
 ) -> LanguageContext {
     // 1. Check number suffix language first (most reliable indicator)
-    if has_number_suffix {
-        if let Some(suffix) = number_suffix {
-            match suffix {
-                "re" | "e" | "er" => return LanguageContext::French,
-                "st" | "nd" | "rd" | "th" => return LanguageContext::English,
-                _ => {}
-            }
-        }
+    match number_suffix {
+        Some("re" | "e" | "er") => return LanguageContext::French,
+        Some("st" | "nd" | "rd" | "th") => return LanguageContext::English,
+        _ => {}
     }
 
     // 2. Check for language-specific generics using constants
-    let french_generics = STREET_GENERICS_BY_LANGUAGE.get("fr").unwrap();
-    let english_generics = STREET_GENERICS_BY_LANGUAGE.get("en").unwrap();
+    let french_generics = &STREET_GENERICS_BY_LANGUAGE["fr"];
+    let english_generics = &STREET_GENERICS_BY_LANGUAGE["en"];
 
-    for word in normalized_words {
-        // Check if the generic is in the prefix or suffix maps
-        let is_generic = STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(word.as_str())
-            || STREET_GENERICS_SUFFIXES_BY_NORMALIZED.contains_key(word.as_str());
+    for (word_index, word) in normalized_words.iter().enumerate() {
+        // The properly capitalized form of the generic, in the prefix or suffix maps
+        let Some(capitalized_generic) = STREET_GENERICS_PREFIXES_BY_NORMALIZED
+            .get(word.as_str())
+            .or_else(|| STREET_GENERICS_SUFFIXES_BY_NORMALIZED.get(word.as_str()))
+        else {
+            continue;
+        };
 
-        if is_generic {
-            // Get the properly capitalized form
-            let capitalized_generic = STREET_GENERICS_PREFIXES_BY_NORMALIZED
-                .get(word.as_str())
-                .or_else(|| STREET_GENERICS_SUFFIXES_BY_NORMALIZED.get(word.as_str()))
-                .unwrap();
-
-            // Check if this generic is unique to one language
-            let in_french = french_generics.contains(capitalized_generic);
-            let in_english = english_generics.contains(capitalized_generic);
-
-            match (in_french, in_english) {
-                (true, false) => return LanguageContext::French, // French-only generic
-                (false, true) => return LanguageContext::English, // English-only generic
-                (true, true) => {
-                    // Generic exists in both languages (like "Avenue", "Boulevard")
-                    // Determine language based on word order patterns:
-                    // French: Generic + Specific [+ Orientation] (e.g., "Avenue Jean-Paul Sud")
-                    // English: Specific + Generic [+ Orientation] (e.g., "Jean-Paul Avenue South")
-
-                    if let Some(word_index) = normalized_words.iter().position(|w| w == word) {
-                        if word_index == 0 {
-                            // Generic is first word = French pattern
-                            return LanguageContext::French;
-                        } else if word_index > 0 {
-                            // Generic after specific = English pattern
-                            return LanguageContext::English;
-                        }
-                    }
-                }
-                (false, false) => {
-                    // Should not happen if our maps are correct, but continue checking
-                }
-            }
+        // Check if this generic is unique to one language
+        match (
+            french_generics.contains(capitalized_generic),
+            english_generics.contains(capitalized_generic),
+        ) {
+            (true, false) => return LanguageContext::French, // French-only generic
+            (false, true) => return LanguageContext::English, // English-only generic
+            // Generic exists in both languages (like "Avenue", "Boulevard")
+            // Determine language based on word order patterns:
+            // French: Generic + Specific [+ Orientation] (e.g., "Avenue Jean-Paul Sud")
+            // English: Specific + Generic [+ Orientation] (e.g., "Jean-Paul Avenue South")
+            (true, true) if word_index == 0 => return LanguageContext::French,
+            (true, true) => return LanguageContext::English,
+            // Should not happen if our maps are correct, but continue checking
+            (false, false) => {}
         }
     }
 
@@ -108,10 +104,7 @@ fn detect_language_context(
 fn resolve_abbreviated_orientation(abbreviation: &str, context: LanguageContext) -> Option<String> {
     let abbreviations = match context {
         LanguageContext::English => &shared::config::ENGLISH_ORIENTATION_ABBREVIATIONS,
-        // Default to French for Quebec
-        LanguageContext::French | LanguageContext::Ambiguous => {
-            &shared::config::FRENCH_ORIENTATION_ABBREVIATIONS
-        }
+        LanguageContext::French => &shared::config::FRENCH_ORIENTATION_ABBREVIATIONS,
     };
     abbreviations
         .get(abbreviation)
@@ -134,26 +127,10 @@ fn standardize_orientation_with_context(name: &str) -> String {
     if result == name && !words.is_empty() {
         // Check if the last word might be an abbreviated orientation
         if let Some(last_word) = normalized_words.last() {
-            // For correction, we need to detect context to expand abbreviations properly
-            // Quick check for number suffix to help with language detection
-            let mut has_number_suffix = false;
-            let mut number_suffix = None;
-
-            for word in &normalized_words {
-                for (suffix, regex) in NUMBER_SUFFIX_REGEXES.iter() {
-                    if regex.is_match(word) {
-                        has_number_suffix = true;
-                        number_suffix = Some(*suffix);
-                        break;
-                    }
-                }
-                if has_number_suffix {
-                    break;
-                }
-            }
-
+            // For correction, we need to detect context to expand abbreviations properly, the number
+            // suffix helping with language detection
             let context =
-                detect_language_context(&normalized_words, has_number_suffix, number_suffix);
+                detect_language_context(&normalized_words, first_number_suffix(&normalized_words));
 
             // Try to resolve abbreviated orientation
             if let Some(resolved_orientation) = resolve_abbreviated_orientation(last_word, context)
@@ -272,7 +249,7 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     let corrected_name = correct_street_name(original_name);
     // Extract discriminator first (before further processing)
     if let Some(captures) = DISCRIMINATOR_REGEX.captures(&corrected_name) {
-        let discriminator_part = captures.get(1).unwrap().as_str().trim();
+        let discriminator_part = captures[1].trim();
         discriminator = Some(discriminator_part.to_string());
         discriminator_normalized = Some(normalize_street_name(discriminator_part, false));
     }
@@ -301,131 +278,72 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         .map(|s| s.to_string())
         .collect();
 
-    // 1. Extract orientation from the end (with context-aware detection)
+    // 1. Extract orientation from the end (with context-aware detection): a full word of the
+    // standard map, or an abbreviation resolved in the language of the name
     if let Some(last_word_normalized) = normalized_words.last() {
-        // First check if it's in the standard map (full words)
-        if REPLACE_ORIENTATIONS_MAP.contains_key(last_word_normalized.as_str()) {
-            orientation = Some(
-                REPLACE_ORIENTATIONS_MAP
-                    .get(last_word_normalized.as_str())
-                    .unwrap()
-                    .to_string(),
-            );
-            orientation_normalized = Some(normalize_street_name(
-                orientation.as_deref().unwrap(),
-                false,
-            ));
+        let resolved = REPLACE_ORIENTATIONS_MAP
+            .get(last_word_normalized.as_str())
+            .map(|full| full.to_string())
+            .or_else(|| {
+                // The number suffix (before extracting the number) gives the language context
+                let context = detect_language_context(
+                    &normalized_words,
+                    first_number_suffix(&normalized_words),
+                );
+                resolve_abbreviated_orientation(last_word_normalized, context)
+            });
+        if let Some(resolved) = resolved {
+            orientation_normalized = Some(normalize_street_name(&resolved, false));
+            orientation = Some(resolved);
             normalized_words.pop();
             words.pop();
-        } else {
-            // For abbreviated orientations, detect language context first
-            // We need to detect if we have a number suffix for context
-            let mut temp_has_number_suffix = false;
-            let mut temp_number_suffix = None;
-
-            // Quick check for number suffix in remaining words (before extracting number)
-            for word in &normalized_words {
-                for (suffix, regex) in NUMBER_SUFFIX_REGEXES.iter() {
-                    if regex.is_match(word) {
-                        temp_has_number_suffix = true;
-                        temp_number_suffix = Some(*suffix);
-                        break;
-                    }
-                }
-                if temp_has_number_suffix {
-                    break;
-                }
-            }
-
-            let context = detect_language_context(
-                &normalized_words,
-                temp_has_number_suffix,
-                temp_number_suffix,
-            );
-
-            // Try to resolve abbreviated orientation
-            if let Some(resolved_orientation) =
-                resolve_abbreviated_orientation(last_word_normalized, context)
-            {
-                orientation = Some(resolved_orientation);
-                orientation_normalized = Some(normalize_street_name(
-                    orientation.as_deref().unwrap(),
-                    false,
-                ));
-                normalized_words.pop();
-                words.pop();
-            }
         }
     }
 
-    // 2. Extract number if present
-    let mut found_number = false;
-
-    // Helper function to check if a word contains a number with suffix - now using pre-compiled regexes
-    let check_word_for_number = |word: &str| -> Option<(i32, String)> {
-        for (suffix, regex) in NUMBER_SUFFIX_REGEXES.iter() {
-            if let Some(captures) = regex.captures(word) {
-                if let Some(num_match) = captures.get(1) {
-                    if let Ok(num) = num_match.as_str().parse::<i32>() {
-                        return Some((num, suffix.to_string()));
-                    }
-                }
-            }
-        }
-        None
-    };
-
-    // Check first word
-    if let Some(first_word) = normalized_words.first() {
-        if let Some((num, suffix)) = check_word_for_number(first_word) {
+    // 2. Extract number if present: in the first word, otherwise in the last one when there are at
+    // least two words
+    if let Some((num, suffix)) = normalized_words
+        .first()
+        .and_then(|word| number_with_suffix(word))
+    {
+        number = Some(num);
+        number_suffix = Some(suffix);
+        normalized_words.remove(0);
+        words.remove(0);
+    } else if normalized_words.len() >= 2 {
+        if let Some((num, suffix)) = normalized_words
+            .last()
+            .and_then(|word| number_with_suffix(word))
+        {
             number = Some(num);
             number_suffix = Some(suffix);
-            found_number = true;
-            normalized_words.remove(0);
-            words.remove(0);
-        }
-    }
-
-    // If no number found in first word and we have at least two words, check the last word
-    if !found_number && normalized_words.len() >= 2 {
-        if let Some(last_word) = normalized_words.last() {
-            if let Some((num, suffix)) = check_word_for_number(last_word) {
-                number = Some(num);
-                number_suffix = Some(suffix);
-                normalized_words.pop();
-                words.pop();
-            }
+            normalized_words.pop();
+            words.pop();
         }
     }
 
     // 3. Extract generic type
     // 3a. Extract generic type (if found as a prefix)
     if let Some(first_word_normalized) = normalized_words.first() {
-        if STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(first_word_normalized.as_str()) {
-            generic = Some(
-                STREET_GENERICS_PREFIXES_BY_NORMALIZED
-                    .get(first_word_normalized.as_str())
-                    .unwrap()
-                    .to_string(),
-            );
-            generic_normalized = Some(first_word_normalized.to_string());
+        if let Some(prefix) =
+            STREET_GENERICS_PREFIXES_BY_NORMALIZED.get(first_word_normalized.as_str())
+        {
+            generic = Some(prefix.to_string());
+            generic_normalized = Some(first_word_normalized.clone());
             normalized_words.remove(0);
             words.remove(0);
         }
     }
 
     // 3b. Extract generic type (if found as a suffix).
-    // Check suffix only if a generic was not found at 2a.
+    // Check suffix only if a generic was not found at 3a.
     if generic.is_none() {
         if let Some(last_word_normalized) = normalized_words.last() {
-            if STREET_GENERICS_SUFFIXES_BY_NORMALIZED.contains_key(last_word_normalized.as_str()) {
-                generic = Some(
-                    STREET_GENERICS_SUFFIXES_BY_NORMALIZED
-                        .get(last_word_normalized.as_str())
-                        .unwrap()
-                        .to_string(),
-                );
-                generic_normalized = Some(last_word_normalized.to_string());
+            if let Some(suffix) =
+                STREET_GENERICS_SUFFIXES_BY_NORMALIZED.get(last_word_normalized.as_str())
+            {
+                generic = Some(suffix.to_string());
+                generic_normalized = Some(last_word_normalized.clone());
                 normalized_words.pop();
                 words.pop();
             }
@@ -436,33 +354,24 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     let mut remaining_text_normalized = normalized_words.join(" ");
     let mut remaining_text = words.join(" ");
 
-    let determinant_keys: Vec<&&str> = STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL.keys().collect();
-    for det in determinant_keys {
-        let pattern = if det.ends_with('\'') {
-            det.to_string()
-        } else {
-            format!("{} ", det)
+    for det in STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL.keys() {
+        // A determinant ending with an apostrophe is followed by the word, the others by a space
+        let followed_by = if det.ends_with('\'') { "" } else { " " };
+        let Some(stripped) = remaining_text.strip_prefix(&format!("{det}{followed_by}")) else {
+            continue;
         };
-        if let Some(stripped) = remaining_text.strip_prefix(&pattern) {
-            if !stripped.is_empty() {
-                determinant = Some(det.to_string());
-                determinant_normalized = Some(normalize_street_name(det, false));
-                remaining_text = stripped.to_string();
-
-                // Create the normalized pattern to strip (with space if determinant doesn't end with apostrophe)
-                let normalized_pattern = if det.ends_with('\'') {
-                    determinant_normalized.as_deref().unwrap().to_string()
-                } else {
-                    format!("{} ", determinant_normalized.as_deref().unwrap())
-                };
-
-                remaining_text_normalized = remaining_text_normalized
-                    .strip_prefix(&normalized_pattern)
-                    .unwrap()
-                    .to_string();
-                break;
-            }
+        if stripped.is_empty() {
+            continue;
         }
+        let det_normalized = normalize_street_name(det, false);
+        remaining_text_normalized = remaining_text_normalized
+            .strip_prefix(&format!("{det_normalized}{followed_by}"))
+            .expect("the normalized name starts with the normalized determinant")
+            .to_string();
+        remaining_text = stripped.to_string();
+        determinant = Some(det.to_string());
+        determinant_normalized = Some(det_normalized);
+        break;
     }
 
     // 5. Extract specific
