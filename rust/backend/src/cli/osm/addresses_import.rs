@@ -10,27 +10,31 @@ use std::io::Write;
 
 use crate::cli::import_common::create_progress_bar;
 use crate::cli::osm::address_records::{
-    create_address_record, parse_housenumber_and_units, EntranceNode,
+    create_address_record, parse_housenumber_and_units, AddressElement,
 };
 use crate::db::openstreetmap::connection::{get_addresses_table, get_schema};
 use crate::db::openstreetmap::municipality_polygon::points_in_municipality;
 
-/// Whether the Overpass element is a node with a housenumber, a street and an entrance tag
-fn is_address_entrance(element: &Value) -> bool {
-    element["type"].as_str().unwrap_or("") == "node"
+/// Whether the Overpass element is a node, a way or a relation with a housenumber
+fn is_address_element(element: &Value) -> bool {
+    matches!(element["type"].as_str(), Some("node" | "way" | "relation"))
         && element["tags"]["addr:housenumber"].is_string()
-        && element["tags"]["addr:street"].is_string()
-        && (element["tags"]["entrance"].is_string()
-            || element["tags"]["routing:entrance"].is_string())
 }
 
-/// The entrance node, `None` when its id or coordinates are missing (it is skipped rather than
-/// imported as `node/0` at (0, 0))
-fn entrance_node(element: &Value) -> Option<EntranceNode<'_>> {
-    Some(EntranceNode {
+/// The element with its point, `None` when its id or coordinates are missing (it is skipped rather
+/// than imported at (0, 0)). The point of a way or relation is its center (Overpass `out center`).
+fn address_element(element: &Value) -> Option<AddressElement<'_>> {
+    let element_type = element["type"].as_str()?;
+    let point = if element_type == "node" {
+        element
+    } else {
+        &element["center"]
+    };
+    Some(AddressElement {
+        element_type,
         id: element["id"].as_i64()?,
-        lat: element["lat"].as_f64()?,
-        lon: element["lon"].as_f64()?,
+        lat: point["lat"].as_f64()?,
+        lon: point["lon"].as_f64()?,
         tags: element["tags"].as_object()?,
     })
 }
@@ -74,27 +78,29 @@ pub(crate) async fn process_addresses_data(
 
     println!("Found {} OSM elements in response", elements.len());
 
-    // Extract nodes with address tags
-    let entrances: Vec<&Value> = elements.iter().filter(|e| is_address_entrance(e)).collect();
-    let mut addresses: Vec<EntranceNode> =
-        entrances.iter().filter_map(|e| entrance_node(e)).collect();
-    let incomplete_count = entrances.len() - addresses.len();
+    // Extract the elements with an address
+    let with_address: Vec<&Value> = elements.iter().filter(|e| is_address_element(e)).collect();
+    let mut addresses: Vec<AddressElement> = with_address
+        .iter()
+        .filter_map(|e| address_element(e))
+        .collect();
+    let incomplete_count = with_address.len() - addresses.len();
     if incomplete_count > 0 {
         println!(
-            "Warning: skipped {} address entrances without id or coordinates",
+            "Warning: skipped {} addresses without id or coordinates",
             incomplete_count
         );
     }
 
-    // The rings sent to Overpass are buffered and have no holes: keep the entrances within the exact boundary
+    // The rings sent to Overpass are buffered and have no holes: keep the addresses within the exact boundary
     if let Some(code) = municipality_code {
-        let points: Vec<(f64, f64)> = addresses.iter().map(|node| (node.lon, node.lat)).collect();
+        let points: Vec<(f64, f64)> = addresses.iter().map(|a| (a.lon, a.lat)).collect();
         let mut inside = points_in_municipality(&points, code).await?.into_iter();
         addresses.retain(|_| inside.next().unwrap_or(false));
     }
 
     println!(
-        "Found {} addresses with housenumber, street, and either entrance or routing:entrance tags",
+        "Found {} addresses with a housenumber (nodes, ways and relations)",
         addresses.len()
     );
 
@@ -121,11 +127,11 @@ pub(crate) async fn process_addresses_data(
         None
     };
 
-    // Replace the existing records of the imported nodes, in one query
+    // Replace the existing records of the imported elements, in one query
     if let Some(tx) = transaction.as_mut() {
         let osm_ids: Vec<String> = addresses
             .iter()
-            .map(|address| format!("node/{}", address.id))
+            .map(|address| format!("{}/{}", address.element_type, address.id))
             .collect();
         sqlx::query(&format!(
             "DELETE FROM \"{}\".\"{}\" WHERE osm_id = ANY($1)",
@@ -134,7 +140,7 @@ pub(crate) async fn process_addresses_data(
         .bind(&osm_ids)
         .execute(&mut **tx)
         .await
-        .context("Failed to delete the existing records of the imported OSM nodes")?;
+        .context("Failed to delete the existing records of the imported OSM elements")?;
     }
 
     for (i, address) in addresses.iter().enumerate() {
@@ -142,7 +148,7 @@ pub(crate) async fn process_addresses_data(
         progress_bar.set_position(i as u64 + 1);
 
         // Extract address data
-        let osm_id = format!("node/{}", address.id);
+        let osm_id = format!("{}/{}", address.element_type, address.id);
         let tags_obj = address.tags;
 
         // Parse housenumbers and units using shared utility function
@@ -341,7 +347,7 @@ async fn insert_addresses_batch(
 
     // Note: Since we want to support multiple records with the same osm_id but different
     // housenumber/unit combinations, we're not using an ON CONFLICT clause here.
-    // This allows for multiple address records to be created for the same OSM node.
+    // This allows for multiple address records to be created for the same OSM element.
 
     // Build query and bind parameters
     let mut query = sqlx::query(&query_builder);
@@ -400,15 +406,30 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn test_entrance_node() {
-        let tags =
-            json!({"addr:housenumber": "12", "addr:street": "Rue Principale", "entrance": "main"});
-        // (label, element, expected (id, lat, lon) when it is imported)
+    fn test_address_element() {
+        let tags = json!({"addr:housenumber": "12", "addr:street": "Rue Principale"});
+        let center = json!({"lat": 45.5, "lon": -73.6});
+        // (label, element, expected (type, id, lat, lon) when it is imported)
         let cases = [
             (
-                "complete",
+                "node",
                 json!({"type": "node", "id": 7, "lat": 45.5, "lon": -73.6, "tags": tags}),
-                Some((7, 45.5, -73.6)),
+                Some(("node", 7, 45.5, -73.6)),
+            ),
+            (
+                "way, at its center",
+                json!({"type": "way", "id": 8, "center": center, "tags": tags}),
+                Some(("way", 8, 45.5, -73.6)),
+            ),
+            (
+                "relation, at its center",
+                json!({"type": "relation", "id": 9, "center": center, "tags": tags}),
+                Some(("relation", 9, 45.5, -73.6)),
+            ),
+            (
+                "way without center",
+                json!({"type": "way", "id": 8, "lat": 45.5, "lon": -73.6, "tags": tags}),
+                None,
             ),
             (
                 "no id",
@@ -421,54 +442,54 @@ mod tests {
                 None,
             ),
             (
-                "no lon",
-                json!({"type": "node", "id": 7, "lat": 45.5, "tags": tags}),
-                None,
-            ),
-            (
                 "text id",
                 json!({"type": "node", "id": "7", "lat": 45.5, "lon": -73.6, "tags": tags}),
                 None,
             ),
         ];
         for (label, element, expected) in cases {
-            assert!(is_address_entrance(&element), "{label}");
-            let node = entrance_node(&element).map(|n| (n.id, n.lat, n.lon));
-            assert_eq!(node, expected, "{label}");
+            assert!(is_address_element(&element), "{label}");
+            let found = address_element(&element).map(|a| (a.element_type, a.id, a.lat, a.lon));
+            assert_eq!(found, expected, "{label}");
         }
     }
 
     #[test]
-    fn test_is_address_entrance() {
+    fn test_is_address_element() {
         let cases = [
             (
-                "entrance",
-                json!({"type": "node", "tags": {"addr:housenumber": "1", "addr:street": "Rue A", "entrance": "yes"}}),
-                true,
-            ),
-            (
-                "routing entrance",
-                json!({"type": "node", "tags": {"addr:housenumber": "1", "addr:street": "Rue A", "routing:entrance": "main"}}),
-                true,
-            ),
-            (
-                "no entrance",
+                "node",
                 json!({"type": "node", "tags": {"addr:housenumber": "1", "addr:street": "Rue A"}}),
-                false,
+                true,
             ),
             (
-                "no street",
+                "entrance",
                 json!({"type": "node", "tags": {"addr:housenumber": "1", "entrance": "yes"}}),
+                true,
+            ),
+            (
+                "way, without street (addr:place)",
+                json!({"type": "way", "tags": {"addr:housenumber": "1", "addr:place": "Havre-Aubert"}}),
+                true,
+            ),
+            (
+                "relation",
+                json!({"type": "relation", "tags": {"addr:housenumber": "1"}}),
+                true,
+            ),
+            (
+                "no housenumber",
+                json!({"type": "node", "tags": {"addr:street": "Rue A", "entrance": "yes"}}),
                 false,
             ),
             (
-                "way",
-                json!({"type": "way", "tags": {"addr:housenumber": "1", "addr:street": "Rue A", "entrance": "yes"}}),
+                "area",
+                json!({"type": "area", "tags": {"addr:housenumber": "1"}}),
                 false,
             ),
         ];
         for (label, element, expected) in cases {
-            assert_eq!(is_address_entrance(&element), expected, "{label}");
+            assert_eq!(is_address_element(&element), expected, "{label}");
         }
     }
 }

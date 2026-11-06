@@ -68,29 +68,32 @@ pub(crate) fn parse_housenumber_and_units(
     (housenumbers, raw_units, mismatch)
 }
 
-/// OSM entrance node with an address, as needed to create its address records
-pub(crate) struct EntranceNode<'a> {
+/// OSM element (node, way or relation) with an address, as needed to create its address records
+pub(crate) struct AddressElement<'a> {
+    /// `node`, `way` or `relation`
+    pub(crate) element_type: &'a str,
     pub(crate) id: i64,
+    /// Point of a node, center of a way or relation
     pub(crate) lat: f64,
     pub(crate) lon: f64,
     pub(crate) tags: &'a serde_json::Map<String, Value>,
 }
 
-/// Create an address record of the entrance node, for one of its housenumbers and units
+/// Create an address record of the OSM element, for one of its housenumbers and units
 pub(crate) fn create_address_record(
-    node: &EntranceNode,
+    element: &AddressElement,
     municipality_code: Option<i32>,
     housenumber: Option<&str>,
     unit: Option<&str>,
 ) -> DbOpenStreetMapAddressRecord {
-    let tags = node.tags;
+    let tags = element.tags;
     // Create a Point geometry
-    let geog = Some(Point::new(node.lon, node.lat));
+    let geog = Some(Point::new(element.lon, element.lat));
 
     DbOpenStreetMapAddressRecord {
-        osm_id: format!("node/{}", node.id),
-        element_type: "node".to_string(),
-        element_id: node.id,
+        osm_id: format!("{}/{}", element.element_type, element.id),
+        element_type: element.element_type.to_string(),
+        element_id: element.id,
         municipality_code,
         entrance: tags
             .get("entrance")

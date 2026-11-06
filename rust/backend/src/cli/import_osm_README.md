@@ -31,7 +31,7 @@ Or directly after installation:
 ## Options
 
 - `--relation-id <id>`: OSM relation ID to import (e.g., municipality boundary relation)
-- `--municipality-code <code>`: Municipality code to import. The streets and the entrance addresses are downloaded by the municipal boundary of our database (Données Québec), not by the OSM `admin_level=8` boundary. Each way is kept in the municipality containing at least half of its length, and each entrance if it is within the exact boundary
+- `--municipality-code <code>`: Municipality code to import. The streets and the addresses are downloaded by the municipal boundary of our database (Données Québec), not by the OSM `admin_level=8` boundary. Each way is kept in the municipality containing at least half of its length, and each address if its point is within the exact boundary
 - `--geojson-polygon-file <file>`: Path to a GeoJSON file containing a polygon for the area to import
 - `--streets`: Import streets data
 - `--addresses`: Import addresses data
@@ -136,12 +136,12 @@ Their translations (any tag with a 2-letter language suffix, e.g. `name:fr`, `ol
 
 ### Addresses Table
 
-The OpenStreetMap addresses table stores address information from OSM with the following columns:
+The OpenStreetMap addresses table stores the OSM nodes, ways and relations with an `addr:housenumber`, at the node point or at the center of the way or relation, with the following columns:
 
-- `osm_id`: Unique OSM identifier (typically node/\*)
-- `element_type`: Type of OSM element (usually node)
+- `osm_id`: Unique OSM identifier (`node/*`, `way/*` or `relation/*`)
+- `element_type`: Type of OSM element (node, way or relation)
 - `element_id`: Numeric ID of the OSM element
-- `entrance`: Entrance tag value
+- `entrance`: Entrance tag value, set when the address is on a building entrance
 - `routing_entrance`: Routing entrance tag value
 - `housenumber`: House number
 - `unit`: Unit number

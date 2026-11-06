@@ -75,20 +75,20 @@ pub fn build_streets_query_by_polygons(rings: &[Vec<(f64, f64)>]) -> String {
     format!("[out:json][timeout:90];\n(\n{});\nout geom;", ways)
 }
 
-/// Overpass query of the entrance nodes with an address within any of the rings of `(lon, lat)` points
+/// Overpass query of the OSM elements with an address (nodes, ways and relations having an
+/// `addr:housenumber`) within any of the rings of `(lon, lat)` points
 pub fn build_addresses_query_by_polygons(rings: &[Vec<(f64, f64)>]) -> String {
-    let nodes: String = rings
+    let elements: String = rings
         .iter()
-        .flat_map(|ring| {
-            let poly = overpass_poly(ring);
-            ["entrance", "routing:entrance"].map(|tag| {
-                format!(
-                    "  node(poly:\"{poly}\")[\"{tag}\"][\"addr:housenumber\"][\"addr:street\"];\n"
-                )
-            })
+        .map(|ring| {
+            format!(
+                "  nwr(poly:\"{}\")[\"addr:housenumber\"];\n",
+                overpass_poly(ring)
+            )
         })
         .collect();
-    format!("[out:json][timeout:90];\n(\n{});\nout body;", nodes)
+    // `out center` gives the coordinates of the nodes, and the center of the ways and relations
+    format!("[out:json][timeout:90];\n(\n{});\nout center;", elements)
 }
 
 /// Whether each `(lon, lat)` point is within the exact municipality boundary, holes included
@@ -183,15 +183,13 @@ mod tests {
     }
 
     #[test]
-    fn test_build_addresses_query_by_polygons_has_both_entrance_tags_per_ring() {
+    fn test_build_addresses_query_by_polygons() {
         let query = build_addresses_query_by_polygons(&[
             vec![(-73.6, 45.48), (-73.59, 45.49), (-73.6, 45.48)],
             vec![(-74.0, 46.0), (-74.1, 46.1), (-74.0, 46.0)],
         ]);
-        for tag in ["entrance", "routing:entrance"] {
-            let filter = format!("[\"{tag}\"][\"addr:housenumber\"][\"addr:street\"];");
-            assert_eq!(query.matches(&filter).count(), 2, "{tag}");
-        }
-        assert!(query.contains("node(poly:\"46 -74 46.1 -74.1 46 -74\")"));
+        assert_eq!(query.matches("[\"addr:housenumber\"];").count(), 2);
+        assert!(query.contains("nwr(poly:\"46 -74 46.1 -74.1 46 -74\")"));
+        assert!(query.ends_with("out center;"));
     }
 }

@@ -23,12 +23,10 @@ pub(crate) fn build_addresses_query_by_relation_id(relation_id: &str) -> String 
 rel({});
 map_to_area->.municipality;
 (
-  // Nodes with entrance tag
-  node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"];
-  // Nodes with routing:entrance tag
-  node(area.municipality)["routing:entrance"]["addr:housenumber"]["addr:street"];
+  // Nodes, ways and relations with an address
+  nwr(area.municipality)["addr:housenumber"];
 );
-out body; >; out body;"#,
+out center;"#,
         relation_id
     )
 }
@@ -50,7 +48,7 @@ mod tests {
         let query = build_addresses_query_by_relation_id("12345");
         assert!(query.contains("rel(12345);"));
         assert!(query.contains("map_to_area->.municipality;"));
-        assert!(query
-            .contains(r#"node(area.municipality)["entrance"]["addr:housenumber"]["addr:street"]"#));
+        assert!(query.contains(r#"nwr(area.municipality)["addr:housenumber"];"#));
+        assert!(query.ends_with("out center;"));
     }
 }
