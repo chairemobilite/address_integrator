@@ -218,7 +218,7 @@ pub async fn run_address_validator_cli(
         }
 
         // Process all addresses for this street
-        let (_street_summary, validation_results) = rqa_first::process_street_rqa_first(
+        let (street_summary, _validation_results) = rqa_first::process_street_rqa_first(
             street,
             canada_post_client.as_ref(),
             &selected_municipality.name,
@@ -229,8 +229,13 @@ pub async fn run_address_validator_cli(
         )
         .await?;
 
-        total_addresses += validation_results.len();
-        total_valid += validation_results.len();
+        total_addresses += street_summary.total_addresses;
+        // Found in Canada Post, or with a postal code of a source, as in the overall summary
+        total_valid += if use_canada_post {
+            street_summary.valid_in_canada_post
+        } else {
+            street_summary.with_source_postal
+        };
 
         if let Some(pb) = &pb {
             pb.inc(1);
