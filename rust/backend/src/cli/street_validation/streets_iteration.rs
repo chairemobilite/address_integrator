@@ -12,7 +12,7 @@ use crate::cli::street_validation::combine_data_manager::{
 };
 use crate::cli::street_validation::helpers::{
     calculate_potential_matches, categorize_normalizeds, find_parsed_street_with_priority,
-    get_osm_alt_names, get_sources_for_normalized, NormalizedCategories,
+    get_osm_alt_names, get_sources_for_normalized, starts_before, NormalizedCategories,
 };
 use crate::cli::street_validation::models::{
     display_menu_with_current_status, get_abbreviation_from_normal, sort_by_specific,
@@ -126,7 +126,13 @@ pub async fn iterate_for_validation(
 
         // Skip streets before start_at letter if specified (only when stop_at_all_streets is true)
         if let Some(start_letter) = start_at {
-            if stop_at_all_streets && starts_before(parsed_street1, start_letter) {
+            if stop_at_all_streets
+                && starts_before(
+                    parsed_street1.specific_normalized.as_deref(),
+                    &parsed_street1.normalized,
+                    start_letter,
+                )
+            {
                 continue;
             }
         }
@@ -210,16 +216,6 @@ pub async fn iterate_for_validation(
     println!();
     println!("Street name analysis completed!");
     Ok(())
-}
-
-/// Whether the street sorts before `start_letter`: the first letter of its specific part, or of its
-/// normalized name when it has no specific part
-fn starts_before(parsed_street: &ParsedStreet, start_letter: char) -> bool {
-    let name = parsed_street
-        .specific_normalized
-        .as_deref()
-        .unwrap_or(&parsed_street.normalized);
-    name.chars().next().unwrap_or('z') < start_letter
 }
 
 /// Outcome of the prompt shown once all the streets are processed
@@ -388,34 +384,4 @@ async fn refresh_streets_to_iterate(
         stop_at_all_streets,
     )
     .to_iterate
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_starts_before() {
-        // (specific part, normalized name, start letter, expected)
-        let cases = [
-            (Some("alfred"), "rue alfred", 'b', true),
-            (Some("bernard"), "rue bernard", 'b', false),
-            (None, "chemin", 'd', true),
-            (None, "rue", 'd', false),
-            // No letter: sorted at the end
-            (None, "", 'y', false),
-        ];
-        for (specific, normalized, start_letter, expected) in cases {
-            let parsed_street = ParsedStreet {
-                specific_normalized: specific.map(str::to_string),
-                normalized: normalized.to_string(),
-                ..Default::default()
-            };
-            assert_eq!(
-                starts_before(&parsed_street, start_letter),
-                expected,
-                "{specific:?} {normalized} {start_letter}"
-            );
-        }
-    }
 }

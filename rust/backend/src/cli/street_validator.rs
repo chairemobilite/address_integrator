@@ -10,7 +10,9 @@ use crate::cli::street_validation::combine_data_manager::{
 };
 use crate::cli::street_validation::data_fetcher::fetch_all_streets_from_sources;
 use crate::cli::street_validation::export::csv_export::export_to_csv;
-use crate::cli::street_validation::helpers::{categorize_normalizeds, NormalizedCategories};
+use crate::cli::street_validation::helpers::{
+    categorize_normalizeds, check_start_letter, NormalizedCategories,
+};
 use crate::cli::street_validation::input::municipality::select_municipality;
 use crate::cli::street_validation::street_processing::{
     get_keys_to_check, process_perfect_matches,
@@ -153,23 +155,10 @@ pub async fn run_street_validator_cli(
 
 /// Check the `--start-at` option: a lowercase ASCII letter, only with `--stop-at-all-streets`
 fn check_start_at(start_at: Option<char>, stop_at_all_streets: bool) -> Result<()> {
-    let Some(start_letter) = start_at else {
-        return Ok(());
-    };
-    if !stop_at_all_streets {
+    if start_at.is_some() && !stop_at_all_streets {
         bail!("The --start-at option can only be used with --stop-at-all-streets");
     }
-    if !start_letter.is_ascii_lowercase() {
-        bail!(
-            "The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
-            start_letter
-        );
-    }
-    println!(
-        "Starting validation at streets beginning with '{}'",
-        start_letter.to_string().yellow()
-    );
-    Ok(())
+    check_start_letter(start_at)
 }
 
 /// Print the command importing the OSM data of the municipality
