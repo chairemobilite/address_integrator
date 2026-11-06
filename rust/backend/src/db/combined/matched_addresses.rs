@@ -228,14 +228,14 @@ pub(super) async fn pr_addresses(area: Area) -> Result<HashMap<i32, Vec<PrAddres
     }
     let mut addresses = HashMap::new();
     for (code, rows) in by_code {
-        let ids: Vec<String> = rows.iter().map(|r| r.get("id_provinc")).collect();
-        // The full street names (with generic, link and orientation) are only in the street names view
+        // The full street names (with generic, link and orientation) are only in the street names view.
+        // All the names of the municipality: filtering them by the ids of the rows (`&&`) compares
+        // every pair of ids, much slower than reading them all
         let names: Vec<(String, Vec<String>)> = sqlx::query_as(&format!(
-            "SELECT street_name, id_provincs FROM {} WHERE municipality_code = $1 AND id_provincs && $2::varchar[]",
+            "SELECT street_name, id_provincs FROM {} WHERE municipality_code = $1",
             get_full_pr_street_names_view()
         ))
         .bind(code)
-        .bind(&ids)
         .fetch_all(&pool)
         .await?;
         let mut names_by_id: HashMap<&str, Vec<&String>> = HashMap::new();
