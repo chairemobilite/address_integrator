@@ -52,42 +52,26 @@ refuser un à la revue.
 
 ### 5.1 Code mort
 
-Fait: plus aucune fonction publique sans appelant dans `rust/` (environ 3 900 lignes retirées, dont
-`property_registry_matcher.rs` et l'ancienne validation rue par rue). Pour vérifier de nouveau:
-chercher chaque `pub fn` nommée nulle part ailleurs que dans sa définition, puis `cargo clippy` pour
-les fonctions privées devenues mortes en cascade.
+Pour vérifier de nouveau: chercher chaque `pub fn` nommée nulle part ailleurs que dans sa
+définition, puis `cargo clippy` pour les fonctions privées devenues mortes en cascade.
 
 TODO restants: `canada_post.rs` (le cache ne reçoit pas le résultat final de la validation),
 `street_validation/models.rs` (coordonnées des autres sources).
 
-### 5.2 Tests sans valeur
+### 5.2 Doublons gardés volontairement
 
-Fait: les tests des `db/*/connection.rs`, qui ne vérifiaient que `config::get_env_value` (déjà testé
-dans `shared`) ou des littéraux, sont retirés.
+`combine_data_manager::clear_all_street_statuses` est la couche CLI (message affiché) de la requête du
+même nom, comme les autres `save_*`; les deux `get_full_reported_table` désignent des tables
+distinctes (`quebec_odonyms` et `rqrr`).
 
-### 5.3 Doublons
-
-Fait: `deserialize_optional_point` et `serialize_optional_point` sont dans
-`shared/src/types/geojson_point.rs`. Gardés: `combine_data_manager::clear_all_street_statuses` est la
-couche CLI (message affiché) de la requête du même nom, comme les autres `save_*`; les deux
-`get_full_reported_table` désignent des tables distinctes (`quebec_odonyms` et `rqrr`).
-
-### 5.4 Base de données
-
-Fait: les index en double de la DGEQ sont retirés (migration `2026_001_dropDuplicateIndexes`), et ceux
-du dump du rôle foncier par `dropDuplicateIndexes.sql`, lancé par `replaceFromDump.sh`.
-
-Fait aussi, aucune requête ne les lisant: l'index GIN de `pr_street_names_by_municipality_code.id_provincs`
-(les jointures écrivent `id_provinc = ANY(v.id_provincs)`, qu'un index GIN ne sert pas) et l'index GiST
-de `rqa.addresses.geog` (migrations `2026_001` du rôle foncier et `2026_006` du RQA).
+### 5.3 Base de données
 
 À décider: `dgeq.sample_all` (4,9 millions de lignes, 1,3 Go avec ses index),
 `od_nationale_2025_samples` et la vue `stratified_sample_with_surplus`, ni créées par les migrations ni
 lues par le code (échantillonnage d'enquête?).
 
-### 5.5 Performances
+### 5.4 Performances
 
-- Fait: `update_combined_address_geogs`, un seul `UPDATE … FROM unnest(...)`, avec un test d'intégration
 - `get_address_counts`: 5 requêtes par nom de rue (peu de noms par tronçon, peu prioritaire)
 - Carte (`get_matched_addresses_geojson`, en cours): profilée en build de débogage, comme
   `cargo run --bin api-server`, sur deux vues au zoom 12 (Montréal, 21 territoires; rurale autour de
@@ -102,32 +86,18 @@ lues par le code (échantillonnage d'enquête?).
       principale ou requête de la vue des noms par territoire).
     - À mesurer aussi: `api-server` en `--release`.
 
-### 5.6 Gros fichiers
+### 5.5 Gros fichiers
 
-À découper seulement si on y travaille: `shared/src/config.rs` (858 lignes avant les tests),
-`utils/canada_post.rs` (environ 780), `combined/matched_addresses.rs` (711),
-`street_validation/actions/menu.rs` (710), `frontend/src/components/CombinedStreets.tsx` (786).
+À découper seulement si on y travaille: `shared/src/config.rs` (836 lignes avant les tests),
+`utils/canada_post.rs` (781), `combined/matched_addresses.rs` (710),
+`frontend/src/components/CombinedStreets.tsx` (786).
 
-### 5.7 Doublons de code et lisibilité
+### 5.6 Doublons de code et lisibilité
 
-Fait: une seule recherche de rue dans le validateur de rues (filtrée ou non), une fonction pour
-recharger les rues à parcourir, `CombinedStreetGroup::status_labels` et les raisons d'ignorer en
-constantes, un seul résultat d'adresse trouvée dans `survey_address_matcher.rs`, les imports ODA et
-Odonymie Québec qui réutilisent `import_common.rs`, un import générique des deux fichiers d'Odonymie
-Québec (`OdonymTable`, comme `DgeqCsvTable`). Méthode: blocs de 8 lignes identiques (normalisées)
-présents à plusieurs endroits.
+Méthode: blocs de 8 lignes identiques (normalisées) présents à plusieurs endroits.
 
 À décider:
 
 - `streets_crud.rs`: l'insertion et la mise à jour d'une rue combinée lient les mêmes 40 champs dans
   deux ordres différents; la mise à jour garde les valeurs existantes (`COALESCE`, `CASE`). Une liste
   unique de colonnes (nom, valeur, règle de mise à jour) les remplacerait, mais touche le SQL central.
-- Fait: les fonctions de plus de 250 lignes des CLI. `run_street_validator_cli`,
-  `iterate_for_validation`, `import_osm` et `run_address_validator_cli` sont découpées; `import_dgeq`
-  boucle sur la liste des fichiers; `process_custom_street_edit_action` passe par
-  `handle_menu_selection`; `fetch_all_streets_from_sources` a une fonction par source; `parse_street`
-  est simplifiée, même résultat sur les 121 467 noms distincts du RQA, du rôle foncier et d'OSM. Le
-  résumé final du validateur d'adresses comptait toutes les adresses comme valides (corrigé).
-- Fait: `db/*/connection.rs`, les noms de schémas et de tables sont définis par la macro
-  `env_names!` et les noms complets par `qualified_table` (`db/env_names.rs`).
-- Fait: les dix `knexfile.ts` appellent `knexConfig` (`backend/src/db/knexConfig.ts`).
