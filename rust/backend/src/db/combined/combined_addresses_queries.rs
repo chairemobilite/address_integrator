@@ -311,32 +311,42 @@ pub struct GeogUpdate {
 }
 
 /// Overwrite geog on already-saved rows (null or different from current PR).
+///
+/// One `UPDATE` for all the rows; when an id is given twice, only one of its points is kept.
+///
+/// * `updates` - New point of each combined address
+///
+/// Returns the number of updated rows.
 pub async fn update_combined_address_geogs(updates: &[GeogUpdate]) -> Result<usize> {
     if updates.is_empty() {
         return Ok(0);
     }
 
     let pool = get_shared_pool(None).await;
-    let mut transaction = pool.begin().await?;
-    let table_name = get_full_combined_addresses_table();
     let query = format!(
-        "UPDATE {} SET geog = ST_GeogFromText($1), geog_entrance_aligned = $2 WHERE id = $3",
-        table_name
+        "UPDATE {} AS address
+         SET geog = ST_GeogFromText(new.wkt), geog_entrance_aligned = new.entrance_aligned
+         FROM unnest($1::int[], $2::text[], $3::bool[]) AS new(id, wkt, entrance_aligned)
+         WHERE address.id = new.id",
+        get_full_combined_addresses_table()
     );
-    let mut updated = 0;
-
-    for update in updates {
-        let result = sqlx::query(&query)
-            .bind(&update.wkt)
-            .bind(update.entrance_aligned)
-            .bind(update.id)
-            .execute(&mut *transaction)
-            .await?;
-        updated += result.rows_affected() as usize;
-    }
-
-    transaction.commit().await?;
-    Ok(updated)
+    let result = sqlx::query(&query)
+        .bind(updates.iter().map(|update| update.id).collect::<Vec<_>>())
+        .bind(
+            updates
+                .iter()
+                .map(|update| update.wkt.as_str())
+                .collect::<Vec<_>>(),
+        )
+        .bind(
+            updates
+                .iter()
+                .map(|update| update.entrance_aligned)
+                .collect::<Vec<_>>(),
+        )
+        .execute(&pool)
+        .await?;
+    Ok(result.rows_affected() as usize)
 }
 
 pub fn existing_combined_key(addr: &UniqueAddress, combined_street_id: i32) -> String {
