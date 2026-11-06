@@ -15,6 +15,7 @@
 //! - Lookup table operations: 2004000-2004999
 //! - Complex queries: 2005000-2005999
 //! - Comprehensive cleanup: 2006000-2006999
+//! - Unorganized territories (NRxxx units): test schemas in a rolled-back transaction
 
 mod common;
 
@@ -199,4 +200,72 @@ async fn test_property_registry_cleanup_all_data() {
     pool.close().await;
 
     println!("✅ Cleanup completed successfully!");
+}
+
+/// assignUnorganizedTerritories.sql gives the NRxxx units the code_int of the municipality boundary containing them
+/// (on copies of the tables in test schemas, in a rolled-back transaction)
+#[tokio::test]
+async fn test_assign_unorganized_territories() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let mut tx = pool.begin().await.unwrap();
+    let schema = "test_assign_nr";
+    let square = |lon: f64, lat: f64| {
+        format!(
+            "SRID=4326;MULTIPOLYGON((({lon} {lat},{} {lat},{} {},{lon} {},{lon} {lat})))",
+            lon + 1.0,
+            lon + 1.0,
+            lat + 1.0,
+            lat + 1.0
+        )
+    };
+    sqlx::raw_sql(&format!(
+        "CREATE SCHEMA {schema};
+         CREATE TABLE {schema}.property_registry (id_provinc varchar PRIMARY KEY, code_mun varchar, code_int integer, geog geography(Point, 4326));
+         CREATE TABLE {schema}.municipalites (code_int integer, geog geography(MultiPolygon, 4326));
+         INSERT INTO {schema}.municipalites VALUES (96902, '{}'), (96025, '{}');
+         INSERT INTO {schema}.property_registry VALUES
+             ('NR960000000000000000001', 'NR960', NULL, 'SRID=4326;POINT(-68.5 49.5)'),
+             ('NR960000000000000000002', 'NR960', NULL, 'SRID=4326;POINT(-67.5 49.5)'),
+             ('96025000000000000000003', '96025', 96025, 'SRID=4326;POINT(-68.5 49.5)'),
+             ('NR960000000000000000004', 'NR960', NULL, 'SRID=4326;POINT(-60 40)');",
+        square(-69.0, 49.0),
+        square(-68.0, 49.0)
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    let script = std::fs::read_to_string(
+        "../../backend/src/db/propertyRegistry/assignUnorganizedTerritories.sql",
+    )
+    .expect("Failed to read assignUnorganizedTerritories.sql")
+    .replace(":\"schema\"", &format!("\"{schema}\""))
+    .replace(":\"table\"", "\"property_registry\"")
+    .replace(":\"municipalities_schema\"", &format!("\"{schema}\""))
+    .replace(":\"municipalities\"", "\"municipalites\"");
+    assert!(!script.contains(":\""), "psql variable left in the script");
+    sqlx::raw_sql(&script).execute(&mut *tx).await.unwrap();
+
+    let rows: Vec<(String, Option<i32>)> = sqlx::query_as(&format!(
+        "SELECT id_provinc, code_int FROM {schema}.property_registry ORDER BY 1"
+    ))
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.rollback().await.unwrap();
+    pool.close().await;
+
+    assert_eq!(
+        rows,
+        vec![
+            // A unit of another municipality keeps its code_int
+            ("96025000000000000000003".to_string(), Some(96025)),
+            // The unorganized territory, or the municipality, containing the unit
+            ("NR960000000000000000001".to_string(), Some(96902)),
+            ("NR960000000000000000002".to_string(), Some(96025)),
+            // Outside of every boundary
+            ("NR960000000000000000004".to_string(), None),
+        ]
+    );
 }
