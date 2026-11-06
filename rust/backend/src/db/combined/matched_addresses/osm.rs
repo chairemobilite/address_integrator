@@ -24,6 +24,10 @@ pub(super) struct OsmAddress {
     pub(super) osm_id: String,
     /// `node`, `way` or `relation`
     pub(super) element_type: String,
+    /// Tagged `entrance` or `routing:entrance`: the address on a door of the building
+    pub(super) entrance: bool,
+    /// `addr:unit`
+    pub(super) unit: Option<String>,
     pub(super) lon: f64,
     pub(super) lat: f64,
 }
@@ -50,6 +54,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     // numeric housenumbers would fail.
     let rows = sqlx::query(&format!(
         "SELECT a.osm_id, a.element_type, COALESCE(s.street_name, a.street) AS street, a.housenumber, \
+         (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
          ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat FROM {addresses} a \
          LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(s.official_name, ''), s.name) AS street_name \
              FROM {streets} s WHERE s.municipality_code = a.municipality_code AND s.name = a.street \
@@ -90,6 +95,8 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
                 .push(OsmAddress {
                     osm_id: r.get("osm_id"),
                     element_type: r.get("element_type"),
+                    entrance: r.get("entrance"),
+                    unit: r.get("unit"),
                     lon: r.get("lon"),
                     lat: r.get("lat"),
                 });
@@ -98,18 +105,76 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     Ok(index)
 }
 
-/// The OSM address closest to a point, with its distance in metres
+/// OSM address of a combined address, with its distance in metres
+pub(super) type OsmDistance<'a> = (&'a OsmAddress, f64);
+
+/// OSM address matched with a combined address, see `osm_match`
+pub(super) enum OsmMatch<'a> {
+    Found(OsmDistance<'a>),
+    /// Several OSM points with the same address (and unit), none on an entrance: to correct in OSM
+    Duplicates(Vec<OsmDistance<'a>>),
+}
+
+impl<'a> OsmMatch<'a> {
+    /// The matched address, or the closest of the duplicates
+    pub(super) fn closest(&self) -> OsmDistance<'a> {
+        match self {
+            OsmMatch::Found(found) => *found,
+            OsmMatch::Duplicates(duplicates) => closest(duplicates.iter().copied()),
+        }
+    }
+}
+
+/// The address with its distance in metres to `(lon, lat)`
+fn with_distance(address: &OsmAddress, (lon, lat): (f64, f64)) -> OsmDistance<'_> {
+    (address, distance_meters(lat, lon, address.lat, address.lon))
+}
+
+/// The address at the smallest distance; `addresses` is not empty
+fn closest<'a>(addresses: impl Iterator<Item = OsmDistance<'a>>) -> OsmDistance<'a> {
+    addresses
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+        .expect("at least one OSM address")
+}
+
+/// OSM address of a combined address at `point`, among those with its street key and civic number. The
+/// addresses without unit come first, the combined address being the one of the building, its units
+/// combined on it. An entrance with the address is kept and the other points ignored (a shop often has its
+/// address both on its entrance and on a separate point of interest); without entrance, several points
+/// with the same unit are duplicates, otherwise the closest point is kept.
 ///
 /// * `found` - OSM addresses with the same street key and civic number
 /// * `point` - `(lon, lat)` of the combined address
-pub(super) fn closest_osm_address(
+pub(super) fn osm_match(
     found: Option<&Vec<OsmAddress>>,
-    (lon, lat): (f64, f64),
-) -> Option<(&OsmAddress, f64)> {
-    found?
-        .iter()
-        .map(|address| (address, distance_meters(lat, lon, address.lat, address.lon)))
-        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+    point: (f64, f64),
+) -> Option<OsmMatch<'_>> {
+    let found = found?;
+    let without_unit: Vec<&OsmAddress> = found.iter().filter(|a| a.unit.is_none()).collect();
+    let candidates = if without_unit.is_empty() {
+        found.iter().collect()
+    } else {
+        without_unit
+    };
+    if candidates.iter().any(|address| address.entrance) {
+        let entrances = candidates.iter().filter(|a| a.entrance);
+        return Some(OsmMatch::Found(closest(
+            entrances.map(|a| with_distance(a, point)),
+        )));
+    }
+    let mut by_unit: HashMap<Option<&str>, Vec<OsmDistance>> = HashMap::new();
+    for address in &candidates {
+        by_unit
+            .entry(address.unit.as_deref())
+            .or_default()
+            .push(with_distance(address, point));
+    }
+    if let Some(duplicates) = by_unit.into_values().find(|same| same.len() > 1) {
+        return Some(OsmMatch::Duplicates(duplicates));
+    }
+    Some(OsmMatch::Found(closest(
+        candidates.into_iter().map(|a| with_distance(a, point)),
+    )))
 }
 
 /// Whether each `(lon, lat)` point is within `BUILDING_BUFFER_M` of an OSM building having an entrance
@@ -140,20 +205,70 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_closest_osm_address() {
-        let address = |osm_id: &str, lon: f64| OsmAddress {
+    fn test_osm_match() {
+        let address = |osm_id: &str, lon: f64, entrance: bool, unit: Option<&str>| OsmAddress {
             osm_id: osm_id.to_string(),
             element_type: "node".to_string(),
+            entrance,
+            unit: unit.map(str::to_string),
             lon,
             lat: 47.0,
         };
-        let found = vec![address("node/1", -61.0001), address("node/2", -61.00001)];
-        // (addresses, expected closest id and rounded distance in metres)
-        let cases = [(Some(&found), Some(("node/2", 1))), (None, None)];
-        for (addresses, expected) in cases {
-            let closest = closest_osm_address(addresses, (-61.0, 47.0))
-                .map(|(address, distance)| (address.osm_id.as_str(), distance.round() as i32));
-            assert_eq!(closest, expected);
+        let cases = [
+            (
+                "one point",
+                vec![address("node/1", -61.0001, false, None)],
+                "node/1 8",
+            ),
+            (
+                // A point of interest closer than the entrance with the same address
+                "entrance and point of interest",
+                vec![
+                    address("node/2", -61.00001, false, None),
+                    address("node/3", -61.0002, true, None),
+                ],
+                "node/3 15",
+            ),
+            (
+                "duplicates without entrance",
+                vec![
+                    address("node/4", -61.0001, false, None),
+                    address("way/5", -61.0002, false, None),
+                ],
+                "duplicates node/4 way/5",
+            ),
+            (
+                // The units of the building are not duplicates of its address
+                "address and its units",
+                vec![
+                    address("node/6", -61.0002, false, None),
+                    address("node/7", -61.00001, false, Some("1")),
+                    address("node/8", -61.00001, false, Some("2")),
+                ],
+                "node/6 15",
+            ),
+            (
+                "only units, two with the same unit",
+                vec![
+                    address("node/9", -61.0001, false, Some("1")),
+                    address("node/10", -61.0002, false, Some("1")),
+                ],
+                "duplicates node/9 node/10",
+            ),
+        ];
+        for (label, addresses, expected) in cases {
+            let found = match osm_match(Some(&addresses), (-61.0, 47.0)).unwrap() {
+                OsmMatch::Found((address, distance)) => {
+                    format!("{} {}", address.osm_id, distance.round())
+                }
+                OsmMatch::Duplicates(duplicates) => {
+                    let ids: Vec<&str> =
+                        duplicates.iter().map(|(a, _)| a.osm_id.as_str()).collect();
+                    format!("duplicates {}", ids.join(" "))
+                }
+            };
+            assert_eq!(found, expected, "{label}");
         }
+        assert!(osm_match(None, (-61.0, 47.0)).is_none());
     }
 }

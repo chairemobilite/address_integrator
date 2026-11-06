@@ -35,7 +35,7 @@ mod pr;
 mod rqa;
 
 use osm::{
-    closest_osm_address, in_buildings_with_entrance, osm_addresses, MAX_OSM_DISTANCE_M,
+    in_buildings_with_entrance, osm_addresses, osm_match, OsmMatch, MAX_OSM_DISTANCE_M,
     MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::address_label;
@@ -140,9 +140,10 @@ fn match_address(
 /// the RQA (`unites_manquantes_rqa`, see `missing_rqa_units`), `dgeq`, the municipality `code`, why they are not
 /// combined (`raison`, see `Unmatched`) and the decision taken by hand (`decision`: `ignore` or `postpone`, with
 /// `raison_decision`) and whether it is reported (`signalee`). A combined address on its property registry point
-/// also has its OSM address with the same civic number and street (`osm_id`, `osm_type`: node, way or relation, and
-/// `distance_osm_m`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
-/// first), otherwise `presente` within `MAX_OSM_DISTANCE_M`, `a_corriger` farther, `autre_section` when only on
+/// also has its OSM address with the same civic number and street, its entrance when it has one (`osm_id`,
+/// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
+/// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
+/// `presente` within `MAX_OSM_DISTANCE_M`, `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
@@ -284,19 +285,28 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             let street_complete = rqa_name.is_some_and(|name| complete.contains(*name));
             let point = (address.lon, address.lat);
             let in_osm = street_complete
-                .then(|| closest_osm_address(osm.by_key.get(&(key.clone(), address.civic)), point))
+                .then(|| osm_match(osm.by_key.get(&(key.clone(), address.civic)), point))
                 .flatten();
             // Not accepted on another section: its OSM street has another discriminator in its
             // `official_name`, to check before adding the address again
             let base = base_keys.get(&key).unwrap_or(&key);
             let on_other_section = || {
-                closest_osm_address(osm.by_base_key.get(&(base.clone(), address.civic)), point)
+                osm_match(osm.by_base_key.get(&(base.clone(), address.civic)), point)
+                    .map(|other| other.closest())
                     .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M)
             };
+            // Ids of the OSM points with the address, without entrance: to correct in OSM
+            let mut duplicate_ids: Vec<&String> = Vec::new();
             let (osm_status, in_osm) = match in_osm {
                 _ if !street_complete => ("rue_a_valider", None),
-                Some((_, distance)) if distance <= MAX_OSM_DISTANCE_M => ("presente", in_osm),
-                Some(_) => ("a_corriger", in_osm),
+                Some(OsmMatch::Duplicates(duplicates)) => {
+                    duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
+                    ("doublon_osm", None)
+                }
+                Some(OsmMatch::Found(found)) if found.1 <= MAX_OSM_DISTANCE_M => {
+                    ("presente", Some(found))
+                }
+                Some(OsmMatch::Found(found)) => ("a_corriger", Some(found)),
                 None => match on_other_section() {
                     Some(other) => ("autre_section", Some(other)),
                     None => {
@@ -322,6 +332,8 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "osm": osm_status,
                     "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
                     "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
+                    "osm_entree": in_osm.map(|(osm, _)| osm.entrance),
+                    "osm_doublons": (!duplicate_ids.is_empty()).then_some(duplicate_ids),
                     "distance_osm_m": in_osm.map(|(_, distance)| (distance * 10.0).round() / 10.0),
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
