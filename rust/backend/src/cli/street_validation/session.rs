@@ -279,8 +279,7 @@ impl ValidationSession {
         search_streets_by_name(
             query,
             &self.all_parsed_streets_by_data_source,
-            &self.all_streets_by_data_source,
-            &self.categories().to_match_with,
+            Some(&self.categories().to_match_with),
         )
         .iter()
         .map(|result| self.summary_of(&result.normalized))

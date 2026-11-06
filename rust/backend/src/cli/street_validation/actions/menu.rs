@@ -256,7 +256,7 @@ pub async fn process_custom_street_edit_action(
         all_parsed_streets_by_data_source,
     };
     use crate::cli::street_validation::helpers::calculate_potential_matches;
-    use crate::cli::street_validation::input::street_search::get_all_streets_search_input;
+    use crate::cli::street_validation::input::street_search::get_street_search_input;
     use crate::cli::street_validation::models::display_street_info;
     use crate::cli::street_validation::utils::display::display_potential_matches;
     use colored::*;
@@ -274,14 +274,8 @@ pub async fn process_custom_street_edit_action(
         None => "Quebec".to_string(), // Fallback
     };
 
-    // Get street search input using the new all-streets search
-    match get_all_streets_search_input(
-        all_parsed_streets_by_data_source,
-        all_streets_by_data_source,
-        municipality_code,
-    )
-    .await?
-    {
+    // Search among all the streets, ignored, errored and validated ones included
+    match get_street_search_input(all_parsed_streets_by_data_source, None)? {
         Some(search_result) => {
             let normalized = &search_result.normalized;
             let street_name = &search_result.original_name;

@@ -17,12 +17,7 @@ pub async fn process_search_replace_action(
     data: &ValidationData<'_>,
     normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<bool> {
-    let ValidationData {
-        municipality_code,
-        all_streets_by_data_source,
-        all_parsed_streets_by_data_source,
-        ..
-    } = *data;
+    let all_parsed_streets_by_data_source = data.all_parsed_streets_by_data_source;
     println!(
         "\n  {} Searching for street to use as replacement...",
         "🔍".blue()
@@ -31,12 +26,8 @@ pub async fn process_search_replace_action(
     // Get user search input
     match get_street_search_input(
         all_parsed_streets_by_data_source,
-        all_streets_by_data_source,
-        municipality_code,
-        normalizeds_to_match_with,
-    )
-    .await?
-    {
+        Some(normalizeds_to_match_with),
+    )? {
         Some(search_result) => {
             println!(
                 "  {} Using '{}' as replacement for '{}'",
@@ -71,12 +62,7 @@ pub async fn process_search_add_alternate_action(
     data: &ValidationData<'_>,
     normalizeds_to_match_with: &HashSet<String>,
 ) -> Result<bool> {
-    let ValidationData {
-        municipality_code,
-        all_streets_by_data_source,
-        all_parsed_streets_by_data_source,
-        ..
-    } = *data;
+    let all_parsed_streets_by_data_source = data.all_parsed_streets_by_data_source;
     println!(
         "\n  {} Searching for street to add '{}' as alternate to...",
         "🔍".blue(),
@@ -86,12 +72,8 @@ pub async fn process_search_add_alternate_action(
     // Get user search input
     match get_street_search_input(
         all_parsed_streets_by_data_source,
-        all_streets_by_data_source,
-        municipality_code,
-        normalizeds_to_match_with,
-    )
-    .await?
-    {
+        Some(normalizeds_to_match_with),
+    )? {
         Some(search_result) => {
             println!(
                 "  {} Adding '{}' as alternate to '{}'",
