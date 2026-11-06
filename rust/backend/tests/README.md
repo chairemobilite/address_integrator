@@ -81,6 +81,7 @@ cargo test --tests
 - `combined_addresses_integration_tests.rs`: Update of the points of the combined addresses
 - `combined_streets_crud_integration_tests.rs`: Insert and update of a combined street (`upsert_combined`)
 - `openstreetmap_integration_tests.rs`: Tests for OpenStreetMap queries
+- `osm_streets_import_integration_tests.rs`: Insert of the OSM streets and their localized tags (`insert_streets`)
 - `street_validation_actions_integration_tests.rs`: Street validation actions (keep, future, perfect match, split, replace, add alternate, edit, ignore, errored, missing discriminator) saved in the combined tables
 - `quebec_odonyms_integration_tests.rs`: Quebec odonyms CSV import, street names (discriminator of the duplicated names), reported differences
 - `quebec_municipalities_integration_tests.rs`: `syncFromBoundaries.sql` of the municipality boundaries import, on copies of the tables in a rolled-back transaction
