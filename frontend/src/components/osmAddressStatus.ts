@@ -24,11 +24,16 @@ export type OsmAddressStatus = {
 /** Outline of the combined address points in OSM, within 1 m, farther, on another section or on several points;
  * white otherwise */
 export const OSM_STATUS_COLORS = {
-    presente: '#1b5e20',
+    presente: '#a5d6a7',
     a_corriger: ADDRESS_COLORS.osm,
     autre_section: '#6a1b9a',
     doublon_osm: '#c62828',
 };
+
+/** Fill opacity of the points already in OSM within 1 m, faded so the addresses to add or correct stand out */
+export const PRESENT_FILL_OPACITY = 0.2;
+/** Outline width in pixels of the points already in OSM within 1 m, wider than the others to show the confirmation */
+export const PRESENT_STROKE_WIDTH = 3;
 
 /** OSM element types, as shown */
 const OSM_TYPES: Record<string, string> = {

@@ -5,7 +5,11 @@ import type { Feature, FeatureCollection } from 'geojson';
 
 import { request } from '../socket.js';
 import { MATCHED_ADDRESS_COLORS } from './addressColors.js';
-import { OSM_STATUS_COLORS } from './osmAddressStatus.js';
+import {
+    OSM_STATUS_COLORS,
+    PRESENT_FILL_OPACITY,
+    PRESENT_STROKE_WIDTH,
+} from './osmAddressStatus.js';
 import { AddressPoints } from './StreetAddresses.js';
 
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
@@ -107,9 +111,9 @@ const MatchedAddresses = ({
                 ]}
                 addresses={matched}
                 label="etiquette"
-                // Outline: in OSM within 1 m (dark green), farther (OSM orange), on another section of the
-                // street (purple) or on several OSM points (red), thicker when the OSM address is a building
-                // or relation, at its center, rather than a node
+                // Outline: in OSM within 1 m (wide, pale green, the point faded), farther (OSM orange), on
+                // another section of the street (purple) or on several OSM points (red), thicker when the OSM
+                // address is a building or relation, at its center, rather than a node
                 strokeColor={[
                     'match',
                     ['get', 'osm'],
@@ -123,7 +127,13 @@ const MatchedAddresses = ({
                     OSM_STATUS_COLORS.doublon_osm,
                     '#fff',
                 ]}
-                strokeWidth={['match', ['get', 'osm_type'], ['way', 'relation'], 3, 'node', 2, 1]}
+                strokeWidth={[
+                    'case',
+                    ['==', ['get', 'osm'], 'presente'],
+                    PRESENT_STROKE_WIDTH,
+                    ['match', ['get', 'osm_type'], ['way', 'relation'], 3, 'node', 2, 1],
+                ]}
+                opacity={['case', ['==', ['get', 'osm'], 'presente'], PRESENT_FILL_OPACITY, 1]}
             />
             <AddressPoints
                 id={UNMATCHED_ADDRESSES_ID}
