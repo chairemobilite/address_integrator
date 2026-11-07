@@ -5,6 +5,7 @@ use shared::config::{
 use shared::types::address_validation::UniqueAddress;
 use shared::types::combined_streets::CombinedStreet;
 use shared::utils::format_postal_code_with_space;
+use std::collections::HashMap;
 
 /// Build abbreviated street name for comparison (public version)
 /// This creates the same abbreviated format that we send to Canada Post for comparison
@@ -22,129 +23,66 @@ pub fn build_unabbreviated_street_name_for_comparison(street: &CombinedStreet) -
 /// This is more precise than regex replacement on the whole street name
 /// Formats without periods for Canada Post compatibility
 fn build_abbreviated_street_name(street: &CombinedStreet) -> String {
-    let mut parts = Vec::new();
-
-    // Handle numbered streets (e.g., "3e Rang", "1re Avenue")
-    if street.is_number {
-        if let (Some(number), Some(suffix)) = (&street.number, &street.number_suffix) {
-            parts.push(format!("{}{}", number, suffix));
-        } else if let Some(number) = &street.number {
-            parts.push(number.to_string());
-        }
-    }
-
-    // Add generic (abbreviated if found in mapping, no periods for Canada Post)
-    if let Some(generic) = &street.generic {
-        let abbreviated_generic = CANADA_POST_STREET_GENERIC_ABBREVIATIONS
-            .get(generic.as_str())
-            .map(|abbrev| abbrev.to_string())
-            .unwrap_or_else(|| generic.clone());
-        parts.push(abbreviated_generic);
-    }
-
-    // Add determinant (no abbreviation, preserve original case)
-    if let Some(determinant) = &street.determinant {
-        parts.push(determinant.clone());
-    }
-
-    // Add specific (no abbreviation, preserve original case)
-    if let Some(specific) = &street.specific {
-        parts.push(specific.clone());
-    }
-
-    // Add orientation (abbreviated if found in mapping)
-    if let Some(orientation) = &street.orientation {
-        let abbreviated_orientation = CANADA_POST_ORIENTATION_ABBREVIATIONS
-            .get(orientation.as_str())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| orientation.clone());
-        parts.push(abbreviated_orientation);
-    }
-
-    // Add discriminator if present (no abbreviation)
-    if let Some(discriminator) = &street.discriminator {
-        parts.push(format!("({})", discriminator));
-    }
-
-    // If we couldn't build from components, fall back to corrected name
-    if parts.is_empty() {
-        street.corrected.as_deref().unwrap_or("Unknown").to_string()
-    } else {
-        // Smart join: don't add space after parts ending with apostrophe
-        let mut result = String::new();
-        for (i, part) in parts.iter().enumerate() {
-            if i > 0 {
-                // Check if the previous part ends with an apostrophe
-                if let Some(prev_part) = parts.get(i - 1) {
-                    if !prev_part.ends_with('\'') {
-                        result.push(' ');
-                    }
-                }
-            }
-            result.push_str(part);
-        }
-        result
-    }
+    build_street_name(street, true)
 }
 
 /// Build street name from parsed components WITHOUT abbreviations
 /// This creates the full version for flexible comparison with Canada Post responses
 fn build_unabbreviated_street_name(street: &CombinedStreet) -> String {
-    let mut parts = Vec::new();
+    build_street_name(street, false)
+}
 
-    // Handle numbered streets (e.g., "3e Rang", "1re Avenue")
-    if street.is_number {
-        if let (Some(number), Some(suffix)) = (&street.number, &street.number_suffix) {
-            parts.push(format!("{}{}", number, suffix));
-        } else if let Some(number) = &street.number {
-            parts.push(number.to_string());
-        }
-    }
+/// Street name built from its parsed parts: the number of a numbered street (e.g. "3e Rang", "1re Avenue"),
+/// the generic, the determinant, the specific, the orientation and the discriminator in parentheses, with the
+/// generic and orientation abbreviated without periods for Canada Post when `abbreviate`; the corrected name
+/// without any part
+///
+/// * `street` - Combined street
+/// * `abbreviate` - Whether to abbreviate the generic and orientation
+fn build_street_name(street: &CombinedStreet, abbreviate: bool) -> String {
+    let abbreviated = |value: &String, abbreviations: &HashMap<&str, &str>| {
+        abbreviations
+            .get(value.as_str())
+            .filter(|_| abbreviate)
+            .map_or_else(|| value.clone(), |abbreviation| abbreviation.to_string())
+    };
+    let number = street
+        .number
+        .filter(|_| street.is_number)
+        .map(|number| format!("{number}{}", street.number_suffix.as_deref().unwrap_or("")));
+    let parts: Vec<String> = [
+        number,
+        street
+            .generic
+            .as_ref()
+            .map(|generic| abbreviated(generic, &CANADA_POST_STREET_GENERIC_ABBREVIATIONS)),
+        street.determinant.clone(),
+        street.specific.clone(),
+        street
+            .orientation
+            .as_ref()
+            .map(|orientation| abbreviated(orientation, &CANADA_POST_ORIENTATION_ABBREVIATIONS)),
+        street
+            .discriminator
+            .as_ref()
+            .map(|discriminator| format!("({discriminator})")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
 
-    // Add generic WITHOUT abbreviation (use original case)
-    if let Some(generic) = &street.generic {
-        parts.push(generic.clone());
-    }
-
-    // Add determinant (no abbreviation, preserve original case)
-    if let Some(determinant) = &street.determinant {
-        parts.push(determinant.clone());
-    }
-
-    // Add specific (no abbreviation, preserve original case)
-    if let Some(specific) = &street.specific {
-        parts.push(specific.clone());
-    }
-
-    // Add orientation WITHOUT abbreviation (use original case)
-    if let Some(orientation) = &street.orientation {
-        parts.push(orientation.clone());
-    }
-
-    // Add discriminator if present (no abbreviation)
-    if let Some(discriminator) = &street.discriminator {
-        parts.push(format!("({})", discriminator));
-    }
-
-    // If we couldn't build from components, fall back to corrected name
     if parts.is_empty() {
-        street.corrected.as_deref().unwrap_or("Unknown").to_string()
-    } else {
-        // Smart join: don't add space after parts ending with apostrophe
-        let mut result = String::new();
-        for (i, part) in parts.iter().enumerate() {
-            if i > 0 {
-                // Check if the previous part ends with an apostrophe
-                if let Some(prev_part) = parts.get(i - 1) {
-                    if !prev_part.ends_with('\'') {
-                        result.push(' ');
-                    }
-                }
-            }
-            result.push_str(part);
-        }
-        result
+        return street.corrected.as_deref().unwrap_or("Unknown").to_string();
     }
+    // No space after a part ending with an apostrophe (e.g. "Rue de l'" and "Église")
+    let mut result = String::new();
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 && !parts[i - 1].ends_with('\'') {
+            result.push(' ');
+        }
+        result.push_str(part);
+    }
+    result
 }
 
 /// Format an address for Canada Post validation
