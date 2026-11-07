@@ -12,7 +12,7 @@ use shared::types::address_validation::pr_matricule;
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 
-use crate::db::combined::address_decisions::get_pr_address_decisions;
+use crate::db::combined::address_decisions::{get_pr_address_decisions, AddressAction};
 use crate::db::combined::connection::{
     get_full_combined_street_source_links_table, get_full_combined_streets_table,
     get_full_dgeq_addresses_view,
@@ -41,7 +41,7 @@ use osm::{
     postal_city_names, with_distance, OsmDistance, OsmMatch, CHECK_POSTCODES,
     MAX_OTHER_SECTION_DISTANCE_M,
 };
-use pr::address_label;
+use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::with_matricule_keys;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
@@ -85,6 +85,110 @@ enum Unmatched {
     /// RQA civic suffix neither a letter, a fraction nor a number (e.g. B6), to put in the unit or the suffix by
     /// hand (see `corrected_units`)
     InvalidSuffix,
+    /// Civic numbers of a plain property registry range (see `expand_ranges`) missing in the RQA, to keep by hand
+    /// (see `RangeSummary`)
+    Range,
+}
+
+/// Civic numbers of an expanded property registry range (see `expand_ranges`) not combined automatically
+struct RangeSummary<'a> {
+    /// The address at the start of the range, the key of its decisions
+    start: PrAddress,
+    range: CivicRange,
+    name_keys: &'a [String],
+    /// Civic numbers missing in the RQA to keep by hand: in the DGEQ or OSM, or the bounds of the range, with
+    /// those kept (`AddressAction::Keep`)
+    candidates: Vec<Value>,
+    /// On a street in sections without a link to a section
+    doubtful: bool,
+    /// A civic number with a civic suffix or a unit in the RQA or the DGEQ
+    suffix_or_unit: bool,
+}
+
+impl<'a> RangeSummary<'a> {
+    fn new(address: &PrAddress, range: CivicRange, name_keys: &'a [String]) -> Self {
+        let mut start = address.clone();
+        start.civic = range.start;
+        Self {
+            start,
+            range,
+            name_keys,
+            candidates: Vec::new(),
+            doubtful: false,
+            suffix_or_unit: false,
+        }
+    }
+
+    /// Add a civic number of the range not combined automatically, with why, whether the DGEQ has it (`Some(true)`
+    /// when only simple), whether OSM has it and whether it is kept by hand (see `AddressAction::Keep`); a civic
+    /// number missing in the RQA is a candidate when in the DGEQ or OSM, a bound of the range or kept
+    ///
+    /// Returns whether it is kept, to combine.
+    fn add(
+        &mut self,
+        civic: i32,
+        reason: Unmatched,
+        in_dgeq: Option<bool>,
+        in_osm: bool,
+        kept: bool,
+    ) -> bool {
+        match reason {
+            Unmatched::Doubtful => {
+                self.doubtful = true;
+                return false;
+            }
+            // TODO: civic suffixes and units at a civic number of a range (in the RQA or the DGEQ) are only shown
+            // as a warning, to handle later
+            _ if reason != Unmatched::NotInRqa || in_dgeq == Some(false) => {
+                self.suffix_or_unit = true;
+                return false;
+            }
+            _ => {}
+        }
+        let sources: Vec<&str> = [
+            (in_dgeq == Some(true), "dgeq"),
+            (in_osm, "osm"),
+            (
+                civic == self.range.start || civic == self.range.end,
+                "borne_pr",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(found, source)| found.then_some(source))
+        .collect();
+        if !sources.is_empty() || kept {
+            self.candidates.push(json!({
+                "numero": civic,
+                "sources": sources,
+                "conservee": kept,
+            }));
+        }
+        kept
+    }
+
+    /// Feature of the range at the start of the range (see `unmatched_feature`): doubtful, or with its candidates
+    /// (`candidats`, with their `numero`, `sources` and whether they are kept, `conservee`) and a warning for the
+    /// civic suffixes and units (`avertissement_plage`); none when every civic number is combined or is not an address
+    fn feature(
+        self,
+        unmatched_feature: &impl Fn(&PrAddress, &[String], Unmatched) -> Value,
+    ) -> Option<Value> {
+        if self.doubtful {
+            return Some(unmatched_feature(
+                &self.start,
+                self.name_keys,
+                Unmatched::Doubtful,
+            ));
+        }
+        if self.candidates.is_empty() && !self.suffix_or_unit {
+            return None;
+        }
+        let mut feature = unmatched_feature(&self.start, self.name_keys, Unmatched::Range);
+        feature["properties"]["candidats"] = json!(self.candidates);
+        feature["properties"]["avertissement_plage"] =
+            json!(self.suffix_or_unit.then_some("suffixe_unite"));
+        Some(feature)
+    }
 }
 
 /// (Street key, civic number) of the RQA addresses with an invalid civic suffix to validate
@@ -155,10 +259,14 @@ fn match_address(
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
-/// editor), otherwise `noeud` (added as a node).
+/// editor), otherwise `noeud` (added as a node). A plain property registry civic number range is expanded in its
+/// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
+/// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
+/// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
+        let addresses = expand_ranges(addresses);
         let (mut pr, name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
             .iter()
             .zip(pr_keys(code, &addresses).await?)
@@ -216,6 +324,56 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             .map(|name| (street_key(name, code), name))
             .collect();
         let decisions = get_pr_address_decisions(code).await?;
+        // Feature of a property registry address not combined, with why (see `Unmatched`) and its decision
+        let unmatched_feature = |address: &PrAddress, name_keys: &[String], reason: Unmatched| {
+            let decision = decisions.get(&(
+                address.id_provinc.clone(),
+                address.civic,
+                address.street_name.clone(),
+            ));
+            let rqa_key = rqa_key(name_keys, address.civic, &rqa);
+            let rqa_name = rqa_key.and_then(|key| names_by_key.get(key));
+            let missing_units = rqa_key.map(|key| {
+                missing_units(
+                    &address.letter_units,
+                    all_units(&rqa_units, &horizontal_units, &(key.clone(), address.civic))
+                        .as_ref(),
+                )
+            });
+            let in_dgeq = name_keys.iter().any(|key| {
+                let base = base_keys.get(key).unwrap_or(key);
+                dgeq.contains_key(&(base.clone(), address.civic))
+            });
+            json!({
+                "type": "Feature",
+                "properties": {
+                    "combinee": false,
+                    "raison": reason,
+                    "decision": decision.and_then(|d| d.action),
+                    "signalee": decision.is_some_and(|d| d.report),
+                    "raison_decision": decision.and_then(|d| d.reason.as_ref()),
+                    "numero": address.civic,
+                    "etiquette": address_label(address),
+                    "odonyme": address.street_name,
+                    "odonyme_rqa": rqa_name,
+                    "unites_pr": match address.letter_units.as_slice() {
+                        [] => None,
+                        [unit] => Some(unit.clone()),
+                        [first, .., last] => Some(format!("{first} à {last}")),
+                    },
+                    "unites_manquantes_rqa": missing_units
+                        .filter(|units| !units.is_empty())
+                        .map(|units| missing_units_text(address.letter_units.len(), &units)),
+                    "dgeq": in_dgeq,
+                    "id_provinc": address.id_provinc,
+                    "code": code,
+                },
+                "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
+            })
+        };
+        // Civic numbers of the expanded property registry ranges not combined, by unit, street and start
+        let mut ranges: Vec<RangeSummary> = Vec::new();
+        let mut range_index: HashMap<(&String, &String, i32), usize> = HashMap::new();
         // A unit has one address row per dwelling: one point per unit, civic number and street
         let mut seen = HashSet::new();
         for ((address, keyed), name_keys) in addresses.iter().zip(&pr).zip(&name_keys) {
@@ -224,63 +382,61 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             {
                 continue;
             }
-            let (key, in_dgeq) = match match_address(
-                keyed,
-                &pr_index,
-                &rqa,
-                &rqa_to_validate,
-                &dgeq,
-                &base_keys,
-            ) {
-                Ok(matched) => matched,
-                Err(reason) => {
-                    let decision = decisions.get(&(
-                        address.id_provinc.clone(),
-                        address.civic,
-                        address.street_name.clone(),
-                    ));
-                    let rqa_key = rqa_key(name_keys, address.civic, &rqa);
-                    let rqa_name = rqa_key.and_then(|key| names_by_key.get(key));
-                    let missing_units = rqa_key.map(|key| {
-                        missing_units(
-                            &address.letter_units,
-                            all_units(&rqa_units, &horizontal_units, &(key.clone(), address.civic))
-                                .as_ref(),
-                        )
-                    });
-                    let in_dgeq = name_keys.iter().any(|key| {
-                        let base = base_keys.get(key).unwrap_or(key);
-                        dgeq.contains_key(&(base.clone(), address.civic))
-                    });
-                    features.push(json!({
-                        "type": "Feature",
-                        "properties": {
-                            "combinee": false,
-                            "raison": reason,
-                            "decision": decision.and_then(|d| d.action),
-                            "signalee": decision.is_some_and(|d| d.report),
-                            "raison_decision": decision.and_then(|d| d.reason.as_ref()),
-                            "numero": address.civic,
-                            "etiquette": address_label(address),
-                            "odonyme": address.street_name,
-                            "odonyme_rqa": rqa_name,
-                            "unites_pr": match address.letter_units.as_slice() {
-                                [] => None,
-                                [unit] => Some(unit.clone()),
-                                [first, .., last] => Some(format!("{first} à {last}")),
-                            },
-                            "unites_manquantes_rqa": missing_units
-                                .filter(|units| !units.is_empty())
-                                .map(|units| missing_units_text(address.letter_units.len(), &units)),
-                            "dgeq": in_dgeq,
-                            "id_provinc": address.id_provinc,
-                            "code": code,
-                        },
-                        "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
-                    }));
-                    continue;
-                }
-            };
+            let (key, in_dgeq) =
+                match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys) {
+                    Ok(matched) => matched,
+                    Err(reason) => {
+                        let Some(range) = address.expanded_range() else {
+                            let mut feature = unmatched_feature(address, name_keys, reason);
+                            // A range with civic letters or units, or too long, is not expanded
+                            feature["properties"]["avertissement_plage"] =
+                                json!(address.range.map(|range| if range.plain {
+                                    "trop_longue"
+                                } else {
+                                    "suffixe_unite"
+                                }));
+                            features.push(feature);
+                            continue;
+                        };
+                        let index = *range_index
+                            .entry((&address.id_provinc, &address.street_name, range.start))
+                            .or_insert_with(|| {
+                                ranges.push(RangeSummary::new(address, range, name_keys));
+                                ranges.len() - 1
+                            });
+                        // Whether the DGEQ has the civic number, only simple
+                        let in_dgeq = keyed
+                            .keys
+                            .iter()
+                            .filter_map(|key| {
+                                let base = base_keys.get(key).unwrap_or(key);
+                                dgeq.get(&(base.clone(), address.civic)).copied()
+                            })
+                            .max();
+                        let in_osm = keyed
+                            .keys
+                            .iter()
+                            .any(|key| osm.by_key.contains_key(&(key.clone(), address.civic)));
+                        let kept = decisions
+                            .get(&(
+                                address.id_provinc.clone(),
+                                address.civic,
+                                address.street_name.clone(),
+                            ))
+                            .is_some_and(|d| d.action == Some(AddressAction::Keep));
+                        if !ranges[index].add(address.civic, reason, in_dgeq, in_osm, kept) {
+                            continue;
+                        }
+                        // Kept by hand: combined on the RQA street of the other civic numbers
+                        let key = keyed
+                            .keys
+                            .iter()
+                            .find(|key| names_by_key.contains_key(*key))
+                            .unwrap_or(&keyed.keys[0])
+                            .clone();
+                        (key, in_dgeq == Some(true))
+                    }
+                };
             let rqa_name = names_by_key.get(&key);
             let units = rqa_units.get(&(key.clone(), address.civic));
             let horizontal = horizontal_units.get(&(key.clone(), address.civic));
@@ -414,6 +570,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "geometry": { "type": "Point", "coordinates": [lon, lat] },
                 }));
             }
+        }
+        for summary in ranges {
+            features.extend(summary.feature(&unmatched_feature));
         }
         // Not in OSM: placed on an entrance of its building in the iD editor, or added as a node
         let points: Vec<(f64, f64)> = not_in_osm.iter().map(|(_, point)| *point).collect();
@@ -627,6 +786,101 @@ mod tests {
                 &HashMap::new(),
             );
             assert_eq!(result.map(|(_, in_dgeq)| in_dgeq), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_range_summary_add() {
+        use Unmatched::*;
+        /// (name, civic number of the range 7 à 19, why not combined, in the DGEQ, in OSM, kept, expected
+        /// candidate sources, expected warning)
+        type Case<'a> = (
+            &'a str,
+            i32,
+            Unmatched,
+            Option<bool>,
+            bool,
+            bool,
+            Option<Vec<&'a str>>,
+            bool,
+        );
+        let cases: Vec<Case> = vec![
+            ("only in PR", 11, NotInRqa, None, false, false, None, false),
+            (
+                "bound",
+                19,
+                NotInRqa,
+                None,
+                false,
+                false,
+                Some(vec!["borne_pr"]),
+                false,
+            ),
+            (
+                "in DGEQ",
+                13,
+                NotInRqa,
+                Some(true),
+                false,
+                false,
+                Some(vec!["dgeq"]),
+                false,
+            ),
+            (
+                "in OSM",
+                15,
+                NotInRqa,
+                None,
+                true,
+                false,
+                Some(vec!["osm"]),
+                false,
+            ),
+            ("kept", 11, NotInRqa, None, false, true, Some(vec![]), false),
+            (
+                "suffix in DGEQ",
+                13,
+                NotInRqa,
+                Some(false),
+                false,
+                false,
+                None,
+                true,
+            ),
+            (
+                "suffix in RQA",
+                13,
+                NotSimple,
+                None,
+                false,
+                false,
+                None,
+                true,
+            ),
+        ];
+        for (name, civic, reason, in_dgeq, in_osm, kept, sources, warning) in cases {
+            let address = pr::range_address(7, 19);
+            let range = address.range.unwrap();
+            let mut summary = RangeSummary::new(&address, range, &[]);
+            assert_eq!(
+                summary.add(civic, reason, in_dgeq, in_osm, kept),
+                kept,
+                "{name}"
+            );
+            let candidate = summary.candidates.first();
+            assert_eq!(
+                candidate.map(|c| c["sources"].clone()),
+                sources.as_ref().map(|sources| json!(sources)),
+                "{name}"
+            );
+            assert_eq!(summary.suffix_or_unit, warning, "{name}: warning");
+            assert_eq!(
+                summary
+                    .feature(&|_, _, _| json!({"properties": {}}))
+                    .is_some(),
+                sources.is_some() || warning,
+                "{name}: feature"
+            );
         }
     }
 }

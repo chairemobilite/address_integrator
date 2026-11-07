@@ -2,7 +2,26 @@
 
 use super::*;
 
+/// Civic number range of a property registry address (e.g. 7 à 19)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::db::combined) struct CivicRange {
+    pub(in crate::db::combined) start: i32,
+    pub(in crate::db::combined) end: i32,
+    /// Without civic letters nor unit: its civic numbers are simple addresses (see `expand_ranges`)
+    pub(in crate::db::combined) plain: bool,
+}
+
+impl CivicRange {
+    /// Civic numbers of the range with the parity of its start: the even and odd civic numbers are on each side of
+    /// the street, in distinct ranges, in almost every case. A range with even and odd addresses on the same side is
+    /// to fix by hand.
+    pub(in crate::db::combined) fn civics(&self) -> impl Iterator<Item = i32> {
+        (self.start..=self.end).step_by(2)
+    }
+}
+
 /// Property registry address of a unit, on one of the full street names of the unit
+#[derive(Clone)]
 pub(in crate::db::combined) struct PrAddress {
     pub(in crate::db::combined) id_provinc: String,
     pub(in crate::db::combined) street_name: String,
@@ -17,6 +36,41 @@ pub(in crate::db::combined) struct PrAddress {
     pub(in crate::db::combined) lon: f64,
     pub(in crate::db::combined) lat: f64,
     pub(super) in_bounds: bool,
+    /// Civic number range of the address, kept on each of its civic numbers (see `expand_ranges`)
+    pub(in crate::db::combined) range: Option<CivicRange>,
+    /// Civic numbers of its range that are the civic number of another unit on the same street (e.g. 471 of a
+    /// neighbouring lot in 469 à 473): not expanded
+    other_unit_civics: Vec<i32>,
+}
+
+impl PrAddress {
+    /// Range of a civic number of an expanded range (see `expand_ranges`), none for another address
+    pub(super) fn expanded_range(&self) -> Option<CivicRange> {
+        self.range.filter(|_| self.simple)
+    }
+}
+
+/// Property registry address of a plain civic number range, for tests
+#[cfg(test)]
+pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
+    PrAddress {
+        id_provinc: String::new(),
+        street_name: String::new(),
+        civic: start,
+        simple: false,
+        letter_units: vec![],
+        suffix: None,
+        has_flats: false,
+        lon: 0.0,
+        lat: 0.0,
+        in_bounds: true,
+        range: Some(CivicRange {
+            start,
+            end,
+            plain: true,
+        }),
+        other_unit_civics: vec![],
+    }
 }
 
 /// Area of the property registry addresses to get
@@ -30,6 +84,39 @@ pub(in crate::db::combined) enum Area {
 /// Maximum number of units of a property registry range of numeric civic letters, beyond which it is not
 /// taken as units
 const MAX_LETTER_UNITS: u32 = 100;
+
+/// Largest difference between the end and the start civic numbers of a property registry range expanded in its civic
+/// numbers (see `expand_ranges`): longer ranges are rare and span whole roads, most of their civic numbers not being
+/// addresses
+const MAX_RANGE_LENGTH: i32 = 200;
+
+/// Whether a range is expanded in its civic numbers (see `expand_ranges`): plain and not longer than
+/// `MAX_RANGE_LENGTH`
+fn expandable(range: &CivicRange) -> bool {
+    range.plain && range.end - range.start <= MAX_RANGE_LENGTH
+}
+
+/// Property registry addresses with each plain civic number range (see `CivicRange::plain`) not longer than
+/// `MAX_RANGE_LENGTH` replaced by a simple address on each of its civic numbers (see `CivicRange::civics`), except
+/// those of other units (see `PrAddress::other_unit_civics`), at the point of the unit, keeping the range: each one is
+/// then matched as a simple address.
+pub(super) fn expand_ranges(addresses: Vec<PrAddress>) -> Vec<PrAddress> {
+    addresses
+        .into_iter()
+        .flat_map(|address| match address.range {
+            Some(range) if expandable(&range) => range
+                .civics()
+                .filter(|civic| !address.other_unit_civics.contains(civic))
+                .map(|civic| PrAddress {
+                    civic,
+                    simple: true,
+                    ..address.clone()
+                })
+                .collect(),
+            _ => vec![address],
+        })
+        .collect()
+}
 
 /// Units in the numeric civic letters of a property registry address: the start letter (38 and 1 is unit 1 of
 /// 38), every unit of a range on the same civic number (38-1 - 38-3 is units 1 to 3 of 38), none when the
@@ -53,10 +140,13 @@ fn pr_letter_units(
     (start..=end).map(|unit| unit.to_string()).collect()
 }
 
-/// Label of a property registry address on the map: its civic number with its civic letter (38A) or its units
-/// in the numeric civic letters (1-38, 1-38 à 3-38)
+/// Label of a property registry address on the map: its civic number with its civic letter (38A), its units
+/// in the numeric civic letters (1-38, 1-38 à 3-38), or its plain civic number range (7 à 19)
 pub(super) fn address_label(address: &PrAddress) -> String {
     let civic = address.civic;
+    if let Some(range) = address.range.filter(|range| range.plain) {
+        return format!("{} à {}", range.start, range.end);
+    }
     match address.letter_units.as_slice() {
         [] => format!("{civic}{}", address.suffix.as_deref().unwrap_or_default()),
         [unit] => format!("{unit}-{civic}"),
@@ -91,6 +181,8 @@ pub(in crate::db::combined) async fn pr_addresses(
                 AND a.address_civic_number_end IS NULL AS simple,
             a.address_civic_letter_start AS letter_start, a.address_civic_number_end AS civic_end,
             a.address_civic_letter_end AS letter_end,
+            a.address_civic_letter_start IS NULL AND a.address_civic_letter_end IS NULL
+                AND a.address_app_number IS NULL AS plain,
             COALESCE(p.building_flats, 0) > 0 AS has_flats,
             ST_X(p.geog::geometry) AS lon, ST_Y(p.geog::geometry) AS lat,
             {in_bounds} AS in_bounds
@@ -132,10 +224,23 @@ pub(in crate::db::combined) async fn pr_addresses(
                 names_by_id.entry(id).or_default().push(name);
             }
         }
+        let ranges: Vec<Option<CivicRange>> = rows.iter().map(row_range).collect();
+        let units_by_civic = single_civic_units(code, &ranges).await?;
         let mut code_addresses = Vec::new();
-        for row in &rows {
+        for (row, range) in rows.iter().zip(ranges) {
             let id: String = row.get("id_provinc");
             let short_name: String = row.get("short_name");
+            // Civic numbers of the range of other units on the same street
+            let other_unit_civics: Vec<i32> = range
+                .filter(expandable)
+                .into_iter()
+                .flat_map(|range| range.civics())
+                .filter(|civic| {
+                    units_by_civic
+                        .get(&(short_name.clone(), *civic))
+                        .is_some_and(|units| units.iter().any(|unit| *unit != id))
+                })
+                .collect();
             for name in names_by_id.get(id.as_str()).into_iter().flatten() {
                 if !name.to_uppercase().contains(&short_name) {
                     continue;
@@ -158,12 +263,59 @@ pub(in crate::db::combined) async fn pr_addresses(
                     lon: row.get("lon"),
                     lat: row.get("lat"),
                     in_bounds: row.get("in_bounds"),
+                    range,
+                    other_unit_civics: other_unit_civics.clone(),
                 });
             }
         }
         addresses.insert(code, code_addresses);
     }
     Ok(addresses)
+}
+
+/// Civic number range of a row of `pr_addresses`, none when the address has a single civic number
+fn row_range(row: &sqlx::postgres::PgRow) -> Option<CivicRange> {
+    let start: i32 = row.get("civic");
+    row.get::<Option<i32>, _>("civic_end")
+        .filter(|end| *end > start)
+        .map(|end| CivicRange {
+            start,
+            end,
+            plain: row.get("plain"),
+        })
+}
+
+/// Units of the property registry addresses with a single civic number (not a range) at the civic numbers of the
+/// expanded ranges (see `expandable`) of the municipality, by short street name (upper case) and civic number
+async fn single_civic_units(
+    code: i32,
+    ranges: &[Option<CivicRange>],
+) -> Result<HashMap<(String, i32), Vec<String>>> {
+    let civics: Vec<i32> = ranges
+        .iter()
+        .flatten()
+        .filter(|range| expandable(range))
+        .flat_map(|range| range.civics())
+        .collect();
+    if civics.is_empty() {
+        return Ok(HashMap::new());
+    }
+    // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
+    let rows: Vec<(String, i32, String)> = sqlx::query_as(&format!(
+        "SELECT DISTINCT upper(address_street_name), address_civic_number_start, id_provinc FROM {} \
+         WHERE code_int = $1 AND address_civic_number_end IS NULL AND address_street_name IS NOT NULL \
+         AND address_civic_number_start IN (SELECT unnest($2::int[]))",
+        get_full_pr_addresses_table()
+    ))
+    .bind(code)
+    .bind(&civics)
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    let mut units: HashMap<(String, i32), Vec<String>> = HashMap::new();
+    for (name, civic, id) in rows {
+        units.entry((name, civic)).or_default().push(id);
+    }
+    Ok(units)
 }
 
 /// Street keys of each property registry address: the key of its linked section on a street in sections,
@@ -222,13 +374,35 @@ mod tests {
 
     #[test]
     fn test_address_label() {
+        let plain_range = CivicRange {
+            start: 38,
+            end: 42,
+            plain: true,
+        };
         let cases = [
-            ("civic only", None, vec![], "38"),
-            ("suffix", Some("A"), vec![], "38A"),
-            ("unit", None, vec!["1"], "1-38"),
-            ("range of units", None, vec!["1", "2", "3"], "1-38 à 3-38"),
+            ("civic only", None, vec![], None, "38"),
+            ("suffix", Some("A"), vec![], None, "38A"),
+            ("unit", None, vec!["1"], None, "1-38"),
+            (
+                "range of units",
+                None,
+                vec!["1", "2", "3"],
+                None,
+                "1-38 à 3-38",
+            ),
+            ("plain range", None, vec![], Some(plain_range), "38 à 42"),
+            (
+                "range with a letter",
+                Some("A"),
+                vec![],
+                Some(CivicRange {
+                    plain: false,
+                    ..plain_range
+                }),
+                "38A",
+            ),
         ];
-        for (name, suffix, units, expected) in cases {
+        for (name, suffix, units, range, expected) in cases {
             let address = PrAddress {
                 id_provinc: String::new(),
                 street_name: String::new(),
@@ -240,8 +414,69 @@ mod tests {
                 lon: 0.0,
                 lat: 0.0,
                 in_bounds: true,
+                range,
+                other_unit_civics: vec![],
             };
             assert_eq!(address_label(&address), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_expand_ranges() {
+        let range = |start, end, plain| Some(CivicRange { start, end, plain });
+        let cases = [
+            ("no range", None, vec![], vec![7]),
+            ("plain", range(7, 13, true), vec![], vec![7, 9, 11, 13]),
+            (
+                "other parity at the end",
+                range(7, 10, true),
+                vec![],
+                vec![7, 9],
+            ),
+            (
+                "civic of another unit",
+                range(7, 13, true),
+                vec![9],
+                vec![7, 11, 13],
+            ),
+            ("not plain", range(7, 13, false), vec![], vec![7]),
+            (
+                "longest",
+                range(1, 1 + MAX_RANGE_LENGTH, true),
+                vec![],
+                (1..=1 + MAX_RANGE_LENGTH).step_by(2).collect(),
+            ),
+            (
+                "too long",
+                range(1, 2 + MAX_RANGE_LENGTH, true),
+                vec![],
+                vec![1],
+            ),
+        ];
+        for (name, range, other_unit_civics, expected) in cases {
+            let address = PrAddress {
+                id_provinc: String::new(),
+                street_name: String::new(),
+                civic: range.map_or(7, |range| range.start),
+                simple: range.is_none(),
+                letter_units: vec![],
+                suffix: None,
+                has_flats: false,
+                lon: 0.0,
+                lat: 0.0,
+                in_bounds: true,
+                range,
+                other_unit_civics,
+            };
+            let expanded = expand_ranges(vec![address]);
+            let civics: Vec<i32> = expanded.iter().map(|address| address.civic).collect();
+            assert_eq!(civics, expected, "{name}");
+            let simple = expanded.iter().all(|a| a.simple);
+            assert_eq!(
+                simple,
+                expected.len() > 1 || range.is_none(),
+                "{name}: simple"
+            );
         }
     }
 

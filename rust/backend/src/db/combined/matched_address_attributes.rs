@@ -66,7 +66,7 @@ fn rows_sql(from: &str, columns: &str) -> String {
 }
 
 /// Combined street of the RQA street name (corrected, i.e. homogenized, and normalized names), rows of the
-/// property registry unit, of its addresses with the civic number, and of the RQA and DGEQ
+/// property registry unit, of its addresses with the civic number (or a civic number range containing it), and of the RQA and DGEQ
 /// addresses with the civic number on the street (the DGEQ on the name without discriminator), with the
 /// parsed name of the combined street. The RQA street name is `odonyme` for a combined address, else
 /// `odonyme_rqa`.
@@ -112,7 +112,8 @@ pub async fn get_matched_address_attributes(
             "pr_address",
             rows_sql(
                 &format!(
-                    "{} t WHERE id_provinc = $1 AND address_civic_number_start = $2",
+                    "{} t WHERE id_provinc = $1 AND $2 BETWEEN address_civic_number_start \
+                     AND GREATEST(address_civic_number_start, address_civic_number_end)",
                     get_full_pr_addresses_table()
                 ),
                 NO_POINT_COLUMNS,
