@@ -7,6 +7,7 @@ import type { FeatureCollection } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
 import StreetCandidates, { type CandidateLink, type StreetCandidate } from './StreetCandidates.js';
+import StreetLanguageSelect from './StreetLanguageSelect.js';
 import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetList.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
@@ -381,7 +382,10 @@ const CombinedStreets = ({
             <h3 className="street-group">Confirmées et/ou corrigées</h3>
             <StreetList
                 addressCounts={addressCounts}
-                onShow={loadAddressCounts}
+                onShow={(street) => {
+                    loadAddressCounts(street);
+                    setCheckingKey(street.key);
+                }}
                 onCountAll={loadAllAddressCounts}
                 title="Rues combinées"
                 streets={combined
@@ -457,6 +461,12 @@ const CombinedStreets = ({
                                 <li key={action}>{action}</li>
                             ))}
                         </ul>
+                        <StreetLanguageSelect
+                            id={manual.id}
+                            language={manual.language}
+                            onChange={load}
+                            onError={onError}
+                        />
                     </section>,
                     detailsElement
                 )}

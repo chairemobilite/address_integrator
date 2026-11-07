@@ -20,7 +20,7 @@ use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::link_sources;
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
-use crate::db::combined::street_languages::fill_street_languages;
+use crate::db::combined::street_languages::{fill_street_languages, set_street_language};
 use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
@@ -146,6 +146,13 @@ pub struct ListedCombinedStreet {
     manual_actions: Vec<String>,
 }
 
+/// Language set by hand on a combined street, see `set_street_language`
+#[derive(Debug, Deserialize)]
+pub struct StreetLanguage {
+    id: i32,
+    language: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ActionRequest {
     normalized: String,
@@ -189,6 +196,15 @@ pub fn register(socket: &SocketRef) {
         "combinedStreets.linked",
         async |Data(code): Data<i32>, ack: AckSender| {
             ack.send(&Status::from(get_linked_streets(code).await)).ok();
+        },
+    );
+    socket.on(
+        "combinedStreets.setLanguage",
+        async |Data(street): Data<StreetLanguage>, ack: AckSender| {
+            ack.send(&Status::from(
+                set_street_language(street.id, &street.language).await,
+            ))
+            .ok();
         },
     );
     socket.on(

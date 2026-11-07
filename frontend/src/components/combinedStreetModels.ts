@@ -24,6 +24,9 @@ export type StreetLocation = {
 };
 
 /** Fields used here of `CombinedStreet` (rust/shared/src/types/combined_streets.rs) */
+/** Language of a combined street name, see `street_languages.rs` */
+export type StreetLanguage = 'fr' | 'en';
+
 export type CombinedStreet = {
     id: number;
     normalized: string;
@@ -41,6 +44,8 @@ export type CombinedStreet = {
     split_from: string | null;
     /** Actions of the user on the street, in French (`get_manual_actions`) */
     manual_actions: string[];
+    /** Language of the name, none before the validation sets it */
+    language: StreetLanguage | null;
 };
 
 /** `StreetSummary` of the validation session (rust/backend/src/cli/street_validation/session.rs) */
