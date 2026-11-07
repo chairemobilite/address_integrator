@@ -10,6 +10,7 @@ import {
     PRESENT_FILL_OPACITY,
     PRESENT_STROKE_WIDTH,
 } from './osmAddressStatus.js';
+import { withPointLabels } from './samePointAddresses.js';
 import { AddressPoints } from './StreetAddresses.js';
 
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
@@ -94,7 +95,7 @@ const MatchedAddresses = ({
     }, [map, version, onError]);
 
     React.useEffect(() => onLoaded(addresses), [addresses, onLoaded]);
-    const matched = React.useMemo(() => byCombined(addresses, true), [addresses]);
+    const matched = React.useMemo(() => withPointLabels(byCombined(addresses, true)), [addresses]);
     const unmatched = React.useMemo(() => byCombined(addresses, false), [addresses]);
 
     return (
@@ -111,7 +112,8 @@ const MatchedAddresses = ({
                     MATCHED_ADDRESS_COLORS.prRqa,
                 ]}
                 addresses={matched}
-                label="etiquette"
+                // The civic numbers combined on the same point, side by side
+                label="etiquette_point"
                 // Outline: in OSM on the point (wide, pale green, the point faded), on the point with a missing
                 // address tag or another postal code (amber), farther (OSM orange), on another section of the
                 // street (purple) or on several OSM points (red), thicker when the OSM address is a building or

@@ -1,4 +1,5 @@
 import React from 'react';
+import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
@@ -14,6 +15,7 @@ import {
     rqaPostalCodesByUnit,
 } from './sourceRowSummary.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
+import { combinedOnPoint } from './samePointAddresses.js';
 
 /**
  * Address of the address validation, combined or not, from the properties of its map point (see
@@ -70,39 +72,57 @@ export type MatchedAddressSources = {
 };
 
 /**
- * Combined street name and rows of the sources of a matched address, undefined while loading
- * @param address Matched address clicked on the map, none when no address is selected
+ * Combined street name and rows of the sources of matched addresses, undefined while loading: the street of the
+ * first one, and the distinct rows of all of them (e.g. the RQA addresses of the civic numbers of a property
+ * registry range combined on the point of its unit)
+ * @param addresses Matched address clicked on the map, with the other combined addresses on its point, none when no
+ * address is selected
  * @param version Incremented after a decision on an address, to load the sources again
  * @param onError Called with the message of a failed request
  */
 export const useMatchedAddressSources = (
-    address: MatchedAddress | undefined,
+    addresses: MatchedAddress[],
     version: number,
     onError: (message: string) => void
 ): MatchedAddressSources | undefined => {
     const [sources, setSources] = React.useState<MatchedAddressSources>();
+    // The request is made again when one of the addresses changes
+    const keys = JSON.stringify(
+        addresses.map(({ id_provinc, numero, odonyme, odonyme_rqa }) => [
+            id_provinc,
+            numero,
+            odonyme,
+            odonyme_rqa,
+        ])
+    );
 
     React.useEffect(() => {
         setSources(undefined);
-        if (!address) {
+        if (!addresses.length) {
             return;
         }
-        // Ignore responses of addresses replaced by a newer one
+        // Ignore responses of addresses replaced by newer ones
         let current = true;
-        request<MatchedAddressSources>('addresses.matchedAttributes', address)
-            .then((found) => current && setSources(found))
+        Promise.all(
+            addresses.map((address) =>
+                request<MatchedAddressSources>('addresses.matchedAttributes', address)
+            )
+        )
+            .then((found) => {
+                // The rows shared by the addresses (property registry unit, street) once
+                const rows = new Map(
+                    found.flatMap(({ rows }) => rows.map((row) => [JSON.stringify(row), row]))
+                );
+                if (current) {
+                    setSources({ street: found[0].street, rows: [...rows.values()] });
+                }
+            })
             .catch((e: Error) => onError(e.message));
         return () => {
             current = false;
         };
-    }, [
-        address?.id_provinc,
-        address?.numero,
-        address?.odonyme,
-        address?.odonyme_rqa,
-        version,
-        onError,
-    ]);
+        // `addresses` changes on every render: its `keys` tell when to load again
+    }, [keys, version, onError]);
     return sources;
 };
 
@@ -124,6 +144,8 @@ const rqaCorrection = (row: SourceRow): 'invalid' | 'unit' | undefined =>
  * validation, one table per row, with the menu of the decision on the address when it is not combined and on each
  * RQA address with a civic suffix to validate or report (see `rqaCorrection`)
  * @param props.address Address clicked on the map
+ * @param props.samePoint Other addresses on its point (see `samePointAddresses`), hidden under it on the map
+ * @param props.onSelect Called with one of `samePoint` not combined with it to show it instead
  * @param props.sources Combined street name and rows of the address (see `useMatchedAddressSources`), undefined while
  * loading
  * @param props.onDecision Called after a decision is saved or cancelled, with the decision on the address itself
@@ -132,11 +154,15 @@ const rqaCorrection = (row: SourceRow): 'invalid' | 'unit' | undefined =>
  */
 const MatchedAddressAttributes = ({
     address,
+    samePoint,
+    onSelect,
     sources,
     onDecision,
     onError,
 }: {
     address: MatchedAddress;
+    samePoint: MatchedAddress[];
+    onSelect: (address: MatchedAddress) => void;
     sources?: MatchedAddressSources;
     onDecision: (
         decision?: Pick<MatchedAddress, 'decision' | 'signalee' | 'raison_decision'>
@@ -144,6 +170,11 @@ const MatchedAddressAttributes = ({
     onError: (message: string) => void;
 }): React.JSX.Element => {
     const street = sources?.street?.original ?? address.odonyme;
+    // A combined address with the other combined addresses on its point, side by side
+    const combined = combinedOnPoint(address, samePoint);
+    const civics = combined.map(({ numero }) => numero).sort((a, b) => a - b);
+    // The other addresses on the point not in the title, e.g. a property registry range not combined
+    const others = samePoint.filter((other) => !combined.includes(other));
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
     // The OSM address farther than the tolerance of the combined point can be the right point: the property registry point is then wrong
@@ -155,9 +186,25 @@ const MatchedAddressAttributes = ({
     return (
         <div className="matched-address">
             <h3>
-                {address.raison === 'range' ? address.etiquette : address.numero} {street}{' '}
+                {address.raison === 'range' ? address.etiquette : civics.join(', ')} {street}{' '}
                 {postalCodes.get('')}
             </h3>
+            {others.length > 0 && (
+                <p>
+                    Au même point :{' '}
+                    {others.map((other) => (
+                        <WaButton
+                            key={`${other.etiquette}-${other.combinee}`}
+                            size="s"
+                            appearance="outlined"
+                            onClick={() => onSelect(other)}
+                        >
+                            {other.etiquette ?? other.numero}
+                            {!other.combinee && ' (non combinée)'}
+                        </WaButton>
+                    ))}
+                </p>
+            )}
             {address.unites && (
                 <details open>
                     {/* The property registry address, without unit, is combined with the units */}

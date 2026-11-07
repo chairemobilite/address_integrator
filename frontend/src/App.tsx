@@ -20,6 +20,11 @@ import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
+import {
+    combinedOnPoint,
+    isSameAddress,
+    samePointAddresses,
+} from './components/samePointAddresses.js';
 import type { ReplacedOsm } from './components/OsmDownloadControl.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { usePanelWidth } from './components/usePanelWidth.js';
@@ -56,13 +61,18 @@ const App = (): JSX.Element => {
     const [matchedAddress, setMatchedAddress] = React.useState<MatchedAddress>();
     // Incremented after a decision on an address, to load the addresses in view and its sources again
     const [addressesVersion, setAddressesVersion] = React.useState(0);
+    // Addresses in the map view in the address validation, none below their minimum zoom
+    const [viewAddresses, setViewAddresses] = React.useState<FeatureCollection>();
+    // Other addresses on the point of the clicked address, hidden under it on the map
+    const samePoint = matchedAddress
+        ? (samePointAddresses(viewAddresses, matchedAddress) as MatchedAddress[])
+        : [];
+    // The sources of a combined address with those of the other combined addresses on its point
     const matchedAddressSources = useMatchedAddressSources(
-        matchedAddress,
+        combinedOnPoint(matchedAddress, samePoint),
         addressesVersion,
         setError
     );
-    // Addresses in the map view in the address validation, none below their minimum zoom
-    const [viewAddresses, setViewAddresses] = React.useState<FeatureCollection>();
     // After the addresses in view are loaded again (e.g. after a decision), the clicked address gets its new
     // properties (e.g. its OSM status), found by its unit, civic number, label and whether it is combined
     React.useEffect(
@@ -70,11 +80,7 @@ const App = (): JSX.Element => {
             setMatchedAddress((address) => {
                 const clicked = address as Record<string, unknown> | undefined;
                 const same = viewAddresses?.features.find(
-                    ({ properties }) =>
-                        clicked &&
-                        ['id_provinc', 'numero', 'etiquette', 'combinee'].every(
-                            (key) => properties?.[key] === clicked[key]
-                        )
+                    (feature) => clicked && isSameAddress(feature, clicked)
                 );
                 return same ? ({ ...address, ...same.properties } as MatchedAddress) : address;
             }),
@@ -315,6 +321,8 @@ const App = (): JSX.Element => {
                 {mode === 'addresses' && matchedAddress && (
                     <MatchedAddressAttributes
                         address={matchedAddress}
+                        samePoint={samePoint}
+                        onSelect={selectMatchedAddress}
                         sources={matchedAddressSources}
                         onDecision={(decision) => {
                             setError(undefined);
