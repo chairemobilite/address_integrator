@@ -43,7 +43,8 @@ export type MatchedAddress = OsmAddressStatus & {
     signalee?: boolean;
     /** Units in the numeric civic letters of a property registry address not combined, comma separated */
     unites_pr?: string | null;
-    /** Units of `unites_pr` missing in the RQA at this civic number, comma separated */
+    /** Units of the property registry missing in the RQA at this civic number, comma separated: of `unites_pr` for
+     * an address not combined, combined when in OSM for a combined one */
     unites_manquantes_rqa?: string | null;
     /** Distance between the RQA and property registry points, in meters */
     distance_rqa_m?: number | null;
@@ -225,6 +226,29 @@ const MatchedAddressAttributes = ({
                 <p>Conservée à la main dans une plage PR : absente du RQA, signalée au RQA</p>
             )}
             {address.combinee && osmStatusText(address) && <p>OSM : {osmStatusText(address)}</p>}
+            {address.combinee && address.unites_manquantes_rqa && (
+                <p>Unités PR absentes du RQA : {address.unites_manquantes_rqa}</p>
+            )}
+            {address.combinee && address.unites_manquantes_rqa && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'pr',
+                        id_provinc: address.id_provinc,
+                        numero: address.numero,
+                        odonyme: address.odonyme_pr ?? address.odonyme,
+                    }}
+                    title="Signaler les unités absentes au RQA ?"
+                    actions={['report']}
+                    saved={savedDecision(null, address.signalee, address.raison_decision)}
+                    onChange={(saved) =>
+                        onDecision({
+                            signalee: saved?.report ?? false,
+                            raison_decision: saved?.reason ?? null,
+                        })
+                    }
+                    onError={onError}
+                />
+            )}
             {canAcceptOsm && (
                 <AddressDecisionMenu
                     address={{
