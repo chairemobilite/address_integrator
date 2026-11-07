@@ -37,7 +37,7 @@ case "$ACTION" in
     *) echo "Usage: $0 link|unlink"; exit 1 ;;
 esac
 
-psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 --single-transaction \
+"${PSQL_PATH:-psql}" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 --single-transaction \
     "${VARIABLES[@]}" -f "$SQL_FILE"
 if [ "$ACTION" = link ]; then
     echo "✅ Remote property registry linked: read with DB_PROPERTY_REGISTRY_REMOTE=true in .env (restart the api-server)"

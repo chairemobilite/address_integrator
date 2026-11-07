@@ -13,7 +13,7 @@ set -a
 source "$ROOT_DIR/.env"
 set +a
 export PGPASSWORD="${DB_PASSWORD:-}"
-PSQL=(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -v ON_ERROR_STOP=1 -q)
+PSQL=("${PSQL_PATH:-psql}" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -v ON_ERROR_STOP=1 -q)
 TARGET="${DB_PROPERTY_REGISTRY_SCHEMA:?DB_PROPERTY_REGISTRY_SCHEMA is not set}"
 
 # The dump creates its own schema, ex: CREATE SCHEMA "2026";

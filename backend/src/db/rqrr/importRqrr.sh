@@ -15,7 +15,7 @@ set -a
 source "$ROOT_DIR/.env"
 set +a
 export PGPASSWORD="${DB_PASSWORD:-}"
-PSQL=(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1)
+PSQL=("${PSQL_PATH:-psql}" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1)
 SCHEMA="${DB_RQRR_SCHEMA:?DB_RQRR_SCHEMA is not set}"
 TABLE="${DB_RQRR_TABLE_ROAD_SEGMENTS:?DB_RQRR_TABLE_ROAD_SEGMENTS is not set}"
 STAGING="${SCHEMA}_gpkg_import"

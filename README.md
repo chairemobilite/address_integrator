@@ -310,7 +310,7 @@ Postal address data including postal codes and delivery points.
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
     - [Import RQA](rust/backend/src/cli/import_rqa_README.md)
 
-    **Note**: Property Assessment Roll requires separate setup. To load or replace the property registry schema (`DB_PROPERTY_REGISTRY_SCHEMA`) with a newer plain-SQL `pg_dump` (requires `psql` in `PATH`, ex: with Postgres.app on macOS):
+    **Note**: Property Assessment Roll requires separate setup. To load or replace the property registry schema (`DB_PROPERTY_REGISTRY_SCHEMA`) with a newer plain-SQL `pg_dump` (requires `psql`: in `PATH`, or its path in `PSQL_PATH` in `.env`, ex: with Postgres.app on macOS):
 
     ```
     export PATH=/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH
@@ -319,7 +319,7 @@ Postal address data including postal codes and delivery points.
 
     The dump is the source of truth: column differences are only reported as warnings. The previous schema is kept as `<schema>_old_<timestamp>` until you drop it manually. Views of other schemas reading the property registry (ex: combined `pr_addresses`) are recreated on the new schema during the swap, so dropping the previous schema with `CASCADE` does not drop them. The indexes the dump has twice under different names are dropped (`dropDuplicateIndexes.sql`). The dump carries its migrations table: run `yarn migrate:propertyRegistry` afterwards to apply the migrations it does not have. The units of the unorganized territories, grouped by MRC under a `NRxxx` code without `code_int` in the dump, then get the `code_int` of the municipality boundary containing them (`yarn assign:propertyRegistry:unorganizedTerritories`, also run alone after a new import of the boundaries).
 
-    To read the property registry of another server instead of the local one, the other schemas staying local, set `DB_PROPERTY_REGISTRY_REMOTE_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASSWORD` and `_SCHEMA` in `.env`, then (requires `psql` in `PATH`):
+    To read the property registry of another server instead of the local one, the other schemas staying local, set `DB_PROPERTY_REGISTRY_REMOTE_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASSWORD` and `_SCHEMA` in `.env`, then (requires `psql`, see `PSQL_PATH`):
 
     ```
     yarn link:propertyRegistry

@@ -18,7 +18,7 @@ ADDRESSES="${DB_COMBINED_TABLE_ADDRESSES:?DB_COMBINED_TABLE_ADDRESSES is not set
 # propertyRegistry/remote.sh)
 REMOTE_SUFFIX=""
 [ "${DB_PROPERTY_REGISTRY_REMOTE:-}" != true ] || REMOTE_SUFFIX=_remote
-psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 \
+"${PSQL_PATH:-psql}" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 \
     -v combined="${DB_COMBINED_SCHEMA:?DB_COMBINED_SCHEMA is not set}" \
     -v streets="${DB_COMBINED_TABLE_STREETS:?DB_COMBINED_TABLE_STREETS is not set}" \
     -v addresses="$ADDRESSES" \
