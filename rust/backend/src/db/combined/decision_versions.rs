@@ -1,0 +1,56 @@
+//! Versions of the source addresses of the decisions taken by hand (see `address_decisions`). The version of the
+//! source address is saved with the decision: a postponed address (e.g. a building under construction, or an
+//! address not yet in the RQA) whose source changed since is to validate again, shown again as not combined with
+//! its previous reason.
+//!
+//! * RQA address: its modification date (`date_modification` of the RQA), none once it is no longer current
+//! * Property registry address: a fingerprint of the fields of its unit used by the address validation (point, use,
+//!   building, flats, ignored) and of its addresses, the property registry having no modification date by unit
+
+use crate::db::property_registry::connection::{
+    get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
+};
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+
+/// SQL of the version of the current RQA address with the `identifiant_unique_adresse` `id` (a SQL expression):
+/// the epoch of its modification date (0 without date), null when it is no longer current
+fn rqa_version_sql(id: &str) -> String {
+    format!(
+        "(SELECT COALESCE(extract(epoch FROM r.date_modification)::bigint, 0)::text FROM {} r \
+         WHERE r.identifiant_unique_adresse = {id} AND r.date_fin IS NULL)",
+        get_full_rqa_table()
+    )
+}
+
+/// SQL of the version of the property registry unit with the `id_provinc` `id` (a SQL expression): the md5 of the
+/// fields of the unit and of its addresses, null when the unit no longer exists
+fn pr_version_sql(id: &str) -> String {
+    format!(
+        "(SELECT md5(concat_ws('|', ST_AsText(p.geog), p.code_utilisation, p.value_building, p.building_flats, \
+         p.is_ignored, (SELECT string_agg(s.address, ';' ORDER BY s.address) FROM (SELECT concat_ws(',', \
+         a.address_civic_number_start, a.address_civic_number_end, a.address_civic_letter_start, \
+         a.address_civic_letter_end, a.address_app_number, a.code_generique_adresse, a.code_lien_adresse, \
+         a.address_street_name, a.code_orientation_adresse) AS address \
+         FROM {addresses} a WHERE a.id_provinc = p.id_provinc) s))) FROM {units} p WHERE p.id_provinc = {id})",
+        addresses = get_full_pr_addresses_table(),
+        units = get_full_property_registry_table(),
+    )
+}
+
+/// SQL of the current version of the source address `source` (`pr` or `rqa`) with the id `id` (SQL expressions)
+pub fn source_version_sql(source: &str, id: &str) -> String {
+    format!(
+        "CASE {source} WHEN 'pr' THEN {} ELSE {} END",
+        pr_version_sql(id),
+        rqa_version_sql(id)
+    )
+}
+
+/// SQL of whether the decision of the table alias `d` is a postponed address whose source changed since (or with no
+/// saved version): to validate again; false without decision
+pub fn revalidate_sql(d: &str) -> String {
+    format!(
+        "COALESCE({d}.action = 'postpone' AND {d}.source_version IS DISTINCT FROM {}, false)",
+        source_version_sql(&format!("{d}.source"), &format!("{d}.source_id"))
+    )
+}

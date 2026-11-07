@@ -1,7 +1,8 @@
 //! Decisions taken by hand in the address validation on the source addresses not combined automatically (see
 //! `matched_addresses`): a property registry address ignored or postponed, or a RQA address whose civic suffix is
 //! invalid (see `corrected_units`) put in the unit or the suffix, ignored or postponed. A postponed address is to
-//! validate again later, e.g. under construction or not yet in the official data. The property registry address of
+//! validate again later, e.g. under construction or not yet in the official data: once its source changes (see
+//! `decision_versions`). The property registry address of
 //! a combined address can have its OSM address accepted: the point of its unit is to correct in the corrected
 //! property registry of the Chaire Mobilité (see `pr_reports`), or its RQA address accepted when the point of its unit
 //! is on the wrong lot. A civic number of a property registry range missing
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
+use crate::db::combined::decision_versions::{revalidate_sql, source_version_sql};
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
@@ -59,6 +61,9 @@ pub struct SavedDecision {
     pub accepted_osm_id: Option<String>,
     /// `identifiant_unique_adresse` of the accepted RQA address, with `AddressAction::AcceptRqa` only
     pub accepted_rqa_id: Option<String>,
+    /// Postponed address whose source changed since (see `decision_versions`), to validate again: its action is
+    /// none, its reason kept
+    pub revalidate: bool,
 }
 
 /// Property registry address, identified by its unit, civic number and street name in the property registry
@@ -95,8 +100,9 @@ impl DecidedAddress {
 }
 
 /// Save the decision on a source address with an optional reason, replacing the previous action and reason; a
-/// report is added to the previous action, and a kept address is reported. A property registry address can only be
-/// ignored, postponed, reported, kept or have its OSM address accepted.
+/// report is added to the previous action, and a kept address is reported. The version of the source address is
+/// saved with the action (see `decision_versions`). A property registry address can only be ignored, postponed,
+/// reported, kept or have its OSM address accepted.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
@@ -150,8 +156,9 @@ pub async fn decide_address(
         r#"
         INSERT INTO {table} AS t
             (source, source_id, civic_number, source_street_name, municipality_code, action, report, reason,
-             accepted_osm_id, accepted_rqa_id)
-        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 IN ('report', 'keep'), NULLIF(TRIM($6), ''), $7, $8
+             accepted_osm_id, accepted_rqa_id, source_version)
+        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 IN ('report', 'keep'), NULLIF(TRIM($6), ''), $7, $8,
+            {version}
         FROM ({select}) s
         ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE
         SET action = COALESCE(EXCLUDED.action, t.action),
@@ -159,9 +166,12 @@ pub async fn decide_address(
                 ELSE EXCLUDED.accepted_osm_id END,
             accepted_rqa_id = CASE WHEN EXCLUDED.action IS NULL THEN t.accepted_rqa_id
                 ELSE EXCLUDED.accepted_rqa_id END,
+            source_version = CASE WHEN EXCLUDED.action IS NULL THEN t.source_version
+                ELSE EXCLUDED.source_version END,
             report = t.report OR EXCLUDED.report, reason = COALESCE(EXCLUDED.reason, t.reason)
         "#,
         table = get_full_combined_address_decisions_table(),
+        version = source_version_sql("$1::text", "$2::text"),
     ))
     .bind(source)
     .bind(id)
@@ -195,7 +205,7 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
 }
 
 /// Decision row on a property registry address: source id, civic number, street name, action,
-/// report, reason, accepted OSM id, accepted RQA id
+/// report, reason, accepted OSM id, accepted RQA id, to validate again
 type PrDecisionRow = (
     String,
     i32,
@@ -205,14 +215,17 @@ type PrDecisionRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    bool,
 );
 
-/// Decisions on the property registry addresses of the municipality
+/// Decisions on the property registry addresses of the municipality, without the action of the postponed addresses
+/// to validate again (see `SavedDecision::revalidate`)
 pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddressDecisions> {
     let rows: Vec<PrDecisionRow> = sqlx::query_as(&format!(
         "SELECT source_id, civic_number, source_street_name, action::text, report, reason, accepted_osm_id, \
-         accepted_rqa_id FROM {} \
+         accepted_rqa_id, {} FROM {} d \
          WHERE source = 'pr' AND municipality_code = $1",
+        revalidate_sql("d"),
         get_full_combined_address_decisions_table()
     ))
     .bind(municipality_code)
@@ -221,11 +234,22 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
     Ok(rows
         .into_iter()
         .map(
-            |(id, civic, name, action, report, reason, accepted_osm_id, accepted_rqa_id)| {
+            |(
+                id,
+                civic,
+                name,
+                action,
+                report,
+                reason,
+                accepted_osm_id,
+                accepted_rqa_id,
+                revalidate,
+            )| {
                 (
                     (id, civic, name),
                     SavedDecision {
-                        action,
+                        action: action.filter(|_| !revalidate),
+                        revalidate,
                         report,
                         reason,
                         accepted_osm_id,

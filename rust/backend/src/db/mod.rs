@@ -74,6 +74,7 @@ pub mod combined {
     pub mod combined_addresses_queries;
     pub mod completeness;
     pub mod connection;
+    pub mod decision_versions;
     pub mod doubtful_addresses;
     pub mod linked_streets;
     pub mod manual_actions;

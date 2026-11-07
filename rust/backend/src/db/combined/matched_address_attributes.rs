@@ -10,6 +10,7 @@ use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
+use crate::db::combined::decision_versions::revalidate_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
@@ -125,7 +126,9 @@ pub async fn get_matched_address_attributes(
             rows_sql(
                 &format!(
                     "(SELECT r.*, {unit} AS unite_corrigee, {suffix} AS suffixe_corrige, \
-                     COALESCE({invalid}, false) AS suffixe_invalide, d.action::text AS decision, \
+                     COALESCE({invalid}, false) AS suffixe_invalide, \
+                     CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
+                     {revalidate} AS a_revalider, \
                      COALESCE(d.report, false) AS signalee, d.reason AS raison_decision FROM {table} r \
                      LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse) t \
                      WHERE municipality_code = $3 AND numero_municipal = $2 \
@@ -134,7 +137,8 @@ pub async fn get_matched_address_attributes(
                     suffix = shown_suffix_sql("r"),
                     invalid = invalid_suffix_sql("r"),
                     table = get_full_rqa_table(),
-                    decisions = get_full_combined_address_decisions_table()
+                    decisions = get_full_combined_address_decisions_table(),
+                    revalidate = revalidate_sql("d"),
                 ),
                 POINT_COLUMNS,
             ),

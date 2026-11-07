@@ -193,7 +193,10 @@ pub(super) struct RqaInBounds {
     pub(super) label: String,
     pub(super) name: String,
     pub(super) matricule: Option<String>,
+    /// Decision taken by hand, none for a postponed address to validate again (see `decision_versions`)
     pub(super) decision: Option<String>,
+    /// Postponed address whose RQA address changed since, to validate again
+    pub(super) revalidate: bool,
     pub(super) report: bool,
     pub(super) reason: Option<String>,
     pub(super) lon: f64,
@@ -207,7 +210,8 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
         "SELECT a.identifiant_unique_adresse AS id, a.numero_municipal AS civic, \
          concat_ws('-', {unit}, a.numero_municipal::text || COALESCE({suffix}, '')) AS label, \
          a.odonyme_recompose_normal AS name, a.matricule_unite_evaluation AS matricule, \
-         d.action::text AS decision, COALESCE(d.report, false) AS report, d.reason, \
+         CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
+         {revalidate} AS revalidate, COALESCE(d.report, false) AS report, d.reason, \
          ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
          FROM {table} a \
          LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
@@ -218,6 +222,7 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
         suffix = civic_suffix_sql("a"),
         table = get_full_rqa_table(),
         decisions = crate::db::combined::connection::get_full_combined_address_decisions_table(),
+        revalidate = crate::db::combined::decision_versions::revalidate_sql("d"),
     ))
     .bind(code)
     .bind(bounds[0])
@@ -235,6 +240,7 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
             name: r.get("name"),
             matricule: r.get("matricule"),
             decision: r.get("decision"),
+            revalidate: r.get("revalidate"),
             report: r.get("report"),
             reason: r.get("reason"),
             lon: r.get("lon"),
