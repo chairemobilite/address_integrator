@@ -33,7 +33,8 @@ fn build_unabbreviated_street_name(street: &CombinedStreet) -> String {
 }
 
 /// Street name built from its parsed parts: the number of a numbered street (e.g. "3e Rang", "1re Avenue"),
-/// the generic, the determinant, the specific, the orientation and the discriminator in parentheses, with the
+/// the generic, the determinant, the specific, the orientation and the discriminator in parentheses, the generic
+/// after the specific in an English name (`language` = `en`, e.g. "East Cape Alley", "71st Street West"), with the
 /// generic and orientation abbreviated without periods for Canada Post when `abbreviate`; the corrected name
 /// without any part
 ///
@@ -50,14 +51,21 @@ fn build_street_name(street: &CombinedStreet, abbreviate: bool) -> String {
         .number
         .filter(|_| street.is_number)
         .map(|number| format!("{number}{}", street.number_suffix.as_deref().unwrap_or("")));
+    let generic = street
+        .generic
+        .as_ref()
+        .map(|generic| abbreviated(generic, &CANADA_POST_STREET_GENERIC_ABBREVIATIONS));
+    let (generic_before, generic_after) = if street.language.as_deref() == Some("en") {
+        (None, generic)
+    } else {
+        (generic, None)
+    };
     let parts: Vec<String> = [
         number,
-        street
-            .generic
-            .as_ref()
-            .map(|generic| abbreviated(generic, &CANADA_POST_STREET_GENERIC_ABBREVIATIONS)),
+        generic_before,
         street.determinant.clone(),
         street.specific.clone(),
+        generic_after,
         street
             .orientation
             .as_ref()
@@ -700,6 +708,51 @@ mod tests {
         assert_eq!(non_abbreviated, "Place Ville-Marie");
         assert!(non_abbreviated.contains("Place")); // Generic unchanged since Place == Place
         assert!(!non_abbreviated.contains(".")); // Confirm no periods
+    }
+
+    #[test]
+    fn test_build_street_name_language() {
+        /// Combined street with its language, number and suffix, generic, specific and orientation
+        fn street(
+            language: Option<&str>,
+            number: Option<(i32, &str)>,
+            generic: &str,
+            specific: Option<&str>,
+            orientation: Option<&str>,
+        ) -> CombinedStreet {
+            CombinedStreet {
+                language: language.map(str::to_string),
+                is_number: number.is_some(),
+                number: number.map(|(number, _)| number),
+                number_suffix: number.map(|(_, suffix)| suffix.to_string()),
+                generic: Some(generic.to_string()),
+                specific: specific.map(str::to_string),
+                orientation: orientation.map(str::to_string),
+                ..Default::default()
+            }
+        }
+        let cases = [
+            (
+                street(Some("en"), None, "Alley", Some("East Cape"), None),
+                "East Cape Alley",
+            ),
+            (
+                street(Some("en"), Some((71, "st")), "Street", None, Some("West")),
+                "71st Street West",
+            ),
+            (
+                street(Some("fr"), Some((3, "e")), "Rang", None, None),
+                "3e Rang",
+            ),
+            // Without language: French
+            (
+                street(None, None, "Avenue", Some("Jean-Paul"), Some("Sud")),
+                "Avenue Jean-Paul Sud",
+            ),
+        ];
+        for (street, expected) in cases {
+            assert_eq!(build_unabbreviated_street_name(&street), expected);
+        }
     }
 
     #[tokio::test]
