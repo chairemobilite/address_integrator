@@ -2,6 +2,7 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import js from '@eslint/js';
 import globals from 'globals';
+import eslintConfigPrettier from 'eslint-config-prettier/flat';
 
 export default [
     // Apply to all files
@@ -32,11 +33,7 @@ export default [
             // Include recommended TypeScript rules first
             ...tseslint.configs.recommended.rules,
 
-            // Then override with our custom rules
-            // Basic formatting rules
-            indent: ['error', 4],
-            quotes: ['error', 'single'],
-            semi: ['error', 'always'],
+            // Then override with our custom rules (the formatting is Prettier's, see the end)
             'no-console': 'warn',
             'no-undef': 'warn',
 
@@ -59,11 +56,10 @@ export default [
             },
         },
         rules: {
-            indent: ['error', 4],
-            quotes: ['error', 'single'],
-            semi: ['error', 'always'],
             'no-console': 'off',
             'no-undef': 'off',
         },
     },
+    // Last: turns off the formatting rules, the formatting being Prettier's (`yarn format`)
+    eslintConfigPrettier,
 ];
