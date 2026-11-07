@@ -99,7 +99,8 @@ const AddressValidation = ({
             .catch((e: Error) => onError(e.message));
     };
     const item = (feature: Feature<Point>, decided: boolean) => {
-        const { numero, odonyme, raison, raison_decision, id_provinc } = feature.properties ?? {};
+        const { numero, odonyme, raison, raison_decision, id_provinc, a_revalider } =
+            feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
         return (
             <li
@@ -111,7 +112,13 @@ const AddressValidation = ({
                 >
                     {numero} {odonyme}
                 </button>{' '}
-                <small>{decided ? raison_decision : (UNMATCHED_REASONS[raison] ?? raison)}</small>
+                <small>
+                    {decided ? raison_decision : (UNMATCHED_REASONS[raison] ?? raison)}
+                    {/* A postponed address whose source changed since is listed again, with the reason of the
+                        postponement */}
+                    {a_revalider &&
+                        ` · reportée, à revalider${raison_decision ? ` (${raison_decision})` : ''}`}
+                </small>
                 {decided && (
                     <>
                         {' '}

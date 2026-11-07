@@ -43,6 +43,9 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Decision taken by hand on an address not combined, with its reason */
     decision?: AddressAction | null;
     raison_decision?: string | null;
+    /** Postponed address whose source changed since, to validate again: without decision, with the reason of the
+     * postponement */
+    a_revalider?: boolean;
     /** Whether the correction of an address not combined is to report to the RQA */
     signalee?: boolean;
     /** Units in the numeric civic letters of a property registry address not combined, comma separated */
@@ -382,6 +385,12 @@ const MatchedAddressAttributes = ({
                             Plage d'unités PR : {address.unites_pr}
                             {address.unites_manquantes_rqa &&
                                 ` (absentes du RQA : ${address.unites_manquantes_rqa})`}
+                        </p>
+                    )}
+                    {address.a_revalider && (
+                        <p className="warning">
+                            Reportée, à revalider : la source a changé depuis
+                            {address.raison_decision && ` (raison : ${address.raison_decision})`}
                         </p>
                     )}
                     {address.avertissement_plage && (
