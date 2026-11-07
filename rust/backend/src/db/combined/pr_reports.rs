@@ -7,21 +7,23 @@ use serde_json::Value;
 use sqlx::Row;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
-use crate::db::combined::matched_addresses::MAX_OSM_DISTANCE_M;
+use crate::db::combined::matched_addresses::{MAX_OSM_DISTANCE_M, MIN_WRONG_LOT_DISTANCE_M};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::get_full_property_registry_table;
+use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
 /// Title of the reports, in the FeatureCollection
 const REPORTS_NAME: &str = "Signalements du rôle foncier corrigé de la Chaire Mobilité \
     (pas pour le rôle foncier du MAMH, aux centroïdes des terrains)";
 
 /// Property registry units of the municipality whose OSM address is accepted (see `AddressAction::AcceptOsm`)
-/// farther than `MAX_OSM_DISTANCE_M` from their point, as a GeoJSON FeatureCollection named for the Chaire
-/// Mobilité: each feature is the point of the accepted OSM address, with the `id_provinc`, civic number and
-/// street name of the property registry address, the OSM id, the current point of the unit (`pr_lon`, `pr_lat`),
-/// the distance in metres and the reason of the decision. The accepted OSM addresses no longer in the OSM
-/// addresses table are left out.
+/// farther than `MAX_OSM_DISTANCE_M` from their point, or whose RQA address is accepted (see
+/// `AddressAction::AcceptRqa`) at least `MIN_WRONG_LOT_DISTANCE_M` from their point, as a GeoJSON FeatureCollection
+/// named for the Chaire Mobilité: each feature is the point of the accepted OSM or RQA address, with the
+/// `id_provinc`, civic number and street name of the property registry address, the OSM id or the RQA id
+/// (`rqa_id`), the current point of the unit (`pr_lon`, `pr_lat`), the distance in metres and the reason of the
+/// decision. The accepted addresses no longer in the OSM or current RQA addresses are left out.
 ///
 /// * `municipality_code` - Municipality of the property registry units
 pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
@@ -36,26 +38,34 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
                     'odonyme', d.source_street_name,
                     'code_municipalite', d.municipality_code,
                     'osm_id', d.accepted_osm_id,
+                    'rqa_id', d.accepted_rqa_id,
                     'pr_lon', ST_X(p.geog::geometry),
                     'pr_lat', ST_Y(p.geog::geometry),
-                    'distance_m', round(ST_Distance(p.geog, o.geog)::numeric, 1),
+                    'distance_m', round(ST_Distance(p.geog, t.geog)::numeric, 1),
                     'raison_decision', d.reason
                 ),
-                'geometry', ST_AsGeoJSON(o.geog::geometry, 7)::json
+                'geometry', ST_AsGeoJSON(t.geog::geometry, 7)::json
             ) ORDER BY d.source_street_name, d.civic_number), '[]'))::text
         FROM {decisions} d
         JOIN {units} p ON p.id_provinc = d.source_id
-        JOIN LATERAL (SELECT geog FROM {osm} WHERE osm_id = d.accepted_osm_id LIMIT 1) o ON true
-        WHERE d.source = 'pr' AND d.action = 'accept_osm' AND d.municipality_code = $1
-            AND NOT ST_DWithin(p.geog, o.geog, $2)
+        LEFT JOIN LATERAL (SELECT geog FROM {osm} WHERE osm_id = d.accepted_osm_id LIMIT 1) o ON true
+        LEFT JOIN LATERAL (SELECT geog FROM {rqa} WHERE identifiant_unique_adresse = d.accepted_rqa_id
+            AND date_fin IS NULL LIMIT 1) r ON true
+        -- The point of the accepted address, and the distance from it within which the unit is on it
+        CROSS JOIN LATERAL (SELECT COALESCE(o.geog, r.geog) AS geog,
+            CASE WHEN d.action = 'accept_osm' THEN $2 ELSE $4 END AS tolerance) t
+        WHERE d.source = 'pr' AND d.action IN ('accept_osm', 'accept_rqa') AND d.municipality_code = $1
+            AND t.geog IS NOT NULL AND NOT ST_DWithin(p.geog, t.geog, t.tolerance)
         "#,
         decisions = get_full_combined_address_decisions_table(),
         units = get_full_property_registry_table(),
         osm = get_full_osm_addresses_table(),
+        rqa = get_full_rqa_table(),
     ))
     .bind(municipality_code)
     .bind(MAX_OSM_DISTANCE_M)
     .bind(REPORTS_NAME)
+    .bind(MIN_WRONG_LOT_DISTANCE_M)
     .fetch_one(&get_shared_pool(None).await)
     .await?;
     serde_json::from_str(row.get(0)).context("Invalid property registry reports GeoJSON")

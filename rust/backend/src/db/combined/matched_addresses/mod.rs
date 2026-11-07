@@ -202,7 +202,7 @@ impl<'a> RangeSummary<'a> {
 /// Smallest distance, in metres, between the property registry and RQA points of an address for one of them to be on
 /// the wrong lot (see `Unmatched::PrOnOtherStreet`): closer, both are on the same lot, only on each side of the line
 /// halfway between two streets (e.g. near a corner, 4 to 8 m apart in Grosse-Île)
-const MIN_WRONG_LOT_DISTANCE_M: f64 = 10.0;
+pub(in crate::db::combined) const MIN_WRONG_LOT_DISTANCE_M: f64 = 10.0;
 
 /// Key of a point in a map, its coordinates being floats
 fn point_key((lon, lat): (f64, f64)) -> (u64, u64) {
@@ -309,6 +309,9 @@ fn match_address(
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
+/// An address whose property registry or RQA point is on the wrong lot is not combined (see
+/// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
+/// `AddressAction::AcceptRqa`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
@@ -530,7 +533,15 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                         _ => None,
                     }
                 });
-            if let Some(reason) = wrong_point {
+            // The RQA point accepted by hand: the point of the unit is to correct in the property registry
+            let rqa_accepted = decisions
+                .get(&(
+                    address.id_provinc.clone(),
+                    address.civic,
+                    address.street_name.clone(),
+                ))
+                .is_some_and(|d| d.action == Some(AddressAction::AcceptRqa));
+            if let Some(reason) = wrong_point.filter(|_| !rqa_accepted) {
                 features.push(unmatched_feature(address, name_keys, reason));
                 continue;
             }
@@ -674,6 +685,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "decision": decision.and_then(|d| d.action),
                     "raison_decision": decision.and_then(|d| d.reason.as_ref()),
                     "osm_accepte": decision.and_then(|d| d.accepted_osm_id.as_ref()),
+                    "rqa_accepte": decision.and_then(|d| d.accepted_rqa_id.as_ref()),
                     "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                     "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                 },

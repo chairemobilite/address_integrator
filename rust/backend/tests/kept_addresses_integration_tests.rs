@@ -55,7 +55,7 @@ async fn test_keep_reported() {
 
     // A kept address is reported, and stays kept when reported again
     for action in [AddressAction::Keep, AddressAction::Report] {
-        decide_address(&address(), action, Some("Dans la DGEQ"), None)
+        decide_address(&address(), action, Some("Dans la DGEQ"), None, None)
             .await
             .unwrap();
         let decisions = get_pr_address_decisions(MUNICIPALITY_CODE).await.unwrap();

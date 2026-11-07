@@ -1,7 +1,8 @@
 mod common;
 
-// accept_osm decision on a property registry address and the reports of the corrected property registry of the
-// Chaire Mobilité. The test unit, OSM address and decision are deleted before and after. Run with:
+// accept_osm and accept_rqa decisions on a property registry address and the reports of the corrected property
+// registry of the Chaire Mobilité. The test unit, OSM and RQA addresses and decision are deleted before and after.
+// Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_reports_integration_tests
 
 use backend::db::combined::address_decisions::{
@@ -11,14 +12,18 @@ use backend::db::combined::pr_reports::get_pr_reports_geojson;
 use backend::db::get_shared_pool;
 use backend::db::openstreetmap::connection::get_full_addresses_table;
 use backend::db::property_registry::connection::get_full_property_registry_table;
+use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
 const MUNICIPALITY_CODE: i32 = 98756;
 const ID_PROVINC: &str = "98756000000000000001";
 const OSM_ID: &str = "node/990000000021";
+const RQA_ID: &str = "pr-reports-test-rqa";
 /// OSM point of the address, and points of the property registry unit 8 m and 0.5 m from it
 const OSM_POINT: &str = "POINT(-73.5 45.5)";
 const FAR_POINT: &str = "POINT(-73.5001 45.5)";
 const NEAR_POINT: &str = "POINT(-73.500006 45.5)";
+/// Point of the property registry unit on the wrong lot, 23 m from the RQA address on the OSM point
+const WRONG_LOT_POINT: &str = "POINT(-73.5003 45.5)";
 
 /// The test property registry address
 fn address() -> DecidedAddress {
@@ -36,6 +41,7 @@ async fn cleanup() {
     for (table, column, id) in [
         (get_full_property_registry_table(), "id_provinc", ID_PROVINC),
         (get_full_addresses_table(), "osm_id", OSM_ID),
+        (get_full_rqa_table(), "identifiant_unique_adresse", RQA_ID),
     ] {
         sqlx::query(&format!("DELETE FROM {table} WHERE {column} = $1"))
             .bind(id)
@@ -58,9 +64,16 @@ async fn move_unit(point: &str) {
     .unwrap();
 }
 
+/// The decisions share the test unit: one after the other
 #[tokio::test]
-async fn test_accept_osm_reports() {
+async fn test_pr_reports() {
     skip_if_no_integration_tests!();
+    accept_osm_reports().await;
+    accept_rqa_reports().await;
+}
+
+/// The accept_osm decision is reported until the unit is on the OSM point
+async fn accept_osm_reports() {
     cleanup().await;
     let pool = get_shared_pool(None).await;
     sqlx::query(&format!(
@@ -91,7 +104,7 @@ async fn test_accept_osm_reports() {
         (AddressAction::Ignore, Some(OSM_ID)),
     ] {
         assert!(
-            decide_address(&address(), action, None, osm_id)
+            decide_address(&address(), action, None, osm_id, None)
                 .await
                 .is_err(),
             "{action:?} {osm_id:?}"
@@ -102,6 +115,7 @@ async fn test_accept_osm_reports() {
         AddressAction::AcceptOsm,
         Some("Porte OSM"),
         Some(OSM_ID),
+        None,
     )
     .await
     .unwrap();
@@ -126,6 +140,73 @@ async fn test_accept_osm_reports() {
         if distance.is_some() {
             assert_eq!(features[0]["properties"]["osm_id"], OSM_ID);
             assert_eq!(features[0]["properties"]["raison_decision"], "Porte OSM");
+            assert_eq!(
+                features[0]["geometry"]["coordinates"],
+                serde_json::json!([-73.5, 45.5])
+            );
+        }
+    }
+
+    cleanup().await;
+}
+
+/// The accept_rqa decision is reported until the unit is near the RQA point
+async fn accept_rqa_reports() {
+    cleanup().await;
+    let pool = get_shared_pool(None).await;
+    sqlx::query(&format!(
+        "INSERT INTO {} (id_provinc, code_int, geog) VALUES ($1, $2, ST_GeogFromText($3))",
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .bind(MUNICIPALITY_CODE)
+    .bind(WRONG_LOT_POINT)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {} (identifiant_unique_adresse, municipality_code, geog) \
+         VALUES ($1, $2, ST_GeogFromText($3))",
+        get_full_rqa_table()
+    ))
+    .bind(RQA_ID)
+    .bind(MUNICIPALITY_CODE)
+    .bind(OSM_POINT)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The RQA id is required with accept_rqa only
+    assert!(
+        decide_address(&address(), AddressAction::AcceptRqa, None, None, None)
+            .await
+            .is_err()
+    );
+    decide_address(
+        &address(),
+        AddressAction::AcceptRqa,
+        Some("Mauvais terrain"),
+        None,
+        Some(RQA_ID),
+    )
+    .await
+    .unwrap();
+
+    // (point of the unit, expected reported distance): reported until the unit is near the RQA point
+    let cases = [(WRONG_LOT_POINT, Some(23.4)), (NEAR_POINT, None)];
+    for (point, distance) in cases {
+        move_unit(point).await;
+        let reports = get_pr_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
+        let features = reports["features"].as_array().unwrap();
+        assert_eq!(
+            features
+                .first()
+                .map(|f| f["properties"]["distance_m"].as_f64().unwrap()),
+            distance,
+            "{point}"
+        );
+        if distance.is_some() {
+            assert_eq!(features[0]["properties"]["rqa_id"], RQA_ID);
             assert_eq!(
                 features[0]["geometry"]["coordinates"],
                 serde_json::json!([-73.5, 45.5])
