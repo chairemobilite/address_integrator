@@ -211,6 +211,7 @@ const MatchedAddressAttributes = ({
     // The OSM address farther than the tolerance of the combined point can be the right point: the property registry point is then wrong
     const canAcceptOsm =
         address.combinee &&
+        !!address.id_provinc &&
         !!address.osm_id &&
         address.decision !== 'keep' &&
         (address.osm === 'a_corriger' || address.decision === 'accept_osm');
@@ -263,6 +264,19 @@ const MatchedAddressAttributes = ({
                 <p>Conservée à la main dans une plage PR : absente du RQA, signalée au RQA</p>
             )}
             {address.combinee && osmStatusText(address) && <p>OSM : {osmStatusText(address)}</p>}
+            {address.combinee && !address.id_provinc && address.identifiant_unique_adresse && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'rqa',
+                        identifiant_unique_adresse: address.identifiant_unique_adresse,
+                    }}
+                    title="Combinée sans le rôle foncier"
+                    actions={['accept_without_pr']}
+                    saved={{ action: 'accept_without_pr', report: false, reason: null }}
+                    onChange={() => onDecision()}
+                    onError={onError}
+                />
+            )}
             {address.combinee && address.unites_manquantes_rqa && (
                 <p>Unités PR absentes du RQA : {address.unites_manquantes_rqa}</p>
             )}
@@ -353,7 +367,7 @@ const MatchedAddressAttributes = ({
                                 identifiant_unique_adresse: address.identifiant_unique_adresse,
                             }}
                             title="Que faire de cette adresse ?"
-                            actions={['ignore', 'postpone', 'report']}
+                            actions={['accept_without_pr', 'ignore', 'postpone', 'report']}
                             saved={savedDecision(
                                 address.decision,
                                 address.signalee,

@@ -13,6 +13,7 @@ export type AddressAction =
     | 'accept_osm'
     | 'keep'
     | 'accept_rqa'
+    | 'accept_without_pr'
     | 'report';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
@@ -32,6 +33,7 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     keep: 'Conservée dans une plage PR (absente du RQA, signalée au RQA)',
     accept_rqa:
         'Point RQA correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
+    accept_without_pr: 'Accepter et combiner, en ignorant le rôle foncier',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
 };
 

@@ -8,14 +8,17 @@ import type { SourceRow } from './MatchedAddressAttributes.js';
 
 /**
  * RQA points of the clicked matched address, with a dashed line from each to the property registry point, and a pale
- * orange dashed line to its OSM addresses (their points are on the map). Must be a child of the react-map-gl `Map`.
+ * orange dashed line to its OSM addresses (their points are on the map), from its RQA point without property registry
+ * unit. Must be a child of the react-map-gl `Map`.
  * @param props.rows Rows of the sources of the address (see `useMatchedAddressSources`), none shown when undefined
  */
 const MatchedAddressLinks = ({ rows }: { rows?: SourceRow[] }): React.JSX.Element => {
     const features: FeatureCollection = React.useMemo(() => {
-        const pr = rows?.find((row) => row.source === 'pr')?.coordinates;
+        // The property registry point, or the RQA point of an address without property registry unit
+        const prPoint = rows?.find((row) => row.source === 'pr')?.coordinates;
+        const pr = prPoint ?? rows?.find((row) => row.source === 'rqa')?.coordinates;
         const linked = (rows ?? []).flatMap((row) =>
-            (row.source === 'rqa' || row.source === 'osm') && row.coordinates
+            ((row.source === 'rqa' && prPoint) || row.source === 'osm') && row.coordinates
                 ? [{ source: row.source, point: row.coordinates }]
                 : []
         );
