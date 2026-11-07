@@ -88,8 +88,13 @@ const AddressValidation = ({
         [addresses, municipalityCode]
     );
     const undo = (feature: Feature<Point>) => {
-        const { id_provinc, numero, odonyme } = feature.properties ?? {};
-        request('addresses.undoDecision', { source: 'pr', id_provinc, numero, odonyme })
+        const { id_provinc, numero, odonyme, identifiant_unique_adresse } =
+            feature.properties ?? {};
+        // A RQA address without property registry address has its decision on its RQA id
+        const address = id_provinc
+            ? { source: 'pr', id_provinc, numero, odonyme }
+            : { source: 'rqa', identifiant_unique_adresse };
+        request('addresses.undoDecision', address)
             .then(onDecisionChange)
             .catch((e: Error) => onError(e.message));
     };
@@ -97,7 +102,9 @@ const AddressValidation = ({
         const { numero, odonyme, raison, raison_decision, id_provinc } = feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
         return (
-            <li key={`${id_provinc} ${numero} ${odonyme}`}>
+            <li
+                key={`${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${numero} ${odonyme}`}
+            >
                 <button
                     type="button"
                     onClick={() => onLocate([longitude, latitude, longitude, latitude])}

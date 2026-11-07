@@ -63,7 +63,8 @@ const TITLES: Record<ClickedAddress['source'], string> = {
 /** Sources having the civic number on the street of an address combined or not */
 const addressSources = (properties: Record<string, unknown>, combined: boolean): string =>
     [
-        'Rôle foncier',
+        // A RQA address without property registry address has no unit
+        properties.id_provinc ? 'Rôle foncier' : undefined,
         combined || properties.odonyme_rqa ? 'RQA' : undefined,
         properties.dgeq ? 'DGEQ' : undefined,
     ]

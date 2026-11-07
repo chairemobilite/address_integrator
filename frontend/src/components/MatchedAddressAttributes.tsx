@@ -22,7 +22,10 @@ import { combinedOnPoint } from './samePointAddresses.js';
  * `MatchedAddresses`). `odonyme` is the RQA street name of a combined address, else the property registry one.
  */
 export type MatchedAddress = OsmAddressStatus & {
+    /** Property registry unit, null for a RQA address without property registry address (`not_in_pr`) */
     id_provinc: string;
+    /** Id of a RQA address without property registry address */
+    identifiant_unique_adresse?: string;
     numero: number;
     odonyme: string;
     combinee: boolean;
@@ -214,8 +217,10 @@ const MatchedAddressAttributes = ({
     return (
         <div className="matched-address">
             <h3>
-                {address.raison === 'range' ? address.etiquette : civics.join(', ')} {street}{' '}
-                {postalCodes.get('')}
+                {address.raison === 'range' || address.raison === 'not_in_pr'
+                    ? address.etiquette
+                    : civics.join(', ')}{' '}
+                {street} {postalCodes.get('')}
             </h3>
             {others.length > 0 && (
                 <p>
@@ -341,7 +346,29 @@ const MatchedAddressAttributes = ({
                                 address.avertissement_plage}
                         </p>
                     )}
-                    {address.raison === 'range' ? (
+                    {address.raison === 'not_in_pr' && address.identifiant_unique_adresse ? (
+                        <AddressDecisionMenu
+                            address={{
+                                source: 'rqa',
+                                identifiant_unique_adresse: address.identifiant_unique_adresse,
+                            }}
+                            title="Que faire de cette adresse ?"
+                            actions={['ignore', 'postpone', 'report']}
+                            saved={savedDecision(
+                                address.decision,
+                                address.signalee,
+                                address.raison_decision
+                            )}
+                            onChange={(saved) =>
+                                onDecision({
+                                    decision: saved?.action ?? null,
+                                    signalee: saved?.report ?? false,
+                                    raison_decision: saved?.reason ?? null,
+                                })
+                            }
+                            onError={onError}
+                        />
+                    ) : address.raison === 'range' ? (
                         <RangeCandidates
                             idProvinc={address.id_provinc}
                             street={address.odonyme}
