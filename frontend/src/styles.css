@@ -109,6 +109,16 @@ body,
     color: var(--wa-color-warning-on-quiet, #8a5a00);
 }
 
+/* Use of a source row, under its address, close to it */
+.source-row-description {
+    display: block;
+    margin-top: -0.15em;
+    font-size: 0.75em;
+    line-height: 1.1;
+    font-style: italic;
+    color: var(--wa-color-text-quiet, #666);
+}
+
 /* One civic number to keep per line */
 .range-candidate {
     display: block;
