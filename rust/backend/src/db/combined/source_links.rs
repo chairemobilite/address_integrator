@@ -73,10 +73,14 @@ impl LinkSource {
     /// `$1` with the street names `$6`
     fn features_sql(self) -> String {
         match self {
+            // The units are joined on the unnested ids of the street names: with the property registry of another
+            // server (postgres_fdw), an equality is sent to the remote server, while `= ANY(id_provincs)` reads all
+            // its units
             LinkSource::Pr => format!(
                 "SELECT DISTINCT p.id_provinc AS source_id, v.street_name, \
                  ST_Transform(p.geog::geometry, 32198) AS geom \
-                 FROM {} v JOIN {} p ON p.id_provinc = ANY(v.id_provincs) \
+                 FROM {} v CROSS JOIN LATERAL unnest(v.id_provincs) AS u(id_provinc) \
+                 JOIN {} p ON p.id_provinc = u.id_provinc \
                  WHERE v.municipality_code = $1 AND v.street_name = ANY($6) AND p.geog IS NOT NULL",
                 get_full_pr_street_names_view(),
                 get_full_property_registry_table()

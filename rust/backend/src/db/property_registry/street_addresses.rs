@@ -72,6 +72,8 @@ async fn units_geojson(
     selected: &[String],
     civic_only: bool,
 ) -> Result<String> {
+    // The units are joined on the unnested ids of the street names: with the property registry of another server
+    // (postgres_fdw), an equality is sent to the remote server, while `= ANY(id_provincs)` reads all its units
     let query = format!(
         r#"
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
@@ -88,7 +90,8 @@ async fn units_geojson(
         )), '[]'))::text AS geojson
         FROM unnest($1::int[], $2::text[], $3::text[]) AS s(code, name, selected)
         JOIN {view} v ON v.municipality_code = s.code AND v.street_name = s.name
-        JOIN {units} p ON p.id_provinc = ANY(v.id_provincs)
+        CROSS JOIN LATERAL unnest(v.id_provincs) AS u(id_provinc)
+        JOIN {units} p ON p.id_provinc = u.id_provinc
         LEFT JOIN LATERAL (
             SELECT COALESCE(c.corrected, c.rqrr_name) AS section, l.distance_m, l.method::text AS method
             FROM {links} l JOIN {combined} c ON c.id = l.combined_street_id
