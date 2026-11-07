@@ -1,12 +1,42 @@
+use once_cell::sync::OnceCell;
+use shared::config::get_env_value;
+
 use crate::db::env_names::qualified_table;
 
 env_names! {
-    /// Get the database schema from environment variables
-    get_schema = ("DB_PROPERTY_REGISTRY_SCHEMA", "property_registry");
+    /// Get the database schema of the local property registry from environment variables
+    get_local_schema = ("DB_PROPERTY_REGISTRY_SCHEMA", "property_registry");
     /// Get the main property registry table name from environment variables
     get_property_registry_table = ("DB_PROPERTY_REGISTRY_TABLE", "property_registry");
     /// Get the addresses table name from environment variables
     get_addresses_table = ("DB_PROPERTY_REGISTRY_TABLE_ADDRESSES", "property_registry_addresses");
+}
+
+/// Suffix of the schema of the property registry of another server, and of the views of other schemas reading it,
+/// created next to the local ones by `yarn link:propertyRegistry` (see `propertyRegistry/remote.sh`)
+const REMOTE_SUFFIX: &str = "_remote";
+
+/// Suffix of the property registry read and of the views reading it: `REMOTE_SUFFIX` when
+/// `DB_PROPERTY_REGISTRY_REMOTE` is `true` (the property registry of another server), else none
+pub fn remote_suffix() -> &'static str {
+    static SUFFIX: OnceCell<&'static str> = OnceCell::new();
+    SUFFIX.get_or_init(|| suffix(&get_env_value("DB_PROPERTY_REGISTRY_REMOTE", "false")))
+}
+
+/// Suffix of a value of `DB_PROPERTY_REGISTRY_REMOTE`: `REMOTE_SUFFIX` for `true` only
+fn suffix(remote: &str) -> &'static str {
+    if remote == "true" {
+        REMOTE_SUFFIX
+    } else {
+        ""
+    }
+}
+
+/// Get the database schema of the property registry read: the local one, or the one of another server (see
+/// `remote_suffix`)
+pub fn get_schema() -> &'static str {
+    static SCHEMA: OnceCell<String> = OnceCell::new();
+    SCHEMA.get_or_init(|| format!("{}{}", get_local_schema(), remote_suffix()))
 }
 
 /// Get the full property registry table name with schema prefix
@@ -22,4 +52,22 @@ pub fn get_full_addresses_table() -> String {
 /// Get full view names with schema prefix (view names are fixed by migrations)
 pub fn get_full_pr_street_names_view() -> String {
     qualified_table(get_schema(), "pr_street_names_by_municipality_code")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_suffix() {
+        let cases = [
+            ("true", REMOTE_SUFFIX),
+            ("false", ""),
+            ("", ""),
+            ("yes", ""),
+        ];
+        for (remote, expected) in cases {
+            assert_eq!(suffix(remote), expected, "{remote}");
+        }
+    }
 }

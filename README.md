@@ -319,6 +319,14 @@ Postal address data including postal codes and delivery points.
 
     The dump is the source of truth: column differences are only reported as warnings. The previous schema is kept as `<schema>_old_<timestamp>` until you drop it manually. Views of other schemas reading the property registry (ex: combined `pr_addresses`) are recreated on the new schema during the swap, so dropping the previous schema with `CASCADE` does not drop them. The indexes the dump has twice under different names are dropped (`dropDuplicateIndexes.sql`). The dump carries its migrations table: run `yarn migrate:propertyRegistry` afterwards to apply the migrations it does not have. The units of the unorganized territories, grouped by MRC under a `NRxxx` code without `code_int` in the dump, then get the `code_int` of the municipality boundary containing them (`yarn assign:propertyRegistry:unorganizedTerritories`, also run alone after a new import of the boundaries).
 
+    To read the property registry of another server instead of the local one, the other schemas staying local, set `DB_PROPERTY_REGISTRY_REMOTE_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASSWORD` and `_SCHEMA` in `.env`, then (requires `psql` in `PATH`):
+
+    ```
+    yarn link:propertyRegistry
+    ```
+
+    It creates, next to the local schema (`DB_PROPERTY_REGISTRY_SCHEMA`, left as is), the schema `<schema>_remote` with foreign tables (`postgres_fdw`) on the remote schema, the local views and materialized views missing on the remote server (created by the local migrations) recreated on them, and a copy `<view>_remote` of each view of other schemas reading the local schema (ex: combined `pr_addresses_remote`). The data is read live, except the materialized views (ex: the street names), copied at the link like the local ones: run it again when the structure or the street names of the remote property registry change. Then switch with `DB_PROPERTY_REGISTRY_REMOTE=true` or `false` in `.env` and restart the api-server. The remote server must be reachable (ex: through an SSH tunnel) while it is read; on macOS, the PostgreSQL server (ex: Postgres.app) needs the Local Network permission (System Settings, Privacy & Security) to reach a server of the local network. `yarn unlink:propertyRegistry` drops the remote schema and its views. The migrations and imports of the property registry always run on the local schema.
+
 ## Usage
 
 ### Street Name Parsing System

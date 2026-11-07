@@ -63,9 +63,16 @@ pub fn get_full_dgeq_addresses_view() -> String {
     qualified_table(get_schema(), "dgeq_addresses")
 }
 
-/// Get the full view name of the property registry addresses with schema prefix
+/// Get the full view name of the property registry addresses with schema prefix, on the property registry read (see
+/// `property_registry::connection::remote_suffix`)
 pub fn get_full_pr_addresses_view() -> String {
-    qualified_table(get_schema(), "pr_addresses")
+    qualified_table(
+        get_schema(),
+        &format!(
+            "pr_addresses{}",
+            crate::db::property_registry::connection::remote_suffix()
+        ),
+    )
 }
 
 /// Get the full view name of the RQA addresses with schema prefix

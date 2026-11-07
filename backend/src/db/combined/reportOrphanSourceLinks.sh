@@ -14,6 +14,10 @@ set +a
 export PGPASSWORD="${DB_PASSWORD:-}"
 
 ADDRESSES="${DB_COMBINED_TABLE_ADDRESSES:?DB_COMBINED_TABLE_ADDRESSES is not set}"
+# The property registry read by the code: the one of another server when DB_PROPERTY_REGISTRY_REMOTE is true (see
+# propertyRegistry/remote.sh)
+REMOTE_SUFFIX=""
+[ "${DB_PROPERTY_REGISTRY_REMOTE:-}" != true ] || REMOTE_SUFFIX=_remote
 psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 \
     -v combined="${DB_COMBINED_SCHEMA:?DB_COMBINED_SCHEMA is not set}" \
     -v streets="${DB_COMBINED_TABLE_STREETS:?DB_COMBINED_TABLE_STREETS is not set}" \
@@ -27,7 +31,7 @@ psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_S
     -v rqa_addresses="${DB_RQA_TABLE_ADDRESSES:?DB_RQA_TABLE_ADDRESSES is not set}" \
     -v oda="${DB_STAT_CAN_ODA_SCHEMA:?DB_STAT_CAN_ODA_SCHEMA is not set}" \
     -v oda_table="${DB_STAT_CAN_ODA_TABLE:?DB_STAT_CAN_ODA_TABLE is not set}" \
-    -v pr="${DB_PROPERTY_REGISTRY_SCHEMA:?DB_PROPERTY_REGISTRY_SCHEMA is not set}" \
+    -v pr="${DB_PROPERTY_REGISTRY_SCHEMA:?DB_PROPERTY_REGISTRY_SCHEMA is not set}${REMOTE_SUFFIX}" \
     -v pr_table="${DB_PROPERTY_REGISTRY_TABLE:?DB_PROPERTY_REGISTRY_TABLE is not set}" \
     -v osm="${DB_OPENSTREETMAP_SCHEMA:?DB_OPENSTREETMAP_SCHEMA is not set}" \
     -v osm_addresses="${DB_OPENSTREETMAP_TABLE_ADDRESSES:?DB_OPENSTREETMAP_TABLE_ADDRESSES is not set}" \

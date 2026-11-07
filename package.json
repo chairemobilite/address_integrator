@@ -28,6 +28,8 @@
         "setup:propertyRegistry:test": "TEST_MODE=true yarn run setup:propertyRegistry",
         "replace:propertyRegistry": "bash backend/src/db/propertyRegistry/replaceFromDump.sh",
         "assign:propertyRegistry:unorganizedTerritories": "bash backend/src/db/propertyRegistry/assignUnorganizedTerritories.sh",
+        "link:propertyRegistry": "bash backend/src/db/propertyRegistry/remote.sh link",
+        "unlink:propertyRegistry": "bash backend/src/db/propertyRegistry/remote.sh unlink",
         "setup:quebecMunicipalities": "yarn workspace backend node dist/db/quebecMunicipalities/setup.js",
         "setup:quebecMunicipalities:test": "TEST_MODE=true yarn run setup:quebecMunicipalities",
         "import:quebecMunicipalities:boundaries": "bash backend/src/db/quebecMunicipalities/importBoundaries.sh",
