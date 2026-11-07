@@ -54,6 +54,12 @@ pub fn get_full_pr_street_names_view() -> String {
     qualified_table(get_schema(), "pr_street_names_by_municipality_code")
 }
 
+/// Get the full name of the view of the property registry units used by the address validation (see the
+/// `createUsedUnitsView` migration), the others being considered missing from the property registry
+pub fn get_full_pr_used_units_view() -> String {
+    qualified_table(get_schema(), "pr_used_units")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

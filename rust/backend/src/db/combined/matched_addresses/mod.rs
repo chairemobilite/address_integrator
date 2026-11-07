@@ -21,7 +21,7 @@ use crate::db::combined::missing_rqa_units::{missing_units, missing_units_text, 
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_street_names_view,
-    get_full_property_registry_table,
+    get_full_pr_used_units_view,
 };
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;

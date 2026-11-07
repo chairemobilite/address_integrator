@@ -184,9 +184,10 @@ pub(super) fn address_label(address: &PrAddress) -> String {
     }
 }
 
-/// Property registry addresses by municipality code: of the municipality, or of the municipalities of the units
-/// and current RQA addresses in the bounds, with the civic numbers of the units and RQA addresses in the bounds (the
-/// RQA addresses without property registry address are found with them, see `rqa_in_bounds`)
+/// Property registry addresses of the used units (see `get_full_pr_used_units_view`) by municipality code: of the
+/// municipality, or of the municipalities of the units and current RQA addresses in the bounds, with the civic numbers
+/// of the units and RQA addresses in the bounds (the RQA addresses without property registry address are found with
+/// them, see `rqa_in_bounds`)
 pub(in crate::db::combined) async fn pr_addresses(
     area: Area,
 ) -> Result<HashMap<i32, Vec<PrAddress>>> {
@@ -231,7 +232,7 @@ pub(in crate::db::combined) async fn pr_addresses(
         JOIN {units} p ON p.id_provinc = a.id_provinc
         WHERE p.geog IS NOT NULL AND a.address_street_name IS NOT NULL
         "#,
-        units = get_full_property_registry_table(),
+        units = get_full_pr_used_units_view(),
         addresses = get_full_pr_addresses_table(),
     );
     let query = sqlx::query(&sql);
@@ -332,8 +333,9 @@ fn row_range(row: &sqlx::postgres::PgRow) -> Option<CivicRange> {
         })
 }
 
-/// Units of the property registry addresses with a single civic number (not a range) at the civic numbers of the
-/// expanded ranges (see `expandable`) of the municipality, by short street name (upper case) and civic number
+/// Used units (see `get_full_pr_used_units_view`) of the property registry addresses with a single civic number (not a
+/// range) at the civic numbers of the expanded ranges (see `expandable`) of the municipality, by short street name
+/// (upper case) and civic number
 async fn single_civic_units(
     code: i32,
     ranges: &[Option<CivicRange>],
@@ -351,8 +353,10 @@ async fn single_civic_units(
     let rows: Vec<(String, i32, String)> = sqlx::query_as(&format!(
         "SELECT DISTINCT upper(address_street_name), address_civic_number_start, id_provinc FROM {} \
          WHERE code_int = $1 AND address_civic_number_end IS NULL AND address_street_name IS NOT NULL \
-         AND address_civic_number_start IN (SELECT unnest($2::int[]))",
-        get_full_pr_addresses_table()
+         AND address_civic_number_start IN (SELECT unnest($2::int[])) \
+         AND id_provinc IN (SELECT id_provinc FROM {} WHERE code_int = $1)",
+        get_full_pr_addresses_table(),
+        get_full_pr_used_units_view()
     ))
     .bind(code)
     .bind(&civics)
