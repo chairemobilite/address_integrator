@@ -5,6 +5,7 @@ import AddressDecisionMenu, { type AddressAction, savedDecision } from './Addres
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 import AttributesTable from './AttributesTable.js';
+import RangeCandidates, { RANGE_WARNINGS, type RangeCandidate } from './RangeCandidates.js';
 import {
     rowValue,
     SOURCE_ABBREVIATIONS,
@@ -44,6 +45,12 @@ export type MatchedAddress = OsmAddressStatus & {
     unites_manquantes_rqa?: string | null;
     /** Distance between the RQA and property registry points, in meters */
     distance_rqa_m?: number | null;
+    /** Label on the map, e.g. the civic number range `7 à 19` */
+    etiquette?: string;
+    /** Civic numbers of a property registry range missing in the RQA, to keep by hand */
+    candidats?: RangeCandidate[];
+    /** Why a property registry range is not handled (see `RANGE_WARNINGS`) */
+    avertissement_plage?: string | null;
 };
 
 /** Row of a source of the matched address, as returned by `addresses.matchedAttributes` */
@@ -143,11 +150,13 @@ const MatchedAddressAttributes = ({
     const canAcceptOsm =
         address.combinee &&
         !!address.osm_id &&
+        address.decision !== 'keep' &&
         (address.osm === 'a_corriger' || address.decision === 'accept_osm');
     return (
         <div className="matched-address">
             <h3>
-                {address.numero} {street} {postalCodes.get('')}
+                {address.raison === 'range' ? address.etiquette : address.numero} {street}{' '}
+                {postalCodes.get('')}
             </h3>
             {address.unites && (
                 <details open>
@@ -165,6 +174,9 @@ const MatchedAddressAttributes = ({
                 </details>
             )}
             {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
+            {address.combinee && address.decision === 'keep' && (
+                <p>Conservée à la main dans une plage PR : absente du RQA, signalée au RQA</p>
+            )}
             {address.combinee && osmStatusText(address) && <p>OSM : {osmStatusText(address)}</p>}
             {canAcceptOsm && (
                 <AddressDecisionMenu
@@ -199,33 +211,49 @@ const MatchedAddressAttributes = ({
                                 ` (absentes du RQA : ${address.unites_manquantes_rqa})`}
                         </p>
                     )}
-                    <AddressDecisionMenu
-                        address={{
-                            source: 'pr',
-                            id_provinc: address.id_provinc,
-                            numero: address.numero,
-                            odonyme: address.odonyme,
-                        }}
-                        title="Que faire de cette adresse ?"
-                        actions={
-                            address.unites_manquantes_rqa
-                                ? ['ignore', 'postpone', 'report']
-                                : ['ignore', 'postpone']
-                        }
-                        saved={savedDecision(
-                            address.decision,
-                            address.signalee,
-                            address.raison_decision
-                        )}
-                        onChange={(saved) =>
-                            onDecision({
-                                decision: saved?.action ?? null,
-                                signalee: saved?.report ?? false,
-                                raison_decision: saved?.reason ?? null,
-                            })
-                        }
-                        onError={onError}
-                    />
+                    {address.avertissement_plage && (
+                        <p className="warning">
+                            {RANGE_WARNINGS[address.avertissement_plage] ??
+                                address.avertissement_plage}
+                        </p>
+                    )}
+                    {address.raison === 'range' ? (
+                        <RangeCandidates
+                            idProvinc={address.id_provinc}
+                            street={address.odonyme}
+                            candidates={address.candidats ?? []}
+                            onChange={() => onDecision()}
+                            onError={onError}
+                        />
+                    ) : (
+                        <AddressDecisionMenu
+                            address={{
+                                source: 'pr',
+                                id_provinc: address.id_provinc,
+                                numero: address.numero,
+                                odonyme: address.odonyme,
+                            }}
+                            title="Que faire de cette adresse ?"
+                            actions={
+                                address.unites_manquantes_rqa
+                                    ? ['ignore', 'postpone', 'report']
+                                    : ['ignore', 'postpone']
+                            }
+                            saved={savedDecision(
+                                address.decision,
+                                address.signalee,
+                                address.raison_decision
+                            )}
+                            onChange={(saved) =>
+                                onDecision({
+                                    decision: saved?.action ?? null,
+                                    signalee: saved?.report ?? false,
+                                    raison_decision: saved?.reason ?? null,
+                                })
+                            }
+                            onError={onError}
+                        />
+                    )}
                 </>
             )}
             {sources?.street && (

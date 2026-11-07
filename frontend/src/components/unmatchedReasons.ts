@@ -4,4 +4,5 @@ export const UNMATCHED_REASONS: Record<string, string> = {
     not_simple: 'Suffixe, unité ou plage',
     not_in_rqa: 'Absente du RQA',
     invalid_suffix: 'Suffixe RQA à valider',
+    range: 'Plage PR : numéros absents du RQA',
 };

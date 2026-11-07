@@ -5,7 +5,14 @@ import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
 import { request } from '../socket.js';
 
 /** Decision on a source address (`AddressAction` in rust/backend/src/db/combined/address_decisions.rs) */
-export type AddressAction = 'ignore' | 'postpone' | 'unit' | 'suffix' | 'accept_osm' | 'report';
+export type AddressAction =
+    | 'ignore'
+    | 'postpone'
+    | 'unit'
+    | 'suffix'
+    | 'accept_osm'
+    | 'keep'
+    | 'report';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
 export type DecidedAddress =
@@ -21,6 +28,7 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     suffix: 'Mettre dans le suffixe',
     accept_osm:
         'Point OSM correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
+    keep: 'Conservée dans une plage PR (absente du RQA, signalée au RQA)',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
 };
 

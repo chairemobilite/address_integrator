@@ -105,6 +105,15 @@ body,
     color: var(--wa-color-danger-on-quiet, #b00020);
 }
 
+.warning {
+    color: var(--wa-color-warning-on-quiet, #8a5a00);
+}
+
+/* One civic number to keep per line */
+.range-candidate {
+    display: block;
+}
+
 /* Scrolls horizontally when the side panel is too narrow for all the columns */
 .street-components {
     margin-bottom: 0.75rem;
