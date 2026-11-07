@@ -7,8 +7,8 @@
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::{json, Value};
-use shared::types::address_validation::distance_m;
 use shared::types::address_validation::pr_matricule;
+use shared::types::address_validation::{distance_m, distance_meters};
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 
@@ -37,8 +37,8 @@ mod rqa;
 
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
-    accepted_cities, in_buildings_with_entrance, osm_addresses, osm_match, osm_tag_differences,
-    postal_city_names, with_distance, OsmDistance, OsmMatch, CHECK_POSTCODES,
+    accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
+    osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmMatch, CHECK_POSTCODES,
     MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
@@ -87,6 +87,12 @@ enum Unmatched {
     /// RQA civic suffix neither a letter, a fraction nor a number (e.g. B6), to put in the unit or the suffix by
     /// hand (see `corrected_units`)
     InvalidSuffix,
+    /// Its point is closer to another OSM street, while the point of its RQA address is closest to its street: the
+    /// point of the property registry unit is on the wrong lot (see `closest_street_keys`)
+    PrOnOtherStreet,
+    /// The point of its RQA address is closer to another OSM street, while its point is closest to its street: the
+    /// RQA point is on the wrong lot, to report to the RQA
+    RqaOnOtherStreet,
     /// Civic numbers of a plain property registry range (see `expand_ranges`) missing in the RQA, to keep by hand
     /// (see `RangeSummary`)
     Range,
@@ -191,6 +197,41 @@ impl<'a> RangeSummary<'a> {
             json!(self.suffix_or_unit.then_some("suffixe_unite"));
         Some(feature)
     }
+}
+
+/// Smallest distance, in metres, between the property registry and RQA points of an address for one of them to be on
+/// the wrong lot (see `Unmatched::PrOnOtherStreet`): closer, both are on the same lot, only on each side of the line
+/// halfway between two streets (e.g. near a corner, 4 to 8 m apart in Grosse-Île)
+const MIN_WRONG_LOT_DISTANCE_M: f64 = 10.0;
+
+/// Key of a point in a map, its coordinates being floats
+fn point_key((lon, lat): (f64, f64)) -> (u64, u64) {
+    (lon.to_bits(), lat.to_bits())
+}
+
+/// Street key of the name (without discriminator, as an OSM `name`) of the closest named OSM street to each point
+/// (see `point_key`), none for a point without OSM street
+async fn closest_street_keys(
+    code: i32,
+    points: impl Iterator<Item = (f64, f64)>,
+) -> Result<HashMap<(u64, u64), String>> {
+    let mut points: Vec<(f64, f64)> = points.collect();
+    points.sort_by_key(|&point| point_key(point));
+    points.dedup_by_key(|point| point_key(*point));
+    let names = closest_street_names(code, &points).await?;
+    // Parsing a street name is costly: one key per distinct name
+    let mut keys: HashMap<String, String> = HashMap::new();
+    Ok(points
+        .iter()
+        .zip(names)
+        .filter_map(|(&point, name)| {
+            let key = keys
+                .entry(name?)
+                .or_insert_with_key(|name| street_key(name, code))
+                .clone();
+            Some((point_key(point), key))
+        })
+        .collect())
 }
 
 /// (Street key, civic number) of the RQA addresses with an invalid civic suffix to validate
@@ -329,6 +370,15 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             .map(|name| (street_key(name, code), name))
             .collect();
         let decisions = get_pr_address_decisions(code).await?;
+        let closest_streets = closest_street_keys(
+            code,
+            addresses
+                .iter()
+                .filter(|address| address.in_bounds)
+                .map(|address| (address.lon, address.lat))
+                .chain(rqa_points.values().copied()),
+        )
+        .await?;
         // Feature of a property registry address not combined, with why (see `Unmatched`) and its decision
         let unmatched_feature = |address: &PrAddress, name_keys: &[String], reason: Unmatched| {
             let decision = decisions.get(&(
@@ -460,6 +510,30 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                         (key, in_dgeq == Some(true))
                     }
                 };
+            // One of the property registry and RQA points closest to the street of the address, the other one
+            // closer to another street: on the wrong lot
+            let base = base_keys.get(&key).unwrap_or(&key);
+            let on_street = |point: (f64, f64)| {
+                closest_streets
+                    .get(&point_key(point))
+                    .map(|street| street == base)
+            };
+            let wrong_point = rqa_points
+                .get(&(key.clone(), address.civic))
+                .filter(|&&(lon, lat)| {
+                    distance_meters(address.lat, address.lon, lat, lon) > MIN_WRONG_LOT_DISTANCE_M
+                })
+                .and_then(|&rqa_point| {
+                    match (on_street((address.lon, address.lat)), on_street(rqa_point)) {
+                        (Some(false), Some(true)) => Some(Unmatched::PrOnOtherStreet),
+                        (Some(true), Some(false)) => Some(Unmatched::RqaOnOtherStreet),
+                        _ => None,
+                    }
+                });
+            if let Some(reason) = wrong_point {
+                features.push(unmatched_feature(address, name_keys, reason));
+                continue;
+            }
             let rqa_name = names_by_key.get(&key);
             let horizontal = horizontal_units.get(&(key.clone(), address.civic));
             let found = osm.by_key.get(&(key.clone(), address.civic));
