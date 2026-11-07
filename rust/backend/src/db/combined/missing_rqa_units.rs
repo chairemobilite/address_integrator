@@ -1,7 +1,8 @@
 //! Units of the property registry missing in the RQA: the units in the numeric civic letters of a property
 //! registry address (e.g. 38-1 - 38-3 Chemin Park, units 1 to 3 of 38, see `pr_letter_units`) which are not
 //! units of the RQA addresses with this civic number on the same street. They are only exported to report to the
-//! RQA when the property registry address is reported by hand (see `address_decisions`); no address is created.
+//! RQA when the property registry address is reported by hand (see `address_decisions`); those in OSM are combined
+//! (see `get_matched_addresses_geojson`).
 
 use anyhow::Result;
 use serde_json::{json, Value};

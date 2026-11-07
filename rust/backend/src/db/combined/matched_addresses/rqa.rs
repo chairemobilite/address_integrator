@@ -81,7 +81,7 @@ pub(in crate::db::combined) fn all_units(
 }
 
 /// Unit numbers in numeric order, then the others in alphabetical order, without duplicates
-fn sort_units(units: &mut Vec<String>) {
+pub(super) fn sort_units(units: &mut Vec<String>) {
     units.sort_by_key(|unit| (unit.parse::<u32>().map_err(|_| unit.clone()), unit.clone()));
     units.dedup();
 }

@@ -43,6 +43,7 @@ use osm::{
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
+use rqa::sort_units;
 use rqa::with_matricule_keys;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 
@@ -51,7 +52,8 @@ pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 pub(super) struct KeyedAddress {
     pub(super) keys: Vec<String>,
     pub(super) civic: i32,
-    /// No civic suffix, no unit and no civic number range
+    /// No civic suffix, no unit and no civic number range; for the property registry, the units in the numeric civic
+    /// letters of a single civic number are simple (see `pr_letter_units`)
     pub(super) simple: bool,
 }
 
@@ -239,7 +241,9 @@ fn match_address(
 /// Addresses of the property registry units in the bounds (west, south, east, north), as a GeoJSON
 /// FeatureCollection of the unit points with `combinee`. The matched simple addresses have the civic number, the
 /// RQA street name, the corrected (homogenized) name of its combined street (`rue`), the RQA units at this
-/// civic number at the same point (`unites`, comma separated, combined on the property registry point; a unit
+/// civic number at the same point, with the property registry units in the numeric civic letters missing in the RQA
+/// but in OSM, OSM being the source of truth (`unites`, comma separated, combined on the property registry point;
+/// the property registry units missing in the RQA in `unites_manquantes_rqa`, reported with `signalee`; a unit
 /// with its own point, `Étalement Horizontal`, is a combined address on its RQA point), the municipality `code`, `dgeq`, `logements`
 /// (whether the unit has dwellings) and the distance to the RQA point in meters (`distance_rqa_m`). The others
 /// have the civic number, the property registry street name, the RQA street name with this civic number on
@@ -457,8 +461,27 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     }
                 };
             let rqa_name = names_by_key.get(&key);
-            let units = rqa_units.get(&(key.clone(), address.civic));
             let horizontal = horizontal_units.get(&(key.clone(), address.civic));
+            let found = osm.by_key.get(&(key.clone(), address.civic));
+            // Units of the property registry address missing in the RQA, to report; those in OSM are combined,
+            // OSM being the source of truth
+            let missing = missing_units(
+                &address.letter_units,
+                all_units(&rqa_units, &horizontal_units, &(key.clone(), address.civic)).as_ref(),
+            );
+            let osm_units = missing.iter().filter(|unit| {
+                found.is_some_and(|found| found.iter().any(|osm| osm.unit.as_ref() == Some(*unit)))
+            });
+            let mut units: Vec<String> = rqa_units
+                .get(&(key.clone(), address.civic))
+                .into_iter()
+                .flatten()
+                .chain(osm_units)
+                .cloned()
+                .collect();
+            sort_units(&mut units);
+            let units = (!units.is_empty()).then_some(units);
+            let units = units.as_ref();
             // The DGEQ has the units of a building as distinct addresses
             let in_dgeq = in_dgeq
                 || (units.is_some() || horizontal.is_some()) && {
@@ -479,7 +502,6 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 address.civic,
                 address.street_name.clone(),
             ));
-            let found = osm.by_key.get(&(key.clone(), address.civic));
             // The OSM address accepted by hand (its property registry point is to correct), while it still has
             // the address
             let accepted = decision
@@ -557,6 +579,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "odonyme": rqa_name,
                     "rue": rqa_name.and_then(|name| corrected.get(*name)),
                     "unites": units.map(|units| units.join(", ")),
+                    "unites_manquantes_rqa": (!missing.is_empty())
+                        .then(|| missing_units_text(address.letter_units.len(), &missing)),
+                    "signalee": decision.is_some_and(|d| d.report),
                     "distance_rqa_m": distance,
                     "id_provinc": address.id_provinc,
                     "dgeq": in_dgeq,

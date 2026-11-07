@@ -183,6 +183,8 @@ pub(in crate::db::combined) async fn pr_addresses(
             a.address_civic_letter_end AS letter_end,
             a.address_civic_letter_start IS NULL AND a.address_civic_letter_end IS NULL
                 AND a.address_app_number IS NULL AS plain,
+            a.address_app_number IS NULL AND (a.address_civic_number_end IS NULL
+                OR a.address_civic_number_end = a.address_civic_number_start) AS single_civic,
             COALESCE(p.building_flats, 0) > 0 AS has_flats,
             ST_X(p.geog::geometry) AS lon, ST_Y(p.geog::geometry) AS lat,
             {in_bounds} AS in_bounds
@@ -230,6 +232,19 @@ pub(in crate::db::combined) async fn pr_addresses(
         for (row, range) in rows.iter().zip(ranges) {
             let id: String = row.get("id_provinc");
             let short_name: String = row.get("short_name");
+            let suffix = row
+                .get::<Option<String>, _>("letter_start")
+                .filter(|letter| letter.parse::<u32>().is_err());
+            let letter_units = pr_letter_units(
+                row.get("civic"),
+                row.get("letter_start"),
+                row.get("civic_end"),
+                row.get("letter_end"),
+            );
+            // The units in the numeric civic letters of a single civic number are combined with the RQA and OSM
+            // units at this civic number (see `get_matched_addresses_geojson`)
+            let simple = row.get("simple")
+                || (row.get("single_civic") && suffix.is_none() && !letter_units.is_empty());
             // Civic numbers of the range of other units on the same street
             let other_unit_civics: Vec<i32> = range
                 .filter(expandable)
@@ -249,16 +264,9 @@ pub(in crate::db::combined) async fn pr_addresses(
                     id_provinc: id.clone(),
                     street_name: (*name).clone(),
                     civic: row.get("civic"),
-                    simple: row.get("simple"),
-                    suffix: row
-                        .get::<Option<String>, _>("letter_start")
-                        .filter(|letter| letter.parse::<u32>().is_err()),
-                    letter_units: pr_letter_units(
-                        row.get("civic"),
-                        row.get("letter_start"),
-                        row.get("civic_end"),
-                        row.get("letter_end"),
-                    ),
+                    simple,
+                    suffix: suffix.clone(),
+                    letter_units: letter_units.clone(),
                     has_flats: row.get("has_flats"),
                     lon: row.get("lon"),
                     lat: row.get("lat"),
