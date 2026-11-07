@@ -152,6 +152,19 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
 };
 
 /**
+ * Whether the OSM address of a combined address farther than the tolerance of its point can be accepted (see
+ * `AddressAction::AcceptOsm`): it can be the right point, the property registry point being then wrong
+ * @param address Address of the address validation
+ * @returns Whether the `accept_osm` decision is offered, or saved
+ */
+const canAcceptOsm = (address: MatchedAddress): boolean =>
+    address.combinee &&
+    !!address.id_provinc &&
+    !!address.osm_id &&
+    address.decision !== 'keep' &&
+    (address.osm === 'a_corriger' || address.decision === 'accept_osm');
+
+/**
  * Correction of a RQA row to validate or report (see `corrected_units` in rust/backend)
  * @param row RQA source row
  * @returns `invalid` for a civic suffix to validate (e.g. B6), `unit` for a numeric civic suffix moved to the unit,
@@ -212,13 +225,31 @@ const MatchedAddressAttributes = ({
     const others = samePoint.filter((other) => !combined.includes(other));
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
-    // The OSM address farther than the tolerance of the combined point can be the right point: the property registry point is then wrong
-    const canAcceptOsm =
-        address.combinee &&
-        !!address.id_provinc &&
-        !!address.osm_id &&
-        address.decision !== 'keep' &&
-        (address.osm === 'a_corriger' || address.decision === 'accept_osm');
+    // Menu of the decision accepting the OSM address of a combined address of the point: the clicked one gets the
+    // saved decision back, the others are loaded again
+    const acceptOsmMenu = (combinedAddress: MatchedAddress) => (
+        <AddressDecisionMenu
+            address={{
+                source: 'pr',
+                id_provinc: combinedAddress.id_provinc,
+                numero: combinedAddress.numero,
+                odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
+            }}
+            title={`Le point OSM du ${combinedAddress.numero} est-il le bon ?`}
+            actions={['accept_osm']}
+            saved={savedDecision(combinedAddress.decision, false, combinedAddress.raison_decision)}
+            acceptedOsmId={combinedAddress.osm_accepte ?? combinedAddress.osm_id}
+            onChange={(saved) =>
+                combinedAddress === address
+                    ? onDecision({
+                          decision: saved?.action ?? null,
+                          raison_decision: saved?.reason ?? null,
+                      })
+                    : onDecision()
+            }
+            onError={onError}
+        />
+    );
     return (
         <div className="matched-address">
             <h3>
@@ -278,6 +309,7 @@ const MatchedAddressAttributes = ({
                         .map((other) => (
                             <li key={`${other.id_provinc} ${other.numero}`}>
                                 OSM {other.numero} : {osmStatusText(other)}
+                                {canAcceptOsm(other) && acceptOsmMenu(other)}
                             </li>
                         ))}
                 </ul>
@@ -339,27 +371,7 @@ const MatchedAddressAttributes = ({
                     onError={onError}
                 />
             )}
-            {canAcceptOsm && (
-                <AddressDecisionMenu
-                    address={{
-                        source: 'pr',
-                        id_provinc: address.id_provinc,
-                        numero: address.numero,
-                        odonyme: address.odonyme_pr ?? address.odonyme,
-                    }}
-                    title="Le point OSM est-il le bon ?"
-                    actions={['accept_osm']}
-                    saved={savedDecision(address.decision, false, address.raison_decision)}
-                    acceptedOsmId={address.osm_accepte ?? address.osm_id}
-                    onChange={(saved) =>
-                        onDecision({
-                            decision: saved?.action ?? null,
-                            raison_decision: saved?.reason ?? null,
-                        })
-                    }
-                    onError={onError}
-                />
-            )}
+            {combined.length === 1 && canAcceptOsm(address) && acceptOsmMenu(address)}
             {!address.combinee && (
                 <>
                     <p>
