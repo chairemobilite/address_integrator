@@ -41,9 +41,38 @@ pub(in crate::db::combined) struct PrAddress {
     /// Civic numbers of its range that are the civic number of another unit on the same street (e.g. 471 of a
     /// neighbouring lot in 469 à 473): not expanded
     other_unit_civics: Vec<i32>,
+    /// Id of the RQA address accepted without property registry address (see `AddressAction::AcceptWithoutPr`),
+    /// in place of a property registry address at its RQA point; none for a property registry address
+    pub(super) rqa_id: Option<String>,
 }
 
 impl PrAddress {
+    /// Address of a RQA address accepted without property registry address (see `rqa_id`), combined like a simple
+    /// property registry address at its RQA point, on its RQA street name
+    pub(super) fn from_rqa(
+        id: &str,
+        civic: i32,
+        street_name: &str,
+        (lon, lat): (f64, f64),
+    ) -> Self {
+        PrAddress {
+            id_provinc: String::new(),
+            street_name: street_name.to_string(),
+            civic,
+            simple: true,
+            letter_units: vec![],
+            suffix: None,
+            // Unknown without property registry unit: not shown as an address without dwellings
+            has_flats: true,
+            lon,
+            lat,
+            in_bounds: true,
+            range: None,
+            other_unit_civics: vec![],
+            rqa_id: Some(id.to_string()),
+        }
+    }
+
     /// Range of a civic number of an expanded range (see `expand_ranges`), none for another address
     pub(super) fn expanded_range(&self) -> Option<CivicRange> {
         self.range.filter(|_| self.simple)
@@ -70,6 +99,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
             plain: true,
         }),
         other_unit_civics: vec![],
+        rqa_id: None,
     }
 }
 
@@ -281,6 +311,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                     in_bounds: row.get("in_bounds"),
                     range,
                     other_unit_civics: other_unit_civics.clone(),
+                    rqa_id: None,
                 });
             }
         }
@@ -432,6 +463,7 @@ mod tests {
                 in_bounds: true,
                 range,
                 other_unit_civics: vec![],
+                rqa_id: None,
             };
             assert_eq!(address_label(&address), expected, "{name}");
         }
@@ -483,6 +515,7 @@ mod tests {
                 in_bounds: true,
                 range,
                 other_unit_civics,
+                rqa_id: None,
             };
             let expanded = expand_ranges(vec![address]);
             let civics: Vec<i32> = expanded.iter().map(|address| address.civic).collect();

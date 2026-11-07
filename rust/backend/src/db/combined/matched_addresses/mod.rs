@@ -45,7 +45,7 @@ use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::with_matricule_keys;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
-use rqa::{rqa_in_bounds, sort_units};
+use rqa::{rqa_in_bounds, sort_units, RqaInBounds};
 
 /// Address of a source with the street keys it can match
 #[derive(Debug, Clone)]
@@ -214,6 +214,20 @@ enum WrongLot {
     Rqa,
 }
 
+/// Action of the decision on a RQA address accepted without property registry address (see
+/// `AddressAction::AcceptWithoutPr`)
+const ACCEPT_WITHOUT_PR: &str = "accept_without_pr";
+
+/// Point of a combined address on the map: the point of its property registry unit, or the point of its OSM address
+/// for a RQA address accepted without property registry address (OSM replaces the RQA points, not corrected), else
+/// its RQA point
+fn point_of(address: &PrAddress, in_osm: Option<OsmDistance>) -> [f64; 2] {
+    match in_osm {
+        Some((osm, _)) if address.rqa_id.is_some() => [osm.lon, osm.lat],
+        _ => [address.lon, address.lat],
+    }
+}
+
 /// Key of a point in a map, its coordinates being floats
 fn point_key((lon, lat): (f64, f64)) -> (u64, u64) {
     (lon.to_bits(), lat.to_bits())
@@ -322,14 +336,36 @@ fn match_address(
 /// An address whose property registry point is on the wrong lot (see `WrongLot`) is not combined (see
 /// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
 /// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
+/// A RQA address accepted without property registry address (`identifiant_unique_adresse`, see
+/// `PrAddress::from_rqa`) is in OSM on its point at any distance, and on the map at its OSM point (see `point_of`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
-        let addresses = expand_ranges(addresses);
+        let mut addresses = expand_ranges(addresses);
+        // The RQA addresses of the view accepted without property registry address are combined like property
+        // registry addresses at their RQA point, the others without property registry address are not combined
+        let (accepted, rqa_view): (Vec<RqaInBounds>, Vec<RqaInBounds>) =
+            rqa_in_bounds(code, bounds)
+                .await?
+                .into_iter()
+                .partition(|rqa| rqa.decision.as_deref() == Some(ACCEPT_WITHOUT_PR));
+        addresses.extend(
+            accepted
+                .iter()
+                .map(|rqa| PrAddress::from_rqa(&rqa.id, rqa.civic, &rqa.name, (rqa.lon, rqa.lat))),
+        );
         let (mut pr, name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
             .iter()
             .zip(pr_keys(code, &addresses).await?)
             .map(|(address, (keys, name_keys))| {
+                // A RQA address on the key of its RQA street name, not a property registry one
+                let (keys, name_keys) = match address.rqa_id {
+                    Some(_) => {
+                        let key = vec![street_key(&address.street_name, code)];
+                        (key.clone(), key)
+                    }
+                    None => (keys, name_keys),
+                };
                 let keyed = KeyedAddress {
                     keys,
                     civic: address.civic,
@@ -623,9 +659,14 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     range.start,
                 ))
             });
-            // On the point within `MAX_OSM_DISTANCE_M`, or accepted by hand
+            // On the point within `MAX_OSM_DISTANCE_M`, or accepted by hand. A RQA address accepted without property
+            // registry address is on its OSM point at any distance: the RQA points are not corrected, OSM replaces
+            // them (the tolerance is between the property registry and OSM, both corrected)
             let on_point = |(_, distance): OsmDistance| {
-                accepted.is_some() || range_on_point || distance <= MAX_OSM_DISTANCE_M
+                accepted.is_some()
+                    || range_on_point
+                    || address.rqa_id.is_some()
+                    || distance <= MAX_OSM_DISTANCE_M
             };
             // Not accepted on another section: its OSM street has another discriminator in its
             // `official_name`, to check before adding the address again
@@ -681,8 +722,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "unites_manquantes_rqa": (!missing.is_empty())
                         .then(|| missing_units_text(address.letter_units.len(), &missing)),
                     "signalee": decision.is_some_and(|d| d.report),
-                    "distance_rqa_m": distance,
-                    "id_provinc": address.id_provinc,
+                    "distance_rqa_m": distance.filter(|_| address.rqa_id.is_none()),
+                    "id_provinc": address.rqa_id.is_none().then_some(&address.id_provinc),
+                    "identifiant_unique_adresse": address.rqa_id,
                     "dgeq": in_dgeq,
                     "logements": address.has_flats,
                     "osm": osm_status,
@@ -704,7 +746,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                     "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                 },
-                "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
+                "geometry": { "type": "Point", "coordinates": point_of(address, in_osm) },
             }));
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {
@@ -726,7 +768,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 }));
             }
         }
-        features.extend(rqa_without_pr(code, bounds, &addresses, &pr, &name_keys).await?);
+        features.extend(rqa_without_pr(code, rqa_view, &addresses, &pr, &name_keys));
         for summary in ranges {
             features.extend(summary.feature(&unmatched_feature));
         }
@@ -748,17 +790,19 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
 /// registry unit with this civic number linked by their matricule, at their RQA point (see `Unmatched::NotInPr`):
 /// with their RQA id (`identifiant_unique_adresse`), label (with suffix and unit), RQA street name and decision
 ///
+/// * `rqa_view` - Current RQA addresses of the municipality in the bounds, except those accepted without property
+///   registry address (see `rqa_in_bounds`)
 /// * `addresses` - Property registry addresses of the municipality with the civic numbers in the bounds, of the
 ///   units and of the RQA addresses (see `pr_addresses`)
 /// * `pr` - Street keys of `addresses`
 /// * `name_keys` - Keys of the street names of `addresses`
-async fn rqa_without_pr(
+fn rqa_without_pr(
     code: i32,
-    bounds: [f64; 4],
+    rqa_view: Vec<RqaInBounds>,
     addresses: &[PrAddress],
     pr: &[KeyedAddress],
     name_keys: &[Vec<String>],
-) -> Result<Vec<Value>> {
+) -> Vec<Value> {
     let in_pr: HashSet<(&String, i32)> = pr
         .iter()
         .zip(name_keys)
@@ -771,7 +815,7 @@ async fn rqa_without_pr(
     // Parsing a street name is costly: one key per distinct name
     let mut keys: HashMap<String, String> = HashMap::new();
     let mut features = Vec::new();
-    for rqa in rqa_in_bounds(code, bounds).await? {
+    for rqa in rqa_view {
         let key = keys
             .entry(rqa.name.clone())
             .or_insert_with_key(|name| street_key(name, code));
@@ -801,7 +845,7 @@ async fn rqa_without_pr(
             "geometry": { "type": "Point", "coordinates": [rqa.lon, rqa.lat] },
         }));
     }
-    Ok(features)
+    features
 }
 
 /// Corrected (homogenized) name of the combined streets of the municipality by their RQA name, and the RQA

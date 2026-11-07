@@ -41,6 +41,9 @@ pub enum AddressAction {
     /// `matched_addresses::Unmatched::PrOnOtherStreet`) is on the right point, the point of its unit is to correct in
     /// the corrected property registry of the Chaire Mobilité
     AcceptRqa,
+    /// A RQA address without property registry address is combined at its RQA point, without the property registry
+    /// as source (see `matched_addresses::PrAddress::from_rqa`)
+    AcceptWithoutPr,
     /// Correction to report to the RQA (`report` column of the decisions table), kept with the other action
     Report,
 }
