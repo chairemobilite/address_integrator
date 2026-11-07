@@ -1,5 +1,7 @@
 import type { Feature, FeatureCollection } from 'geojson';
 
+import { worstOsmStatus } from './osmAddressStatus.js';
+
 /** Properties identifying an address of the address validation on the map: its unit, civic number, label and
  * whether it is combined */
 const ADDRESS_KEYS = ['id_provinc', 'numero', 'etiquette', 'combinee'];
@@ -58,31 +60,36 @@ export const combinedOnPoint = <T extends { combinee: boolean }>(
 };
 
 /**
- * Addresses with the label of their point (`etiquette_point`): the labels (`etiquette`) of all the addresses on the
- * point, in numeric order, e.g. `35, 37` for the civic numbers of a property registry range on the point of its unit
+ * Addresses with the properties of their point, for the addresses sharing a point (e.g. the civic numbers of a
+ * property registry range on the point of its unit): its label (`etiquette_point`), the labels (`etiquette`) of all
+ * its addresses in numeric order (e.g. `35, 37`), and its OSM status (`osm_point`), the worst one of its addresses
+ * (see `OSM_STATUS_SEVERITY`), so that an address to correct is not hidden under another one
  * @param addresses Address points
- * @returns The addresses with `etiquette_point`
+ * @returns The addresses with `etiquette_point` and `osm_point`
  */
-export const withPointLabels = (addresses: FeatureCollection): FeatureCollection => {
+export const withPointProperties = (addresses: FeatureCollection): FeatureCollection => {
     const key = (feature: Feature) =>
         feature.geometry.type === 'Point' ? feature.geometry.coordinates.join(',') : '';
-    const labels = new Map<string, string[]>();
+    const byPoint = new Map<string, Feature[]>();
     for (const feature of addresses.features) {
-        labels.set(key(feature), [
-            ...(labels.get(key(feature)) ?? []),
-            String(feature.properties?.etiquette),
-        ]);
+        byPoint.set(key(feature), [...(byPoint.get(key(feature)) ?? []), feature]);
     }
     return {
         ...addresses,
-        features: addresses.features.map((feature) => ({
-            ...feature,
-            properties: {
-                ...feature.properties,
-                etiquette_point: [...new Set(labels.get(key(feature)))]
-                    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-                    .join(', '),
-            },
-        })),
+        features: addresses.features.map((feature) => {
+            const onPoint = byPoint.get(key(feature)) ?? [];
+            return {
+                ...feature,
+                properties: {
+                    ...feature.properties,
+                    etiquette_point: [
+                        ...new Set(onPoint.map((f) => String(f.properties?.etiquette))),
+                    ]
+                        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+                        .join(', '),
+                    osm_point: worstOsmStatus(onPoint.map((f) => f.properties?.osm)),
+                },
+            };
+        }),
     };
 };

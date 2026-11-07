@@ -54,6 +54,25 @@ export const OSM_STATUS_COLORS = {
     doublon_osm: '#c62828',
 };
 
+/** OSM statuses from the worst one: to correct in OSM first, then to check, to complete, to add, and in OSM */
+export const OSM_STATUS_SEVERITY: NonNullable<OsmAddressStatus['osm']>[] = [
+    'doublon_osm',
+    'a_corriger',
+    'autre_section',
+    'a_completer',
+    'absente',
+    'rue_a_valider',
+    'presente',
+];
+
+/**
+ * Worst OSM status of addresses (see `OSM_STATUS_SEVERITY`)
+ * @param statuses OSM statuses, undefined for an address without status
+ * @returns The worst status, undefined when none
+ */
+export const worstOsmStatus = (statuses: unknown[]): OsmAddressStatus['osm'] =>
+    OSM_STATUS_SEVERITY.find((status) => statuses.includes(status));
+
 /** Fill opacity of the points already in OSM on the point, faded so the addresses to add or correct stand out */
 export const PRESENT_FILL_OPACITY = 0.2;
 /** Outline width in pixels of the points already in OSM on the point, wider than the others to show the confirmation */

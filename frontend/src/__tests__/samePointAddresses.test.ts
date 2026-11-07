@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 import {
     combinedOnPoint,
     samePointAddresses,
-    withPointLabels,
+    withPointProperties,
 } from '../components/samePointAddresses.js';
 
 /** Address of the unit 1 with this civic number, combined or not, at these coordinates */
@@ -46,17 +46,41 @@ describe('combinedOnPoint', () => {
     });
 });
 
-describe('withPointLabels', () => {
+describe('withPointProperties', () => {
+    /** Address with this civic number and OSM status, on the first point or at these coordinates */
+    const withStatus = (numero: number, osm?: string, coordinates?: number[]): Feature => {
+        const feature = address(numero, true, coordinates);
+        return { ...feature, properties: { ...feature.properties, osm } };
+    };
     test.each([
-        ['range on one point', [address(37), address(35)], ['35, 37', '35, 37']],
-        ['distinct points', [address(35), address(37, true, [-61.6, 47.6])], ['35', '37']],
-        ['same label twice', [address(9), address(9)], ['9', '9']],
-        ['numeric order', [address(10), address(9)], ['9, 10', '9, 10']],
-    ])('%s', (_, features, expected) => {
-        expect(
-            withPointLabels({ type: 'FeatureCollection', features }).features.map(
-                ({ properties }) => properties?.etiquette_point
-            )
-        ).toEqual(expected);
+        [
+            'range on one point',
+            [withStatus(37, 'presente'), withStatus(35, 'presente')],
+            ['35, 37', '35, 37'],
+            ['presente', 'presente'],
+        ],
+        [
+            'worst status of the point',
+            [withStatus(47, 'a_corriger'), withStatus(51, 'doublon_osm')],
+            ['47, 51', '47, 51'],
+            ['doublon_osm', 'doublon_osm'],
+        ],
+        [
+            'distinct points',
+            [withStatus(35, 'presente'), withStatus(37, 'absente', [-61.6, 47.6])],
+            ['35', '37'],
+            ['presente', 'absente'],
+        ],
+        ['same label twice', [withStatus(9), withStatus(9)], ['9', '9'], [undefined, undefined]],
+        [
+            'numeric order',
+            [withStatus(10, 'presente'), withStatus(9, 'a_completer')],
+            ['9, 10', '9, 10'],
+            ['a_completer', 'a_completer'],
+        ],
+    ])('%s', (_, features, labels, statuses) => {
+        const points = withPointProperties({ type: 'FeatureCollection', features }).features;
+        expect(points.map(({ properties }) => properties?.etiquette_point)).toEqual(labels);
+        expect(points.map(({ properties }) => properties?.osm_point)).toEqual(statuses);
     });
 });

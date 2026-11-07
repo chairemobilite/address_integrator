@@ -11,7 +11,7 @@ import {
     PRESENT_FILL_OPACITY,
     PRESENT_STROKE_WIDTH,
 } from './osmAddressStatus.js';
-import { withPointLabels } from './samePointAddresses.js';
+import { withPointProperties } from './samePointAddresses.js';
 import { AddressPoints } from './StreetAddresses.js';
 
 /** Radius in pixels of the OSM address points, smaller than the address points (`ADDRESS_POINT_RADIUS`) drawn over
@@ -131,7 +131,7 @@ const MatchedAddresses = ({
     React.useEffect(() => onLoaded(addresses), [addresses, onLoaded]);
     const matched = React.useMemo(() => {
         const combined = byCombined(addresses, true);
-        return withPointLabels({
+        return withPointProperties({
             ...combined,
             features: combined.features.filter(
                 (feature) => showValidated || feature.properties?.osm !== 'presente'
@@ -166,10 +166,11 @@ const MatchedAddresses = ({
                 // Outline: in OSM on the point (wide, pale green, the point faded), on the point with a missing
                 // address tag or another postal code (amber), farther (OSM orange), on another section of the
                 // street (purple) or on several OSM points (red), thicker when the OSM address is a building or
-                // relation, at its center, rather than a node
+                // relation, at its center, rather than a node; for the worst status of the addresses on the point
+                // (`osm_point`, see `withPointProperties`)
                 strokeColor={[
                     'match',
-                    ['get', 'osm'],
+                    ['get', 'osm_point'],
                     'presente',
                     OSM_STATUS_COLORS.presente,
                     'a_completer',
@@ -184,11 +185,16 @@ const MatchedAddresses = ({
                 ]}
                 strokeWidth={[
                     'case',
-                    ['==', ['get', 'osm'], 'presente'],
+                    ['==', ['get', 'osm_point'], 'presente'],
                     PRESENT_STROKE_WIDTH,
                     ['match', ['get', 'osm_type'], ['way', 'relation'], 3, 'node', 2, 1],
                 ]}
-                opacity={['case', ['==', ['get', 'osm'], 'presente'], PRESENT_FILL_OPACITY, 1]}
+                opacity={[
+                    'case',
+                    ['==', ['get', 'osm_point'], 'presente'],
+                    PRESENT_FILL_OPACITY,
+                    1,
+                ]}
             />
             <AddressPoints
                 id={UNMATCHED_ADDRESSES_ID}

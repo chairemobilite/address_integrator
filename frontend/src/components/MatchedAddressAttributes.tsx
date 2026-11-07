@@ -267,7 +267,21 @@ const MatchedAddressAttributes = ({
             {address.combinee && address.decision === 'keep' && (
                 <p>Conservée à la main dans une plage PR : absente du RQA, signalée au RQA</p>
             )}
-            {address.combinee && osmStatusText(address) && <p>OSM : {osmStatusText(address)}</p>}
+            {address.combinee && combined.length === 1 && osmStatusText(address) && (
+                <p>OSM : {osmStatusText(address)}</p>
+            )}
+            {/* Each combined address on the point has its own OSM status */}
+            {address.combinee && combined.length > 1 && (
+                <ul className="osm-statuses">
+                    {[...combined]
+                        .sort((a, b) => a.numero - b.numero)
+                        .map((other) => (
+                            <li key={`${other.id_provinc} ${other.numero}`}>
+                                OSM {other.numero} : {osmStatusText(other)}
+                            </li>
+                        ))}
+                </ul>
+            )}
             {address.combinee && !address.id_provinc && address.identifiant_unique_adresse && (
                 <AddressDecisionMenu
                     address={{
