@@ -51,6 +51,8 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Id of the RQA address accepted by hand: the point of the property registry unit, on the wrong lot, is to
      * correct in the corrected property registry of the Chaire Mobilité */
     rqa_accepte?: string | null;
+    /** The RQA point of a combined address is on the wrong lot (closer to another street), to report to the RQA */
+    rqa_autre_terrain?: boolean;
     /** Label on the map, e.g. the civic number range `7 à 19` */
     etiquette?: string;
     /** Civic numbers of a property registry range missing in the RQA, to keep by hand */
@@ -247,6 +249,11 @@ const MatchedAddressAttributes = ({
                 </details>
             )}
             {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
+            {address.combinee && address.rqa_autre_terrain && (
+                <p className="warning">
+                    Point RQA plus près d’une autre rue (point PR sur sa rue) : à signaler au RQA
+                </p>
+            )}
             {address.combinee && address.decision === 'keep' && (
                 <p>Conservée à la main dans une plage PR : absente du RQA, signalée au RQA</p>
             )}

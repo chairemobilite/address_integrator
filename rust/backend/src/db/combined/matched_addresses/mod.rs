@@ -90,9 +90,6 @@ enum Unmatched {
     /// Its point is closer to another OSM street, while the point of its RQA address is closest to its street: the
     /// point of the property registry unit is on the wrong lot (see `closest_street_keys`)
     PrOnOtherStreet,
-    /// The point of its RQA address is closer to another OSM street, while its point is closest to its street: the
-    /// RQA point is on the wrong lot, to report to the RQA
-    RqaOnOtherStreet,
     /// Civic numbers of a plain property registry range (see `expand_ranges`) missing in the RQA, to keep by hand
     /// (see `RangeSummary`)
     Range,
@@ -204,6 +201,16 @@ impl<'a> RangeSummary<'a> {
 /// halfway between two streets (e.g. near a corner, 4 to 8 m apart in Grosse-Île)
 pub(in crate::db::combined) const MIN_WRONG_LOT_DISTANCE_M: f64 = 10.0;
 
+/// Point of an address on the wrong lot: closer to another OSM street than to the street of the address, while the
+/// other point is closest to it, more than `MIN_WRONG_LOT_DISTANCE_M` apart
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WrongLot {
+    /// The point of the property registry unit: not combined (see `Unmatched::PrOnOtherStreet`)
+    Pr,
+    /// The point of the RQA address: combined on the right point of the unit, the RQA point to report
+    Rqa,
+}
+
 /// Key of a point in a map, its coordinates being floats
 fn point_key((lon, lat): (f64, f64)) -> (u64, u64) {
     (lon.to_bits(), lat.to_bits())
@@ -309,9 +316,9 @@ fn match_address(
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
-/// An address whose property registry or RQA point is on the wrong lot is not combined (see
+/// An address whose property registry point is on the wrong lot (see `WrongLot`) is not combined (see
 /// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
-/// `AddressAction::AcceptRqa`).
+/// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
@@ -521,15 +528,15 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     .get(&point_key(point))
                     .map(|street| street == base)
             };
-            let wrong_point = rqa_points
+            let wrong_lot = rqa_points
                 .get(&(key.clone(), address.civic))
                 .filter(|&&(lon, lat)| {
                     distance_meters(address.lat, address.lon, lat, lon) > MIN_WRONG_LOT_DISTANCE_M
                 })
                 .and_then(|&rqa_point| {
                     match (on_street((address.lon, address.lat)), on_street(rqa_point)) {
-                        (Some(false), Some(true)) => Some(Unmatched::PrOnOtherStreet),
-                        (Some(true), Some(false)) => Some(Unmatched::RqaOnOtherStreet),
+                        (Some(false), Some(true)) => Some(WrongLot::Pr),
+                        (Some(true), Some(false)) => Some(WrongLot::Rqa),
                         _ => None,
                     }
                 });
@@ -541,8 +548,12 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     address.street_name.clone(),
                 ))
                 .is_some_and(|d| d.action == Some(AddressAction::AcceptRqa));
-            if let Some(reason) = wrong_point.filter(|_| !rqa_accepted) {
-                features.push(unmatched_feature(address, name_keys, reason));
+            if wrong_lot == Some(WrongLot::Pr) && !rqa_accepted {
+                features.push(unmatched_feature(
+                    address,
+                    name_keys,
+                    Unmatched::PrOnOtherStreet,
+                ));
                 continue;
             }
             let rqa_name = names_by_key.get(&key);
@@ -686,6 +697,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "raison_decision": decision.and_then(|d| d.reason.as_ref()),
                     "osm_accepte": decision.and_then(|d| d.accepted_osm_id.as_ref()),
                     "rqa_accepte": decision.and_then(|d| d.accepted_rqa_id.as_ref()),
+                    "rqa_autre_terrain": wrong_lot == Some(WrongLot::Rqa),
                     "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                     "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                 },
