@@ -85,6 +85,7 @@ pub mod combined {
     pub mod reset;
     pub mod source_links;
     pub mod split_streets;
+    pub mod street_languages;
     pub mod street_status_queries;
     pub mod streets_crud;
     pub mod validation_summaries;

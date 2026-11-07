@@ -27,6 +27,7 @@ use crate::db::combined::completeness::refresh_completeness;
 use crate::db::combined::osm_sync_queries::{
     cleanup_obsolete_osm_validations, update_osm_names_in_combined_streets,
 };
+use crate::db::combined::street_languages::fill_street_languages;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Records per insert of the OSM import, the default of the import-osm CLI
@@ -60,6 +61,7 @@ pub async fn run_street_validator_cli(
     let osm_imported = import_osm_if_asked(municipality_code).await?;
 
     sync_combined_streets_with_osm(municipality_code, osm_imported).await;
+    fill_street_languages(municipality_code).await?;
 
     // Load existing combined street data for this municipality, after the OSM sync that changes it
     // (combined streets, street validations and ignored streets)

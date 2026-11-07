@@ -1,22 +1,30 @@
 mod common;
 
-// Municipality code of the test, deleted with its combined streets before and after: 98752.
+// Municipality codes of the tests, deleted with their combined streets before and after: 98752 and 98757.
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test combined_streets_crud_integration_tests
 
 use backend::db::combined::connection::get_full_combined_streets_table;
+use backend::db::combined::street_languages::{fill_street_languages, set_street_language};
 use backend::db::combined::streets_crud::{get_combined_streets_by_municipality, upsert_combined};
 use backend::db::get_shared_pool;
 use shared::types::CombinedStreet;
 
 const MUNICIPALITY_CODE: i32 = 98752;
+/// Municipality of the languages test
+const LANGUAGES_MUNICIPALITY_CODE: i32 = 98757;
 
 /// Delete the combined streets of the test municipality
 async fn cleanup() {
+    delete_streets(MUNICIPALITY_CODE).await;
+}
+
+/// Delete the combined streets of a municipality
+async fn delete_streets(municipality_code: i32) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1",
         get_full_combined_streets_table()
     ))
-    .bind(MUNICIPALITY_CODE)
+    .bind(municipality_code)
     .execute(&get_shared_pool(None).await)
     .await
     .unwrap();
@@ -120,4 +128,70 @@ async fn test_upsert_combined() {
     }
 
     cleanup().await;
+}
+
+/// Language of the test street of a municipality
+async fn saved_language(municipality_code: i32) -> Option<String> {
+    get_combined_streets_by_municipality(municipality_code)
+        .await
+        .unwrap()
+        .remove(0)
+        .language
+}
+
+#[tokio::test]
+async fn test_street_languages() {
+    skip_if_no_integration_tests!();
+    let pool = get_shared_pool(None).await;
+    delete_streets(LANGUAGES_MUNICIPALITY_CODE).await;
+    common::ensure_test_municipality_exists(&pool, LANGUAGES_MUNICIPALITY_CODE)
+        .await
+        .unwrap();
+    let street = CombinedStreet {
+        municipality_code: Some(LANGUAGES_MUNICIPALITY_CODE),
+        normalized: "east cape alley".to_string(),
+        corrected: Some("East Cape Alley".to_string()),
+        ..Default::default()
+    };
+    let (id, _) = upsert_combined(&street).await.unwrap();
+    assert_eq!(
+        saved_language(LANGUAGES_MUNICIPALITY_CODE).await.as_deref(),
+        Some("en")
+    );
+
+    // A street saved before the language was stored gets the language of its normalized name
+    sqlx::query(&format!(
+        "UPDATE {} SET language = NULL WHERE id = $1",
+        get_full_combined_streets_table()
+    ))
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        fill_street_languages(LANGUAGES_MUNICIPALITY_CODE)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        saved_language(LANGUAGES_MUNICIPALITY_CODE).await.as_deref(),
+        Some("en")
+    );
+    assert_eq!(
+        fill_street_languages(LANGUAGES_MUNICIPALITY_CODE)
+            .await
+            .unwrap(),
+        0
+    );
+
+    // Set by hand, an unknown language refused
+    set_street_language(id, "fr").await.unwrap();
+    assert_eq!(
+        saved_language(LANGUAGES_MUNICIPALITY_CODE).await.as_deref(),
+        Some("fr")
+    );
+    assert!(set_street_language(id, "de").await.is_err());
+
+    delete_streets(LANGUAGES_MUNICIPALITY_CODE).await;
 }

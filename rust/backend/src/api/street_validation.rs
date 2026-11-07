@@ -20,6 +20,7 @@ use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::link_sources;
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
+use crate::db::combined::street_languages::fill_street_languages;
 use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
@@ -300,6 +301,7 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     let saved_perfect_matches = session.save_perfect_matches().await?;
     progress("Association des adresses et rues OSM et PR aux rues en sections…");
     link_sources(code).await?;
+    fill_street_languages(code).await?;
     refresh_completeness(code).await?;
     let summary = StartSummary {
         summary: session.summary(),
