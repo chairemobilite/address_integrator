@@ -185,6 +185,64 @@ pub(in crate::db::combined) async fn rqa_addresses(
     })
 }
 
+/// Current RQA address in bounds, see `rqa_in_bounds`
+pub(super) struct RqaInBounds {
+    pub(super) id: String,
+    pub(super) civic: i32,
+    /// Civic number with its corrected suffix and unit, e.g. `2-38` or `38A`
+    pub(super) label: String,
+    pub(super) name: String,
+    pub(super) matricule: Option<String>,
+    pub(super) decision: Option<String>,
+    pub(super) report: bool,
+    pub(super) reason: Option<String>,
+    pub(super) lon: f64,
+    pub(super) lat: f64,
+}
+
+/// Current RQA addresses of the municipality in the bounds (west, south, east, north), with their decision taken
+/// by hand
+pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<RqaInBounds>> {
+    let rows = sqlx::query(&format!(
+        "SELECT a.identifiant_unique_adresse AS id, a.numero_municipal AS civic, \
+         concat_ws('-', {unit}, a.numero_municipal::text || COALESCE({suffix}, '')) AS label, \
+         a.odonyme_recompose_normal AS name, a.matricule_unite_evaluation AS matricule, \
+         d.action::text AS decision, COALESCE(d.report, false) AS report, d.reason, \
+         ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
+         FROM {table} a \
+         LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
+         WHERE a.municipality_code = $1 AND a.date_fin IS NULL \
+         AND a.geog && ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography \
+         AND a.numero_municipal IS NOT NULL AND a.odonyme_recompose_normal IS NOT NULL",
+        unit = unit_sql("a"),
+        suffix = civic_suffix_sql("a"),
+        table = get_full_rqa_table(),
+        decisions = crate::db::combined::connection::get_full_combined_address_decisions_table(),
+    ))
+    .bind(code)
+    .bind(bounds[0])
+    .bind(bounds[1])
+    .bind(bounds[2])
+    .bind(bounds[3])
+    .fetch_all(&get_shared_pool(None).await)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|r| RqaInBounds {
+            id: r.get("id"),
+            civic: r.get("civic"),
+            label: r.get("label"),
+            name: r.get("name"),
+            matricule: r.get("matricule"),
+            decision: r.get("decision"),
+            report: r.get("report"),
+            reason: r.get("reason"),
+            lon: r.get("lon"),
+            lat: r.get("lat"),
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

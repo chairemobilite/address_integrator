@@ -23,7 +23,10 @@ use crate::utils::street_names::parse_street;
 /// Matched address, from the properties of its map point
 #[derive(Debug, Deserialize)]
 pub struct MatchedAddress {
-    pub id_provinc: String,
+    /// Property registry unit, none for a RQA address without property registry address
+    pub id_provinc: Option<String>,
+    /// Municipality code
+    pub code: i32,
     pub numero: i32,
     /// RQA street name, with its discriminator, of a combined address, else the property registry one
     pub odonyme: String,
@@ -83,13 +86,7 @@ pub async fn get_matched_address_attributes(
     } else {
         address.odonyme_rqa.as_ref()
     };
-    let code: i32 = sqlx::query_scalar(&format!(
-        "SELECT code_int FROM {} WHERE id_provinc = $1",
-        get_full_property_registry_table()
-    ))
-    .bind(&address.id_provinc)
-    .fetch_one(&pool)
-    .await?;
+    let code = address.code;
     let queries = [
         (
             "combined",

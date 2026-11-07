@@ -43,9 +43,9 @@ use osm::{
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
-use rqa::sort_units;
 use rqa::with_matricule_keys;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
+use rqa::{rqa_in_bounds, sort_units};
 
 /// Address of a source with the street keys it can match
 #[derive(Debug, Clone)]
@@ -74,7 +74,7 @@ fn only_simple(index: &SimpleIndex, key: &str, civic: i32) -> bool {
     index.get(&(key.to_string(), civic)) == Some(&true)
 }
 
-/// Why a property registry address is not combined
+/// Why a property registry address, or a RQA address (`NotInPr`), is not combined
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Unmatched {
@@ -90,6 +90,9 @@ enum Unmatched {
     /// Its point is closer to another OSM street, while the point of its RQA address is closest to its street: the
     /// point of the property registry unit is on the wrong lot (see `closest_street_keys`)
     PrOnOtherStreet,
+    /// RQA address without property registry address with its civic number on its street, nor property registry
+    /// unit with this civic number linked by its matricule (e.g. a park): see `rqa_without_pr`
+    NotInPr,
     /// Civic numbers of a plain property registry range (see `expand_ranges`) missing in the RQA, to keep by hand
     /// (see `RangeSummary`)
     Range,
@@ -723,6 +726,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 }));
             }
         }
+        features.extend(rqa_without_pr(code, bounds, &addresses, &pr, &name_keys).await?);
         for summary in ranges {
             features.extend(summary.feature(&unmatched_feature));
         }
@@ -737,6 +741,67 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
         }
     }
     Ok(json!({ "type": "FeatureCollection", "features": features }))
+}
+
+/// Features of the current RQA addresses of the municipality in the bounds without property registry address with
+/// their civic number on their street (on the keys of the property registry addresses, see `pr_keys`), nor property
+/// registry unit with this civic number linked by their matricule, at their RQA point (see `Unmatched::NotInPr`):
+/// with their RQA id (`identifiant_unique_adresse`), label (with suffix and unit), RQA street name and decision
+///
+/// * `addresses` - Property registry addresses of the municipality with the civic numbers in the bounds, of the
+///   units and of the RQA addresses (see `pr_addresses`)
+/// * `pr` - Street keys of `addresses`
+/// * `name_keys` - Keys of the street names of `addresses`
+async fn rqa_without_pr(
+    code: i32,
+    bounds: [f64; 4],
+    addresses: &[PrAddress],
+    pr: &[KeyedAddress],
+    name_keys: &[Vec<String>],
+) -> Result<Vec<Value>> {
+    let in_pr: HashSet<(&String, i32)> = pr
+        .iter()
+        .zip(name_keys)
+        .flat_map(|(keyed, names)| keyed.keys.iter().chain(names).map(|key| (key, keyed.civic)))
+        .collect();
+    let units: HashSet<(&str, i32)> = addresses
+        .iter()
+        .map(|address| (pr_matricule(&address.id_provinc), address.civic))
+        .collect();
+    // Parsing a street name is costly: one key per distinct name
+    let mut keys: HashMap<String, String> = HashMap::new();
+    let mut features = Vec::new();
+    for rqa in rqa_in_bounds(code, bounds).await? {
+        let key = keys
+            .entry(rqa.name.clone())
+            .or_insert_with_key(|name| street_key(name, code));
+        let linked = rqa
+            .matricule
+            .as_deref()
+            .is_some_and(|matricule| units.contains(&(matricule, rqa.civic)));
+        if linked || in_pr.contains(&(&*key, rqa.civic)) {
+            continue;
+        }
+        features.push(json!({
+            "type": "Feature",
+            "properties": {
+                "combinee": false,
+                "raison": Unmatched::NotInPr,
+                "numero": rqa.civic,
+                "etiquette": rqa.label,
+                "odonyme": rqa.name,
+                "odonyme_rqa": rqa.name,
+                "identifiant_unique_adresse": rqa.id,
+                "id_provinc": null,
+                "code": code,
+                "decision": rqa.decision,
+                "signalee": rqa.report,
+                "raison_decision": rqa.reason,
+            },
+            "geometry": { "type": "Point", "coordinates": [rqa.lon, rqa.lat] },
+        }));
+    }
+    Ok(features)
 }
 
 /// Corrected (homogenized) name of the combined streets of the municipality by their RQA name, and the RQA

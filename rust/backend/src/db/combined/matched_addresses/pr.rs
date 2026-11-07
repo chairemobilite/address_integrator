@@ -155,17 +155,24 @@ pub(super) fn address_label(address: &PrAddress) -> String {
 }
 
 /// Property registry addresses by municipality code: of the municipality, or of the municipalities of the units
-/// in the bounds, with the civic numbers of the units in the bounds
+/// and current RQA addresses in the bounds, with the civic numbers of the units and RQA addresses in the bounds (the
+/// RQA addresses without property registry address are found with them, see `rqa_in_bounds`)
 pub(in crate::db::combined) async fn pr_addresses(
     area: Area,
 ) -> Result<HashMap<i32, Vec<PrAddress>>> {
     let pool = get_shared_pool(None).await;
-    let (filter, in_bounds) = match area {
+    let (filter, in_bounds, rqa_civics) = match area {
         Area::Bounds(_) => (
             "p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography",
             "p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography",
+            format!(
+                "UNION SELECT municipality_code, numero_municipal FROM {} \
+                 WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography AND date_fin IS NULL \
+                 AND municipality_code IS NOT NULL AND numero_municipal IS NOT NULL",
+                get_full_rqa_table()
+            ),
         ),
-        Area::Municipality(_) => ("a.code_int = $1", "true"),
+        Area::Municipality(_) => ("a.code_int = $1", "true", String::new()),
     };
     let sql = format!(
         r#"
@@ -175,6 +182,7 @@ pub(in crate::db::combined) async fn pr_addresses(
             JOIN {addresses} a ON a.id_provinc = p.id_provinc
             WHERE {filter}
                 AND a.address_civic_number_start IS NOT NULL AND a.code_int IS NOT NULL
+            {rqa_civics}
         )
         SELECT a.code_int, a.id_provinc, upper(a.address_street_name) AS short_name, b.civic,
             a.address_civic_letter_start IS NULL AND a.address_app_number IS NULL
