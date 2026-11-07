@@ -11,6 +11,7 @@ use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
 use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
@@ -29,16 +30,18 @@ pub struct MatchedAddress {
     pub combinee: bool,
     /// RQA street name with this civic number on the street of an address not combined
     pub odonyme_rqa: Option<String>,
+    /// OSM id of the OSM address of a combined address
+    pub osm_id: Option<String>,
 }
 
 /// Database row of a source of a matched address
 #[derive(Debug, Serialize)]
 pub struct SourceRow {
-    /// `combined` (street), `pr`, `pr_address`, `rqa` or `dgeq`
+    /// `combined` (street), `pr`, `pr_address`, `rqa`, `dgeq` or `osm`
     pub source: &'static str,
     /// `[column, value]` pairs in the table column order, without the geometries
     pub attributes: Value,
-    /// `[longitude, latitude]` of the property registry unit and of the RQA address
+    /// `[longitude, latitude]` of the property registry unit, of the RQA address and of the OSM address
     pub coordinates: Option<[f64; 2]>,
 }
 
@@ -68,8 +71,9 @@ fn rows_sql(from: &str, columns: &str) -> String {
 /// Combined street of the RQA street name (corrected, i.e. homogenized, and normalized names), rows of the
 /// property registry unit, of its addresses with the civic number (or a civic number range containing it), and of the RQA and DGEQ
 /// addresses with the civic number on the street (the DGEQ on the name without discriminator), with the
-/// parsed name of the combined street. The RQA street name is `odonyme` for a combined address, else
-/// `odonyme_rqa`.
+/// parsed name of the combined street, and the rows of the OSM addresses with the civic number on the street and of
+/// its matched OSM address (`osm_id`). The RQA street name is `odonyme`
+/// for a combined address, else `odonyme_rqa`.
 pub async fn get_matched_address_attributes(
     address: &MatchedAddress,
 ) -> Result<MatchedAddressSources> {
@@ -176,6 +180,35 @@ pub async fn get_matched_address_attributes(
                 coordinates: lon.zip(lat).map(|(lon, lat)| [lon, lat]),
             });
         }
+    }
+    // OSM addresses with the civic number on the street (e.g. an entrance and the points of interest of the
+    // building), and the matched one
+    let query = rows_sql(
+        &format!(
+            "{} t WHERE (municipality_code = $1 AND housenumber = $2::text) OR osm_id = $3",
+            get_full_osm_addresses_table()
+        ),
+        &format!("{POINT_COLUMNS}, t.osm_id, t.street AS street_name"),
+    );
+    for row in sqlx::query(&query)
+        .bind(code)
+        .bind(address.numero)
+        .bind(&address.osm_id)
+        .fetch_all(&pool)
+        .await?
+    {
+        let matched = address.osm_id.as_ref() == Some(&row.get::<String, _>("osm_id"));
+        let name: Option<String> = row.get("street_name");
+        if !matched && name.is_none_or(|name| street_key(&name, code) != key) {
+            continue;
+        }
+        let attributes: Option<String> = row.get("attributes");
+        let (lon, lat): (Option<f64>, Option<f64>) = (row.get("lon"), row.get("lat"));
+        rows.push(SourceRow {
+            source: "osm",
+            attributes: serde_json::from_str(attributes.as_deref().unwrap_or("[]"))?,
+            coordinates: lon.zip(lat).map(|(lon, lat)| [lon, lat]),
+        });
     }
     let corrected: Option<String> = sqlx::query_scalar(&format!(
         "SELECT corrected FROM {} WHERE municipality_code = $1 AND rqa_name = $2 LIMIT 1",

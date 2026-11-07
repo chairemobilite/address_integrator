@@ -31,6 +31,7 @@ import { ADDRESS_COLORS } from './addressColors.js';
 import AddressPopup, { type ClickedAddress } from './AddressPopup.js';
 import MatchedAddresses, {
     MATCHED_ADDRESSES_ID,
+    OSM_ADDRESSES_ID,
     UNMATCHED_ADDRESSES_ID,
 } from './MatchedAddresses.js';
 import type { MatchedAddress, SourceRow } from './MatchedAddressAttributes.js';
@@ -45,6 +46,7 @@ const ADDRESS_LAYERS: Record<string, ClickedAddress['source']> = {
     'rqa-street-addresses-points': 'rqa',
     [`${MATCHED_ADDRESSES_ID}-points`]: 'matched',
     [`${UNMATCHED_ADDRESSES_ID}-points`]: 'unmatched',
+    [`${OSM_ADDRESSES_ID}-points`]: 'osm',
 };
 
 /** Whether the address points of the source are those of the address validation, combined or not */
@@ -252,9 +254,11 @@ const MunicipalityMap: React.FC<Props> = ({
                 onZoomChange(e.viewState.zoom);
             }}
             onMouseMove={(e: MapLayerMouseEvent) => {
-                const matched = e.features?.find((feature) =>
-                    isValidationAddress(ADDRESS_LAYERS[feature.layer.id])
-                );
+                // The address points of the validation and the OSM addresses under them
+                const matched = e.features?.find((feature) => {
+                    const source = ADDRESS_LAYERS[feature.layer.id];
+                    return isValidationAddress(source) || source === 'osm';
+                });
                 const [longitude, latitude] =
                     matched?.geometry.type === 'Point' ? matched.geometry.coordinates : [];
                 setHoveredAddress(

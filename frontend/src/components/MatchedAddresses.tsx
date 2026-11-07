@@ -2,9 +2,10 @@ import React from 'react';
 import { useMap } from 'react-map-gl/maplibre';
 import WaSpinner from '@awesome.me/webawesome/dist/react/spinner/index.js';
 import type { Feature, FeatureCollection } from 'geojson';
+import type { ExpressionSpecification } from 'maplibre-gl';
 
 import { request } from '../socket.js';
-import { MATCHED_ADDRESS_COLORS } from './addressColors.js';
+import { ADDRESS_COLORS, MATCHED_ADDRESS_COLORS } from './addressColors.js';
 import {
     OSM_STATUS_COLORS,
     PRESENT_FILL_OPACITY,
@@ -13,11 +14,26 @@ import {
 import { withPointLabels } from './samePointAddresses.js';
 import { AddressPoints } from './StreetAddresses.js';
 
+/** Radius in pixels of the OSM address points, smaller than the address points (`ADDRESS_POINT_RADIUS`) drawn over
+ * them */
+const OSM_POINT_RADIUS: ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    1,
+    18,
+    2.5,
+];
+
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
 export const MIN_MATCHED_ADDRESSES_ZOOM = 12;
 
 /** Id of the map source, its clickable layer is followed by `-points` */
 export const MATCHED_ADDRESSES_ID = 'matched-addresses';
+
+/** Id of the map source of the OSM addresses, its clickable layer is followed by `-points` */
+export const OSM_ADDRESSES_ID = 'osm-addresses';
 
 /** Id of the map source of the addresses not combined, its clickable layer is followed by `-points` */
 export const UNMATCHED_ADDRESSES_ID = 'unmatched-addresses';
@@ -40,7 +56,7 @@ const byCombined = (
  * the DGEQ (light blue), light pink for the units without dwellings, on the property registry points (see
  * `get_matched_addresses_geojson`), outlined by their OSM status (see `OSM_STATUS_COLORS`), and the property
  * registry addresses not combined yet in dark red when
- * `showUnmatched`. Reloaded after each move,
+ * `showUnmatched`, over the OSM addresses, smaller, in orange. Reloaded after each move,
  * nothing is loaded below `MIN_MATCHED_ADDRESSES_ZOOM`, with a spinner while loading. Must be a child of the react-map-gl `Map`.
  * @param props.showUnmatched Whether the addresses not combined yet (and not ignored) are shown
  * @param props.version Changed after a decision on an address, to load the addresses again
@@ -60,6 +76,7 @@ const MatchedAddresses = ({
 }): React.JSX.Element => {
     const { current: map } = useMap();
     const [addresses, setAddresses] = React.useState<FeatureCollection>();
+    const [osmPoints, setOsmPoints] = React.useState<FeatureCollection>();
     const [loading, setLoading] = React.useState(false);
 
     React.useEffect(() => {
@@ -73,15 +90,20 @@ const MatchedAddresses = ({
             const requestId = ++lastRequest;
             if (zoom < MIN_MATCHED_ADDRESSES_ZOOM) {
                 setAddresses(undefined);
+                setOsmPoints(undefined);
                 setLoading(false);
                 return;
             }
             setLoading(true);
             const bounds = map.getBounds();
-            request<FeatureCollection>('addresses.matched', {
+            const view = {
                 bounds: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
                 zoom,
-            })
+            };
+            request<FeatureCollection>('addresses.osmPoints', view)
+                .then((found) => requestId === lastRequest && setOsmPoints(found))
+                .catch((e: Error) => onError(e.message));
+            request<FeatureCollection>('addresses.matched', view)
                 .then((found) => requestId === lastRequest && setAddresses(found))
                 .catch((e: Error) => onError(e.message))
                 .finally(() => requestId === lastRequest && setLoading(false));
@@ -101,6 +123,13 @@ const MatchedAddresses = ({
     return (
         <>
             {loading && <WaSpinner className="map-loading" />}
+            <AddressPoints
+                id={OSM_ADDRESSES_ID}
+                color={ADDRESS_COLORS.osm}
+                addresses={osmPoints}
+                radius={OSM_POINT_RADIUS}
+                strokeWidth={0}
+            />
             <AddressPoints
                 id={MATCHED_ADDRESSES_ID}
                 color={[

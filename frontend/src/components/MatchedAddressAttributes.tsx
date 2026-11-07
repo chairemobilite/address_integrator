@@ -57,10 +57,10 @@ export type MatchedAddress = OsmAddressStatus & {
 
 /** Row of a source of the matched address, as returned by `addresses.matchedAttributes` */
 export type SourceRow = {
-    source: 'combined' | 'pr' | 'pr_address' | 'rqa' | 'dgeq';
+    source: 'combined' | 'pr' | 'pr_address' | 'rqa' | 'dgeq' | 'osm';
     /** `[column, value]` pairs in the table column order */
     attributes: [string, unknown][];
-    /** `[longitude, latitude]` of the property registry unit and of the RQA addresses */
+    /** `[longitude, latitude]` of the property registry unit, of the RQA addresses and of the OSM address */
     coordinates: [number, number] | null;
 };
 

@@ -16,6 +16,9 @@ export const MATCHED_ADDRESS_COLORS = {
     prRqaDgeq: '#64b5f6',
     /** RQA addresses of the clicked matched address, linked to its property registry point by a dashed line */
     rqaOfClicked: '#bdbdbd',
+    /** Dashed line from the property registry point of the clicked matched address to its OSM addresses (pale OSM
+     * orange) */
+    osmOfClicked: '#ffb74d',
     /** Property registry addresses not combined yet */
     unmatched: '#8b0000',
 };

@@ -10,11 +10,12 @@ export const SOURCE_ABBREVIATIONS: Record<SourceRow['source'], string> = {
     pr_address: 'PR adresse',
     rqa: 'RQA',
     dgeq: 'DGEQ',
+    osm: 'OSM',
 };
 
 /** Columns of the unit (number and suffix), civic number, civic suffix and street name of the address rows */
 const ADDRESS_COLUMNS: Partial<
-    Record<SourceRow['source'], { unit: string[]; civic: string; suffix: string; street?: string }>
+    Record<SourceRow['source'], { unit: string[]; civic: string; suffix?: string; street?: string }>
 > = {
     // Units corrected by the backend, some being in the civic suffix (see `corrected_units` in rust/backend)
     rqa: {
@@ -29,6 +30,8 @@ const ADDRESS_COLUMNS: Partial<
         suffix: 'civic_number_suffix',
         street: 'dgeq_odonym_street_name',
     },
+    // The OSM housenumber has its suffix
+    osm: { unit: ['unit'], civic: 'housenumber', street: 'street' },
 };
 
 /**
@@ -138,7 +141,7 @@ export const sourceRowSummary = (row: SourceRow, street: string): string => {
         return '';
     }
     const unit = sourceRowUnits(row)?.[0];
-    const civic = `${unit ? `${unit}-` : ''}${civicWithSuffix(value(columns.civic), value(columns.suffix))}`;
+    const civic = `${unit ? `${unit}-` : ''}${civicWithSuffix(value(columns.civic), columns.suffix ? value(columns.suffix) : '')}`;
     return `${civic} ${(columns.street && value(columns.street)) || street}`;
 };
 

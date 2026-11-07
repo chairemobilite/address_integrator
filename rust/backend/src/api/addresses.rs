@@ -11,6 +11,7 @@ use crate::db::combined::matched_address_attributes::{
 };
 use crate::db::combined::matched_addresses::get_matched_addresses_geojson;
 use crate::db::combined::pr_reports::get_pr_reports_geojson;
+use crate::db::openstreetmap::queries::get_osm_addresses_in_bounds_geojson;
 
 /// Property registry unit of a municipality, on its property registry street name
 #[derive(Deserialize)]
@@ -100,6 +101,17 @@ pub fn register(socket: &SocketRef) {
                 get_matched_addresses_geojson(view.bounds).await
             };
             ack.send(&Status::from(matched)).ok();
+        },
+    );
+    socket.on(
+        "addresses.osmPoints",
+        async |Data(view): Data<MapView>, ack: AckSender| {
+            let points = if view.zoom < MIN_MATCHED_ADDRESSES_ZOOM {
+                Err(anyhow::anyhow!("Zoom below {MIN_MATCHED_ADDRESSES_ZOOM}"))
+            } else {
+                get_osm_addresses_in_bounds_geojson(view.bounds).await
+            };
+            ack.send(&Status::from(points)).ok();
         },
     );
 }

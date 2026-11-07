@@ -150,6 +150,33 @@ pub async fn get_osm_streets_geojson(municipality_codes: &[i32]) -> Result<Strin
     Ok(row.get("geojson"))
 }
 
+/// OSM addresses in the bounds (west, south, east, north), as a GeoJSON FeatureCollection (WGS84) of their points
+/// (the center of a building), with their OSM id, `addr:housenumber`, `addr:unit`, `addr:street`, `addr:postcode`
+/// and `addr:city`
+pub async fn get_osm_addresses_in_bounds_geojson(bounds: [f64; 4]) -> Result<serde_json::Value> {
+    let query = format!(
+        r#"
+        SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
+            'type', 'Feature',
+            'properties', json_build_object(
+                'osm_id', osm_id, 'housenumber', housenumber, 'unit', unit, 'street', street,
+                'postcode', postcode, 'city', city
+            ),
+            'geometry', ST_AsGeoJSON(geog::geometry, 7)::json
+        )), '[]'))::text AS geojson
+        FROM {}
+        WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography
+        "#,
+        openstreetmap::connection::get_full_addresses_table()
+    );
+    let row = bounds
+        .into_iter()
+        .fold(sqlx::query(&query), |query, value| query.bind(value))
+        .fetch_one(&get_shared_pool(None).await)
+        .await?;
+    Ok(serde_json::from_str(row.get("geojson"))?)
+}
+
 /// Get all the attributes of an OSM street except its geometry, as a JSON array of `[column, value]` pairs in
 /// the table column order, `None` when the id is unknown
 pub async fn get_osm_street_attributes_json(id: i32) -> Result<Option<String>> {

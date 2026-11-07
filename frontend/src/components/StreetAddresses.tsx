@@ -43,6 +43,17 @@ const StreetAddresses: React.FC<Props> = ({ event, id, color, street, onError })
     return <AddressPoints id={id} color={color} addresses={addresses} />;
 };
 
+/** Radius in pixels of the address points, growing with the zoom */
+export const ADDRESS_POINT_RADIUS: ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    2,
+    18,
+    4,
+];
+
 /**
  * Address points as small dots, with a very small label from zoom 16 when `label` is set. Must be a child of the
  * react-map-gl `Map`.
@@ -54,6 +65,7 @@ const StreetAddresses: React.FC<Props> = ({ event, id, color, street, onError })
  * @param props.strokeWidth Width of the outline in pixels, or an expression of their properties (1 by default)
  * @param props.opacity Opacity of the fill of the dots, not of their outline, or an expression of their properties
  * (opaque by default)
+ * @param props.radius Radius of the dots in pixels, an expression of the zoom (`ADDRESS_POINT_RADIUS` by default)
  */
 export const AddressPoints = ({
     id,
@@ -63,6 +75,7 @@ export const AddressPoints = ({
     strokeColor = '#fff',
     strokeWidth = 1,
     opacity = 1,
+    radius = ADDRESS_POINT_RADIUS,
 }: {
     id: string;
     color: string | ExpressionSpecification;
@@ -71,6 +84,7 @@ export const AddressPoints = ({
     strokeColor?: string | ExpressionSpecification;
     strokeWidth?: number | ExpressionSpecification;
     opacity?: number | ExpressionSpecification;
+    radius?: ExpressionSpecification;
 }): React.JSX.Element => {
     return (
         <Source id={id} type="geojson" data={addresses ?? EMPTY_FEATURE_COLLECTION}>
@@ -80,7 +94,7 @@ export const AddressPoints = ({
                 paint={{
                     'circle-color': color,
                     'circle-opacity': opacity,
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 18, 4],
+                    'circle-radius': radius,
                     'circle-stroke-color': strokeColor,
                     'circle-stroke-width': strokeWidth,
                 }}

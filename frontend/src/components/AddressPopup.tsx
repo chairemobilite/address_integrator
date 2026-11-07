@@ -9,7 +9,7 @@ export type ClickedAddress = {
     longitude: number;
     latitude: number;
     /** `matched`: address combined from several sources, `unmatched`: not yet (see `MatchedAddresses`) */
-    source: 'rqa' | 'pr' | 'matched' | 'unmatched';
+    source: 'rqa' | 'pr' | 'matched' | 'unmatched' | 'osm';
     properties: Record<string, unknown>;
 };
 
@@ -42,6 +42,14 @@ const LABELS: Record<ClickedAddress['source'], Record<string, string>> = {
         sources: 'Sources',
         raison: 'Non combinée',
     },
+    osm: {
+        housenumber: 'Numéro',
+        unit: 'Unité',
+        street: 'Rue',
+        postcode: 'Code postal',
+        city: 'Ville',
+        osm_id: 'OSM id',
+    },
 };
 
 const TITLES: Record<ClickedAddress['source'], string> = {
@@ -49,6 +57,7 @@ const TITLES: Record<ClickedAddress['source'], string> = {
     pr: 'Unité du rôle foncier',
     matched: 'Adresse combinée',
     unmatched: 'Adresse non combinée',
+    osm: 'Adresse OSM',
 };
 
 /** Sources having the civic number on the street of an address combined or not */
