@@ -29,6 +29,10 @@ const OSM_POINT_RADIUS: ExpressionSpecification = [
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
 export const MIN_MATCHED_ADDRESSES_ZOOM = 12;
 
+/** Minimum zoom of the OSM addresses and of the combined addresses already in OSM on their point (`presente`):
+ * below, only the addresses to add or correct are shown */
+const MIN_VALIDATED_ZOOM = 14;
+
 /** Id of the map source, its clickable layer is followed by `-points` */
 export const MATCHED_ADDRESSES_ID = 'matched-addresses';
 
@@ -56,7 +60,8 @@ const byCombined = (
  * the DGEQ (light blue), light pink for the units without dwellings, on the property registry points (see
  * `get_matched_addresses_geojson`), outlined by their OSM status (see `OSM_STATUS_COLORS`), and the property
  * registry addresses not combined yet in dark red when
- * `showUnmatched`, over the OSM addresses, smaller, in orange. Reloaded after each move,
+ * `showUnmatched`, over the OSM addresses, smaller, in orange. Below `MIN_VALIDATED_ZOOM`, the OSM addresses and the
+ * combined addresses already in OSM on their point are hidden. Reloaded after each move,
  * nothing is loaded below `MIN_MATCHED_ADDRESSES_ZOOM`, with a spinner while loading. Must be a child of the react-map-gl `Map`.
  * @param props.showUnmatched Whether the addresses not combined yet (and not ignored) are shown
  * @param props.version Changed after a decision on an address, to load the addresses again
@@ -77,6 +82,8 @@ const MatchedAddresses = ({
     const { current: map } = useMap();
     const [addresses, setAddresses] = React.useState<FeatureCollection>();
     const [osmPoints, setOsmPoints] = React.useState<FeatureCollection>();
+    // Whether the OSM addresses and the combined addresses already in OSM are shown (see `MIN_VALIDATED_ZOOM`)
+    const [showValidated, setShowValidated] = React.useState(true);
     const [loading, setLoading] = React.useState(false);
 
     React.useEffect(() => {
@@ -100,9 +107,14 @@ const MatchedAddresses = ({
                 bounds: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
                 zoom,
             };
-            request<FeatureCollection>('addresses.osmPoints', view)
-                .then((found) => requestId === lastRequest && setOsmPoints(found))
-                .catch((e: Error) => onError(e.message));
+            setShowValidated(zoom >= MIN_VALIDATED_ZOOM);
+            if (zoom >= MIN_VALIDATED_ZOOM) {
+                request<FeatureCollection>('addresses.osmPoints', view)
+                    .then((found) => requestId === lastRequest && setOsmPoints(found))
+                    .catch((e: Error) => onError(e.message));
+            } else {
+                setOsmPoints(undefined);
+            }
             request<FeatureCollection>('addresses.matched', view)
                 .then((found) => requestId === lastRequest && setAddresses(found))
                 .catch((e: Error) => onError(e.message))
@@ -117,7 +129,15 @@ const MatchedAddresses = ({
     }, [map, version, onError]);
 
     React.useEffect(() => onLoaded(addresses), [addresses, onLoaded]);
-    const matched = React.useMemo(() => withPointLabels(byCombined(addresses, true)), [addresses]);
+    const matched = React.useMemo(() => {
+        const combined = byCombined(addresses, true);
+        return withPointLabels({
+            ...combined,
+            features: combined.features.filter(
+                (feature) => showValidated || feature.properties?.osm !== 'presente'
+            ),
+        });
+    }, [addresses, showValidated]);
     const unmatched = React.useMemo(() => byCombined(addresses, false), [addresses]);
 
     return (
