@@ -12,6 +12,7 @@ export type AddressAction =
     | 'suffix'
     | 'accept_osm'
     | 'keep'
+    | 'accept_rqa'
     | 'report';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
@@ -29,6 +30,8 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     accept_osm:
         'Point OSM correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
     keep: 'Conservée dans une plage PR (absente du RQA, signalée au RQA)',
+    accept_rqa:
+        'Point RQA correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
 };
 
@@ -71,6 +74,8 @@ type Props = {
     saved?: SavedDecision;
     /** OSM id of the OSM address to accept with the `accept_osm` decision */
     acceptedOsmId?: string | null;
+    /** Id of the RQA address to accept with the `accept_rqa` decision */
+    acceptedRqaId?: string | null;
     /** Called with the new saved decision after it is saved, without it after it is cancelled */
     onChange: (saved?: SavedDecision) => void;
     onError: (message: string) => void;
@@ -85,6 +90,7 @@ type Props = {
  * @param props.actions Decisions offered
  * @param props.saved Saved decision
  * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm` decision
+ * @param props.acceptedRqaId Id of the RQA address to accept with the `accept_rqa` decision
  * @param props.onChange Called with the new saved decision after the change, none when cancelled
  * @param props.onError Called with the server error message
  */
@@ -94,12 +100,16 @@ const AddressDecisionMenu = ({
     actions,
     saved,
     acceptedOsmId,
+    acceptedRqaId,
     onChange,
     onError,
 }: Props): React.JSX.Element => {
     // The OSM id goes with the `accept_osm` decision only
-    const osmId = (decided: AddressAction | null) =>
-        decided === 'accept_osm' ? { accepted_osm_id: acceptedOsmId } : {};
+    // The id of the accepted address goes with its decision only
+    const osmId = (decided: AddressAction | null) => ({
+        ...(decided === 'accept_osm' && { accepted_osm_id: acceptedOsmId }),
+        ...(decided === 'accept_rqa' && { accepted_rqa_id: acceptedRqaId }),
+    });
     const [action, setAction] = React.useState<AddressAction | ''>('');
     const [reason, setReason] = React.useState('');
     // Reason of the saved decision, edited and saved again with the same decision

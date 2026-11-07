@@ -48,6 +48,9 @@ export type MatchedAddress = OsmAddressStatus & {
     unites_manquantes_rqa?: string | null;
     /** Distance between the RQA and property registry points, in meters */
     distance_rqa_m?: number | null;
+    /** Id of the RQA address accepted by hand: the point of the property registry unit, on the wrong lot, is to
+     * correct in the corrected property registry of the Chaire Mobilité */
+    rqa_accepte?: string | null;
     /** Label on the map, e.g. the civic number range `7 à 19` */
     etiquette?: string;
     /** Civic numbers of a property registry range missing in the RQA, to keep by hand */
@@ -128,6 +131,21 @@ export const useMatchedAddressSources = (
 };
 
 /**
+ * Decisions offered on a property registry address not combined: its RQA point can be accepted when its point is on
+ * the wrong lot (`pr_on_other_street`), its units missing in the RQA reported
+ * @param address Address not combined
+ * @returns The decisions, in the order of the menu
+ */
+const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
+    if (address.raison === 'pr_on_other_street') {
+        return ['accept_rqa', 'ignore', 'postpone'];
+    }
+    return address.unites_manquantes_rqa
+        ? ['ignore', 'postpone', 'report']
+        : ['ignore', 'postpone'];
+};
+
+/**
  * Correction of a RQA row to validate or report (see `corrected_units` in rust/backend)
  * @param row RQA source row
  * @returns `invalid` for a civic suffix to validate (e.g. B6), `unit` for a numeric civic suffix moved to the unit,
@@ -172,6 +190,13 @@ const MatchedAddressAttributes = ({
 }): React.JSX.Element => {
     const street = sources?.street?.original ?? address.odonyme;
     // A combined address with the other combined addresses on its point, side by side
+    // The RQA address with the civic number, without unit: the one to accept when the point of the unit is wrong
+    const rqaId = sources?.rows
+        .filter(
+            (row) =>
+                row.source === 'rqa' && rowValue(row, 'numero_municipal') === String(address.numero)
+        )
+        .map((row) => rowValue(row, 'identifiant_unique_adresse'))[0];
     const combined = combinedOnPoint(address, samePoint);
     const civics = combined.map(({ numero }) => numero).sort((a, b) => a - b);
     // The other addresses on the point not in the title, e.g. a property registry range not combined
@@ -249,6 +274,27 @@ const MatchedAddressAttributes = ({
                     onError={onError}
                 />
             )}
+            {address.combinee && address.decision === 'accept_rqa' && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'pr',
+                        id_provinc: address.id_provinc,
+                        numero: address.numero,
+                        odonyme: address.odonyme_pr ?? address.odonyme,
+                    }}
+                    title="Le point RQA est-il le bon ?"
+                    actions={['accept_rqa']}
+                    saved={savedDecision(address.decision, false, address.raison_decision)}
+                    acceptedRqaId={address.rqa_accepte}
+                    onChange={(saved) =>
+                        onDecision({
+                            decision: saved?.action ?? null,
+                            raison_decision: saved?.reason ?? null,
+                        })
+                    }
+                    onError={onError}
+                />
+            )}
             {canAcceptOsm && (
                 <AddressDecisionMenu
                     address={{
@@ -305,11 +351,8 @@ const MatchedAddressAttributes = ({
                                 odonyme: address.odonyme,
                             }}
                             title="Que faire de cette adresse ?"
-                            actions={
-                                address.unites_manquantes_rqa
-                                    ? ['ignore', 'postpone', 'report']
-                                    : ['ignore', 'postpone']
-                            }
+                            actions={unmatchedActions(address)}
+                            acceptedRqaId={rqaId}
                             saved={savedDecision(
                                 address.decision,
                                 address.signalee,
