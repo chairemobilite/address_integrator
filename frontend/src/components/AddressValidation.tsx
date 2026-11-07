@@ -6,6 +6,8 @@ import { request } from '../socket.js';
 import CopyGeojsonButton from './CopyGeojsonButton.js';
 import PrReportsSqlDialog from './PrReportsSqlDialog.js';
 import { downloadGeojson } from './downloadGeojson.js';
+import { nextAddress } from './nextAddress.js';
+import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
 import { UNMATCHED_REASONS } from './unmatchedReasons.js';
@@ -18,6 +20,10 @@ type Props = {
     addresses?: FeatureCollection;
     /** Called with `[west, south, east, north]` of an address clicked in the list */
     onLocate: (bounds: [number, number, number, number]) => void;
+    /** Properties of the address open in the side panel, if any */
+    openAddress?: Record<string, unknown>;
+    /** Called with the address to open (its panel and its point on the map) */
+    onOpen: (address: Feature<Point>) => void;
     /** Called after the decision on an ignored or postponed address is cancelled */
     onDecisionChange: () => void;
     onError: (message: string) => void;
@@ -59,6 +65,8 @@ const unmatchedAddresses = (
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
  * @param props.onLocate Called with the bounds of an address clicked in the list
+ * @param props.openAddress Properties of the address open in the side panel
+ * @param props.onOpen Called with the next address to validate to open
  * @param props.onDecisionChange Called after a decision is cancelled
  * @param props.onError Called with the message of a failed request
  */
@@ -67,6 +75,8 @@ const AddressValidation = ({
     municipalityName,
     addresses,
     onLocate,
+    openAddress,
+    onOpen,
     onDecisionChange,
     onError,
 }: Props): JSX.Element => {
@@ -79,6 +89,25 @@ const AddressValidation = ({
             })),
         [addresses, municipalityCode]
     );
+    // Addresses to validate when the button was first clicked, browsed by the next clicks while the open address is
+    // one of them: opening an address zooms in, and the view then holds only its neighbours
+    const [toValidate, setToValidate] = React.useState<Feature<Point>[]>([]);
+    const openNext = () => {
+        const list =
+            openAddress && toValidate.some((feature) => isSameAddress(feature, openAddress))
+                ? toValidate
+                : lists[0].features;
+        setToValidate(list);
+        // An address in view no longer among those to validate got a decision since
+        const isDone = (address: Feature<Point>) =>
+            !!address.properties &&
+            !!addresses?.features.some((feature) => isSameAddress(feature, address.properties!)) &&
+            !lists[0].features.some((feature) => isSameAddress(feature, address.properties!));
+        const next = nextAddress(list, openAddress, isDone);
+        if (next) {
+            onOpen(next);
+        }
+    };
     const municipalityAddresses = React.useMemo<FeatureCollection | undefined>(
         () =>
             addresses && {
@@ -136,6 +165,16 @@ const AddressValidation = ({
             <h2>
                 Adresses de {municipalityName} ({municipalityCode})
             </h2>
+            {/* The next red point of the map: not combined, without decision, after the open one */}
+            <WaButton
+                size="s"
+                variant="brand"
+                disabled={!lists[0].features.length && !toValidate.length}
+                title="Prochaine adresse non combinée et sans décision dans la vue"
+                onClick={openNext}
+            >
+                Prochaine adresse à valider
+            </WaButton>
             {/* Found automatically: the RQA numeric civic suffixes, which are units, and the invalid ones */}
             <WaButton
                 size="s"

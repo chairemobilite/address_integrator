@@ -111,6 +111,8 @@ const App = (): JSX.Element => {
     // Property registry points of the street without RQRR segment shown from the streets panel
     const [namedPrAddresses, setNamedPrAddresses] = React.useState<FeatureCollection>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
+    // Point the map is centered on, keeping its zoom: the next address to validate
+    const [focusPoint, setFocusPoint] = React.useState<[number, number]>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
     const selectSegment = (id: number) => {
@@ -389,6 +391,7 @@ const App = (): JSX.Element => {
                             setDeselectVersion((v) => v + 1);
                         }}
                         focusBounds={streetBounds}
+                        focusPoint={focusPoint}
                         splitSections={splitSections}
                         namedPrAddresses={namedPrAddresses}
                         onOsmDownloaded={(replaced) => {
@@ -414,6 +417,13 @@ const App = (): JSX.Element => {
                                 municipalityName={m.name}
                                 addresses={viewAddresses}
                                 onLocate={setStreetBounds}
+                                openAddress={matchedAddress}
+                                // Centered without zooming in: the next ones are in the same view
+                                onOpen={(address) => {
+                                    const [longitude, latitude] = address.geometry.coordinates;
+                                    setFocusPoint([longitude, latitude]);
+                                    selectMatchedAddress(address.properties as MatchedAddress);
+                                }}
                                 onDecisionChange={incrementAddressesVersion}
                                 onError={setError}
                             />

@@ -53,6 +53,10 @@ const ADDRESS_LAYERS: Record<string, ClickedAddress['source']> = {
 const isValidationAddress = (source: ClickedAddress['source'] | undefined): boolean =>
     source === 'matched' || source === 'unmatched';
 
+/** Zoom of a located street or address (maximum zoom of fitted bounds), where the buildings and the civic numbers
+ * of the neighbouring lots are readable */
+const FOCUS_ZOOM = 17;
+
 /** Initial view: the view of the URL path (see `parseUrlView`), else Quebec province */
 const URL_VIEW = parseUrlView(window.location.pathname);
 const INITIAL_VIEW = URL_VIEW ?? { longitude: -71.5, latitude: 47.5, zoom: 5 };
@@ -95,6 +99,8 @@ type Props = {
     onDeselect: () => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
+    /** Centered at `FOCUS_ZOOM` when set to a new array: `[longitude, latitude]` in WGS84 */
+    focusPoint?: [number, number];
     /** Sections of the street being split, with their `color` property */
     splitSections?: FeatureCollection;
     /** Property registry address points of a street of the property registry only, without RQRR segment */
@@ -134,6 +140,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onOsmStreetClick,
     onDeselect,
     focusBounds,
+    focusPoint,
     splitSections,
     namedPrAddresses,
     onOsmDownloaded,
@@ -201,9 +208,19 @@ const MunicipalityMap: React.FC<Props> = ({
 
     React.useEffect(() => {
         if (focusBounds) {
-            mapRef.current?.fitBounds(focusBounds, { padding: 40, maxZoom: 17, animate: false });
+            mapRef.current?.fitBounds(focusBounds, {
+                padding: 40,
+                maxZoom: FOCUS_ZOOM,
+                animate: false,
+            });
         }
     }, [focusBounds]);
+
+    React.useEffect(() => {
+        if (focusPoint) {
+            mapRef.current?.jumpTo({ center: focusPoint, zoom: FOCUS_ZOOM });
+        }
+    }, [focusPoint]);
 
     return (
         <Map
