@@ -250,7 +250,8 @@ fn match_address(
 /// also has its OSM address with the same civic number and street, its entrance when it has one (`osm_id`,
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
-/// `presente` within `MAX_OSM_DISTANCE_M` (or on the OSM address accepted by hand, `osm_accepte`, see
+/// `presente` within `MAX_OSM_DISTANCE_M` (at any distance for a civic number of an expanded range with one of
+/// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
 /// `AddressAction::AcceptOsm`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`) or another
@@ -372,6 +373,24 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             })
         };
         // Civic numbers of the expanded property registry ranges not combined, by unit, street and start
+        // Expanded ranges (by unit, street and start) with the OSM address of one of their civic numbers within
+        // `MAX_OSM_DISTANCE_M` of the point of the unit
+        let ranges_on_osm_point: HashSet<(&String, &String, i32)> = addresses
+            .iter()
+            .zip(&pr)
+            .filter_map(|(address, keyed)| {
+                let range = address.expanded_range()?;
+                let point = (address.lon, address.lat);
+                keyed
+                    .keys
+                    .iter()
+                    .filter_map(|key| {
+                        osm_match(osm.by_key.get(&(key.clone(), address.civic)), point)
+                    })
+                    .any(|found| found.closest().1 <= MAX_OSM_DISTANCE_M)
+                    .then_some((&address.id_provinc, &address.street_name, range.start))
+            })
+            .collect();
         let mut ranges: Vec<RangeSummary> = Vec::new();
         let mut range_index: HashMap<(&String, &String, i32), usize> = HashMap::new();
         // A unit has one address row per dwelling: one point per unit, civic number and street
@@ -474,9 +493,19 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                         .or_else(|| osm_match(found, point))
                 })
                 .flatten();
+            // A civic number of an expanded range with one of its civic numbers on the point: the property
+            // registry has a single point for the range, the others being split on their own points in OSM
+            let range_on_point = address.expanded_range().is_some_and(|range| {
+                ranges_on_osm_point.contains(&(
+                    &address.id_provinc,
+                    &address.street_name,
+                    range.start,
+                ))
+            });
             // On the point within `MAX_OSM_DISTANCE_M`, or accepted by hand
-            let on_point =
-                |(_, distance): OsmDistance| accepted.is_some() || distance <= MAX_OSM_DISTANCE_M;
+            let on_point = |(_, distance): OsmDistance| {
+                accepted.is_some() || range_on_point || distance <= MAX_OSM_DISTANCE_M
+            };
             // Not accepted on another section: its OSM street has another discriminator in its
             // `official_name`, to check before adding the address again
             let base = base_keys.get(&key).unwrap_or(&key);
