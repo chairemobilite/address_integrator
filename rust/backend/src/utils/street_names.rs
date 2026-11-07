@@ -100,6 +100,18 @@ fn detect_language_context(
     LanguageContext::French
 }
 
+/// Language of a street name, `fr` or `en`, from its generic and number suffix (see `detect_language_context`):
+/// the order of its parts when the name is rebuilt, `fr` by default
+///
+/// * `normalized` - Normalized street name (see `normalize_street_name`), e.g. `east cape alley`
+pub fn street_language(normalized: &str) -> &'static str {
+    let words: Vec<String> = normalized.split_whitespace().map(str::to_string).collect();
+    match detect_language_context(&words, first_number_suffix(&words)) {
+        LanguageContext::French => "fr",
+        LanguageContext::English => "en",
+    }
+}
+
 /// Maps abbreviated orientations based on language context
 fn resolve_abbreviated_orientation(abbreviation: &str, context: LanguageContext) -> Option<String> {
     let abbreviations = match context {
@@ -466,6 +478,23 @@ mod tests {
             // Parse the street name and compare with expected result
             let result = parse_street(&test_case.original, test_case.municipality_code).unwrap();
             assert_eq!(result, expected, "Failed for input: {}", test_case.original);
+        }
+    }
+
+    #[test]
+    fn test_street_language() {
+        let cases = [
+            ("east cape alley", "en"),
+            ("71st street west", "en"),
+            ("jean-paul avenue south", "en"),
+            ("avenue jean-paul sud", "fr"),
+            ("3e rang", "fr"),
+            ("chemin central (havre-aux-maisons)", "fr"),
+            // Without generic: French by default
+            ("east cape", "fr"),
+        ];
+        for (normalized, expected) in cases {
+            assert_eq!(street_language(normalized), expected, "{normalized}");
         }
     }
 

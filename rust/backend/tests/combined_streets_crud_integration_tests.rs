@@ -49,13 +49,15 @@ async fn test_upsert_combined() {
     let (id, operation) = upsert_combined(&inserted).await.unwrap();
     assert_eq!(operation, "insert");
 
-    // Same street: the null values keep the saved ones, a source seen stays seen
+    // Same street: the null values keep the saved ones, a source seen stays seen, the saved language
+    // (computed from the normalized name at the insert) stays
     let updated = CombinedStreet {
         municipality_code: Some(MUNICIPALITY_CODE),
         normalized: "rue du crud".to_string(),
         corrected: Some("Rue du Crud corrigée".to_string()),
         osm_name: Some("Rue du Crud".to_string()),
         is_in_osm: true,
+        language: Some("en".to_string()),
         ..Default::default()
     };
     assert_eq!(upsert_combined(&updated).await.unwrap(), (id, "update"));
@@ -65,7 +67,12 @@ async fn test_upsert_combined() {
         .unwrap();
     assert_eq!(streets.len(), 1);
     let street = &streets[0];
-    let cases: [(&str, String, String); 12] = [
+    let cases: [(&str, String, String); 13] = [
+        (
+            "language",
+            format!("{:?}", street.language),
+            "Some(\"fr\")".into(),
+        ),
         (
             "corrected",
             format!("{:?}", street.corrected),

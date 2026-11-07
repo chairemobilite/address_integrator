@@ -9,6 +9,7 @@ use crate::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
 use crate::db::get_shared_pool;
+use crate::utils::street_names::street_language;
 
 /// Columns selected for a full `CombinedStreet` (matching its `FromRow` fields)
 const COMBINED_STREET_COLUMNS: &str = r#"
@@ -23,7 +24,7 @@ const COMBINED_STREET_COLUMNS: &str = r#"
     is_in_qo, is_in_osm, is_in_oda, is_in_dgeq,
     is_in_rqa, note,
     is_ignored, ignored_reason, is_errored, error_reason, is_missing_discriminator,
-    rqrr_name, is_in_rqrr
+    rqrr_name, is_in_rqrr, language
 "#;
 
 /// SELECT list of a full `CombinedStreet`
@@ -46,9 +47,11 @@ enum OnUpdate {
     Coalesce,
     /// True once true: a source having the street stays a source of it
     KeepTrue,
+    /// The saved value, or the new one when none is saved: a value edited by hand stays
+    KeepSaved,
 }
 
-use OnUpdate::{Coalesce, KeepTrue, Never};
+use OnUpdate::{Coalesce, KeepSaved, KeepTrue, Never};
 
 /// Columns written by the insert and the update, in the order of the values of [`bind_street`]
 const WRITTEN_COLUMNS: &[(&str, OnUpdate)] = &[
@@ -93,9 +96,12 @@ const WRITTEN_COLUMNS: &[(&str, OnUpdate)] = &[
     ("is_missing_discriminator", Coalesce),
     ("rqrr_name", Coalesce),
     ("is_in_rqrr", KeepTrue),
+    // The normalized name of a street does not change: its language computed from it neither
+    ("language", KeepSaved),
 ];
 
-/// Bind the values of the written columns of a combined street, in the order of [`WRITTEN_COLUMNS`]
+/// Bind the values of the written columns of a combined street, in the order of [`WRITTEN_COLUMNS`]; without
+/// language, the one of its normalized name (see `street_language`)
 fn bind_street<'q>(
     query: Query<'q, Postgres, PgArguments>,
     street: &'q CombinedStreet,
@@ -142,6 +148,12 @@ fn bind_street<'q>(
         .bind(street.is_missing_discriminator)
         .bind(&street.rqrr_name)
         .bind(street.is_in_rqrr)
+        .bind(
+            street
+                .language
+                .clone()
+                .unwrap_or_else(|| street_language(&street.normalized).to_string()),
+        )
 }
 
 /// INSERT of a combined street into `table`, returning its id
@@ -169,6 +181,7 @@ fn update_sql(table: &str) -> String {
                 KeepTrue => Some(format!(
                     "{column} = CASE WHEN {value} THEN TRUE ELSE {column} END"
                 )),
+                KeepSaved => Some(format!("{column} = COALESCE({column}, {value})")),
             }
         })
         .collect();
@@ -358,16 +371,16 @@ mod tests {
     #[test]
     fn test_combined_street_columns() {
         let cases = [
-            ("", "id", "uuid::TEXT AS uuid", "is_in_rqrr"),
-            ("s.", "s.id", "s.uuid::TEXT AS uuid", "s.is_in_rqrr"),
+            ("", "id", "uuid::TEXT AS uuid", "language"),
+            ("s.", "s.id", "s.uuid::TEXT AS uuid", "s.language"),
         ];
         for (prefix, first, second, last) in cases {
             let columns = combined_street_columns(prefix);
             let columns: Vec<&str> = columns.split(", ").collect();
-            assert_eq!(columns.len(), 43, "prefix {prefix:?}");
+            assert_eq!(columns.len(), 44, "prefix {prefix:?}");
             assert_eq!(columns[0], first, "prefix {prefix:?}");
             assert_eq!(columns[1], second, "prefix {prefix:?}");
-            assert_eq!(columns[42], last, "prefix {prefix:?}");
+            assert_eq!(columns[43], last, "prefix {prefix:?}");
         }
     }
 
@@ -375,7 +388,7 @@ mod tests {
     fn test_insert_sql() {
         let sql = insert_sql("t");
         assert!(sql.starts_with("INSERT INTO t (municipality_code, borough_code, corrected, "));
-        assert!(sql.ends_with(", $40, $41) RETURNING id"), "{sql}");
+        assert!(sql.ends_with(", $41, $42) RETURNING id"), "{sql}");
     }
 
     #[test]
@@ -385,7 +398,7 @@ mod tests {
             .strip_prefix("UPDATE t SET ")
             .and_then(|rest| rest.split_once(" WHERE "))
             .unwrap();
-        assert_eq!(filter, "id = $42");
+        assert_eq!(filter, "id = $43");
         let assignments: Vec<&str> = set.split(",\n").collect();
         // (assignment, expected in the update): the key of the street is never updated
         let cases = [
@@ -396,6 +409,7 @@ mod tests {
                 "is_in_rqrr = CASE WHEN $41 THEN TRUE ELSE is_in_rqrr END",
                 true,
             ),
+            ("language = COALESCE(language, $42)", true),
             ("municipality_code = COALESCE($1, municipality_code)", false),
             ("normalized = COALESCE($4, normalized)", false),
         ];

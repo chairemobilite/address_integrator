@@ -278,6 +278,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let address = UniqueAddress::new_with_postal(
@@ -350,6 +351,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let abbreviated = build_abbreviated_street_name(&street);
@@ -407,6 +409,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let abbreviated = build_abbreviated_street_name(&street);
@@ -464,6 +467,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let abbreviated = build_abbreviated_street_name(&street_with_apostrophe);
@@ -521,6 +525,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let abbreviated = build_abbreviated_street_name(&numbered_street);
@@ -575,6 +580,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let abbreviated_avenue = build_abbreviated_street_name(&numbered_avenue);
@@ -632,6 +638,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let unabbreviated = build_unabbreviated_street_name(&numbered_chemin);
@@ -696,6 +703,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let abbreviated_without_period = build_abbreviated_street_name(&street_with_abbreviation);
@@ -747,6 +755,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
 
         let non_abbreviated = build_abbreviated_street_name(&street_no_abbreviation);

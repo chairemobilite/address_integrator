@@ -799,6 +799,7 @@ mod tests {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         };
         combined_group
             .combined_streets_by_normalized

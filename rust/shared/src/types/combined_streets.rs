@@ -54,6 +54,9 @@ pub struct CombinedStreet {
     pub is_errored: bool,
     pub error_reason: Option<String>,
     pub is_missing_discriminator: bool,
+    /// Language of the name, `fr` or `en`: the order of its parts when it is rebuilt; set from the normalized name
+    /// when the street is saved without it
+    pub language: Option<String>,
 }
 
 impl CombinedStreet {
@@ -103,6 +106,7 @@ impl CombinedStreet {
             is_errored: false,
             error_reason: None,
             is_missing_discriminator: false,
+            language: None,
         }
     }
 
