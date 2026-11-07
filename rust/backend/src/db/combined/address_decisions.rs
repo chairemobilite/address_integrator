@@ -3,7 +3,8 @@
 //! invalid (see `corrected_units`) put in the unit or the suffix, ignored or postponed. A postponed address is to
 //! validate again later, e.g. under construction or not yet in the official data. The property registry address of
 //! a combined address can have its OSM address accepted: the point of its unit is to correct in the corrected
-//! property registry of the Chaire Mobilité (see `pr_reports`). Any address can also be
+//! property registry of the Chaire Mobilité (see `pr_reports`). A civic number of a property registry range missing
+//! in the RQA can be kept as a combined address, and is reported. Any address can also be
 //! reported: its correction is to report to the RQA, and only reported corrections are exported (see
 //! `rqa::reports`).
 
@@ -32,6 +33,9 @@ pub enum AddressAction {
     /// The OSM address (`accepted_osm_id`) of a combined address is on the right point, the point of its property
     /// registry unit is to correct in the corrected property registry of the Chaire Mobilité
     AcceptOsm,
+    /// A civic number of a property registry civic number range missing in the RQA kept as a combined address (see
+    /// `matched_addresses::RangeSummary`), reported to the RQA
+    Keep,
     /// Correction to report to the RQA (`report` column of the decisions table), kept with the other action
     Report,
 }
@@ -81,8 +85,8 @@ impl DecidedAddress {
 }
 
 /// Save the decision on a source address with an optional reason, replacing the previous action and reason; a
-/// report is added to the previous action. A property registry address can only be ignored, postponed, reported
-/// or have its OSM address accepted.
+/// report is added to the previous action, and a kept address is reported. A property registry address can only be
+/// ignored, postponed, reported, kept or have its OSM address accepted.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
@@ -108,9 +112,10 @@ pub async fn decide_address(
                         | AddressAction::Postpone
                         | AddressAction::Report
                         | AddressAction::AcceptOsm
+                        | AddressAction::Keep
                 ),
-                "A property registry address can only be ignored, postponed, reported or have its OSM \
-                 address accepted"
+                "A property registry address can only be ignored, postponed, reported, kept or have its \
+                 OSM address accepted"
             );
             format!(
                 "SELECT $3::int, $4::text, code_int FROM {} WHERE id_provinc = $2",
@@ -129,10 +134,12 @@ pub async fn decide_address(
         INSERT INTO {table} AS t
             (source, source_id, civic_number, source_street_name, municipality_code, action, report, reason,
              accepted_osm_id)
-        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 = 'report', NULLIF(TRIM($6), ''), $7 FROM ({select}) s
+        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 IN ('report', 'keep'), NULLIF(TRIM($6), ''), $7
+        FROM ({select}) s
         ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE
-        SET action = CASE WHEN EXCLUDED.report THEN t.action ELSE EXCLUDED.action END,
-            accepted_osm_id = CASE WHEN EXCLUDED.report THEN t.accepted_osm_id ELSE EXCLUDED.accepted_osm_id END,
+        SET action = COALESCE(EXCLUDED.action, t.action),
+            accepted_osm_id = CASE WHEN EXCLUDED.action IS NULL THEN t.accepted_osm_id
+                ELSE EXCLUDED.accepted_osm_id END,
             report = t.report OR EXCLUDED.report, reason = COALESCE(EXCLUDED.reason, t.reason)
         "#,
         table = get_full_combined_address_decisions_table(),

@@ -1,0 +1,81 @@
+mod common;
+
+// keep decision on a civic number of a property registry range and its report to the RQA. The test unit and
+// decision are deleted before and after. Run with:
+// RUN_INTEGRATION_TESTS=true cargo test --test kept_addresses_integration_tests
+
+use backend::db::combined::address_decisions::{
+    decide_address, delete_address_decision, get_pr_address_decisions, AddressAction,
+    DecidedAddress, PrAddressKey,
+};
+use backend::db::get_shared_pool;
+use backend::db::property_registry::connection::get_full_property_registry_table;
+use backend::db::rqa::reports::get_reports_geojson;
+
+const MUNICIPALITY_CODE: i32 = 98755;
+const ID_PROVINC: &str = "98755000000000000001";
+const STREET: &str = "CHEMIN HEAD";
+const CIVIC: i32 = 9;
+
+/// The kept civic number of the test property registry unit
+fn address() -> DecidedAddress {
+    DecidedAddress::Pr(PrAddressKey {
+        id_provinc: ID_PROVINC.to_string(),
+        numero: CIVIC,
+        odonyme: STREET.to_string(),
+    })
+}
+
+/// Delete the test decision and unit
+async fn cleanup() {
+    delete_address_decision(&address()).await.unwrap();
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE id_provinc = $1",
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .execute(&get_shared_pool(None).await)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_keep_reported() {
+    skip_if_no_integration_tests!();
+    cleanup().await;
+    sqlx::query(&format!(
+        "INSERT INTO {} (id_provinc, code_int, geog) VALUES ($1, $2, ST_GeogFromText('POINT(-61.5 47.5)'))",
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .bind(MUNICIPALITY_CODE)
+    .execute(&get_shared_pool(None).await)
+    .await
+    .unwrap();
+
+    // A kept address is reported, and stays kept when reported again
+    for action in [AddressAction::Keep, AddressAction::Report] {
+        decide_address(&address(), action, Some("Dans la DGEQ"), None)
+            .await
+            .unwrap();
+        let decisions = get_pr_address_decisions(MUNICIPALITY_CODE).await.unwrap();
+        let decision = &decisions[&(ID_PROVINC.to_string(), CIVIC, STREET.to_string())];
+        assert_eq!(decision.action, Some(AddressAction::Keep), "{action:?}");
+        assert!(decision.report, "{action:?}");
+    }
+
+    let reports = get_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
+    let features = reports["features"].as_array().unwrap();
+    assert_eq!(features.len(), 1);
+    let properties = &features[0]["properties"];
+    assert_eq!(properties["correction"], "adresse_manquante");
+    assert_eq!(properties["numero_municipal"], CIVIC);
+    assert_eq!(properties["odonyme_recompose_normal"], STREET);
+    assert_eq!(properties["raison_decision"], "Dans la DGEQ");
+    assert_eq!(
+        features[0]["geometry"]["coordinates"],
+        serde_json::json!([-61.5, 47.5])
+    );
+
+    cleanup().await;
+}
