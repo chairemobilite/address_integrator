@@ -145,27 +145,44 @@ const App = (): JSX.Element => {
 
     // Ignore the street found for an address replaced by a newer click
     const lastStreetRequest = React.useRef(0);
+    // RQRR street of the RQA street name of an address (none when unknown), the last one asked only
+    const findAddressStreet = (
+        address: MatchedAddress
+    ): Promise<StreetNameLocation | undefined> => {
+        const name = address.combinee ? address.odonyme : address.odonyme_rqa;
+        const requestId = ++lastStreetRequest.current;
+        if (!name) {
+            return Promise.resolve(undefined);
+        }
+        return request<StreetNameLocation[]>('rqrr.streetNames', {
+            municipalityCodes: [address.code],
+            query: name,
+        }).then((found) =>
+            requestId === lastStreetRequest.current ? found.find((s) => s.name === name) : undefined
+        );
+    };
     // Select the address clicked on the map and the RQRR segments of its RQA street name, without moving the map
     const selectMatchedAddress = (address: MatchedAddress | undefined) => {
         setMatchedAddress(address);
         setSegmentId(undefined);
-        const name = address?.combinee ? address.odonyme : address?.odonyme_rqa;
-        const requestId = ++lastStreetRequest.current;
-        if (!address || !name) {
+        if (!address) {
+            ++lastStreetRequest.current;
             return;
         }
-        request<StreetNameLocation[]>('rqrr.streetNames', {
-            municipalityCodes: [address.code],
-            query: name,
-        })
-            .then((found) => {
-                const street = found.find((s) => s.name === name);
-                if (street && requestId === lastStreetRequest.current) {
-                    selectSegment(street.segment_id);
+        findAddressStreet(address)
+            .then((street) => street && selectSegment(street.segment_id))
+            .catch((e: Error) => setError(e.message));
+    };
+    // Open the street of an address in the street validation, the map fitted to it
+    const openAddressStreet = (address: MatchedAddress) =>
+        findAddressStreet(address)
+            .then((street) => {
+                if (street) {
+                    setMode('streets');
+                    selectStreet(street);
                 }
             })
             .catch((e: Error) => setError(e.message));
-    };
 
     // Select the differing RQRR segment or OSM street of a street and fit the map to all its differences
     const selectDifference = ({ source, id, bounds }: StreetDifference) => {
@@ -323,6 +340,7 @@ const App = (): JSX.Element => {
                         address={matchedAddress}
                         samePoint={samePoint}
                         onSelect={selectMatchedAddress}
+                        onOpenStreet={openAddressStreet}
                         sources={matchedAddressSources}
                         onDecision={(decision) => {
                             setError(undefined);

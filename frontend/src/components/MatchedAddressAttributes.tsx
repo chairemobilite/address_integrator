@@ -171,6 +171,7 @@ const rqaCorrection = (row: SourceRow): 'invalid' | 'unit' | undefined =>
  * @param props.address Address clicked on the map
  * @param props.samePoint Other addresses on its point (see `samePointAddresses`), hidden under it on the map
  * @param props.onSelect Called with one of `samePoint` not combined with it to show it instead
+ * @param props.onOpenStreet Called with the address to open its street in the street validation
  * @param props.sources Combined street name and rows of the address (see `useMatchedAddressSources`), undefined while
  * loading
  * @param props.onDecision Called after a decision is saved or cancelled, with the decision on the address itself
@@ -181,6 +182,7 @@ const MatchedAddressAttributes = ({
     address,
     samePoint,
     onSelect,
+    onOpenStreet,
     sources,
     onDecision,
     onError,
@@ -188,6 +190,7 @@ const MatchedAddressAttributes = ({
     address: MatchedAddress;
     samePoint: MatchedAddress[];
     onSelect: (address: MatchedAddress) => void;
+    onOpenStreet: (address: MatchedAddress) => void;
     sources?: MatchedAddressSources;
     onDecision: (
         decision?: Pick<MatchedAddress, 'decision' | 'signalee' | 'raison_decision'>
@@ -420,9 +423,17 @@ const MatchedAddressAttributes = ({
                 </>
             )}
             {sources?.street && (
-                <ParsedStreetsTable streets={[sources.street]} sources={['Combinée']} />
+                <ParsedStreetsTable
+                    streets={[sources.street]}
+                    sources={['Combinée']}
+                    onOpen={() => onOpenStreet(address)}
+                />
             )}
-            {sortedSourceRows(sources?.rows ?? [], street).map(({ row, summary }, index) => (
+            {/* The combined street is in the table above */}
+            {sortedSourceRows(
+                (sources?.rows ?? []).filter((row) => row.source !== 'combined'),
+                street
+            ).map(({ row, summary }, index) => (
                 <React.Fragment key={index}>
                     <AttributesTable
                         summary={

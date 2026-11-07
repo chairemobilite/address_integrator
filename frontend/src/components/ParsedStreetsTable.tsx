@@ -41,6 +41,9 @@ type Props = {
     municipalityCode?: number;
     /** When set, a button at the end of each row calls it with the index of the street */
     onSelect?: (index: number) => void;
+    /** When set, a button after the normalized name of each row calls it with the index of the street, to open it
+     * in the street validation */
+    onOpen?: (index: number) => void;
 };
 
 /**
@@ -53,6 +56,7 @@ const ParsedStreetsTable: React.FC<Props> = ({
     sources,
     municipalityCode,
     onSelect,
+    onOpen,
 }) => (
     <div className="street-components">
         <table>
@@ -79,7 +83,22 @@ const ParsedStreetsTable: React.FC<Props> = ({
                                 {street[key]}
                             </td>
                         ))}
-                        <td>{street.normalized}</td>
+                        <td>
+                            {street.normalized}
+                            {onOpen && (
+                                <WaButton
+                                    size="s"
+                                    appearance="plain"
+                                    title="Ouvrir la rue dans la validation des rues"
+                                    onClick={() => onOpen(index)}
+                                >
+                                    <WaIcon
+                                        name="arrow-up-right-from-square"
+                                        label="Ouvrir la rue dans la validation des rues"
+                                    />
+                                </WaButton>
+                            )}
+                        </td>
                         {municipalityCode !== undefined && <td>{municipalityCode}</td>}
                         {onSelect && (
                             <td>
