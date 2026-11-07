@@ -18,7 +18,7 @@ const viewName = 'osm_street_names_by_municipality_code';
  * @param knex Knex instance
  * @param nameSql SQL expression of the street name
  */
-export const createView = (knex: Knex, nameSql: string) =>
+export const createView = (knex: Knex, nameSql: string): Knex.Raw =>
     knex.raw(`
         CREATE OR REPLACE VIEW "${osmSchema}"."${viewName}" AS
         WITH street_alt_names AS (
