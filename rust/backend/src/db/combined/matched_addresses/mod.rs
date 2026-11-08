@@ -35,6 +35,7 @@ mod homonyms;
 mod osm;
 mod pr;
 mod rqa;
+mod sequence;
 
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
@@ -45,9 +46,10 @@ use osm::{
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
-use rqa::with_matricule_keys;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds};
+use rqa::{with_matricule_keys, RqaPoints};
+use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
 
 /// Address of a source with the street keys it can match
 #[derive(Debug, Clone)]
@@ -98,6 +100,9 @@ enum Unmatched {
     /// Civic numbers of a plain property registry range (see `expand_ranges`) missing in the RQA, to keep by hand
     /// (see `RangeSummary`)
     Range,
+    /// Civic number far from those of the RQA addresses of its street around the point of its unit (see `sequence`):
+    /// its street name, civic number or point is wrong in the property registry
+    CivicOutOfSequence,
 }
 
 /// Civic numbers of an expanded property registry range (see `expand_ranges`) not combined automatically
@@ -230,6 +235,16 @@ fn point_of(address: &PrAddress, in_osm: Option<OsmDistance>) -> [f64; 2] {
     }
 }
 
+/// Whether the RQA point of a civic number on a street is farther than `NEIGHBOUR_DISTANCE_M` from a point (see
+/// `sequence`)
+fn far_rqa_point(rqa_points: &RqaPoints, key: &str, civic: i32, (lon, lat): (f64, f64)) -> bool {
+    rqa_points
+        .get(&(key.to_string(), civic))
+        .is_some_and(|&(rqa_lon, rqa_lat)| {
+            distance_meters(lat, lon, rqa_lat, rqa_lon) > NEIGHBOUR_DISTANCE_M
+        })
+}
+
 /// Key of a point in a map, its coordinates being floats
 fn point_key((lon, lat): (f64, f64)) -> (u64, u64) {
     (lon.to_bits(), lat.to_bits())
@@ -338,6 +353,8 @@ fn match_address(
 /// An address whose property registry point is on the wrong lot (see `WrongLot`) is not combined (see
 /// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
 /// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
+/// An address whose civic number is out of the sequence of its street (see `sequence`) is not combined, with the
+/// RQA street name of the suggested street (`rue_suggeree`).
 /// A RQA address accepted without property registry address (`identifiant_unique_adresse`, see
 /// `PrAddress::from_rqa`) is in OSM on its point at any distance, and on the map at its OSM point (see `point_of`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
@@ -450,6 +467,26 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 .chain(rqa_points.values().copied()),
         )
         .await?;
+        // RQA addresses around the points of the units with a RQA point of their civic number on one of their streets
+        // farther than `NEIGHBOUR_DISTANCE_M`, the only ones which can be out of sequence (see `sequence`)
+        let mut far_points: Vec<(f64, f64)> = addresses
+            .iter()
+            .zip(&pr)
+            .filter(|(address, keyed)| {
+                address.in_bounds
+                    && keyed.keys.iter().any(|key| {
+                        far_rqa_point(&rqa_points, key, address.civic, (address.lon, address.lat))
+                    })
+            })
+            .map(|(address, _)| (address.lon, address.lat))
+            .collect();
+        far_points.sort_by_key(|&point| point_key(point));
+        far_points.dedup_by_key(|point| point_key(*point));
+        let neighbours: HashMap<(u64, u64), Vec<sequence::Neighbour>> = far_points
+            .iter()
+            .map(|&point| point_key(point))
+            .zip(rqa_neighbours(code, &far_points).await?)
+            .collect();
         // Feature of a property registry address not combined, with why (see `Unmatched`) and its decision
         let unmatched_feature = |address: &PrAddress, name_keys: &[String], reason: Unmatched| {
             let decision = decisions.get(&(
@@ -616,6 +653,20 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     name_keys,
                     Unmatched::PrOnOtherStreet,
                 ));
+                continue;
+            }
+            let suggested_street =
+                far_rqa_point(&rqa_points, &key, address.civic, (address.lon, address.lat))
+                    .then(|| neighbours.get(&point_key((address.lon, address.lat))))
+                    .flatten()
+                    .and_then(|neighbours| {
+                        out_of_sequence(&key, address.civic, neighbours, &names_by_key)
+                    });
+            if let Some(suggested_street) = suggested_street {
+                let mut feature =
+                    unmatched_feature(address, name_keys, Unmatched::CivicOutOfSequence);
+                feature["properties"]["rue_suggeree"] = json!(suggested_street);
+                features.push(feature);
                 continue;
             }
             let rqa_name = names_by_key.get(&key);

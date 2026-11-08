@@ -66,6 +66,9 @@ export type MatchedAddress = OsmAddressStatus & {
     candidats?: RangeCandidate[];
     /** Why a property registry range is not handled (see `RANGE_WARNINGS`) */
     avertissement_plage?: string | null;
+    /** RQA street name of another street around the point having the civic number of an address out of the sequence
+     * of its street (`civic_out_of_sequence`): probably the right street name */
+    rue_suggeree?: string | null;
 };
 
 /** Row of a source of the matched address, as returned by `addresses.matchedAttributes` */
@@ -380,6 +383,7 @@ const MatchedAddressAttributes = ({
                     <p>
                         Non combinée : {UNMATCHED_REASONS[address.raison ?? ''] ?? address.raison}
                     </p>
+                    {address.rue_suggeree && <p>Rue probable : {address.rue_suggeree}</p>}
                     {address.unites_pr && (
                         <p>
                             Plage d'unités PR : {address.unites_pr}
