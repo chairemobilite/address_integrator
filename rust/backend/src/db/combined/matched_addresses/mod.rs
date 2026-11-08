@@ -31,10 +31,12 @@ use crate::db::rqa::corrected_units::{
 };
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
+mod homonyms;
 mod osm;
 mod pr;
 mod rqa;
 
+use homonyms::farther_homonym_keys;
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
@@ -386,8 +388,24 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             keys_by_unit,
         } = rqa_addresses(code, &civics).await?;
         let rqa_index = simple_index(&rqa);
-        for ((address, keyed), name_keys) in addresses.iter().zip(pr.iter_mut()).zip(&mut name_keys)
+        let farther_homonyms = farther_homonym_keys(
+            code,
+            &addresses
+                .iter()
+                .zip(&pr)
+                .map(|(address, keyed)| ((address.lon, address.lat), keyed.keys.as_slice()))
+                .collect::<Vec<_>>(),
+        )
+        .await?;
+        for (((address, keyed), name_keys), farther) in addresses
+            .iter()
+            .zip(pr.iter_mut())
+            .zip(&mut name_keys)
+            .zip(&farther_homonyms)
         {
+            // On its closest homonym street only (see `homonyms`)
+            keyed.keys.retain(|key| !farther.contains(key));
+            name_keys.retain(|key| !farther.contains(key));
             let point = (address.lon, address.lat);
             sort_keys_by_rqa_distance(&mut keyed.keys, address.civic, point, &rqa_points);
             sort_keys_by_rqa_distance(name_keys, address.civic, point, &rqa_points);
