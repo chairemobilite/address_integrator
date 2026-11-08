@@ -192,30 +192,49 @@ pub(in crate::db::combined) async fn pr_addresses(
     area: Area,
 ) -> Result<HashMap<i32, Vec<PrAddress>>> {
     let pool = get_shared_pool(None).await;
-    let (filter, in_bounds, rqa_civics) = match area {
-        Area::Bounds(_) => (
-            "p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography",
-            "p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography",
-            format!(
-                "UNION SELECT municipality_code, numero_municipal FROM {} \
-                 WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography AND date_fin IS NULL \
-                 AND municipality_code IS NOT NULL AND numero_municipal IS NOT NULL",
-                get_full_rqa_table()
-            ),
+    let units = get_full_pr_used_units_view();
+    let addresses = get_full_pr_addresses_table();
+    // Civic numbers by municipality of the units and RQA addresses in the bounds, none for a municipality
+    let civics: Option<HashSet<(i32, i32)>> = match area {
+        Area::Bounds(bounds) => Some(
+            bounds
+                .into_iter()
+                .fold(
+                    sqlx::query_as(&format!(
+                        "SELECT DISTINCT a.code_int, a.address_civic_number_start FROM {units} p \
+                         JOIN {addresses} a ON a.id_provinc = p.id_provinc \
+                         WHERE p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography \
+                         AND a.address_civic_number_start IS NOT NULL AND a.code_int IS NOT NULL \
+                         UNION SELECT municipality_code, numero_municipal FROM {} \
+                         WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography AND date_fin IS NULL \
+                         AND municipality_code IS NOT NULL AND numero_municipal IS NOT NULL",
+                        get_full_rqa_table()
+                    )),
+                    |query, value| query.bind(value),
+                )
+                .fetch_all(&pool)
+                .await?
+                .into_iter()
+                .collect(),
         ),
-        Area::Municipality(_) => ("a.code_int = $1", "true", String::new()),
+        Area::Municipality(_) => None,
+    };
+    // The municipalities and civic numbers are compared to arrays with `= ANY`, which postgres_fdw sends to the
+    // remote server with the whole query (unlike a join to a local table or to `unnest`, read row by row on the
+    // remote server): each municipality is compared to each civic number, the other pairs being filtered below. On
+    // a local property registry, the rows of the municipalities are compared to the whole array of civic numbers
+    // once the prepared statement has a generic plan: a few seconds in a city
+    let (filter, in_bounds) = match area {
+        Area::Bounds(_) => (
+            "a.code_int = ANY($5::int[]) AND a.address_civic_number_start = ANY($6::int[])",
+            "p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography",
+        ),
+        Area::Municipality(_) => ("a.code_int = $1", "true"),
     };
     let sql = format!(
         r#"
-        WITH bbox AS (
-            SELECT DISTINCT a.code_int, a.address_civic_number_start AS civic
-            FROM {units} p
-            JOIN {addresses} a ON a.id_provinc = p.id_provinc
-            WHERE {filter}
-                AND a.address_civic_number_start IS NOT NULL AND a.code_int IS NOT NULL
-            {rqa_civics}
-        )
-        SELECT a.code_int, a.id_provinc, upper(a.address_street_name) AS short_name, b.civic,
+        SELECT a.code_int, a.id_provinc, upper(a.address_street_name) AS short_name,
+            a.address_civic_number_start AS civic,
             a.address_civic_letter_start IS NULL AND a.address_app_number IS NULL
                 AND a.address_civic_number_end IS NULL AS simple,
             a.address_civic_letter_start AS letter_start, a.address_civic_number_end AS civic_end,
@@ -227,22 +246,30 @@ pub(in crate::db::combined) async fn pr_addresses(
             COALESCE(p.building_flats, 0) > 0 AS has_flats,
             ST_X(p.geog::geometry) AS lon, ST_Y(p.geog::geometry) AS lat,
             {in_bounds} AS in_bounds
-        FROM bbox b
-        JOIN {addresses} a ON a.code_int = b.code_int AND a.address_civic_number_start = b.civic
+        FROM {addresses} a
         JOIN {units} p ON p.id_provinc = a.id_provinc
-        WHERE p.geog IS NOT NULL AND a.address_street_name IS NOT NULL
-        "#,
-        units = get_full_pr_used_units_view(),
-        addresses = get_full_pr_addresses_table(),
+        WHERE {filter} AND a.address_civic_number_start IS NOT NULL
+            AND p.geog IS NOT NULL AND a.address_street_name IS NOT NULL
+        "#
     );
     let query = sqlx::query(&sql);
     let query = match area {
-        Area::Bounds(bounds) => bounds
-            .into_iter()
-            .fold(query, |query, value| query.bind(value)),
+        Area::Bounds(bounds) => {
+            let (codes, numbers): (HashSet<i32>, HashSet<i32>) =
+                civics.iter().flatten().copied().unzip();
+            bounds
+                .into_iter()
+                .fold(query, |query, value| query.bind(value))
+                .bind(Vec::from_iter(codes))
+                .bind(Vec::from_iter(numbers))
+        }
         Area::Municipality(code) => query.bind(code),
     };
-    let rows = query.fetch_all(&pool).await?;
+    let rows = query.fetch_all(&pool).await?.into_iter().filter(|row| {
+        civics
+            .as_ref()
+            .is_none_or(|civics| civics.contains(&(row.get("code_int"), row.get("civic"))))
+    });
     let mut by_code: HashMap<i32, Vec<sqlx::postgres::PgRow>> = HashMap::new();
     for row in rows {
         by_code.entry(row.get("code_int")).or_default().push(row);
