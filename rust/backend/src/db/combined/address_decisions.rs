@@ -8,7 +8,8 @@
 //! is on the wrong lot. A civic number of a property registry range missing
 //! in the RQA can be kept as a combined address, and is reported. Any address can also be
 //! reported: its correction is to report to the RQA, and only reported corrections are exported (see
-//! `rqa::reports`).
+//! `rqa::reports`). The error of a property registry address can be reported to the MAMH the same way (see
+//! `mamh_reports`).
 
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,9 @@ pub enum AddressAction {
     AcceptOutOfSequence,
     /// Correction to report to the RQA (`report` column of the decisions table), kept with the other action
     Report,
+    /// Error of a property registry address (street name, civic number or point) to report to the MAMH, which
+    /// produces the property registry (`report_mamh` column of the decisions table), kept with the other action
+    ReportMamh,
 }
 
 /// Decision saved on a source address: its action, whether it is reported (see `AddressAction::Report`) and
@@ -59,6 +63,8 @@ pub enum AddressAction {
 pub struct SavedDecision {
     pub action: Option<AddressAction>,
     pub report: bool,
+    /// Error of the property registry address to report to the MAMH (see `AddressAction::ReportMamh`)
+    pub report_mamh: bool,
     pub reason: Option<String>,
     /// OSM id of the accepted OSM address, with `AddressAction::AcceptOsm` only
     pub accepted_osm_id: Option<String>,
@@ -103,9 +109,9 @@ impl DecidedAddress {
 }
 
 /// Save the decision on a source address with an optional reason, replacing the previous action and reason; a
-/// report is added to the previous action, and a kept address is reported. The version of the source address is
+/// report (to the RQA or the MAMH) is added to the previous action, and a kept address is reported to the RQA. The version of the source address is
 /// saved with the action (see `decision_versions`). A property registry address can only be ignored, postponed,
-/// reported, kept, accepted out of sequence or have its OSM or RQA address accepted.
+/// reported (to the RQA or the MAMH), kept, accepted out of sequence or have its OSM or RQA address accepted.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
@@ -140,9 +146,10 @@ pub async fn decide_address(
                         | AddressAction::Keep
                         | AddressAction::AcceptRqa
                         | AddressAction::AcceptOutOfSequence
+                        | AddressAction::ReportMamh
                 ),
-                "A property registry address can only be ignored, postponed, reported, kept, accepted out of \
-                 sequence or have its OSM or RQA address accepted"
+                "A property registry address can only be ignored, postponed, reported (to the RQA or the MAMH), \
+                 kept, accepted out of sequence or have its OSM or RQA address accepted"
             );
             format!(
                 "SELECT $3::int, $4::text, code_int FROM {} WHERE id_provinc = $2",
@@ -159,10 +166,10 @@ pub async fn decide_address(
     let saved = sqlx::query(&format!(
         r#"
         INSERT INTO {table} AS t
-            (source, source_id, civic_number, source_street_name, municipality_code, action, report, reason,
-             accepted_osm_id, accepted_rqa_id, source_version)
-        SELECT $1, $2, s.*, NULLIF($5, 'report'), $5 IN ('report', 'keep'), NULLIF(TRIM($6), ''), $7, $8,
-            {version}
+            (source, source_id, civic_number, source_street_name, municipality_code, action, report, report_mamh,
+             reason, accepted_osm_id, accepted_rqa_id, source_version)
+        SELECT $1, $2, s.*, CASE WHEN $5 IN ('report', 'report_mamh') THEN NULL ELSE $5 END,
+            $5 IN ('report', 'keep'), $5 = 'report_mamh', NULLIF(TRIM($6), ''), $7, $8, {version}
         FROM ({select}) s
         ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE
         SET action = COALESCE(EXCLUDED.action, t.action),
@@ -172,7 +179,8 @@ pub async fn decide_address(
                 ELSE EXCLUDED.accepted_rqa_id END,
             source_version = CASE WHEN EXCLUDED.action IS NULL THEN t.source_version
                 ELSE EXCLUDED.source_version END,
-            report = t.report OR EXCLUDED.report, reason = COALESCE(EXCLUDED.reason, t.reason)
+            report = t.report OR EXCLUDED.report, report_mamh = t.report_mamh OR EXCLUDED.report_mamh,
+            reason = COALESCE(EXCLUDED.reason, t.reason)
         "#,
         table = get_full_combined_address_decisions_table(),
         version = source_version_sql("$1::text", "$2::text"),
@@ -209,12 +217,13 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
 }
 
 /// Decision row on a property registry address: source id, civic number, street name, action,
-/// report, reason, accepted OSM id, accepted RQA id, to validate again
+/// report, report to the MAMH, reason, accepted OSM id, accepted RQA id, to validate again
 type PrDecisionRow = (
     String,
     i32,
     String,
     Option<AddressAction>,
+    bool,
     bool,
     Option<String>,
     Option<String>,
@@ -226,7 +235,7 @@ type PrDecisionRow = (
 /// to validate again (see `SavedDecision::revalidate`)
 pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddressDecisions> {
     let rows: Vec<PrDecisionRow> = sqlx::query_as(&format!(
-        "SELECT source_id, civic_number, source_street_name, action::text, report, reason, accepted_osm_id, \
+        "SELECT source_id, civic_number, source_street_name, action::text, report, report_mamh, reason, accepted_osm_id, \
          accepted_rqa_id, {} FROM {} d \
          WHERE source = 'pr' AND municipality_code = $1",
         revalidate_sql("d"),
@@ -244,6 +253,7 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                 name,
                 action,
                 report,
+                report_mamh,
                 reason,
                 accepted_osm_id,
                 accepted_rqa_id,
@@ -255,6 +265,7 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                         action: action.filter(|_| !revalidate),
                         revalidate,
                         report,
+                        report_mamh,
                         reason,
                         accepted_osm_id,
                         accepted_rqa_id,

@@ -77,6 +77,7 @@ pub mod combined {
     pub mod decision_versions;
     pub mod doubtful_addresses;
     pub mod linked_streets;
+    pub mod mamh_reports;
     pub mod manual_actions;
     pub mod matched_address_attributes;
     pub mod matched_addresses;

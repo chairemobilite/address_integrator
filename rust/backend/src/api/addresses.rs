@@ -6,6 +6,7 @@ use crate::db::combined::address_decisions::{
     decide_address, delete_address_decision, AddressAction, DecidedAddress,
 };
 use crate::db::combined::doubtful_addresses::{get_doubtful_addresses, get_related_addresses};
+use crate::db::combined::mamh_reports::get_mamh_reports_geojson;
 use crate::db::combined::matched_address_attributes::{
     get_matched_address_attributes, MatchedAddress,
 };
@@ -85,6 +86,13 @@ pub fn register(socket: &SocketRef) {
         "addresses.prReportsGeojson",
         async |Data(code): Data<i32>, ack: AckSender| {
             ack.send(&Status::from(get_pr_reports_geojson(code).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "addresses.mamhReportsGeojson",
+        async |Data(code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_mamh_reports_geojson(code).await))
                 .ok();
         },
     );

@@ -48,6 +48,8 @@ export type MatchedAddress = OsmAddressStatus & {
     a_revalider?: boolean;
     /** Whether the correction of an address not combined is to report to the RQA */
     signalee?: boolean;
+    /** Whether the error of the property registry address is to report to the MAMH */
+    signalee_mamh?: boolean;
     /** Units in the numeric civic letters of a property registry address not combined, comma separated */
     unites_pr?: string | null;
     /** Units of the property registry missing in the RQA at this civic number, comma separated: of `unites_pr` for
@@ -145,7 +147,7 @@ export const useMatchedAddressSources = (
 /**
  * Decisions offered on a property registry address not combined: its RQA point can be accepted when its point is on
  * the wrong lot (`pr_on_other_street`), its civic number when out of the sequence of its street
- * (`civic_out_of_sequence`), its units missing in the RQA reported
+ * (`civic_out_of_sequence`), otherwise reported to the MAMH, its units missing in the RQA reported
  * @param address Address not combined
  * @returns The decisions, in the order of the menu
  */
@@ -154,7 +156,7 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
         return ['accept_rqa', 'ignore', 'postpone'];
     }
     if (address.raison === 'civic_out_of_sequence') {
-        return ['accept_out_of_sequence', 'ignore', 'postpone'];
+        return ['accept_out_of_sequence', 'ignore', 'postpone', 'report_mamh'];
     }
     return address.unites_manquantes_rqa
         ? ['ignore', 'postpone', 'report']
@@ -216,7 +218,10 @@ const MatchedAddressAttributes = ({
     onOpenStreet: (address: MatchedAddress) => void;
     sources?: MatchedAddressSources;
     onDecision: (
-        decision?: Pick<MatchedAddress, 'decision' | 'signalee' | 'raison_decision'>
+        decision?: Pick<
+            MatchedAddress,
+            'decision' | 'signalee' | 'signalee_mamh' | 'raison_decision'
+        >
     ) => void;
     onError: (message: string) => void;
 }): React.JSX.Element => {
@@ -332,7 +337,12 @@ const MatchedAddressAttributes = ({
                     }}
                     title="Combinée sans le rôle foncier"
                     actions={['accept_without_pr']}
-                    saved={{ action: 'accept_without_pr', report: false, reason: null }}
+                    saved={{
+                        action: 'accept_without_pr',
+                        report: false,
+                        report_mamh: false,
+                        reason: null,
+                    }}
                     onChange={() => onDecision()}
                     onError={onError}
                 />
@@ -471,12 +481,14 @@ const MatchedAddressAttributes = ({
                             saved={savedDecision(
                                 address.decision,
                                 address.signalee,
-                                address.raison_decision
+                                address.raison_decision,
+                                address.signalee_mamh
                             )}
                             onChange={(saved) =>
                                 onDecision({
                                     decision: saved?.action ?? null,
                                     signalee: saved?.report ?? false,
+                                    signalee_mamh: saved?.report_mamh ?? false,
                                     raison_decision: saved?.reason ?? null,
                                 })
                             }

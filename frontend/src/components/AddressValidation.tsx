@@ -206,6 +206,20 @@ const AddressValidation = ({
                 Exporter le rôle foncier Chaire Mobilité à corriger
             </WaButton>
             <PrReportsSqlDialog municipalityCode={municipalityCode} onError={onError} />
+            {/* Errors of the property registry addresses reported by hand, for the MAMH which produces it */}
+            <WaButton
+                size="s"
+                appearance="outlined"
+                onClick={() =>
+                    downloadGeojson(
+                        'addresses.mamhReportsGeojson',
+                        municipalityCode,
+                        `role-foncier-mamh-signalements-${municipalityCode}.geojson`
+                    ).catch((e: Error) => onError(e.message))
+                }
+            >
+                Exporter les signalements MAMH (GeoJSON)
+            </WaButton>
             <CopyGeojsonButton
                 addresses={municipalityAddresses}
                 label="Copier les adresses à ajouter dans OSM"

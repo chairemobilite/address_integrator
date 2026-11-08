@@ -332,7 +332,8 @@ fn match_address(
 /// the same street (`odonyme_rqa`), the units in the numeric civic letters (`unites_pr`) with those missing in
 /// the RQA (`unites_manquantes_rqa`, see `missing_rqa_units`), `dgeq`, the municipality `code`, why they are not
 /// combined (`raison`, see `Unmatched`) and the decision taken by hand (`decision`: `ignore` or `postpone`, with
-/// `raison_decision`) and whether it is reported (`signalee`). A combined address on its property registry point
+/// `raison_decision`) and whether it is reported to the RQA (`signalee`) or the MAMH (`signalee_mamh`, also on a
+/// combined address). A combined address on its property registry point
 /// also has its OSM address with the same civic number and street, its entrance when it has one (`osm_id`,
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
@@ -516,6 +517,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "decision": decision.and_then(|d| d.action),
                     "a_revalider": decision.is_some_and(|d| d.revalidate),
                     "signalee": decision.is_some_and(|d| d.report),
+                    "signalee_mamh": decision.is_some_and(|d| d.report_mamh),
                     "raison_decision": decision.and_then(|d| d.reason.as_ref()),
                     "numero": address.civic,
                     "etiquette": address_label(address),
@@ -805,6 +807,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     "unites_manquantes_rqa": (!missing.is_empty())
                         .then(|| missing_units_text(address.letter_units.len(), &missing)),
                     "signalee": decision.is_some_and(|d| d.report),
+                    "signalee_mamh": decision.is_some_and(|d| d.report_mamh),
                     "distance_rqa_m": distance.filter(|_| address.rqa_id.is_none()),
                     "id_provinc": address.rqa_id.is_none().then_some(&address.id_provinc),
                     "identifiant_unique_adresse": address.rqa_id,

@@ -15,7 +15,8 @@ export type AddressAction =
     | 'accept_rqa'
     | 'accept_without_pr'
     | 'accept_out_of_sequence'
-    | 'report';
+    | 'report'
+    | 'report_mamh';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
 export type DecidedAddress =
@@ -37,32 +38,43 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     accept_without_pr: 'Accepter et combiner, en ignorant le rôle foncier',
     accept_out_of_sequence: 'Numéro correct malgré ses voisins : combiner',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
+    report_mamh: 'Erreur du rôle foncier à signaler au MAMH (exportée dans les signalements MAMH)',
 };
 
-/** Decision saved on a source address: its action, whether it is reported, and its reason */
+/** Decision saved on a source address: its action, whether it is reported to the RQA or the MAMH, and its reason */
 export type SavedDecision = {
     action: AddressAction | null;
     report: boolean;
+    report_mamh: boolean;
     reason: string | null;
 };
+
+/** Reports kept with the other action of a decision, each one also the key of its flag in `SavedDecision` */
+const REPORTS = ['report', 'report_mamh'] as const;
+
+/** Report kept with the other action of a decision (see `REPORTS`) */
+type Report = (typeof REPORTS)[number];
 
 /**
  * Saved decision from the properties of an address or the attributes of a source row
  * @param action Saved action, empty or null when none
  * @param report Whether the address is reported (`'true'` in the attributes of a source row)
  * @param reason Reason, empty or null when none
+ * @param reportMamh Whether the property registry address is reported to the MAMH
  * @returns The saved decision, undefined when there is none
  */
 export const savedDecision = (
     action: string | null | undefined,
     report: boolean | string | undefined,
-    reason: string | null | undefined
+    reason: string | null | undefined,
+    reportMamh = false
 ): SavedDecision | undefined => {
     const reported = report === true || report === 'true';
-    return action || reported
+    return action || reported || reportMamh
         ? {
               action: (action || null) as AddressAction | null,
               report: reported,
+              report_mamh: reportMamh,
               reason: reason || null,
           }
         : undefined;
@@ -88,7 +100,7 @@ type Props = {
 /**
  * Menu of the decision on a source address not combined automatically, with an optional reason (see
  * `address_decisions`); a saved decision is shown with its reason to edit and save again, and a button to cancel it. A report is kept with the other
- * action: each one can still be added when the other is saved.
+ * action: each one can still be added when the other is saved (see `REPORTS`).
  * @param props.address Source address
  * @param props.title Title of the menu
  * @param props.actions Decisions offered
@@ -128,10 +140,13 @@ const AddressDecisionMenu = ({
             })
             .catch((e: Error) => onError(e.message));
 
-    const savedLabels = [saved?.action, saved?.report && 'report']
+    const isReport = (key: AddressAction): key is Report =>
+        (REPORTS as readonly AddressAction[]).includes(key);
+    const savedReports = REPORTS.filter((key) => saved?.[key]);
+    const savedLabels = [saved?.action, ...savedReports]
         .filter((key): key is AddressAction => !!key)
         .map((key) => ADDRESS_ACTIONS[key]);
-    const offered = actions.filter((key) => (key === 'report' ? !saved?.report : !saved?.action));
+    const offered = actions.filter((key) => (isReport(key) ? !saved?.[key] : !saved?.action));
     return (
         <>
             {saved && (
@@ -154,7 +169,7 @@ const AddressDecisionMenu = ({
                                     {
                                         ...address,
                                         ...osmId(saved.action),
-                                        action: saved.action ?? 'report',
+                                        action: saved.action ?? savedReports[0],
                                         reason: note,
                                     },
                                     { ...saved, reason: note.trim() || saved.reason }
@@ -204,11 +219,12 @@ const AddressDecisionMenu = ({
                                         { ...address, ...osmId(action), action, reason },
                                         // Same merge as `decide_address`: a report is kept with the other action
                                         {
-                                            action:
-                                                action === 'report'
-                                                    ? (saved?.action ?? null)
-                                                    : action,
+                                            action: isReport(action)
+                                                ? (saved?.action ?? null)
+                                                : action,
                                             report: action === 'report' || !!saved?.report,
+                                            report_mamh:
+                                                action === 'report_mamh' || !!saved?.report_mamh,
                                             reason: reason.trim() || (saved?.reason ?? null),
                                         }
                                     )
