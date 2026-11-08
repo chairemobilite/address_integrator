@@ -3,7 +3,8 @@
 use super::*;
 use shared::utils::format_postal_code_with_space;
 
-/// (longitude, latitude) of a RQA address, by street key and civic number
+/// (longitude, latitude) of a RQA address, by street key and civic number: the point of the address without unit, else
+/// of its unit with the smallest RQA id (see `rqa_addresses`)
 pub(in crate::db::combined) type RqaPoints = HashMap<(String, i32), (f64, f64)>;
 
 /// Sorted RQA unit numbers, by street key and civic number
@@ -63,6 +64,27 @@ pub(super) fn with_matricule_keys(
     all
 }
 
+/// Sorts the street keys of a property registry address at `civic` and `point` (longitude, latitude): those of the
+/// RQA addresses at this civic number from the closest one, then the others in alphabetical order. The first key
+/// found in the RQA is the one used: of homonym streets of a municipality (e.g. `Rue Cherrier (Montréal)` and
+/// `Rue Cherrier (L'Île-Bizard)`), the closest one.
+pub(super) fn sort_keys_by_rqa_distance(
+    keys: &mut [String],
+    civic: i32,
+    (lon, lat): (f64, f64),
+    points: &RqaPoints,
+) {
+    let distance = |key: &String| {
+        points
+            .get(&(key.clone(), civic))
+            .map(|&(rqa_lon, rqa_lat)| distance_meters(lat, lon, rqa_lat, rqa_lon))
+    };
+    keys.sort_by(|a, b| match (distance(a), distance(b)) {
+        (Some(da), Some(db)) => da.total_cmp(&db).then_with(|| a.cmp(b)),
+        (da, db) => db.is_some().cmp(&da.is_some()).then_with(|| a.cmp(b)),
+    });
+}
+
 /// RQA units at a street key and civic number, on its point or their own point, none when without units
 pub(in crate::db::combined) fn all_units(
     units: &RqaUnits,
@@ -92,6 +114,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
     code: i32,
     civics: &[i32],
 ) -> Result<RqaAddresses> {
+    // Ordered for the point of each address (see `RqaPoints`), the first one being kept.
     // `IN (SELECT unnest(...))` is a hashed semi-join: `= ANY($2)` reads the whole array (hundreds of
     // thousands of civic numbers in a city) for each row once the prepared statement has a generic plan
     let rows = sqlx::query(&format!(
@@ -103,7 +126,8 @@ pub(in crate::db::combined) async fn rqa_addresses(
          matricule_unite_evaluation AS matricule, NULLIF(code_postal, '') AS postal_code \
          FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
-         AND {decision} <> 'ignore'",
+         AND {decision} <> 'ignore' \
+         ORDER BY {unit} IS NOT NULL, identifiant_unique_adresse",
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),
         invalid = invalid_suffix_sql("a"),
@@ -303,6 +327,48 @@ mod tests {
             let mut units: Vec<String> = units.into_iter().map(String::from).collect();
             sort_units(&mut units);
             assert_eq!(units, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_sort_keys_by_rqa_distance() {
+        let keys = |list: &[&str]| list.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        // RQA civic number 10 on rue a (near), rue b (far) and civic number 12 on rue c
+        let points = RqaPoints::from([
+            (("rue a".to_string(), 10), (-73.5, 45.5)),
+            (("rue b".to_string(), 10), (-73.9, 45.5)),
+            (("rue c".to_string(), 12), (-73.5, 45.5)),
+        ]);
+        // (label, keys, civic, expected keys)
+        let cases = [
+            (
+                "closest first",
+                keys(&["rue b", "rue a"]),
+                10,
+                keys(&["rue a", "rue b"]),
+            ),
+            (
+                "in the RQA first",
+                keys(&["rue c", "rue b"]),
+                10,
+                keys(&["rue b", "rue c"]),
+            ),
+            (
+                "others alphabetical",
+                keys(&["rue z", "rue c"]),
+                10,
+                keys(&["rue c", "rue z"]),
+            ),
+            (
+                "other civic number",
+                keys(&["rue c", "rue a"]),
+                12,
+                keys(&["rue c", "rue a"]),
+            ),
+        ];
+        for (label, mut keys, civic, expected) in cases {
+            sort_keys_by_rqa_distance(&mut keys, civic, (-73.51, 45.5), &points);
+            assert_eq!(keys, expected, "{label}");
         }
     }
 

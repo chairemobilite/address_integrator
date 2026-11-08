@@ -45,7 +45,7 @@ use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::with_matricule_keys;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
-use rqa::{rqa_in_bounds, sort_units, RqaInBounds};
+use rqa::{rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds};
 
 /// Address of a source with the street keys it can match
 #[derive(Debug, Clone)]
@@ -354,7 +354,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 .iter()
                 .map(|rqa| PrAddress::from_rqa(&rqa.id, rqa.civic, &rqa.name, (rqa.lon, rqa.lat))),
         );
-        let (mut pr, name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
+        let (mut pr, mut name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
             .iter()
             .zip(pr_keys(code, &addresses).await?)
             .map(|(address, (keys, name_keys))| {
@@ -386,7 +386,11 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             keys_by_unit,
         } = rqa_addresses(code, &civics).await?;
         let rqa_index = simple_index(&rqa);
-        for (address, keyed) in addresses.iter().zip(pr.iter_mut()) {
+        for ((address, keyed), name_keys) in addresses.iter().zip(pr.iter_mut()).zip(&mut name_keys)
+        {
+            let point = (address.lon, address.lat);
+            sort_keys_by_rqa_distance(&mut keyed.keys, address.civic, point, &rqa_points);
+            sort_keys_by_rqa_distance(name_keys, address.civic, point, &rqa_points);
             let matricule = pr_matricule(&address.id_provinc).to_string();
             let matricule_keys = keys_by_unit.get(&(matricule, address.civic));
             keyed.keys =
