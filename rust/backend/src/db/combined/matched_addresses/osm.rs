@@ -358,6 +358,9 @@ pub(super) async fn in_buildings_with_entrance(points: &[(f64, f64)]) -> Result<
 
 /// Name of the closest named OSM street of the municipality to each point, none without OSM street
 ///
+/// Without any named OSM street of the municipality (not downloaded), the search is skipped: the nearest neighbour
+/// search on the index of the streets would read the streets of every other municipality for each point.
+///
 /// * `code` - Municipality code
 /// * `points` - (longitude, latitude) points
 pub(super) async fn closest_street_names(
@@ -369,11 +372,12 @@ pub(super) async fn closest_street_names(
     }
     let (lons, lats): (Vec<f64>, Vec<f64>) = points.iter().copied().unzip();
     let names: Vec<Option<String>> = sqlx::query_scalar(&format!(
-        "SELECT (SELECT s.name FROM {} s WHERE s.municipality_code = $1 AND s.name IS NOT NULL \
-         ORDER BY s.geog <-> ST_Point(p.lon, p.lat, 4326)::geography LIMIT 1) \
+        "SELECT CASE WHEN EXISTS (SELECT FROM {streets} WHERE municipality_code = $1 AND name IS NOT NULL) \
+         THEN (SELECT s.name FROM {streets} s WHERE s.municipality_code = $1 AND s.name IS NOT NULL \
+         ORDER BY s.geog <-> ST_Point(p.lon, p.lat, 4326)::geography LIMIT 1) END \
          FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, index) \
          ORDER BY p.index",
-        get_full_osm_streets_table()
+        streets = get_full_osm_streets_table()
     ))
     .bind(code)
     .bind(&lons)
