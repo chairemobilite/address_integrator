@@ -294,6 +294,14 @@ pub(in crate::db::combined) async fn pr_addresses(
         }
         let ranges: Vec<Option<CivicRange>> = rows.iter().map(row_range).collect();
         let units_by_civic = single_civic_units(code, &ranges).await?;
+        let closest =
+            closest_unit_keys(code, &rows, &ranges, &units_by_civic, &names_by_id).await?;
+        let no_keys = vec![];
+        let closest_of = |id: &str, short_name: &str| {
+            closest
+                .get(&(id.to_string(), short_name.to_string()))
+                .unwrap_or(&no_keys)
+        };
         let mut code_addresses = Vec::new();
         for (row, range) in rows.iter().zip(ranges) {
             let id: String = row.get("id_provinc");
@@ -311,7 +319,7 @@ pub(in crate::db::combined) async fn pr_addresses(
             // units at this civic number (see `get_matched_addresses_geojson`)
             let simple = row.get("simple")
                 || (row.get("single_civic") && suffix.is_none() && !letter_units.is_empty());
-            // Civic numbers of the range of other units on the same street
+            // Civic numbers of the range of other units on the same street, not on another homonym street
             let other_unit_civics: Vec<i32> = range
                 .filter(expandable)
                 .into_iter()
@@ -319,7 +327,15 @@ pub(in crate::db::combined) async fn pr_addresses(
                 .filter(|civic| {
                     units_by_civic
                         .get(&(short_name.clone(), *civic))
-                        .is_some_and(|units| units.iter().any(|unit| *unit != id))
+                        .is_some_and(|units| {
+                            units.iter().any(|(unit, _)| {
+                                *unit != id
+                                    && !other_homonym_street(
+                                        closest_of(&id, &short_name),
+                                        closest_of(unit, &short_name),
+                                    )
+                            })
+                        })
                 })
                 .collect();
             for name in names_by_id.get(id.as_str()).into_iter().flatten() {
@@ -360,13 +376,13 @@ fn row_range(row: &sqlx::postgres::PgRow) -> Option<CivicRange> {
         })
 }
 
+/// Ids and (longitude, latitude) points of units by short street name (upper case) and civic number
+type UnitsByCivic = HashMap<(String, i32), Vec<(String, Option<(f64, f64)>)>>;
+
 /// Used units (see `get_full_pr_used_units_view`) of the property registry addresses with a single civic number (not a
-/// range) at the civic numbers of the expanded ranges (see `expandable`) of the municipality, by short street name
-/// (upper case) and civic number
-async fn single_civic_units(
-    code: i32,
-    ranges: &[Option<CivicRange>],
-) -> Result<HashMap<(String, i32), Vec<String>>> {
+/// range) at the civic numbers of the expanded ranges (see `expandable`) of the municipality, with their
+/// (longitude, latitude) point, by short street name (upper case) and civic number
+async fn single_civic_units(code: i32, ranges: &[Option<CivicRange>]) -> Result<UnitsByCivic> {
     let civics: Vec<i32> = ranges
         .iter()
         .flatten()
@@ -377,11 +393,13 @@ async fn single_civic_units(
         return Ok(HashMap::new());
     }
     // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
-    let rows: Vec<(String, i32, String)> = sqlx::query_as(&format!(
-        "SELECT DISTINCT upper(address_street_name), address_civic_number_start, id_provinc FROM {} \
-         WHERE code_int = $1 AND address_civic_number_end IS NULL AND address_street_name IS NOT NULL \
-         AND address_civic_number_start IN (SELECT unnest($2::int[])) \
-         AND id_provinc IN (SELECT id_provinc FROM {} WHERE code_int = $1)",
+    // (short street name, civic number, id, longitude, latitude)
+    type Row = (String, i32, String, Option<f64>, Option<f64>);
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT DISTINCT upper(a.address_street_name), a.address_civic_number_start, a.id_provinc, \
+         ST_X(p.geog::geometry), ST_Y(p.geog::geometry) FROM {} a JOIN {} p ON p.id_provinc = a.id_provinc \
+         WHERE a.code_int = $1 AND p.code_int = $1 AND a.address_civic_number_end IS NULL \
+         AND a.address_street_name IS NOT NULL AND a.address_civic_number_start IN (SELECT unnest($2::int[]))",
         get_full_pr_addresses_table(),
         get_full_pr_used_units_view()
     ))
@@ -389,9 +407,12 @@ async fn single_civic_units(
     .bind(&civics)
     .fetch_all(&get_shared_pool(None).await)
     .await?;
-    let mut units: HashMap<(String, i32), Vec<String>> = HashMap::new();
-    for (name, civic, id) in rows {
-        units.entry((name, civic)).or_default().push(id);
+    let mut units = UnitsByCivic::new();
+    for (name, civic, id, lon, lat) in rows {
+        units
+            .entry((name, civic))
+            .or_default()
+            .push((id, lon.zip(lat)));
     }
     Ok(units)
 }
@@ -415,12 +436,7 @@ pub(in crate::db::combined) async fn pr_keys(
     .bind(&names)
     .fetch_all(&get_shared_pool(None).await)
     .await?;
-    let mut keys_by_name: HashMap<String, Vec<String>> = HashMap::new();
-    for (key, names) in get_pr_names_by_key(code).await? {
-        for name in names {
-            keys_by_name.entry(name).or_default().push(key.clone());
-        }
-    }
+    let keys_by_name = keys_by_pr_name(code).await?;
     Ok(addresses
         .iter()
         .map(|address| {
@@ -444,6 +460,67 @@ pub(in crate::db::combined) async fn pr_keys(
             (keys, name_keys)
         })
         .collect())
+}
+
+/// Street keys of the units of the expanded ranges (see `expandable`) and of the other units at their civic numbers
+/// (see `single_civic_units`), on their closest homonym street (see `homonyms`), by id and short street name
+async fn closest_unit_keys(
+    code: i32,
+    rows: &[sqlx::postgres::PgRow],
+    ranges: &[Option<CivicRange>],
+    units_by_civic: &UnitsByCivic,
+    names_by_id: &HashMap<&str, Vec<&String>>,
+) -> Result<HashMap<(String, String), Vec<String>>> {
+    let keys_by_name = keys_by_pr_name(code).await?;
+    let mut units: Vec<((String, String), (f64, f64))> = rows
+        .iter()
+        .zip(ranges)
+        .filter(|(_, range)| range.is_some_and(|range| expandable(&range)))
+        .map(|(row, _)| {
+            let id = (row.get("id_provinc"), row.get("short_name"));
+            (id, (row.get("lon"), row.get("lat")))
+        })
+        .collect();
+    for ((name, _), civic_units) in units_by_civic {
+        units.extend(
+            civic_units
+                .iter()
+                .filter_map(|(id, point)| point.map(|point| ((id.clone(), name.clone()), point))),
+        );
+    }
+    let unit_keys: Vec<Vec<String>> = units
+        .iter()
+        .map(|((id, short_name), _)| {
+            names_by_id
+                .get(id.as_str())
+                .into_iter()
+                .flatten()
+                .filter(|name| name.to_uppercase().contains(short_name))
+                .flat_map(|name| keys_by_name.get(*name).into_iter().flatten().cloned())
+                .collect()
+        })
+        .collect();
+    let closest = closest_homonym_keys(
+        code,
+        &units
+            .iter()
+            .zip(&unit_keys)
+            .map(|((_, point), keys)| (*point, keys.as_slice()))
+            .collect::<Vec<_>>(),
+    )
+    .await?;
+    Ok(units.into_iter().map(|(id, _)| id).zip(closest).collect())
+}
+
+/// Street keys of each full property registry street name of the municipality (see `get_pr_names_by_key`)
+async fn keys_by_pr_name(code: i32) -> Result<HashMap<String, Vec<String>>> {
+    let mut keys_by_name: HashMap<String, Vec<String>> = HashMap::new();
+    for (key, names) in get_pr_names_by_key(code).await? {
+        for name in names {
+            keys_by_name.entry(name).or_default().push(key.clone());
+        }
+    }
+    Ok(keys_by_name)
 }
 
 #[cfg(test)]

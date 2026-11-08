@@ -101,6 +101,45 @@ pub(super) async fn farther_homonym_keys(
     Ok(farther)
 }
 
+/// Keys of each address on its closest homonym street: its keys without the farther homonym streets (see
+/// `farther_homonym_keys`)
+///
+/// * `code` - Municipality code
+/// * `addresses` - (longitude, latitude) point and street keys of each address
+pub(super) async fn closest_homonym_keys(
+    code: i32,
+    addresses: &[((f64, f64), &[String])],
+) -> Result<Vec<Vec<String>>> {
+    let farther = farther_homonym_keys(code, addresses).await?;
+    Ok(addresses
+        .iter()
+        .zip(farther)
+        .map(|((_, keys), farther)| {
+            keys.iter()
+                .filter(|key| !farther.contains(key))
+                .cloned()
+                .collect()
+        })
+        .collect())
+}
+
+/// Whether two units are on distinct homonym streets: both with keys with a discriminator on their closest homonym
+/// street (see `closest_homonym_keys`), none in common. Their keys without discriminator (e.g. of a name without it
+/// in the property registry) are those of every homonym street; without keys with a discriminator, the street is
+/// unknown: taken as the same one.
+pub(super) fn other_homonym_street(keys: &[String], other_keys: &[String]) -> bool {
+    let homonyms = |keys: &[String]| -> Vec<String> {
+        keys.iter()
+            .filter(|key| has_discriminator(key))
+            .cloned()
+            .collect()
+    };
+    let (homonyms, other_homonyms) = (homonyms(keys), homonyms(other_keys));
+    !homonyms.is_empty()
+        && !other_homonyms.is_empty()
+        && !homonyms.iter().any(|key| other_homonyms.contains(key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +154,37 @@ mod tests {
         ];
         for (key, expected) in cases {
             assert_eq!(has_discriminator(key), expected, "{key}");
+        }
+    }
+
+    #[test]
+    fn test_other_homonym_street() {
+        let keys = |keys: &[&str]| keys.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        // (label, keys, other keys, expected)
+        let cases = [
+            ("same street", keys(&["a (x)"]), keys(&["a (x)"]), false),
+            ("other homonym", keys(&["a (x)"]), keys(&["a (y)"]), true),
+            (
+                "one in common",
+                keys(&["a (x)", "a (y)"]),
+                keys(&["a (y)"]),
+                false,
+            ),
+            (
+                "same key without discriminator",
+                keys(&["a (x)", "a"]),
+                keys(&["a (y)", "a"]),
+                true,
+            ),
+            ("unknown street", keys(&["a"]), keys(&["a (y)"]), false),
+            ("other unknown street", keys(&["a (x)"]), keys(&[]), false),
+        ];
+        for (label, keys, other_keys, expected) in cases {
+            assert_eq!(
+                other_homonym_street(&keys, &other_keys),
+                expected,
+                "{label}"
+            );
         }
     }
 

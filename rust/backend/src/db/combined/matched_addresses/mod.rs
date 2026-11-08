@@ -36,7 +36,7 @@ mod osm;
 mod pr;
 mod rqa;
 
-use homonyms::farther_homonym_keys;
+use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
