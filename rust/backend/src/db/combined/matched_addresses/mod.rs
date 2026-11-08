@@ -354,7 +354,8 @@ fn match_address(
 /// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
 /// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
 /// An address whose civic number is out of the sequence of its street (see `sequence`) is not combined, with the
-/// RQA street name of the suggested street (`rue_suggeree`).
+/// RQA street name of the suggested street (`rue_suggeree`), unless accepted by hand (see
+/// `AddressAction::AcceptOutOfSequence`).
 /// A RQA address accepted without property registry address (`identifiant_unique_adresse`, see
 /// `PrAddress::from_rqa`) is in OSM on its point at any distance, and on the map at its OSM point (see `point_of`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
@@ -662,7 +663,15 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                     .and_then(|neighbours| {
                         out_of_sequence(&key, address.civic, neighbours, &names_by_key)
                     });
-            if let Some(suggested_street) = suggested_street {
+            // Accepted by hand: right after all, combined
+            let accepted_out_of_sequence = decisions
+                .get(&(
+                    address.id_provinc.clone(),
+                    address.civic,
+                    address.street_name.clone(),
+                ))
+                .is_some_and(|d| d.action == Some(AddressAction::AcceptOutOfSequence));
+            if let Some(suggested_street) = suggested_street.filter(|_| !accepted_out_of_sequence) {
                 let mut feature =
                     unmatched_feature(address, name_keys, Unmatched::CivicOutOfSequence);
                 feature["properties"]["rue_suggeree"] = json!(suggested_street);

@@ -14,6 +14,7 @@ export type AddressAction =
     | 'keep'
     | 'accept_rqa'
     | 'accept_without_pr'
+    | 'accept_out_of_sequence'
     | 'report';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
@@ -34,6 +35,7 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     accept_rqa:
         'Point RQA correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
     accept_without_pr: 'Accepter et combiner, en ignorant le rôle foncier',
+    accept_out_of_sequence: 'Numéro correct malgré ses voisins : combiner',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
 };
 

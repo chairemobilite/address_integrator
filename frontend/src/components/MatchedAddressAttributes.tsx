@@ -144,13 +144,17 @@ export const useMatchedAddressSources = (
 
 /**
  * Decisions offered on a property registry address not combined: its RQA point can be accepted when its point is on
- * the wrong lot (`pr_on_other_street`), its units missing in the RQA reported
+ * the wrong lot (`pr_on_other_street`), its civic number when out of the sequence of its street
+ * (`civic_out_of_sequence`), its units missing in the RQA reported
  * @param address Address not combined
  * @returns The decisions, in the order of the menu
  */
 const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
     if (address.raison === 'pr_on_other_street') {
         return ['accept_rqa', 'ignore', 'postpone'];
+    }
+    if (address.raison === 'civic_out_of_sequence') {
+        return ['accept_out_of_sequence', 'ignore', 'postpone'];
     }
     return address.unites_manquantes_rqa
         ? ['ignore', 'postpone', 'report']
@@ -350,6 +354,26 @@ const MatchedAddressAttributes = ({
                     onChange={(saved) =>
                         onDecision({
                             signalee: saved?.report ?? false,
+                            raison_decision: saved?.reason ?? null,
+                        })
+                    }
+                    onError={onError}
+                />
+            )}
+            {address.combinee && address.decision === 'accept_out_of_sequence' && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'pr',
+                        id_provinc: address.id_provinc,
+                        numero: address.numero,
+                        odonyme: address.odonyme_pr ?? address.odonyme,
+                    }}
+                    title="Le numéro est-il le bon ?"
+                    actions={['accept_out_of_sequence']}
+                    saved={savedDecision(address.decision, false, address.raison_decision)}
+                    onChange={(saved) =>
+                        onDecision({
+                            decision: saved?.action ?? null,
                             raison_decision: saved?.reason ?? null,
                         })
                     }

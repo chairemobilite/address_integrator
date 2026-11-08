@@ -46,6 +46,9 @@ pub enum AddressAction {
     /// A RQA address without property registry address is combined at its RQA point, without the property registry
     /// as source (see `matched_addresses::PrAddress::from_rqa`)
     AcceptWithoutPr,
+    /// A property registry address whose civic number is out of the sequence of its street (see
+    /// `matched_addresses::Unmatched::CivicOutOfSequence`) is right after all: combined
+    AcceptOutOfSequence,
     /// Correction to report to the RQA (`report` column of the decisions table), kept with the other action
     Report,
 }
@@ -102,7 +105,7 @@ impl DecidedAddress {
 /// Save the decision on a source address with an optional reason, replacing the previous action and reason; a
 /// report is added to the previous action, and a kept address is reported. The version of the source address is
 /// saved with the action (see `decision_versions`). A property registry address can only be ignored, postponed,
-/// reported, kept or have its OSM address accepted.
+/// reported, kept, accepted out of sequence or have its OSM or RQA address accepted.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
@@ -136,9 +139,10 @@ pub async fn decide_address(
                         | AddressAction::AcceptOsm
                         | AddressAction::Keep
                         | AddressAction::AcceptRqa
+                        | AddressAction::AcceptOutOfSequence
                 ),
-                "A property registry address can only be ignored, postponed, reported, kept or have its \
-                 OSM or RQA address accepted"
+                "A property registry address can only be ignored, postponed, reported, kept, accepted out of \
+                 sequence or have its OSM or RQA address accepted"
             );
             format!(
                 "SELECT $3::int, $4::text, code_int FROM {} WHERE id_provinc = $2",
