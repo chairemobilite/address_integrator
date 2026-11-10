@@ -46,6 +46,11 @@ type Props = {
     /** Id of the RQRR road segment or of the OSM street */
     id: number;
     /**
+     * Whether the street differs from the other source, to offer the choices. An ignored difference is no
+     * longer found: the choices are then offered only when a decision is saved, to add the other kind.
+     */
+    hasDifference: boolean;
+    /**
      * Whether the street differs from the other source by its geometry, to offer to ignore it. When
      * false, an OSM street can still be kept as is (`KEEP_OSM_LABEL`), e.g. a usual name missing from
      * the RQRR.
@@ -68,6 +73,7 @@ type Props = {
  * discriminator to correct; each saved decision is shown with a button to cancel it.
  * @param props.source Source of the street
  * @param props.id Id of the RQRR road segment or of the OSM street
+ * @param props.hasDifference Whether the street differs from the other source
  * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
  * @param props.missesDiscriminator Whether the OSM name lacks the RQRR discriminator
  * @param props.onChange Called after the change
@@ -76,6 +82,7 @@ type Props = {
 const StreetDifferenceActions = ({
     source,
     id,
+    hasDifference,
     hasGeometryDifference,
     missesDiscriminator,
     onChange,
@@ -152,8 +159,9 @@ const StreetDifferenceActions = ({
     // Only the kind of decision not saved yet can be added: ignoring the difference or a report
     const hasIgnore = saved.some((decision) => decision.choice === 'ignore');
     const hasReport = saved.some((decision) => decision.choice !== 'ignore');
-    const choices = Object.entries(labels).filter(([key]) =>
-        key === 'ignore' ? !hasIgnore : !hasReport
+    const choices = Object.entries(labels).filter(
+        ([key]) =>
+            (hasDifference || saved.length > 0) && (key === 'ignore' ? !hasIgnore : !hasReport)
     );
     return (
         <div className="street-difference-actions">

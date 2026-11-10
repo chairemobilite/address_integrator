@@ -115,6 +115,7 @@ const OsmMismatchReasons = ({
         <StreetDifferenceActions
             source={source}
             id={id}
+            hasDifference={reasons.length > 0}
             // Same name or no named street nearby: only the geometry differs
             hasGeometryDifference={reasons.some(
                 (reason) => reason.other_name === null || reason.other_name === reason.name
