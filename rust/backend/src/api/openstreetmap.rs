@@ -4,6 +4,7 @@ use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::{NamedStreet, Status};
+use crate::db::combined::completeness::refresh_completeness;
 use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
 use crate::db::openstreetmap::replace_osm::{replace_osm, replace_osm_in_bounds, ReplacedOsm};
@@ -22,10 +23,7 @@ pub fn register(socket: &SocketRef) {
     socket.on(
         "osm.replaceInBounds",
         async |Data(area): Data<OsmArea>, ack: AckSender| {
-            ack.send(&Status::from(
-                replace_osm_in_bounds(&area.municipality_codes, area.bounds).await,
-            ))
-            .ok();
+            ack.send(&Status::from(replace_in_bounds(area).await)).ok();
         },
     );
     socket.on(
@@ -109,12 +107,36 @@ async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
     }))
 }
 
+/// Compute the completeness of the combined streets of the municipality again, in the background: it depends on
+/// its OSM streets (see `completeness`), e.g. a combined street is no longer complete once its OSM street differs
+/// from the RQRR. Not awaited: it can take more than a minute in a large municipality, too long for a download.
+fn refresh_completeness_in_background(municipality_code: i32) {
+    tokio::spawn(async move {
+        if let Err(error) = refresh_completeness(municipality_code).await {
+            tracing::error!("{error:#}");
+        }
+    });
+}
+
 /// Download the OSM streets, addresses and buildings of the municipalities and replace them, one
-/// municipality at a time to limit the load on the Overpass server
+/// municipality at a time to limit the load on the Overpass server; the completeness of their combined streets
+/// follows (see `refresh_completeness_in_background`)
 async fn replace(codes: &[i32]) -> anyhow::Result<Vec<ReplacedOsm>> {
     let mut replaced = Vec::with_capacity(codes.len());
     for &municipality_code in codes {
         replaced.push(replace_osm(municipality_code).await?);
+        refresh_completeness_in_background(municipality_code);
+    }
+    Ok(replaced)
+}
+
+/// Download the OSM streets, addresses and buildings within the bounds and replace those of the municipalities
+/// (see `replace_osm_in_bounds`); the completeness of their combined streets follows (see
+/// `refresh_completeness_in_background`)
+async fn replace_in_bounds(area: OsmArea) -> anyhow::Result<Vec<ReplacedOsm>> {
+    let replaced = replace_osm_in_bounds(&area.municipality_codes, area.bounds).await?;
+    for &municipality_code in &area.municipality_codes {
+        refresh_completeness_in_background(municipality_code);
     }
     Ok(replaced)
 }
