@@ -15,7 +15,7 @@
         "lint": "eslint \"**/*.{ts,tsx}\" --fix",
         "lint:check": "eslint \"**/*.{ts,tsx,json,md}\"",
         "test": "yarn workspaces foreach -Av --exclude qc-address-validator exec vitest run && cd rust && RUN_INTEGRATION_TESTS=false cargo test --tests -- --test-threads=1",
-        "test:integration": "TEST_MODE=true cd rust && RUN_INTEGRATION_TESTS=true cargo test --tests -- --test-threads=1",
+        "test:integration": "cd rust && TEST_MODE=true RUN_INTEGRATION_TESTS=true cargo test --tests -- --test-threads=1",
         "setup:db": "yarn run setup:statCanOda && yarn run setup:rqa && yarn run setup:rqrr && yarn run setup:propertyRegistry && yarn run setup:quebecMunicipalities && yarn run setup:quebecOdonyms && yarn run setup:quebecToponyms && yarn run setup:dgeq && yarn run setup:openStreetMap && yarn run setup:combined",
         "setup:db:test": "TEST_MODE=true yarn run setup:statCanOda:test && yarn run setup:rqa:test && yarn run setup:rqrr:test && yarn run setup:propertyRegistry:test && yarn run setup:quebecMunicipalities:test && yarn run setup:quebecOdonyms:test && yarn run setup:quebecToponyms:test && yarn run setup:dgeq:test && yarn run setup:openStreetMap:test && yarn run setup:combined:test",
         "setup:statCanOda": "yarn workspace backend node dist/db/statCanOda/setup.js",
