@@ -1,5 +1,5 @@
 use once_cell::sync::OnceCell;
-use shared::config::get_env_value;
+use shared::config::{get_env_value, is_test_mode};
 
 use crate::db::env_names::qualified_table;
 
@@ -20,12 +20,19 @@ const REMOTE_SUFFIX: &str = "_remote";
 /// `DB_PROPERTY_REGISTRY_REMOTE` is `true` (the property registry of another server), else none
 pub fn remote_suffix() -> &'static str {
     static SUFFIX: OnceCell<&'static str> = OnceCell::new();
-    SUFFIX.get_or_init(|| suffix(&get_env_value("DB_PROPERTY_REGISTRY_REMOTE", "false")))
+    SUFFIX.get_or_init(|| {
+        suffix(
+            &get_env_value("DB_PROPERTY_REGISTRY_REMOTE", "false"),
+            is_test_mode(),
+        )
+    })
 }
 
-/// Suffix of a value of `DB_PROPERTY_REGISTRY_REMOTE`: `REMOTE_SUFFIX` for `true` only
-fn suffix(remote: &str) -> &'static str {
-    if remote == "true" {
+/// Suffix of a value of `DB_PROPERTY_REGISTRY_REMOTE`: `REMOTE_SUFFIX` for `true` only, and never in test mode:
+/// the property registry of another server is linked in the development database only (see
+/// `propertyRegistry/remote.sh`), and the tests write their units in the property registry
+fn suffix(remote: &str, test_mode: bool) -> &'static str {
+    if remote == "true" && !test_mode {
         REMOTE_SUFFIX
     } else {
         ""
@@ -66,14 +73,16 @@ mod tests {
 
     #[test]
     fn test_suffix() {
+        // (value of the variable, test mode, expected suffix)
         let cases = [
-            ("true", REMOTE_SUFFIX),
-            ("false", ""),
-            ("", ""),
-            ("yes", ""),
+            ("true", false, REMOTE_SUFFIX),
+            ("true", true, ""),
+            ("false", false, ""),
+            ("", false, ""),
+            ("yes", false, ""),
         ];
-        for (remote, expected) in cases {
-            assert_eq!(suffix(remote), expected, "{remote}");
+        for (remote, test_mode, expected) in cases {
+            assert_eq!(suffix(remote, test_mode), expected, "{remote} {test_mode}");
         }
     }
 }
