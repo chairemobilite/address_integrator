@@ -80,3 +80,72 @@ distinctes (`quebec_odonyms` et `rqrr`).
   Rust, `pg_stat_activity` et `EXPLAIN ANALYZE` pour PostgreSQL. Pièges trouvés: `= ANY($n)` sur un
   grand tableau (lu en entier pour chaque ligne une fois le plan générique), `&&` entre grands
   tableaux, `parse_street` appelé pour chaque adresse au lieu de chaque nom distinct.
+
+---
+
+## 6. Audit global de novembre 2026
+
+### 6.1 Important
+
+- Pas de CI et `Cargo.lock` ignoré: clippy, tests et format reposent sur la discipline, et les
+  binaires ne sont pas reproductibles.
+- Requêtes sans délai d'expiration: `request()` dans `frontend/src/socket.ts` utilise `emitWithAck`
+  sans timeout, donc la promesse reste en attente si le serveur tombe.
+- Session perdue à la reconnexion: la session de validation est liée au socket et le frontend n'a
+  aucun gestionnaire de reconnexion. Après un redémarrage d'`api-server`, les actions devraient
+  échouer avec « No street validation started » (déduit du code, non reproduit).
+- Hooks React non vérifiés: `eslint-plugin-react-hooks` est absent, donc les 41 `useEffect` n'ont
+  pas de contrôle `exhaustive-deps`.
+- Logique métier sous `cli/`: `api/street_validation.rs` et `db/openstreetmap/addresses_replace.rs`
+  importent depuis `cli::`, dont des `save_*` qui écrivent dans le terminal.
+- `matched_features` (`db/combined/matched_addresses/mod.rs`) fait 522 lignes, avec 9 niveaux
+  d'imbrication et 14 `await`. Ses tests unitaires ne couvrent que `match_address` et
+  `RangeSummary::add`.
+- Pool de connexions (`db/mod.rs`):
+    - en `TEST_MODE`, chacun des 145 appels à `get_shared_pool` crée un pool neuf;
+    - le mot de passe n'est pas encodé dans l'URL de connexion;
+    - deux tests relisent une variable qu'ils viennent d'écrire, un troisième n'a aucune assertion
+      et exige une base dans les tests « unitaires ».
+
+### 6.2 Hygiène
+
+- Dépendances apparemment inutilisées (par grep, `cargo machete` n'est pas installé): `hex`, `wkb`,
+  `geo-postgis`, `console`, `tower-http`, `testcontainers`, `tokio-test` dans backend, `uuid` dans
+  shared. `tempfile` est déclaré deux fois.
+- Fichiers suivis par git qui ne devraient pas l'être:
+    - `rust/renamed.csv`, contre la règle d'`AGENTS.md`;
+    - `rust/backend/tmp/66023_*.csv`;
+    - `old/`, du JS de mars 2025;
+    - `backups/ODA_QC_v1.zip`, 37 Mo;
+    - `references/`, 206 Mo, avec des PDF en double « (1) » et la norme ISO 19157, payante, ce qui
+      pose un problème de droits si le dépôt est public.
+- `.env.example`: `PORT`, `LOCALE` et `DB_COMBINED_TABLE_STREETS_IGNORED`, `_ERRORED` et
+  `_WITH_MISSING_DISCRIMINATOR` ne sont lus nulle part.
+- Variables manquantes: Rust prend une valeur par défaut là où les migrations lèvent une erreur.
+- Postes Canada: un `reqwest::Client` neuf à chaque appel, sans timeout
+  (`utils/canada_post/mod.rs`).
+- Chaînes en français codées en dur, dans l'UI et dans le Rust (`ABORTED_MESSAGE`, messages de
+  progression): une décision à prendre plutôt qu'un bogue.
+- Modules non-React dans `frontend/src/components/`: une vingtaine de fichiers `.ts`.
+- Migrations modifiées après leur commit de création: `2026_009` (OSM) et `2026_017` (combined).
+- `yarn format:check` échoue localement à cause de `.claude/launch.json`, non suivi.
+
+### 6.3 Ce qui est sain
+
+- Clippy sans avertissement, `cargo fmt`, `tsc`, ESLint et Prettier propres.
+- Les tests unitaires Rust (backend et shared) et les 212 tests Vitest passent.
+- Pas d'injection SQL: les valeurs sont liées, et les interpolations sont des noms de tables ou des
+  constantes.
+- Aucun `any` ni `innerHTML` dans le frontend.
+- 53 `unwrap`/`expect` hors tests; ceux qui ont été lus portent sur des regex littérales ou des
+  `Option` garanties.
+- Les réponses périmées de la carte sont ignorées.
+
+### 6.4 Non couvert
+
+- Suite d'intégration complète non lancée.
+- Pas d'audit de vulnérabilités des dépendances (`cargo audit` absent, `yarn npm audit` non lancé).
+- Lecture intégrale de la couche API, du remplacement OSM, des décisions d'adresses, de la
+  configuration et du pool. Le reste (CLI d'import, mappers, analyse des noms de rue, la plupart des
+  composants React) est échantillonné.
+- Performances non remesurées: la section 5.3 reste la référence.
