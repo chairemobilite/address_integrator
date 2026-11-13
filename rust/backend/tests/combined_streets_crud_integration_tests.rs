@@ -6,26 +6,26 @@ mod common;
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::street_languages::{fill_street_languages, set_street_language};
 use backend::db::combined::streets_crud::{get_combined_streets_by_municipality, upsert_combined};
-use backend::db::get_shared_pool;
 use shared::types::CombinedStreet;
+use sqlx::{Pool, Postgres};
 
 const MUNICIPALITY_CODE: i32 = 98752;
 /// Municipality of the languages test
 const LANGUAGES_MUNICIPALITY_CODE: i32 = 98757;
 
 /// Delete the combined streets of the test municipality
-async fn cleanup() {
-    delete_streets(MUNICIPALITY_CODE).await;
+async fn cleanup(pool: &Pool<Postgres>) {
+    delete_streets(pool, MUNICIPALITY_CODE).await;
 }
 
 /// Delete the combined streets of a municipality
-async fn delete_streets(municipality_code: i32) {
+async fn delete_streets(pool: &Pool<Postgres>, municipality_code: i32) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1",
         get_full_combined_streets_table()
     ))
     .bind(municipality_code)
-    .execute(&get_shared_pool(None).await)
+    .execute(pool)
     .await
     .unwrap();
 }
@@ -33,8 +33,8 @@ async fn delete_streets(municipality_code: i32) {
 #[tokio::test]
 async fn test_upsert_combined() {
     skip_if_no_integration_tests!();
-    let pool = get_shared_pool(None).await;
-    cleanup().await;
+    let pool = common::create_test_pool().await;
+    cleanup(&pool).await;
     common::ensure_test_municipality_exists(&pool, MUNICIPALITY_CODE)
         .await
         .unwrap();
@@ -127,7 +127,7 @@ async fn test_upsert_combined() {
         assert_eq!(actual, expected, "{column}");
     }
 
-    cleanup().await;
+    cleanup(&pool).await;
 }
 
 /// Language of the test street of a municipality
@@ -142,8 +142,8 @@ async fn saved_language(municipality_code: i32) -> Option<String> {
 #[tokio::test]
 async fn test_street_languages() {
     skip_if_no_integration_tests!();
-    let pool = get_shared_pool(None).await;
-    delete_streets(LANGUAGES_MUNICIPALITY_CODE).await;
+    let pool = common::create_test_pool().await;
+    delete_streets(&pool, LANGUAGES_MUNICIPALITY_CODE).await;
     common::ensure_test_municipality_exists(&pool, LANGUAGES_MUNICIPALITY_CODE)
         .await
         .unwrap();
@@ -193,5 +193,5 @@ async fn test_street_languages() {
     );
     assert!(set_street_language(id, "de").await.is_err());
 
-    delete_streets(LANGUAGES_MUNICIPALITY_CODE).await;
+    delete_streets(&pool, LANGUAGES_MUNICIPALITY_CODE).await;
 }

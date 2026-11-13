@@ -9,7 +9,6 @@ use backend::db::combined::combined_addresses_queries::{
 use backend::db::combined::connection::{
     get_full_combined_addresses_table, get_full_combined_streets_table,
 };
-use backend::db::get_shared_pool;
 use sqlx::{Pool, Postgres};
 
 const MUNICIPALITY_CODE: i32 = 98751;
@@ -44,7 +43,7 @@ async fn insert_address(pool: &Pool<Postgres>, street_id: i32, civic_number: i32
 #[tokio::test]
 async fn test_update_combined_address_geogs() {
     skip_if_no_integration_tests!();
-    let pool = get_shared_pool(None).await;
+    let pool = common::create_test_pool().await;
     cleanup(&pool).await;
     common::ensure_test_municipality_exists(&pool, MUNICIPALITY_CODE)
         .await

@@ -4,12 +4,12 @@ mod common;
 // municipality, deleted with its OSM data before and after. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_replace_integration_tests
 
-use backend::db::get_shared_pool;
 use backend::db::openstreetmap::addresses_replace::store_addresses;
 use backend::db::openstreetmap::buildings_import::{store_buildings, OsmBuilding};
 use backend::db::openstreetmap::connection::{get_full_addresses_table, get_full_buildings_table};
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use serde_json::{json, Value};
+use sqlx::{Pool, Postgres};
 
 /// Municipality of the addresses test
 const ADDRESSES_MUNICIPALITY: i32 = 98754;
@@ -28,12 +28,11 @@ const BUILDINGS_MUNICIPALITY: i32 = 98755;
 const OSM_IDS: [&str; 3] = ["node/990000000001", "node/990000000002", "way/990000000003"];
 
 /// Delete the test municipality, then insert it again unless `insert` is false
-async fn reset_municipality(code: i32, insert: bool) {
-    let pool = get_shared_pool(None).await;
+async fn reset_municipality(pool: &Pool<Postgres>, code: i32, insert: bool) {
     let table = get_full_municipalities_table();
     sqlx::query(&format!("DELETE FROM {table} WHERE code_int = $1"))
         .bind(code)
-        .execute(&pool)
+        .execute(pool)
         .await
         .unwrap();
     if insert {
@@ -43,21 +42,21 @@ async fn reset_municipality(code: i32, insert: bool) {
         .bind(code.to_string())
         .bind(code)
         .bind(BOUNDARY)
-        .execute(&pool)
+        .execute(pool)
         .await
         .unwrap();
     }
 }
 
 /// Delete the test addresses
-async fn delete_addresses() {
+async fn delete_addresses(pool: &Pool<Postgres>) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1 OR osm_id = ANY($2)",
         get_full_addresses_table()
     ))
     .bind(ADDRESSES_MUNICIPALITY)
     .bind(OSM_IDS)
-    .execute(&get_shared_pool(None).await)
+    .execute(pool)
     .await
     .unwrap();
 }
@@ -75,13 +74,13 @@ fn element(osm_id: &str, housenumber: &str, (lon, lat): (f64, f64)) -> Value {
 }
 
 /// Stored `(osm_id, housenumber)` of the test municipality
-async fn stored() -> Vec<(String, String)> {
+async fn stored(pool: &Pool<Postgres>) -> Vec<(String, String)> {
     sqlx::query_as(&format!(
         "SELECT osm_id, housenumber FROM {} WHERE municipality_code = $1 ORDER BY osm_id",
         get_full_addresses_table()
     ))
     .bind(ADDRESSES_MUNICIPALITY)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(pool)
     .await
     .unwrap()
 }
@@ -89,8 +88,9 @@ async fn stored() -> Vec<(String, String)> {
 #[tokio::test]
 async fn test_store_addresses() {
     skip_if_no_integration_tests!();
-    delete_addresses().await;
-    reset_municipality(ADDRESSES_MUNICIPALITY, true).await;
+    let pool = common::create_test_pool().await;
+    delete_addresses(&pool).await;
+    reset_municipality(&pool, ADDRESSES_MUNICIPALITY, true).await;
 
     let row = |osm_id: &str, housenumber: &str| (osm_id.to_string(), housenumber.to_string());
     // (elements, bounds, records stored, expected addresses of the municipality), in sequence
@@ -126,7 +126,6 @@ async fn test_store_addresses() {
         (Vec::new(), None, 0, Vec::new()),
     ];
     for (index, (elements, bounds, count, expected)) in cases.into_iter().enumerate() {
-        let pool = get_shared_pool(None).await;
         let mut transaction = pool.begin().await.unwrap();
         let stored_count = store_addresses(
             &mut transaction,
@@ -138,11 +137,11 @@ async fn test_store_addresses() {
         .unwrap();
         transaction.commit().await.unwrap();
         assert_eq!(stored_count, count, "count of case {index}");
-        assert_eq!(stored().await, expected, "case {index}");
+        assert_eq!(stored(&pool).await, expected, "case {index}");
     }
 
-    delete_addresses().await;
-    reset_municipality(ADDRESSES_MUNICIPALITY, false).await;
+    delete_addresses(&pool).await;
+    reset_municipality(&pool, ADDRESSES_MUNICIPALITY, false).await;
 }
 
 /// Square building of 0.002 degree centered on a point, with its number of entrances
@@ -160,25 +159,25 @@ fn building(element_id: i64, (lon, lat): (f64, f64), entrance_count: i32) -> Osm
 }
 
 /// Stored `(osm_id, entrance_count)` of the buildings test municipality
-async fn stored_buildings() -> Vec<(String, i32)> {
+async fn stored_buildings(pool: &Pool<Postgres>) -> Vec<(String, i32)> {
     sqlx::query_as(&format!(
         "SELECT osm_id, entrance_count FROM {} WHERE municipality_code = $1 ORDER BY osm_id",
         get_full_buildings_table()
     ))
     .bind(BUILDINGS_MUNICIPALITY)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(pool)
     .await
     .unwrap()
 }
 
 /// Delete the test buildings
-async fn delete_buildings() {
+async fn delete_buildings(pool: &Pool<Postgres>) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1 OR element_id IN (990000000011, 990000000012, 990000000013)",
         get_full_buildings_table()
     ))
     .bind(BUILDINGS_MUNICIPALITY)
-    .execute(&get_shared_pool(None).await)
+    .execute(pool)
     .await
     .unwrap();
 }
@@ -186,8 +185,9 @@ async fn delete_buildings() {
 #[tokio::test]
 async fn test_store_buildings() {
     skip_if_no_integration_tests!();
-    delete_buildings().await;
-    reset_municipality(BUILDINGS_MUNICIPALITY, true).await;
+    let pool = common::create_test_pool().await;
+    delete_buildings(&pool).await;
+    reset_municipality(&pool, BUILDINGS_MUNICIPALITY, true).await;
 
     let (first, second, third) = (990000000011, 990000000012, 990000000013);
     let row = |id: i64, entrances: i32| (format!("way/{id}"), entrances);
@@ -217,7 +217,6 @@ async fn test_store_buildings() {
         (Vec::new(), None, 0, Vec::new()),
     ];
     for (index, (buildings, bounds, count, expected)) in cases.into_iter().enumerate() {
-        let pool = get_shared_pool(None).await;
         let mut transaction = pool.begin().await.unwrap();
         let stored_count =
             store_buildings(&mut transaction, BUILDINGS_MUNICIPALITY, &buildings, bounds)
@@ -225,9 +224,9 @@ async fn test_store_buildings() {
                 .unwrap();
         transaction.commit().await.unwrap();
         assert_eq!(stored_count, count, "count of case {index}");
-        assert_eq!(stored_buildings().await, expected, "case {index}");
+        assert_eq!(stored_buildings(&pool).await, expected, "case {index}");
     }
 
-    delete_buildings().await;
-    reset_municipality(BUILDINGS_MUNICIPALITY, false).await;
+    delete_buildings(&pool).await;
+    reset_municipality(&pool, BUILDINGS_MUNICIPALITY, false).await;
 }

@@ -4,12 +4,12 @@ mod common;
 // way/990000000002. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_streets_import_integration_tests
 
-use backend::db::get_shared_pool;
 use backend::db::openstreetmap::connection::{
     get_full_localized_tags_table, get_full_streets_table,
 };
 use backend::db::openstreetmap::streets_import::{insert_streets, parse_streets};
 use serde_json::json;
+use sqlx::{Pool, Postgres};
 
 const OSM_IDS: [&str; 2] = ["way/990000000001", "way/990000000002"];
 
@@ -24,13 +24,13 @@ type StreetRow = (
 );
 
 /// Delete the test streets, with their localized tags (cascade)
-async fn cleanup() {
+async fn cleanup(pool: &Pool<Postgres>) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE osm_id = ANY($1)",
         get_full_streets_table()
     ))
     .bind(OSM_IDS)
-    .execute(&get_shared_pool(None).await)
+    .execute(pool)
     .await
     .unwrap();
 }
@@ -48,9 +48,8 @@ fn response(first_name: &str) -> String {
 }
 
 /// Insert the streets of an Overpass response, returning the number of rows inserted or changed
-async fn insert(response: &str) -> usize {
+async fn insert(pool: &Pool<Postgres>, response: &str) -> usize {
     let streets = parse_streets(response, Some(98753)).unwrap();
-    let pool = get_shared_pool(None).await;
     let mut transaction = pool.begin().await.unwrap();
     let inserted = insert_streets(&mut transaction, &streets, 1).await.unwrap();
     transaction.commit().await.unwrap();
@@ -60,13 +59,14 @@ async fn insert(response: &str) -> usize {
 #[tokio::test]
 async fn test_insert_streets() {
     skip_if_no_integration_tests!();
-    cleanup().await;
+    let pool = common::create_test_pool().await;
+    cleanup(&pool).await;
 
     // (first name, expected rows inserted or changed): unchanged streets are not updated
     let cases = [("Rue A", 2), ("Rue A", 0), ("Rue A2", 1)];
     for (first_name, expected) in cases {
         assert_eq!(
-            insert(&response(first_name)).await,
+            insert(&pool, &response(first_name)).await,
             expected,
             "{first_name}"
         );
@@ -80,7 +80,7 @@ async fn test_insert_streets() {
         get_full_localized_tags_table()
     ))
     .bind(OSM_IDS)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&pool)
     .await
     .unwrap();
     let line = "LINESTRING(-73.6 45.5,-73.5 45.6)".to_string();
@@ -106,5 +106,5 @@ async fn test_insert_streets() {
         ]
     );
 
-    cleanup().await;
+    cleanup(&pool).await;
 }
