@@ -117,8 +117,10 @@ distinctes (`quebec_odonyms` et `rqrr`).
     - `rust/backend/tmp/66023_*.csv`;
     - `old/`, du JS de mars 2025;
     - `backups/ODA_QC_v1.zip`, 37 Mo;
-    - `references/`, 206 Mo, avec des PDF en double « (1) » et la norme ISO 19157, payante, ce qui
-      pose un problème de droits si le dépôt est public.
+    - `references/litterature/`: sept documents dont les droits de redistribution restent à
+      vérifier (deux thèses, trois communications de conférence, un article de l'IJEECS et un
+      document de travail de la Banque du Canada); ce qui n'est pas à distribuer va dans
+      `references/not_distributed/`, ignoré par git.
 - `.env.example`: `PORT`, `LOCALE` et `DB_COMBINED_TABLE_STREETS_IGNORED`, `_ERRORED` et
   `_WITH_MISSING_DISCRIMINATOR` ne sont lus nulle part.
 - Variables manquantes: Rust prend une valeur par défaut là où les migrations lèvent une erreur.

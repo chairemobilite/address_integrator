@@ -122,6 +122,9 @@ backend/osm-data-cache
 
 backend/rScripts/tmp
 
+# Reference documents kept locally, not distributed with the repository (ex: a standard to buy)
+references/not_distributed/
+
 # Rust default ignores
 /rust/**/target/
 **/*.rs.bk
