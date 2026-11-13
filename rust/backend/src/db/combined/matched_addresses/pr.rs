@@ -393,14 +393,16 @@ async fn single_civic_units(code: i32, ranges: &[Option<CivicRange>]) -> Result<
     if civics.is_empty() {
         return Ok(HashMap::new());
     }
-    // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
+    // The civic numbers are compared to an array with `= ANY`, sent to the remote server with the whole query (see
+    // `pr_addresses`): with `IN (SELECT unnest(...))`, once the prepared statement has a generic plan, the unit of
+    // each address is read from the remote server on its own.
     // (short street name, civic number, id, longitude, latitude)
     type Row = (String, i32, String, Option<f64>, Option<f64>);
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT DISTINCT upper(a.address_street_name), a.address_civic_number_start, a.id_provinc, \
          ST_X(p.geog::geometry), ST_Y(p.geog::geometry) FROM {} a JOIN {} p ON p.id_provinc = a.id_provinc \
          WHERE a.code_int = $1 AND p.code_int = $1 AND a.address_civic_number_end IS NULL \
-         AND a.address_street_name IS NOT NULL AND a.address_civic_number_start IN (SELECT unnest($2::int[]))",
+         AND a.address_street_name IS NOT NULL AND a.address_civic_number_start = ANY($2::int[])",
         get_full_pr_addresses_table(),
         get_full_pr_used_units_view()
     ))
