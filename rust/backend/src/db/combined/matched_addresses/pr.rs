@@ -104,6 +104,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
 }
 
 /// Area of the property registry addresses to get
+#[derive(Clone, Copy)]
 pub(in crate::db::combined) enum Area {
     /// West, south, east, north
     Bounds([f64; 4]),

@@ -248,10 +248,14 @@ pub(super) fn is_ignored_automatically(
     !decided && !in_osm && category == Some(VACANT_LOT_CATEGORY)
 }
 
-/// Current RQA addresses of the municipality in the bounds (west, south, east, north), with their decision taken
-/// by hand
-pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<RqaInBounds>> {
-    let rows = sqlx::query(&format!(
+/// Current RQA addresses of the municipality in the area (its bounds, or the whole municipality), with their
+/// decision taken by hand
+pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBounds>> {
+    let in_bounds = match area {
+        Area::Bounds(_) => "AND a.geog && ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography",
+        Area::Municipality(_) => "",
+    };
+    let sql = format!(
         "SELECT a.identifiant_unique_adresse AS id, a.numero_municipal AS civic, \
          concat_ws('-', {unit}, a.numero_municipal::text || COALESCE({suffix}, '')) AS label, \
          a.odonyme_recompose_normal AS name, a.matricule_unite_evaluation AS matricule, \
@@ -260,22 +264,22 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
          a.categorie AS category, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
          FROM {table} a \
          LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
-         WHERE a.municipality_code = $1 AND a.date_fin IS NULL \
-         AND a.geog && ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography \
+         WHERE a.municipality_code = $1 AND a.date_fin IS NULL {in_bounds} \
          AND a.numero_municipal IS NOT NULL AND a.odonyme_recompose_normal IS NOT NULL",
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),
         table = get_full_rqa_table(),
         decisions = crate::db::combined::connection::get_full_combined_address_decisions_table(),
         revalidate = crate::db::combined::decision_versions::revalidate_sql("d"),
-    ))
-    .bind(code)
-    .bind(bounds[0])
-    .bind(bounds[1])
-    .bind(bounds[2])
-    .bind(bounds[3])
-    .fetch_all(&get_shared_pool(None).await)
-    .await?;
+    );
+    let query = sqlx::query(&sql).bind(code);
+    let query = match area {
+        Area::Bounds(bounds) => bounds
+            .into_iter()
+            .fold(query, |query, value| query.bind(value)),
+        Area::Municipality(_) => query,
+    };
+    let rows = query.fetch_all(&get_shared_pool(None).await).await?;
     Ok(rows
         .iter()
         .map(|r| RqaInBounds {

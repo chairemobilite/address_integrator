@@ -362,16 +362,22 @@ fn match_address(
 /// A RQA address accepted without property registry address (`identifiant_unique_adresse`, see
 /// `PrAddress::from_rqa`) is in OSM on its point at any distance, and on the map at its OSM point (see `point_of`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
+    let features = matched_features(Area::Bounds(bounds)).await?;
+    Ok(json!({ "type": "FeatureCollection", "features": features }))
+}
+
+/// Features of the addresses of the area (see `get_matched_addresses_geojson`): those of a whole municipality,
+/// or of the units and RQA addresses in the bounds
+async fn matched_features(area: Area) -> Result<Vec<Value>> {
     let mut features = Vec::new();
-    for (code, addresses) in pr_addresses(Area::Bounds(bounds)).await? {
+    for (code, addresses) in pr_addresses(area).await? {
         let mut addresses = expand_ranges(addresses);
         // The RQA addresses of the view accepted without property registry address are combined like property
         // registry addresses at their RQA point, the others without property registry address are not combined
-        let (accepted, rqa_view): (Vec<RqaInBounds>, Vec<RqaInBounds>) =
-            rqa_in_bounds(code, bounds)
-                .await?
-                .into_iter()
-                .partition(|rqa| rqa.decision.as_deref() == Some(ACCEPT_WITHOUT_PR));
+        let (accepted, rqa_view): (Vec<RqaInBounds>, Vec<RqaInBounds>) = rqa_in_bounds(code, area)
+            .await?
+            .into_iter()
+            .partition(|rqa| rqa.decision.as_deref() == Some(ACCEPT_WITHOUT_PR));
         addresses.extend(
             accepted
                 .iter()
@@ -879,7 +885,7 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 json!(if on_entrance { "porte" } else { "noeud" });
         }
     }
-    Ok(json!({ "type": "FeatureCollection", "features": features }))
+    Ok(features)
 }
 
 /// Features of the current RQA addresses of the municipality in the bounds without property registry address with
