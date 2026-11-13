@@ -36,7 +36,8 @@ pub enum LinkSource {
     Pr,
     /// OSM address, identified by its id in the OSM addresses table
     Osm,
-    /// OSM street (way), identified by its id in the OSM streets table, linked by its `name`
+    /// OSM street (way), identified by its OSM id (`osm_id`, e.g. `way/123`), which a download of the OSM streets
+    /// keeps, unlike its id in the OSM streets table; linked by its `name`
     OsmStreet,
 }
 
@@ -92,7 +93,7 @@ impl LinkSource {
                 get_full_osm_addresses_table()
             ),
             LinkSource::OsmStreet => format!(
-                "SELECT id::text AS source_id, name AS street_name, \
+                "SELECT osm_id AS source_id, name AS street_name, \
                  ST_Transform(geog::geometry, 32198) AS geom \
                  FROM {} WHERE municipality_code = $1 AND name = ANY($6) AND geog IS NOT NULL",
                 get_full_osm_streets_table()

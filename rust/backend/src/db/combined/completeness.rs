@@ -38,7 +38,7 @@ async fn with_osm_official_names(municipality_code: i32) -> Result<HashSet<i32>>
     let rows = sqlx::query(&format!(
         "SELECT c.id, c.corrected, s.official_name FROM {links} l \
          JOIN {streets} c ON c.id = l.combined_street_id \
-         JOIN {osm} s ON s.id::text = l.source_id \
+         JOIN {osm} s ON s.osm_id = l.source_id \
          WHERE c.municipality_code = $1 AND l.source = 'osm_street'",
         links = get_full_combined_street_source_links_table(),
         streets = get_full_combined_streets_table(),
