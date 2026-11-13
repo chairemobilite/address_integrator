@@ -58,6 +58,10 @@ définition, puis `cargo clippy` pour les fonctions privées devenues mortes en 
 TODO gardé volontairement: les coordonnées d'OSM et du rôle foncier pour les liens de recherche
 quand le RQA n'en a pas (`display_street`, `street_validation/utils/display.rs`).
 
+À retirer ou à lire: les liens des adresses OSM aux sections des rues scindées (`LinkSource::Osm`,
+`source_links.rs`) sont enregistrés par `link_sources`, mais lus nulle part. Ils désignent en plus
+l'adresse par son id dans la table des adresses OSM, que chaque téléchargement OSM remplace.
+
 ### 5.2 Doublons gardés volontairement
 
 `combine_data_manager::clear_all_street_statuses` est la couche CLI (message affiché) de la requête du
