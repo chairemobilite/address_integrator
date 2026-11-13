@@ -9,10 +9,10 @@ use backend::db::combined::address_decisions::{
     decide_address, delete_address_decision, AddressAction, DecidedAddress, PrAddressKey,
 };
 use backend::db::combined::pr_reports::get_pr_reports_geojson;
-use backend::db::get_shared_pool;
 use backend::db::openstreetmap::connection::get_full_addresses_table;
 use backend::db::property_registry::connection::get_full_property_registry_table;
 use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use sqlx::{Pool, Postgres};
 
 const MUNICIPALITY_CODE: i32 = 98756;
 const ID_PROVINC: &str = "98756000000000000001";
@@ -35,8 +35,7 @@ fn address() -> DecidedAddress {
 }
 
 /// Delete the test decision, unit and OSM address
-async fn cleanup() {
-    let pool = get_shared_pool(None).await;
+async fn cleanup(pool: &Pool<Postgres>) {
     delete_address_decision(&address()).await.unwrap();
     for (table, column, id) in [
         (get_full_property_registry_table(), "id_provinc", ID_PROVINC),
@@ -45,21 +44,21 @@ async fn cleanup() {
     ] {
         sqlx::query(&format!("DELETE FROM {table} WHERE {column} = $1"))
             .bind(id)
-            .execute(&pool)
+            .execute(pool)
             .await
             .unwrap();
     }
 }
 
 /// Move the test property registry unit to a WKT point
-async fn move_unit(point: &str) {
+async fn move_unit(pool: &Pool<Postgres>, point: &str) {
     sqlx::query(&format!(
         "UPDATE {} SET geog = ST_GeogFromText($2) WHERE id_provinc = $1",
         get_full_property_registry_table()
     ))
     .bind(ID_PROVINC)
     .bind(point)
-    .execute(&get_shared_pool(None).await)
+    .execute(pool)
     .await
     .unwrap();
 }
@@ -68,14 +67,14 @@ async fn move_unit(point: &str) {
 #[tokio::test]
 async fn test_pr_reports() {
     skip_if_no_integration_tests!();
-    accept_osm_reports().await;
-    accept_rqa_reports().await;
+    let pool = common::create_test_pool().await;
+    accept_osm_reports(&pool).await;
+    accept_rqa_reports(&pool).await;
 }
 
 /// The accept_osm decision is reported until the unit is on the OSM point
-async fn accept_osm_reports() {
-    cleanup().await;
-    let pool = get_shared_pool(None).await;
+async fn accept_osm_reports(pool: &Pool<Postgres>) {
+    cleanup(pool).await;
     sqlx::query(&format!(
         "INSERT INTO {} (id_provinc, code_int, geog) VALUES ($1, $2, ST_GeogFromText($3))",
         get_full_property_registry_table()
@@ -83,7 +82,7 @@ async fn accept_osm_reports() {
     .bind(ID_PROVINC)
     .bind(MUNICIPALITY_CODE)
     .bind(FAR_POINT)
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
     sqlx::query(&format!(
@@ -94,7 +93,7 @@ async fn accept_osm_reports() {
     .bind(OSM_ID)
     .bind(MUNICIPALITY_CODE)
     .bind(OSM_POINT)
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
 
@@ -123,7 +122,7 @@ async fn accept_osm_reports() {
     // (point of the unit, expected reported distance): reported until the unit is on the OSM point
     let cases = [(FAR_POINT, Some(7.8)), (NEAR_POINT, None)];
     for (point, distance) in cases {
-        move_unit(point).await;
+        move_unit(pool, point).await;
         let reports = get_pr_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
         assert!(reports["name"]
             .as_str()
@@ -147,13 +146,12 @@ async fn accept_osm_reports() {
         }
     }
 
-    cleanup().await;
+    cleanup(pool).await;
 }
 
 /// The accept_rqa decision is reported until the unit is near the RQA point
-async fn accept_rqa_reports() {
-    cleanup().await;
-    let pool = get_shared_pool(None).await;
+async fn accept_rqa_reports(pool: &Pool<Postgres>) {
+    cleanup(pool).await;
     sqlx::query(&format!(
         "INSERT INTO {} (id_provinc, code_int, geog) VALUES ($1, $2, ST_GeogFromText($3))",
         get_full_property_registry_table()
@@ -161,7 +159,7 @@ async fn accept_rqa_reports() {
     .bind(ID_PROVINC)
     .bind(MUNICIPALITY_CODE)
     .bind(WRONG_LOT_POINT)
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
     sqlx::query(&format!(
@@ -172,7 +170,7 @@ async fn accept_rqa_reports() {
     .bind(RQA_ID)
     .bind(MUNICIPALITY_CODE)
     .bind(OSM_POINT)
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
 
@@ -195,7 +193,7 @@ async fn accept_rqa_reports() {
     // (point of the unit, expected reported distance): reported until the unit is near the RQA point
     let cases = [(WRONG_LOT_POINT, Some(23.4)), (NEAR_POINT, None)];
     for (point, distance) in cases {
-        move_unit(point).await;
+        move_unit(pool, point).await;
         let reports = get_pr_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
         let features = reports["features"].as_array().unwrap();
         assert_eq!(
@@ -214,5 +212,5 @@ async fn accept_rqa_reports() {
         }
     }
 
-    cleanup().await;
+    cleanup(pool).await;
 }

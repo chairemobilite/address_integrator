@@ -8,9 +8,9 @@ use backend::db::combined::address_decisions::{
     decide_address, delete_address_decision, get_pr_address_decisions, AddressAction,
     DecidedAddress, PrAddressKey,
 };
-use backend::db::get_shared_pool;
 use backend::db::property_registry::connection::get_full_property_registry_table;
 use backend::db::rqa::reports::get_reports_geojson;
+use sqlx::{Pool, Postgres};
 
 const MUNICIPALITY_CODE: i32 = 98755;
 const ID_PROVINC: &str = "98755000000000000001";
@@ -27,14 +27,14 @@ fn address() -> DecidedAddress {
 }
 
 /// Delete the test decision and unit
-async fn cleanup() {
+async fn cleanup(pool: &Pool<Postgres>) {
     delete_address_decision(&address()).await.unwrap();
     sqlx::query(&format!(
         "DELETE FROM {} WHERE id_provinc = $1",
         get_full_property_registry_table()
     ))
     .bind(ID_PROVINC)
-    .execute(&get_shared_pool(None).await)
+    .execute(pool)
     .await
     .unwrap();
 }
@@ -42,14 +42,15 @@ async fn cleanup() {
 #[tokio::test]
 async fn test_keep_reported() {
     skip_if_no_integration_tests!();
-    cleanup().await;
+    let pool = common::create_test_pool().await;
+    cleanup(&pool).await;
     sqlx::query(&format!(
         "INSERT INTO {} (id_provinc, code_int, geog) VALUES ($1, $2, ST_GeogFromText('POINT(-61.5 47.5)'))",
         get_full_property_registry_table()
     ))
     .bind(ID_PROVINC)
     .bind(MUNICIPALITY_CODE)
-    .execute(&get_shared_pool(None).await)
+    .execute(&pool)
     .await
     .unwrap();
 
@@ -77,5 +78,5 @@ async fn test_keep_reported() {
         serde_json::json!([-61.5, 47.5])
     );
 
-    cleanup().await;
+    cleanup(&pool).await;
 }
