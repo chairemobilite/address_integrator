@@ -353,6 +353,10 @@ body,
     font-size: 0.9rem;
 }
 
+.address-validation p {
+    margin: 0.25rem 0;
+}
+
 /* Buttons of the address validation, not those of its dialog: little padding, their border shows them enough. The
    height, a line of text and the padding above and below, is set too: Web Awesome computes it once, from its own
    padding */

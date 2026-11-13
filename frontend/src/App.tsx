@@ -425,6 +425,7 @@ const App = (): JSX.Element => {
                                     selectMatchedAddress(address.properties as MatchedAddress);
                                 }}
                                 onDecisionChange={incrementAddressesVersion}
+                                addressesVersion={addressesVersion}
                                 onError={setError}
                             />
                         ))}

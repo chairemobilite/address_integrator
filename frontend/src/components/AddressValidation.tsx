@@ -26,8 +26,13 @@ type Props = {
     onOpen: (address: Feature<Point>) => void;
     /** Called after the decision on an ignored or postponed address is cancelled */
     onDecisionChange: () => void;
+    /** Incremented after a decision on an address: a check of the whole municipality made before is out of date */
+    addressesVersion: number;
     onError: (message: string) => void;
 };
+
+/** Addresses of a municipality left to validate (see `ToValidate` in the api-server) */
+type ToValidate = { count: number; first: Feature<Point> | null };
 
 /** Lists of the addresses not combined: without decision, then ignored and postponed (shown when not empty) */
 const LISTS: { decision: AddressAction | null; title: string }[] = [
@@ -61,7 +66,8 @@ const unmatchedAddresses = (
  * Address validation of a municipality, shown in the side panel instead of the street names validation: the
  * property registry addresses in the map view not combined yet, by street and civic number, and those ignored or
  * postponed in compact lists: by hand, whose decision can be cancelled, or ignored automatically (see
- * `AUTO_IGNORED_REASON`)
+ * `AUTO_IGNORED_REASON`). The whole municipality is checked on demand, whatever the view: its title has a check
+ * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
@@ -69,6 +75,7 @@ const unmatchedAddresses = (
  * @param props.openAddress Properties of the address open in the side panel
  * @param props.onOpen Called with the next address to validate to open
  * @param props.onDecisionChange Called after a decision is cancelled
+ * @param props.addressesVersion Incremented after a decision on an address
  * @param props.onError Called with the message of a failed request
  */
 const AddressValidation = ({
@@ -79,8 +86,26 @@ const AddressValidation = ({
     openAddress,
     onOpen,
     onDecisionChange,
+    addressesVersion,
     onError,
 }: Props): JSX.Element => {
+    // Number of addresses to validate in the whole municipality, with the version of the addresses it was asked
+    // on: out of date after a decision
+    const [checked, setChecked] = React.useState<{ version: number; count: number }>();
+    const [checking, setChecking] = React.useState(false);
+    const toValidateCount = checked?.version === addressesVersion ? checked.count : undefined;
+    const checkMunicipality = () => {
+        setChecking(true);
+        request<ToValidate>('addresses.toValidate', municipalityCode)
+            .then(({ count, first }) => {
+                setChecked({ version: addressesVersion, count });
+                if (first) {
+                    onOpen(first);
+                }
+            })
+            .catch((e: Error) => onError(e.message))
+            .finally(() => setChecking(false));
+    };
     const lists = React.useMemo(
         () =>
             LISTS.map(({ decision, title }) => ({
@@ -178,6 +203,14 @@ const AddressValidation = ({
         <section className="address-validation">
             <h2>
                 Adresses de {municipalityName} ({municipalityCode})
+                {toValidateCount === 0 && (
+                    <span
+                        className="combined-street-confirmed"
+                        title="Aucune adresse à valider dans la municipalité"
+                    >
+                        {' ✓'}
+                    </span>
+                )}
             </h2>
             {/* The next red point of the map: not combined, without decision, after the open one */}
             <WaButton
@@ -189,6 +222,20 @@ const AddressValidation = ({
             >
                 Prochaine adresse à valider
             </WaButton>
+            {/* The same addresses in the whole municipality, whatever the view: all its addresses are matched, which
+                is long in a large one */}
+            <WaButton
+                size="s"
+                appearance="outlined"
+                loading={checking}
+                title="Adresses non combinées et sans décision dans toute la municipalité, peu importe la vue (long pour une grande municipalité)"
+                onClick={checkMunicipality}
+            >
+                Vérifier toute la municipalité
+            </WaButton>
+            {!!toValidateCount && (
+                <p>Adresses à valider dans la municipalité : {toValidateCount}</p>
+            )}
             {/* Found automatically: the RQA numeric civic suffixes, which are units, and the invalid ones */}
             <WaButton
                 size="s"

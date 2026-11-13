@@ -1,0 +1,106 @@
+//! Addresses of a whole municipality left to validate in the address validation, whatever the map view
+
+use super::*;
+
+/// Addresses of a municipality left to validate
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ToValidate {
+    /// Number of addresses not combined and without decision
+    count: usize,
+    /// The first of them by street name and civic number, to open in the UI
+    first: Option<Value>,
+}
+
+/// Addresses of the municipality left to validate: its features of the address validation (see
+/// `get_matched_addresses_geojson`) not combined and without decision, an address ignored automatically being
+/// decided. All the addresses of the municipality are matched: long in a large one.
+pub async fn get_addresses_to_validate(municipality_code: i32) -> Result<ToValidate> {
+    Ok(to_validate(
+        matched_features(Area::Municipality(municipality_code)).await?,
+    ))
+}
+
+/// Street name and civic number of an address feature
+fn street_and_civic(feature: &Value) -> (Option<&str>, Option<i64>) {
+    let properties = &feature["properties"];
+    (
+        properties["odonyme"].as_str(),
+        properties["numero"].as_i64(),
+    )
+}
+
+/// The features not combined and without decision
+fn to_validate(features: Vec<Value>) -> ToValidate {
+    let remaining: Vec<Value> = features
+        .into_iter()
+        .filter(|feature| {
+            let properties = &feature["properties"];
+            properties["combinee"] == false && properties["decision"].is_null()
+        })
+        .collect();
+    ToValidate {
+        count: remaining.len(),
+        first: remaining
+            .into_iter()
+            .min_by(|a, b| street_and_civic(a).cmp(&street_and_civic(b))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn feature(combined: bool, decision: Option<&str>, street: &str, civic: i32) -> Value {
+        json!({
+            "type": "Feature",
+            "properties": {
+                "combinee": combined,
+                "decision": decision,
+                "odonyme": street,
+                "numero": civic,
+            },
+        })
+    }
+
+    #[test]
+    fn test_to_validate() {
+        let combined = feature(true, None, "Rue A", 1);
+        let ignored = feature(false, Some("ignore"), "Rue A", 2);
+        let postponed = feature(false, Some("postpone"), "Rue A", 3);
+        let on_b = feature(false, None, "Rue B", 4);
+        let on_a_10 = feature(false, None, "Rue A", 10);
+        let on_a_9 = feature(false, None, "Rue A", 9);
+        // (description, features, expected count, expected first)
+        let cases: Vec<(&str, Vec<&Value>, usize, Option<&Value>)> = vec![
+            ("no address", vec![], 0, None),
+            (
+                "combined or decided only",
+                vec![&combined, &ignored, &postponed],
+                0,
+                None,
+            ),
+            (
+                "one not combined without decision",
+                vec![&combined, &on_b, &ignored],
+                1,
+                Some(&on_b),
+            ),
+            (
+                "first by street, then by civic number as a number",
+                vec![&on_b, &on_a_10, &postponed, &on_a_9],
+                3,
+                Some(&on_a_9),
+            ),
+        ];
+        for (description, features, count, first) in cases {
+            assert_eq!(
+                to_validate(features.into_iter().cloned().collect()),
+                ToValidate {
+                    count,
+                    first: first.cloned(),
+                },
+                "{description}"
+            );
+        }
+    }
+}

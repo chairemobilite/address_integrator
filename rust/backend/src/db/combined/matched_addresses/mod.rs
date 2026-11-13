@@ -36,6 +36,7 @@ mod osm;
 mod pr;
 mod rqa;
 mod sequence;
+mod to_validate;
 
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
@@ -52,6 +53,7 @@ use rqa::{
 };
 use rqa::{with_matricule_keys, RqaPoints};
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
+pub use to_validate::get_addresses_to_validate;
 
 /// Address of a source with the street keys it can match
 #[derive(Debug, Clone)]

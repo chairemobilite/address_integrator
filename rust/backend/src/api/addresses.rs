@@ -10,7 +10,9 @@ use crate::db::combined::mamh_reports::get_mamh_reports_geojson;
 use crate::db::combined::matched_address_attributes::{
     get_matched_address_attributes, MatchedAddress,
 };
-use crate::db::combined::matched_addresses::get_matched_addresses_geojson;
+use crate::db::combined::matched_addresses::{
+    get_addresses_to_validate, get_matched_addresses_geojson,
+};
 use crate::db::combined::pr_reports::get_pr_reports_geojson;
 use crate::db::openstreetmap::queries::get_osm_addresses_in_bounds_geojson;
 
@@ -112,6 +114,15 @@ pub fn register(socket: &SocketRef) {
                 get_matched_addresses_geojson(view.bounds).await
             };
             ack.send(&Status::from(matched)).ok();
+        },
+    );
+    socket.on(
+        "addresses.toValidate",
+        async |Data(municipality_code): Data<i32>, ack: AckSender| {
+            ack.send(&Status::from(
+                get_addresses_to_validate(municipality_code).await,
+            ))
+            .ok();
         },
     );
     socket.on(
