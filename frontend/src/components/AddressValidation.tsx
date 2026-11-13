@@ -175,7 +175,7 @@ const AddressValidation = ({
     };
 
     return (
-        <section>
+        <section className="address-validation">
             <h2>
                 Adresses de {municipalityName} ({municipalityCode})
             </h2>
