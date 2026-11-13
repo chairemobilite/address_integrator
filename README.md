@@ -431,3 +431,7 @@ yarn migrate:test
 5. **Export Results**: Generate standardized address databases
 
 The validation process creates a comprehensive audit trail of all decisions, enabling reproducible address standardization across Quebec municipalities.
+
+## License
+
+MIT License: see [LICENSE](LICENSE).
