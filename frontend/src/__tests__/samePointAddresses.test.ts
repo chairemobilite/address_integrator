@@ -3,6 +3,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 
 import {
     combinedOnPoint,
+    isSameAddress,
     samePointAddresses,
     withPointProperties,
 } from '../components/samePointAddresses.js';
@@ -18,6 +19,33 @@ const view: FeatureCollection = {
     type: 'FeatureCollection',
     features: [address(7), address(9), address(7, false), address(11, true, [-61.6, 47.6])],
 };
+
+describe('isSameAddress', () => {
+    /** RQA address without property registry address in the map view: without unit */
+    const rqaAddress: Feature = {
+        ...address(246, false),
+        properties: { id_provinc: null, numero: 246, etiquette: '2-246', combinee: false },
+    };
+    test.each([
+        {
+            description: 'same properties',
+            clicked: { id_provinc: null, numero: 246, etiquette: '2-246', combinee: false },
+            expected: true,
+        },
+        {
+            description: 'property without value missing when clicked on the map',
+            clicked: { numero: 246, etiquette: '2-246', combinee: false },
+            expected: true,
+        },
+        {
+            description: 'other label',
+            clicked: { numero: 246, etiquette: '3-246', combinee: false },
+            expected: false,
+        },
+    ])('$description', ({ clicked, expected }) => {
+        expect(isSameAddress(rqaAddress, clicked)).toBe(expected);
+    });
+});
 
 describe('samePointAddresses', () => {
     test.each([

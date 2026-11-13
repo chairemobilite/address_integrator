@@ -7,13 +7,16 @@ import { worstOsmStatus } from './osmAddressStatus.js';
 const ADDRESS_KEYS = ['id_provinc', 'numero', 'etiquette', 'combinee'];
 
 /**
- * Whether a map feature is the given address of the address validation (see `ADDRESS_KEYS`)
+ * Whether a map feature is the given address of the address validation (see `ADDRESS_KEYS`). A property without
+ * value (e.g. the unit of a RQA address without property registry address) is null in the addresses of the map
+ * view and missing in an address clicked on the map, whose vector tiles do not keep the null properties: both are
+ * the same.
  * @param feature Feature of the addresses in the map view
  * @param address Properties of the address
  * @returns Whether they are the same address
  */
 export const isSameAddress = (feature: Feature, address: Record<string, unknown>): boolean =>
-    ADDRESS_KEYS.every((key) => feature.properties?.[key] === address[key]);
+    ADDRESS_KEYS.every((key) => (feature.properties?.[key] ?? null) === (address[key] ?? null));
 
 /**
  * Other addresses of the map view on the point of an address, e.g. the civic numbers of a property registry range
