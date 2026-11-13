@@ -353,6 +353,17 @@ body,
     font-size: 0.9rem;
 }
 
+/* Buttons of the address validation, not those of its dialog: little padding, their border shows them enough. The
+   height, a line of text and the padding above and below, is set too: Web Awesome computes it once, from its own
+   padding */
+.address-validation > wa-button {
+    --wa-form-control-padding-inline: 0.6em;
+    --wa-form-control-height: round(
+        1em * var(--wa-form-control-value-line-height) + 2 * 0.3em,
+        1px
+    );
+}
+
 .unmatched-addresses {
     margin: 0;
     padding-left: 0;
