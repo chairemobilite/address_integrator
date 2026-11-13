@@ -30,7 +30,7 @@ croisé?
 `id_provinc` (PR, 23 caractères) = `code_municipalite` (RQA) || `matricule_unite_evaluation` (18).
 
 - 5 335 235 adresses RQA: 3 438 212 avec un matricule (64 %), 1 850 680 sans, 46 343 `Inconnu` (27
-  municipalités dont Montréal 44 478; importé comme NULL depuis `4aec04f`)
+  municipalités dont Montréal 44 478; importé comme NULL depuis `e763268`)
 - 3 048 165 couples (municipalité, matricule): 2 923 986 trouvés exactement (95,9 %), 4 853 sous un
   autre code (0,16 %: territoires non organisés regroupés par MRC dans le PR, `NR960` pour
   `96902`, et Kanesatake évalué par Oka), 119 326 absents du PR (3,9 %)
