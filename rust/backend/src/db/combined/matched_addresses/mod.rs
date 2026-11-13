@@ -41,13 +41,15 @@ use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street}
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
-    osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmMatch, CHECK_POSTCODES,
-    MAX_OTHER_SECTION_DISTANCE_M,
+    osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmIndex, OsmMatch,
+    CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M,
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
-use rqa::{rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds};
+use rqa::{
+    is_ignored_automatically, rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds,
+};
 use rqa::{with_matricule_keys, RqaPoints};
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
 
@@ -439,7 +441,14 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
             rqa_index,
             simple_index(&dgeq_addresses(code, &civics).await?),
         );
-        let osm = osm_addresses(code, &civics).await?;
+        // With the civic numbers of the RQA addresses without property registry address, ignored automatically
+        // when not in OSM (see `rqa_without_pr`)
+        let osm_civics: Vec<i32> = civics
+            .iter()
+            .copied()
+            .chain(rqa_view.iter().map(|rqa| rqa.civic))
+            .collect();
+        let osm = osm_addresses(code, &osm_civics).await?;
         let municipality_name = get_municipality_by_code(code)
             .await?
             .map(|m| m.name)
@@ -854,7 +863,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
                 }));
             }
         }
-        features.extend(rqa_without_pr(code, rqa_view, &addresses, &pr, &name_keys));
+        features.extend(rqa_without_pr(
+            code, rqa_view, &addresses, &pr, &name_keys, &osm,
+        ));
         for summary in ranges {
             features.extend(summary.feature(&unmatched_feature));
         }
@@ -874,7 +885,9 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
 /// Features of the current RQA addresses of the municipality in the bounds without property registry address with
 /// their civic number on their street (on the keys of the property registry addresses, see `pr_keys`), nor property
 /// registry unit with this civic number linked by their matricule, at their RQA point (see `Unmatched::NotInPr`):
-/// with their RQA id (`identifiant_unique_adresse`), label (with suffix and unit), RQA street name and decision
+/// with their RQA id (`identifiant_unique_adresse`), label (with suffix and unit), RQA street name and decision.
+/// One on a vacant lot and not in OSM is ignored without a saved decision (`ignoree_auto`, see
+/// `is_ignored_automatically`).
 ///
 /// * `rqa_view` - Current RQA addresses of the municipality in the bounds, except those accepted without property
 ///   registry address (see `rqa_in_bounds`)
@@ -882,12 +895,14 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
 ///   units and of the RQA addresses (see `pr_addresses`)
 /// * `pr` - Street keys of `addresses`
 /// * `name_keys` - Keys of the street names of `addresses`
+/// * `osm` - OSM addresses of the municipality with the civic numbers of `rqa_view`
 fn rqa_without_pr(
     code: i32,
     rqa_view: Vec<RqaInBounds>,
     addresses: &[PrAddress],
     pr: &[KeyedAddress],
     name_keys: &[Vec<String>],
+    osm: &OsmIndex,
 ) -> Vec<Value> {
     let in_pr: HashSet<(&String, i32)> = pr
         .iter()
@@ -912,6 +927,17 @@ fn rqa_without_pr(
         if linked || in_pr.contains(&(&*key, rqa.civic)) {
             continue;
         }
+        // In OSM on any section of its street: the OSM `addr:street` has no discriminator
+        let base = rqa.name.split(" (").next().unwrap_or(&rqa.name);
+        let base_key = keys
+            .entry(base.to_string())
+            .or_insert_with_key(|name| street_key(name, code))
+            .clone();
+        let ignored_automatically = is_ignored_automatically(
+            rqa.category.as_deref(),
+            rqa.decision.is_some() || rqa.revalidate,
+            osm.by_base_key.contains_key(&(base_key, rqa.civic)),
+        );
         features.push(json!({
             "type": "Feature",
             "properties": {
@@ -924,7 +950,12 @@ fn rqa_without_pr(
                 "identifiant_unique_adresse": rqa.id,
                 "id_provinc": null,
                 "code": code,
-                "decision": rqa.decision,
+                "decision": if ignored_automatically {
+                    json!(AddressAction::Ignore)
+                } else {
+                    json!(rqa.decision)
+                },
+                "ignoree_auto": ignored_automatically,
                 "a_revalider": rqa.revalidate,
                 "signalee": rqa.report,
                 "raison_decision": rqa.reason,

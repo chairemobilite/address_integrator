@@ -3,7 +3,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
-import { UNMATCHED_REASONS } from './unmatchedReasons.js';
+import { AUTO_IGNORED_REASON, UNMATCHED_REASONS } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 import AttributesTable from './AttributesTable.js';
 import { sourceRowDescription } from './sourceRowDescription.js';
@@ -46,6 +46,9 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Postponed address whose source changed since, to validate again: without decision, with the reason of the
      * postponement */
     a_revalider?: boolean;
+    /** RQA address without property registry address ignored without a saved decision (see `AUTO_IGNORED_REASON`):
+     * its `decision` is `ignore` */
+    ignoree_auto?: boolean;
     /** Whether the correction of an address not combined is to report to the RQA */
     signalee?: boolean;
     /** Whether the error of the property registry address is to report to the MAMH */
@@ -418,6 +421,7 @@ const MatchedAddressAttributes = ({
                         Non combinée : {UNMATCHED_REASONS[address.raison ?? ''] ?? address.raison}
                     </p>
                     {address.rue_suggeree && <p>Rue probable : {address.rue_suggeree}</p>}
+                    {address.ignoree_auto && <p>{AUTO_IGNORED_REASON}</p>}
                     {address.unites_pr && (
                         <p>
                             Plage d'unités PR : {address.unites_pr}
@@ -450,7 +454,8 @@ const MatchedAddressAttributes = ({
                                 identifiant_unique_adresse: id,
                             }))}
                             saved={savedDecision(
-                                address.decision,
+                                // Nothing is saved for an address ignored automatically: any decision can be taken
+                                address.ignoree_auto ? null : address.decision,
                                 address.signalee,
                                 address.raison_decision
                             )}

@@ -10,7 +10,7 @@ import { nextAddress } from './nextAddress.js';
 import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
-import { UNMATCHED_REASONS } from './unmatchedReasons.js';
+import { AUTO_IGNORED_REASON, UNMATCHED_REASONS } from './unmatchedReasons.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
 
 type Props = {
@@ -60,7 +60,8 @@ const unmatchedAddresses = (
 /**
  * Address validation of a municipality, shown in the side panel instead of the street names validation: the
  * property registry addresses in the map view not combined yet, by street and civic number, and those ignored or
- * postponed by hand in compact lists, whose decision can be cancelled
+ * postponed in compact lists: by hand, whose decision can be cancelled, or ignored automatically (see
+ * `AUTO_IGNORED_REASON`)
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
@@ -128,7 +129,7 @@ const AddressValidation = ({
             .catch((e: Error) => onError(e.message));
     };
     const item = (feature: Feature<Point>, decided: boolean) => {
-        const { numero, odonyme, raison, raison_decision, id_provinc, a_revalider } =
+        const { numero, odonyme, raison, raison_decision, id_provinc, a_revalider, ignoree_auto } =
             feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
         const key = `${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${numero} ${odonyme}`;
@@ -142,13 +143,20 @@ const AddressValidation = ({
         );
         if (decided) {
             // Compact, as the streets of a `StreetList`: its reason below the address
+            const note = ignoree_auto ? AUTO_IGNORED_REASON : raison_decision;
             return (
                 <li key={key}>
                     {locate}
-                    <button type="button" className="street-action" onClick={() => undo(feature)}>
-                        Annuler
+                    {/* Nothing is saved for an address ignored automatically, which is not on the map as the
+                        other decided addresses: opened in the side panel to take another decision */}
+                    <button
+                        type="button"
+                        className="street-action"
+                        onClick={() => (ignoree_auto ? onOpen(feature) : undo(feature))}
+                    >
+                        {ignoree_auto ? 'Ouvrir' : 'Annuler'}
                     </button>
-                    {raison_decision && <small className="street-note">{raison_decision}</small>}
+                    {note && <small className="street-note">{note}</small>}
                 </li>
             );
         }

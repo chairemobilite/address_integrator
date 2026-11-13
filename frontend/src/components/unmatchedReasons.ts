@@ -9,3 +9,8 @@ export const UNMATCHED_REASONS: Record<string, string> = {
     pr_on_other_street: 'Point PR plus près d’une autre rue (point RQA sur sa rue)',
     civic_out_of_sequence: 'Numéro hors séquence sur sa rue (nom de rue PR douteux)',
 };
+
+/** Why a RQA address without property registry address is ignored without a saved decision (`ignoree_auto`, see
+ * `is_ignored_automatically` in the api-server) */
+export const AUTO_IGNORED_REASON =
+    'Terrain vague (TEVA) sans adresse du rôle foncier ni d’OSM : ignorée automatiquement, sans être enregistrée';

@@ -223,8 +223,29 @@ pub(super) struct RqaInBounds {
     pub(super) revalidate: bool,
     pub(super) report: bool,
     pub(super) reason: Option<String>,
+    /// Category of its use (`categorie` of the RQA), see `VACANT_LOT_CATEGORY`
+    pub(super) category: Option<String>,
     pub(super) lon: f64,
     pub(super) lat: f64,
+}
+
+/// Category of the RQA addresses on a vacant lot (`categorie`, derived from the use code of the assessment roll
+/// with the classification of the MAMH: Guide d'utilisation du RQA, MRNF,
+/// references/rqa/Guide_d_utilisation_RQA.pdf)
+const VACANT_LOT_CATEGORY: &str = "TEVA";
+
+/// Whether a RQA address without property registry address is ignored automatically, without a saved decision:
+/// on a vacant lot (see `VACANT_LOT_CATEGORY`) and not in OSM, no source has a building for it
+///
+/// * `category` - Category of the RQA address
+/// * `decided` - Whether a decision was taken by hand on the address, which comes first
+/// * `in_osm` - Whether OSM has an address with its civic number on its street
+pub(super) fn is_ignored_automatically(
+    category: Option<&str>,
+    decided: bool,
+    in_osm: bool,
+) -> bool {
+    !decided && !in_osm && category == Some(VACANT_LOT_CATEGORY)
 }
 
 /// Current RQA addresses of the municipality in the bounds (west, south, east, north), with their decision taken
@@ -236,7 +257,7 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
          a.odonyme_recompose_normal AS name, a.matricule_unite_evaluation AS matricule, \
          CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
          {revalidate} AS revalidate, COALESCE(d.report, false) AS report, d.reason, \
-         ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
+         a.categorie AS category, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
          FROM {table} a \
          LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
          WHERE a.municipality_code = $1 AND a.date_fin IS NULL \
@@ -267,6 +288,7 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
             revalidate: r.get("revalidate"),
             report: r.get("report"),
             reason: r.get("reason"),
+            category: r.get("category"),
             lon: r.get("lon"),
             lat: r.get("lat"),
         })
@@ -276,6 +298,31 @@ pub(super) async fn rqa_in_bounds(code: i32, bounds: [f64; 4]) -> Result<Vec<Rqa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_ignored_automatically() {
+        // (label, category, decided, in OSM, expected)
+        let cases = [
+            ("vacant lot", Some("TEVA"), false, false, true),
+            (
+                "vacant lot with a decision",
+                Some("TEVA"),
+                true,
+                false,
+                false,
+            ),
+            ("vacant lot in OSM", Some("TEVA"), false, true, false),
+            ("other category", Some("RESI"), false, false, false),
+            ("no category", None, false, false, false),
+        ];
+        for (label, category, decided, in_osm, expected) in cases {
+            assert_eq!(
+                is_ignored_automatically(category, decided, in_osm),
+                expected,
+                "{label}"
+            );
+        }
+    }
 
     #[test]
     fn test_all_units() {

@@ -62,7 +62,7 @@ pub(super) struct OsmIndex {
 /// number
 ///
 /// * `code` - Municipality code
-/// * `civics` - Civic numbers of the property registry addresses
+/// * `civics` - Civic numbers of the addresses to find in OSM
 pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex> {
     // The street of an address is the name of the closest OSM street with its `addr:street` as name: its
     // `official_name` when present, which has the discriminator of a street in sections, as in
