@@ -14,9 +14,11 @@ const MAX_BOUNDS_AREA = 0.25;
  * replace_osm.rs */
 export type ReplacedOsm = {
     municipalityCode: number;
-    streets: number;
+    /** Absent when the streets are not downloaded */
+    streets?: number;
     addresses: number;
-    buildings: number;
+    /** Absent when the buildings are not downloaded */
+    buildings?: number;
 };
 
 type Props = {
@@ -28,7 +30,8 @@ type Props = {
 /**
  * Button (top right of the map) downloading the OpenStreetMap streets, addresses and buildings of the selected
  * municipalities from Overpass. Each download replaces the OSM data of these municipalities in the database.
- * The second button, shown when the map is zoomed in enough, downloads only the OSM data within the map bounds
+ * The second button downloads only their addresses from Overpass, without their streets and buildings.
+ * The third button, shown when the map is zoomed in enough, downloads only the OSM data within the map bounds
  * from the main OSM API: real-time, while the Overpass server can be updated only daily, and for when Overpass
  * times out or limits the requests.
  * Must be rendered as a child of `Map` (react-map-gl).
@@ -80,6 +83,8 @@ const OsmDownloadControl: React.FC<Props> = ({ municipalityCodes, onDownloaded, 
 
     const title =
         'Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM des municipalités sélectionnées';
+    const addressesTitle =
+        'Télécharger (ou retélécharger) les adresses OSM des municipalités sélectionnées, sans les rues ni les bâtiments';
     const boundsTitle =
         'Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM visibles sur la carte (en temps réel)';
     const disabled = downloading !== null || municipalityCodes.length === 0;
@@ -95,6 +100,17 @@ const OsmDownloadControl: React.FC<Props> = ({ municipalityCodes, onDownloaded, 
             >
                 <WaIcon family="brands" name="openstreetmap" label="OpenStreetMap" />
                 <WaIcon name="road" label={title} />
+            </WaButton>
+            <WaButton
+                size="s"
+                appearance="filled-outlined"
+                title={addressesTitle}
+                loading={downloading === 'osm.replaceAddresses'}
+                disabled={disabled}
+                onClick={() => download('osm.replaceAddresses', municipalityCodes)}
+            >
+                <WaIcon family="brands" name="openstreetmap" label="OpenStreetMap" />
+                <WaIcon name="house" label={addressesTitle} />
             </WaButton>
             {smallEnough && (
                 <WaButton

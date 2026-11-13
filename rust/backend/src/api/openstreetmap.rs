@@ -5,6 +5,7 @@ use socketioxide::extract::{AckSender, Data, SocketRef};
 
 use super::{NamedStreet, Status};
 use crate::db::combined::completeness::refresh_completeness;
+use crate::db::openstreetmap::addresses_replace::replace_osm_addresses;
 use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
 use crate::db::openstreetmap::replace_osm::{replace_osm, replace_osm_in_bounds, ReplacedOsm};
@@ -18,6 +19,13 @@ pub fn register(socket: &SocketRef) {
         "osm.replace",
         async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(replace(&codes).await)).ok();
+        },
+    );
+    socket.on(
+        "osm.replaceAddresses",
+        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+            ack.send(&Status::from(replace_addresses(&codes).await))
+                .ok();
         },
     );
     socket.on(
@@ -126,6 +134,21 @@ async fn replace(codes: &[i32]) -> anyhow::Result<Vec<ReplacedOsm>> {
     for &municipality_code in codes {
         replaced.push(replace_osm(municipality_code).await?);
         refresh_completeness_in_background(municipality_code);
+    }
+    Ok(replaced)
+}
+
+/// Download the OSM addresses of the municipalities from Overpass and replace them, without their streets and
+/// buildings, one municipality at a time to limit the load on the Overpass server
+async fn replace_addresses(codes: &[i32]) -> anyhow::Result<Vec<ReplacedOsm>> {
+    let mut replaced = Vec::with_capacity(codes.len());
+    for &municipality_code in codes {
+        replaced.push(ReplacedOsm {
+            municipality_code,
+            streets: None,
+            addresses: replace_osm_addresses(municipality_code).await?,
+            buildings: None,
+        });
     }
     Ok(replaced)
 }

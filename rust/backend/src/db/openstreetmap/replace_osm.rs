@@ -25,9 +25,13 @@ const OSM_API_TIMEOUT_SECONDS: u64 = 120;
 #[serde(rename_all = "camelCase")]
 pub struct ReplacedOsm {
     pub municipality_code: i32,
-    pub streets: usize,
+    /// None when the streets are not downloaded
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streets: Option<usize>,
     pub addresses: usize,
-    pub buildings: usize,
+    /// None when the buildings are not downloaded
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buildings: Option<usize>,
 }
 
 /// Download the OSM streets, addresses and buildings of a municipality from Overpass and replace
@@ -37,9 +41,9 @@ pub struct ReplacedOsm {
 pub async fn replace_osm(municipality_code: i32) -> Result<ReplacedOsm> {
     Ok(ReplacedOsm {
         municipality_code,
-        streets: replace_osm_streets(municipality_code).await?,
+        streets: Some(replace_osm_streets(municipality_code).await?),
         addresses: replace_osm_addresses(municipality_code).await?,
-        buildings: replace_osm_buildings(municipality_code).await?,
+        buildings: Some(replace_osm_buildings(municipality_code).await?),
     })
 }
 
@@ -64,13 +68,15 @@ pub async fn replace_osm_in_bounds(
     for &municipality_code in municipality_codes {
         replaced.push(ReplacedOsm {
             municipality_code,
-            streets: replace_osm_streets_in_bounds(
-                &mut transaction,
-                municipality_code,
-                bounds,
-                &streets,
-            )
-            .await?,
+            streets: Some(
+                replace_osm_streets_in_bounds(
+                    &mut transaction,
+                    municipality_code,
+                    bounds,
+                    &streets,
+                )
+                .await?,
+            ),
             addresses: store_addresses(
                 &mut transaction,
                 municipality_code,
@@ -78,15 +84,61 @@ pub async fn replace_osm_in_bounds(
                 Some(bounds),
             )
             .await?,
-            buildings: store_buildings(
-                &mut transaction,
-                municipality_code,
-                &buildings,
-                Some(bounds),
-            )
-            .await?,
+            buildings: Some(
+                store_buildings(
+                    &mut transaction,
+                    municipality_code,
+                    &buildings,
+                    Some(bounds),
+                )
+                .await?,
+            ),
         });
     }
     transaction.commit().await?;
     Ok(replaced)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::*;
+
+    #[test]
+    fn test_replaced_osm_json() {
+        // (description, streets, buildings, expected JSON)
+        let cases: Vec<(&str, Option<usize>, Option<usize>, Value)> = vec![
+            (
+                "streets, addresses and buildings",
+                Some(12),
+                Some(0),
+                json!({
+                    "municipalityCode": 1042,
+                    "streets": 12,
+                    "addresses": 345,
+                    "buildings": 0,
+                }),
+            ),
+            (
+                "addresses only",
+                None,
+                None,
+                json!({ "municipalityCode": 1042, "addresses": 345 }),
+            ),
+        ];
+        for (description, streets, buildings, expected) in cases {
+            let replaced = ReplacedOsm {
+                municipality_code: 1042,
+                streets,
+                addresses: 345,
+                buildings,
+            };
+            assert_eq!(
+                serde_json::to_value(replaced).unwrap(),
+                expected,
+                "{description}"
+            );
+        }
+    }
 }

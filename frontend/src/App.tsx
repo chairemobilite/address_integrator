@@ -26,6 +26,7 @@ import {
     samePointAddresses,
 } from './components/samePointAddresses.js';
 import type { ReplacedOsm } from './components/OsmDownloadControl.js';
+import { replacedOsmText } from './components/replacedOsmText.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { usePanelWidth } from './components/usePanelWidth.js';
 import type { ValidationMode } from './components/ValidationModeControl.js';
@@ -353,15 +354,7 @@ const App = (): JSX.Element => {
                     />
                 )}
                 {osmDownloaded && (
-                    <p>
-                        Téléchargés d’OSM :{' '}
-                        {osmDownloaded
-                            .map(
-                                ({ municipalityCode, streets, addresses, buildings }) =>
-                                    `${streets} rues, ${addresses} adresses, ${buildings} bâtiments (${municipalityCode})`
-                            )
-                            .join(', ')}
-                    </p>
+                    <p>Téléchargés d’OSM : {osmDownloaded.map(replacedOsmText).join(', ')}</p>
                 )}
                 {error && <p className="error">{error}</p>}
             </aside>
