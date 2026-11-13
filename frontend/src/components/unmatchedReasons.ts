@@ -1,3 +1,5 @@
+import type { AddressAction } from './AddressDecisionMenu.js';
+
 /** Why a property registry address is not combined (see `Unmatched` in the api-server) */
 export const UNMATCHED_REASONS: Record<string, string> = {
     doubtful: 'Section douteuse',
@@ -14,3 +16,19 @@ export const UNMATCHED_REASONS: Record<string, string> = {
  * `is_ignored_automatically` in the api-server) */
 export const AUTO_IGNORED_REASON =
     'Terrain vague (TEVA) sans adresse du rôle foncier ni d’OSM : ignorée automatiquement, sans être enregistrée';
+
+/**
+ * Decision taken by hand on an address not combined, which is then no longer to validate: its saved decision, else
+ * `report` for an address only reported to the RQA or the MAMH, none without any
+ * @param properties Properties of the address: its `decision`, and whether it is reported to the RQA (`signalee`) or
+ * the MAMH (`signalee_mamh`)
+ * @returns The decision, null without any
+ */
+export const unmatchedDecision = (
+    properties: { [name: string]: unknown } | null | undefined
+): AddressAction | null => {
+    if (properties?.decision) {
+        return properties.decision as AddressAction;
+    }
+    return properties?.signalee === true || properties?.signalee_mamh === true ? 'report' : null;
+};

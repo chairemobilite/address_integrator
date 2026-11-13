@@ -5,15 +5,16 @@ use super::*;
 /// Addresses of a municipality left to validate
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ToValidate {
-    /// Number of addresses not combined and without decision
+    /// Number of addresses not combined, without decision and not reported
     count: usize,
     /// The first of them by street name and civic number, to open in the UI
     first: Option<Value>,
 }
 
 /// Addresses of the municipality left to validate: its features of the address validation (see
-/// `get_matched_addresses_geojson`) not combined and without decision, an address ignored automatically being
-/// decided. All the addresses of the municipality are matched: long in a large one.
+/// `get_matched_addresses_geojson`) not combined, without decision and not reported to the RQA or the MAMH, an
+/// address ignored automatically being decided. All the addresses of the municipality are matched: long in a
+/// large one.
 pub async fn get_addresses_to_validate(municipality_code: i32) -> Result<ToValidate> {
     Ok(to_validate(
         matched_features(
@@ -33,13 +34,16 @@ fn street_and_civic(feature: &Value) -> (Option<&str>, Option<i64>) {
     )
 }
 
-/// The features not combined and without decision
+/// The features not combined, without decision and not reported (`signalee`, `signalee_mamh`)
 fn to_validate(features: Vec<Value>) -> ToValidate {
     let remaining: Vec<Value> = features
         .into_iter()
         .filter(|feature| {
             let properties = &feature["properties"];
-            properties["combinee"] == false && properties["decision"].is_null()
+            properties["combinee"] == false
+                && properties["decision"].is_null()
+                && properties["signalee"] != true
+                && properties["signalee_mamh"] != true
         })
         .collect();
     ToValidate {
@@ -74,12 +78,25 @@ mod tests {
         let on_b = feature(false, None, "Rue B", 4);
         let on_a_10 = feature(false, None, "Rue A", 10);
         let on_a_9 = feature(false, None, "Rue A", 9);
+        // Reported only, to the RQA or the MAMH
+        let reported = |flag: &str| {
+            let mut feature = feature(false, None, "Rue A", 5);
+            feature["properties"][flag] = json!(true);
+            feature
+        };
+        let (reported_rqa, reported_mamh) = (reported("signalee"), reported("signalee_mamh"));
         // (description, features, expected count, expected first)
         let cases: Vec<(&str, Vec<&Value>, usize, Option<&Value>)> = vec![
             ("no address", vec![], 0, None),
             (
                 "combined or decided only",
                 vec![&combined, &ignored, &postponed],
+                0,
+                None,
+            ),
+            (
+                "reported only",
+                vec![&reported_rqa, &reported_mamh],
                 0,
                 None,
             ),

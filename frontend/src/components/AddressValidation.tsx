@@ -10,7 +10,7 @@ import { nextAddress } from './nextAddress.js';
 import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
-import { AUTO_IGNORED_REASON, UNMATCHED_REASONS } from './unmatchedReasons.js';
+import { AUTO_IGNORED_REASON, UNMATCHED_REASONS, unmatchedDecision } from './unmatchedReasons.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
 
 type Props = {
@@ -34,15 +34,17 @@ type Props = {
 /** Addresses of a municipality left to validate (see `ToValidate` in the api-server) */
 type ToValidate = { count: number; first: Feature<Point> | null };
 
-/** Lists of the addresses not combined: without decision, then ignored and postponed (shown when not empty) */
+/** Lists of the addresses not combined: without decision, then ignored, postponed and only reported (shown when not
+ * empty) */
 const LISTS: { decision: AddressAction | null; title: string }[] = [
     { decision: null, title: 'Non combinées' },
     { decision: 'ignore', title: 'Ignorées' },
     { decision: 'postpone', title: 'Reportées' },
+    { decision: 'report', title: 'Signalées' },
 ];
 
-/** Point addresses of the municipality not combined with this decision taken by hand (none when null), by street and
- * civic number */
+/** Point addresses of the municipality not combined with this decision taken by hand (see `unmatchedDecision`, none
+ * when null), by street and civic number */
 const unmatchedAddresses = (
     addresses: FeatureCollection | undefined,
     municipalityCode: number,
@@ -52,7 +54,7 @@ const unmatchedAddresses = (
         .filter(
             (feature): feature is Feature<Point> =>
                 feature.properties?.combinee === false &&
-                (feature.properties.decision ?? null) === decision &&
+                unmatchedDecision(feature.properties) === decision &&
                 feature.properties.code === municipalityCode &&
                 feature.geometry.type === 'Point'
         )
@@ -64,8 +66,8 @@ const unmatchedAddresses = (
 
 /**
  * Address validation of a municipality, shown in the side panel instead of the street names validation: the
- * property registry addresses in the map view not combined yet, by street and civic number, and those ignored or
- * postponed in compact lists: by hand, whose decision can be cancelled, or ignored automatically (see
+ * property registry addresses in the map view not combined yet, by street and civic number, and those ignored,
+ * postponed or reported in compact lists: by hand, whose decision can be cancelled, or ignored automatically (see
  * `AUTO_IGNORED_REASON`). The whole municipality is checked on demand, whatever the view: its title has a check
  * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened
  * @param props.municipalityCode Code of the municipality

@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { screen } from '@testing-library/dom';
-import type { Feature, Point } from 'geojson';
+import type { Feature, FeatureCollection, Point } from 'geojson';
 
 import AddressValidation from '../components/AddressValidation.js';
 import { request } from '../socket.js';
@@ -81,5 +81,56 @@ describe('AddressValidation: check of the whole municipality', () => {
         await screen.findByTitle(CHECK_MARK_TITLE);
         rerender(validation(1));
         expect(screen.queryByTitle(CHECK_MARK_TITLE)).toBeNull();
+    });
+});
+
+describe('AddressValidation: lists of the addresses in view', () => {
+    afterEach(cleanup);
+
+    /** Address not combined of the municipality, with a decision or a report */
+    const address = (numero: number, properties: { [name: string]: unknown }): Feature<Point> => ({
+        type: 'Feature',
+        properties: {
+            combinee: false,
+            numero,
+            odonyme: 'Chemin Head',
+            code: MUNICIPALITY_CODE,
+            ...properties,
+        },
+        geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
+    });
+
+    test('lists an address only reported apart from those to validate', () => {
+        const addresses: FeatureCollection = {
+            type: 'FeatureCollection',
+            features: [
+                address(1, { decision: null }),
+                address(2, { decision: 'ignore' }),
+                address(3, { decision: 'postpone' }),
+                address(4, { decision: null, signalee: true }),
+                address(5, { decision: null, signalee_mamh: true }),
+                address(6, { decision: 'ignore', signalee: true }),
+            ],
+        };
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                addresses={addresses}
+                onLocate={vi.fn()}
+                onOpen={vi.fn()}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        expect(
+            screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+        ).toEqual([
+            'Non combinées dans la vue (1)',
+            'Ignorées dans la vue (2)',
+            'Reportées dans la vue (1)',
+            'Signalées dans la vue (2)',
+        ]);
     });
 });

@@ -13,6 +13,7 @@ import {
 } from './osmAddressStatus.js';
 import { withPointProperties } from './samePointAddresses.js';
 import { AddressPoints } from './StreetAddresses.js';
+import { unmatchedDecision } from './unmatchedReasons.js';
 
 /** Radius in pixels of the OSM address points, smaller than the address points (`ADDRESS_POINT_RADIUS`) drawn over
  * them */
@@ -43,7 +44,7 @@ export const OSM_ADDRESSES_ID = 'osm-addresses';
 export const UNMATCHED_ADDRESSES_ID = 'unmatched-addresses';
 
 /** Addresses with `combinee` (with their OSM address accepted by hand or not), or without it and without a decision
- * taken by hand (ignored or postponed) */
+ * taken by hand (see `unmatchedDecision`) */
 const byCombined = (
     addresses: FeatureCollection | undefined,
     combined: boolean
@@ -51,7 +52,8 @@ const byCombined = (
     type: 'FeatureCollection',
     features: (addresses?.features ?? []).filter(
         (feature: Feature) =>
-            feature.properties?.combinee === combined && (combined || !feature.properties?.decision)
+            feature.properties?.combinee === combined &&
+            (combined || !unmatchedDecision(feature.properties))
     ),
 });
 
