@@ -20,7 +20,7 @@ pub async fn save_validation_summary(
     ))
     .bind(municipality_code)
     .bind(serde_json::to_string(summary)?)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(())
 }
@@ -37,7 +37,7 @@ pub async fn update_validation_summary(
     ))
     .bind(municipality_code)
     .bind(serde_json::to_string(summary)?)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(())
 }
@@ -49,7 +49,7 @@ pub async fn get_validation_summary(municipality_code: i32) -> Result<Option<ser
         get_full_combined_street_validation_summaries_table()
     ))
     .bind(municipality_code)
-    .fetch_optional(&get_shared_pool(None).await)
+    .fetch_optional(&get_shared_pool().await)
     .await?;
     row.map(|row| Ok(serde_json::from_str(row.get::<&str, _>(0))?))
         .transpose()

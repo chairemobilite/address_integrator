@@ -18,7 +18,7 @@ use crate::utils::street_names::parse_street;
 /// counts for the only combined street with the same matching key (see `pr_match_key`), e.g.
 /// `AVENUE 13e` and `13E AVENUE` both for `13e avenue`.
 pub async fn get_pr_names_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<String>>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let mut by_key: HashMap<String, Vec<String>> = HashMap::new();
     let mut add = |key: String, name: String| {
         let names = by_key.entry(key).or_default();

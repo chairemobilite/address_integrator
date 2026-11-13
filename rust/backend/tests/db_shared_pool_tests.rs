@@ -10,8 +10,9 @@ async fn test_shared_pool_functionality() {
 
     // Note: The function now creates a new pool each time rather than using a singleton
     // So we're testing that the pools work correctly, not that they're the same instance
-    let pool1 = db::get_shared_pool(Some(true)).await;
-    let pool2 = db::get_shared_pool(Some(true)).await;
+    env::set_var("TEST_MODE", "true");
+    let pool1 = db::get_shared_pool().await;
+    let pool2 = db::get_shared_pool().await;
 
     // Test that both pools can execute a simple query
     let result1 = sqlx::query("SELECT 1 as test").execute(&pool1).await;

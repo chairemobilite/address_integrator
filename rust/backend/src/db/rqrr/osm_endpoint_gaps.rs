@@ -63,7 +63,7 @@ struct SourceStreetName {
 /// Distinct street names of the municipality in each source: the RQRR names of the sides in the
 /// municipality, except the excluded ones (unnamed, ferry links), and the OSM names
 async fn street_names(municipality_code: i32) -> Result<Vec<SourceStreetName>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let rqrr_side = |side: &str| {
         format!(
             "SELECT 'rqrr', {}, discriminant_odonyme_{side} IS NOT NULL FROM {} \
@@ -97,7 +97,7 @@ async fn street_names(municipality_code: i32) -> Result<Vec<SourceStreetName>> {
 
 /// Fail when OSM streets of the municipality have no geometry, which would make them all differ from RQRR
 pub(super) async fn ensure_osm_geometries(municipality_code: i32) -> Result<()> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let without_geometry: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM {} WHERE municipality_code = $1 AND geog IS NULL",
         get_full_streets_table()
@@ -125,7 +125,7 @@ pub(super) async fn ensure_osm_geometries(municipality_code: i32) -> Result<()> 
 /// * `street` - Key of the compared street (see `street_key`)
 pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<Vec<EndpointGap>> {
     ensure_osm_geometries(municipality_code).await?;
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let keyed_names: Vec<(SourceStreetName, String)> = street_names(municipality_code)
         .await?
         .into_iter()

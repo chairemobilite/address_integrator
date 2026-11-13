@@ -75,7 +75,7 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         None
     } else {
         println!("Establishing database connection...");
-        let pool = get_shared_pool(None).await;
+        let pool = get_shared_pool().await;
         let tables = [official_table.as_str(), desofficialized_table.as_str()];
         test_database_connection(&pool, &schema, &tables).await?;
         if truncate && !dry_run {

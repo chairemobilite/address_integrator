@@ -192,7 +192,7 @@ pub(super) fn address_label(address: &PrAddress) -> String {
 pub(in crate::db::combined) async fn pr_addresses(
     area: Area,
 ) -> Result<HashMap<i32, Vec<PrAddress>>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let units = get_full_pr_used_units_view();
     let addresses = get_full_pr_addresses_table();
     // Civic numbers by municipality of the units and RQA addresses in the bounds, none for a municipality
@@ -408,7 +408,7 @@ async fn single_civic_units(code: i32, ranges: &[Option<CivicRange>]) -> Result<
     ))
     .bind(code)
     .bind(&civics)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let mut units = UnitsByCivic::new();
     for (name, civic, id, lon, lat) in rows {
@@ -438,7 +438,7 @@ pub(in crate::db::combined) async fn pr_keys(
         name = section_name_sql("c", "rqrr_name")
     ))
     .bind(&names)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let keys_by_name = keys_by_pr_name(code).await?;
     Ok(addresses

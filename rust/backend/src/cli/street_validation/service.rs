@@ -165,7 +165,7 @@ impl ValidationData<'_> {
     /// Returns the combined street id
     pub async fn perfect_match(&self, normalized: &str, street_name: &str) -> Result<i32> {
         let parsed = parse_street(street_name, self.municipality_code)?;
-        let mut tx = get_shared_pool(None).await.begin().await?;
+        let mut tx = get_shared_pool().await.begin().await?;
         let (id, _) =
             upsert_combined_with_connection(&self.combined_street(normalized, &parsed), &mut tx)
                 .await?;
@@ -198,7 +198,7 @@ impl ValidationData<'_> {
             .and_then(|streets| streets.get(normalized))
             .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?
             .original;
-        let mut tx = get_shared_pool(None).await.begin().await?;
+        let mut tx = get_shared_pool().await.begin().await?;
         let mut ids = Vec::new();
         for (discriminator, segment_ids, qo_normalized) in sections {
             let name = format!("{base_name} ({})", discriminator.trim());
@@ -247,7 +247,7 @@ impl ValidationData<'_> {
         action: CombinedStreetValidationType,
         details: &str,
     ) -> Result<i32> {
-        let mut tx = get_shared_pool(None).await.begin().await?;
+        let mut tx = get_shared_pool().await.begin().await?;
         let (id, _) = self.ensure_combined(normalized, &mut tx).await?;
         let validation = self.validation(action, normalized, None, id, details);
         upsert_validation_with_connection(&validation, &mut tx).await?;
@@ -283,7 +283,7 @@ impl ValidationData<'_> {
         let old_name = &self.parsed_street(normalized)?.original;
         let target_name = &self.parsed_street(target_normalized)?.original;
 
-        let mut tx = get_shared_pool(None).await.begin().await?;
+        let mut tx = get_shared_pool().await.begin().await?;
         let (target_id, created) = self.ensure_combined(target_normalized, &mut tx).await?;
         if created {
             let base_details = if via_search {
@@ -326,7 +326,7 @@ impl ValidationData<'_> {
         let corrected = parse_street(corrected_name, self.municipality_code)?;
         let old_name = &self.parsed_street(normalized)?.original;
 
-        let mut tx = get_shared_pool(None).await.begin().await?;
+        let mut tx = get_shared_pool().await.begin().await?;
         let street = self.combined_street(normalized, &corrected);
         let (new_id, _) = upsert_combined_with_connection(&street, &mut tx).await?;
         // The validation stays attached to the existing combined street of the old name

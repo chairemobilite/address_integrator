@@ -48,7 +48,7 @@ async fn count(pool: &PgPool, query: &str, code: i32, name: Option<String>) -> R
 
 /// Address counts of each street name of a RQRR road segment or an OSM street (see `AddressCounts`)
 pub async fn get_address_counts(source: StreetSource, id: i32) -> Result<Vec<AddressCounts>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let combined_query = format!(
         "SELECT pr_name, rqa_name, oda_name, dgeq_odonym_no_sequence FROM {} \
          WHERE municipality_code = $1 AND normalized = $2",
@@ -155,7 +155,7 @@ pub async fn get_address_counts_by_key(
     with_dgeq: bool,
 ) -> Result<KeyAddressCounts> {
     let base = key.split_once(" (").map(|(base, _)| base);
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let rqa = count_by_key(
         &pool,
         get_full_rqa_street_names_view(),

@@ -54,7 +54,7 @@ pub async fn get_split_street_keys(municipality_code: i32) -> Result<HashSet<Str
     let rows = sqlx::query(&query)
         .bind(municipality_code)
         .bind(SPLIT_STREET_DISTANCE_METERS)
-        .fetch_all(&get_shared_pool(None).await)
+        .fetch_all(&get_shared_pool().await)
         .await?;
     Ok(rows
         .iter()
@@ -80,7 +80,7 @@ pub async fn get_street_sections(
         .bind(municipality_code)
         .bind(SPLIT_STREET_DISTANCE_METERS)
         .bind(rqrr_name)
-        .fetch_all(&get_shared_pool(None).await)
+        .fetch_all(&get_shared_pool().await)
         .await?;
     Ok(rows
         .iter()

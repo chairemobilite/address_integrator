@@ -32,7 +32,7 @@ pub async fn replace_osm_addresses(municipality_code: i32) -> Result<usize> {
         build_addresses_query_by_polygons(&municipality_outer_rings(municipality_code).await?);
     let response: Value = serde_json::from_str(&fetch_overpass(&client, &query).await?)
         .context("Invalid Overpass response")?;
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
     let stored = store_addresses(&mut transaction, municipality_code, &response, None).await?;
     transaction.commit().await?;

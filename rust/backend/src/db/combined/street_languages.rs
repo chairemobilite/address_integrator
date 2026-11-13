@@ -18,7 +18,7 @@ pub const STREET_LANGUAGES: [&str; 2] = ["fr", "en"];
 ///
 /// Returns the number of streets updated.
 pub async fn fill_street_languages(municipality_code: i32) -> Result<u64> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
     let rows = sqlx::query(&format!(
         "SELECT id, normalized FROM {table} WHERE municipality_code = $1 AND language IS NULL"
@@ -57,7 +57,7 @@ pub async fn set_street_language(id: i32, language: &str) -> Result<()> {
     ))
     .bind(id)
     .bind(language)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     ensure!(updated.rows_affected() == 1, "Combined street not found");
     Ok(())

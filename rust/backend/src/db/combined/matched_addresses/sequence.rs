@@ -89,7 +89,7 @@ pub(super) async fn rqa_neighbours(
     .bind(points.iter().map(|(lon, _)| *lon).collect::<Vec<_>>())
     .bind(points.iter().map(|(_, lat)| *lat).collect::<Vec<_>>())
     .bind(NEIGHBOUR_DISTANCE_M)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     // Parsing a street name is costly: one key per distinct name
     let mut keys: HashMap<String, String> = HashMap::new();

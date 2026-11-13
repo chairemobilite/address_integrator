@@ -217,7 +217,7 @@ async fn fetch_street_addresses(
     municipality_code: i32,
     add_source_fields: impl Fn(&PgRow, &mut UniqueAddress) -> Result<(), sqlx::Error>,
 ) -> Result<Vec<UniqueAddress>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let rows = query.fetch_all(&pool).await?;
 
     let mut addresses = Vec::new();

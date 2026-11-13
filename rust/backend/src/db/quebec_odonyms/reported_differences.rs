@@ -40,7 +40,7 @@ pub async fn get_reports(municipality_code: i32) -> Result<Vec<QoReport>> {
         get_full_reported_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows
         .iter()
@@ -66,7 +66,7 @@ pub async fn set_report(municipality_code: i32, report: QoReport) -> Result<()> 
     .bind(&report.kind)
     .bind(&report.rqrr_names)
     .bind(&report.note)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(())
 }
@@ -79,7 +79,7 @@ pub async fn delete_report(municipality_code: i32, odonym: &str) -> Result<()> {
     ))
     .bind(municipality_code)
     .bind(odonym)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(())
 }
@@ -118,7 +118,7 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
         rqrr = get_full_rqrr_table()
     ))
     .bind(municipality_code)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     Ok(row.get(0))
 }

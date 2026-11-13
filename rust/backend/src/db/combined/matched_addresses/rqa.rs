@@ -138,7 +138,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
     ))
     .bind(code)
     .bind(civics)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let names: HashSet<String> = rows.iter().map(|r| r.get::<String, _>("name")).collect();
     // Parsing a street name is costly: one key per distinct name, not per address
@@ -283,7 +283,7 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
             .fold(query, |query, value| query.bind(value)),
         Area::Municipality(_) => query,
     };
-    let rows = query.fetch_all(&get_shared_pool(None).await).await?;
+    let rows = query.fetch_all(&get_shared_pool().await).await?;
     Ok(rows
         .iter()
         .map(|r| RqaInBounds {

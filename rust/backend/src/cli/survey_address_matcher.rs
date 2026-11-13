@@ -60,7 +60,7 @@ pub async fn run_survey_address_matcher(
 
 /// Load municipality name to code_int mapping from database
 async fn load_municipality_mapping() -> Result<HashMap<String, i32>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let municipalities = qm_queries::get_all_municipalities(&pool).await?;
 
     let mut map = HashMap::new();
@@ -93,7 +93,7 @@ async fn process_addresses(
     municipality_map: &HashMap<String, i32>,
     verbose: bool,
 ) -> Result<Vec<SurveyAddressMatchResult>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     // Parse and normalize every record first (None when it cannot be looked up)
     let keys: Vec<Option<AddressKey>> = input_records

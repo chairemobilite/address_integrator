@@ -62,7 +62,7 @@ pub async fn replace_osm_in_bounds(
     let addresses = addresses_as_overpass(&map);
     let buildings = parse_buildings(&buildings_as_overpass(&map).to_string())?;
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
     let mut replaced = Vec::with_capacity(municipality_codes.len());
     for &municipality_code in municipality_codes {

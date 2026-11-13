@@ -117,7 +117,7 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         None
     } else {
         println!("Establishing database connection...");
-        let pool = get_shared_pool(None).await;
+        let pool = get_shared_pool().await;
         test_database_connection(&pool, schema, &tables).await?;
         if options.truncate && !options.dry_run {
             truncate_tables(&pool, schema, &tables).await?;

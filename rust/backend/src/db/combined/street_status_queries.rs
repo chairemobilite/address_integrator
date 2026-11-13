@@ -8,7 +8,7 @@ use crate::db::get_shared_pool;
 
 /// Upsert a street as ignored globally (updates existing records to NULL municipality_code, or creates new global ignore record)
 pub async fn upsert_street_ignored_globally(normalized: &str, reason: Option<&str>) -> Result<u64> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
 
     // First, try to update existing records to set municipality_code = NULL
@@ -58,7 +58,7 @@ pub async fn upsert_street_ignored_globally(normalized: &str, reason: Option<&st
 
 /// Remove ignore status from a street (handles both global and municipality-specific ignores)
 pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i32>) -> Result<u64> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
 
     let query = if let Some(_code) = municipality_code {
@@ -100,7 +100,7 @@ pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i3
 
 /// Remove error status from a street
 pub async fn remove_error_status(normalized: &str, municipality_code: i32) -> Result<u64> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -127,7 +127,7 @@ pub async fn remove_missing_discriminator_status(
     normalized: &str,
     municipality_code: i32,
 ) -> Result<u64> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
 
     let query = format!(

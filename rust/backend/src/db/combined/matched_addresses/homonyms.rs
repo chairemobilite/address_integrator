@@ -80,7 +80,7 @@ pub(super) async fn farther_homonym_keys(
     .bind(pairs.iter().map(|(i, ..)| addresses[*i].0 .0).collect::<Vec<_>>())
     .bind(pairs.iter().map(|(i, ..)| addresses[*i].0 .1).collect::<Vec<_>>())
     .bind(pairs.iter().map(|(.., name)| name.as_str()).collect::<Vec<_>>())
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     // Distance to each homonym street of each address: to the closest of its RQRR names
     let mut by_address: HashMap<usize, HashMap<&String, f64>> = HashMap::new();

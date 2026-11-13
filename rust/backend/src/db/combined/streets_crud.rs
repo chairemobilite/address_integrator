@@ -206,7 +206,7 @@ pub async fn insert_combined(street: &CombinedStreet, conn: &mut PgConnection) -
 pub async fn get_combined_streets_by_municipality(
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -230,7 +230,7 @@ pub async fn get_combined_streets_by_municipality(
 
 /// Get all global ignore/error/missing discriminator records (municipality_code IS NULL)
 pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
 
     let query = format!(
@@ -254,7 +254,7 @@ pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>
 
 /// Insert or update a combined street record
 pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static str)> {
-    let mut conn = get_shared_pool(None).await.acquire().await?;
+    let mut conn = get_shared_pool().await.acquire().await?;
     upsert_combined_with_connection(street, &mut conn).await
 }
 
@@ -326,7 +326,7 @@ pub async fn delete_automatic_combined(
         .bind(municipality_code)
         .bind(old_normalizeds)
         .bind(details)
-        .execute(&get_shared_pool(None).await)
+        .execute(&get_shared_pool().await)
         .await?;
     Ok(result.rows_affected())
 }
@@ -335,7 +335,7 @@ pub async fn delete_automatic_combined(
 pub async fn get_combined_streets_with_keep_action(
     municipality_code: i32,
 ) -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let streets_table = get_full_combined_streets_table();
     let validations_table = get_full_combined_street_validations_table();
 

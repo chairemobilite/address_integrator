@@ -14,7 +14,7 @@ pub async fn get_former_municipalities(municipality_code: i32) -> Result<Vec<Str
         get_full_desofficialized_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows.iter().map(|row| row.get(0)).collect())
 }

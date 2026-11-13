@@ -66,7 +66,7 @@ pub async fn get_section_discriminators(
         .bind(municipality_code)
         .bind(segment_ids)
         .bind(MAX_SUGGESTION_DISTANCE_METERS)
-        .fetch_all(&get_shared_pool(None).await)
+        .fetch_all(&get_shared_pool().await)
         .await?;
     let mut suggestions: Vec<DiscriminatorSuggestion> = rows
         .iter()

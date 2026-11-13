@@ -124,7 +124,7 @@ pub async fn get_existing_combined_addresses_for_street(
     municipality_code: i32,
     combined_street_id: i32,
 ) -> Result<Vec<DbCombinedAddress>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let table_name = get_full_combined_addresses_table();
 
@@ -179,7 +179,7 @@ pub async fn get_existing_combined_addresses_for_street(
 pub async fn get_existing_high_quality_addresses_for_municipality(
     municipality_code: i32,
 ) -> Result<HashSet<String>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let table_name = get_full_combined_addresses_table();
 
@@ -226,7 +226,7 @@ pub async fn save_validated_addresses(
     validation_results: &[AddressValidationResult],
     require_canada_post: bool,
 ) -> Result<usize> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
     let result = save_validated_addresses_with_transaction(
         street,
@@ -322,7 +322,7 @@ pub async fn update_combined_address_geogs(updates: &[GeogUpdate]) -> Result<usi
         return Ok(0);
     }
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         "UPDATE {} AS address
          SET geog = ST_GeogFromText(new.wkt), geog_entrance_aligned = new.entrance_aligned

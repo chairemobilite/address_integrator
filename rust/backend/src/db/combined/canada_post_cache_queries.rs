@@ -35,7 +35,7 @@ pub async fn get_cached_response(
     input_civic_number: i32,
     input_civic_suffix: Option<&str>,
 ) -> Result<Option<CanadaPostCacheEntry>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let cache_table = get_cache_table();
 
     let query = format!(
@@ -99,7 +99,7 @@ pub async fn get_cached_response(
 
 /// Update cache entry usage statistics
 async fn update_cache_usage(cache_id: i32) -> Result<()> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let cache_table = get_cache_table();
 
     let query = format!(
@@ -118,7 +118,7 @@ async fn update_cache_usage(cache_id: i32) -> Result<()> {
 
 /// Insert a new cache entry
 pub async fn insert_cache_entry(entry: &CanadaPostCacheEntry) -> Result<i32> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let cache_table = get_cache_table();
 
     let query = format!(

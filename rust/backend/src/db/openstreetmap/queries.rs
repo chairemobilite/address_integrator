@@ -10,7 +10,7 @@ use crate::db::openstreetmap;
 pub async fn fetch_osm_streets_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<OsmStreetWithIdAndTags>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let streets_table = openstreetmap::connection::get_full_streets_table();
     let localized_tags_table = openstreetmap::connection::get_full_localized_tags_table();
@@ -74,7 +74,7 @@ pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
     include_osm_ids: bool,
 ) -> Result<Vec<OsmStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let osm_ids_clause = if include_osm_ids { ", osm_ids" } else { "" };
 
@@ -121,7 +121,7 @@ pub async fn fetch_streets_by_municipality_code(
 /// Get the OSM streets of the municipalities that have a geometry, as a GeoJSON FeatureCollection (WGS84) with
 /// the street id, the OSM way id, its highway type, traffic direction and main name tags as properties
 pub async fn get_osm_streets_geojson(municipality_codes: &[i32]) -> Result<String> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
@@ -172,7 +172,7 @@ pub async fn get_osm_addresses_in_bounds_geojson(bounds: [f64; 4]) -> Result<ser
     let row = bounds
         .into_iter()
         .fold(sqlx::query(&query), |query, value| query.bind(value))
-        .fetch_one(&get_shared_pool(None).await)
+        .fetch_one(&get_shared_pool().await)
         .await?;
     Ok(serde_json::from_str(row.get("geojson"))?)
 }
@@ -180,7 +180,7 @@ pub async fn get_osm_addresses_in_bounds_geojson(bounds: [f64; 4]) -> Result<ser
 /// Get all the attributes of an OSM street except its geometry, as a JSON array of `[column, value]` pairs in
 /// the table column order, `None` when the id is unknown
 pub async fn get_osm_street_attributes_json(id: i32) -> Result<Option<String>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT (

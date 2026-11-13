@@ -71,7 +71,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         None
     } else {
         println!("Establishing database connection...");
-        let pool = get_shared_pool(None).await;
+        let pool = get_shared_pool().await;
         test_database_connection(&pool, schema, &tables).await?;
         Some(pool)
     };

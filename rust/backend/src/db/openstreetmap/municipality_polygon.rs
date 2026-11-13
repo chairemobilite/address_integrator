@@ -22,7 +22,7 @@ const RING_SIMPLIFY_DEGREES: f64 = 0.0002;
 /// (enclaved municipalities, like Westmount in Montréal) must be removed with
 /// `keep_streets_in_municipality`. Fails when the municipality has no boundary.
 pub async fn municipality_outer_rings(municipality_code: i32) -> Result<Vec<Vec<(f64, f64)>>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT ST_AsGeoJSON(ST_ExteriorRing(polygon.geom), 6)::json -> 'coordinates' AS ring
@@ -97,7 +97,7 @@ pub async fn points_in_municipality(
     municipality_code: i32,
 ) -> Result<Vec<bool>> {
     let (lons, lats): (Vec<f64>, Vec<f64>) = points.iter().copied().unzip();
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT COALESCE(array_agg(ST_Covers(m.geog::geometry, ST_Point(p.lon, p.lat, 4326)) ORDER BY p.index),
@@ -125,7 +125,7 @@ pub async fn keep_streets_in_municipality(
     municipality_code: i32,
 ) -> Result<Vec<OsmStreet>> {
     let wkts: Vec<Option<&str>> = streets.iter().map(|s| s.wkt.as_deref()).collect();
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT array_agg(way.index - 1) AS indexes

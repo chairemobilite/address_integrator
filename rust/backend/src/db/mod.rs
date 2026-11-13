@@ -152,10 +152,8 @@ async fn create_pool(test_mode: bool) -> Pool<Postgres> {
 /// - **Test mode**: Always creates a fresh pool to avoid test interference
 /// - **Production mode**: Returns a shared singleton pool (creates once, reuses)
 ///
-/// # Parameters
-///
-/// * `test_mode` - Optional boolean indicating whether to use test database parameters.
-///   If None, the function will check the TEST_MODE environment variable.
+/// The test mode is the one of the environment (`TEST_MODE`, see [`shared::config::is_test_mode`]), as
+/// for the names of the schemas and tables: it cannot differ for one pool.
 ///
 /// # Returns
 ///
@@ -169,21 +167,13 @@ async fn create_pool(test_mode: bool) -> Pool<Postgres> {
 /// use sqlx;
 /// let rt = Runtime::new().unwrap();
 /// rt.block_on(async {
-///     let pool = get_shared_pool(None).await;
+///     let pool = get_shared_pool().await;
 ///     let result = sqlx::query("SELECT 1").fetch_one(&pool).await?;
 ///     Ok::<(), sqlx::Error>(())
 /// }).unwrap();
 /// ```
-pub async fn get_shared_pool(test_mode: Option<bool>) -> Pool<Postgres> {
-    // Check if TEST_MODE environment variable is set to true
-    let env_test_mode = env::var("TEST_MODE")
-        .map(|val| val == "true")
-        .unwrap_or(false);
-
-    // Use test mode if explicitly requested or if environment variable is set
-    let use_test_mode = test_mode.unwrap_or(env_test_mode);
-
-    if use_test_mode {
+pub async fn get_shared_pool() -> Pool<Postgres> {
+    if config::is_test_mode() {
         // Test mode: Always create a fresh pool to avoid test interference
         create_pool(true).await
     } else {

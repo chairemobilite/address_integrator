@@ -72,7 +72,7 @@ pub(crate) fn is_excluded_sql(side: &str) -> String {
 /// a split street, see `compared_name_sql`) and the municipalities of each side, and the one-way direction
 /// (`sens_circulation`) as properties
 pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<String> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
@@ -118,7 +118,7 @@ pub async fn get_road_segments_geojson(municipality_codes: &[i32]) -> Result<Str
 /// Get all the attributes of a road segment except its geometry, as a JSON array of `[column, value]`
 /// pairs in the table column order, `None` when the id is unknown
 pub async fn get_road_segment_attributes_json(id: i32) -> Result<Option<String>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT (
@@ -213,7 +213,7 @@ pub async fn get_names_differing_by_discriminator(
     name: &str,
     discriminator: Option<&str>,
 ) -> Result<Vec<StreetNameLocation>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = street_name_locations_query(
         "code = $1
             AND name_without_discriminator = COALESCE(REPLACE($2, ' (' || $3 || ')', ''), $2)
@@ -232,7 +232,7 @@ pub async fn get_names_differing_by_discriminator(
 
 /// Get the distinct street names of the municipality, except the excluded ones (unnamed placeholders, ferry links), sorted by name
 pub async fn get_street_names(municipality_code: i32) -> Result<Vec<StreetNameLocation>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let rows = sqlx::query(&street_name_locations_query("code = $1", "name", false))
         .bind(municipality_code)
         .fetch_all(&pool)
@@ -247,7 +247,7 @@ pub async fn search_street_names(
     search_term: &str,
     limit: i64,
 ) -> Result<Vec<StreetNameLocation>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = street_name_locations_query(
         "code = ANY($1) AND name ILIKE '%' || $2 || '%'",
         "name NOT ILIKE $2 || '%', name, code LIMIT $3",

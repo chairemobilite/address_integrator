@@ -58,7 +58,7 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         None
     } else {
         println!("Establishing database connection...");
-        let pool = get_shared_pool(None).await;
+        let pool = get_shared_pool().await;
         let tables = [table_name.as_str()];
         test_database_connection(&pool, &schema, &tables).await?;
         if truncate && !dry_run {

@@ -54,7 +54,7 @@ pub async fn get_report(source: StreetSource, id: i32) -> Result<Option<Report>>
         get_full_reported_table()
     ))
     .bind(id)
-    .fetch_optional(&get_shared_pool(None).await)
+    .fetch_optional(&get_shared_pool().await)
     .await?;
     Ok(row.map(|row| Report {
         kind: row.get(0),
@@ -90,7 +90,7 @@ pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -
         .bind(id)
         .bind(kind)
         .bind(note)
-        .execute(&get_shared_pool(None).await)
+        .execute(&get_shared_pool().await)
         .await?;
     Ok(())
 }
@@ -118,7 +118,7 @@ pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<Strin
         reported = reported_ids_sql(StreetSource::Rqrr)
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows.iter().map(|row| row.get(0)).collect())
 }
@@ -162,7 +162,7 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
         osm = get_full_streets_table()
     ))
     .bind(municipality_code)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     Ok(row.get(0))
 }

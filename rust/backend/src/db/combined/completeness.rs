@@ -45,7 +45,7 @@ async fn with_osm_official_names(municipality_code: i32) -> Result<HashSet<i32>>
         osm = get_full_osm_streets_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let (mut with_official_names, mut without) = (HashSet::new(), HashSet::new());
     for row in rows {
@@ -78,7 +78,7 @@ async fn with_pr_features(municipality_code: i32) -> Result<HashSet<i32>> {
         get_full_combined_streets_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows.iter().map(|row| row.get("id")).collect())
 }
@@ -90,7 +90,7 @@ pub async fn get_complete_ids(municipality_code: i32) -> Result<HashSet<i32>> {
         get_full_combined_streets_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows.iter().map(|row| row.get("id")).collect())
 }
@@ -102,7 +102,7 @@ pub async fn get_complete_ids(municipality_code: i32) -> Result<HashSet<i32>> {
 /// when a street becomes complete and cleared when it is no longer complete.
 /// Returns the number of complete streets
 pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_streets_table();
     let mismatched: HashSet<String> = get_osm_mismatched_keys(municipality_code).await?;
     let with_osm_official_names = with_osm_official_names(municipality_code).await?;

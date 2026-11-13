@@ -29,7 +29,7 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
         return Ok(Vec::new());
     }
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     // Search name, sortable_name, and code fields, case-insensitive
@@ -91,7 +91,7 @@ pub async fn search_municipalities_by_code(
         return Ok(Vec::new());
     }
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -138,7 +138,7 @@ pub async fn search_municipalities_by_code(
 
 /// Get a municipality by its exact code
 pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -171,7 +171,7 @@ pub struct DgeqStreet {
 
 /// Fetch street names from DGEQ by municipality code
 pub async fn fetch_streets_by_municipality_code(municipality_code: i32) -> Result<Vec<DgeqStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let dgeq_street_names_view = get_full_dgeq_street_names_view();
 

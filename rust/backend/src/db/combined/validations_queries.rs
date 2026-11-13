@@ -129,7 +129,7 @@ pub async fn upsert_validation_with_connection(
 pub async fn get_validations_simplified_by_old_normalized_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, Vec<CombinedStreetValidationSimplified>>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let validations_table = get_full_combined_street_validations_table();
     let streets_table = get_full_combined_streets_table();
 
@@ -204,7 +204,7 @@ pub async fn get_validations_simplified_by_old_normalized_by_municipality(
 pub async fn get_validations_by_old_normalized_by_municipality(
     municipality_code: i32,
 ) -> Result<HashMap<String, Vec<CombinedStreetValidation>>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let validations_table = get_full_combined_street_validations_table();
     let streets_table = get_full_combined_streets_table();
 
@@ -290,7 +290,7 @@ pub async fn delete_validations_by_old_normalized(
     old_normalized: &str,
     municipality_code: i32,
 ) -> Result<u64> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_combined_street_validations_table();
 
     let query = format!(

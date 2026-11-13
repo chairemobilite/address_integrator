@@ -21,7 +21,7 @@ type CombinedStreetsByKey = HashMap<(i32, String), Vec<(i32, Option<String>)>>;
 /// odonym of the same municipality, with the official name that replaced it. These streets were
 /// probably renamed and should be reviewed with the street validator (replace or add alternate).
 pub async fn run_qo_renamed_streets_report() -> Result<()> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let combined_rows = sqlx::query(&format!(
         "SELECT id, municipality_code, corrected, normalized FROM {} \

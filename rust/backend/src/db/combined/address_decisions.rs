@@ -193,7 +193,7 @@ pub async fn decide_address(
     .bind(reason)
     .bind(accepted_osm_id)
     .bind(accepted_rqa_id)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     ensure!(saved.rows_affected() == 1, "Address not found");
     Ok(())
@@ -211,7 +211,7 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
     .bind(id)
     .bind(civic)
     .bind(name)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(())
 }
@@ -242,7 +242,7 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
         get_full_combined_address_decisions_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows
         .into_iter()

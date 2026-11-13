@@ -22,7 +22,7 @@ pub async fn get_osm_streets_by_key(
     municipality_code: i32,
     key: &str,
 ) -> Result<Vec<NamedOsmStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table = get_full_streets_table();
     let names: Vec<String> = sqlx::query(&format!(
         "SELECT DISTINCT COALESCE(NULLIF(official_name, ''), name) FROM {table} \

@@ -49,7 +49,7 @@ pub fn parse_records<R: Read>(reader: R) -> Result<Vec<DesofficializedToponymCsv
 pub async fn replace_desofficialized_toponyms(
     records: &[DesofficializedToponymCsvRecord],
 ) -> Result<u64> {
-    let mut tx = get_shared_pool(None).await.begin().await?;
+    let mut tx = get_shared_pool().await.begin().await?;
     let table = get_full_desofficialized_table();
     sqlx::query(&format!("TRUNCATE {table} RESTART IDENTITY"))
         .execute(&mut *tx)

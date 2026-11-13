@@ -29,7 +29,7 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
         return Ok(Vec::new());
     }
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -76,7 +76,7 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
 /// Names of the bilingual territories (article 29.1) of a municipality: the municipality itself and its
 /// arrondissements. Empty when the municipality and all its arrondissements are French only.
 pub async fn get_bilingual_territory_names(code_int: i32) -> Result<Vec<String>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         "SELECT t.name FROM {territories} t
          JOIN {municipalities} m ON m.code_int = $1
@@ -98,7 +98,7 @@ pub async fn get_bilingual_territory_names(code_int: i32) -> Result<Vec<String>>
 /// Returns the municipality with the specified code, if it exists
 /// Parses the input code to integer and queries against code_int to handle zero-padded values
 pub async fn get_municipality_by_code(code_int: i32) -> Result<Option<Municipality>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -120,7 +120,7 @@ pub async fn get_municipality_by_code(code_int: i32) -> Result<Option<Municipali
 
 /// Get the municipality boundary as a GeoJSON MultiPolygon geometry (WGS84), if it exists
 pub async fn get_municipality_boundary_geojson(code_int: i32) -> Result<Option<String>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         "SELECT ST_AsGeoJSON(geog::geometry, 6) AS geojson FROM {} WHERE code_int = $1 AND geog IS NOT NULL",
         get_full_municipalities_table()
@@ -139,7 +139,7 @@ pub async fn get_municipalities_in_bounds_geojson(
     [west, south, east, north]: [f64; 4],
     tolerance: f64,
 ) -> Result<String> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let query = format!(
         r#"
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
@@ -167,7 +167,7 @@ pub async fn get_municipalities_in_bounds_geojson(
 /// Get municipality by ID
 /// Returns the municipality with the specified ID, if it exists
 pub async fn get_municipality_by_id(id: i32) -> Result<Option<Municipality>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(
@@ -191,7 +191,7 @@ pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
         return Ok(0);
     }
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let table_name = get_full_municipalities_table();
 
     let query = format!(

@@ -66,7 +66,7 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
     .bind(MAX_OSM_DISTANCE_M)
     .bind(REPORTS_NAME)
     .bind(MIN_WRONG_LOT_DISTANCE_M)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     serde_json::from_str(row.get(0)).context("Invalid property registry reports GeoJSON")
 }

@@ -53,7 +53,7 @@ pub async fn get_nearby_street_names(
     .bind(municipality_code)
     .bind(pr_names)
     .bind(distance_meters)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
 }

@@ -134,7 +134,7 @@ pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
     }
 
     println!("Establishing database connection...");
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     sqlx::query("SELECT 1")
         .execute(&pool)
         .await

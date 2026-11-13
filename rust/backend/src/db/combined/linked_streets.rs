@@ -45,7 +45,7 @@ pub async fn get_linked_streets(municipality_code: i32) -> Result<Vec<LinkedStre
     ))
     .bind(municipality_code)
     .bind(&LINK_ACTIONS[..])
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let mut streets: Vec<LinkedStreet> = rows
         .iter()
@@ -101,7 +101,7 @@ pub async fn delete_link(municipality_code: i32, normalized: &str) -> Result<u64
     .bind(municipality_code)
     .bind(normalized)
     .bind(&LINK_ACTIONS[..])
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     Ok(result.get::<i64, _>("count") as u64)
 }

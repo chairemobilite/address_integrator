@@ -21,7 +21,7 @@ pub async fn fetch_streets_by_municipality_code(
 ) -> Result<Vec<PropertyRegistryStreet>, sqlx::Error> {
     let db_pool = match pool {
         Some(p) => p,
-        None => &get_shared_pool(None).await,
+        None => &get_shared_pool().await,
     };
 
     let id_provincs_clause = if include_id_provincs {

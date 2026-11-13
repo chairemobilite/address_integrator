@@ -82,7 +82,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     ))
     .bind(code)
     .bind(civics)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     // Parsing a street name is costly: one key per distinct name, not per address
     let mut keys: HashMap<String, String> = HashMap::new();
@@ -296,7 +296,7 @@ pub(super) async fn postal_city_names(
         get_full_postal_codes_table()
     ))
     .bind(&codes)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let mut names: HashMap<String, Vec<String>> = HashMap::new();
     for r in &rows {
@@ -351,7 +351,7 @@ pub(super) async fn in_buildings_with_entrance(points: &[(f64, f64)]) -> Result<
     .bind(&lons)
     .bind(&lats)
     .bind(BUILDING_BUFFER_M)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(inside)
 }
@@ -382,7 +382,7 @@ pub(super) async fn closest_street_names(
     .bind(code)
     .bind(&lons)
     .bind(&lats)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(names)
 }

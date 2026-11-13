@@ -1004,7 +1004,7 @@ async fn combined_names(
     ))
     .bind(code)
     .bind(&names)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let complete = rows
         .iter()
@@ -1030,7 +1030,7 @@ async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<Vec<KeyedAddress>> 
     ))
     .bind(code)
     .bind(civics)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     // Parsing a street name is costly: one key per distinct name, not per address
     let mut keys: HashMap<String, String> = HashMap::new();

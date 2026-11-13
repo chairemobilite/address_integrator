@@ -16,7 +16,7 @@ pub async fn fetch_streets_by_municipality_code(
     quebec_municipality_code: i32,
     include_address_ids: bool,
 ) -> Result<Vec<StatCanOdaStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let address_ids_clause = if include_address_ids {
         ", address_ids"

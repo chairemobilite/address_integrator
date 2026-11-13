@@ -29,7 +29,7 @@ pub async fn get_reset_counts(municipality_code: i32) -> Result<ResetCounts> {
         addresses = get_full_combined_addresses_table()
     ))
     .bind(municipality_code)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     Ok(ResetCounts {
         streets: row.get("streets"),
@@ -42,7 +42,7 @@ pub async fn get_reset_counts(municipality_code: i32) -> Result<ResetCounts> {
 /// source links and the combined addresses of these streets are deleted by cascade.
 /// Returns the number of combined streets deleted
 pub async fn reset_municipality(municipality_code: i32) -> Result<u64> {
-    let mut tx = get_shared_pool(None).await.begin().await?;
+    let mut tx = get_shared_pool().await.begin().await?;
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1",
         get_full_combined_street_validations_table()

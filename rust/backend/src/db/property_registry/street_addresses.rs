@@ -116,7 +116,7 @@ async fn units_geojson(
         .bind(names)
         .bind(selected)
         .bind(civic_only)
-        .fetch_one(&get_shared_pool(None).await)
+        .fetch_one(&get_shared_pool().await)
         .await?;
     Ok(row.get("geojson"))
 }

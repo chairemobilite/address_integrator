@@ -41,7 +41,7 @@ pub async fn get_split_streets(municipality_code: i32) -> Result<HashMap<i32, St
         get_full_combined_streets_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows
         .iter()
@@ -68,7 +68,7 @@ pub async fn delete_split(municipality_code: i32, normalized: &str) -> Result<u6
     ))
     .bind(municipality_code)
     .bind(normalized)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(result.rows_affected())
 }

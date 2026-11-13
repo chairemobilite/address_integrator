@@ -59,7 +59,7 @@ pub(crate) fn ignored_ids_sql(source: StreetSource) -> String {
 
 /// Whether the difference of the RQRR road segment or OSM street with the other source is ignored
 pub async fn is_ignored(source: StreetSource, id: i32) -> Result<bool> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     Ok(sqlx::query_scalar(&format!(
         "SELECT EXISTS ({} AND s.id = $1)",
         ignored_only_ids_sql(source)
@@ -71,7 +71,7 @@ pub async fn is_ignored(source: StreetSource, id: i32) -> Result<bool> {
 
 /// Ignore, or stop ignoring, the difference of the RQRR road segment or OSM street with the other source
 pub async fn set_ignored(source: StreetSource, id: i32, ignored: bool) -> Result<()> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let (name, table, stable_id) = source_table(source);
     let municipality_code = match source {
         StreetSource::Rqrr => "COALESCE(municipality_code_gauche, municipality_code_droite)",

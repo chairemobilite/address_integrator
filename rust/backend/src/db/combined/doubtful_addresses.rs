@@ -70,7 +70,7 @@ fn address_row(source: &'static str, row: &sqlx::postgres::PgRow) -> AddressElem
 
 /// Doubtful property registry units of the municipality, with their addresses and candidate sections
 pub async fn get_doubtful_addresses(municipality_code: i32) -> Result<Vec<DoubtfulAddress>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let links = get_doubtful_links(municipality_code, LinkSource::Pr).await?;
     let mut doubtful = Vec::with_capacity(links.len());
     for link in links {
@@ -126,7 +126,7 @@ pub async fn get_related_addresses(
     id_provinc: &str,
     street_name: &str,
 ) -> Result<Vec<AddressElements>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     // Distance in Québec Lambert (EPSG:32198), in meters, to the unit `$2`
     let distance = |geog: &str| {
         format!(

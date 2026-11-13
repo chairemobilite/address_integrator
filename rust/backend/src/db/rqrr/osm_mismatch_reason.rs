@@ -45,7 +45,7 @@ pub(crate) async fn selected_street_names(
             get_full_streets_table()
         ),
     };
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let rows = sqlx::query(&query).bind(id).fetch_all(&pool).await?;
     Ok(rows
         .iter()
@@ -126,7 +126,7 @@ pub async fn get_osm_mismatch_reasons(
         droite = rqrr_side("droite"),
         osm = get_full_streets_table(),
     );
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let codes: Vec<i32> = sqlx::query_scalar(&format!(
         "SELECT code FROM ({} UNION ALL {} UNION ALL SELECT 'osm', id, name, municipality_code, geog FROM {}) AS l \
          WHERE source = $1 AND id = $2 AND code IS NOT NULL",

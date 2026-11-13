@@ -43,7 +43,7 @@ pub async fn get_mamh_reports_geojson(municipality_code: i32) -> Result<Value> {
     ))
     .bind(municipality_code)
     .bind(REPORTS_NAME)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     serde_json::from_str(row.get(0)).context("Invalid MAMH reports GeoJSON")
 }

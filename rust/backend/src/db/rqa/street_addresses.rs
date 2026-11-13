@@ -22,7 +22,7 @@ use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 /// split street whose discriminator the RQA has not (entered by hand) gets the RQA addresses without
 /// discriminator on its RQRR road segments (`identifiant_reseau_routier` in its `rqrr_segment_ids`).
 pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Result<String> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     // RQA name, with the selected name when only the addresses on its RQRR segments are kept
     let (mut codes, mut names, mut sections) = (Vec::new(), Vec::new(), Vec::new());
     for (name, code) in selected_street_names(source, id).await? {

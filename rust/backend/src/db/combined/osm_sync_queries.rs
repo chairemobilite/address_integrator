@@ -17,7 +17,7 @@ use crate::db::get_shared_pool;
 pub async fn update_osm_names_in_combined_streets(
     municipality_code: i32,
 ) -> Result<(usize, usize)> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let combined_table = get_full_combined_streets_table();
 
     // Get current OSM street data for this municipality
@@ -141,7 +141,7 @@ pub async fn update_osm_names_in_combined_streets(
 ///
 /// And removes them to prevent cluttering the validation interface
 pub async fn cleanup_obsolete_osm_validations(municipality_code: i32) -> Result<usize> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let combined_table = get_full_combined_streets_table();
 
     // Get current OSM street data for this municipality

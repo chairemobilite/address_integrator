@@ -80,7 +80,7 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
         combined = get_full_combined_streets_table(),
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let mut actions: HashMap<i32, Vec<String>> = HashMap::new();
     for row in rows {

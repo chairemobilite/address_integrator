@@ -276,7 +276,7 @@ pub async fn replace_osm_streets(municipality_code: i32) -> Result<usize> {
     )?;
     let streets = keep_streets_in_municipality(streets, municipality_code).await?;
 
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
     sqlx::query(&format!(
         r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1"#,

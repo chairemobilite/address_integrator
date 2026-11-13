@@ -104,7 +104,7 @@ struct KeyedLines {
 impl KeyedLines {
     async fn new(municipality_code: i32) -> Result<Self> {
         ensure_osm_geometries(municipality_code).await?;
-        let pool = get_shared_pool(None).await;
+        let pool = get_shared_pool().await;
         let rqrr_side = |side: &str| {
             format!(
                 "SELECT id, {} AS name, geog FROM {} \
@@ -163,7 +163,7 @@ impl KeyedLines {
     }
 
     async fn fetch(&self, query: &str) -> Result<Vec<sqlx::postgres::PgRow>> {
-        let pool = get_shared_pool(None).await;
+        let pool = get_shared_pool().await;
         Ok(sqlx::query(query)
             .bind(self.municipality_code)
             .bind(&self.sources)
@@ -214,7 +214,7 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
         .bind(&mismatches.rqrr_ids)
         .bind(&mismatches.osm_ids)
         .bind(municipality_code)
-        .fetch_all(&get_shared_pool(None).await)
+        .fetch_all(&get_shared_pool().await)
         .await?;
     Ok(rows
         .iter()

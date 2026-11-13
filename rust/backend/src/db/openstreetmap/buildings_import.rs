@@ -118,7 +118,7 @@ pub async fn replace_osm_buildings(municipality_code: i32) -> Result<usize> {
     let query =
         build_buildings_query_by_polygons(&municipality_outer_rings(municipality_code).await?);
     let buildings = parse_buildings(&fetch_overpass(&client, &query).await?)?;
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
     let stored = store_buildings(&mut transaction, municipality_code, &buildings, None).await?;
     transaction.commit().await?;

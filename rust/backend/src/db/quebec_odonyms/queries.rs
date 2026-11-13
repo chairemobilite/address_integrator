@@ -15,7 +15,7 @@ pub struct QuebecOdonymStreet {
 pub async fn fetch_streets_by_municipality_code(
     municipality_code: i32,
 ) -> Result<Vec<QuebecOdonymStreet>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
 
     let official_table = get_full_official_table();
 

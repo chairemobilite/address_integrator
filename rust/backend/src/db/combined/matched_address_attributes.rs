@@ -84,7 +84,7 @@ fn rows_sql(from: &str, columns: &str) -> String {
 pub async fn get_matched_address_attributes(
     address: &MatchedAddress,
 ) -> Result<MatchedAddressSources> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let rqa_name = if address.combinee {
         Some(&address.odonyme)
     } else {

@@ -140,7 +140,7 @@ async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<S
         get_full_combined_streets_table()
     ))
     .bind(municipality_code)
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let mut by_key: HashMap<String, Vec<Section>> = HashMap::new();
     for row in rows {
@@ -182,7 +182,7 @@ pub async fn get_doubtful_links(
         get_full_combined_street_source_links_table()
     ))
     .bind(source.as_str())
-    .fetch_all(&get_shared_pool(None).await)
+    .fetch_all(&get_shared_pool().await)
     .await?;
     let mut doubtful = compute_links(municipality_code, &[source], false).await?;
     doubtful.retain(|link| {
@@ -200,7 +200,7 @@ async fn compute_links(
     sources: &[LinkSource],
     save: bool,
 ) -> Result<Vec<DoubtfulLink>> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let sections = sections_by_key(municipality_code).await?;
     if sections.is_empty() {
         return Ok(Vec::new());
@@ -289,7 +289,7 @@ async fn address_distances(
         .bind(&segment_section_ids)
         .bind(&segment_ids)
         .bind(source_names)
-        .fetch_all(&get_shared_pool(None).await)
+        .fetch_all(&get_shared_pool().await)
         .await?;
     Ok(rows
         .iter()
@@ -328,7 +328,7 @@ async fn save_auto_link(
     .bind(&address.source_street_name)
     .bind(combined_street_id)
     .bind(distance as f32)
-    .execute(&get_shared_pool(None).await)
+    .execute(&get_shared_pool().await)
     .await?;
     Ok(())
 }

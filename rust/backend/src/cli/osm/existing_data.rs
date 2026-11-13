@@ -10,7 +10,7 @@ use crate::db::openstreetmap::connection::{
 
 /// Check if OSM data already exists for a municipality code with optional custom pool
 pub async fn check_existing_osm_data(municipality_code: i32) -> Result<(usize, usize)> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let schema = get_schema();
     let streets_table = get_streets_table();
     let addresses_table = get_addresses_table();
@@ -61,7 +61,7 @@ pub async fn delete_existing_osm_data(
     streets: bool,
     addresses: bool,
 ) -> Result<(usize, usize)> {
-    let pool = get_shared_pool(None).await;
+    let pool = get_shared_pool().await;
     let schema = get_schema();
     let streets_table = get_streets_table();
     let mut transaction = pool.begin().await?;

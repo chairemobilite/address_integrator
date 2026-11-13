@@ -56,7 +56,7 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
         invalid = invalid_suffix_sql("a")
     ))
     .bind(municipality_code)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     let mut geojson: Value =
         serde_json::from_str(row.get(0)).context("Invalid RQA reports GeoJSON")?;
@@ -98,7 +98,7 @@ async fn kept_addresses_features(municipality_code: i32) -> Result<Vec<Value>> {
         units = get_full_property_registry_table(),
     ))
     .bind(municipality_code)
-    .fetch_one(&get_shared_pool(None).await)
+    .fetch_one(&get_shared_pool().await)
     .await?;
     serde_json::from_str(row.get(0)).context("Invalid kept addresses GeoJSON")
 }
