@@ -77,11 +77,13 @@ pub(super) async fn rqa_neighbours(
         return Ok(neighbours);
     }
     let rows: Vec<(i64, String, i32)> = sqlx::query_as(&format!(
-        "SELECT p.index, a.odonyme_recompose_normal, a.numero_municipal \
+        "SELECT p.index, {name}, a.numero_municipal \
          FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, index) \
-         JOIN {} a ON ST_DWithin(a.geog, ST_Point(p.lon, p.lat, 4326)::geography, $4) \
+         JOIN {table} a ON ST_DWithin(a.geog, ST_Point(p.lon, p.lat, 4326)::geography, $4) {section} \
          WHERE a.municipality_code = $1 AND a.date_fin IS NULL AND a.odonyme_recompose_normal IS NOT NULL",
-        get_full_rqa_table()
+        name = rqa_section_name_sql("a"),
+        table = get_full_rqa_table(),
+        section = rqa_section_join_sql("a", "$1")
     ))
     .bind(code)
     .bind(points.iter().map(|(lon, _)| *lon).collect::<Vec<_>>())

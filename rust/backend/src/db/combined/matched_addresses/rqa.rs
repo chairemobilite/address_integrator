@@ -22,7 +22,7 @@ pub(in crate::db::combined) type RqaPostalCodes = HashMap<(String, i32), Vec<Str
 /// Current RQA addresses of a municipality, see `rqa_addresses`
 pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) addresses: Vec<KeyedAddress>,
-    /// Distinct street names
+    /// Distinct street names (see `rqa_section_name_sql`)
     pub(in crate::db::combined) names: HashSet<String>,
     pub(in crate::db::combined) points: RqaPoints,
     /// Units at the same point as their civic number (`Étalement Vertical` or without type), combined on the
@@ -118,16 +118,18 @@ pub(in crate::db::combined) async fn rqa_addresses(
     // `IN (SELECT unnest(...))` is a hashed semi-join: `= ANY($2)` reads the whole array (hundreds of
     // thousands of civic numbers in a city) for each row once the prepared statement has a generic plan
     let rows = sqlx::query(&format!(
-        "SELECT odonyme_recompose_normal AS name, numero_municipal AS civic, {unit} AS unit, \
+        "SELECT {name} AS name, numero_municipal AS civic, {unit} AS unit, \
          {suffix} IS NULL AS simple, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
          matricule_unite_evaluation AS matricule, NULLIF(code_postal, '') AS postal_code \
-         FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
+         FROM {table} a {section} WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
          AND {decision} <> 'ignore' \
          ORDER BY {unit} IS NOT NULL, identifiant_unique_adresse",
+        name = rqa_section_name_sql("a"),
+        section = rqa_section_join_sql("a", "$1"),
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),
         invalid = invalid_suffix_sql("a"),
@@ -258,14 +260,16 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
     let sql = format!(
         "SELECT a.identifiant_unique_adresse AS id, a.numero_municipal AS civic, \
          concat_ws('-', {unit}, a.numero_municipal::text || COALESCE({suffix}, '')) AS label, \
-         a.odonyme_recompose_normal AS name, a.matricule_unite_evaluation AS matricule, \
+         {name} AS name, a.matricule_unite_evaluation AS matricule, \
          CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
          {revalidate} AS revalidate, COALESCE(d.report, false) AS report, d.reason, \
          a.categorie AS category, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
          FROM {table} a \
          LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
-         WHERE a.municipality_code = $1 AND a.date_fin IS NULL {in_bounds} \
+         {section} WHERE a.municipality_code = $1 AND a.date_fin IS NULL {in_bounds} \
          AND a.numero_municipal IS NOT NULL AND a.odonyme_recompose_normal IS NOT NULL",
+        name = rqa_section_name_sql("a"),
+        section = rqa_section_join_sql("a", "$1"),
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),
         table = get_full_rqa_table(),

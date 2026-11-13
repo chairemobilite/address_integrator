@@ -72,3 +72,43 @@ pub async fn delete_split(municipality_code: i32, normalized: &str) -> Result<u6
     .await?;
     Ok(result.rows_affected())
 }
+
+/// SQL join of the RQA addresses `alias` to their proposed section (`section`, see `set_proposed_section`): the
+/// one of the municipality with their road segment, for the addresses whose RQA street name has no discriminator
+/// (see `rqa_section_name_sql`)
+///
+/// * `alias` - Alias of the RQA addresses table
+/// * `code` - SQL expression of the municipality code of the sections, e.g. the `$1` placeholder
+pub(crate) fn rqa_section_join_sql(alias: &str, code: &str) -> String {
+    format!(
+        "LEFT JOIN (SELECT DISTINCT ON (segment_id) segment_id, discriminator \
+         FROM (SELECT unnest(rqrr_segment_ids) AS segment_id, discriminator FROM {} \
+         WHERE municipality_code = {code} AND proposed_rqrr_discriminator) s \
+         ORDER BY segment_id, discriminator) section \
+         ON section.segment_id = {alias}.identifiant_reseau_routier \
+         AND COALESCE({alias}.discriminant_odonyme, '') = ''",
+        get_full_combined_streets_table()
+    )
+}
+
+/// SQL expression of the street name of the RQA address `alias` in the address validation: its recomposed
+/// odonym, followed by the discriminator of its proposed section in parentheses (see `rqa_section_join_sql`), as
+/// the RQA writes its own discriminators (e.g. `Chemin Central (Cap-aux-Meules)`). The sections of a split street
+/// share their RQA name: with it, an address is on its own section, as its OSM address is by the `official_name`
+/// of its street.
+pub(crate) fn rqa_section_name_sql(alias: &str) -> String {
+    format!(
+        "{alias}.odonyme_recompose_normal || COALESCE(' (' || section.discriminator || ')', '')"
+    )
+}
+
+/// SQL expression of the name `column` (`rqa_name` or `rqrr_name`) of the combined street `alias` in the address
+/// validation: followed by its discriminator in parentheses for a proposed section whose name has none, as the
+/// name of its RQA addresses (see `rqa_section_name_sql`)
+pub(crate) fn section_name_sql(alias: &str, column: &str) -> String {
+    format!(
+        "CASE WHEN {alias}.proposed_rqrr_discriminator AND {alias}.{column} NOT LIKE '% (%)' \
+         THEN {alias}.{column} || COALESCE(' (' || {alias}.discriminator || ')', '') \
+         ELSE {alias}.{column} END"
+    )
+}

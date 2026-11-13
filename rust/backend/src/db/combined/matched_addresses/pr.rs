@@ -430,11 +430,12 @@ pub(in crate::db::combined) async fn pr_keys(
     let names: Vec<&String> = addresses.iter().map(|a| &a.street_name).collect();
     // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
     let links: Vec<(String, String, Option<String>)> = sqlx::query_as(&format!(
-        "SELECT l.source_id, l.source_street_name, c.rqrr_name FROM {} l \
+        "SELECT l.source_id, l.source_street_name, {name} FROM {} l \
          LEFT JOIN {} c ON c.id = l.combined_street_id \
          WHERE l.source = 'pr' AND l.source_street_name IN (SELECT unnest($1::varchar[]))",
         get_full_combined_street_source_links_table(),
-        get_full_combined_streets_table()
+        get_full_combined_streets_table(),
+        name = section_name_sql("c", "rqrr_name")
     ))
     .bind(&names)
     .fetch_all(&get_shared_pool(None).await)
@@ -451,7 +452,7 @@ pub(in crate::db::combined) async fn pr_keys(
                 .iter()
                 .find(|(id, name, _)| *id == address.id_provinc && *name == address.street_name);
             let keys = match section {
-                Some((_, _, rqrr_name)) => rqrr_name.iter().map(|n| street_key(n, code)).collect(),
+                Some((_, _, section)) => section.iter().map(|n| street_key(n, code)).collect(),
                 None if links
                     .iter()
                     .any(|(_, name, _)| *name == address.street_name) =>

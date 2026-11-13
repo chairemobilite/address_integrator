@@ -11,6 +11,9 @@ use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
 use crate::db::combined::decision_versions::revalidate_sql;
+use crate::db::combined::split_streets::{
+    rqa_section_join_sql, rqa_section_name_sql, section_name_sql,
+};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
@@ -93,9 +96,10 @@ pub async fn get_matched_address_attributes(
             "combined",
             rows_sql(
                 &format!(
-                    "(SELECT id, corrected, normalized, rqrr_name FROM {} \
-                     WHERE municipality_code = $3 AND rqa_name = $4) t",
-                    get_full_combined_streets_table()
+                    "(SELECT id, corrected, normalized, rqrr_name FROM {} c \
+                     WHERE municipality_code = $3 AND {name} = $4) t",
+                    get_full_combined_streets_table(),
+                    name = section_name_sql("c", "rqa_name")
                 ),
                 NO_POINT_COLUMNS,
             ),
@@ -130,9 +134,11 @@ pub async fn get_matched_address_attributes(
                      CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
                      {revalidate} AS a_revalider, \
                      COALESCE(d.report, false) AS signalee, d.reason AS raison_decision FROM {table} r \
-                     LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse) t \
-                     WHERE municipality_code = $3 AND numero_municipal = $2 \
-                     AND odonyme_recompose_normal = $4 AND date_fin IS NULL",
+                     LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse \
+                     {section} WHERE {name} = $4) t \
+                     WHERE municipality_code = $3 AND numero_municipal = $2 AND date_fin IS NULL",
+                    section = rqa_section_join_sql("r", "$3"),
+                    name = rqa_section_name_sql("r"),
                     unit = unit_sql("r"),
                     suffix = shown_suffix_sql("r"),
                     invalid = invalid_suffix_sql("r"),
@@ -212,8 +218,9 @@ pub async fn get_matched_address_attributes(
         });
     }
     let corrected: Option<String> = sqlx::query_scalar(&format!(
-        "SELECT corrected FROM {} WHERE municipality_code = $1 AND rqa_name = $2 LIMIT 1",
-        get_full_combined_streets_table()
+        "SELECT corrected FROM {} c WHERE municipality_code = $1 AND {name} = $2 LIMIT 1",
+        get_full_combined_streets_table(),
+        name = section_name_sql("c", "rqa_name")
     ))
     .bind(code)
     .bind(rqa_name)

@@ -18,6 +18,9 @@ use crate::db::combined::connection::{
     get_full_dgeq_addresses_view,
 };
 use crate::db::combined::missing_rqa_units::{missing_units, missing_units_text, rqa_key};
+use crate::db::combined::split_streets::{
+    rqa_section_join_sql, rqa_section_name_sql, section_name_sql,
+};
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_street_names_view,
@@ -986,17 +989,18 @@ fn rqa_without_pr(
     features
 }
 
-/// Corrected (homogenized) name of the combined streets of the municipality by their RQA name, and the RQA
-/// names of the complete ones (see `completeness`)
+/// Corrected (homogenized) name of the combined streets of the municipality by their RQA name (see
+/// `section_name_sql`), and the RQA names of the complete ones (see `completeness`)
 async fn combined_names(
     code: i32,
     rqa_names: &HashSet<String>,
 ) -> Result<(HashMap<String, String>, HashSet<String>)> {
     let names: Vec<&String> = rqa_names.iter().collect();
     let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(&format!(
-        "SELECT rqa_name, corrected, is_complete FROM {} \
-         WHERE municipality_code = $1 AND rqa_name = ANY($2)",
-        get_full_combined_streets_table()
+        "SELECT {name}, corrected, is_complete FROM {} c \
+         WHERE municipality_code = $1 AND {name} = ANY($2)",
+        get_full_combined_streets_table(),
+        name = section_name_sql("c", "rqa_name")
     ))
     .bind(code)
     .bind(&names)
