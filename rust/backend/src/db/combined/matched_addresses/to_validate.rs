@@ -16,7 +16,11 @@ pub struct ToValidate {
 /// decided. All the addresses of the municipality are matched: long in a large one.
 pub async fn get_addresses_to_validate(municipality_code: i32) -> Result<ToValidate> {
     Ok(to_validate(
-        matched_features(Area::Municipality(municipality_code)).await?,
+        matched_features(
+            Area::Municipality(municipality_code),
+            WantedAddresses::NotCombined,
+        )
+        .await?,
     ))
 }
 

@@ -364,13 +364,21 @@ fn match_address(
 /// A RQA address accepted without property registry address (`identifiant_unique_adresse`, see
 /// `PrAddress::from_rqa`) is in OSM on its point at any distance, and on the map at its OSM point (see `point_of`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
-    let features = matched_features(Area::Bounds(bounds)).await?;
+    let features = matched_features(Area::Bounds(bounds), WantedAddresses::All).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
-/// Features of the addresses of the area (see `get_matched_addresses_geojson`): those of a whole municipality,
-/// or of the units and RQA addresses in the bounds
-async fn matched_features(area: Area) -> Result<Vec<Value>> {
+/// Addresses of the area whose features are built (see `matched_features`)
+#[derive(Clone, Copy, PartialEq)]
+enum WantedAddresses {
+    All,
+    /// Those not combined only: the features of the combined addresses, the largest ones, are not built
+    NotCombined,
+}
+
+/// Features of the wanted addresses of the area (see `get_matched_addresses_geojson`): those of a whole
+/// municipality, or of the units and RQA addresses in the bounds
+async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Value>> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(area).await? {
         let mut addresses = expand_ranges(addresses);
@@ -695,6 +703,10 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     unmatched_feature(address, name_keys, Unmatched::CivicOutOfSequence);
                 feature["properties"]["rue_suggeree"] = json!(suggested_street);
                 features.push(feature);
+                continue;
+            }
+            // The address is combined
+            if wanted == WantedAddresses::NotCombined {
                 continue;
             }
             let rqa_name = names_by_key.get(&key);
