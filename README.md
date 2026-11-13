@@ -365,7 +365,7 @@ For detailed usage instructions, see the [Street Name Validation CLI README](rus
 
 ### Validation Web Interface
 
-The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it.
+The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it. The server listens on `127.0.0.1` and refuses the requests of web pages not served from this computer (`Origin` other than `localhost` or a loopback address).
 
 ```bash
 cd rust && cargo run --release --bin api-server  # terminal 1
