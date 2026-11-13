@@ -63,6 +63,33 @@ export const combinedOnPoint = <T extends { combinee: boolean }>(
 };
 
 /**
+ * RQA ids of the other RQA addresses without property registry address (`not_in_pr`) on the point of one of them
+ * with its civic number and street: the units of its civic number, each one a RQA address with its own decision
+ * @param address Properties of the RQA address without property registry address
+ * @param samePoint Other addresses on its point (see `samePointAddresses`)
+ * @returns Their `identifiant_unique_adresse`
+ */
+export const otherUnitIds = <
+    T extends {
+        numero: number;
+        odonyme: string;
+        raison?: string;
+        identifiant_unique_adresse?: string;
+    },
+>(
+    address: T,
+    samePoint: T[]
+): string[] =>
+    samePoint
+        .filter(
+            (other) =>
+                other.raison === 'not_in_pr' &&
+                other.numero === address.numero &&
+                other.odonyme === address.odonyme
+        )
+        .flatMap((other) => other.identifiant_unique_adresse ?? []);
+
+/**
  * Addresses with the properties of their point, for the addresses sharing a point (e.g. the civic numbers of a
  * property registry range on the point of its unit): its label (`etiquette_point`), the labels (`etiquette`) of all
  * its addresses in numeric order (e.g. `35, 37`), and its OSM status (`osm_point`), the worst one of its addresses

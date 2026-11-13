@@ -286,6 +286,11 @@ body,
     flex-basis: 100%;
 }
 
+/* Full width, between the note and the save button */
+.address-decision label {
+    flex-basis: 100%;
+}
+
 .split-section-discriminator {
     display: flex;
     flex-direction: column;

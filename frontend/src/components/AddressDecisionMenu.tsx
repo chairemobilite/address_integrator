@@ -92,6 +92,9 @@ type Props = {
     acceptedOsmId?: string | null;
     /** Id of the RQA address to accept with the `accept_rqa` decision */
     acceptedRqaId?: string | null;
+    /** Other units of the civic number of the address, each one a source address with its own decision: the
+     * decision is saved on them too when asked, none by default */
+    otherUnits?: DecidedAddress[];
     /** Called with the new saved decision after it is saved, without it after it is cancelled */
     onChange: (saved?: SavedDecision) => void;
     onError: (message: string) => void;
@@ -107,6 +110,7 @@ type Props = {
  * @param props.saved Saved decision
  * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm` decision
  * @param props.acceptedRqaId Id of the RQA address to accept with the `accept_rqa` decision
+ * @param props.otherUnits Other units of the civic number of the address, to save the decision on them too
  * @param props.onChange Called with the new saved decision after the change, none when cancelled
  * @param props.onError Called with the server error message
  */
@@ -117,6 +121,7 @@ const AddressDecisionMenu = ({
     saved,
     acceptedOsmId,
     acceptedRqaId,
+    otherUnits = [],
     onChange,
     onError,
 }: Props): React.JSX.Element => {
@@ -131,11 +136,22 @@ const AddressDecisionMenu = ({
     // Reason of the saved decision, edited and saved again with the same decision
     const [note, setNote] = React.useState(saved?.reason ?? '');
     React.useEffect(() => setNote(saved?.reason ?? ''), [saved?.reason]);
-    const change = (event: string, data: unknown, newSaved?: SavedDecision) =>
-        request(event, data)
+    // Whether the decision is saved on the other units of the civic number too
+    const [allUnits, setAllUnits] = React.useState(false);
+    // A RQA address accepted without property registry address is combined with all the units of its civic number
+    const offersAllUnits = otherUnits.length > 0 && action !== 'accept_without_pr';
+    // `otherData`: data of the same change on other addresses
+    const change = (
+        event: string,
+        data: unknown,
+        newSaved?: SavedDecision,
+        otherData: unknown[] = []
+    ) =>
+        Promise.all([data, ...otherData].map((item) => request(event, item)))
             .then(() => {
                 setAction('');
                 setReason('');
+                setAllUnits(false);
                 onChange(newSaved);
             })
             .catch((e: Error) => onError(e.message));
@@ -211,6 +227,16 @@ const AddressDecisionMenu = ({
                                 value={reason}
                                 onInput={(e) => setReason((e.target as HTMLTextAreaElement).value)}
                             />
+                            {offersAllUnits && (
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        checked={allUnits}
+                                        onChange={(e) => setAllUnits(e.target.checked)}
+                                    />{' '}
+                                    Transposer la décision à toutes les unités de ce numéro civique
+                                </label>
+                            )}
                             <WaButton
                                 size="s"
                                 onClick={() =>
@@ -226,7 +252,10 @@ const AddressDecisionMenu = ({
                                             report_mamh:
                                                 action === 'report_mamh' || !!saved?.report_mamh,
                                             reason: reason.trim() || (saved?.reason ?? null),
-                                        }
+                                        },
+                                        (offersAllUnits && allUnits ? otherUnits : []).map(
+                                            (unit) => ({ ...unit, action, reason })
+                                        )
                                     )
                                 }
                             >

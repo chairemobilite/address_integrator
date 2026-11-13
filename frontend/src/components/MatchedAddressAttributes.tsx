@@ -16,7 +16,7 @@ import {
     rqaPostalCodesByUnit,
 } from './sourceRowSummary.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
-import { combinedOnPoint } from './samePointAddresses.js';
+import { combinedOnPoint, otherUnitIds } from './samePointAddresses.js';
 
 /**
  * Address of the address validation, combined or not, from the properties of its map point (see
@@ -445,6 +445,10 @@ const MatchedAddressAttributes = ({
                             }}
                             title="Que faire de cette adresse ?"
                             actions={['accept_without_pr', 'ignore', 'postpone', 'report']}
+                            otherUnits={otherUnitIds(address, samePoint).map((id) => ({
+                                source: 'rqa',
+                                identifiant_unique_adresse: id,
+                            }))}
                             saved={savedDecision(
                                 address.decision,
                                 address.signalee,

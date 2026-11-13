@@ -4,6 +4,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 import {
     combinedOnPoint,
     isSameAddress,
+    otherUnitIds,
     samePointAddresses,
     withPointProperties,
 } from '../components/samePointAddresses.js';
@@ -71,6 +72,41 @@ describe('combinedOnPoint', () => {
         ['no address', undefined, []],
     ])('%s', (_, address, expected) => {
         expect(combinedOnPoint(address, others).map(({ numero }) => numero)).toEqual(expected);
+    });
+});
+
+describe('otherUnitIds', () => {
+    /** Address not combined with this RQA id, civic number, street and reason */
+    const unit = (
+        id: string,
+        numero = 246,
+        odonyme = 'Chemin Principal',
+        raison = 'not_in_pr'
+    ) => ({ identifiant_unique_adresse: id, numero, odonyme, raison });
+    test.each([
+        {
+            description: 'the other units of the civic number',
+            samePoint: [unit('1'), unit('2')],
+            expected: ['1', '2'],
+        },
+        {
+            description: 'not another civic number',
+            samePoint: [unit('1'), unit('2', 248)],
+            expected: ['1'],
+        },
+        {
+            description: 'not another street',
+            samePoint: [unit('1', 246, 'Chemin Jerry')],
+            expected: [],
+        },
+        {
+            description: 'not an address not combined for another reason',
+            samePoint: [unit('1', 246, 'Chemin Principal', 'range')],
+            expected: [],
+        },
+        { description: 'alone on its point', samePoint: [], expected: [] },
+    ])('$description', ({ samePoint, expected }) => {
+        expect(otherUnitIds(unit('0'), samePoint)).toEqual(expected);
     });
 });
 
