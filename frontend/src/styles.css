@@ -354,6 +354,17 @@ body,
     cursor: pointer;
 }
 
+/* Ignored and postponed addresses of the address validation: compact, as the street lists */
+.decided-addresses {
+    font-size: 0.8rem;
+}
+
+.decided-addresses button {
+    height: auto;
+    padding: 0.05rem 0.25rem;
+    line-height: 1.2;
+}
+
 .map-loading {
     position: absolute;
     top: 0.75rem;

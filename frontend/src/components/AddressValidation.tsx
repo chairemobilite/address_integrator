@@ -60,7 +60,7 @@ const unmatchedAddresses = (
 /**
  * Address validation of a municipality, shown in the side panel instead of the street names validation: the
  * property registry addresses in the map view not combined yet, by street and civic number, and those ignored or
- * postponed by hand, whose decision can be cancelled
+ * postponed by hand in compact lists, whose decision can be cancelled
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
@@ -131,31 +131,37 @@ const AddressValidation = ({
         const { numero, odonyme, raison, raison_decision, id_provinc, a_revalider } =
             feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
-        return (
-            <li
-                key={`${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${numero} ${odonyme}`}
+        const key = `${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${numero} ${odonyme}`;
+        const locate = (
+            <button
+                type="button"
+                onClick={() => onLocate([longitude, latitude, longitude, latitude])}
             >
-                <button
-                    type="button"
-                    onClick={() => onLocate([longitude, latitude, longitude, latitude])}
-                >
-                    {numero} {odonyme}
-                </button>{' '}
+                {numero} {odonyme}
+            </button>
+        );
+        if (decided) {
+            // Compact, as the streets of a `StreetList`: its reason below the address
+            return (
+                <li key={key}>
+                    {locate}
+                    <button type="button" className="street-action" onClick={() => undo(feature)}>
+                        Annuler
+                    </button>
+                    {raison_decision && <small className="street-note">{raison_decision}</small>}
+                </li>
+            );
+        }
+        return (
+            <li key={key}>
+                {locate}{' '}
                 <small>
-                    {decided ? raison_decision : (UNMATCHED_REASONS[raison] ?? raison)}
+                    {UNMATCHED_REASONS[raison] ?? raison}
                     {/* A postponed address whose source changed since is listed again, with the reason of the
                         postponement */}
                     {a_revalider &&
                         ` · reportée, à revalider${raison_decision ? ` (${raison_decision})` : ''}`}
                 </small>
-                {decided && (
-                    <>
-                        {' '}
-                        <WaButton size="s" appearance="plain" onClick={() => undo(feature)}>
-                            Annuler
-                        </WaButton>
-                    </>
-                )}
             </li>
         );
     };
@@ -262,7 +268,13 @@ const AddressValidation = ({
                                 <h3>
                                     {title} dans la vue ({features.length})
                                 </h3>
-                                <ul className="unmatched-addresses">
+                                <ul
+                                    className={
+                                        decision === null
+                                            ? 'unmatched-addresses'
+                                            : 'search-results decided-addresses'
+                                    }
+                                >
                                     {features.map((feature) => item(feature, decision !== null))}
                                 </ul>
                             </React.Fragment>
