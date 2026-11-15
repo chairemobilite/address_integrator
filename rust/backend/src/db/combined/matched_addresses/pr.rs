@@ -44,17 +44,22 @@ pub(in crate::db::combined) struct PrAddress {
     /// Id of the RQA address accepted without property registry address (see `AddressAction::AcceptWithoutPr`),
     /// in place of a property registry address at its RQA point; none for a property registry address
     pub(super) rqa_id: Option<String>,
+    /// Whether the point is the one moved by hand on the door of the RQA address (see `move_rqa_address`)
+    pub(super) moved: bool,
 }
 
 impl PrAddress {
     /// Address of a RQA address accepted without property registry address (see `rqa_id`), combined like a simple
-    /// property registry address at its RQA point, on its RQA street name
+    /// property registry address at its RQA point, or at the point moved by hand on its door, on its RQA street
+    /// name
     pub(super) fn from_rqa(
         id: &str,
         civic: i32,
         street_name: &str,
-        (lon, lat): (f64, f64),
+        rqa_point: (f64, f64),
+        moved: Option<(f64, f64)>,
     ) -> Self {
+        let (lon, lat) = moved.unwrap_or(rqa_point);
         PrAddress {
             id_provinc: String::new(),
             street_name: street_name.to_string(),
@@ -70,6 +75,7 @@ impl PrAddress {
             range: None,
             other_unit_civics: vec![],
             rqa_id: Some(id.to_string()),
+            moved: moved.is_some(),
         }
     }
 
@@ -100,6 +106,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         }),
         other_unit_civics: vec![],
         rqa_id: None,
+        moved: false,
     }
 }
 
@@ -379,6 +386,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                     range,
                     other_unit_civics: other_unit_civics.clone(),
                     rqa_id: None,
+                    moved: false,
                 });
             }
         }
@@ -598,6 +606,7 @@ mod tests {
                 range,
                 other_unit_civics: vec![],
                 rqa_id: None,
+                moved: false,
             };
             assert_eq!(address_label(&address), expected, "{name}");
         }
@@ -650,6 +659,7 @@ mod tests {
                 range,
                 other_unit_civics,
                 rqa_id: None,
+                moved: false,
             };
             let expanded = expand_ranges(vec![address]);
             let civics: Vec<i32> = expanded.iter().map(|address| address.civic).collect();

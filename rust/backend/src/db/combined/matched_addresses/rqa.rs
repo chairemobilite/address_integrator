@@ -34,16 +34,25 @@ pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) to_validate: ToValidate,
     /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
     pub(in crate::db::combined) keys_by_unit: KeysByUnit,
-    /// Civic suffixes making distinct addresses (see `separate_suffixes`), each with its point when it is not the
-    /// one of its civic number
+    /// Those whose civic suffix makes a distinct address (see `separate_suffixes`)
     pub(in crate::db::combined) suffixes: RqaSuffixes,
 }
 
-/// Civic suffixes of the RQA addresses making distinct addresses (see `separate_suffixes`), each with its
-/// (longitude, latitude) when it is not the point of its civic number (see `RqaPoints`), by street key and civic
-/// number
-pub(in crate::db::combined) type RqaSuffixes =
-    HashMap<(String, i32), Vec<(String, Option<(f64, f64)>)>>;
+/// RQA address whose civic suffix makes a distinct address (see `separate_suffixes`)
+pub(in crate::db::combined) struct RqaSuffix {
+    /// Uppercase civic suffix
+    pub(in crate::db::combined) suffix: String,
+    /// `identifiant_unique_adresse`
+    pub(in crate::db::combined) id: String,
+    /// (longitude, latitude) of its RQA point when it is not the one of its civic number (see `RqaPoints`): the
+    /// address is then on its own point, not on the one of the property registry unit
+    pub(in crate::db::combined) own_point: Option<(f64, f64)>,
+    /// (longitude, latitude) of its point moved by hand on its door (see `move_rqa_address`)
+    pub(in crate::db::combined) moved: Option<(f64, f64)>,
+}
+
+/// RQA addresses whose civic suffix makes a distinct address, sorted by suffix, by street key and civic number
+pub(in crate::db::combined) type RqaSuffixes = HashMap<(String, i32), Vec<RqaSuffix>>;
 
 /// RQA street keys by (assessment unit matricule, civic number)
 pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
@@ -130,7 +139,11 @@ pub(in crate::db::combined) async fn rqa_addresses(
     // thousands of civic numbers in a city) for each row once the prepared statement has a generic plan
     let rows = sqlx::query(&format!(
         "SELECT {name} AS name, numero_municipal AS civic, {unit} AS unit, \
-         {suffix} AS suffix, \
+         {suffix} AS suffix, identifiant_unique_adresse AS id, \
+         (SELECT ST_X(d.moved_geog::geometry) FROM {decisions} d WHERE d.source = 'rqa' \
+             AND d.source_id = a.identifiant_unique_adresse AND NOT {revalidate}) AS moved_lon, \
+         (SELECT ST_Y(d.moved_geog::geometry) FROM {decisions} d WHERE d.source = 'rqa' \
+             AND d.source_id = a.identifiant_unique_adresse AND NOT {revalidate}) AS moved_lat, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
@@ -145,7 +158,9 @@ pub(in crate::db::combined) async fn rqa_addresses(
         suffix = civic_suffix_sql("a"),
         invalid = invalid_suffix_sql("a"),
         decision = decision_sql("a"),
-        table = get_full_rqa_table()
+        table = get_full_rqa_table(),
+        decisions = crate::db::combined::connection::get_full_combined_address_decisions_table(),
+        revalidate = crate::db::combined::decision_versions::revalidate_sql("d"),
     ))
     .bind(code)
     .bind(civics)
@@ -216,7 +231,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         }
         let suffix = suffix.as_deref().unwrap_or_default().to_ascii_uppercase();
         let civic_suffixes = suffixes.entry((key.clone(), *civic)).or_default();
-        if civic_suffixes.iter().any(|(other, _)| *other == suffix) {
+        if civic_suffixes.iter().any(|other| other.suffix == suffix) {
             continue;
         }
         let lon_lat: (Option<f64>, Option<f64>) = (r.get("lon"), r.get("lat"));
@@ -224,11 +239,18 @@ pub(in crate::db::combined) async fn rqa_addresses(
             .0
             .zip(lon_lat.1)
             .filter(|point| points.get(&(key.clone(), *civic)) != Some(point));
-        civic_suffixes.push((suffix, own_point));
+        civic_suffixes.push(RqaSuffix {
+            suffix,
+            id: r.get("id"),
+            own_point,
+            moved: r
+                .get::<Option<f64>, _>("moved_lon")
+                .zip(r.get::<Option<f64>, _>("moved_lat")),
+        });
     }
     suffixes
         .values_mut()
-        .for_each(|civic_suffixes| civic_suffixes.sort_by(|a, b| a.0.cmp(&b.0)));
+        .for_each(|civic_suffixes| civic_suffixes.sort_by(|a, b| a.suffix.cmp(&b.suffix)));
     let addresses = suffix_rows
         .iter()
         .map(|(key, civic, suffix, unit)| KeyedAddress {
@@ -270,6 +292,9 @@ pub(super) struct RqaInBounds {
     pub(super) revalidate: bool,
     pub(super) report: bool,
     pub(super) reason: Option<String>,
+    /// (longitude, latitude) of its point moved by hand on its door (see `move_rqa_address`), none for an address
+    /// to validate again
+    pub(super) moved: Option<(f64, f64)>,
     /// Category of its use (`categorie` of the RQA), see `VACANT_LOT_CATEGORY`
     pub(super) category: Option<String>,
     pub(super) lon: f64,
@@ -308,6 +333,8 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
          {name} AS name, a.matricule_unite_evaluation AS matricule, \
          CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
          {revalidate} AS revalidate, COALESCE(d.report, false) AS report, d.reason, \
+         CASE WHEN NOT {revalidate} THEN ST_X(d.moved_geog::geometry) END AS moved_lon, \
+         CASE WHEN NOT {revalidate} THEN ST_Y(d.moved_geog::geometry) END AS moved_lat, \
          a.categorie AS category, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
          FROM {table} a \
          LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
@@ -341,6 +368,9 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
             revalidate: r.get("revalidate"),
             report: r.get("report"),
             reason: r.get("reason"),
+            moved: r
+                .get::<Option<f64>, _>("moved_lon")
+                .zip(r.get::<Option<f64>, _>("moved_lat")),
             category: r.get("category"),
             lon: r.get("lon"),
             lat: r.get("lat"),

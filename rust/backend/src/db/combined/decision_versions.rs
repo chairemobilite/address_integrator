@@ -1,7 +1,8 @@
 //! Versions of the source addresses of the decisions taken by hand (see `address_decisions`). The version of the
 //! source address is saved with the decision: a postponed address (e.g. a building under construction, or an
 //! address not yet in the RQA) whose source changed since is to validate again, shown again as not combined with
-//! its previous reason.
+//! its previous reason. So is a RQA address accepted without property registry address, or whose point was moved
+//! by hand (see `move_rqa_address`): the RQA may have corrected it.
 //!
 //! * RQA address: its modification date (`date_modification` of the RQA), none once it is no longer current
 //! * Property registry address: a fingerprint of the fields of its unit used by the address validation (point, use,
@@ -46,11 +47,13 @@ pub fn source_version_sql(source: &str, id: &str) -> String {
     )
 }
 
-/// SQL of whether the decision of the table alias `d` is a postponed address whose source changed since (or with no
-/// saved version): to validate again; false without decision
+/// SQL of whether the decision of the table alias `d` is on an address whose source changed since (or with no saved
+/// version), to validate again: a postponed address, a RQA address accepted without property registry address or
+/// one whose point was moved by hand; false without decision
 pub fn revalidate_sql(d: &str) -> String {
     format!(
-        "COALESCE({d}.action = 'postpone' AND {d}.source_version IS DISTINCT FROM {}, false)",
+        "COALESCE(({d}.action IN ('postpone', 'accept_without_pr') OR {d}.moved_geog IS NOT NULL) \
+         AND {d}.source_version IS DISTINCT FROM {}, false)",
         source_version_sql(&format!("{d}.source"), &format!("{d}.source_id"))
     )
 }

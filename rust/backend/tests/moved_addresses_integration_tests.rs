@@ -1,0 +1,226 @@
+mod common;
+
+// Point of a RQA address, or of the unit of a property registry address, moved by hand on its door. The test RQA
+// address, property registry unit and decisions are deleted before and after. Run with:
+// RUN_INTEGRATION_TESTS=true cargo test --test moved_addresses_integration_tests
+
+use backend::db::combined::address_decisions::{
+    delete_address_decision, move_pr_address, move_rqa_address, DecidedAddress, PrAddressKey,
+};
+use backend::db::combined::connection::get_full_combined_address_decisions_table;
+use backend::db::combined::decision_versions::revalidate_sql;
+use backend::db::property_registry::connection::get_full_property_registry_table;
+use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use sqlx::{Pool, Postgres};
+
+const MUNICIPALITY_CODE: i32 = 98758;
+const RQA_ID: &str = "moved-rqa-address-test";
+
+/// The test RQA address
+fn address() -> DecidedAddress {
+    DecidedAddress::Rqa {
+        identifiant_unique_adresse: RQA_ID.to_string(),
+    }
+}
+
+/// Delete the test decision and RQA address
+async fn cleanup(pool: &Pool<Postgres>) {
+    delete_address_decision(&address()).await.unwrap();
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE identifiant_unique_adresse = $1",
+        get_full_rqa_table()
+    ))
+    .bind(RQA_ID)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Action, moved point (WKT) and whether the address is to validate again, of the test decision
+async fn decision(pool: &Pool<Postgres>) -> (Option<String>, Option<String>, bool) {
+    sqlx::query_as(&format!(
+        "SELECT action::text, ST_AsText(moved_geog), {} FROM {} d WHERE source = 'rqa' AND source_id = $1",
+        revalidate_sql("d"),
+        get_full_combined_address_decisions_table()
+    ))
+    .bind(RQA_ID)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn test_move_rqa_address() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    cleanup(&pool).await;
+
+    // Unknown address, then invalid points
+    assert!(move_rqa_address(RQA_ID, (-61.5, 47.5), true).await.is_err());
+    sqlx::query(&format!(
+        "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, \
+         odonyme_recompose_normal, date_modification, geog) \
+         VALUES ($1, $2, 12, 'Chemin du Test', '2026-01-01', ST_GeogFromText('POINT(-61.5 47.5)'))",
+        get_full_rqa_table()
+    ))
+    .bind(RQA_ID)
+    .bind(MUNICIPALITY_CODE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for point in [(-181.0, 47.5), (-61.5, 91.0), (f64::NAN, 47.5)] {
+        assert!(
+            move_rqa_address(RQA_ID, point, true).await.is_err(),
+            "{point:?}"
+        );
+    }
+
+    // (description, moved point, accept, expected action and point), in sequence: a move without accepting keeps
+    // the action
+    let cases = [
+        ("moved without accepting", (-61.5001, 47.5001), false, None),
+        (
+            "moved and accepted",
+            (-61.5002, 47.5002),
+            true,
+            Some("accept_without_pr"),
+        ),
+        (
+            "moved again without accepting",
+            (-61.5003, 47.5003),
+            false,
+            Some("accept_without_pr"),
+        ),
+    ];
+    for (description, (lon, lat), accept, action) in cases {
+        move_rqa_address(RQA_ID, (lon, lat), accept).await.unwrap();
+        assert_eq!(
+            decision(&pool).await,
+            (
+                action.map(String::from),
+                Some(format!("POINT({lon} {lat})")),
+                false
+            ),
+            "{description}"
+        );
+    }
+
+    // The RQA changes the address: to validate again
+    sqlx::query(&format!(
+        "UPDATE {} SET date_modification = '2026-06-01' WHERE identifiant_unique_adresse = $1",
+        get_full_rqa_table()
+    ))
+    .bind(RQA_ID)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(decision(&pool).await.2, "changed in the RQA");
+
+    cleanup(&pool).await;
+}
+
+const ID_PROVINC: &str = "98758000000000000001";
+
+/// The test property registry address
+fn pr_address() -> PrAddressKey {
+    PrAddressKey {
+        id_provinc: ID_PROVINC.to_string(),
+        numero: 12,
+        odonyme: "CHEMIN DU TEST".to_string(),
+    }
+}
+
+/// Delete the test decision and property registry unit
+async fn cleanup_pr(pool: &Pool<Postgres>) {
+    delete_address_decision(&DecidedAddress::Pr(pr_address()))
+        .await
+        .unwrap();
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE id_provinc = $1",
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Point (WKT) of the test unit, whether it is flagged as moved on its entrance, and its point moved in the
+/// decisions table (WKT)
+async fn unit(pool: &Pool<Postgres>) -> (String, Option<bool>, Option<String>) {
+    sqlx::query_as(&format!(
+        "SELECT ST_AsText(p.geog), p.geog_changed_entrance_aligned, (SELECT ST_AsText(d.moved_geog) FROM {} d \
+         WHERE d.source = 'pr' AND d.source_id = p.id_provinc) FROM {} p WHERE p.id_provinc = $1",
+        get_full_combined_address_decisions_table(),
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn test_move_pr_address() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    cleanup_pr(&pool).await;
+
+    // Unknown unit, in the reference property registry and in a copy
+    for reference in [true, false] {
+        assert!(
+            move_pr_address(&pr_address(), (-61.5, 47.5), reference)
+                .await
+                .is_err(),
+            "reference: {reference}"
+        );
+    }
+    sqlx::query(&format!(
+        "INSERT INTO {} (id_provinc, code_int, geog) VALUES ($1, $2, ST_GeogFromText('POINT(-61.5 47.5)'))",
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .bind(MUNICIPALITY_CODE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The property registry flags a unit when its point is inserted or changed (a trigger): not flagged at first
+    sqlx::query(&format!(
+        "UPDATE {} SET geog_changed_entrance_aligned = false WHERE id_provinc = $1",
+        get_full_property_registry_table()
+    ))
+    .bind(ID_PROVINC)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(move_pr_address(&pr_address(), (-61.5, 91.0), true)
+        .await
+        .is_err());
+
+    // A copy of the property registry: the unit is not changed, its moved point is saved apart
+    move_pr_address(&pr_address(), (-61.5001, 47.5001), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        unit(&pool).await,
+        (
+            "POINT(-61.5 47.5)".to_string(),
+            Some(false),
+            Some("POINT(-61.5001 47.5001)".to_string())
+        )
+    );
+
+    // The reference property registry: the point of the unit is corrected
+    delete_address_decision(&DecidedAddress::Pr(pr_address()))
+        .await
+        .unwrap();
+    move_pr_address(&pr_address(), (-61.5002, 47.5002), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        unit(&pool).await,
+        ("POINT(-61.5002 47.5002)".to_string(), Some(true), None)
+    );
+
+    cleanup_pr(&pool).await;
+}

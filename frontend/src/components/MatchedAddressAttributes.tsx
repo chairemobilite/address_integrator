@@ -43,6 +43,17 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Decision taken by hand on an address not combined, with its reason */
     decision?: AddressAction | null;
     raison_decision?: string | null;
+    /** Civic suffix of a combined address with one, a distinct address (1062A) with its own RQA address */
+    suffixe?: string;
+    /** Address whose point can be moved by hand on its door (see `MovableAddressMarker`) */
+    deplacable?: boolean;
+    /** Whether its point was moved by hand */
+    deplacee?: boolean;
+    /** Its OSM address is far from its RQA point, not moved: to check */
+    osm_a_verifier?: boolean;
+    /** Point of its OSM address, to save as its point when the OSM address is the right one */
+    osm_lon?: number | null;
+    osm_lat?: number | null;
     /** Postponed address whose source changed since, to validate again: without decision, with the reason of the
      * postponement */
     a_revalider?: boolean;
@@ -245,6 +256,9 @@ const MatchedAddressAttributes = ({
         )
         .map((row) => rowValue(row, 'identifiant_unique_adresse'))[0];
     // By civic number then label: a civic suffix is a distinct address (1062, 1062A)
+    // On the point of its RQA address rather than of a property registry unit: without one, or with a civic suffix
+    // on its own RQA point
+    const onRqaPoint = !address.id_provinc || !!address.suffixe;
     const combined = combinedOnPoint(address, samePoint).sort(
         (a, b) => a.numero - b.numero || label(a).localeCompare(label(b))
     );
@@ -318,6 +332,49 @@ const MatchedAddressAttributes = ({
                 </details>
             )}
             {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
+            {address.deplacable && (
+                <p>
+                    {address.deplacee
+                        ? 'Point déplacé à la main sur la porte.'
+                        : onRqaPoint && 'Point du RQA, pas sur la porte.'}{' '}
+                    Glisser le marqueur de la carte pour placer l’adresse sur sa porte.
+                </p>
+            )}
+            {address.deplacee && !onRqaPoint && (
+                <p className="warning">
+                    Le rôle foncier lu n’est pas celui de référence : le point déplacé est
+                    enregistré ici seulement, à appliquer avec le SQL du rôle foncier Chaire
+                    Mobilité.
+                </p>
+            )}
+            {address.osm_a_verifier && (
+                <p className="warning">
+                    Adresse OSM à {address.distance_osm_m} m du point RQA, non déplacé sur la porte
+                    : à vérifier
+                </p>
+            )}
+            {address.deplacable &&
+                address.osm === 'a_corriger' &&
+                address.identifiant_unique_adresse &&
+                address.osm_lon != null &&
+                address.osm_lat != null && (
+                    <WaButton
+                        size="s"
+                        appearance="outlined"
+                        onClick={() =>
+                            request('addresses.move', {
+                                identifiant_unique_adresse: address.identifiant_unique_adresse,
+                                lon: address.osm_lon,
+                                lat: address.osm_lat,
+                                accept: false,
+                            })
+                                .then(() => onDecision())
+                                .catch((e: Error) => onError(e.message))
+                        }
+                    >
+                        Point OSM correct : l’enregistrer comme point de l’adresse
+                    </WaButton>
+                )}
             {address.combinee && address.rqa_autre_terrain && (
                 <p className="warning">
                     Point RQA plus près d’une autre rue (point PR sur sa rue) : à signaler au RQA

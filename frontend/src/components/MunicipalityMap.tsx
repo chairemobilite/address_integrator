@@ -14,6 +14,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
 import EndpointGapMarkers from './EndpointGapMarkers.js';
+import MovableAddressMarker, { type MovableAddress } from './MovableAddressMarker.js';
 import ErrorsOnlyControl from './ErrorsOnlyControl.js';
 import ValidationModeControl, { type ValidationMode } from './ValidationModeControl.js';
 import MapContextMenu from './MapContextMenu.js';
@@ -118,6 +119,10 @@ type Props = {
     matchedAddressRows?: SourceRow[];
     /** Changed after a decision on an address of the address validation, to load the addresses again */
     addressesVersion: number;
+    /** Open address of the address validation whose point can be moved, with its marker (see `MovableAddressMarker`) */
+    movableAddress?: MovableAddress;
+    /** Called after the point of the open address is moved */
+    onAddressMoved: (address: MovableAddress) => void;
     /** Called with the addresses in view after each load in the address validation (see `MatchedAddresses`) */
     onAddressesLoaded: (addresses: FeatureCollection | undefined) => void;
     onError: (message: string) => void;
@@ -150,6 +155,8 @@ const MunicipalityMap: React.FC<Props> = ({
     onMatchedAddressClick,
     matchedAddressRows,
     addressesVersion,
+    movableAddress,
+    onAddressMoved,
     onAddressesLoaded,
     onError,
 }) => {
@@ -396,6 +403,13 @@ const MunicipalityMap: React.FC<Props> = ({
                 />
             )}
             {mode === 'addresses' && <MatchedAddressLinks rows={matchedAddressRows} />}
+            {mode === 'addresses' && movableAddress && (
+                <MovableAddressMarker
+                    address={movableAddress}
+                    onMoved={onAddressMoved}
+                    onError={onError}
+                />
+            )}
             <EndpointGapMarkers
                 street={selectedStreet}
                 osmStreetsVersion={comparisonVersion}

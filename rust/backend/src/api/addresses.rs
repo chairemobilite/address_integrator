@@ -3,7 +3,8 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{MapView, Payload, Status};
 use crate::db::combined::address_decisions::{
-    decide_address, delete_address_decision, AddressAction, DecidedAddress,
+    decide_address, delete_address_decision, move_pr_address, move_rqa_address, AddressAction,
+    DecidedAddress, PrAddressKey,
 };
 use crate::db::combined::doubtful_addresses::{get_doubtful_addresses, get_related_addresses};
 use crate::db::combined::mamh_reports::get_mamh_reports_geojson;
@@ -15,6 +16,7 @@ use crate::db::combined::matched_addresses::{
 };
 use crate::db::combined::pr_reports::get_pr_reports_geojson;
 use crate::db::openstreetmap::queries::get_osm_addresses_in_bounds_geojson;
+use crate::db::property_registry::connection::is_reference;
 
 /// Property registry unit of a municipality, on its property registry street name
 #[derive(Deserialize)]
@@ -39,6 +41,27 @@ struct Decision {
     accepted_osm_id: Option<String>,
     /// Id of the accepted RQA address, with the `accept_rqa` decision
     accepted_rqa_id: Option<String>,
+}
+
+/// Point of a RQA address moved by hand on its door (see `move_rqa_address`)
+#[derive(Deserialize)]
+struct MovedAddress {
+    identifiant_unique_adresse: String,
+    /// Moved point, in WGS84 degrees
+    lon: f64,
+    lat: f64,
+    /// Whether the address is also accepted without property registry address
+    accept: bool,
+}
+
+/// Point of the unit of a property registry address moved by hand on its door (see `move_pr_address`)
+#[derive(Deserialize)]
+struct MovedPrAddress {
+    #[serde(flatten)]
+    address: PrAddressKey,
+    /// Moved point, in WGS84 degrees
+    lon: f64,
+    lat: f64,
 }
 
 /// Register the address validation socket events on a connected socket
@@ -81,6 +104,26 @@ pub fn register(socket: &SocketRef) {
                 decision.accepted_rqa_id.as_deref(),
             )
             .await;
+            ack.send(&Status::from(result)).ok();
+        },
+    );
+    socket.on(
+        "addresses.move",
+        async |Payload(moved): Payload<MovedAddress>, ack: AckSender| {
+            let result = move_rqa_address(
+                &moved.identifiant_unique_adresse,
+                (moved.lon, moved.lat),
+                moved.accept,
+            )
+            .await;
+            ack.send(&Status::from(result)).ok();
+        },
+    );
+    socket.on(
+        "addresses.movePr",
+        async |Payload(moved): Payload<MovedPrAddress>, ack: AckSender| {
+            let result =
+                move_pr_address(&moved.address, (moved.lon, moved.lat), is_reference()).await;
             ack.send(&Status::from(result)).ok();
         },
     );

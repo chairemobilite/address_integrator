@@ -39,6 +39,15 @@ fn suffix(remote: &str, test_mode: bool) -> &'static str {
     }
 }
 
+/// Whether the property registry read is the reference one of the Chaire Mobilité, where the points of the units
+/// are corrected (`DB_PROPERTY_REGISTRY_IS_REFERENCE` is `true`), rather than a copy of it: the point of a unit
+/// moved by hand is then saved in it (see `move_pr_address`). False by default, so that nothing is written in a
+/// property registry by mistake.
+pub fn is_reference() -> bool {
+    static REFERENCE: OnceCell<bool> = OnceCell::new();
+    *REFERENCE.get_or_init(|| get_env_value("DB_PROPERTY_REGISTRY_IS_REFERENCE", "false") == "true")
+}
+
 /// Get the database schema of the property registry read: the local one, or the one of another server (see
 /// `remote_suffix`)
 pub fn get_schema() -> &'static str {

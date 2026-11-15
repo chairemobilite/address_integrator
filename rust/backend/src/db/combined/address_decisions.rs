@@ -73,6 +73,9 @@ pub struct SavedDecision {
     /// Postponed address whose source changed since (see `decision_versions`), to validate again: its action is
     /// none, its reason kept
     pub revalidate: bool,
+    /// (longitude, latitude) of the point of its unit moved by hand on a copy of the property registry (see
+    /// `move_pr_address`), none for an address to validate again
+    pub moved: Option<(f64, f64)>,
 }
 
 /// Property registry address, identified by its unit, civic number and street name in the property registry
@@ -199,6 +202,101 @@ pub async fn decide_address(
     Ok(())
 }
 
+/// Fail when a moved point is not a point in WGS84 degrees
+fn ensure_point((lon, lat): (f64, f64)) -> Result<()> {
+    ensure!(
+        (-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat),
+        "Invalid moved point: {lon}, {lat}"
+    );
+    Ok(())
+}
+
+/// Save the point of the unit of a property registry address moved by hand on its door. In the reference property
+/// registry (see `property_registry::connection::is_reference`), the point of the unit is corrected, with
+/// `geog_changed_entrance_aligned`: all its addresses move, and the previous point is not kept (the original
+/// property registry has it). In a copy, nothing is written in the property registry, which would differ from
+/// the reference: the point is saved in the decisions table (`moved_geog`), with the version of the unit (see
+/// `decision_versions`); the unit is on it in the address validation (see `matched_addresses`), and it is one of
+/// the corrections to apply to the reference (see `pr_reports`).
+///
+/// * `address` - Property registry address
+/// * `(lon, lat)` - Moved point, in WGS84 degrees
+/// * `reference` - Whether the property registry read is the reference one
+pub async fn move_pr_address(
+    address: &PrAddressKey,
+    (lon, lat): (f64, f64),
+    reference: bool,
+) -> Result<()> {
+    ensure_point((lon, lat))?;
+    let sql = if reference {
+        format!(
+            "UPDATE {} SET geog = ST_Point($2, $3, 4326)::geography, geog_changed_entrance_aligned = true \
+             WHERE id_provinc = $1 AND $4::int IS NOT NULL AND $5::text IS NOT NULL",
+            get_full_property_registry_table()
+        )
+    } else {
+        format!(
+            "INSERT INTO {table} AS t (source, source_id, civic_number, source_street_name, municipality_code, \
+             moved_geog, source_version) \
+             SELECT 'pr', $1, $4, $5, code_int, ST_Point($2, $3, 4326)::geography, {version} FROM {units} \
+             WHERE id_provinc = $1 \
+             ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE \
+             SET moved_geog = EXCLUDED.moved_geog, source_version = EXCLUDED.source_version",
+            table = get_full_combined_address_decisions_table(),
+            units = get_full_property_registry_table(),
+            version = source_version_sql("'pr'", "$1::text"),
+        )
+    };
+    let saved = sqlx::query(&sql)
+        .bind(&address.id_provinc)
+        .bind(lon)
+        .bind(lat)
+        .bind(address.numero)
+        .bind(&address.odonyme)
+        .execute(&get_shared_pool().await)
+        .await?;
+    ensure!(
+        saved.rows_affected() == 1,
+        "Property registry unit not found"
+    );
+    Ok(())
+}
+
+/// Save the point of a current RQA address moved by hand on its door (`moved_geog` of the decisions table): the
+/// points of the RQA are not on the doors, unlike those of the property registry units. The address is combined on
+/// this point until it is in OSM (see `matched_addresses`), and its node to add in OSM is on it. The version of the
+/// RQA address is saved with the point (see `decision_versions`): the address is to validate again once the RQA
+/// changes it. The other action and the reports of the address are kept.
+///
+/// * `id` - `identifiant_unique_adresse` of the RQA address
+/// * `(lon, lat)` - Moved point, in WGS84 degrees
+/// * `accept` - Whether the address is also accepted without property registry address (see
+///   `AddressAction::AcceptWithoutPr`): a RQA address without property registry address is accepted by its move
+pub async fn move_rqa_address(id: &str, (lon, lat): (f64, f64), accept: bool) -> Result<()> {
+    ensure_point((lon, lat))?;
+    let saved = sqlx::query(&format!(
+        "INSERT INTO {table} AS t (source, source_id, civic_number, source_street_name, municipality_code, \
+         action, moved_geog, source_version) \
+         SELECT 'rqa', $1, numero_municipal, odonyme_recompose_normal, municipality_code, $4, \
+         ST_Point($2, $3, 4326)::geography, {version} FROM {rqa} \
+         WHERE identifiant_unique_adresse = $1 AND date_fin IS NULL \
+         ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE \
+         SET action = COALESCE(EXCLUDED.action, t.action), moved_geog = EXCLUDED.moved_geog, \
+         source_version = EXCLUDED.source_version",
+        table = get_full_combined_address_decisions_table(),
+        rqa = get_full_rqa_table(),
+        version = source_version_sql("'rqa'", "$1::text"),
+    ))
+    .bind(id)
+    .bind(lon)
+    .bind(lat)
+    .bind(accept.then_some(AddressAction::AcceptWithoutPr))
+    .execute(&get_shared_pool().await)
+    .await?;
+    ensure!(saved.rows_affected() == 1, "Address not found");
+    Ok(())
+}
+
 /// Delete the decision on a source address
 pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
     let (source, id, civic, name) = address.key();
@@ -229,6 +327,8 @@ type PrDecisionRow = (
     Option<String>,
     Option<String>,
     bool,
+    Option<f64>,
+    Option<f64>,
 );
 
 /// Decisions on the property registry addresses of the municipality, without the action of the postponed addresses
@@ -236,10 +336,10 @@ type PrDecisionRow = (
 pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddressDecisions> {
     let rows: Vec<PrDecisionRow> = sqlx::query_as(&format!(
         "SELECT source_id, civic_number, source_street_name, action::text, report, report_mamh, reason, accepted_osm_id, \
-         accepted_rqa_id, {} FROM {} d \
+         accepted_rqa_id, {revalidate}, ST_X(moved_geog::geometry), ST_Y(moved_geog::geometry) FROM {table} d \
          WHERE source = 'pr' AND municipality_code = $1",
-        revalidate_sql("d"),
-        get_full_combined_address_decisions_table()
+        revalidate = revalidate_sql("d"),
+        table = get_full_combined_address_decisions_table()
     ))
     .bind(municipality_code)
     .fetch_all(&get_shared_pool().await)
@@ -258,6 +358,8 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                 accepted_osm_id,
                 accepted_rqa_id,
                 revalidate,
+                moved_lon,
+                moved_lat,
             )| {
                 (
                     (id, civic, name),
@@ -269,6 +371,7 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                         reason,
                         accepted_osm_id,
                         accepted_rqa_id,
+                        moved: moved_lon.zip(moved_lat).filter(|_| !revalidate),
                     },
                 )
             },

@@ -16,6 +16,7 @@ import CombinedStreets from './components/CombinedStreets.js';
 import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
+import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
@@ -87,6 +88,30 @@ const App = (): JSX.Element => {
             }),
         [viewAddresses]
     );
+    // The open address when its point can be moved on the map, at its point in the view: the point of its property
+    // registry unit, else the one of its RQA address
+    const movableAddress = React.useMemo<MovableAddress | undefined>(() => {
+        if (!matchedAddress?.deplacable) {
+            return undefined;
+        }
+        const geometry = viewAddresses?.features.find((feature) =>
+            isSameAddress(feature, matchedAddress as Record<string, unknown>)
+        )?.geometry;
+        if (geometry?.type !== 'Point') {
+            return undefined;
+        }
+        const coordinates: [number, number] = [geometry.coordinates[0], geometry.coordinates[1]];
+        const { id_provinc, identifiant_unique_adresse, numero, suffixe } = matchedAddress;
+        // A civic suffix on its own RQA point is the address of its RQA address, already combined
+        if (id_provinc && !suffixe) {
+            const odonyme = matchedAddress.odonyme_pr ?? matchedAddress.odonyme;
+            return { source: 'pr', coordinates, id_provinc, numero, odonyme };
+        }
+        return identifiant_unique_adresse
+            ? // Without property registry address: accepted by its move
+              { source: 'rqa', coordinates, identifiant_unique_adresse, accept: !id_provinc }
+            : undefined;
+    }, [matchedAddress, viewAddresses]);
     const incrementAddressesVersion = React.useCallback(
         () => setAddressesVersion((v) => v + 1),
         []
@@ -397,6 +422,24 @@ const App = (): JSX.Element => {
                         onMatchedAddressClick={selectMatchedAddress}
                         matchedAddressRows={matchedAddressSources?.rows}
                         addressesVersion={addressesVersion}
+                        movableAddress={movableAddress}
+                        onAddressMoved={(moved) => {
+                            setError(undefined);
+                            // Accepted by its move: combined, found again as such once the addresses are loaded
+                            setMatchedAddress(
+                                (address) =>
+                                    address &&
+                                    (moved.source === 'rqa' && moved.accept
+                                        ? {
+                                              ...address,
+                                              combinee: true,
+                                              raison: undefined,
+                                              decision: 'accept_without_pr',
+                                          }
+                                        : address)
+                            );
+                            incrementAddressesVersion();
+                        }}
                         onAddressesLoaded={setViewAddresses}
                         onError={setError}
                     />

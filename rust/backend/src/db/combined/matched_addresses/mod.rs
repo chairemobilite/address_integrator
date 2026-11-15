@@ -46,10 +46,12 @@ pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
     osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmIndex, OsmMatch,
-    CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M,
+    CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
+    UNMOVED_OSM_WARNING_DISTANCE_M,
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
+use rqa::RqaSuffix;
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{
     is_ignored_automatically, rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds,
@@ -294,11 +296,13 @@ enum WrongLot {
 /// `AddressAction::AcceptWithoutPr`)
 const ACCEPT_WITHOUT_PR: &str = "accept_without_pr";
 
-/// Point of a combined address on the map: the point of its property registry unit, or the point of its OSM address
-/// for a RQA address accepted without property registry address (OSM replaces the RQA points, not corrected), else
-/// its RQA point
-fn point_of(address: &PrAddress, in_osm: Option<OsmDistance>) -> [f64; 2] {
-    match in_osm {
+/// Point of a combined address on the map: the point of its property registry unit, or for a RQA address accepted
+/// without property registry address the point of the OSM address it is on (see `MAX_UNMOVED_OSM_DISTANCE_M`),
+/// which replaces the RQA points, not on the doors; else its point moved by hand, else its RQA point
+///
+/// * `on_osm_point` - Its OSM address when it is on its point, none when absent or to correct
+fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] {
+    match on_osm_point {
         Some((osm, _)) if address.rqa_id.is_some() => [osm.lon, osm.lat],
         _ => [address.lon, address.lat],
     }
@@ -435,7 +439,13 @@ fn match_address(
 /// RQA street name of the suggested street (`rue_suggeree`), unless accepted by hand (see
 /// `AddressAction::AcceptOutOfSequence`).
 /// A RQA address accepted without property registry address (`identifiant_unique_adresse`, see
-/// `PrAddress::from_rqa`) is in OSM on its point at any distance, and on the map at its OSM point (see `point_of`).
+/// `PrAddress::from_rqa`) is on its RQA point, or on the point moved by hand on its door (`deplacee`, see
+/// `move_rqa_address`); it is in OSM on its point within `MAX_UNMOVED_OSM_DISTANCE_M` of its RQA point (to check
+/// from `UNMOVED_OSM_WARNING_DISTANCE_M`, `osm_a_verifier`) or `MAX_OSM_DISTANCE_M` of its moved point, and then on
+/// the map at its OSM point (see `point_of`), with the point of its OSM address in `osm_lon` and `osm_lat`.
+/// The point of an address can be moved by hand (`deplacable`): the one of a property registry unit is then
+/// corrected in the reference property registry, or on its moved point (`deplacee`) on a copy of it (see
+/// `move_pr_address`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds), WantedAddresses::All).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -464,17 +474,30 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(area).await? {
         let mut addresses = expand_ranges(addresses);
+        let decisions = get_pr_address_decisions(code).await?;
+        // On a copy of the property registry, a unit moved by hand is on its moved point, with all its addresses
+        // (see `move_pr_address`)
+        let moved_units: HashMap<&String, (f64, f64)> = decisions
+            .iter()
+            .filter_map(|((id, _, _), decision)| Some((id, decision.moved?)))
+            .collect();
+        if !moved_units.is_empty() {
+            for address in &mut addresses {
+                if let Some(&(lon, lat)) = moved_units.get(&address.id_provinc) {
+                    (address.lon, address.lat, address.moved) = (lon, lat, true);
+                }
+            }
+        }
         // The RQA addresses of the view accepted without property registry address are combined like property
         // registry addresses at their RQA point, the others without property registry address are not combined
         let (accepted, rqa_view): (Vec<RqaInBounds>, Vec<RqaInBounds>) = rqa_in_bounds(code, area)
             .await?
             .into_iter()
             .partition(|rqa| rqa.decision.as_deref() == Some(ACCEPT_WITHOUT_PR));
-        addresses.extend(
-            accepted
-                .iter()
-                .map(|rqa| PrAddress::from_rqa(&rqa.id, rqa.civic, &rqa.name, (rqa.lon, rqa.lat))),
-        );
+        addresses.extend(accepted.iter().map(|rqa| {
+            let point = (rqa.lon, rqa.lat);
+            PrAddress::from_rqa(&rqa.id, rqa.civic, &rqa.name, point, rqa.moved)
+        }));
         let (mut pr, mut name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
             .iter()
             .zip(pr_keys(code, &addresses).await?)
@@ -564,7 +587,6 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             .iter()
             .map(|name| (street_key(name, code), name))
             .collect();
-        let decisions = get_pr_address_decisions(code).await?;
         let closest_streets = closest_street_keys(
             code,
             addresses
@@ -639,6 +661,8 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "dgeq": in_dgeq,
                     "id_provinc": address.id_provinc,
                     "code": code,
+                    "deplacable": true,
+                    "deplacee": address.moved,
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
             })
@@ -859,13 +883,16 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 ))
             });
             // On the point within `MAX_OSM_DISTANCE_M`, or accepted by hand. A RQA address accepted without property
-            // registry address is on its OSM point at any distance: the RQA points are not corrected, OSM replaces
-            // them (the tolerance is between the property registry and OSM, both corrected)
+            // registry address on its RQA point, not moved by hand on its door, is on its OSM point within
+            // `MAX_UNMOVED_OSM_DISTANCE_M`: the RQA points are not on the doors
+            let on_rqa_point = address.rqa_id.is_some() && !address.moved;
+            let tolerance = if on_rqa_point {
+                MAX_UNMOVED_OSM_DISTANCE_M
+            } else {
+                MAX_OSM_DISTANCE_M
+            };
             let on_point = |(_, distance): OsmDistance| {
-                accepted.is_some()
-                    || range_on_point
-                    || address.rqa_id.is_some()
-                    || distance <= MAX_OSM_DISTANCE_M
+                accepted.is_some() || range_on_point || distance <= tolerance
             };
             // Not accepted on another section: its OSM street has another discriminator in its
             // `official_name`, to check before adding the address again
@@ -908,6 +935,8 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             let differences = in_osm
                 .map(|(osm, _)| osm_tag_differences(osm, codes, &cities, CHECK_POSTCODES))
                 .unwrap_or_default();
+            // The OSM address when the combined address is on its point, not when it is to correct
+            let on_osm_point = in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
             features.push(json!({
                 "type": "Feature",
                 "properties": {
@@ -945,8 +974,16 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "rqa_autre_terrain": wrong_lot == Some(WrongLot::Rqa),
                     "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                     "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
+                    "deplacable": true,
+                    "deplacee": address.moved,
+                    "osm_a_verifier": on_rqa_point
+                        && on_osm_point.is_some_and(|(_, distance)| {
+                            distance > UNMOVED_OSM_WARNING_DISTANCE_M
+                        }),
+                    "osm_lon": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lon),
+                    "osm_lat": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lat),
                 },
-                "geometry": { "type": "Point", "coordinates": point_of(address, in_osm) },
+                "geometry": { "type": "Point", "coordinates": point_of(address, on_osm_point) },
             }));
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {
@@ -968,14 +1005,28 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 }));
             }
             // A civic suffix is a distinct combined address (see `separate_suffixes`): on the point of the unit
-            // when its RQA point is the one of its civic number, else on its own RQA point. Its OSM address is the
-            // one with its suffix in the housenumber (see `OsmIndex::by_suffix`), within `MAX_OSM_DISTANCE_M`.
-            for (suffix, own_point) in rqa_suffixes
+            // when its RQA point is the one of its civic number, else on its own RQA point, or on its point moved by
+            // hand on its door (see `move_rqa_address`). Its OSM address is the one with its suffix in the
+            // housenumber (see `OsmIndex::by_suffix`), within `MAX_OSM_DISTANCE_M`, or within
+            // `MAX_UNMOVED_OSM_DISTANCE_M` of its own RQA point, not on its door; the address is then on the map at
+            // its OSM point, as a RQA address without property registry address (see `point_of`).
+            for RqaSuffix {
+                suffix,
+                id,
+                own_point,
+                moved,
+            } in rqa_suffixes
                 .get(&(key.clone(), address.civic))
                 .into_iter()
                 .flatten()
             {
-                let point = own_point.unwrap_or(point);
+                let point = moved.or(*own_point).unwrap_or(point);
+                let on_rqa_point = own_point.is_some() && moved.is_none();
+                let tolerance = if on_rqa_point {
+                    MAX_UNMOVED_OSM_DISTANCE_M
+                } else {
+                    MAX_OSM_DISTANCE_M
+                };
                 let in_dgeq = dgeq_suffixes
                     .get(&(base.clone(), address.civic))
                     .is_some_and(|letters| letters.contains(suffix));
@@ -989,7 +1040,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
                         ("doublon_osm", None)
                     }
-                    Some(OsmMatch::Found(found)) if found.1 > MAX_OSM_DISTANCE_M => {
+                    Some(OsmMatch::Found(found)) if found.1 > tolerance => {
                         ("a_corriger", Some(found))
                     }
                     Some(OsmMatch::Found(found))
@@ -1007,6 +1058,14 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 let differences = in_osm
                     .map(|(osm, _)| osm_tag_differences(osm, codes, &cities, CHECK_POSTCODES))
                     .unwrap_or_default();
+                // The OSM address when the address is on its point; an address on its own RQA point or moved by hand
+                // is then on the map at its OSM point
+                let on_osm_point =
+                    in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
+                let suffix_point = match on_osm_point {
+                    Some((osm, _)) if own_point.is_some() || moved.is_some() => [osm.lon, osm.lat],
+                    _ => [point.0, point.1],
+                };
                 features.push(json!({
                     "type": "Feature",
                     "properties": {
@@ -1032,8 +1091,17 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         "villes": cities,
                         "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                         "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
+                        "identifiant_unique_adresse": id,
+                        "deplacable": own_point.is_some() || moved.is_some(),
+                        "deplacee": moved.is_some(),
+                        "osm_a_verifier": on_rqa_point
+                            && on_osm_point.is_some_and(|(_, distance)| {
+                                distance > UNMOVED_OSM_WARNING_DISTANCE_M
+                            }),
+                        "osm_lon": in_osm.map(|(osm, _)| osm.lon),
+                        "osm_lat": in_osm.map(|(osm, _)| osm.lat),
                     },
-                    "geometry": { "type": "Point", "coordinates": [point.0, point.1] },
+                    "geometry": { "type": "Point", "coordinates": suffix_point },
                 }));
             }
         }
@@ -1130,6 +1198,7 @@ fn rqa_without_pr(
                     json!(rqa.decision)
                 },
                 "ignoree_auto": ignored_automatically,
+                "deplacable": true,
                 "a_revalider": rqa.revalidate,
                 "signalee": rqa.report,
                 "raison_decision": rqa.reason,
