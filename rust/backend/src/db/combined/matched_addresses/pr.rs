@@ -171,6 +171,20 @@ fn pr_letter_units(
     (start..=end).map(|unit| unit.to_string()).collect()
 }
 
+/// Whether a property registry address is a range on a single civic number from the address without unit to a unit
+/// in a numeric civic letter (38 - 38-3): 38 and some of its units, which the range does not list (they can be 1
+/// to 3, or only 3). The address is then simple, combined with the units its civic number has in the RQA.
+fn is_range_to_unit(
+    civic_start: i32,
+    letter_start: Option<&str>,
+    civic_end: Option<i32>,
+    letter_end: Option<&str>,
+) -> bool {
+    letter_start.is_none()
+        && civic_end.unwrap_or(civic_start) == civic_start
+        && letter_end.is_some_and(|letter| letter.parse::<u32>().is_ok())
+}
+
 /// Label of a property registry address on the map: its civic number with its civic letter (38A), its units
 /// in the numeric civic letters (1-38, 1-38 à 3-38), or its plain civic number range (7 à 19)
 pub(super) fn address_label(address: &PrAddress) -> String {
@@ -317,9 +331,17 @@ pub(in crate::db::combined) async fn pr_addresses(
                 row.get("letter_end"),
             );
             // The units in the numeric civic letters of a single civic number are combined with the RQA and OSM
-            // units at this civic number (see `get_matched_addresses_geojson`)
+            // units at this civic number (see `get_matched_addresses_geojson`), as those of a range to a unit
             let simple = row.get("simple")
-                || (row.get("single_civic") && suffix.is_none() && !letter_units.is_empty());
+                || (row.get("single_civic")
+                    && suffix.is_none()
+                    && (!letter_units.is_empty()
+                        || is_range_to_unit(
+                            row.get("civic"),
+                            row.get::<Option<String>, _>("letter_start").as_deref(),
+                            row.get("civic_end"),
+                            row.get::<Option<String>, _>("letter_end").as_deref(),
+                        )));
             // Civic numbers of the range of other units on the same street, not on another homonym street
             let other_unit_civics: Vec<i32> = range
                 .filter(expandable)
@@ -637,6 +659,42 @@ mod tests {
                 simple,
                 expected.len() > 1 || range.is_none(),
                 "{name}: simple"
+            );
+        }
+    }
+
+    #[test]
+    fn test_is_range_to_unit() {
+        // (description, civic number, civic letter, end civic number, end civic letter, expected)
+        let cases = [
+            ("to a unit", 58, None, Some(58), Some("1"), true),
+            (
+                "to a unit, without end civic",
+                58,
+                None,
+                None,
+                Some("3"),
+                true,
+            ),
+            ("from a unit", 58, Some("1"), Some(58), Some("3"), false),
+            (
+                "to a unit of another civic",
+                58,
+                None,
+                Some(60),
+                Some("1"),
+                false,
+            ),
+            ("to a letter", 58, None, Some(58), Some("C"), false),
+            ("from a letter", 58, Some("A"), Some(58), Some("2"), false),
+            ("civic range", 58, None, Some(60), None, false),
+            ("civic alone", 58, None, None, None, false),
+        ];
+        for (description, civic, start, civic_end, end, expected) in cases {
+            assert_eq!(
+                is_range_to_unit(civic, start, civic_end, end),
+                expected,
+                "{description}"
             );
         }
     }
