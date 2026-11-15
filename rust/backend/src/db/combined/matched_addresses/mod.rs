@@ -117,7 +117,8 @@ struct RangeSummary<'a> {
     /// The address at the start of the range, the key of its decisions
     start: PrAddress,
     range: CivicRange,
-    name_keys: &'a [String],
+    /// See `rqa_street_keys`
+    street_keys: &'a [String],
     /// Civic numbers missing in the RQA to keep by hand: in the DGEQ or OSM, or the bounds of the range, with
     /// those kept (`AddressAction::Keep`)
     candidates: Vec<Value>,
@@ -128,13 +129,13 @@ struct RangeSummary<'a> {
 }
 
 impl<'a> RangeSummary<'a> {
-    fn new(address: &PrAddress, range: CivicRange, name_keys: &'a [String]) -> Self {
+    fn new(address: &PrAddress, range: CivicRange, street_keys: &'a [String]) -> Self {
         let mut start = address.clone();
         start.civic = range.start;
         Self {
             start,
             range,
-            name_keys,
+            street_keys,
             candidates: Vec::new(),
             doubtful: false,
             suffix_or_unit: false,
@@ -198,14 +199,14 @@ impl<'a> RangeSummary<'a> {
         if self.doubtful {
             return Some(unmatched_feature(
                 &self.start,
-                self.name_keys,
+                self.street_keys,
                 Unmatched::Doubtful,
             ));
         }
         if self.candidates.is_empty() && !self.suffix_or_unit {
             return None;
         }
-        let mut feature = unmatched_feature(&self.start, self.name_keys, Unmatched::Range);
+        let mut feature = unmatched_feature(&self.start, self.street_keys, Unmatched::Range);
         feature["properties"]["candidats"] = json!(self.candidates);
         feature["properties"]["avertissement_plage"] =
             json!(self.suffix_or_unit.then_some("suffixe_unite"));
@@ -284,6 +285,14 @@ async fn closest_street_keys(
 
 /// (Street key, civic number) of the RQA addresses with an invalid civic suffix to validate
 pub(super) type ToValidate = HashSet<(String, i32)>;
+
+/// Street keys on which the RQA street of a property registry address not combined is looked for (see `rqa_key`):
+/// the keys it is matched on, which can be those of the RQA addresses of its matricule on a street named otherwise
+/// in the RQA (see `with_matricule_keys`), then the keys of its street name, the only ones of an address on a
+/// street in sections without a link
+fn rqa_street_keys(keyed: &KeyedAddress, name_keys: &[String]) -> Vec<String> {
+    [keyed.keys.as_slice(), name_keys].concat()
+}
 
 /// Street key of a property registry address matched in the RQA, with whether the DGEQ has it too, else why it
 /// is not matched. The DGEQ has no discriminator: it is matched on the key of the name without discriminator.
@@ -518,13 +527,13 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             .zip(rqa_neighbours(code, &far_points).await?)
             .collect();
         // Feature of a property registry address not combined, with why (see `Unmatched`) and its decision
-        let unmatched_feature = |address: &PrAddress, name_keys: &[String], reason: Unmatched| {
+        let unmatched_feature = |address: &PrAddress, street_keys: &[String], reason: Unmatched| {
             let decision = decisions.get(&(
                 address.id_provinc.clone(),
                 address.civic,
                 address.street_name.clone(),
             ));
-            let rqa_key = rqa_key(name_keys, address.civic, &rqa);
+            let rqa_key = rqa_key(street_keys, address.civic, &rqa);
             let rqa_name = rqa_key.and_then(|key| names_by_key.get(key));
             let missing_units = rqa_key.map(|key| {
                 missing_units(
@@ -533,7 +542,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         .as_ref(),
                 )
             });
-            let in_dgeq = name_keys.iter().any(|key| {
+            let in_dgeq = street_keys.iter().any(|key| {
                 let base = base_keys.get(key).unwrap_or(key);
                 dgeq.contains_key(&(base.clone(), address.civic))
             });
@@ -589,7 +598,12 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
         let mut range_index: HashMap<(&String, &String, i32), usize> = HashMap::new();
         // A unit has one address row per dwelling: one point per unit, civic number and street
         let mut seen = HashSet::new();
-        for ((address, keyed), name_keys) in addresses.iter().zip(&pr).zip(&name_keys) {
+        let street_keys: Vec<Vec<String>> = pr
+            .iter()
+            .zip(&name_keys)
+            .map(|(keyed, name_keys)| rqa_street_keys(keyed, name_keys))
+            .collect();
+        for ((address, keyed), street_keys) in addresses.iter().zip(&pr).zip(&street_keys) {
             if !address.in_bounds
                 || !seen.insert((&address.id_provinc, address.civic, &address.street_name))
             {
@@ -600,7 +614,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     Ok(matched) => matched,
                     Err(reason) => {
                         let Some(range) = address.expanded_range() else {
-                            let mut feature = unmatched_feature(address, name_keys, reason);
+                            let mut feature = unmatched_feature(address, street_keys, reason);
                             // A range with civic letters or units, or too long, is not expanded
                             feature["properties"]["avertissement_plage"] =
                                 json!(address.range.map(|range| if range.plain {
@@ -614,7 +628,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         let index = *range_index
                             .entry((&address.id_provinc, &address.street_name, range.start))
                             .or_insert_with(|| {
-                                ranges.push(RangeSummary::new(address, range, name_keys));
+                                ranges.push(RangeSummary::new(address, range, street_keys));
                                 ranges.len() - 1
                             });
                         // Whether the DGEQ has the civic number, only simple
@@ -681,7 +695,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             if wrong_lot == Some(WrongLot::Pr) && !rqa_accepted {
                 features.push(unmatched_feature(
                     address,
-                    name_keys,
+                    street_keys,
                     Unmatched::PrOnOtherStreet,
                 ));
                 continue;
@@ -703,7 +717,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 .is_some_and(|d| d.action == Some(AddressAction::AcceptOutOfSequence));
             if let Some(suggested_street) = suggested_street.filter(|_| !accepted_out_of_sequence) {
                 let mut feature =
-                    unmatched_feature(address, name_keys, Unmatched::CivicOutOfSequence);
+                    unmatched_feature(address, street_keys, Unmatched::CivicOutOfSequence);
                 feature["properties"]["rue_suggeree"] = json!(suggested_street);
                 features.push(feature);
                 continue;
@@ -1057,6 +1071,42 @@ mod tests {
             keys: vec![key.to_string()],
             civic,
             simple,
+        }
+    }
+
+    #[test]
+    fn test_rqa_street_keys() {
+        let (name, section) = ("chemin du gros-cap", "chemin du gros-cap (l'etang-du-nord)");
+        let rqa: SimpleIndex = HashMap::from([((section.to_string(), 1062), false)]);
+        // (description, keys the address is matched on, keys of its street name, key of its RQA street)
+        let cases = [
+            (
+                "RQA street of its matricule, named otherwise",
+                vec![name, section],
+                vec![name],
+                Some(section),
+            ),
+            (
+                "street in sections without a link: no key, RQA street of its name",
+                vec![],
+                vec![name, section],
+                Some(section),
+            ),
+            ("not in the RQA", vec![name], vec![name], None),
+        ];
+        for (description, keys, name_keys, expected) in cases {
+            let keyed = KeyedAddress {
+                keys: keys.into_iter().map(String::from).collect(),
+                civic: 1062,
+                simple: true,
+            };
+            let name_keys: Vec<String> = name_keys.into_iter().map(String::from).collect();
+            let street_keys = rqa_street_keys(&keyed, &name_keys);
+            assert_eq!(
+                rqa_key(&street_keys, 1062, &rqa).map(String::as_str),
+                expected,
+                "{description}"
+            );
         }
     }
 

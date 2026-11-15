@@ -51,14 +51,10 @@ pub fn missing_units_text(range_len: usize, units: &[String]) -> String {
         .join(", ")
 }
 
-/// Street key of the RQA addresses with this civic number among the keys of a property registry street name
-pub(super) fn rqa_key<'a>(
-    name_keys: &'a [String],
-    civic: i32,
-    rqa: &SimpleIndex,
-) -> Option<&'a String> {
-    name_keys
-        .iter()
+/// Street key of the RQA addresses with this civic number among street keys of a property registry address, the
+/// first one having it
+pub(super) fn rqa_key<'a>(keys: &'a [String], civic: i32, rqa: &SimpleIndex) -> Option<&'a String> {
+    keys.iter()
         .find(|key| rqa.contains_key(&((*key).clone(), civic)))
 }
 
