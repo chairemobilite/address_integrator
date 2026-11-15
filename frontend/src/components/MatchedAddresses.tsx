@@ -27,6 +27,18 @@ const OSM_POINT_RADIUS: ExpressionSpecification = [
     2.5,
 ];
 
+/** Radius in pixels of the addresses not combined, one and a half times the one of the other address points
+ * (`ADDRESS_POINT_RADIUS`): they are the ones to validate, to find at a glance */
+const UNMATCHED_POINT_RADIUS: ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    3,
+    18,
+    6,
+];
+
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
 export const MIN_MATCHED_ADDRESSES_ZOOM = 12;
 
@@ -202,6 +214,7 @@ const MatchedAddresses = ({
                 id={UNMATCHED_ADDRESSES_ID}
                 color={MATCHED_ADDRESS_COLORS.unmatched}
                 addresses={showUnmatched ? unmatched : undefined}
+                radius={UNMATCHED_POINT_RADIUS}
                 label="etiquette"
             />
         </>
