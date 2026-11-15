@@ -695,7 +695,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             .zip(&name_keys)
             .map(|(keyed, name_keys)| rqa_street_keys(keyed, name_keys))
             .collect();
-        for ((address, keyed), street_keys) in addresses.iter().zip(&pr).zip(&street_keys) {
+        'addresses: for ((address, keyed), street_keys) in
+            addresses.iter().zip(&pr).zip(&street_keys)
+        {
             if !address.in_bounds
                 || !seen.insert((&address.id_provinc, address.civic, &address.street_name))
             {
@@ -704,8 +706,30 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             let (key, in_dgeq) =
                 match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys) {
                     Ok(matched) => matched,
-                    Err(reason) => {
+                    Err(reason) => 'unmatched: {
                         let Some(range) = address.expanded_range() else {
+                            // Missing in the RQA and kept by hand (see `AddressAction::Keep`): combined on the RQA
+                            // street of the other civic numbers, and reported to the RQA
+                            let kept = reason == Unmatched::NotInRqa
+                                && decisions
+                                    .get(&(
+                                        address.id_provinc.clone(),
+                                        address.civic,
+                                        address.street_name.clone(),
+                                    ))
+                                    .is_some_and(|d| d.action == Some(AddressAction::Keep));
+                            if kept {
+                                let key = keyed
+                                    .keys
+                                    .iter()
+                                    .find(|key| names_by_key.contains_key(*key))
+                                    .unwrap_or(&keyed.keys[0]);
+                                let base = base_keys.get(key).unwrap_or(key);
+                                break 'unmatched (
+                                    key.clone(),
+                                    only_simple(&dgeq, base, address.civic),
+                                );
+                            }
                             let mut feature = unmatched_feature(address, street_keys, reason);
                             // A range with civic letters or units, or too long, is not expanded
                             feature["properties"]["avertissement_plage"] =
@@ -715,7 +739,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                                     "suffixe_unite"
                                 }));
                             features.push(feature);
-                            continue;
+                            continue 'addresses;
                         };
                         let index = *range_index
                             .entry((&address.id_provinc, &address.street_name, range.start))
@@ -744,7 +768,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                             ))
                             .is_some_and(|d| d.action == Some(AddressAction::Keep));
                         if !ranges[index].add(address.civic, reason, in_dgeq, in_osm, kept) {
-                            continue;
+                            continue 'addresses;
                         }
                         // Kept by hand: combined on the RQA street of the other civic numbers
                         let key = keyed

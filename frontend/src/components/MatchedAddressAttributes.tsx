@@ -172,9 +172,11 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
     if (address.raison === 'civic_out_of_sequence') {
         return ['accept_out_of_sequence', 'ignore', 'postpone', 'report_mamh'];
     }
+    // Missing in the RQA: can be kept as a combined address, reported to the RQA
+    const keep: AddressAction[] = address.raison === 'not_in_rqa' ? ['keep'] : [];
     return address.unites_manquantes_rqa
-        ? ['ignore', 'postpone', 'report']
-        : ['ignore', 'postpone'];
+        ? [...keep, 'ignore', 'postpone', 'report']
+        : [...keep, 'ignore', 'postpone'];
 };
 
 /**
@@ -381,7 +383,28 @@ const MatchedAddressAttributes = ({
                 </p>
             )}
             {address.combinee && address.decision === 'keep' && (
-                <p>Conservée à la main dans une plage PR : absente du RQA, signalée au RQA</p>
+                <>
+                    <p>Conservée à la main : absente du RQA, signalée au RQA</p>
+                    <AddressDecisionMenu
+                        address={{
+                            source: 'pr',
+                            id_provinc: address.id_provinc,
+                            numero: address.numero,
+                            odonyme: address.odonyme_pr ?? address.odonyme,
+                        }}
+                        title="Adresse conservée"
+                        actions={['keep']}
+                        saved={savedDecision(address.decision, true, address.raison_decision)}
+                        onChange={(saved) =>
+                            onDecision({
+                                decision: saved?.action ?? null,
+                                signalee: saved?.report ?? false,
+                                raison_decision: saved?.reason ?? null,
+                            })
+                        }
+                        onError={onError}
+                    />
+                </>
             )}
             {address.combinee && combined.length === 1 && osmStatusText(address) && (
                 <p>OSM : {osmStatusText(address)}</p>

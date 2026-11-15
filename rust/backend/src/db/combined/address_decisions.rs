@@ -37,8 +37,9 @@ pub enum AddressAction {
     /// The OSM address (`accepted_osm_id`) of a combined address is on the right point, the point of its property
     /// registry unit is to correct in the corrected property registry of the Chaire Mobilité
     AcceptOsm,
-    /// A civic number of a property registry civic number range missing in the RQA kept as a combined address (see
-    /// `matched_addresses::RangeSummary`), reported to the RQA
+    /// A property registry address missing in the RQA kept as a combined address, reported to the RQA: a civic
+    /// number of a civic number range (see `matched_addresses::RangeSummary`), or an address the RQA lacks (see
+    /// `matched_addresses::Unmatched::NotInRqa`), e.g. seen on the imagery and added in OSM
     Keep,
     /// The RQA address (`accepted_rqa_id`) of a property registry address whose unit point is on the wrong lot (see
     /// `matched_addresses::Unmatched::PrOnOtherStreet`) is on the right point, the point of its unit is to correct in

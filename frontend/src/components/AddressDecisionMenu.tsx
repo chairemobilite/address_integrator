@@ -32,7 +32,7 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     suffix: 'Mettre dans le suffixe',
     accept_osm:
         'Point OSM correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
-    keep: 'Conservée dans une plage PR (absente du RQA, signalée au RQA)',
+    keep: 'Conserver et combiner (absente du RQA, signalée au RQA)',
     accept_rqa:
         'Point RQA correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
     accept_without_pr: 'Accepter et combiner, en ignorant le rôle foncier',
