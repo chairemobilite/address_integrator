@@ -1,9 +1,9 @@
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 
-use super::{NamedStreet, Status};
+use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
 use crate::db::openstreetmap::addresses_replace::replace_osm_addresses;
 use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
@@ -17,32 +17,32 @@ use crate::utils::street_names::parse_street;
 pub fn register(socket: &SocketRef) {
     socket.on(
         "osm.replace",
-        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(replace(&codes).await)).ok();
         },
     );
     socket.on(
         "osm.replaceAddresses",
-        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(replace_addresses(&codes).await))
                 .ok();
         },
     );
     socket.on(
         "osm.replaceInBounds",
-        async |Data(area): Data<OsmArea>, ack: AckSender| {
+        async |Payload(area): Payload<OsmArea>, ack: AckSender| {
             ack.send(&Status::from(replace_in_bounds(area).await)).ok();
         },
     );
     socket.on(
         "osm.streets",
-        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(streets(&codes).await)).ok();
         },
     );
     socket.on(
         "osm.namedStreets",
-        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<NamedStreet>, ack: AckSender| {
             let key = street_key(&street.name, street.municipality_code);
             ack.send(&Status::from(
                 get_osm_streets_by_key(street.municipality_code, &key).await,
@@ -50,9 +50,12 @@ pub fn register(socket: &SocketRef) {
             .ok();
         },
     );
-    socket.on("osm.street", async |Data(id): Data<i32>, ack: AckSender| {
-        ack.send(&Status::from(street(id).await)).ok();
-    });
+    socket.on(
+        "osm.street",
+        async |Payload(id): Payload<i32>, ack: AckSender| {
+            ack.send(&Status::from(street(id).await)).ok();
+        },
+    );
 }
 
 /// OSM streets of the municipalities as a GeoJSON FeatureCollection

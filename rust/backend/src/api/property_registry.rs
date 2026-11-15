@@ -1,7 +1,7 @@
 use anyhow::Context;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 
-use super::{NamedStreet, SelectedStreet, Status};
+use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::property_registry::street_addresses::{
     get_named_street_addresses_geojson, get_street_addresses_geojson,
 };
@@ -11,13 +11,13 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 pub fn register(socket: &SocketRef) {
     socket.on(
         "propertyRegistry.streetAddresses",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(street_addresses(street).await)).ok();
         },
     );
     socket.on(
         "propertyRegistry.namedStreetAddresses",
-        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<NamedStreet>, ack: AckSender| {
             ack.send(&Status::from(named_street_addresses(street).await))
                 .ok();
         },

@@ -1,7 +1,7 @@
 use anyhow::Context;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 
-use super::{SelectedStreet, Status};
+use super::{Payload, SelectedStreet, Status};
 use crate::db::rqa::reports::get_reports_geojson;
 use crate::db::rqa::street_addresses::get_street_addresses_geojson;
 
@@ -9,13 +9,13 @@ use crate::db::rqa::street_addresses::get_street_addresses_geojson;
 pub fn register(socket: &SocketRef) {
     socket.on(
         "rqa.streetAddresses",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(street_addresses(street).await)).ok();
         },
     );
     socket.on(
         "rqa.reportsGeojson",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(reports_geojson(code).await)).ok();
         },
     );

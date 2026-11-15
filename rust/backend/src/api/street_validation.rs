@@ -1,12 +1,12 @@
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use shared::types::CombinedStreet;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio::task::AbortHandle;
 
-use super::{SelectedStreet, Status};
+use super::{Payload, SelectedStreet, Status};
 use crate::cli::street_validation::combine_data_manager::{
     save_errored_street, save_ignored_street, save_missing_discriminator_street,
     BOUNDARY_IGNORE_REASON, DEFAULT_IGNORE_REASON,
@@ -167,14 +167,14 @@ pub struct ActionRequest {
 pub fn register(socket: &SocketRef) {
     socket.on(
         "combinedStreets.list",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(combined_streets(code).await)).ok();
         },
     );
 
     socket.on(
         "combinedStreets.addressCounts",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             let counts = get_address_counts(street.source, street.id).await;
             ack.send(&Status::from(counts)).ok();
         },
@@ -182,7 +182,7 @@ pub fn register(socket: &SocketRef) {
 
     socket.on(
         "combinedStreets.addressCountsByKey",
-        async |Data(street): Data<SourcedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SourcedStreet>, ack: AckSender| {
             let key = street_key(&street.name, street.municipality_code);
             let has = |source: &str| street.sources.iter().any(|other| other == source);
             ack.send(&Status::from(
@@ -194,13 +194,13 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "combinedStreets.linked",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_linked_streets(code).await)).ok();
         },
     );
     socket.on(
         "combinedStreets.setLanguage",
-        async |Data(street): Data<StreetLanguage>, ack: AckSender| {
+        async |Payload(street): Payload<StreetLanguage>, ack: AckSender| {
             ack.send(&Status::from(
                 set_street_language(street.id, &street.language).await,
             ))
@@ -209,7 +209,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "combinedStreets.resetCounts",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_reset_counts(code).await)).ok();
         },
     );
@@ -221,7 +221,7 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "combinedStreets.reset",
-        async move |Data(code): Data<i32>, ack: AckSender| {
+        async move |Payload(code): Payload<i32>, ack: AckSender| {
             shared.lock().await.take();
             ack.send(&Status::from(reset_municipality(code).await)).ok();
         },
@@ -230,7 +230,7 @@ pub fn register(socket: &SocketRef) {
     let (shared, tasks) = (session.clone(), running.clone());
     socket.on(
         "streetValidation.start",
-        async move |socket: SocketRef, Data(code): Data<i32>, ack: AckSender| {
+        async move |socket: SocketRef, Payload(code): Payload<i32>, ack: AckSender| {
             abort_other_municipality(&tasks, code);
             let progress = move |message: &str| {
                 socket.emit("streetValidation.progress", message).ok();
@@ -250,7 +250,7 @@ pub fn register(socket: &SocketRef) {
     let (shared, tasks) = (session.clone(), running);
     socket.on(
         "streetValidation.summary",
-        async move |Data(code): Data<i32>, ack: AckSender| {
+        async move |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(saved_summary(&shared, &tasks, code).await))
                 .ok();
         },
@@ -259,7 +259,7 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.street",
-        async move |Data(normalized): Data<String>, ack: AckSender| {
+        async move |Payload(normalized): Payload<String>, ack: AckSender| {
             let result = with_session(&shared, |s| s.street(&normalized)).await;
             ack.send(&Status::from(result)).ok();
         },
@@ -268,7 +268,7 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.search",
-        async move |Data(query): Data<String>, ack: AckSender| {
+        async move |Payload(query): Payload<String>, ack: AckSender| {
             let result = with_session(&shared, |s| Ok(s.search(&query))).await;
             ack.send(&Status::from(result)).ok();
         },
@@ -277,7 +277,7 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.qoNames",
-        async move |Data(normalized): Data<String>, ack: AckSender| {
+        async move |Payload(normalized): Payload<String>, ack: AckSender| {
             let result = with_session(&shared, |s| Ok(s.qo_names(&normalized))).await;
             ack.send(&Status::from(result)).ok();
         },
@@ -285,7 +285,7 @@ pub fn register(socket: &SocketRef) {
 
     socket.on(
         "streetValidation.formerMunicipalities",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_former_municipalities(code).await))
                 .ok();
         },
@@ -303,7 +303,7 @@ pub fn register(socket: &SocketRef) {
     let shared = session;
     socket.on(
         "streetValidation.action",
-        async move |Data(request): Data<ActionRequest>, ack: AckSender| {
+        async move |Payload(request): Payload<ActionRequest>, ack: AckSender| {
             ack.send(&Status::from(apply_action(&shared, request).await))
                 .ok();
         },

@@ -1,7 +1,7 @@
 use serde::Deserialize;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 
-use super::{MapView, Status};
+use super::{MapView, Payload, Status};
 use crate::db::combined::address_decisions::{
     decide_address, delete_address_decision, AddressAction, DecidedAddress,
 };
@@ -45,7 +45,7 @@ struct Decision {
 pub fn register(socket: &SocketRef) {
     socket.on(
         "addresses.doubtful",
-        async |Data(municipality_code): Data<i32>, ack: AckSender| {
+        async |Payload(municipality_code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(
                 get_doubtful_addresses(municipality_code).await,
             ))
@@ -54,7 +54,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.related",
-        async |Data(unit): Data<PrUnit>, ack: AckSender| {
+        async |Payload(unit): Payload<PrUnit>, ack: AckSender| {
             let related =
                 get_related_addresses(unit.municipality_code, &unit.id_provinc, &unit.street_name)
                     .await;
@@ -63,7 +63,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.matchedAttributes",
-        async |Data(address): Data<MatchedAddress>, ack: AckSender| {
+        async |Payload(address): Payload<MatchedAddress>, ack: AckSender| {
             ack.send(&Status::from(
                 get_matched_address_attributes(&address).await,
             ))
@@ -72,7 +72,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.decide",
-        async |Data(decision): Data<Decision>, ack: AckSender| {
+        async |Payload(decision): Payload<Decision>, ack: AckSender| {
             let result = decide_address(
                 &decision.address,
                 decision.action,
@@ -86,28 +86,28 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.prReportsGeojson",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_pr_reports_geojson(code).await))
                 .ok();
         },
     );
     socket.on(
         "addresses.mamhReportsGeojson",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_mamh_reports_geojson(code).await))
                 .ok();
         },
     );
     socket.on(
         "addresses.undoDecision",
-        async |Data(address): Data<DecidedAddress>, ack: AckSender| {
+        async |Payload(address): Payload<DecidedAddress>, ack: AckSender| {
             ack.send(&Status::from(delete_address_decision(&address).await))
                 .ok();
         },
     );
     socket.on(
         "addresses.matched",
-        async |Data(view): Data<MapView>, ack: AckSender| {
+        async |Payload(view): Payload<MapView>, ack: AckSender| {
             let matched = if view.zoom < MIN_MATCHED_ADDRESSES_ZOOM {
                 Err(anyhow::anyhow!("Zoom below {MIN_MATCHED_ADDRESSES_ZOOM}"))
             } else {
@@ -118,7 +118,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.matchedInMunicipality",
-        async |Data(municipality_code): Data<i32>, ack: AckSender| {
+        async |Payload(municipality_code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(
                 get_municipality_addresses_geojson(municipality_code).await,
             ))
@@ -127,7 +127,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.toValidate",
-        async |Data(municipality_code): Data<i32>, ack: AckSender| {
+        async |Payload(municipality_code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(
                 get_addresses_to_validate(municipality_code).await,
             ))
@@ -136,7 +136,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.osmPoints",
-        async |Data(view): Data<MapView>, ack: AckSender| {
+        async |Payload(view): Payload<MapView>, ack: AckSender| {
             let points = if view.zoom < MIN_MATCHED_ADDRESSES_ZOOM {
                 Err(anyhow::anyhow!("Zoom below {MIN_MATCHED_ADDRESSES_ZOOM}"))
             } else {

@@ -12,8 +12,15 @@ use axum::http::{header::ORIGIN, StatusCode};
 use axum::middleware::{from_fn, Next};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use serde::{Deserialize, Serialize};
-use socketioxide::{extract::SocketRef, SocketIo};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use socketioxide::{
+    adapter::Adapter,
+    extract::{AckSender, Data, Event, SocketRef},
+    handler::{FromMessageParts, Value},
+    socket::Socket,
+    SocketIo,
+};
+use std::sync::Arc;
 use url::{Host, Url};
 
 use crate::db::rqrr::osm_mismatch_reason::StreetSource;
@@ -90,6 +97,48 @@ async fn require_local_origin(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
+/// Argument of a socket event, as the `Data` extractor of socketioxide. A handler is not called when its argument
+/// cannot be read (missing, or not of the expected type), and Socket.IO then sends nothing: the error is
+/// acknowledged here, the interface waiting for the acknowledgement of every event.
+pub struct Payload<T>(pub T);
+
+impl<T, A> FromMessageParts<A> for Payload<T>
+where
+    T: DeserializeOwned,
+    A: Adapter,
+{
+    type Error = <Data<T> as FromMessageParts<A>>::Error;
+
+    fn from_message_parts(
+        socket: &Arc<Socket<A>>,
+        value: &mut Value,
+        ack_id: &Option<i64>,
+    ) -> Result<Self, Self::Error> {
+        Data::from_message_parts(socket, value, ack_id)
+            .map(|Data(argument)| Payload(argument))
+            .inspect_err(|error| {
+                tracing::error!("Invalid argument of a socket event: {error}");
+                let Ok(ack) = AckSender::from_message_parts(socket, value, ack_id);
+                ack.send(&Status::<()>::Error {
+                    error: format!("Invalid argument of the event: {error}"),
+                })
+                .ok();
+            })
+    }
+}
+
+/// Reply an error to an event without handler. Socket.IO ignores it otherwise, and the interface, which waits for
+/// the acknowledgement of every event, would wait forever: it happens when the interface is more recent than the
+/// running api-server (an event added since it was started).
+async fn unknown_event(Event(event): Event, ack: AckSender) {
+    ack.send(&Status::<()>::Error {
+        error: format!(
+            "Unknown event `{event}`: the api-server may be older than the interface, restart it"
+        ),
+    })
+    .ok();
+}
+
 /// Socket.IO server used by the validation web interface (`frontend/`), for the pages served from this
 /// computer only (see `require_local_origin`).
 /// Each socket event replies through its acknowledgement callback with a `Status`.
@@ -104,6 +153,7 @@ pub fn router() -> Router {
         rqa::register(&socket);
         rqrr::register(&socket);
         street_validation::register(&socket);
+        socket.on_fallback(unknown_event);
     });
     Router::new()
         .layer(layer)

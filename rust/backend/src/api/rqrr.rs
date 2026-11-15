@@ -1,10 +1,10 @@
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 use std::collections::BTreeSet;
 
-use super::{NamedStreet, SelectedStreet, Status};
+use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::rqrr::ignored_differences::{is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
 use crate::db::rqrr::osm_mismatch_reason::{
@@ -28,65 +28,65 @@ use crate::utils::street_names::parse_street;
 pub fn register(socket: &SocketRef) {
     socket.on(
         "rqrr.roadSegments",
-        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(road_segments(&codes).await)).ok();
         },
     );
     socket.on(
         "rqrr.roadSegment",
-        async |Data(id): Data<i32>, ack: AckSender| {
+        async |Payload(id): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(road_segment(id).await)).ok();
         },
     );
     socket.on(
         "rqrr.streetNames",
-        async |Data(search): Data<StreetNameSearch>, ack: AckSender| {
+        async |Payload(search): Payload<StreetNameSearch>, ack: AckSender| {
             ack.send(&Status::from(street_names(search).await)).ok();
         },
     );
     socket.on(
         "rqrr.streetSections",
-        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<NamedStreet>, ack: AckSender| {
             let sections = street_sections(street).await;
             ack.send(&Status::from(sections)).ok();
         },
     );
     socket.on(
         "rqrr.osmEndpointGaps",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(osm_endpoint_gaps(street).await))
                 .ok();
         },
     );
     socket.on(
         "rqrr.osmMismatches",
-        async |Data(codes): Data<Vec<i32>>, ack: AckSender| {
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
             ack.send(&Status::from(osm_mismatches(&codes).await)).ok();
         },
     );
     socket.on(
         "rqrr.mismatchedStreets",
-        async |Data(street): Data<NamedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<NamedStreet>, ack: AckSender| {
             ack.send(&Status::from(mismatched_streets(street).await))
                 .ok();
         },
     );
     socket.on(
         "rqrr.osmMismatch",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(osm_mismatch(street).await)).ok();
         },
     );
     socket.on(
         "rqrr.ignoredDifference",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(is_ignored(street.source, street.id).await))
                 .ok();
         },
     );
     socket.on(
         "rqrr.setDifferenceIgnored",
-        async |Data(change): Data<IgnoredDifference>, ack: AckSender| {
+        async |Payload(change): Payload<IgnoredDifference>, ack: AckSender| {
             ack.send(&Status::from(
                 set_ignored(change.source, change.id, change.ignored).await,
             ))
@@ -95,14 +95,14 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "rqrr.report",
-        async |Data(street): Data<SelectedStreet>, ack: AckSender| {
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(get_report(street.source, street.id).await))
                 .ok();
         },
     );
     socket.on(
         "rqrr.setReport",
-        async |Data(change): Data<ReportChange>, ack: AckSender| {
+        async |Payload(change): Payload<ReportChange>, ack: AckSender| {
             ack.send(&Status::from(
                 set_report(change.source, change.id, change.report).await,
             ))
@@ -111,14 +111,14 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "rqrr.reportedNames",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_reported_rqrr_names(code).await))
                 .ok();
         },
     );
     socket.on(
         "rqrr.reportsGeojson",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(reports_geojson(code).await)).ok();
         },
     );

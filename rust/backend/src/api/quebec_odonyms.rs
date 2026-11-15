@@ -1,8 +1,8 @@
 use anyhow::Context;
 use serde::Deserialize;
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 
-use super::Status;
+use super::{Payload, Status};
 use crate::db::quebec_odonyms::reported_differences::{
     delete_report, get_reports, get_reports_geojson, set_report, QoReport,
 };
@@ -20,13 +20,13 @@ struct ReportChange {
 pub fn register(socket: &SocketRef) {
     socket.on(
         "quebecOdonyms.reports",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_reports(code).await)).ok();
         },
     );
     socket.on(
         "quebecOdonyms.setReport",
-        async |Data(change): Data<ReportChange>, ack: AckSender| {
+        async |Payload(change): Payload<ReportChange>, ack: AckSender| {
             let result = match change.report {
                 Some(report) => set_report(change.municipality_code, report).await,
                 None => delete_report(change.municipality_code, &change.odonym).await,
@@ -36,7 +36,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "quebecOdonyms.reportsGeojson",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(reports_geojson(code).await)).ok();
         },
     );

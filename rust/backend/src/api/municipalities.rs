@@ -1,7 +1,7 @@
 use anyhow::{ensure, Context};
-use socketioxide::extract::{AckSender, Data, SocketRef};
+use socketioxide::extract::{AckSender, SocketRef};
 
-use super::{MapView, Status};
+use super::{MapView, Payload, Status};
 use crate::db::quebec_municipalities::queries::{
     get_bilingual_territory_names, get_municipalities_in_bounds_geojson,
     get_municipality_boundary_geojson, get_municipality_by_code, search_municipalities,
@@ -16,26 +16,26 @@ pub const MIN_IN_BOUNDS_ZOOM: f64 = 8.0;
 pub fn register(socket: &SocketRef) {
     socket.on(
         "municipalities.search",
-        async |Data(query): Data<String>, ack: AckSender| {
+        async |Payload(query): Payload<String>, ack: AckSender| {
             ack.send(&Status::from(search(&query).await)).ok();
         },
     );
     socket.on(
         "municipalities.boundary",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(boundary(code).await)).ok();
         },
     );
     socket.on(
         "municipalities.bilingual",
-        async |Data(code): Data<i32>, ack: AckSender| {
+        async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_bilingual_territory_names(code).await))
                 .ok();
         },
     );
     socket.on(
         "municipalities.inBounds",
-        async |Data(view): Data<MapView>, ack: AckSender| {
+        async |Payload(view): Payload<MapView>, ack: AckSender| {
             ack.send(&Status::from(in_bounds(view).await)).ok();
         },
     );
