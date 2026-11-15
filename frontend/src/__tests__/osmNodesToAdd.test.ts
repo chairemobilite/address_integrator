@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Feature, GeoJsonProperties } from 'geojson';
 
+import { distance } from '@turf/turf';
+
 import { osmNodesToAdd } from '../components/osmNodesToAdd.js';
 
 /** Combined address at (-61.5, 47.6), or at these coordinates, not in OSM, to add as a node, with these properties
@@ -32,7 +34,6 @@ const NONE_SKIPPED = {
     sans_code_postal: 0,
     plusieurs_codes_postaux: 0,
     plusieurs_points: 0,
-    point_partage: 0,
     liste_trop_longue: 0,
 };
 
@@ -98,33 +99,19 @@ describe('osmNodesToAdd', () => {
         );
     });
 
-    // Distinct civic numbers on the same point: one node with their housenumbers, unless their other tags differ
+    // Distinct civic numbers on the same point, with the same other tags: one node with their housenumbers
     test.each([
         {
             description: 'civic number and suffix',
             others: [{ suffixe: 'A' }],
-            housenumbers: ['50;50A'],
-            skipped: 0,
+            housenumbers: '50;50A',
         },
         {
             description: 'several civic numbers, in numeric order',
             others: [{ numero: 100 }, { numero: 6 }, { numero: 52 }],
-            housenumbers: ['6;50;52;100'],
-            skipped: 0,
+            housenumbers: '6;50;52;100',
         },
-        {
-            description: 'units of one of them',
-            others: [{ suffixe: 'A', unites: '1, 2' }],
-            housenumbers: [],
-            skipped: 2,
-        },
-        {
-            description: 'another street',
-            others: [{ numero: 12, rue: 'Chemin Secondaire' }],
-            housenumbers: [],
-            skipped: 2,
-        },
-    ])('same point, $description', ({ others, housenumbers, skipped: count }) => {
+    ])('same point, $description', ({ others, housenumbers }) => {
         const { nodes, skipped } = osmNodesToAdd(
             {
                 type: 'FeatureCollection',
@@ -132,13 +119,54 @@ describe('osmNodesToAdd', () => {
             },
             true
         );
-        expect(nodes.features.map((node) => node.properties?.['addr:housenumber'])).toEqual(
-            housenumbers
+        expect(nodes.features.map((node) => node.properties?.['addr:housenumber'])).toEqual([
+            housenumbers,
+        ]);
+        expect(nodes.features[0].geometry.coordinates).toEqual([-61.5, 47.6]);
+        expect(skipped).toEqual(NONE_SKIPPED);
+    });
+
+    // Distinct civic numbers on the same point, with other tags: a node each, 1 m apart from west to east, centred
+    // on the point
+    test.each([
+        {
+            description: 'units of one of them',
+            other: { suffixe: 'B' },
+            first: { unites: '1' },
+            expected: [
+                { 'addr:housenumber': '50', 'addr:unit': '1' },
+                { 'addr:housenumber': '50B' },
+            ],
+        },
+        {
+            description: 'another street',
+            other: { numero: 12, rue: 'Chemin Secondaire' },
+            first: {},
+            expected: [
+                { 'addr:housenumber': '12', 'addr:street': 'Chemin Secondaire' },
+                { 'addr:housenumber': '50', 'addr:street': 'Chemin Principal' },
+            ],
+        },
+    ])('same point, $description: two nodes', ({ other, first, expected }) => {
+        const point = [-61.5, 47.6];
+        const { nodes, skipped } = osmNodesToAdd(
+            { type: 'FeatureCollection', features: [address(other), address(first)] },
+            true
         );
-        expect(nodes.features.map((node) => node.geometry.coordinates)).toEqual(
-            housenumbers.map(() => [-61.5, 47.6])
-        );
-        expect(skipped).toEqual({ ...NONE_SKIPPED, point_partage: count });
+        expect(nodes.features).toHaveLength(2);
+        nodes.features.forEach((node, index) => {
+            expect(node.properties).toMatchObject(expected[index]);
+            // The units of a civic number are not on the node of the other one
+            expect(node.properties?.['addr:unit']).toBe(
+                (expected[index] as Record<string, string>)['addr:unit']
+            );
+        });
+        const [west, east] = nodes.features;
+        expect(distance(west, east, { units: 'meters' })).toBeCloseTo(1, 2);
+        expect(distance(west, point, { units: 'meters' })).toBeCloseTo(0.5, 2);
+        expect(west.geometry.coordinates[0]).toBeLessThan(east.geometry.coordinates[0]);
+        expect(west.geometry.coordinates[1]).toBeCloseTo(point[1], 9);
+        expect(skipped).toEqual(NONE_SKIPPED);
     });
 
     // Civic numbers of 4 digits on the same point: 51 make a list of 254 characters with their semicolons, the

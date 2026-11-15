@@ -1,4 +1,4 @@
-import { distance } from '@turf/turf';
+import { destination, distance } from '@turf/turf';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 
 /** Largest distance, in metres, between the points of the same address to add a single node, as the tolerance of
@@ -10,20 +10,23 @@ const MAX_SAME_POINT_M = 3;
  * its civic numbers being added by hand (a large complex, often with several entrances or buildings) */
 const MAX_TAG_LENGTH = 255;
 
+/** Distance, in metres, between the nodes of a point whose civic numbers cannot go on one node (see `nodesOfPoint`),
+ * on a line from west to east centred on the point: chosen by us, far enough to select each node in iD and for the
+ * OSM validators not to report duplicates, the nodes staying within `MAX_SAME_POINT_M` of the point */
+const NODE_SPACING_M = 1;
+
 /** Whether the copies for iD include `addr:postcode`; without it, the postal codes neither are copied nor leave
  * addresses out. TODO: copy them once Canada Post confirms that the RQA postal codes can go in OSM (see also
  * `CHECK_POSTCODES` in matched_addresses/osm.rs). */
 export const COPY_POSTCODES = false;
 
 /** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous, it is on
- * several points (property registry units with the same address farther than `MAX_SAME_POINT_M`), or it shares its
- * point with other civic numbers which cannot go on one node (see `mergeNodes`): their other tags differ, or
- * their list is longer than `MAX_TAG_LENGTH` */
+ * several points (property registry units with the same address farther than `MAX_SAME_POINT_M`), or the list of
+ * the civic numbers of its point is longer than `MAX_TAG_LENGTH` (see `nodesOfPoint`) */
 export type SkippedReason =
     | 'sans_code_postal'
     | 'plusieurs_codes_postaux'
     | 'plusieurs_points'
-    | 'point_partage'
     | 'liste_trop_longue';
 
 /** Address nodes to add in OSM, see `osmNodesToAdd` */
@@ -53,31 +56,56 @@ export const addrCity = (cities: string[]): string | undefined =>
     cities.length === 2 ? cities[1] : cities[0];
 
 /**
- * Single node of the distinct civic numbers combined on the same point (the property registry has one point for
- * them, e.g. 1062 and 1062A, or the civic numbers of a range): their housenumbers in one `addr:housenumber`,
- * separated by semicolons in numeric order (`1062;1062A`). They are moved by hand on their own doors in OSM later,
- * when the building has several.
+ * Nodes of the distinct civic numbers combined on the same point (the property registry has one point for them,
+ * e.g. 1062 and 1062A, or the civic numbers of a range). Those with the same other tags go on one node, their
+ * housenumbers in one `addr:housenumber`, separated by semicolons in numeric order (`1062;1062A`): they are moved
+ * by hand on their own doors in OSM later, when the building has several. Those with other tags (units, which
+ * would then apply to every civic number of the node, or another street) have their own node: 795 with its unit 1
+ * and 795B are two nodes. Several nodes are `NODE_SPACING_M` apart, on a line from west to east centred on the
+ * point, in the order of their housenumbers.
  * @param nodes Nodes on the same point, more than one
- * @returns The node, or why there is none: `point_partage` when they do not have the same other tags (another
- * street, units, which would then apply to every civic number), `liste_trop_longue` when the list is longer than
- * `MAX_TAG_LENGTH`
+ * @returns The nodes, and the number of civic numbers left out, their list being longer than `MAX_TAG_LENGTH`
  */
-const mergeNodes = (nodes: Feature<Point>[]): Feature<Point> | SkippedReason => {
-    const otherTags = (node: Feature<Point>) =>
-        JSON.stringify({ ...node.properties, 'addr:housenumber': undefined });
-    if (nodes.some((node) => otherTags(node) !== otherTags(nodes[0]))) {
-        return 'point_partage';
+const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooLong: number } => {
+    const housenumber = (node: Feature<Point>) => String(node.properties?.['addr:housenumber']);
+    const byOtherTags = new Map<string, Feature<Point>[]>();
+    for (const node of nodes) {
+        const key = JSON.stringify({ ...node.properties, 'addr:housenumber': undefined });
+        byOtherTags.set(key, [...(byOtherTags.get(key) ?? []), node]);
     }
-    const housenumbers = nodes
-        .map((node) => String(node.properties?.['addr:housenumber']))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-        .join(';');
-    if (housenumbers.length > MAX_TAG_LENGTH) {
-        return 'liste_trop_longue';
+    const merged: Feature<Point>[] = [];
+    let tooLong = 0;
+    for (const same of byOtherTags.values()) {
+        const housenumbers = same
+            .map(housenumber)
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+            .join(';');
+        if (housenumbers.length > MAX_TAG_LENGTH) {
+            tooLong += same.length;
+        } else {
+            merged.push({
+                ...same[0],
+                properties: { ...same[0].properties, 'addr:housenumber': housenumbers },
+            });
+        }
     }
+    if (merged.length < 2) {
+        return { merged, tooLong };
+    }
+    merged.sort((a, b) =>
+        housenumber(a).localeCompare(housenumber(b), undefined, { numeric: true })
+    );
     return {
-        ...nodes[0],
-        properties: { ...nodes[0].properties, 'addr:housenumber': housenumbers },
+        merged: merged.map((node, index) => ({
+            ...node,
+            geometry: destination(
+                node.geometry.coordinates,
+                (index - (merged.length - 1) / 2) * NODE_SPACING_M,
+                90,
+                { units: 'meters' }
+            ).geometry,
+        })),
+        tooLong,
     };
 };
 
@@ -87,8 +115,8 @@ const mergeNodes = (nodes: Feature<Point>[]): Feature<Point> | SkippedReason => 
  * entrance in iD), on a complete combined street. With the postal codes, an address without a single RQA postal
  * code is left out, the whole address being required in OSM. An address of several property registry units (e.g. the units of a lot)
  * is added once when they are on the same point, and left out otherwise. Its units go in `addr:unit`, separated
- * by semicolons. Distinct civic numbers on the same point go on a single node (see `mergeNodes`), and are left
- * out when they cannot.
+ * by semicolons. Distinct civic numbers on the same point go on a single node when their other tags are the same,
+ * else on nodes side by side (see `nodesOfPoint`).
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
  * @param withPostcode Whether to add `addr:postcode` (see `COPY_POSTCODES`)
  * @returns The nodes and the numbers of addresses left out
@@ -101,7 +129,6 @@ export const osmNodesToAdd = (
         sans_code_postal: 0,
         plusieurs_codes_postaux: 0,
         plusieurs_points: 0,
-        point_partage: 0,
         liste_trop_longue: 0,
     };
     // Points of each address, by its tags
@@ -156,12 +183,10 @@ export const osmNodesToAdd = (
     }
     const features: Feature<Point>[] = [];
     for (const nodes of byPoint.values()) {
-        const node = nodes.length === 1 ? nodes[0] : mergeNodes(nodes);
-        if (typeof node === 'string') {
-            skipped[node] += nodes.length;
-        } else {
-            features.push(node);
-        }
+        const { merged, tooLong } =
+            nodes.length === 1 ? { merged: nodes, tooLong: 0 } : nodesOfPoint(nodes);
+        features.push(...merged);
+        skipped.liste_trop_longue += tooLong;
     }
     return { nodes: { type: 'FeatureCollection', features }, skipped };
 };

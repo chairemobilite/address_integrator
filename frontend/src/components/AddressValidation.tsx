@@ -130,7 +130,6 @@ const AddressValidation = ({
                 `${nodes.features.length} adresses copiées ; sans code postal : ${skipped.sans_code_postal}, ` +
                 `plusieurs codes postaux : ${skipped.plusieurs_codes_postaux}, ` +
                 `sur plusieurs points : ${skipped.plusieurs_points}, ` +
-                `même point, autres étiquettes différentes : ${skipped.point_partage}, ` +
                 `liste de numéros de plus de 255 caractères, à ajouter à la main : ${skipped.liste_trop_longue}`,
         };
     };
