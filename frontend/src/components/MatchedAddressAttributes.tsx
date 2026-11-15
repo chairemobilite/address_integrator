@@ -167,6 +167,13 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
 };
 
 /**
+ * Label of an address: its civic number with its civic suffix (1062A), its units or its range (see `etiquette`)
+ * @param address Address of the address validation
+ * @returns Its label, its civic number without one
+ */
+const label = (address: MatchedAddress): string => address.etiquette ?? String(address.numero);
+
+/**
  * Whether the OSM address of a combined address farther than the tolerance of its point can be accepted (see
  * `AddressAction::AcceptOsm`): it can be the right point, the property registry point being then wrong
  * @param address Address of the address validation
@@ -237,8 +244,11 @@ const MatchedAddressAttributes = ({
                 row.source === 'rqa' && rowValue(row, 'numero_municipal') === String(address.numero)
         )
         .map((row) => rowValue(row, 'identifiant_unique_adresse'))[0];
-    const combined = combinedOnPoint(address, samePoint);
-    const civics = combined.map(({ numero }) => numero).sort((a, b) => a - b);
+    // By civic number then label: a civic suffix is a distinct address (1062, 1062A)
+    const combined = combinedOnPoint(address, samePoint).sort(
+        (a, b) => a.numero - b.numero || label(a).localeCompare(label(b))
+    );
+    const civics = combined.map(label);
     // The other addresses on the point not in the title, e.g. a property registry range not combined
     const others = samePoint.filter((other) => !combined.includes(other));
     const unitSources = sourcesByUnit(sources?.rows ?? []);
@@ -322,14 +332,12 @@ const MatchedAddressAttributes = ({
             {/* Each combined address on the point has its own OSM status */}
             {address.combinee && combined.length > 1 && (
                 <ul className="osm-statuses">
-                    {[...combined]
-                        .sort((a, b) => a.numero - b.numero)
-                        .map((other) => (
-                            <li key={`${other.id_provinc} ${other.numero}`}>
-                                OSM {other.numero} : {osmStatusText(other)}
-                                {canAcceptOsm(other) && acceptOsmMenu(other)}
-                            </li>
-                        ))}
+                    {combined.map((other) => (
+                        <li key={`${other.id_provinc} ${label(other)}`}>
+                            OSM {label(other)} : {osmStatusText(other)}
+                            {canAcceptOsm(other) && acceptOsmMenu(other)}
+                        </li>
+                    ))}
                 </ul>
             )}
             {address.combinee && !address.id_provinc && address.identifiant_unique_adresse && (

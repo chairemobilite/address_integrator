@@ -34,7 +34,16 @@ pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) to_validate: ToValidate,
     /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
     pub(in crate::db::combined) keys_by_unit: KeysByUnit,
+    /// Civic suffixes making distinct addresses (see `separate_suffixes`), each with its point when it is not the
+    /// one of its civic number
+    pub(in crate::db::combined) suffixes: RqaSuffixes,
 }
+
+/// Civic suffixes of the RQA addresses making distinct addresses (see `separate_suffixes`), each with its
+/// (longitude, latitude) when it is not the point of its civic number (see `RqaPoints`), by street key and civic
+/// number
+pub(in crate::db::combined) type RqaSuffixes =
+    HashMap<(String, i32), Vec<(String, Option<(f64, f64)>)>>;
 
 /// RQA street keys by (assessment unit matricule, civic number)
 pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
@@ -109,17 +118,19 @@ pub(super) fn sort_units(units: &mut Vec<String>) {
 }
 
 /// Current RQA addresses of the municipality with the civic numbers, except the ignored ones, simple when without
-/// civic suffix (the units of a building are combined)
+/// civic suffix (the units of a building are combined) or when their civic suffix makes a distinct address (see
+/// `separate_suffixes`)
 pub(in crate::db::combined) async fn rqa_addresses(
     code: i32,
     civics: &[i32],
 ) -> Result<RqaAddresses> {
-    // Ordered for the point of each address (see `RqaPoints`), the first one being kept.
+    // Ordered for the point of each address (see `RqaPoints`), the first one being kept: an address without civic
+    // suffix before those with one.
     // `IN (SELECT unnest(...))` is a hashed semi-join: `= ANY($2)` reads the whole array (hundreds of
     // thousands of civic numbers in a city) for each row once the prepared statement has a generic plan
     let rows = sqlx::query(&format!(
         "SELECT {name} AS name, numero_municipal AS civic, {unit} AS unit, \
-         {suffix} IS NULL AS simple, \
+         {suffix} AS suffix, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
@@ -127,7 +138,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
          FROM {table} a {section} WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
          AND {decision} <> 'ignore' \
-         ORDER BY {unit} IS NOT NULL, identifiant_unique_adresse",
+         ORDER BY {suffix} IS NOT NULL, {unit} IS NOT NULL, identifiant_unique_adresse",
         name = rqa_section_name_sql("a"),
         section = rqa_section_join_sql("a", "$1"),
         unit = unit_sql("a"),
@@ -186,12 +197,45 @@ pub(in crate::db::combined) async fn rqa_addresses(
             points.entry(key).or_insert((lon, lat));
         }
     }
-    let addresses = rows
+    let suffix_rows: Vec<(String, i32, Option<String>, bool)> = rows
         .iter()
-        .map(|r| KeyedAddress {
-            keys: vec![key_of(r)],
-            civic: r.get("civic"),
-            simple: r.get("simple"),
+        .map(|r| {
+            let unit: Option<String> = r.get("unit");
+            (key_of(r), r.get("civic"), r.get("suffix"), unit.is_some())
+        })
+        .collect();
+    let separate = separate_suffixes(
+        suffix_rows
+            .iter()
+            .map(|(key, civic, suffix, unit)| (key.as_str(), *civic, suffix.as_deref(), *unit)),
+    );
+    let mut suffixes = RqaSuffixes::new();
+    for (r, (key, civic, suffix, unit)) in rows.iter().zip(&suffix_rows) {
+        if !is_separate_suffix(&separate, key, *civic, suffix.as_deref(), *unit) {
+            continue;
+        }
+        let suffix = suffix.as_deref().unwrap_or_default().to_ascii_uppercase();
+        let civic_suffixes = suffixes.entry((key.clone(), *civic)).or_default();
+        if civic_suffixes.iter().any(|(other, _)| *other == suffix) {
+            continue;
+        }
+        let lon_lat: (Option<f64>, Option<f64>) = (r.get("lon"), r.get("lat"));
+        let own_point = lon_lat
+            .0
+            .zip(lon_lat.1)
+            .filter(|point| points.get(&(key.clone(), *civic)) != Some(point));
+        civic_suffixes.push((suffix, own_point));
+    }
+    suffixes
+        .values_mut()
+        .for_each(|civic_suffixes| civic_suffixes.sort_by(|a, b| a.0.cmp(&b.0)));
+    let addresses = suffix_rows
+        .iter()
+        .map(|(key, civic, suffix, unit)| KeyedAddress {
+            keys: vec![key.clone()],
+            civic: *civic,
+            simple: suffix.is_none()
+                || is_separate_suffix(&separate, key, *civic, suffix.as_deref(), *unit),
         })
         .collect();
     units.values_mut().for_each(sort_units);
@@ -208,6 +252,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         postal_codes,
         to_validate,
         keys_by_unit,
+        suffixes,
     })
 }
 

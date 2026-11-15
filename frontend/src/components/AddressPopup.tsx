@@ -116,7 +116,7 @@ const AddressPopup = ({
         >
             <strong>
                 {address.source === 'matched' || address.source === 'unmatched'
-                    ? `${properties.numero} ${properties.rue ?? properties.odonyme}`
+                    ? `${properties.etiquette ?? properties.numero} ${properties.rue ?? properties.odonyme}`
                     : TITLES[address.source]}
             </strong>
             <table>

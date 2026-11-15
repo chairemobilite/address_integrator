@@ -85,6 +85,67 @@ fn only_simple(index: &SimpleIndex, key: &str, civic: i32) -> bool {
     index.get(&(key.to_string(), civic)) == Some(&true)
 }
 
+/// Civic suffixes of a source which make distinct addresses (see `separate_suffixes`), uppercase and sorted, by
+/// street key and civic number
+pub(super) type Suffixes = HashMap<(String, i32), Vec<String>>;
+
+/// Civic suffixes of the addresses of a source which make distinct addresses combined automatically: a single
+/// letter (1062A), without unit, at a civic number which also has an address without civic suffix on the street
+/// (1062). Each one is an address of its own, like another civic number. The other civic suffixes (a fraction, a
+/// letter with a unit, a letter whose civic number has no address without suffix) are validated by hand.
+///
+/// * `rows` - Street key, civic number, civic suffix and whether it has a unit, of each address of the source
+pub(super) fn separate_suffixes<'a>(
+    rows: impl Iterator<Item = (&'a str, i32, Option<&'a str>, bool)>,
+) -> Suffixes {
+    let mut without_suffix: HashSet<(&str, i32)> = HashSet::new();
+    let mut letters: Vec<(&str, i32, String)> = Vec::new();
+    for (key, civic, suffix, has_unit) in rows {
+        match suffix {
+            None => {
+                without_suffix.insert((key, civic));
+            }
+            Some(suffix) if !has_unit && suffix.len() == 1 => {
+                if suffix.chars().all(|letter| letter.is_ascii_alphabetic()) {
+                    letters.push((key, civic, suffix.to_ascii_uppercase()));
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    let mut suffixes = Suffixes::new();
+    for (key, civic, suffix) in letters {
+        if without_suffix.contains(&(key, civic)) {
+            suffixes
+                .entry((key.to_string(), civic))
+                .or_default()
+                .push(suffix);
+        }
+    }
+    for letters in suffixes.values_mut() {
+        letters.sort();
+        letters.dedup();
+    }
+    suffixes
+}
+
+/// Whether the address of a source with this civic suffix and unit is one of the distinct addresses of `suffixes`
+/// (see `separate_suffixes`)
+pub(super) fn is_separate_suffix(
+    suffixes: &Suffixes,
+    key: &str,
+    civic: i32,
+    suffix: Option<&str>,
+    has_unit: bool,
+) -> bool {
+    !has_unit
+        && suffix.is_some_and(|suffix| {
+            suffixes
+                .get(&(key.to_string(), civic))
+                .is_some_and(|letters| letters.contains(&suffix.to_ascii_uppercase()))
+        })
+}
+
 /// Why a property registry address, or a RQA address (`NotInPr`), is not combined
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -435,6 +496,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             postal_codes,
             to_validate: rqa_to_validate,
             keys_by_unit,
+            suffixes: rqa_suffixes,
         } = rqa_addresses(code, &civics).await?;
         let rqa_index = simple_index(&rqa);
         let farther_homonyms = farther_homonym_keys(
@@ -464,11 +526,8 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
         }
         let (corrected, complete) = combined_names(code, &rqa_names).await?;
-        let (pr_index, rqa, dgeq) = (
-            simple_index(&pr),
-            rqa_index,
-            simple_index(&dgeq_addresses(code, &civics).await?),
-        );
+        let (dgeq, dgeq_suffixes) = dgeq_addresses(code, &civics).await?;
+        let (pr_index, rqa, dgeq) = (simple_index(&pr), rqa_index, simple_index(&dgeq));
         // With the civic numbers of the RQA addresses without property registry address, ignored automatically
         // when not in OSM (see `rqa_without_pr`)
         let osm_civics: Vec<i32> = civics
@@ -899,6 +958,75 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "geometry": { "type": "Point", "coordinates": [lon, lat] },
                 }));
             }
+            // A civic suffix is a distinct combined address (see `separate_suffixes`): on the point of the unit
+            // when its RQA point is the one of its civic number, else on its own RQA point. Its OSM address is the
+            // one with its suffix in the housenumber (see `OsmIndex::by_suffix`), within `MAX_OSM_DISTANCE_M`.
+            for (suffix, own_point) in rqa_suffixes
+                .get(&(key.clone(), address.civic))
+                .into_iter()
+                .flatten()
+            {
+                let point = own_point.unwrap_or(point);
+                let in_dgeq = dgeq_suffixes
+                    .get(&(base.clone(), address.civic))
+                    .is_some_and(|letters| letters.contains(suffix));
+                let found = osm
+                    .by_suffix
+                    .get(&(key.clone(), address.civic, suffix.clone()));
+                let mut duplicate_ids: Vec<&String> = Vec::new();
+                let (osm_status, in_osm) = match osm_match(found, point) {
+                    _ if !street_complete => ("rue_a_valider", None),
+                    Some(OsmMatch::Duplicates(duplicates)) => {
+                        duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
+                        ("doublon_osm", None)
+                    }
+                    Some(OsmMatch::Found(found)) if found.1 > MAX_OSM_DISTANCE_M => {
+                        ("a_corriger", Some(found))
+                    }
+                    Some(OsmMatch::Found(found))
+                        if osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
+                            .is_empty() =>
+                    {
+                        ("presente", Some(found))
+                    }
+                    Some(OsmMatch::Found(found)) => ("a_completer", Some(found)),
+                    None => {
+                        not_in_osm.push((features.len(), point));
+                        ("absente", None)
+                    }
+                };
+                let differences = in_osm
+                    .map(|(osm, _)| osm_tag_differences(osm, codes, &cities, CHECK_POSTCODES))
+                    .unwrap_or_default();
+                features.push(json!({
+                    "type": "Feature",
+                    "properties": {
+                        "combinee": true,
+                        "code": code,
+                        "numero": address.civic,
+                        "suffixe": suffix,
+                        "etiquette": format!("{}{suffix}", address.civic),
+                        "odonyme": rqa_name,
+                        "rue": rqa_name.and_then(|name| corrected.get(*name)),
+                        "id_provinc": address.id_provinc,
+                        "dgeq": in_dgeq,
+                        "logements": address.has_flats,
+                        "osm": osm_status,
+                        "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
+                        "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
+                        "osm_entree": in_osm.map(|(osm, _)| osm.entrance),
+                        "osm_doublons": (!duplicate_ids.is_empty()).then_some(duplicate_ids),
+                        "distance_osm_m": in_osm.map(|(_, distance)| (distance * 10.0).round() / 10.0),
+                        "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
+                        "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
+                        "osm_code_postal": differences.other_postcode,
+                        "villes": cities,
+                        "osm_ville": differences.other_city.as_ref().map(|other| other.city),
+                        "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
+                    },
+                    "geometry": { "type": "Point", "coordinates": [point.0, point.1] },
+                }));
+            }
         }
         features.extend(rqa_without_pr(
             code, rqa_view, &addresses, &pr, &name_keys, &osm,
@@ -1033,11 +1161,11 @@ async fn combined_names(
 }
 
 /// DGEQ addresses of the municipality with the civic numbers
-async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<Vec<KeyedAddress>> {
+async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<(Vec<KeyedAddress>, Suffixes)> {
     // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
     let rows = sqlx::query(&format!(
         "SELECT DISTINCT dgeq_odonym_street_name AS name, civic_number AS civic, \
-         civic_number_suffix IS NULL AND unit_number IS NULL AND unit_number_suffix IS NULL AS simple \
+         civic_number_suffix AS suffix, unit_number IS NOT NULL OR unit_number_suffix IS NOT NULL AS unit \
          FROM {} WHERE municipality_code = $1 AND civic_number IN (SELECT unnest($2::int[])) \
          AND dgeq_odonym_street_name IS NOT NULL",
         get_full_dgeq_addresses_view()
@@ -1052,14 +1180,27 @@ async fn dgeq_addresses(code: i32, civics: &[i32]) -> Result<Vec<KeyedAddress>> 
         keys.entry(r.get("name"))
             .or_insert_with_key(|name| street_key(name, code));
     }
-    Ok(rows
+    let rows: Vec<(&String, i32, Option<String>, bool)> = rows
         .iter()
-        .map(|r| KeyedAddress {
-            keys: vec![keys[&r.get::<String, _>("name")].clone()],
-            civic: r.get("civic"),
-            simple: r.get("simple"),
+        .map(|r| {
+            let key = &keys[&r.get::<String, _>("name")];
+            (key, r.get("civic"), r.get("suffix"), r.get("unit"))
         })
-        .collect())
+        .collect();
+    let suffixes = separate_suffixes(
+        rows.iter()
+            .map(|(key, civic, suffix, unit)| (key.as_str(), *civic, suffix.as_deref(), *unit)),
+    );
+    let addresses = rows
+        .iter()
+        .map(|(key, civic, suffix, unit)| KeyedAddress {
+            keys: vec![(*key).clone()],
+            civic: *civic,
+            simple: (suffix.is_none() && !unit)
+                || is_separate_suffix(&suffixes, key, *civic, suffix.as_deref(), *unit),
+        })
+        .collect();
+    Ok((addresses, suffixes))
 }
 
 #[cfg(test)]
@@ -1071,6 +1212,101 @@ mod tests {
             keys: vec![key.to_string()],
             civic,
             simple,
+        }
+    }
+
+    #[test]
+    fn test_separate_suffixes() {
+        let key = "chemin du gros-cap";
+        // (description, addresses of the source: civic number, civic suffix, has a unit; expected suffixes by
+        // civic number)
+        type Rows = Vec<(i32, Option<&'static str>, bool)>;
+        type Expected = Vec<(i32, Vec<&'static str>)>;
+        let cases: Vec<(&str, Rows, Expected)> = vec![
+            (
+                "letters with the civic number alone",
+                vec![
+                    (1062, Some("b"), false),
+                    (1062, None, false),
+                    (1062, Some("A"), false),
+                ],
+                vec![(1062, vec!["A", "B"])],
+            ),
+            (
+                "letters without the civic number alone",
+                vec![(1062, Some("A"), false), (1062, Some("B"), false)],
+                vec![],
+            ),
+            (
+                "letter of another civic number",
+                vec![(1062, None, false), (1064, Some("A"), false)],
+                vec![],
+            ),
+            (
+                "letter with a unit",
+                vec![(1062, None, false), (1062, Some("A"), true)],
+                vec![],
+            ),
+            (
+                "fraction and several characters",
+                vec![
+                    (38, None, false),
+                    (38, Some("½"), false),
+                    (38, Some("B6"), false),
+                    (38, Some("1/2"), false),
+                ],
+                vec![],
+            ),
+            (
+                "civic number alone with units",
+                vec![(1062, None, true), (1062, Some("A"), false)],
+                vec![(1062, vec!["A"])],
+            ),
+            ("no address", vec![], vec![]),
+        ];
+        for (description, rows, expected) in cases {
+            let suffixes = separate_suffixes(
+                rows.iter()
+                    .map(|(civic, suffix, unit)| (key, *civic, *suffix, *unit)),
+            );
+            let expected: Suffixes = expected
+                .into_iter()
+                .map(|(civic, letters)| {
+                    let letters = letters.into_iter().map(String::from).collect();
+                    ((key.to_string(), civic), letters)
+                })
+                .collect();
+            assert_eq!(suffixes, expected, "{description}");
+        }
+    }
+
+    #[test]
+    fn test_is_separate_suffix() {
+        let key = "chemin du gros-cap";
+        let suffixes = Suffixes::from([((key.to_string(), 1062), vec!["A".to_string()])]);
+        // (description, street key, civic number, civic suffix, has a unit, expected)
+        let cases = [
+            ("separate suffix", key, 1062, Some("A"), false, true),
+            ("lowercase", key, 1062, Some("a"), false, true),
+            ("with a unit", key, 1062, Some("A"), true, false),
+            ("other suffix", key, 1062, Some("B"), false, false),
+            ("without suffix", key, 1062, None, false, false),
+            ("other civic number", key, 1064, Some("A"), false, false),
+            (
+                "other street",
+                "chemin de gros-cap",
+                1062,
+                Some("A"),
+                false,
+                false,
+            ),
+        ];
+        for (description, key, civic, suffix, has_unit, expected) in cases {
+            assert_eq!(
+                is_separate_suffix(&suffixes, key, civic, suffix, has_unit),
+                expected,
+                "{description}"
+            );
         }
     }
 

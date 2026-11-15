@@ -56,10 +56,40 @@ pub(super) type OsmAddresses = HashMap<(String, i32), Vec<OsmAddress>>;
 pub(super) struct OsmIndex {
     pub(super) by_key: OsmAddresses,
     pub(super) by_base_key: OsmAddresses,
+    /// Those whose housenumber has a civic suffix of one letter (see `civic_and_suffix`), by street key, civic
+    /// number and uppercase suffix: each one is a distinct address (see `separate_suffixes`)
+    pub(super) by_suffix: HashMap<(String, i32, String), Vec<OsmAddress>>,
+}
+
+/// Civic numbers of an OSM `addr:housenumber`, each with its civic suffix (see `civic_and_suffix`): one, or several
+/// separated by semicolons on the node of the civic numbers sharing a point (`244;246`, `1062;1062A`, see
+/// `mergeNodes` in the frontend), the values which are not civic numbers being left out
+pub(super) fn civics_and_suffixes(housenumber: &str) -> Vec<(i32, Option<String>)> {
+    housenumber
+        .split(';')
+        .filter_map(|value| civic_and_suffix(value.trim()))
+        .collect()
+}
+
+/// Civic number of a value of an OSM `addr:housenumber`, with its civic suffix of one letter in uppercase when it has one,
+/// right after the number or after a space (`1062`, `1062A`, `1062 a`); none for any other housenumber (a range, a
+/// fraction, several numbers)
+pub(super) fn civic_and_suffix(housenumber: &str) -> Option<(i32, Option<String>)> {
+    let digits = housenumber.trim_end_matches(|c: char| !c.is_ascii_digit());
+    let civic = digits.parse().ok()?;
+    let rest = &housenumber[digits.len()..];
+    let letter = rest.strip_prefix(' ').unwrap_or(rest);
+    match letter.len() {
+        0 if rest.is_empty() => Some((civic, None)),
+        1 if letter.chars().all(|c| c.is_ascii_alphabetic()) => {
+            Some((civic, Some(letter.to_ascii_uppercase())))
+        }
+        _ => None,
+    }
 }
 
 /// OSM addresses of the municipality with the civic numbers, by street key (of the OSM street name) and civic
-/// number
+/// number, those with a civic suffix of one letter apart (see `OsmIndex::by_suffix`)
 ///
 /// * `code` - Municipality code
 /// * `civics` - Civic numbers of the addresses to find in OSM
@@ -67,7 +97,8 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     // The street of an address is the name of the closest OSM street with its `addr:street` as name: its
     // `official_name` when present, which has the discriminator of a street in sections, as in
     // `osm_street_names_by_municipality_code`. The housenumber is compared as text: a cast of the non
-    // numeric housenumbers would fail.
+    // numeric housenumbers would fail. With a letter, its number is compared (see `civic_and_suffix`); a list
+    // (see `civics_and_suffixes`) is read whatever its civic numbers, the lists being few.
     let rows = sqlx::query(&format!(
         "SELECT a.osm_id, a.element_type, COALESCE(s.street_name, a.street) AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
@@ -76,7 +107,8 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
              FROM {streets} s WHERE s.municipality_code = a.municipality_code AND s.name = a.street \
              ORDER BY s.geog <-> a.geog LIMIT 1) s ON true \
          WHERE a.municipality_code = $1 AND a.street IS NOT NULL AND a.geog IS NOT NULL \
-         AND a.housenumber IN (SELECT unnest($2::int[])::text)",
+         AND (COALESCE(substring(a.housenumber from '^([0-9]+) ?[A-Za-z]$'), a.housenumber) \
+             IN (SELECT unnest($2::int[])::text) OR a.housenumber LIKE '%;%')",
         addresses = get_full_osm_addresses_table(),
         streets = get_full_osm_streets_table(),
     ))
@@ -94,30 +126,36 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     let mut index = OsmIndex {
         by_key: OsmAddresses::new(),
         by_base_key: OsmAddresses::new(),
+        by_suffix: HashMap::new(),
     };
     for r in &rows {
-        let Ok(civic) = r.get::<String, _>("housenumber").parse::<i32>() else {
-            continue;
+        let address = || OsmAddress {
+            osm_id: r.get("osm_id"),
+            element_type: r.get("element_type"),
+            entrance: r.get("entrance"),
+            unit: r.get("unit"),
+            postcode: r.get("postcode"),
+            city: r.get("city"),
+            lon: r.get("lon"),
+            lat: r.get("lat"),
         };
         let street: String = r.get("street");
         let base = street.split(" (").next().unwrap_or(&street);
-        for (addresses, name) in [
-            (&mut index.by_key, street.as_str()),
-            (&mut index.by_base_key, base),
-        ] {
-            addresses
-                .entry((key_of(name), civic))
-                .or_default()
-                .push(OsmAddress {
-                    osm_id: r.get("osm_id"),
-                    element_type: r.get("element_type"),
-                    entrance: r.get("entrance"),
-                    unit: r.get("unit"),
-                    postcode: r.get("postcode"),
-                    city: r.get("city"),
-                    lon: r.get("lon"),
-                    lat: r.get("lat"),
-                });
+        for (civic, suffix) in civics_and_suffixes(&r.get::<String, _>("housenumber")) {
+            if let Some(suffix) = suffix {
+                let key = (key_of(&street), civic, suffix);
+                index.by_suffix.entry(key).or_default().push(address());
+                continue;
+            }
+            for (addresses, name) in [
+                (&mut index.by_key, street.as_str()),
+                (&mut index.by_base_key, base),
+            ] {
+                addresses
+                    .entry((key_of(name), civic))
+                    .or_default()
+                    .push(address());
+            }
         }
     }
     Ok(index)
@@ -390,6 +428,56 @@ pub(super) async fn closest_street_names(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_civics_and_suffixes() {
+        // (housenumber, civic numbers and suffixes)
+        let cases = [
+            ("1062", vec![(1062, None)]),
+            ("1062;1062A", vec![(1062, None), (1062, Some("A"))]),
+            ("244; 246 ;248", vec![(244, None), (246, None), (248, None)]),
+            ("244;;x;250", vec![(244, None), (250, None)]),
+            ("244,246", vec![]),
+            ("", vec![]),
+        ];
+        for (housenumber, expected) in cases {
+            let expected: Vec<(i32, Option<String>)> = expected
+                .into_iter()
+                .map(|(civic, suffix): (i32, Option<&str>)| (civic, suffix.map(String::from)))
+                .collect();
+            assert_eq!(
+                civics_and_suffixes(housenumber),
+                expected,
+                "{housenumber:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_civic_and_suffix() {
+        // (housenumber, civic number and suffix)
+        let cases = [
+            ("1062", Some((1062, None))),
+            ("1062A", Some((1062, Some("A")))),
+            ("1062a", Some((1062, Some("A")))),
+            ("1062 A", Some((1062, Some("A")))),
+            ("1062 ", None),
+            ("1062AB", None),
+            ("1062½", None),
+            ("1062 1/2", None),
+            ("1062-1064", None),
+            ("1062;1062A", None),
+            ("A", None),
+            ("", None),
+        ];
+        for (housenumber, expected) in cases {
+            assert_eq!(
+                civic_and_suffix(housenumber),
+                expected.map(|(civic, suffix)| (civic, suffix.map(String::from))),
+                "{housenumber:?}"
+            );
+        }
+    }
 
     #[test]
     fn test_osm_match() {
