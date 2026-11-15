@@ -441,6 +441,15 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
+/// Addresses of the property registry units of a whole municipality, whatever the map view, as the GeoJSON
+/// FeatureCollection of `get_matched_addresses_geojson`, e.g. to copy all its addresses to add in OSM. All the
+/// addresses of the municipality are matched: long in a large one.
+pub async fn get_municipality_addresses_geojson(municipality_code: i32) -> Result<Value> {
+    let features =
+        matched_features(Area::Municipality(municipality_code), WantedAddresses::All).await?;
+    Ok(json!({ "type": "FeatureCollection", "features": features }))
+}
+
 /// Addresses of the area whose features are built (see `matched_features`)
 #[derive(Clone, Copy, PartialEq)]
 enum WantedAddresses {

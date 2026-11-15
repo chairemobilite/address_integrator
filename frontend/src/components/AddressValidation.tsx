@@ -108,6 +108,32 @@ const AddressValidation = ({
             .catch((e: Error) => onError(e.message))
             .finally(() => setChecking(false));
     };
+    // Addresses of the whole municipality, loaded on demand to copy those to add in OSM, with the version of the
+    // addresses they were loaded on: out of date after a decision
+    const [loaded, setLoaded] = React.useState<{ version: number; addresses: FeatureCollection }>();
+    const [loading, setLoading] = React.useState(false);
+    React.useEffect(() => setLoaded(undefined), [municipalityCode]);
+    const loadMunicipality = () => {
+        setLoading(true);
+        request<FeatureCollection>('addresses.matchedInMunicipality', municipalityCode)
+            .then((addresses) => setLoaded({ version: addressesVersion, addresses }))
+            .catch((e: Error) => onError(e.message))
+            .finally(() => setLoading(false));
+    };
+    // Nodes to add in OSM of the addresses of the map view or of the whole municipality, with the numbers of
+    // addresses left out in the message
+    const nodesToCopy = (toCopy: FeatureCollection) => {
+        const { nodes, skipped } = osmNodesToAdd(toCopy);
+        return {
+            geojson: nodes,
+            message:
+                `${nodes.features.length} adresses copiées ; sans code postal : ${skipped.sans_code_postal}, ` +
+                `plusieurs codes postaux : ${skipped.plusieurs_codes_postaux}, ` +
+                `sur plusieurs points : ${skipped.plusieurs_points}, ` +
+                `même point, autres étiquettes différentes : ${skipped.point_partage}, ` +
+                `liste de numéros de plus de 255 caractères, à ajouter à la main : ${skipped.liste_trop_longue}`,
+        };
+    };
     const lists = React.useMemo(
         () =>
             LISTS.map(({ decision, title }) => ({
@@ -287,20 +313,27 @@ const AddressValidation = ({
                 addresses={municipalityAddresses}
                 label="Copier les adresses à ajouter dans OSM"
                 title="Adresses absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD"
-                build={(view) => {
-                    const { nodes, skipped } = osmNodesToAdd(view);
-                    return {
-                        geojson: nodes,
-                        message:
-                            `${nodes.features.length} adresses copiées ; sans code postal : ${skipped.sans_code_postal}, ` +
-                            `plusieurs codes postaux : ${skipped.plusieurs_codes_postaux}, ` +
-                            `sur plusieurs points : ${skipped.plusieurs_points}, ` +
-                            `même point, autres étiquettes différentes : ${skipped.point_partage}, ` +
-                            `liste de numéros de plus de 255 caractères, à ajouter à la main : ${skipped.liste_trop_longue}`,
-                    };
-                }}
+                build={nodesToCopy}
                 onError={onError}
             />
+            <WaButton
+                size="s"
+                appearance="outlined"
+                title="Toutes les adresses de la municipalité, quelle que soit la vue de la carte : long dans une grande municipalité"
+                loading={loading}
+                onClick={loadMunicipality}
+            >
+                Charger toutes les adresses de la municipalité à ajouter dans OSM
+            </WaButton>
+            {loaded?.version === addressesVersion && (
+                <CopyGeojsonButton
+                    addresses={loaded.addresses}
+                    label="Copier toutes les adresses à ajouter dans OSM (municipalité)"
+                    title="Adresses de toute la municipalité absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD"
+                    build={nodesToCopy}
+                    onError={onError}
+                />
+            )}
             <CopyGeojsonButton
                 addresses={municipalityAddresses}
                 label="Copier les corrections d'adresses OSM"
