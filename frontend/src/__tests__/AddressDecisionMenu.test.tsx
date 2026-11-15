@@ -47,17 +47,21 @@ describe('AddressDecisionMenu with other units', () => {
     });
     afterEach(cleanup);
 
-    test('saves the decision on the address only by default', async () => {
+    test('saves the decision as soon as it is selected, on the address only by default', async () => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'postpone' } });
-        fireEvent.click(screen.getByText('Enregistrer'));
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([postponement('6')]);
+        expect(onChange).toHaveBeenCalledWith({
+            action: 'postpone',
+            report: false,
+            report_mamh: false,
+            reason: null,
+        });
     });
 
     test('saves the decision on the other units too when asked', async () => {
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'postpone' } });
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByText('Enregistrer'));
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'postpone' } });
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([
             postponement('6'),
@@ -66,8 +70,76 @@ describe('AddressDecisionMenu with other units', () => {
         ]);
     });
 
-    test('does not offer the other units with accept_without_pr', () => {
+    test('does not save accept_without_pr on the other units', async () => {
+        fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'accept_without_pr' } });
-        expect(screen.queryByRole('checkbox')).toBeNull();
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.decide', { ...rqaAddress('6'), action: 'accept_without_pr', reason: '' }],
+        ]);
+    });
+});
+
+describe('AddressDecisionMenu with a saved decision', () => {
+    const onChange = vi.fn();
+    beforeEach(() => {
+        vi.mocked(request).mockClear();
+        onChange.mockClear();
+        render(
+            <AddressDecisionMenu
+                address={rqaAddress('6')}
+                title="Que faire de cette adresse ?"
+                actions={['ignore', 'postpone', 'report']}
+                saved={{
+                    action: 'postpone',
+                    report: false,
+                    report_mamh: false,
+                    reason: 'chantier',
+                }}
+                onChange={onChange}
+                onError={vi.fn()}
+            />
+        );
+    });
+    afterEach(cleanup);
+
+    test('shows the saved decision selected, every decision still offered', () => {
+        const menu = screen.getByRole('combobox') as HTMLSelectElement;
+        expect(menu.value).toBe('postpone');
+        expect([...menu.options].map((option) => option.value)).toEqual([
+            '',
+            'ignore',
+            'postpone',
+            'report',
+        ]);
+    });
+
+    test('cancels the decision with the empty choice', async () => {
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.undoDecision', rqaAddress('6')],
+        ]);
+        expect(onChange).toHaveBeenCalledWith(undefined);
+    });
+
+    test.each([
+        {
+            description: 'another decision replaces it, its reason kept',
+            action: 'ignore',
+            expected: { action: 'ignore', report: false, report_mamh: false, reason: 'chantier' },
+        },
+        {
+            description: 'a report is added to it',
+            action: 'report',
+            expected: { action: 'postpone', report: true, report_mamh: false, reason: 'chantier' },
+        },
+    ])('$description', async ({ action, expected }) => {
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: action } });
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.decide', { ...rqaAddress('6'), action, reason: 'chantier' }],
+        ]);
+        expect(onChange).toHaveBeenCalledWith(expected);
     });
 });

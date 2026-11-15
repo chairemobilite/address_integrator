@@ -101,9 +101,11 @@ type Props = {
 };
 
 /**
- * Menu of the decision on a source address not combined automatically, with an optional reason (see
- * `address_decisions`); a saved decision is shown with its reason to edit and save again, and a button to cancel it. A report is kept with the other
- * action: each one can still be added when the other is saved (see `REPORTS`).
+ * Menu of the decision on a source address not combined automatically, saved as soon as it is selected (see
+ * `address_decisions`). The menu stays, with the saved decision selected: another one replaces it, and the first
+ * choice, without decision, cancels it (the address is to validate again). A report is kept with the other action
+ * (see `REPORTS`): both are then listed above the menu, and cancelled together. The optional reason of a saved
+ * decision is edited under the menu and saved with its button.
  * @param props.address Source address
  * @param props.title Title of the menu
  * @param props.actions Decisions offered
@@ -125,21 +127,16 @@ const AddressDecisionMenu = ({
     onChange,
     onError,
 }: Props): React.JSX.Element => {
-    // The OSM id goes with the `accept_osm` decision only
     // The id of the accepted address goes with its decision only
-    const osmId = (decided: AddressAction | null) => ({
+    const acceptedId = (decided: AddressAction | null) => ({
         ...(decided === 'accept_osm' && { accepted_osm_id: acceptedOsmId }),
         ...(decided === 'accept_rqa' && { accepted_rqa_id: acceptedRqaId }),
     });
-    const [action, setAction] = React.useState<AddressAction | ''>('');
-    const [reason, setReason] = React.useState('');
     // Reason of the saved decision, edited and saved again with the same decision
     const [note, setNote] = React.useState(saved?.reason ?? '');
     React.useEffect(() => setNote(saved?.reason ?? ''), [saved?.reason]);
-    // Whether the decision is saved on the other units of the civic number too
+    // Whether the next decision is saved on the other units of the civic number too
     const [allUnits, setAllUnits] = React.useState(false);
-    // A RQA address accepted without property registry address is combined with all the units of its civic number
-    const offersAllUnits = otherUnits.length > 0 && action !== 'accept_without_pr';
     // `otherData`: data of the same change on other addresses
     const change = (
         event: string,
@@ -149,8 +146,6 @@ const AddressDecisionMenu = ({
     ) =>
         Promise.all([data, ...otherData].map((item) => request(event, item)))
             .then(() => {
-                setAction('');
-                setReason('');
                 setAllUnits(false);
                 onChange(newSaved);
             })
@@ -162,12 +157,53 @@ const AddressDecisionMenu = ({
     const savedLabels = [saved?.action, ...savedReports]
         .filter((key): key is AddressAction => !!key)
         .map((key) => ADDRESS_ACTIONS[key]);
-    const offered = actions.filter((key) => (isReport(key) ? !saved?.[key] : !saved?.action));
+    // The saved decision selected in the menu: its action, else its report
+    const selected = saved?.action ?? savedReports[0] ?? '';
+    const select = (action: AddressAction | '') => {
+        if (action === '') {
+            return change('addresses.undoDecision', address);
+        }
+        const reason = saved?.reason ?? '';
+        // A RQA address accepted without property registry address is combined with all the units of its civic
+        // number: the decision is not saved on them
+        const units = allUnits && action !== 'accept_without_pr' ? otherUnits : [];
+        return change(
+            'addresses.decide',
+            { ...address, ...acceptedId(action), action, reason },
+            // Same merge as `decide_address`: a report is kept with the other action
+            {
+                action: isReport(action) ? (saved?.action ?? null) : action,
+                report: action === 'report' || !!saved?.report,
+                report_mamh: action === 'report_mamh' || !!saved?.report_mamh,
+                reason: saved?.reason ?? null,
+            },
+            units.map((unit) => ({ ...unit, action, reason }))
+        );
+    };
     return (
-        <>
+        <div className="address-decision">
+            {/* An action and a report, or two reports: the menu shows one only */}
+            {savedLabels.length > 1 && savedLabels.join(' ; ')}
+            {otherUnits.length > 0 && (
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={allUnits}
+                        onChange={(e) => setAllUnits(e.target.checked)}
+                    />{' '}
+                    Transposer la prochaine décision à toutes les unités de ce numéro civique
+                </label>
+            )}
+            <select value={selected} onChange={(e) => select(e.target.value as AddressAction | '')}>
+                <option value="">{saved ? `${title} (annuler la décision)` : title}</option>
+                {actions.map((key) => (
+                    <option key={key} value={key}>
+                        {ADDRESS_ACTIONS[key]}
+                    </option>
+                ))}
+            </select>
             {saved && (
-                <div className="address-decision">
-                    {savedLabels.join(' ; ')}
+                <>
                     <WaTextarea
                         size="s"
                         rows={2}
@@ -184,7 +220,7 @@ const AddressDecisionMenu = ({
                                     'addresses.decide',
                                     {
                                         ...address,
-                                        ...osmId(saved.action),
+                                        ...acceptedId(saved.action),
                                         action: saved.action ?? savedReports[0],
                                         reason: note,
                                     },
@@ -192,80 +228,12 @@ const AddressDecisionMenu = ({
                                 )
                             }
                         >
-                            Enregistrer
+                            Enregistrer la raison
                         </WaButton>
                     )}
-                    <WaButton
-                        size="s"
-                        appearance="outlined"
-                        onClick={() => change('addresses.undoDecision', address)}
-                    >
-                        {saved.action ? 'Retirer la décision' : 'Retirer le signalement'}
-                    </WaButton>
-                </div>
+                </>
             )}
-            {offered.length > 0 && (
-                <div className="address-decision">
-                    <select
-                        value={action}
-                        onChange={(e) => setAction(e.target.value as AddressAction | '')}
-                    >
-                        <option value="">{title}</option>
-                        {offered.map((key) => (
-                            <option key={key} value={key}>
-                                {ADDRESS_ACTIONS[key]}
-                            </option>
-                        ))}
-                    </select>
-                    {action !== '' && (
-                        <>
-                            <WaTextarea
-                                size="s"
-                                rows={2}
-                                resize="vertical"
-                                placeholder="Raison (optionnelle)"
-                                value={reason}
-                                onInput={(e) => setReason((e.target as HTMLTextAreaElement).value)}
-                            />
-                            {offersAllUnits && (
-                                <label>
-                                    <input
-                                        type="checkbox"
-                                        checked={allUnits}
-                                        onChange={(e) => setAllUnits(e.target.checked)}
-                                    />{' '}
-                                    Transposer la décision à toutes les unités de ce numéro civique
-                                </label>
-                            )}
-                            <WaButton
-                                size="s"
-                                onClick={() =>
-                                    change(
-                                        'addresses.decide',
-                                        { ...address, ...osmId(action), action, reason },
-                                        // Same merge as `decide_address`: a report is kept with the other action
-                                        {
-                                            action: isReport(action)
-                                                ? (saved?.action ?? null)
-                                                : action,
-                                            report: action === 'report' || !!saved?.report,
-                                            report_mamh:
-                                                action === 'report_mamh' || !!saved?.report_mamh,
-                                            reason: reason.trim() || (saved?.reason ?? null),
-                                        },
-                                        (offersAllUnits && allUnits ? otherUnits : []).map(
-                                            (unit) => ({ ...unit, action, reason })
-                                        )
-                                    )
-                                }
-                            >
-                                Enregistrer
-                            </WaButton>
-                        </>
-                    )}
-                </div>
-            )}
-        </>
+        </div>
     );
 };
 
