@@ -24,8 +24,8 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 ## Running
 
 - `yarn migrate`: all schemas, in dependency order (root `package.json`)
-- `cd rust && API_PORT=3001 cargo run --bin api-server`: UI backend (127.0.0.1)
-- `cd rust && cargo test -p backend --lib`: unit tests; `yarn test` in `frontend/` for the UI
+- `yarn start:api`: UI backend (127.0.0.1, port `API_PORT`), `yarn build:dev`: UI (Vite dev server)
+- `yarn test:rust`: Rust unit tests, `yarn test:frontend`: UI tests, `yarn lint:rust`: clippy
 - Restart `api-server` after any Rust change: the UI keeps calling the old binary otherwise
 
 ## Shared code (reuse before writing)

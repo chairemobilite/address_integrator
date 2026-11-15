@@ -368,8 +368,12 @@ For detailed usage instructions, see the [Street Name Validation CLI README](rus
 The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it. The server listens on `127.0.0.1` and refuses the requests of web pages not served from this computer (`Origin` other than `localhost` or a loopback address).
 
 ```bash
-cd rust && cargo run --release --bin api-server  # terminal 1
-yarn build:dev                                    # terminal 2, then open the URL printed by Vite
+yarn start:api  # terminal 1: Rust api-server
+yarn build:dev  # terminal 2: Vite dev server, then open the URL it prints
+
+# On other ports: --port is the port of each server, --api-port the api-server one for the Vite proxy
+yarn start:api --port 3002
+yarn build:dev --port 5180 --api-port 3002
 ```
 
 The OSM button of the map (OpenStreetMap and road icons) downloads the OSM streets of the selected municipalities from Overpass (`OVERPASS_API_URL`) and replaces their streets, with their geometry and localized tags, in the OSM streets table. The OSM addresses are kept. The next button (OpenStreetMap and crop icons), shown when the map is zoomed in enough (0.25 square degree at most), downloads only the streets within the map bounds from the main OSM API, the one used by the editors, for when Overpass times out or refuses too many requests.

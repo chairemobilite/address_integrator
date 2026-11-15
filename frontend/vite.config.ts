@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-// Port of the Rust Socket.IO server (rust/backend/src/bin/api_server.rs)
+// Port of the Rust Socket.IO server (rust/backend/src/bin/api_server.rs), set by `--api-port` (see dev.js)
 const apiPort = process.env.API_PORT ?? '3001';
 
 export default defineConfig({

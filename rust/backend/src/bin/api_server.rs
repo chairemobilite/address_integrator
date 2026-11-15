@@ -1,13 +1,25 @@
 use anyhow::Result;
+use clap::Parser;
 use dotenv::dotenv;
 use shared::config;
 
-/// Socket.IO server for the validation web interface (port from API_PORT, default 3001)
+/// Socket.IO server for the validation web interface
+#[derive(Parser)]
+struct Arguments {
+    /// Port to listen on, the API_PORT environment variable or 3001 by default
+    #[arg(long)]
+    port: Option<u16>,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenv().ok();
     tracing_subscriber::fmt::init();
-    let address = format!("127.0.0.1:{}", config::get_env_value("API_PORT", "3001"));
+    let port = match Arguments::parse().port {
+        Some(port) => port.to_string(),
+        None => config::get_env_value("API_PORT", "3001"),
+    };
+    let address = format!("127.0.0.1:{port}");
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!("API listening on http://{address}");
     axum::serve(listener, backend::api::router()).await?;
