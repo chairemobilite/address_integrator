@@ -326,7 +326,8 @@ pub(in crate::db::combined) const MIN_WRONG_LOT_DISTANCE_M: f64 = 10.0;
 /// other point is closest to it, more than `MIN_WRONG_LOT_DISTANCE_M` apart
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WrongLot {
-    /// The point of the property registry unit: not combined (see `Unmatched::PrOnOtherStreet`)
+    /// The point of the property registry unit, unless on its entrance (see `PrAddress::entrance_aligned`) or moved by
+    /// hand: not combined (see `Unmatched::PrOnOtherStreet`)
     Pr,
     /// The point of the RQA address: combined on the right point of the unit, the RQA point to report
     Rqa,
@@ -950,6 +951,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     .get(&point_key(point))
                     .map(|street| street == base)
             };
+            // A unit whose point is on its entrance, or moved by hand on its door, is on its lot, even closer to
+            // another street (e.g. a house at the end of a lane, behind the lots of the next street)
+            let on_door = address.entrance_aligned || address.moved;
             // Not a RQA address accepted without property registry address: it has no point of a unit, its point
             // being its RQA point or the one moved by hand on its door
             let wrong_lot = rqa_points
@@ -961,7 +965,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 })
                 .and_then(|&rqa_point| {
                     match (on_street((address.lon, address.lat)), on_street(rqa_point)) {
-                        (Some(false), Some(true)) => Some(WrongLot::Pr),
+                        (Some(false), Some(true)) if !on_door => Some(WrongLot::Pr),
                         (Some(true), Some(false)) => Some(WrongLot::Rqa),
                         _ => None,
                     }

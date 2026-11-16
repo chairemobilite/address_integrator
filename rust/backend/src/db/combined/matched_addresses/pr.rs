@@ -35,6 +35,9 @@ pub(in crate::db::combined) struct PrAddress {
     pub(super) has_flats: bool,
     pub(in crate::db::combined) lon: f64,
     pub(in crate::db::combined) lat: f64,
+    /// Whether the point of the unit is on its entrance (`geog_changed_entrance_aligned`), e.g. moved by hand on its
+    /// door in the reference property registry (see `move_pr_address`)
+    pub(super) entrance_aligned: bool,
     pub(super) in_bounds: bool,
     /// Civic number range of the address, kept on each of its civic numbers (see `expand_ranges`)
     pub(in crate::db::combined) range: Option<CivicRange>,
@@ -73,6 +76,7 @@ impl PrAddress {
             has_flats: true,
             lon,
             lat,
+            entrance_aligned: false,
             in_bounds: true,
             range: None,
             other_unit_civics: vec![],
@@ -115,6 +119,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         has_flats: false,
         lon: 0.0,
         lat: 0.0,
+        entrance_aligned: false,
         in_bounds: true,
         range: Some(CivicRange {
             start,
@@ -321,6 +326,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                 OR a.address_civic_number_end = a.address_civic_number_start) AS single_civic,
             COALESCE(p.building_flats, 0) > 0 AS has_flats,
             ST_X(p.geog::geometry) AS lon, ST_Y(p.geog::geometry) AS lat,
+            COALESCE(p.geog_changed_entrance_aligned, false) AS entrance_aligned,
             {in_bounds} AS in_bounds
         FROM {addresses} a
         JOIN {units} p ON p.id_provinc = a.id_provinc
@@ -460,6 +466,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                     has_flats: row.get("has_flats"),
                     lon: row.get("lon"),
                     lat: row.get("lat"),
+                    entrance_aligned: row.get("entrance_aligned"),
                     in_bounds: row.get("in_bounds"),
                     range,
                     other_unit_civics: other_unit_civics.clone(),
@@ -680,6 +687,7 @@ mod tests {
                 has_flats: false,
                 lon: 0.0,
                 lat: 0.0,
+                entrance_aligned: false,
                 in_bounds: true,
                 range,
                 other_unit_civics: vec![],
@@ -733,6 +741,7 @@ mod tests {
                 has_flats: false,
                 lon: 0.0,
                 lat: 0.0,
+                entrance_aligned: false,
                 in_bounds: true,
                 range,
                 other_unit_civics,
