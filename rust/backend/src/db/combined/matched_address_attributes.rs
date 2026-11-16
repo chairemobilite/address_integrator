@@ -3,6 +3,7 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use shared::types::address_validation::MATRICULE_LENGTH;
 use shared::types::parsed_street::ParsedStreet;
 use sqlx::Row;
 
@@ -80,7 +81,9 @@ fn rows_sql(from: &str, columns: &str) -> String {
 /// addresses with the civic number on the street (the DGEQ on the name without discriminator), with the
 /// parsed name of the combined street, and the rows of the OSM addresses with the civic number on the street and of
 /// its matched OSM address (`osm_id`). The RQA street name is `odonyme`
-/// for a combined address, else `odonyme_rqa`.
+/// for a combined address, else `odonyme_rqa`. A RQA address whose matricule is the one of another property
+/// registry unit with an address at the civic number is the address of this other unit (see
+/// `matched_addresses::Unmatched::RqaOfOtherUnit`): it is left out.
 pub async fn get_matched_address_attributes(
     address: &MatchedAddress,
 ) -> Result<MatchedAddressSources> {
@@ -136,7 +139,13 @@ pub async fn get_matched_address_attributes(
                      COALESCE(d.report, false) AS signalee, d.reason AS raison_decision FROM {table} r \
                      LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse \
                      {section} WHERE {name} = $4) t \
-                     WHERE municipality_code = $3 AND numero_municipal = $2 AND date_fin IS NULL",
+                     WHERE municipality_code = $3 AND numero_municipal = $2 AND date_fin IS NULL \
+                     AND NOT EXISTS (SELECT 1 FROM {pr_addresses} o WHERE o.code_int = $3 \
+                         AND o.id_provinc <> $1 \
+                         AND right(o.id_provinc, {MATRICULE_LENGTH}) = t.matricule_unite_evaluation \
+                         AND $2 BETWEEN o.address_civic_number_start \
+                             AND GREATEST(o.address_civic_number_start, o.address_civic_number_end))",
+                    pr_addresses = get_full_pr_addresses_table(),
                     section = rqa_section_join_sql("r", "$3"),
                     name = rqa_section_name_sql("r"),
                     unit = unit_sql("r"),
