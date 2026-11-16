@@ -47,6 +47,17 @@ pub fn get_full_combined_address_decisions_table() -> String {
     )
 }
 
+/// Get the full table name of the addresses ignored by hand in the address validation
+pub fn get_full_combined_ignored_addresses_table() -> String {
+    qualified_table(
+        get_schema(),
+        &config::get_env_value(
+            "DB_COMBINED_TABLE_IGNORED_ADDRESSES",
+            "combined_ignored_addresses",
+        ),
+    )
+}
+
 /// Get the full table name of the last street validation summary of each municipality
 pub fn get_full_combined_street_validation_summaries_table() -> String {
     qualified_table(

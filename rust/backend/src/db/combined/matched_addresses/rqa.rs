@@ -126,7 +126,7 @@ pub(super) fn sort_units(units: &mut Vec<String>) {
     units.dedup();
 }
 
-/// Current RQA addresses of the municipality with the civic numbers, except the ignored ones, simple when without
+/// Current RQA addresses of the municipality with the civic numbers, simple when without
 /// civic suffix (the units of a building are combined) or when their civic suffix makes a distinct address (see
 /// `separate_suffixes`)
 pub(in crate::db::combined) async fn rqa_addresses(
@@ -150,7 +150,6 @@ pub(in crate::db::combined) async fn rqa_addresses(
          matricule_unite_evaluation AS matricule, NULLIF(code_postal, '') AS postal_code \
          FROM {table} a {section} WHERE municipality_code = $1 AND date_fin IS NULL \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
-         AND {decision} <> 'ignore' \
          ORDER BY {suffix} IS NOT NULL, {unit} IS NOT NULL, identifiant_unique_adresse",
         name = rqa_section_name_sql("a"),
         section = rqa_section_join_sql("a", "$1"),

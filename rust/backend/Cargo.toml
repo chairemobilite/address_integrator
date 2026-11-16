@@ -17,6 +17,7 @@ tracing-subscriber = "0.3.23"
 geo-types = "0.7.20"
 geo = "0.33.1"
 hex = "0.4.3"
+md-5 = "0.10.6"
 wkb = "0.9.3"
 sqlx = { version = "0.8.6", features = ["runtime-tokio", "postgres", "macros", "chrono"] }
 dotenv = "0.15"

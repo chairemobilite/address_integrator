@@ -35,6 +35,7 @@ use crate::db::rqa::corrected_units::{
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 mod homonyms;
+mod ignored;
 mod osm;
 mod pr;
 mod rqa;
@@ -42,6 +43,8 @@ mod sequence;
 mod to_validate;
 
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
+pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
+use ignored::{ignored_addresses, IgnoredAddresses};
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
@@ -413,7 +416,9 @@ fn match_address(
 /// the same street (`odonyme_rqa`), the units in the numeric civic letters (`unites_pr`) with those missing in
 /// the RQA (`unites_manquantes_rqa`, see `missing_rqa_units`), `dgeq`, the municipality `code`, why they are not
 /// combined (`raison`, see `Unmatched`) and the decision taken by hand (`decision`: `ignore` or `postpone`, with
-/// `raison_decision`) and whether it is reported to the RQA (`signalee`) or the MAMH (`signalee_mamh`, also on a
+/// `raison_decision`; an ignored address one of whose sources changed since is to validate again, `a_revalider`,
+/// with these sources in `sources_modifiees`, see `ignored`) and whether it is reported to the RQA (`signalee`) or
+/// the MAMH (`signalee_mamh`, also on a
 /// combined address). A combined address on its property registry point
 /// also has its OSM address with the same civic number and street, its entrance when it has one (`osm_id`,
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
@@ -475,6 +480,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
     for (code, addresses) in pr_addresses(area).await? {
         let mut addresses = expand_ranges(addresses);
         let decisions = get_pr_address_decisions(code).await?;
+        let ignored = ignored_addresses(code).await?;
         // On a copy of the property registry, a unit moved by hand is on its moved point, with all its addresses
         // (see `move_pr_address`)
         let moved_units: HashMap<&String, (f64, f64)> = decisions
@@ -623,6 +629,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 address.civic,
                 address.street_name.clone(),
             ));
+            let ignored = ignored.find(&address.street_name, street_keys, address.civic);
             let rqa_key = rqa_key(street_keys, address.civic, &rqa);
             let rqa_name = rqa_key.and_then(|key| names_by_key.get(key));
             let missing_units = rqa_key.map(|key| {
@@ -641,11 +648,20 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 "properties": {
                     "combinee": false,
                     "raison": reason,
-                    "decision": decision.and_then(|d| d.action),
-                    "a_revalider": decision.is_some_and(|d| d.revalidate),
+                    "decision": match ignored {
+                        Some(ignored) if !ignored.to_revalidate() => Some(AddressAction::Ignore),
+                        _ => decision.and_then(|d| d.action),
+                    },
+                    "a_revalider": decision.is_some_and(|d| d.revalidate)
+                        || ignored.is_some_and(|ignored| ignored.to_revalidate()),
+                    "sources_modifiees": ignored
+                        .filter(|ignored| ignored.to_revalidate())
+                        .map(|ignored| &ignored.changed_sources),
                     "signalee": decision.is_some_and(|d| d.report),
                     "signalee_mamh": decision.is_some_and(|d| d.report_mamh),
-                    "raison_decision": decision.and_then(|d| d.reason.as_ref()),
+                    "raison_decision": ignored
+                        .and_then(|ignored| ignored.reason.as_ref())
+                        .or(decision.and_then(|d| d.reason.as_ref())),
                     "numero": address.civic,
                     "etiquette": address_label(address),
                     "odonyme": address.street_name,
@@ -1130,7 +1146,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             }
         }
         features.extend(rqa_without_pr(
-            code, rqa_view, &addresses, &pr, &name_keys, &osm,
+            code, rqa_view, &addresses, &pr, &name_keys, &osm, &ignored,
         ));
         for summary in ranges {
             features.extend(summary.feature(&unmatched_feature));
@@ -1162,6 +1178,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
 /// * `pr` - Street keys of `addresses`
 /// * `name_keys` - Keys of the street names of `addresses`
 /// * `osm` - OSM addresses of the municipality with the civic numbers of `rqa_view`
+/// * `ignored` - Addresses of the municipality ignored by hand
 fn rqa_without_pr(
     code: i32,
     rqa_view: Vec<RqaInBounds>,
@@ -1169,6 +1186,7 @@ fn rqa_without_pr(
     pr: &[KeyedAddress],
     name_keys: &[Vec<String>],
     osm: &OsmIndex,
+    ignored: &IgnoredAddresses,
 ) -> Vec<Value> {
     let in_pr: HashSet<(&String, i32)> = pr
         .iter()
@@ -1193,6 +1211,7 @@ fn rqa_without_pr(
         if linked || in_pr.contains(&(&*key, rqa.civic)) {
             continue;
         }
+        let ignored = ignored.find(&rqa.name, std::slice::from_ref(key), rqa.civic);
         // In OSM on any section of its street: the OSM `addr:street` has no discriminator
         let base = rqa.name.split(" (").next().unwrap_or(&rqa.name);
         let base_key = keys
@@ -1201,7 +1220,7 @@ fn rqa_without_pr(
             .clone();
         let ignored_automatically = is_ignored_automatically(
             rqa.category.as_deref(),
-            rqa.decision.is_some() || rqa.revalidate,
+            rqa.decision.is_some() || rqa.revalidate || ignored.is_some(),
             osm.by_base_key.contains_key(&(base_key, rqa.civic)),
         );
         features.push(json!({
@@ -1216,16 +1235,22 @@ fn rqa_without_pr(
                 "identifiant_unique_adresse": rqa.id,
                 "id_provinc": null,
                 "code": code,
-                "decision": if ignored_automatically {
-                    json!(AddressAction::Ignore)
-                } else {
-                    json!(rqa.decision)
+                "decision": match ignored {
+                    Some(ignored) if !ignored.to_revalidate() => json!(AddressAction::Ignore),
+                    _ if ignored_automatically => json!(AddressAction::Ignore),
+                    _ => json!(rqa.decision),
                 },
                 "ignoree_auto": ignored_automatically,
                 "deplacable": true,
-                "a_revalider": rqa.revalidate,
+                "a_revalider": rqa.revalidate
+                    || ignored.is_some_and(|ignored| ignored.to_revalidate()),
+                "sources_modifiees": ignored
+                    .filter(|ignored| ignored.to_revalidate())
+                    .map(|ignored| &ignored.changed_sources),
                 "signalee": rqa.report,
-                "raison_decision": rqa.reason,
+                "raison_decision": ignored
+                    .and_then(|ignored| ignored.reason.as_ref())
+                    .or(rqa.reason.as_ref()),
             },
             "geometry": { "type": "Point", "coordinates": [rqa.lon, rqa.lat] },
         }));

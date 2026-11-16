@@ -58,6 +58,9 @@ pub(super) struct OsmAddress {
     pub(super) city: Option<String>,
     pub(super) lon: f64,
     pub(super) lat: f64,
+    /// Fingerprint of its row, without its row id and timestamps: any change of its tags or point changes it (see
+    /// `ignored`)
+    pub(super) version: String,
 }
 
 /// OSM addresses with a numeric housenumber and a street, by street key and civic number
@@ -114,7 +117,8 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     let rows = sqlx::query(&format!(
         "SELECT a.osm_id, a.element_type, COALESCE(s.street_name, a.street) AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
-         NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat FROM {addresses} a \
+         NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
+         md5((to_jsonb(a) - 'id' - 'created_at' - 'updated_at')::text) AS version FROM {addresses} a \
          LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(s.official_name, ''), s.name) AS street_name \
              FROM {streets} s WHERE s.municipality_code = a.municipality_code AND s.name = a.street \
              ORDER BY s.geog <-> a.geog LIMIT 1) s ON true \
@@ -150,6 +154,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
             city: r.get("city"),
             lon: r.get("lon"),
             lat: r.get("lat"),
+            version: r.get("version"),
         };
         let street: String = r.get("street");
         let base = street.split(" (").next().unwrap_or(&street);
@@ -502,6 +507,7 @@ mod tests {
             city: None,
             lon,
             lat: 47.0,
+            version: String::new(),
         };
         let cases = [
             (
@@ -620,6 +626,7 @@ mod tests {
                 city: city.map(str::to_string),
                 lon: -61.0,
                 lat: 47.0,
+                version: String::new(),
             };
             let postal_codes = if with_codes { &codes[..] } else { &[] };
             assert_eq!(
@@ -680,6 +687,7 @@ mod tests {
                 city: Some(city.to_string()),
                 lon: -61.0,
                 lat: 47.0,
+                version: String::new(),
             };
             assert_eq!(
                 osm_tag_differences(&osm, &[], accepted, true).other_city,
@@ -745,6 +753,7 @@ mod tests {
                 city: city.map(str::to_string),
                 lon: -61.0,
                 lat: 47.0,
+                version: String::new(),
             };
             assert_eq!(
                 osm_tag_differences(&osm, &codes, &[], false),

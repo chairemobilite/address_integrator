@@ -1,6 +1,7 @@
 //! Decisions taken by hand in the address validation on the source addresses not combined automatically (see
-//! `matched_addresses`): a property registry address ignored or postponed, or a RQA address whose civic suffix is
-//! invalid (see `corrected_units`) put in the unit or the suffix, ignored or postponed. A postponed address is to
+//! `matched_addresses`): a property registry address postponed, or a RQA address whose civic suffix is
+//! invalid (see `corrected_units`) put in the unit or the suffix, or postponed. An ignored address is ignored in
+//! every source, not only on its source address (see `matched_addresses::ignore_address`). A postponed address is to
 //! validate again later, e.g. under construction or not yet in the official data: once its source changes (see
 //! `decision_versions`). The property registry address of
 //! a combined address can have its OSM address accepted: the point of its unit is to correct in the corrected
@@ -17,6 +18,7 @@ use std::collections::HashMap;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::decision_versions::{revalidate_sql, source_version_sql};
+use crate::db::combined::matched_addresses::{ignore_address, unignore_address};
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
@@ -26,7 +28,8 @@ use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum AddressAction {
-    /// Not to combine
+    /// Not to combine: its civic number is ignored on its street in every source, apart from the decisions on the
+    /// source addresses (see `matched_addresses::ignore_address`)
     Ignore,
     /// To validate again later
     Postpone,
@@ -116,6 +119,8 @@ impl DecidedAddress {
 /// report (to the RQA or the MAMH) is added to the previous action, and a kept address is reported to the RQA. The version of the source address is
 /// saved with the action (see `decision_versions`). A property registry address can only be ignored, postponed,
 /// reported (to the RQA or the MAMH), kept, accepted out of sequence or have its OSM or RQA address accepted.
+/// An ignored address is saved apart, for every source (see `ignore_address`); any other action than a report
+/// replaces it: the address is no longer ignored.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
@@ -137,14 +142,16 @@ pub async fn decide_address(
         (action == AddressAction::AcceptRqa) == accepted_rqa_id.is_some(),
         "The accepted RQA id is required with the accept_rqa decision only"
     );
+    if action == AddressAction::Ignore {
+        return ignore_address(address, reason).await;
+    }
     // Civic number, street name and municipality code of the address, from its source table
     let select = match address {
         DecidedAddress::Pr(_) => {
             ensure!(
                 matches!(
                     action,
-                    AddressAction::Ignore
-                        | AddressAction::Postpone
+                    AddressAction::Postpone
                         | AddressAction::Report
                         | AddressAction::AcceptOsm
                         | AddressAction::Keep
@@ -200,6 +207,9 @@ pub async fn decide_address(
     .execute(&get_shared_pool().await)
     .await?;
     ensure!(saved.rows_affected() == 1, "Address not found");
+    if !matches!(action, AddressAction::Report | AddressAction::ReportMamh) {
+        unignore_address(address).await?;
+    }
     Ok(())
 }
 
@@ -298,12 +308,16 @@ pub async fn move_rqa_address(id: &str, (lon, lat): (f64, f64), accept: bool) ->
     Ok(())
 }
 
-/// Delete the decision on a source address
+/// SQL condition of the decisions on a source address: its source `$1`, id `$2`, and for a property registry
+/// address its civic number `$3` and street name `$4` (see `DecidedAddress::key`)
+const DECIDED_ADDRESS_SQL: &str = "source = $1 AND source_id = $2 \
+     AND ($3::int IS NULL OR civic_number = $3) AND ($4::text IS NULL OR source_street_name = $4)";
+
+/// Delete the decision on a source address, which is no longer ignored either (see `unignore_address`)
 pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
     let (source, id, civic, name) = address.key();
     sqlx::query(&format!(
-        "DELETE FROM {} WHERE source = $1 AND source_id = $2 \
-         AND ($3::int IS NULL OR civic_number = $3) AND ($4::text IS NULL OR source_street_name = $4)",
+        "DELETE FROM {} WHERE {DECIDED_ADDRESS_SQL}",
         get_full_combined_address_decisions_table()
     ))
     .bind(source)
@@ -312,6 +326,32 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
     .bind(name)
     .execute(&get_shared_pool().await)
     .await?;
+    unignore_address(address).await
+}
+
+/// Remove the action of the decision on a source address, replaced by another one saved apart (see
+/// `ignore_address`): its reports and its moved point are kept, a decision without them is deleted
+pub(in crate::db::combined) async fn clear_address_action(address: &DecidedAddress) -> Result<()> {
+    let (source, id, civic, name) = address.key();
+    let table = get_full_combined_address_decisions_table();
+    for sql in [
+        format!(
+            "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
+             AND NOT report AND NOT report_mamh AND moved_geog IS NULL"
+        ),
+        format!(
+            "UPDATE {table} SET action = NULL, accepted_osm_id = NULL, accepted_rqa_id = NULL \
+             WHERE {DECIDED_ADDRESS_SQL}"
+        ),
+    ] {
+        sqlx::query(&sql)
+            .bind(source)
+            .bind(id)
+            .bind(civic)
+            .bind(name)
+            .execute(&get_shared_pool().await)
+            .await?;
+    }
     Ok(())
 }
 
