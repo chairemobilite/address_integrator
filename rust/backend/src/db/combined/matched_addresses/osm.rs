@@ -5,6 +5,8 @@ use shared::config::normalize_latin_text;
 use shared::types::address_validation::distance_meters;
 use shared::utils::format_postal_code_with_space;
 
+use crate::db::combined::address_decisions::ForcedOsm;
+use crate::db::combined::decision_versions::osm_version_sql;
 use crate::db::dgeq::connection::get_full_postal_codes_table;
 use crate::db::openstreetmap::connection::{
     get_full_addresses_table as get_full_osm_addresses_table, get_full_buildings_table,
@@ -118,13 +120,14 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
         "SELECT a.osm_id, a.element_type, COALESCE(s.street_name, a.street) AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
          NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
-         md5((to_jsonb(a) - 'id' - 'created_at' - 'updated_at')::text) AS version FROM {addresses} a \
+         {version} AS version FROM {addresses} a \
          LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(s.official_name, ''), s.name) AS street_name \
              FROM {streets} s WHERE s.municipality_code = a.municipality_code AND s.name = a.street \
              ORDER BY s.geog <-> a.geog LIMIT 1) s ON true \
          WHERE a.municipality_code = $1 AND a.street IS NOT NULL AND a.geog IS NOT NULL \
          AND (COALESCE(substring(a.housenumber from '^([0-9]+) ?[A-Za-z]$'), a.housenumber) \
              IN (SELECT unnest($2::int[])::text) OR a.housenumber LIKE '%;%')",
+        version = osm_version_sql("a"),
         addresses = get_full_osm_addresses_table(),
         streets = get_full_osm_streets_table(),
     ))
@@ -248,6 +251,15 @@ pub(super) fn osm_match(
     Some(OsmMatch::Found(closest(
         candidates.into_iter().map(|a| with_distance(a, point)),
     )))
+}
+
+/// Whether an OSM address is the one accepted as it is by hand for its combined address (see
+/// `AddressAction::ForceOsm`): the same OSM element, unchanged in OSM since
+///
+/// * `osm` - OSM address matched with the combined address
+/// * `forced` - OSM address accepted as it is, with its version then
+pub(super) fn is_forced(osm: &OsmAddress, forced: Option<&ForcedOsm>) -> bool {
+    forced.is_some_and(|forced| forced.osm_id == osm.osm_id && forced.version == osm.version)
 }
 
 /// `addr:city` of an OSM address that is not an accepted city name of its combined address
@@ -638,6 +650,39 @@ mod tests {
                 },
                 "{label}"
             );
+        }
+    }
+
+    #[test]
+    fn test_is_forced() {
+        let osm = OsmAddress {
+            osm_id: "node/1".to_string(),
+            element_type: "node".to_string(),
+            entrance: false,
+            unit: None,
+            postcode: None,
+            city: Some("Fatima".to_string()),
+            lon: -61.0,
+            lat: 47.0,
+            version: "v1".to_string(),
+        };
+        // (case, id and version of the OSM address accepted as it is, expected)
+        let cases = [
+            ("none accepted", None, false),
+            ("same element, unchanged", Some(("node/1", "v1")), true),
+            (
+                "same element, changed in OSM",
+                Some(("node/1", "v0")),
+                false,
+            ),
+            ("other element", Some(("node/2", "v1")), false),
+        ];
+        for (label, forced, expected) in cases {
+            let forced = forced.map(|(osm_id, version)| ForcedOsm {
+                osm_id: osm_id.to_string(),
+                version: version.to_string(),
+            });
+            assert_eq!(is_forced(&osm, forced.as_ref()), expected, "{label}");
         }
     }
 

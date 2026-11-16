@@ -16,7 +16,8 @@ export type AddressAction =
     | 'accept_without_pr'
     | 'accept_out_of_sequence'
     | 'report'
-    | 'report_mamh';
+    | 'report_mamh'
+    | 'force_osm';
 
 /** Source address of a decision (`DecidedAddress` in the api-server) */
 export type DecidedAddress =
@@ -39,21 +40,26 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     accept_out_of_sequence: 'Numéro correct malgré ses voisins : combiner',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
     report_mamh: 'Erreur du rôle foncier à signaler au MAMH (exportée dans les signalements MAMH)',
+    force_osm:
+        'OSM correct tel quel : accepté malgré ses différences (à revalider si l’adresse OSM change)',
 };
 
-/** Decision saved on a source address: its action, whether it is reported to the RQA or the MAMH, and its reason */
+/** Decision saved on a source address: its action, whether it is reported to the RQA or the MAMH, whether its OSM
+ * address is accepted as it is, and its reason */
 export type SavedDecision = {
     action: AddressAction | null;
     report: boolean;
     report_mamh: boolean;
+    force_osm: boolean;
     reason: string | null;
 };
 
-/** Reports kept with the other action of a decision, each one also the key of its flag in `SavedDecision` */
-const REPORTS = ['report', 'report_mamh'] as const;
+/** Decisions kept with the other action of a decision (the reports, and the OSM address accepted as it is), each one
+ * also the key of its flag in `SavedDecision` */
+const FLAGS = ['report', 'report_mamh', 'force_osm'] as const;
 
-/** Report kept with the other action of a decision (see `REPORTS`) */
-type Report = (typeof REPORTS)[number];
+/** Decision kept with the other action of a decision (see `FLAGS`) */
+type Flag = (typeof FLAGS)[number];
 
 /**
  * Saved decision from the properties of an address or the attributes of a source row
@@ -61,20 +67,23 @@ type Report = (typeof REPORTS)[number];
  * @param report Whether the address is reported (`'true'` in the attributes of a source row)
  * @param reason Reason, empty or null when none
  * @param reportMamh Whether the property registry address is reported to the MAMH
+ * @param forceOsm Whether the OSM address of the address is accepted as it is
  * @returns The saved decision, undefined when there is none
  */
 export const savedDecision = (
     action: string | null | undefined,
     report: boolean | string | undefined,
     reason: string | null | undefined,
-    reportMamh = false
+    reportMamh = false,
+    forceOsm = false
 ): SavedDecision | undefined => {
     const reported = report === true || report === 'true';
-    return action || reported || reportMamh
+    return action || reported || reportMamh || forceOsm
         ? {
               action: (action || null) as AddressAction | null,
               report: reported,
               report_mamh: reportMamh,
+              force_osm: forceOsm,
               reason: reason || null,
           }
         : undefined;
@@ -88,7 +97,7 @@ type Props = {
     actions: AddressAction[];
     /** Saved decision, none when undefined */
     saved?: SavedDecision;
-    /** OSM id of the OSM address to accept with the `accept_osm_but_update_pr` decision */
+    /** OSM id of the OSM address to accept with the `accept_osm_but_update_pr` and `force_osm` decisions */
     acceptedOsmId?: string | null;
     /** Id of the RQA address to accept with the `accept_rqa` decision */
     acceptedRqaId?: string | null;
@@ -103,14 +112,16 @@ type Props = {
 /**
  * Menu of the decision on a source address not combined automatically, saved as soon as it is selected (see
  * `address_decisions`). The menu stays, with the saved decision selected: another one replaces it, and the first
- * choice, without decision, cancels it (the address is to validate again). A report is kept with the other action
- * (see `REPORTS`): both are then listed above the menu, and cancelled together. The optional reason of a saved
- * decision is edited under the menu and saved with its button.
+ * choice, without decision, cancels it (the address is to validate again). A report or an OSM address accepted as
+ * it is is kept with the other action (see `FLAGS`): both are then listed above the menu, and cancelled together.
+ * An OSM address accepted as it is alone is cancelled apart: the other decision of the address, taken in another
+ * menu, is kept. The optional reason of a saved decision is edited under the menu and saved with its button.
  * @param props.address Source address
  * @param props.title Title of the menu
  * @param props.actions Decisions offered
  * @param props.saved Saved decision
- * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm_but_update_pr` decision
+ * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm_but_update_pr` and `force_osm`
+ * decisions
  * @param props.acceptedRqaId Id of the RQA address to accept with the `accept_rqa` decision
  * @param props.otherUnits Other units of the civic number of the address, to save the decision on them too
  * @param props.onChange Called with the new saved decision after the change, none when cancelled
@@ -129,7 +140,9 @@ const AddressDecisionMenu = ({
 }: Props): React.JSX.Element => {
     // The id of the accepted address goes with its decision only
     const acceptedId = (decided: AddressAction | null) => ({
-        ...(decided === 'accept_osm_but_update_pr' && { accepted_osm_id: acceptedOsmId }),
+        ...((decided === 'accept_osm_but_update_pr' || decided === 'force_osm') && {
+            accepted_osm_id: acceptedOsmId,
+        }),
         ...(decided === 'accept_rqa' && { accepted_rqa_id: acceptedRqaId }),
     });
     // Reason of the saved decision, edited and saved again with the same decision
@@ -151,17 +164,20 @@ const AddressDecisionMenu = ({
             })
             .catch((e: Error) => onError(e.message));
 
-    const isReport = (key: AddressAction): key is Report =>
-        (REPORTS as readonly AddressAction[]).includes(key);
-    const savedReports = REPORTS.filter((key) => saved?.[key]);
-    const savedLabels = [saved?.action, ...savedReports]
+    const isFlag = (key: AddressAction): key is Flag =>
+        (FLAGS as readonly AddressAction[]).includes(key);
+    const savedFlags = FLAGS.filter((key) => saved?.[key]);
+    const savedLabels = [saved?.action, ...savedFlags]
         .filter((key): key is AddressAction => !!key)
         .map((key) => ADDRESS_ACTIONS[key]);
-    // The saved decision selected in the menu: its action, else its report
-    const selected = saved?.action ?? savedReports[0] ?? '';
+    // The saved decision selected in the menu: its action, else its first flag
+    const selected = saved?.action ?? savedFlags[0] ?? '';
     const select = (action: AddressAction | '') => {
         if (action === '') {
-            return change('addresses.undoDecision', address);
+            return change(
+                selected === 'force_osm' ? 'addresses.unforceOsm' : 'addresses.undoDecision',
+                address
+            );
         }
         const reason = saved?.reason ?? '';
         // A RQA address accepted without property registry address is combined with all the units of its civic
@@ -170,11 +186,12 @@ const AddressDecisionMenu = ({
         return change(
             'addresses.decide',
             { ...address, ...acceptedId(action), action, reason },
-            // Same merge as `decide_address`: a report is kept with the other action
+            // Same merge as `decide_address`: a flag is kept with the other action
             {
-                action: isReport(action) ? (saved?.action ?? null) : action,
+                action: isFlag(action) ? (saved?.action ?? null) : action,
                 report: action === 'report' || !!saved?.report,
                 report_mamh: action === 'report_mamh' || !!saved?.report_mamh,
+                force_osm: action === 'force_osm' || !!saved?.force_osm,
                 reason: saved?.reason ?? null,
             },
             units.map((unit) => ({ ...unit, action, reason }))
@@ -182,7 +199,7 @@ const AddressDecisionMenu = ({
     };
     return (
         <div className="address-decision">
-            {/* An action and a report, or two reports: the menu shows one only */}
+            {/* An action and a flag, or two flags: the menu shows one only */}
             {savedLabels.length > 1 && savedLabels.join(' ; ')}
             {otherUnits.length > 0 && (
                 <label>
@@ -220,8 +237,8 @@ const AddressDecisionMenu = ({
                                     'addresses.decide',
                                     {
                                         ...address,
-                                        ...acceptedId(saved.action),
-                                        action: saved.action ?? savedReports[0],
+                                        ...acceptedId(selected || null),
+                                        action: selected,
                                         reason: note,
                                     },
                                     { ...saved, reason: note.trim() || saved.reason }

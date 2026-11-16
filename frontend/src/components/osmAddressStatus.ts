@@ -42,6 +42,9 @@ export type OsmAddressStatus = {
     osm_ville_corrigee?: string | null;
     /** OSM id of the OSM address accepted by hand: the point of the property registry unit is to correct */
     osm_accepte?: string | null;
+    /** Status the OSM address would have, when it is accepted as it is by hand (`force_osm` decision) and unchanged
+     * in OSM since: `osm` is then `presente` */
+    osm_force?: OsmAddressStatus['osm'] | null;
 };
 
 /** Outline of the combined address points in OSM, on the point, to complete, farther, on another section or on several
@@ -153,7 +156,8 @@ export const osmStatusText = (status: OsmAddressStatus): string | undefined => {
         status.osm_accepte && status.osm_accepte === osm_id
             ? ' ; accepté, rôle foncier à corriger'
             : '';
-    const element = `${type} ${osm_id}, à ${distance_osm_m} m${accepted}${differences ? ` ; ${differences}` : ''}`;
+    const forced = status.osm_force ? ' ; accepté tel quel à la main' : '';
+    const element = `${type} ${osm_id}, à ${distance_osm_m} m${accepted}${forced}${differences ? ` ; ${differences}` : ''}`;
     if (osm === 'autre_section') {
         return `Sur une autre section de la rue, à vérifier (${element})`;
     }

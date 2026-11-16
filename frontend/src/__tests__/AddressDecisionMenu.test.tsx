@@ -55,6 +55,7 @@ describe('AddressDecisionMenu with other units', () => {
             action: 'postpone',
             report: false,
             report_mamh: false,
+            force_osm: false,
             reason: null,
         });
     });
@@ -94,6 +95,7 @@ describe('AddressDecisionMenu with a saved decision', () => {
                     action: 'postpone',
                     report: false,
                     report_mamh: false,
+                    force_osm: false,
                     reason: 'chantier',
                 }}
                 onChange={onChange}
@@ -127,12 +129,24 @@ describe('AddressDecisionMenu with a saved decision', () => {
         {
             description: 'another decision replaces it, its reason kept',
             action: 'ignore',
-            expected: { action: 'ignore', report: false, report_mamh: false, reason: 'chantier' },
+            expected: {
+                action: 'ignore',
+                report: false,
+                report_mamh: false,
+                force_osm: false,
+                reason: 'chantier',
+            },
         },
         {
             description: 'a report is added to it',
             action: 'report',
-            expected: { action: 'postpone', report: true, report_mamh: false, reason: 'chantier' },
+            expected: {
+                action: 'postpone',
+                report: true,
+                report_mamh: false,
+                force_osm: false,
+                reason: 'chantier',
+            },
         },
     ])('$description', async ({ action, expected }) => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: action } });
@@ -141,5 +155,60 @@ describe('AddressDecisionMenu with a saved decision', () => {
             ['addresses.decide', { ...rqaAddress('6'), action, reason: 'chantier' }],
         ]);
         expect(onChange).toHaveBeenCalledWith(expected);
+    });
+});
+
+describe('AddressDecisionMenu of an OSM address', () => {
+    const prAddress: DecidedAddress = {
+        source: 'pr',
+        id_provinc: '0102',
+        numero: 10,
+        odonyme: 'Allée Cummings',
+    };
+    const forced = {
+        action: null,
+        report: false,
+        report_mamh: false,
+        force_osm: true,
+        reason: null,
+    };
+    const onChange = vi.fn();
+    const renderMenu = (saved?: typeof forced) =>
+        render(
+            <AddressDecisionMenu
+                address={prAddress}
+                title="L’adresse OSM du 10 est-elle la bonne ?"
+                actions={['force_osm']}
+                saved={saved}
+                acceptedOsmId="node/1"
+                onChange={onChange}
+                onError={vi.fn()}
+            />
+        );
+    beforeEach(() => {
+        vi.mocked(request).mockClear();
+        onChange.mockClear();
+    });
+    afterEach(cleanup);
+
+    test('force_osm is saved with the id of the OSM address', async () => {
+        renderMenu();
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'force_osm' } });
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            [
+                'addresses.decide',
+                { ...prAddress, accepted_osm_id: 'node/1', action: 'force_osm', reason: '' },
+            ],
+        ]);
+        expect(onChange).toHaveBeenCalledWith(forced);
+    });
+
+    test('force_osm alone is cancelled apart, without the other decision of the address', async () => {
+        renderMenu(forced);
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([['addresses.unforceOsm', prAddress]]);
+        expect(onChange).toHaveBeenCalledWith(undefined);
     });
 });

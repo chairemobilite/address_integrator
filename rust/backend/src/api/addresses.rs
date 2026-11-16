@@ -3,8 +3,8 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{MapView, Payload, Status};
 use crate::db::combined::address_decisions::{
-    decide_address, delete_address_decision, move_pr_address, move_rqa_address, AddressAction,
-    DecidedAddress, PrAddressKey,
+    decide_address, delete_address_decision, move_pr_address, move_rqa_address,
+    unforce_osm_address, AddressAction, DecidedAddress, PrAddressKey,
 };
 use crate::db::combined::doubtful_addresses::{get_doubtful_addresses, get_related_addresses};
 use crate::db::combined::mamh_reports::get_mamh_reports_geojson;
@@ -37,7 +37,7 @@ struct Decision {
     address: DecidedAddress,
     action: AddressAction,
     reason: Option<String>,
-    /// OSM id of the accepted OSM address, with the `accept_osm_but_update_pr` decision
+    /// OSM id of the accepted OSM address, with the `accept_osm_but_update_pr` and `force_osm` decisions
     accepted_osm_id: Option<String>,
     /// Id of the accepted RQA address, with the `accept_rqa` decision
     accepted_rqa_id: Option<String>,
@@ -145,6 +145,13 @@ pub fn register(socket: &SocketRef) {
         "addresses.undoDecision",
         async |Payload(address): Payload<DecidedAddress>, ack: AckSender| {
             ack.send(&Status::from(delete_address_decision(&address).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "addresses.unforceOsm",
+        async |Payload(address): Payload<PrAddressKey>, ack: AckSender| {
+            ack.send(&Status::from(unforce_osm_address(&address).await))
                 .ok();
         },
     );

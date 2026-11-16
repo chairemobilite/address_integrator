@@ -7,6 +7,11 @@
 //! * RQA address: its modification date (`date_modification` of the RQA), none once it is no longer current
 //! * Property registry address: a fingerprint of the fields of its unit used by the address validation (point, use,
 //!   building, flats, ignored) and of its addresses, the property registry having no modification date by unit
+//!
+//! The version of an OSM address accepted as it is by hand is saved the same way (see `AddressAction::ForceOsm`):
+//! the OSM address is compared with its combined address again once it changes.
+//!
+//! * OSM address: a fingerprint of its row (see `osm_version_sql`)
 
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
@@ -36,6 +41,12 @@ fn pr_version_sql(id: &str) -> String {
         addresses = get_full_pr_addresses_table(),
         units = get_full_property_registry_table(),
     )
+}
+
+/// SQL of the version of the OSM address of the table alias `a`: the md5 of its row, without its row id and
+/// timestamps, any change of its tags or point changing it
+pub fn osm_version_sql(a: &str) -> String {
+    format!("md5((to_jsonb({a}) - 'id' - 'created_at' - 'updated_at')::text)")
 }
 
 /// SQL of the current version of the source address `source` (`pr` or `rqa`) with the id `id` (SQL expressions)

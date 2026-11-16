@@ -10,16 +10,18 @@
 //! in the RQA can be kept as a combined address, and is reported. Any address can also be
 //! reported: its correction is to report to the RQA, and only reported corrections are exported (see
 //! `rqa::reports`). The error of a property registry address can be reported to the MAMH the same way (see
-//! `mamh_reports`).
+//! `mamh_reports`). The OSM address of a combined address can be accepted as it is, whatever its differences
+//! with the combined address, until it changes in OSM (see `AddressAction::ForceOsm`).
 
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
-use crate::db::combined::decision_versions::{revalidate_sql, source_version_sql};
+use crate::db::combined::decision_versions::{osm_version_sql, revalidate_sql, source_version_sql};
 use crate::db::combined::matched_addresses::{ignore_address, unignore_address};
 use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::get_full_property_registry_table;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
@@ -59,6 +61,20 @@ pub enum AddressAction {
     /// Error of a property registry address (street name, civic number or point) to report to the MAMH, which
     /// produces the property registry (`report_mamh` column of the decisions table), kept with the other action
     ReportMamh,
+    /// The OSM address (`forced_osm_id`) of a combined address is accepted as it is, whatever its differences with
+    /// the combined address (point, address tags, section of the street), e.g. an `addr:city` checked by hand for
+    /// an address without RQA postal code; kept with the other action, until the OSM address changes (see
+    /// `decision_versions`)
+    ForceOsm,
+}
+
+/// OSM address accepted as it is by hand (see `AddressAction::ForceOsm`)
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ForcedOsm {
+    /// OSM id, e.g. `node/123`
+    pub osm_id: String,
+    /// Version of the OSM address when it was accepted (see `decision_versions::osm_version_sql`)
+    pub version: String,
 }
 
 /// Decision saved on a source address: its action, whether it is reported (see `AddressAction::Report`) and
@@ -74,6 +90,8 @@ pub struct SavedDecision {
     pub accepted_osm_id: Option<String>,
     /// `identifiant_unique_adresse` of the accepted RQA address, with `AddressAction::AcceptRqa` only
     pub accepted_rqa_id: Option<String>,
+    /// OSM address accepted as it is (see `AddressAction::ForceOsm`)
+    pub forced_osm: Option<ForcedOsm>,
     /// Postponed address whose source changed since (see `decision_versions`), to validate again: its action is
     /// none, its reason kept
     pub revalidate: bool,
@@ -116,16 +134,18 @@ impl DecidedAddress {
 }
 
 /// Save the decision on a source address with an optional reason, replacing the previous action and reason; a
-/// report (to the RQA or the MAMH) is added to the previous action, and a kept address is reported to the RQA. The version of the source address is
+/// report (to the RQA or the MAMH) or an OSM address accepted as it is (with its version, see
+/// `AddressAction::ForceOsm`) is added to the previous action, and a kept address is reported to the RQA. The version of the source address is
 /// saved with the action (see `decision_versions`). A property registry address can only be ignored, postponed,
 /// reported (to the RQA or the MAMH), kept, accepted out of sequence or have its OSM or RQA address accepted.
-/// An ignored address is saved apart, for every source (see `ignore_address`); any other action than a report
-/// replaces it: the address is no longer ignored.
+/// An ignored address is saved apart, for every source (see `ignore_address`); any other action than a report or
+/// an OSM address accepted as it is replaces it: the address is no longer ignored.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
 /// * `reason` - Optional reason
-/// * `accepted_osm_id` - OSM id of the accepted OSM address, required with `AddressAction::AcceptOsmButUpdatePr` only
+/// * `accepted_osm_id` - OSM id of the accepted OSM address, required with `AddressAction::AcceptOsmButUpdatePr`
+///   and `AddressAction::ForceOsm` only
 /// * `accepted_rqa_id` - Id of the accepted RQA address, required with `AddressAction::AcceptRqa` only
 pub async fn decide_address(
     address: &DecidedAddress,
@@ -135,8 +155,11 @@ pub async fn decide_address(
     accepted_rqa_id: Option<&str>,
 ) -> Result<()> {
     ensure!(
-        (action == AddressAction::AcceptOsmButUpdatePr) == accepted_osm_id.is_some(),
-        "The accepted OSM id is required with the accept_osm_but_update_pr decision only"
+        matches!(
+            action,
+            AddressAction::AcceptOsmButUpdatePr | AddressAction::ForceOsm
+        ) == accepted_osm_id.is_some(),
+        "The accepted OSM id is required with the accept_osm_but_update_pr and force_osm decisions only"
     );
     ensure!(
         (action == AddressAction::AcceptRqa) == accepted_rqa_id.is_some(),
@@ -158,6 +181,7 @@ pub async fn decide_address(
                         | AddressAction::AcceptRqa
                         | AddressAction::AcceptOutOfSequence
                         | AddressAction::ReportMamh
+                        | AddressAction::ForceOsm
                 ),
                 "A property registry address can only be ignored, postponed, reported (to the RQA or the MAMH), \
                  kept, accepted out of sequence or have its OSM or RQA address accepted"
@@ -167,21 +191,33 @@ pub async fn decide_address(
                 get_full_property_registry_table()
             )
         }
-        DecidedAddress::Rqa { .. } => format!(
-            "SELECT numero_municipal, odonyme_recompose_normal, municipality_code FROM {} \
+        DecidedAddress::Rqa { .. } => {
+            ensure!(
+                action != AddressAction::ForceOsm,
+                "The OSM address of a property registry address only can be accepted as it is"
+            );
+            format!(
+                "SELECT numero_municipal, odonyme_recompose_normal, municipality_code FROM {} \
              WHERE identifiant_unique_adresse = $2 AND date_fin IS NULL",
-            get_full_rqa_table()
-        ),
+                get_full_rqa_table()
+            )
+        }
     };
     let (source, id, civic, name) = address.key();
+    // The OSM address accepted as it is goes in its own columns, with its version: none when it is not in OSM,
+    // the decision is then not saved
     let saved = sqlx::query(&format!(
         r#"
         INSERT INTO {table} AS t
             (source, source_id, civic_number, source_street_name, municipality_code, action, report, report_mamh,
-             reason, accepted_osm_id, accepted_rqa_id, source_version)
-        SELECT $1, $2, s.*, CASE WHEN $5 IN ('report', 'report_mamh') THEN NULL ELSE $5 END,
-            $5 IN ('report', 'keep'), $5 = 'report_mamh', NULLIF(TRIM($6), ''), $7, $8, {version}
+             reason, accepted_osm_id, accepted_rqa_id, source_version, forced_osm_id, forced_osm_version)
+        SELECT $1, $2, s.*, CASE WHEN $5 IN ('report', 'report_mamh', 'force_osm') THEN NULL ELSE $5 END,
+            $5 IN ('report', 'keep'), $5 = 'report_mamh', NULLIF(TRIM($6), ''),
+            CASE WHEN $5 = 'force_osm' THEN NULL ELSE $7 END, $8, {version}, o.osm_id, o.version
         FROM ({select}) s
+        LEFT JOIN LATERAL (SELECT a.osm_id, {osm_version} AS version FROM {osm} a
+            WHERE $5 = 'force_osm' AND a.osm_id = $7 LIMIT 1) o ON true
+        WHERE $5 <> 'force_osm' OR o.osm_id IS NOT NULL
         ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE
         SET action = COALESCE(EXCLUDED.action, t.action),
             accepted_osm_id = CASE WHEN EXCLUDED.action IS NULL THEN t.accepted_osm_id
@@ -191,10 +227,15 @@ pub async fn decide_address(
             source_version = CASE WHEN EXCLUDED.action IS NULL THEN t.source_version
                 ELSE EXCLUDED.source_version END,
             report = t.report OR EXCLUDED.report, report_mamh = t.report_mamh OR EXCLUDED.report_mamh,
-            reason = COALESCE(EXCLUDED.reason, t.reason)
+            reason = COALESCE(EXCLUDED.reason, t.reason),
+            forced_osm_id = COALESCE(EXCLUDED.forced_osm_id, t.forced_osm_id),
+            forced_osm_version = CASE WHEN EXCLUDED.forced_osm_id IS NULL THEN t.forced_osm_version
+                ELSE EXCLUDED.forced_osm_version END
         "#,
         table = get_full_combined_address_decisions_table(),
         version = source_version_sql("$1::text", "$2::text"),
+        osm_version = osm_version_sql("a"),
+        osm = get_full_osm_addresses_table(),
     ))
     .bind(source)
     .bind(id)
@@ -207,7 +248,10 @@ pub async fn decide_address(
     .execute(&get_shared_pool().await)
     .await?;
     ensure!(saved.rows_affected() == 1, "Address not found");
-    if !matches!(action, AddressAction::Report | AddressAction::ReportMamh) {
+    if !matches!(
+        action,
+        AddressAction::Report | AddressAction::ReportMamh | AddressAction::ForceOsm
+    ) {
         unignore_address(address).await?;
     }
     Ok(())
@@ -330,14 +374,15 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
 }
 
 /// Remove the action of the decision on a source address, replaced by another one saved apart (see
-/// `ignore_address`): its reports and its moved point are kept, a decision without them is deleted
+/// `ignore_address`): its reports, its moved point and its OSM address accepted as it is are kept, a decision
+/// without them is deleted
 pub(in crate::db::combined) async fn clear_address_action(address: &DecidedAddress) -> Result<()> {
     let (source, id, civic, name) = address.key();
     let table = get_full_combined_address_decisions_table();
     for sql in [
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
-             AND NOT report AND NOT report_mamh AND moved_geog IS NULL"
+             AND NOT report AND NOT report_mamh AND moved_geog IS NULL AND forced_osm_id IS NULL"
         ),
         format!(
             "UPDATE {table} SET action = NULL, accepted_osm_id = NULL, accepted_rqa_id = NULL \
@@ -355,8 +400,34 @@ pub(in crate::db::combined) async fn clear_address_action(address: &DecidedAddre
     Ok(())
 }
 
+/// No longer accept as it is the OSM address of a property registry address (see `AddressAction::ForceOsm`): its
+/// action, its reports and its moved point are kept, a decision without them is deleted
+pub async fn unforce_osm_address(address: &PrAddressKey) -> Result<()> {
+    let table = get_full_combined_address_decisions_table();
+    for sql in [
+        format!(
+            "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
+             AND action IS NULL AND NOT report AND NOT report_mamh AND moved_geog IS NULL"
+        ),
+        format!(
+            "UPDATE {table} SET forced_osm_id = NULL, forced_osm_version = NULL \
+             WHERE {DECIDED_ADDRESS_SQL}"
+        ),
+    ] {
+        sqlx::query(&sql)
+            .bind("pr")
+            .bind(&address.id_provinc)
+            .bind(address.numero)
+            .bind(&address.odonyme)
+            .execute(&get_shared_pool().await)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Decision row on a property registry address: source id, civic number, street name, action,
-/// report, report to the MAMH, reason, accepted OSM id, accepted RQA id, to validate again
+/// report, report to the MAMH, reason, accepted OSM id, accepted RQA id, to validate again, moved point, id and
+/// version of the OSM address accepted as it is
 type PrDecisionRow = (
     String,
     i32,
@@ -370,6 +441,8 @@ type PrDecisionRow = (
     bool,
     Option<f64>,
     Option<f64>,
+    Option<String>,
+    Option<String>,
 );
 
 /// Decisions on the property registry addresses of the municipality, without the action of the postponed addresses
@@ -377,7 +450,8 @@ type PrDecisionRow = (
 pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddressDecisions> {
     let rows: Vec<PrDecisionRow> = sqlx::query_as(&format!(
         "SELECT source_id, civic_number, source_street_name, action::text, report, report_mamh, reason, accepted_osm_id, \
-         accepted_rqa_id, {revalidate}, ST_X(moved_geog::geometry), ST_Y(moved_geog::geometry) FROM {table} d \
+         accepted_rqa_id, {revalidate}, ST_X(moved_geog::geometry), ST_Y(moved_geog::geometry), forced_osm_id, \
+         forced_osm_version FROM {table} d \
          WHERE source = 'pr' AND municipality_code = $1",
         revalidate = revalidate_sql("d"),
         table = get_full_combined_address_decisions_table()
@@ -401,6 +475,8 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                 revalidate,
                 moved_lon,
                 moved_lat,
+                forced_osm_id,
+                forced_osm_version,
             )| {
                 (
                     (id, civic, name),
@@ -412,6 +488,9 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                         reason,
                         accepted_osm_id,
                         accepted_rqa_id,
+                        forced_osm: forced_osm_id
+                            .zip(forced_osm_version)
+                            .map(|(osm_id, version)| ForcedOsm { osm_id, version }),
                         moved: moved_lon.zip(moved_lat).filter(|_| !revalidate),
                     },
                 )

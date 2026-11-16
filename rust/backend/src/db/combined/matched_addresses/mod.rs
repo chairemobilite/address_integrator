@@ -47,9 +47,9 @@ pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
-    accepted_cities, closest_street_names, in_buildings_with_entrance, osm_addresses, osm_match,
-    osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmIndex, OsmMatch,
-    CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
+    accepted_cities, closest_street_names, in_buildings_with_entrance, is_forced, osm_addresses,
+    osm_match, osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmIndex,
+    OsmMatch, CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
     UNMOVED_OSM_WARNING_DISTANCE_M,
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
@@ -433,7 +433,9 @@ fn match_address(
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
-/// editor), otherwise `noeud` (added as a node). A plain property registry civic number range is expanded in its
+/// editor), otherwise `noeud` (added as a node). An OSM address accepted as it is by hand, unchanged in OSM
+/// since (see `AddressAction::ForceOsm`), is `presente` whatever its differences, with in `osm_force` the status it
+/// would have otherwise. A plain property registry civic number range is expanded in its
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
@@ -977,6 +979,12 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 .unwrap_or_default();
             // The OSM address when the combined address is on its point, not when it is to correct
             let on_osm_point = in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
+            // Its OSM address which differs from it accepted as it is by hand, while unchanged in OSM: in OSM
+            // whatever its differences
+            let forced = osm_status != "presente"
+                && in_osm.is_some_and(|(osm, _)| {
+                    is_forced(osm, decision.and_then(|d| d.forced_osm.as_ref()))
+                });
             features.push(json!({
                 "type": "Feature",
                 "properties": {
@@ -996,7 +1004,8 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "identifiant_unique_adresse": address.rqa_id,
                     "dgeq": in_dgeq,
                     "logements": address.has_flats,
-                    "osm": osm_status,
+                    "osm": if forced { "presente" } else { osm_status },
+                    "osm_force": forced.then_some(osm_status),
                     "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
                     "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
                     "osm_entree": in_osm.map(|(osm, _)| osm.entrance),

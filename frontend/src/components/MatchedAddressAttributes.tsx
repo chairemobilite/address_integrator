@@ -188,18 +188,34 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
  */
 const label = (address: MatchedAddress): string => address.etiquette ?? String(address.numero);
 
+/** OSM statuses of an OSM address which differs from its combined address: it can be accepted as it is */
+const DIFFERENT_OSM_STATUSES: OsmAddressStatus['osm'][] = [
+    'a_completer',
+    'a_corriger',
+    'autre_section',
+];
+
 /**
- * Whether the OSM address of a combined address farther than the tolerance of its point can be accepted (see
- * `AddressAction::AcceptOsmButUpdatePr`): it can be the right point, the property registry point being then wrong
+ * Decisions on the OSM address of a combined address, offered or saved. Farther than the tolerance of its point, it
+ * can be accepted (see `AddressAction::AcceptOsmButUpdatePr`): it can be the right point, the property registry
+ * point being then wrong. Whatever its difference with the combined address (see `DIFFERENT_OSM_STATUSES`), it can
+ * be accepted as it is (see `AddressAction::ForceOsm`).
  * @param address Address of the address validation
- * @returns Whether the `accept_osm_but_update_pr` decision is offered, or saved
+ * @returns The decisions, in the order of the menu, none without OSM address or property registry address
  */
-const canAcceptOsm = (address: MatchedAddress): boolean =>
-    address.combinee &&
-    !!address.id_provinc &&
-    !!address.osm_id &&
-    address.decision !== 'keep' &&
-    (address.osm === 'a_corriger' || address.decision === 'accept_osm_but_update_pr');
+const osmActions = (address: MatchedAddress): AddressAction[] => {
+    if (!address.combinee || !address.id_provinc || !address.osm_id) {
+        return [];
+    }
+    const status = address.osm_force ?? address.osm;
+    const updatePr =
+        address.decision !== 'keep' &&
+        (status === 'a_corriger' || address.decision === 'accept_osm_but_update_pr');
+    return [
+        ...(updatePr ? (['accept_osm_but_update_pr'] as const) : []),
+        ...(DIFFERENT_OSM_STATUSES.includes(status) ? (['force_osm'] as const) : []),
+    ];
+};
 
 /**
  * Correction of a RQA row to validate or report (see `corrected_units` in rust/backend)
@@ -245,7 +261,7 @@ const MatchedAddressAttributes = ({
     onDecision: (
         decision?: Pick<
             MatchedAddress,
-            'decision' | 'signalee' | 'signalee_mamh' | 'raison_decision'
+            'decision' | 'signalee' | 'signalee_mamh' | 'raison_decision' | 'osm' | 'osm_force'
         >
     ) => void;
     onError: (message: string) => void;
@@ -271,31 +287,53 @@ const MatchedAddressAttributes = ({
     const others = samePoint.filter((other) => !combined.includes(other));
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
-    // Menu of the decision accepting the OSM address of a combined address of the point: the clicked one gets the
-    // saved decision back, the others are loaded again
-    const acceptOsmMenu = (combinedAddress: MatchedAddress) => (
-        <AddressDecisionMenu
-            address={{
-                source: 'pr',
-                id_provinc: combinedAddress.id_provinc,
-                numero: combinedAddress.numero,
-                odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
-            }}
-            title={`Le point OSM du ${combinedAddress.numero} est-il le bon ?`}
-            actions={['accept_osm_but_update_pr']}
-            saved={savedDecision(combinedAddress.decision, false, combinedAddress.raison_decision)}
-            acceptedOsmId={combinedAddress.osm_accepte ?? combinedAddress.osm_id}
-            onChange={(saved) =>
-                combinedAddress === address
-                    ? onDecision({
-                          decision: saved?.action ?? null,
-                          raison_decision: saved?.reason ?? null,
-                      })
-                    : onDecision()
-            }
-            onError={onError}
-        />
-    );
+    // Menu of the decisions on the OSM address of a combined address of the point: the clicked one gets the saved
+    // decision back, the others are loaded again. Its other decision, taken in another menu, is not the one of
+    // this menu: it is kept.
+    const osmMenu = (combinedAddress: MatchedAddress) => {
+        const otherDecision =
+            combinedAddress.decision === 'accept_osm_but_update_pr'
+                ? null
+                : (combinedAddress.decision ?? null);
+        return (
+            <AddressDecisionMenu
+                address={{
+                    source: 'pr',
+                    id_provinc: combinedAddress.id_provinc,
+                    numero: combinedAddress.numero,
+                    odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
+                }}
+                title={`L’adresse OSM du ${combinedAddress.numero} est-elle la bonne ?`}
+                actions={osmActions(combinedAddress)}
+                saved={savedDecision(
+                    otherDecision ? null : combinedAddress.decision,
+                    false,
+                    combinedAddress.raison_decision,
+                    false,
+                    !!combinedAddress.osm_force
+                )}
+                acceptedOsmId={combinedAddress.osm_accepte ?? combinedAddress.osm_id}
+                onChange={(saved) => {
+                    if (combinedAddress !== address) {
+                        return onDecision();
+                    }
+                    const forced = !!saved?.force_osm;
+                    onDecision({
+                        decision: saved?.action ?? otherDecision,
+                        raison_decision:
+                            saved?.reason ??
+                            (otherDecision ? combinedAddress.raison_decision : null),
+                        // Accepted as it is: in OSM, its status without it kept to offer the menu again
+                        ...(forced !== !!combinedAddress.osm_force && {
+                            osm: forced ? 'presente' : (combinedAddress.osm_force ?? undefined),
+                            osm_force: forced ? combinedAddress.osm : null,
+                        }),
+                    });
+                }}
+                onError={onError}
+            />
+        );
+    };
     return (
         <div className="matched-address">
             <h3>
@@ -417,7 +455,7 @@ const MatchedAddressAttributes = ({
                     {combined.map((other) => (
                         <li key={`${other.id_provinc} ${label(other)}`}>
                             OSM {label(other)} : {osmStatusText(other)}
-                            {canAcceptOsm(other) && acceptOsmMenu(other)}
+                            {osmActions(other).length > 0 && osmMenu(other)}
                         </li>
                     ))}
                 </ul>
@@ -434,6 +472,7 @@ const MatchedAddressAttributes = ({
                         action: 'accept_without_pr',
                         report: false,
                         report_mamh: false,
+                        force_osm: false,
                         reason: null,
                     }}
                     onChange={() => onDecision()}
@@ -504,7 +543,7 @@ const MatchedAddressAttributes = ({
                     onError={onError}
                 />
             )}
-            {combined.length === 1 && canAcceptOsm(address) && acceptOsmMenu(address)}
+            {combined.length === 1 && osmActions(address).length > 0 && osmMenu(address)}
             {!address.combinee && (
                 <>
                     <p>
