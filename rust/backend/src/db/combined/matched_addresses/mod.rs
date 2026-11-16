@@ -307,14 +307,23 @@ enum WrongLot {
 /// `AddressAction::AcceptWithoutPr`)
 const ACCEPT_WITHOUT_PR: &str = "accept_without_pr";
 
-/// Point of a combined address on the map: the point of its property registry unit, or for a RQA address accepted
-/// without property registry address the point of the OSM address it is on (see `MAX_UNMOVED_OSM_DISTANCE_M`),
-/// which replaces the RQA points, not on the doors; else its point moved by hand, else its RQA point
+/// Whether a combined address is on the map at the point of its OSM address rather than at the one of its
+/// property registry unit (see `point_of`): a RQA address accepted without property registry address, whose RQA
+/// point is not on its door, or a civic number of an expanded range (see `expand_ranges`), the property registry
+/// having a single point for the civic numbers of the range, each one on its own door in OSM
+fn is_on_osm_point(address: &PrAddress) -> bool {
+    address.rqa_id.is_some() || address.expanded_range().is_some()
+}
+
+/// Point of a combined address on the map: the point of its property registry unit, or the point of the OSM
+/// address it is on for a RQA address accepted without property registry address (see
+/// `MAX_UNMOVED_OSM_DISTANCE_M`) and for a civic number of an expanded range (see `is_on_osm_point`); else its
+/// point moved by hand, else its RQA point
 ///
 /// * `on_osm_point` - Its OSM address when it is on its point, none when absent or to correct
 fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] {
     match on_osm_point {
-        Some((osm, _)) if address.rqa_id.is_some() => [osm.lon, osm.lat],
+        Some((osm, _)) if is_on_osm_point(address) => [osm.lon, osm.lat],
         _ => [address.lon, address.lat],
     }
 }
@@ -461,6 +470,8 @@ fn match_address(
 /// `move_rqa_address`); it is in OSM on its point within `MAX_UNMOVED_OSM_DISTANCE_M` of its RQA point (to check
 /// from `UNMOVED_OSM_WARNING_DISTANCE_M`, `osm_a_verifier`) or `MAX_OSM_DISTANCE_M` of its moved point, and then on
 /// the map at its OSM point (see `point_of`), with the point of its OSM address in `osm_lon` and `osm_lat`.
+/// A civic number of an expanded range in OSM is on the map at its OSM point too, the range having a single point
+/// in the property registry: its point cannot be moved by hand (`deplacable`).
 /// With a civic suffix of one letter and no unit (`suffixe`, see `letter_suffix`), it is a distinct combined address
 /// (1B), in OSM with its suffix in the housenumber, whatever the other RQA addresses at its civic number.
 /// The point of an address can be moved by hand (`deplacable`): the one of a property registry unit is then
@@ -1103,7 +1114,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "rqa_autre_terrain": wrong_lot == Some(WrongLot::Rqa),
                     "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                     "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
-                    "deplacable": true,
+                    // Not a civic number of a range on its OSM address: the point moved would be the one of the
+                    // unit, of every civic number of the range
+                    "deplacable": address.expanded_range().is_none() || on_osm_point.is_none(),
                     "deplacee": address.moved,
                     "osm_a_verifier": on_rqa_point
                         && on_osm_point.is_some_and(|(_, distance)| {
@@ -1441,6 +1454,53 @@ mod tests {
             keys: vec![key.to_string()],
             civic,
             simple,
+        }
+    }
+
+    #[test]
+    fn test_point_of() {
+        let osm = osm::OsmAddress {
+            osm_id: "node/1".to_string(),
+            element_type: "node".to_string(),
+            entrance: true,
+            unit: None,
+            postcode: None,
+            city: None,
+            lon: -61.9,
+            lat: 47.4,
+            version: String::new(),
+        };
+        let mut unit = pr::range_address(148, 152);
+        unit.range = None;
+        let mut range_civic = pr::range_address(148, 152);
+        range_civic.simple = true;
+        let rqa = PrAddress::from_rqa("rqa", 148, None, "Chemin du Test", (1.0, 2.0), None);
+        // (case, address, expected with its OSM address on its point)
+        let cases = [
+            ("property registry unit", unit, [0.0, 0.0]),
+            (
+                "range not expanded",
+                pr::range_address(148, 152),
+                [0.0, 0.0],
+            ),
+            (
+                "civic number of an expanded range",
+                range_civic,
+                [-61.9, 47.4],
+            ),
+            (
+                "RQA address without property registry address",
+                rqa,
+                [-61.9, 47.4],
+            ),
+        ];
+        for (label, address, expected) in cases {
+            assert_eq!(point_of(&address, Some((&osm, 12.0))), expected, "{label}");
+            assert_eq!(
+                point_of(&address, None),
+                [address.lon, address.lat],
+                "{label}, without OSM address on its point"
+            );
         }
     }
 
