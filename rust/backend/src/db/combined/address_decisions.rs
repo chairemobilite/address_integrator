@@ -44,7 +44,8 @@ pub enum AddressAction {
     AcceptOsmButUpdatePr,
     /// A property registry address missing in the RQA kept as a combined address, reported to the RQA: a civic
     /// number of a civic number range (see `matched_addresses::RangeSummary`), or an address the RQA lacks (see
-    /// `matched_addresses::Unmatched::NotInRqa`), e.g. seen on the imagery and added in OSM
+    /// `matched_addresses::Unmatched::NotInRqa`), e.g. seen on the imagery and added in OSM, or whose civic number
+    /// the RQA has for another unit only (see `matched_addresses::Unmatched::RqaOfOtherUnit`)
     Keep,
     /// The RQA address (`accepted_rqa_id`) of a property registry address whose unit point is on the wrong lot (see
     /// `matched_addresses::Unmatched::PrOnOtherStreet`) is on the right point, the point of its unit is to correct in

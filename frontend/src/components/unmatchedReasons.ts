@@ -5,6 +5,8 @@ export const UNMATCHED_REASONS: Record<string, string> = {
     doubtful: 'Section douteuse',
     not_simple: 'Suffixe, unité ou plage',
     not_in_rqa: 'Absente du RQA',
+    rqa_of_other_unit:
+        'Absente du RQA : son adresse RQA est celle d’une autre unité du rôle (matricule)',
     invalid_suffix: 'Suffixe RQA à valider',
     range: 'Plage PR : numéros absents du RQA',
     not_in_pr: 'Absente du rôle foncier (RQA seulement)',

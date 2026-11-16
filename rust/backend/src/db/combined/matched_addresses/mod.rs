@@ -59,7 +59,7 @@ pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{
     is_ignored_automatically, rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds,
 };
-use rqa::{with_matricule_keys, RqaPoints};
+use rqa::{with_matricule_keys, RqaPoints, UnitLinks};
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
 pub use to_validate::get_addresses_to_validate;
 
@@ -165,6 +165,10 @@ enum Unmatched {
     NotSimple,
     /// Civic number not found on the street in the RQA
     NotInRqa,
+    /// The RQA addresses with its civic number on the street are those of other property registry units, by their
+    /// matricule (see `UnitLinks::of_other_units`), e.g. the one of a house for the campground with the same civic
+    /// number: an address the RQA lacks
+    RqaOfOtherUnit,
     /// RQA civic suffix neither a letter, a fraction nor a number (e.g. B6), to put in the unit or the suffix by
     /// hand (see `corrected_units`)
     InvalidSuffix,
@@ -446,6 +450,8 @@ fn match_address(
 /// An address whose property registry point is on the wrong lot (see `WrongLot`) is not combined (see
 /// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
 /// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
+/// An address whose civic number has RQA addresses of other units only, by their matricule (see
+/// `Unmatched::RqaOfOtherUnit`), is not combined, unless kept by hand (see `AddressAction::Keep`).
 /// An address whose civic number is out of the sequence of its street (see `sequence`) is not combined, with the
 /// RQA street name of the suggested street (`rue_suggeree`), unless accepted by hand (see
 /// `AddressAction::AcceptOutOfSequence`).
@@ -557,8 +563,10 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             postal_codes,
             to_validate: rqa_to_validate,
             keys_by_unit,
+            without_matricule,
             suffixes: rqa_suffixes,
         } = rqa_addresses(code, &civics).await?;
+        let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
         let rqa_index = simple_index(&rqa);
         let farther_homonyms = farther_homonym_keys(
             code,
@@ -749,8 +757,22 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             {
                 continue;
             }
+            // Combined with the RQA addresses of its own unit only; a civic number of an expanded range is the one
+            // of its unit alone (see `PrAddress::other_unit_civics`)
+            let of_other_units = |key: &str| {
+                address.rqa_id.is_none()
+                    && address.expanded_range().is_none()
+                    && unit_links.of_other_units(key, address.civic, &address.id_provinc)
+            };
             let (key, in_dgeq) =
-                match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys) {
+                match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys)
+                    .and_then(|(key, in_dgeq)| {
+                        if of_other_units(&key) {
+                            Err(Unmatched::RqaOfOtherUnit)
+                        } else {
+                            Ok((key, in_dgeq))
+                        }
+                    }) {
                     Ok(matched) => matched,
                     Err(reason) => 'unmatched: {
                         // Accepted by hand with its civic suffix: combined whatever the other RQA addresses at
@@ -761,14 +783,15 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         let Some(range) = address.expanded_range() else {
                             // Missing in the RQA and kept by hand (see `AddressAction::Keep`): combined on the RQA
                             // street of the other civic numbers, and reported to the RQA
-                            let kept = reason == Unmatched::NotInRqa
-                                && decisions
-                                    .get(&(
-                                        address.id_provinc.clone(),
-                                        address.civic,
-                                        address.street_name.clone(),
-                                    ))
-                                    .is_some_and(|d| d.action == Some(AddressAction::Keep));
+                            let kept =
+                                matches!(reason, Unmatched::NotInRqa | Unmatched::RqaOfOtherUnit)
+                                    && decisions
+                                        .get(&(
+                                            address.id_provinc.clone(),
+                                            address.civic,
+                                            address.street_name.clone(),
+                                        ))
+                                        .is_some_and(|d| d.action == Some(AddressAction::Keep));
                             if kept {
                                 let key = keyed
                                     .keys

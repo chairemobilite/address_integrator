@@ -163,7 +163,9 @@ export const useMatchedAddressSources = (
 /**
  * Decisions offered on a property registry address not combined: its RQA point can be accepted when its point is on
  * the wrong lot (`pr_on_other_street`), its civic number when out of the sequence of its street
- * (`civic_out_of_sequence`), otherwise reported to the MAMH, its units missing in the RQA reported
+ * (`civic_out_of_sequence`), otherwise reported to the MAMH, its units missing in the RQA reported. One whose RQA
+ * address is the one of another unit (`rqa_of_other_unit`) cannot be ignored: its civic number would be ignored on
+ * its street for the other unit too.
  * @param address Address not combined
  * @returns The decisions, in the order of the menu
  */
@@ -173,6 +175,9 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
     }
     if (address.raison === 'civic_out_of_sequence') {
         return ['accept_out_of_sequence', 'ignore', 'postpone', 'report_mamh'];
+    }
+    if (address.raison === 'rqa_of_other_unit') {
+        return ['keep', 'postpone'];
     }
     // Missing in the RQA: can be kept as a combined address, reported to the RQA
     const keep: AddressAction[] = address.raison === 'not_in_rqa' ? ['keep'] : [];

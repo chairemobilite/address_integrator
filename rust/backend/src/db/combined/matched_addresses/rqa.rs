@@ -34,6 +34,8 @@ pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) to_validate: ToValidate,
     /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
     pub(in crate::db::combined) keys_by_unit: KeysByUnit,
+    /// (Street key, civic number) with a RQA address without matricule
+    pub(in crate::db::combined) without_matricule: HashSet<(String, i32)>,
     /// Those whose civic suffix makes a distinct address (see `separate_suffixes`)
     pub(in crate::db::combined) suffixes: RqaSuffixes,
 }
@@ -56,6 +58,61 @@ pub(in crate::db::combined) type RqaSuffixes = HashMap<(String, i32), Vec<RqaSuf
 
 /// RQA street keys by (assessment unit matricule, civic number)
 pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
+
+/// Links by matricule between the RQA addresses and the property registry units of a municipality: which unit a
+/// RQA address is the address of, when several units have the same civic number on a street (e.g. a house and a
+/// campground on the same lot)
+pub(super) struct UnitLinks<'a> {
+    keys_by_unit: &'a KeysByUnit,
+    without_matricule: &'a HashSet<(String, i32)>,
+    /// (Street key, civic number) of the RQA addresses whose matricule is a property registry unit with an address
+    /// at this civic number
+    linked: HashSet<(String, i32)>,
+}
+
+impl<'a> UnitLinks<'a> {
+    /// * `addresses` - Property registry addresses of the municipality
+    /// * `keys_by_unit` - Street keys of the RQA addresses by matricule and civic number
+    /// * `without_matricule` - (Street key, civic number) with a RQA address without matricule
+    pub(super) fn new(
+        addresses: &[PrAddress],
+        keys_by_unit: &'a KeysByUnit,
+        without_matricule: &'a HashSet<(String, i32)>,
+    ) -> Self {
+        let linked = addresses
+            .iter()
+            .filter(|address| address.rqa_id.is_none())
+            .filter_map(|address| {
+                let matricule = pr_matricule(&address.id_provinc).to_string();
+                Some((
+                    keys_by_unit.get(&(matricule, address.civic))?,
+                    address.civic,
+                ))
+            })
+            .flat_map(|(keys, civic)| keys.iter().map(move |key| (key.clone(), civic)))
+            .collect();
+        Self {
+            keys_by_unit,
+            without_matricule,
+            linked,
+        }
+    }
+
+    /// Whether the RQA addresses at `civic` on the street `key` are those of other property registry units than
+    /// `id_provinc`: each one has a matricule, none is the one of this unit, and one is the one of another unit
+    /// with an address at this civic number. Without matricule in the RQA, or when none is one of these units (the
+    /// RQA can keep the matricules of a previous roll), the unit of the RQA addresses is unknown: false.
+    pub(super) fn of_other_units(&self, key: &str, civic: i32, id_provinc: &str) -> bool {
+        let at = (key.to_string(), civic);
+        let matricule = pr_matricule(id_provinc).to_string();
+        !self.without_matricule.contains(&at)
+            && self.linked.contains(&at)
+            && !self
+                .keys_by_unit
+                .get(&(matricule, civic))
+                .is_some_and(|keys| keys.iter().any(|unit_key| unit_key == key))
+    }
+}
 
 /// Street keys of a property registry address at `civic`: its own, followed by those of the RQA addresses whose
 /// matricule is its unit with the same civic number when the civic number is not in the RQA on its own keys (a
@@ -178,6 +235,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
     let mut postal_codes = RqaPostalCodes::new();
     let mut to_validate = ToValidate::new();
     let mut keys_by_unit = KeysByUnit::new();
+    let mut without_matricule = HashSet::new();
     for r in &rows {
         if let Some(matricule) = r.get::<Option<String>, _>("matricule") {
             let key = key_of(r);
@@ -185,6 +243,8 @@ pub(in crate::db::combined) async fn rqa_addresses(
             if !unit_keys.contains(&key) {
                 unit_keys.push(key);
             }
+        } else {
+            without_matricule.insert((key_of(r), r.get("civic")));
         }
         if let Some(postal_code) = r.get::<Option<String>, _>("postal_code") {
             postal_codes
@@ -273,6 +333,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         postal_codes,
         to_validate,
         keys_by_unit,
+        without_matricule,
         suffixes,
     })
 }
@@ -387,6 +448,90 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_unit_links_of_other_units() {
+        const HOUSE: &str = "01023745228371900000000";
+        const CAMPGROUND: &str = "01023745228371900000001";
+        let key = "chemin du rivage";
+        let unit = |id_provinc: &str, civic: i32| {
+            let mut address = pr::range_address(civic, civic);
+            address.id_provinc = id_provinc.to_string();
+            address
+        };
+        let addresses = [unit(HOUSE, 87), unit(CAMPGROUND, 87)];
+        let at = |key: &str, civic: i32| (key.to_string(), civic);
+        // (description, RQA addresses with a matricule: unit, civic number and street key; whether a RQA address at
+        // 87 on the street has no matricule; expected for the house and for the campground)
+        type Rqa<'a> = Vec<(&'a str, i32, &'a str)>;
+        let cases: Vec<(&str, Rqa, bool, bool, bool)> = vec![
+            (
+                "RQA address of the house",
+                vec![(HOUSE, 87, key)],
+                false,
+                false,
+                true,
+            ),
+            (
+                "RQA address of each unit",
+                vec![(HOUSE, 87, key), (CAMPGROUND, 87, key)],
+                false,
+                false,
+                false,
+            ),
+            (
+                "another RQA address without matricule",
+                vec![(HOUSE, 87, key)],
+                true,
+                false,
+                false,
+            ),
+            (
+                "RQA matricule of no unit",
+                vec![("01023999999999999999999", 87, key)],
+                false,
+                false,
+                false,
+            ),
+            ("RQA without matricule", vec![], true, false, false),
+            (
+                "RQA address of the house at another civic number",
+                vec![(HOUSE, 89, key)],
+                false,
+                false,
+                false,
+            ),
+            (
+                "RQA address of the house on another street",
+                vec![(HOUSE, 87, "chemin edgar-thorne")],
+                false,
+                false,
+                false,
+            ),
+        ];
+        for (description, rqa, has_address_without_matricule, house, campground) in cases {
+            let mut keys_by_unit = KeysByUnit::new();
+            for (id_provinc, civic, rqa_key) in rqa {
+                keys_by_unit
+                    .entry((pr_matricule(id_provinc).to_string(), civic))
+                    .or_default()
+                    .push(rqa_key.to_string());
+            }
+            let without_matricule: HashSet<(String, i32)> = has_address_without_matricule
+                .then(|| at(key, 87))
+                .into_iter()
+                .collect();
+            let links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
+            assert_eq!(
+                (
+                    links.of_other_units(key, 87, HOUSE),
+                    links.of_other_units(key, 87, CAMPGROUND)
+                ),
+                (house, campground),
+                "{description}"
+            );
+        }
+    }
 
     #[test]
     fn test_is_ignored_automatically() {
