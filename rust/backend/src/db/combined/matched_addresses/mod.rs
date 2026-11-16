@@ -107,7 +107,7 @@ pub(super) fn letter_suffix(suffix: Option<&str>, has_unit: bool) -> Option<Stri
 /// Civic suffixes of the addresses of a source which make distinct addresses combined automatically: a single
 /// letter (1062A), without unit, at a civic number which also has an address without civic suffix on the street
 /// (1062). Each one is an address of its own, like another civic number. The other civic suffixes (a fraction, a
-/// letter with a unit, a letter whose civic number has no address without suffix) are validated by hand.
+/// letter with a unit only, a letter whose civic number has no address without suffix) are validated by hand.
 ///
 /// * `rows` - Street key, civic number, civic suffix and whether it has a unit, of each address of the source
 pub(super) fn separate_suffixes<'a>(
@@ -1161,6 +1161,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             // its OSM point, as a RQA address without property registry address (see `point_of`).
             for RqaSuffix {
                 suffix,
+                units,
                 id,
                 own_point,
                 moved,
@@ -1216,7 +1217,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     Some((osm, _)) if own_point.is_some() || moved.is_some() => [osm.lon, osm.lat],
                     _ => [point.0, point.1],
                 };
-                features.push(json!({
+                let mut feature = json!({
                     "type": "Feature",
                     "properties": {
                         "combinee": true,
@@ -1252,7 +1253,16 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         "osm_lat": in_osm.map(|(osm, _)| osm.lat),
                     },
                     "geometry": { "type": "Point", "coordinates": suffix_point },
-                }));
+                });
+                // Apart: the `json!` macro has a limit of keys. Its units which no OSM address with its suffix
+                // has are to complete in OSM
+                feature["properties"]["unites"] =
+                    json!((!units.is_empty()).then(|| units.join(", ")));
+                let units_missing_in_osm = missing_osm_units(units, found);
+                feature["properties"]["osm_unites_manquantes"] = json!(in_osm
+                    .map(|_| &units_missing_in_osm)
+                    .filter(|units| !units.is_empty()));
+                features.push(feature);
             }
         }
         features.extend(rqa_without_pr(

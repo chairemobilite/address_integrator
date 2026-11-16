@@ -2,7 +2,8 @@ mod common;
 
 // RQA addresses with a civic suffix of one letter (1A, 1B), without property registry address nor RQA address
 // without suffix at their civic number, accepted by hand: each one is a combined address with its suffix. One
-// accepted by its move near another street (3) stays combined. The test combined street, RQA addresses, OSM
+// accepted by its move near another street (3) stays combined. One accepted without civic suffix (5) is combined with
+// its RQA address with a civic suffix (5B), which has the units on this suffix (3-5B). The test combined street, RQA addresses, OSM
 // addresses and streets, property registry unit and decisions are deleted before and after.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test accepted_suffix_addresses_integration_tests
@@ -30,6 +31,11 @@ const STREET: &str = "Allée du Test";
 const RQA_A: &str = "accepted-suffix-test-a";
 const RQA_B: &str = "accepted-suffix-test-b";
 const RQA_3: &str = "accepted-suffix-test-3";
+/// RQA ids of 5, 5B and of the unit 3 of 5B, at the same point
+const RQA_5: &str = "accepted-suffix-test-5";
+const RQA_5B: &str = "accepted-suffix-test-5b";
+const RQA_5B_UNIT: &str = "accepted-suffix-test-5b-unit";
+const POINT_5: (f64, f64) = (-61.497, 47.5);
 /// Property registry unit of the municipality, on another street: the addresses of a municipality are those of
 /// its units and of the RQA addresses with them
 const ID_PROVINC: &str = "98761000000000000001";
@@ -47,7 +53,7 @@ const OTHER_STREET_LINE: &str = "LINESTRING(-61.502 47.502, -61.498 47.502)";
 
 /// Delete the test decisions, combined street, RQA addresses, OSM address and property registry unit
 async fn cleanup(pool: &Pool<Postgres>) {
-    for id in [RQA_A, RQA_B, RQA_3] {
+    for id in [RQA_A, RQA_B, RQA_3, RQA_5] {
         delete_address_decision(&DecidedAddress::Rqa {
             identifiant_unique_adresse: id.to_string(),
         })
@@ -78,7 +84,7 @@ async fn cleanup(pool: &Pool<Postgres>) {
     }
 }
 
-/// Whether it is combined, label, civic suffix and OSM address of the feature of a test RQA address in the address
+/// Whether it is combined, label, civic suffix, units and OSM address of the feature of a test RQA address in the address
 /// validation
 async fn feature(rqa_id: &str) -> Value {
     let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
@@ -96,18 +102,21 @@ async fn feature(rqa_id: &str) -> Value {
         "combinee": features[0]["combinee"],
         "etiquette": features[0]["etiquette"],
         "suffixe": features[0]["suffixe"],
+        "unites": features[0]["unites"],
         "osm_id": features[0]["osm_id"],
     })
 }
 
 /// Expected feature of a test RQA address not combined, with its label
 fn not_combined(label: &str) -> Value {
-    json!({ "combinee": false, "etiquette": label, "suffixe": null, "osm_id": null })
+    json!({ "combinee": false, "etiquette": label, "suffixe": null, "unites": null, "osm_id": null })
 }
 
 /// Expected feature of a test RQA address combined with its civic suffix, with its OSM address
 fn combined(suffix: &str, osm_id: Option<&str>) -> Value {
-    json!({ "combinee": true, "etiquette": format!("1{suffix}"), "suffixe": suffix, "osm_id": osm_id })
+    json!({
+        "combinee": true, "etiquette": format!("1{suffix}"), "suffixe": suffix, "unites": null, "osm_id": osm_id
+    })
 }
 
 #[tokio::test]
@@ -248,8 +257,43 @@ async fn test_accepted_suffix_addresses() {
     move_rqa_address(RQA_3, MOVED_POINT_3, true).await.unwrap();
     assert_eq!(
         feature(RQA_3).await,
-        json!({ "combinee": true, "etiquette": "3", "suffixe": null, "osm_id": null }),
+        json!({ "combinee": true, "etiquette": "3", "suffixe": null, "unites": null, "osm_id": null }),
         "3 moved next to another street"
+    );
+
+    // 5 accepted: combined, as its address with a civic suffix, whose unit is not a unit of 5
+    for (id, suffix, unit) in [
+        (RQA_5, None, None),
+        (RQA_5B, Some("B"), None),
+        (RQA_5B_UNIT, Some("B"), Some("3")),
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, \
+             numero_municipal_suffixe, numero_unite, odonyme_recompose_normal, categorie, geog) \
+             VALUES ($1, $2, 5, $3, $4, $5, 'RESI', ST_Point($6, $7, 4326)::geography)",
+            get_full_rqa_table()
+        ))
+        .bind(id)
+        .bind(MUNICIPALITY_CODE)
+        .bind(suffix)
+        .bind(unit)
+        .bind(STREET)
+        .bind(POINT_5.0)
+        .bind(POINT_5.1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    move_rqa_address(RQA_5, POINT_5, true).await.unwrap();
+    assert_eq!(
+        feature(RQA_5).await,
+        json!({ "combinee": true, "etiquette": "5", "suffixe": null, "unites": null, "osm_id": null }),
+        "5 accepted"
+    );
+    assert_eq!(
+        feature(RQA_5B).await,
+        json!({ "combinee": true, "etiquette": "5B", "suffixe": "B", "unites": "3", "osm_id": null }),
+        "5B, 5 accepted"
     );
 
     cleanup(&pool).await;

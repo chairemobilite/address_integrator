@@ -44,6 +44,9 @@ pub(in crate::db::combined) struct RqaAddresses {
 pub(in crate::db::combined) struct RqaSuffix {
     /// Uppercase civic suffix
     pub(in crate::db::combined) suffix: String,
+    /// Sorted unit numbers of the RQA addresses with its civic suffix and a unit (2-260B): the units of this
+    /// address, not those of the address without civic suffix
+    pub(in crate::db::combined) units: Vec<String>,
     /// `identifiant_unique_adresse`
     pub(in crate::db::combined) id: String,
     /// (longitude, latitude) of its RQA point when it is not the one of its civic number (see `RqaPoints`): the
@@ -236,6 +239,31 @@ pub(in crate::db::combined) async fn rqa_addresses(
     let mut to_validate = ToValidate::new();
     let mut keys_by_unit = KeysByUnit::new();
     let mut without_matricule = HashSet::new();
+    let suffix_rows: Vec<(String, i32, Option<String>, bool)> = rows
+        .iter()
+        .map(|r| {
+            let unit: Option<String> = r.get("unit");
+            (key_of(r), r.get("civic"), r.get("suffix"), unit.is_some())
+        })
+        .collect();
+    let separate = separate_suffixes(
+        suffix_rows
+            .iter()
+            .map(|(key, civic, suffix, unit)| (key.as_str(), *civic, suffix.as_deref(), *unit)),
+    );
+    // Whether the civic suffix of a row is the one of a distinct address, with or without unit
+    let has_separate_suffix = |r: &sqlx::postgres::PgRow| {
+        let suffix: Option<String> = r.get("suffix");
+        is_separate_suffix(
+            &separate,
+            &key_of(r),
+            r.get("civic"),
+            suffix.as_deref(),
+            false,
+        )
+    };
+    // Units of the distinct addresses, by street key, civic number and uppercase civic suffix
+    let mut suffix_units: HashMap<(String, i32, String), Vec<String>> = HashMap::new();
     for r in &rows {
         if let Some(matricule) = r.get::<Option<String>, _>("matricule") {
             let key = key_of(r);
@@ -259,6 +287,13 @@ pub(in crate::db::combined) async fn rqa_addresses(
         if let Some(unit) = r.get::<Option<String>, _>("unit") {
             let key = (key_of(r), r.get("civic"));
             match (r.get::<Option<bool>, _>("horizontal"), lon_lat) {
+                _ if has_separate_suffix(r) => {
+                    let suffix: String = r.get("suffix");
+                    suffix_units
+                        .entry((key.0, key.1, suffix.to_ascii_uppercase()))
+                        .or_default()
+                        .push(unit)
+                }
                 (Some(true), (Some(lon), Some(lat))) => horizontal_units
                     .entry(key)
                     .or_default()
@@ -271,18 +306,6 @@ pub(in crate::db::combined) async fn rqa_addresses(
             points.entry(key).or_insert((lon, lat));
         }
     }
-    let suffix_rows: Vec<(String, i32, Option<String>, bool)> = rows
-        .iter()
-        .map(|r| {
-            let unit: Option<String> = r.get("unit");
-            (key_of(r), r.get("civic"), r.get("suffix"), unit.is_some())
-        })
-        .collect();
-    let separate = separate_suffixes(
-        suffix_rows
-            .iter()
-            .map(|(key, civic, suffix, unit)| (key.as_str(), *civic, suffix.as_deref(), *unit)),
-    );
     let mut suffixes = RqaSuffixes::new();
     for (r, (key, civic, suffix, unit)) in rows.iter().zip(&suffix_rows) {
         if !is_separate_suffix(&separate, key, *civic, suffix.as_deref(), *unit) {
@@ -298,8 +321,13 @@ pub(in crate::db::combined) async fn rqa_addresses(
             .0
             .zip(lon_lat.1)
             .filter(|point| points.get(&(key.clone(), *civic)) != Some(point));
+        let mut units = suffix_units
+            .remove(&(key.clone(), *civic, suffix.clone()))
+            .unwrap_or_default();
+        sort_units(&mut units);
         civic_suffixes.push(RqaSuffix {
             suffix,
+            units,
             id: r.get("id"),
             own_point,
             moved: r
@@ -312,11 +340,12 @@ pub(in crate::db::combined) async fn rqa_addresses(
         .for_each(|civic_suffixes| civic_suffixes.sort_by(|a, b| a.suffix.cmp(&b.suffix)));
     let addresses = suffix_rows
         .iter()
-        .map(|(key, civic, suffix, unit)| KeyedAddress {
+        .map(|(key, civic, suffix, _)| KeyedAddress {
             keys: vec![key.clone()],
             civic: *civic,
+            // A unit of a distinct address is simple as its address
             simple: suffix.is_none()
-                || is_separate_suffix(&separate, key, *civic, suffix.as_deref(), *unit),
+                || is_separate_suffix(&separate, key, *civic, suffix.as_deref(), false),
         })
         .collect();
     units.values_mut().for_each(sort_units);
