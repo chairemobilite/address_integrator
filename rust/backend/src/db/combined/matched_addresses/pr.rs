@@ -200,6 +200,21 @@ fn is_range_to_unit(
         && letter_end.is_some_and(|letter| letter.parse::<u32>().is_ok())
 }
 
+/// Whether a property registry address is a range on a single civic number from the address without civic suffix
+/// to the one with a civic suffix of one letter (79 - 79-A): 79 and 79A. The address is then simple, combined with
+/// the RQA address without suffix at its civic number; the one with the suffix is a distinct address, combined on
+/// its own when the RQA has it (see `separate_suffixes`).
+fn is_range_to_suffix(
+    civic_start: i32,
+    letter_start: Option<&str>,
+    civic_end: Option<i32>,
+    letter_end: Option<&str>,
+) -> bool {
+    letter_start.is_none()
+        && civic_end.unwrap_or(civic_start) == civic_start
+        && letter_suffix(letter_end, false).is_some()
+}
+
 /// Label of a property registry address on the map: its civic number with its civic letter (38A), its units
 /// in the numeric civic letters (1-38, 1-38 à 3-38), or its plain civic number range (7 à 19)
 pub(super) fn address_label(address: &PrAddress) -> String {
@@ -346,12 +361,19 @@ pub(in crate::db::combined) async fn pr_addresses(
                 row.get("letter_end"),
             );
             // The units in the numeric civic letters of a single civic number are combined with the RQA and OSM
-            // units at this civic number (see `get_matched_addresses_geojson`), as those of a range to a unit
+            // units at this civic number (see `get_matched_addresses_geojson`), as those of a range to a unit; a
+            // range to a civic suffix is the address without suffix, the one with it being combined on its own
             let simple = row.get("simple")
                 || (row.get("single_civic")
                     && suffix.is_none()
                     && (!letter_units.is_empty()
                         || is_range_to_unit(
+                            row.get("civic"),
+                            row.get::<Option<String>, _>("letter_start").as_deref(),
+                            row.get("civic_end"),
+                            row.get::<Option<String>, _>("letter_end").as_deref(),
+                        )
+                        || is_range_to_suffix(
                             row.get("civic"),
                             row.get::<Option<String>, _>("letter_start").as_deref(),
                             row.get("civic_end"),
@@ -677,6 +699,36 @@ mod tests {
                 simple,
                 expected.len() > 1 || range.is_none(),
                 "{name}: simple"
+            );
+        }
+    }
+
+    #[test]
+    fn test_is_range_to_suffix() {
+        // (description, civic number, civic letter, end civic number, end civic letter, expected)
+        let cases = [
+            ("to a suffix", 79, None, Some(79), Some("A"), true),
+            ("to a lowercase suffix", 79, None, None, Some("b"), true),
+            ("from a suffix", 79, Some("A"), Some(79), Some("B"), false),
+            ("suffix alone", 79, Some("A"), Some(79), Some("A"), false),
+            (
+                "to a suffix of another civic",
+                79,
+                None,
+                Some(81),
+                Some("A"),
+                false,
+            ),
+            ("to a unit", 79, None, Some(79), Some("1"), false),
+            ("to two letters", 79, None, Some(79), Some("AA"), false),
+            ("civic range", 79, None, Some(81), None, false),
+            ("civic alone", 79, None, None, None, false),
+        ];
+        for (description, civic, start, civic_end, end, expected) in cases {
+            assert_eq!(
+                is_range_to_suffix(civic, start, civic_end, end),
+                expected,
+                "{description}"
             );
         }
     }
