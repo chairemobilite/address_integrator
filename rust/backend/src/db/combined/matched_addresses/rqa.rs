@@ -375,6 +375,8 @@ pub(super) struct RqaInBounds {
     pub(super) label: String,
     /// Its civic suffix when it makes a distinct address once accepted by hand (see `letter_suffix`)
     pub(super) letter_suffix: Option<String>,
+    /// Without civic suffix nor unit
+    pub(super) plain: bool,
     pub(super) name: String,
     pub(super) matricule: Option<String>,
     /// Decision taken by hand, none for a postponed address to validate again (see `decision_versions`)
@@ -458,6 +460,7 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
                 r.get::<Option<String>, _>("suffix").as_deref(),
                 r.get("has_unit"),
             ),
+            plain: r.get::<Option<String>, _>("suffix").is_none() && !r.get::<bool, _>("has_unit"),
             name: r.get("name"),
             matricule: r.get("matricule"),
             decision: r.get("decision"),

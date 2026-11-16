@@ -81,10 +81,19 @@ impl PrAddress {
         }
     }
 
-    /// Civic suffix of a RQA address accepted without property registry address (see `from_rqa`), none for a
-    /// property registry address
-    pub(super) fn rqa_suffix(&self) -> Option<&str> {
-        self.rqa_id.as_ref().and(self.suffix.as_deref())
+    /// Uppercase civic suffix which makes it a distinct address: the one of a RQA address accepted without
+    /// property registry address (see `from_rqa`), or the one of a property registry address with a civic suffix
+    /// of one letter (see `suffix_address_letters`)
+    pub(super) fn distinct_suffix(&self) -> Option<&str> {
+        self.suffix
+            .as_deref()
+            .filter(|_| self.rqa_id.is_some() || self.simple)
+    }
+
+    /// Whether it is a property registry address with a civic suffix which makes it a distinct address (see
+    /// `distinct_suffix`), not a RQA address accepted without property registry address
+    pub(super) fn is_pr_suffix_address(&self) -> bool {
+        self.rqa_id.is_none() && self.distinct_suffix().is_some()
     }
 
     /// Range of a civic number of an expanded range (see `expand_ranges`), none for another address
@@ -213,6 +222,28 @@ fn is_range_to_suffix(
     letter_start.is_none()
         && civic_end.unwrap_or(civic_start) == civic_start
         && letter_suffix(letter_end, false).is_some()
+}
+
+/// Civic suffixes, in uppercase, of a property registry address with a single civic number, no unit, and a civic
+/// suffix of one letter (310-A: A) or a range of them (226-A - 226-D: A, B, C and D): each one is a distinct address
+/// (310A), combined with the RQA address with this suffix at its civic number; none for any other address
+///
+/// * `single_civic` - Whether the address has no unit (`address_app_number`) nor civic number range
+fn suffix_address_letters(
+    letter_start: Option<&str>,
+    letter_end: Option<&str>,
+    single_civic: bool,
+) -> Vec<String> {
+    let Some(start) = letter_suffix(letter_start, false).filter(|_| single_civic) else {
+        return vec![];
+    };
+    match (letter_end, letter_suffix(letter_end, false)) {
+        (None, _) => vec![start],
+        (Some(_), Some(end)) if end >= start => (start.as_bytes()[0]..=end.as_bytes()[0])
+            .map(|letter| char::from(letter).to_string())
+            .collect(),
+        _ => vec![],
+    }
 }
 
 /// Label of a property registry address on the map: its civic number with its civic letter (38A), its units
@@ -351,9 +382,19 @@ pub(in crate::db::combined) async fn pr_addresses(
         for (row, range) in rows.iter().zip(ranges) {
             let id: String = row.get("id_provinc");
             let short_name: String = row.get("short_name");
-            let suffix = row
-                .get::<Option<String>, _>("letter_start")
-                .filter(|letter| letter.parse::<u32>().is_err());
+            let suffix_letters = suffix_address_letters(
+                row.get::<Option<String>, _>("letter_start").as_deref(),
+                row.get::<Option<String>, _>("letter_end").as_deref(),
+                row.get("single_civic"),
+            );
+            // One address per civic suffix which makes a distinct address, else the address with its civic letter
+            let suffixes: Vec<Option<String>> = if suffix_letters.is_empty() {
+                vec![row
+                    .get::<Option<String>, _>("letter_start")
+                    .filter(|letter| letter.parse::<u32>().is_err())]
+            } else {
+                suffix_letters.iter().cloned().map(Some).collect()
+            };
             let letter_units = pr_letter_units(
                 row.get("civic"),
                 row.get("letter_start"),
@@ -362,10 +403,12 @@ pub(in crate::db::combined) async fn pr_addresses(
             );
             // The units in the numeric civic letters of a single civic number are combined with the RQA and OSM
             // units at this civic number (see `get_matched_addresses_geojson`), as those of a range to a unit; a
-            // range to a civic suffix is the address without suffix, the one with it being combined on its own
+            // range to a civic suffix is the address without suffix, the one with it being combined on its own; an
+            // address with a civic suffix is a distinct address (see `PrAddress::distinct_suffix`)
             let simple = row.get("simple")
+                || !suffix_letters.is_empty()
                 || (row.get("single_civic")
-                    && suffix.is_none()
+                    && suffixes == [None]
                     && (!letter_units.is_empty()
                         || is_range_to_unit(
                             row.get("civic"),
@@ -398,7 +441,12 @@ pub(in crate::db::combined) async fn pr_addresses(
                         })
                 })
                 .collect();
-            for name in names_by_id.get(id.as_str()).into_iter().flatten() {
+            for (name, suffix) in names_by_id
+                .get(id.as_str())
+                .into_iter()
+                .flatten()
+                .flat_map(|name| suffixes.iter().map(move |suffix| (name, suffix)))
+            {
                 if !name.to_uppercase().contains(&short_name) {
                     continue;
                 }
@@ -699,6 +747,29 @@ mod tests {
                 simple,
                 expected.len() > 1 || range.is_none(),
                 "{name}: simple"
+            );
+        }
+    }
+
+    #[test]
+    fn test_suffix_address_letters() {
+        // (description, civic letter, end civic letter, single civic number without unit, expected suffixes)
+        let cases = [
+            ("suffix", Some("A"), None, true, "A"),
+            ("lowercase suffix", Some("b"), None, true, "B"),
+            ("range of suffixes", Some("A"), Some("D"), true, "A B C D"),
+            ("range of one suffix", Some("A"), Some("A"), true, "A"),
+            ("decreasing range", Some("C"), Some("A"), true, ""),
+            ("range to a unit", Some("A"), Some("2"), true, ""),
+            ("unit in the civic letter", Some("1"), None, true, ""),
+            ("no civic letter", None, Some("A"), true, ""),
+            ("unit or civic number range", Some("A"), None, false, ""),
+        ];
+        for (description, start, end, single_civic, expected) in cases {
+            assert_eq!(
+                suffix_address_letters(start, end, single_civic).join(" "),
+                expected,
+                "{description}"
             );
         }
     }
