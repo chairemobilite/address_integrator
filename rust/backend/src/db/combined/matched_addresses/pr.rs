@@ -51,10 +51,12 @@ pub(in crate::db::combined) struct PrAddress {
 impl PrAddress {
     /// Address of a RQA address accepted without property registry address (see `rqa_id`), combined like a simple
     /// property registry address at its RQA point, or at the point moved by hand on its door, on its RQA street
-    /// name
+    /// name. With a civic suffix of one letter (see `letter_suffix`), it is a distinct address (1B), whatever the
+    /// other RQA addresses at its civic number.
     pub(super) fn from_rqa(
         id: &str,
         civic: i32,
+        suffix: Option<&str>,
         street_name: &str,
         rqa_point: (f64, f64),
         moved: Option<(f64, f64)>,
@@ -66,7 +68,7 @@ impl PrAddress {
             civic,
             simple: true,
             letter_units: vec![],
-            suffix: None,
+            suffix: suffix.map(String::from),
             // Unknown without property registry unit: not shown as an address without dwellings
             has_flats: true,
             lon,
@@ -77,6 +79,12 @@ impl PrAddress {
             rqa_id: Some(id.to_string()),
             moved: moved.is_some(),
         }
+    }
+
+    /// Civic suffix of a RQA address accepted without property registry address (see `from_rqa`), none for a
+    /// property registry address
+    pub(super) fn rqa_suffix(&self) -> Option<&str> {
+        self.rqa_id.as_ref().and(self.suffix.as_deref())
     }
 
     /// Range of a civic number of an expanded range (see `expand_ranges`), none for another address

@@ -283,6 +283,8 @@ pub(super) struct RqaInBounds {
     pub(super) civic: i32,
     /// Civic number with its corrected suffix and unit, e.g. `2-38` or `38A`
     pub(super) label: String,
+    /// Its civic suffix when it makes a distinct address once accepted by hand (see `letter_suffix`)
+    pub(super) letter_suffix: Option<String>,
     pub(super) name: String,
     pub(super) matricule: Option<String>,
     /// Decision taken by hand, none for a postponed address to validate again (see `decision_versions`)
@@ -329,6 +331,7 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
     let sql = format!(
         "SELECT a.identifiant_unique_adresse AS id, a.numero_municipal AS civic, \
          concat_ws('-', {unit}, a.numero_municipal::text || COALESCE({suffix}, '')) AS label, \
+         {suffix} AS suffix, {unit} IS NOT NULL AS has_unit, \
          {name} AS name, a.matricule_unite_evaluation AS matricule, \
          CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
          {revalidate} AS revalidate, COALESCE(d.report, false) AS report, d.reason, \
@@ -361,6 +364,10 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
             id: r.get("id"),
             civic: r.get("civic"),
             label: r.get("label"),
+            letter_suffix: letter_suffix(
+                r.get::<Option<String>, _>("suffix").as_deref(),
+                r.get("has_unit"),
+            ),
             name: r.get("name"),
             matricule: r.get("matricule"),
             decision: r.get("decision"),

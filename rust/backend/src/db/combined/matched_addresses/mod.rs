@@ -94,6 +94,16 @@ fn only_simple(index: &SimpleIndex, key: &str, civic: i32) -> bool {
 /// street key and civic number
 pub(super) type Suffixes = HashMap<(String, i32), Vec<String>>;
 
+/// Civic suffix of one letter, in uppercase, of an address without unit: the only civic suffix which can make a
+/// distinct address (see `separate_suffixes`); none for any other suffix, or with a unit
+pub(super) fn letter_suffix(suffix: Option<&str>, has_unit: bool) -> Option<String> {
+    suffix
+        .filter(|suffix| {
+            !has_unit && suffix.len() == 1 && suffix.chars().all(|c| c.is_ascii_alphabetic())
+        })
+        .map(str::to_ascii_uppercase)
+}
+
 /// Civic suffixes of the addresses of a source which make distinct addresses combined automatically: a single
 /// letter (1062A), without unit, at a civic number which also has an address without civic suffix on the street
 /// (1062). Each one is an address of its own, like another civic number. The other civic suffixes (a fraction, a
@@ -106,16 +116,10 @@ pub(super) fn separate_suffixes<'a>(
     let mut without_suffix: HashSet<(&str, i32)> = HashSet::new();
     let mut letters: Vec<(&str, i32, String)> = Vec::new();
     for (key, civic, suffix, has_unit) in rows {
-        match suffix {
-            None => {
-                without_suffix.insert((key, civic));
-            }
-            Some(suffix) if !has_unit && suffix.len() == 1 => {
-                if suffix.chars().all(|letter| letter.is_ascii_alphabetic()) {
-                    letters.push((key, civic, suffix.to_ascii_uppercase()));
-                }
-            }
-            Some(_) => {}
+        if suffix.is_none() {
+            without_suffix.insert((key, civic));
+        } else if let Some(letter) = letter_suffix(suffix, has_unit) {
+            letters.push((key, civic, letter));
         }
     }
     let mut suffixes = Suffixes::new();
@@ -450,6 +454,8 @@ fn match_address(
 /// `move_rqa_address`); it is in OSM on its point within `MAX_UNMOVED_OSM_DISTANCE_M` of its RQA point (to check
 /// from `UNMOVED_OSM_WARNING_DISTANCE_M`, `osm_a_verifier`) or `MAX_OSM_DISTANCE_M` of its moved point, and then on
 /// the map at its OSM point (see `point_of`), with the point of its OSM address in `osm_lon` and `osm_lat`.
+/// With a civic suffix of one letter and no unit (`suffixe`, see `letter_suffix`), it is a distinct combined address
+/// (1B), in OSM with its suffix in the housenumber, whatever the other RQA addresses at its civic number.
 /// The point of an address can be moved by hand (`deplacable`): the one of a property registry unit is then
 /// corrected in the reference property registry, or on its moved point (`deplacee`) on a copy of it (see
 /// `move_pr_address`).
@@ -502,10 +508,25 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             .await?
             .into_iter()
             .partition(|rqa| rqa.decision.as_deref() == Some(ACCEPT_WITHOUT_PR));
-        addresses.extend(accepted.iter().map(|rqa| {
-            let point = (rqa.lon, rqa.lat);
-            PrAddress::from_rqa(&rqa.id, rqa.civic, &rqa.name, point, rqa.moved)
-        }));
+        // An accepted civic suffix whose civic number is accepted too is combined with it (see `separate_suffixes`)
+        let accepted_civics: HashSet<(&str, i32)> = accepted
+            .iter()
+            .filter(|rqa| rqa.letter_suffix.is_none())
+            .map(|rqa| (rqa.name.as_str(), rqa.civic))
+            .collect();
+        addresses.extend(
+            accepted
+                .iter()
+                .filter(|rqa| {
+                    rqa.letter_suffix.is_none()
+                        || !accepted_civics.contains(&(rqa.name.as_str(), rqa.civic))
+                })
+                .map(|rqa| {
+                    let point = (rqa.lon, rqa.lat);
+                    let suffix = rqa.letter_suffix.as_deref();
+                    PrAddress::from_rqa(&rqa.id, rqa.civic, suffix, &rqa.name, point, rqa.moved)
+                }),
+        );
         let (mut pr, mut name_keys): (Vec<KeyedAddress>, Vec<Vec<String>>) = addresses
             .iter()
             .zip(pr_keys(code, &addresses).await?)
@@ -716,8 +737,15 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
         'addresses: for ((address, keyed), street_keys) in
             addresses.iter().zip(&pr).zip(&street_keys)
         {
+            // Civic suffix of a RQA address accepted without property registry address: a distinct address
+            let suffix = address.rqa_suffix();
             if !address.in_bounds
-                || !seen.insert((&address.id_provinc, address.civic, &address.street_name))
+                || !seen.insert((
+                    &address.id_provinc,
+                    address.civic,
+                    suffix,
+                    &address.street_name,
+                ))
             {
                 continue;
             }
@@ -725,6 +753,11 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys) {
                     Ok(matched) => matched,
                     Err(reason) => 'unmatched: {
+                        // Accepted by hand with its civic suffix: combined whatever the other RQA addresses at
+                        // its civic number
+                        if suffix.is_some() {
+                            break 'unmatched (keyed.keys[0].clone(), false);
+                        }
                         let Some(range) = address.expanded_range() else {
                             // Missing in the RQA and kept by hand (see `AddressAction::Keep`): combined on the RQA
                             // street of the other civic numbers, and reported to the RQA
@@ -798,6 +831,16 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         (key, in_dgeq == Some(true))
                     }
                 };
+            // With a civic suffix, its DGEQ address is the one with its suffix
+            let in_dgeq = match suffix {
+                Some(suffix) => {
+                    let base = base_keys.get(&key).unwrap_or(&key);
+                    dgeq_suffixes
+                        .get(&(base.clone(), address.civic))
+                        .is_some_and(|letters| letters.iter().any(|letter| letter == suffix))
+                }
+                None => in_dgeq,
+            };
             // One of the property registry and RQA points closest to the street of the address, the other one
             // closer to another street: on the wrong lot
             let base = base_keys.get(&key).unwrap_or(&key);
@@ -806,10 +849,13 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     .get(&point_key(point))
                     .map(|street| street == base)
             };
+            // Not with a civic suffix: the RQA point of its civic number can be the one of another address
             let wrong_lot = rqa_points
                 .get(&(key.clone(), address.civic))
                 .filter(|&&(lon, lat)| {
-                    distance_meters(address.lat, address.lon, lat, lon) > MIN_WRONG_LOT_DISTANCE_M
+                    suffix.is_none()
+                        && distance_meters(address.lat, address.lon, lat, lon)
+                            > MIN_WRONG_LOT_DISTANCE_M
                 })
                 .and_then(|&rqa_point| {
                     match (on_street((address.lon, address.lat)), on_street(rqa_point)) {
@@ -834,13 +880,11 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 ));
                 continue;
             }
-            let suggested_street =
-                far_rqa_point(&rqa_points, &key, address.civic, (address.lon, address.lat))
-                    .then(|| neighbours.get(&point_key((address.lon, address.lat))))
-                    .flatten()
-                    .and_then(|neighbours| {
-                        out_of_sequence(&key, address.civic, neighbours, &names_by_key)
-                    });
+            let suggested_street = (suffix.is_none()
+                && far_rqa_point(&rqa_points, &key, address.civic, (address.lon, address.lat)))
+            .then(|| neighbours.get(&point_key((address.lon, address.lat))))
+            .flatten()
+            .and_then(|neighbours| out_of_sequence(&key, address.civic, neighbours, &names_by_key));
             // Accepted by hand: right after all, combined
             let accepted_out_of_sequence = decisions
                 .get(&(
@@ -862,7 +906,14 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             }
             let rqa_name = names_by_key.get(&key);
             let horizontal = horizontal_units.get(&(key.clone(), address.civic));
-            let found = osm.by_key.get(&(key.clone(), address.civic));
+            // With a civic suffix, its OSM address is the one with its suffix in the housenumber
+            let found = match suffix {
+                Some(suffix) => {
+                    osm.by_suffix
+                        .get(&(key.clone(), address.civic, suffix.to_string()))
+                }
+                None => osm.by_key.get(&(key.clone(), address.civic)),
+            };
             // Units of the property registry address missing in the RQA, to report; those in OSM are combined,
             // OSM being the source of truth
             let missing = missing_units(
@@ -940,7 +991,8 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             // `official_name`, to check before adding the address again
             let base = base_keys.get(&key).unwrap_or(&key);
             let on_other_section = || {
-                osm_match(osm.by_base_key.get(&(base.clone(), address.civic)), point)
+                let on_base = osm.by_base_key.get(&(base.clone(), address.civic));
+                osm_match(on_base.filter(|_| suffix.is_none()), point)
                     .map(|other| other.closest())
                     .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M)
             };
@@ -985,13 +1037,13 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 && in_osm.is_some_and(|(osm, _)| {
                     is_forced(osm, decision.and_then(|d| d.forced_osm.as_ref()))
                 });
-            features.push(json!({
+            let mut feature = json!({
                 "type": "Feature",
                 "properties": {
                     "combinee": true,
                     "code": code,
                     "numero": address.civic,
-                    "etiquette": address.civic.to_string(),
+                    "etiquette": format!("{}{}", address.civic, suffix.unwrap_or_default()),
                     "odonyme": rqa_name,
                     "rue": rqa_name.and_then(|name| corrected.get(*name)),
                     "unites": units.map(|units| units.join(", ")),
@@ -1033,7 +1085,10 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "osm_lat": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lat),
                 },
                 "geometry": { "type": "Point", "coordinates": point_of(address, on_osm_point) },
-            }));
+            });
+            // Apart: the `json!` macro has a limit of keys
+            feature["properties"]["suffixe"] = json!(suffix);
+            features.push(feature);
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {
                 features.push(json!({
@@ -1066,6 +1121,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 moved,
             } in rqa_suffixes
                 .get(&(key.clone(), address.civic))
+                .filter(|_| suffix.is_none())
                 .into_iter()
                 .flatten()
             {
@@ -1197,10 +1253,16 @@ fn rqa_without_pr(
     osm: &OsmIndex,
     ignored: &IgnoredAddresses,
 ) -> Vec<Value> {
+    // Not those of a RQA address accepted with its civic suffix: the other RQA addresses at its civic number are
+    // distinct addresses
     let in_pr: HashSet<(&String, i32)> = pr
         .iter()
         .zip(name_keys)
-        .flat_map(|(keyed, names)| keyed.keys.iter().chain(names).map(|key| (key, keyed.civic)))
+        .zip(addresses)
+        .filter(|(_, address)| address.rqa_suffix().is_none())
+        .flat_map(|((keyed, names), _)| {
+            keyed.keys.iter().chain(names).map(|key| (key, keyed.civic))
+        })
         .collect();
     let units: HashSet<(&str, i32)> = addresses
         .iter()
@@ -1348,6 +1410,28 @@ mod tests {
             keys: vec![key.to_string()],
             civic,
             simple,
+        }
+    }
+
+    #[test]
+    fn test_letter_suffix() {
+        // (civic suffix, has a unit, expected)
+        let cases = [
+            (Some("B"), false, Some("B")),
+            (Some("b"), false, Some("B")),
+            (Some("B"), true, None),
+            (Some("B6"), false, None),
+            (Some("½"), false, None),
+            (Some("1"), false, None),
+            (Some(""), false, None),
+            (None, false, None),
+        ];
+        for (suffix, has_unit, expected) in cases {
+            assert_eq!(
+                letter_suffix(suffix, has_unit),
+                expected.map(String::from),
+                "{suffix:?}, unit: {has_unit}"
+            );
         }
     }
 
