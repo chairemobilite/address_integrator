@@ -349,7 +349,7 @@ const AddressValidation = ({
             <CopyGeojsonButton
                 addresses={municipalityAddresses}
                 label="Copier les corrections d'adresses OSM"
-                title="Code postal et ville manquants des adresses OSM à compléter, à coller dans iD sur les mêmes éléments"
+                title="Code postal, ville et unités manquants des adresses OSM à compléter, à coller dans iD sur les mêmes éléments"
                 build={(view) => {
                     const { corrections, skipped } = osmTagCorrections(view);
                     return {

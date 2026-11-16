@@ -108,6 +108,18 @@ describe('osmStatusText', () => {
             'Présente (entrée node/12, à 8 m ; accepté, rôle foncier à corriger)',
         ],
         [
+            'units missing in OSM',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/14',
+                osm_type: 'node',
+                osm_entree: false,
+                distance_osm_m: 0,
+                osm_unites_manquantes: ['1', '2'],
+            },
+            'À compléter (nœud node/14, à 0 m ; manque addr:unit 1;2)',
+        ],
+        [
             'accepted as it is by hand',
             {
                 osm: 'presente',

@@ -32,6 +32,8 @@ export type OsmAddressStatus = {
     code_postal?: string | null;
     /** Address tags missing on the OSM address, e.g. `addr:postcode` */
     osm_tags_manquants?: string[] | null;
+    /** Units of the combined address which no OSM address of its civic number on its street has in `addr:unit` */
+    osm_unites_manquantes?: string[] | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
     /** Accepted `addr:city`: the municipality name and the Canada Post names of the postal codes */
@@ -115,6 +117,7 @@ const cityText = (
  */
 const tagDifferencesText = ({
     osm_tags_manquants,
+    osm_unites_manquantes,
     osm_code_postal,
     code_postal,
     villes,
@@ -123,6 +126,9 @@ const tagDifferencesText = ({
 }: OsmAddressStatus): string =>
     [
         osm_tags_manquants?.length ? `manque ${osm_tags_manquants.join(', ')}` : undefined,
+        osm_unites_manquantes?.length
+            ? `manque addr:unit ${osm_unites_manquantes.join(';')}`
+            : undefined,
         osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
         cityText(villes, osm_ville, osm_ville_corrigee),
     ]

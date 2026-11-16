@@ -43,6 +43,21 @@ describe('osmTagCorrections', () => {
             undefined,
             1,
         ],
+        [
+            'every unit missing',
+            { unites: '1, 2', osm_unites_manquantes: ['1', '2'] },
+            true,
+            { osm_id: 'node/1', 'addr:unit': '1;2' },
+            0,
+        ],
+        // The other units are on the OSM address or on their own nodes
+        [
+            'some units missing',
+            { unites: '1, 2', osm_unites_manquantes: ['2'] },
+            true,
+            undefined,
+            0,
+        ],
         // Another postal code or city is corrected by hand
         ['other postal code only', { osm_code_postal: 'G4T 6B5' }, true, undefined, 0],
         [

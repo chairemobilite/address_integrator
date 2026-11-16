@@ -47,10 +47,10 @@ pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
-    accepted_cities, closest_street_names, in_buildings_with_entrance, is_forced, osm_addresses,
-    osm_match, osm_tag_differences, postal_city_names, with_distance, OsmDistance, OsmIndex,
-    OsmMatch, CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
-    UNMOVED_OSM_WARNING_DISTANCE_M,
+    accepted_cities, closest_street_names, in_buildings_with_entrance, is_forced,
+    missing_osm_units, osm_addresses, osm_match, osm_tag_differences, postal_city_names,
+    with_distance, OsmDistance, OsmIndex, OsmMatch, CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M,
+    MAX_UNMOVED_OSM_DISTANCE_M, UNMOVED_OSM_WARNING_DISTANCE_M,
 };
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
@@ -435,9 +435,10 @@ fn match_address(
 /// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
 /// `AddressAction::AcceptOsmButUpdatePr`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
-/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`) or another
+/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the accepted names `villes`, see
-/// `osm_tag_differences`), `a_corriger` farther, `autre_section` when only on
+/// `osm_tag_differences`) or units which no OSM address of its civic number has (`osm_unites_manquantes`, see
+/// `missing_osm_units`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
@@ -956,6 +957,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             sort_units(&mut units);
             let units = (!units.is_empty()).then_some(units);
             let units = units.as_ref();
+            // Its units on its point which no OSM address of its civic number has: to complete in OSM
+            let units_missing_in_osm =
+                missing_osm_units(units.map(Vec::as_slice).unwrap_or_default(), found);
             // The DGEQ has the units of a building as distinct addresses
             let in_dgeq = in_dgeq
                 || (units.is_some() || horizontal.is_some()) && {
@@ -1034,6 +1038,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 }
                 Some(OsmMatch::Found(found))
                     if on_point(found)
+                        && units_missing_in_osm.is_empty()
                         && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
                             .is_empty() =>
                 {
@@ -1111,6 +1116,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
             });
             // Apart: the `json!` macro has a limit of keys
             feature["properties"]["suffixe"] = json!(suffix);
+            feature["properties"]["osm_unites_manquantes"] = json!(in_osm
+                .map(|_| &units_missing_in_osm)
+                .filter(|units| !units.is_empty()));
             features.push(feature);
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {
