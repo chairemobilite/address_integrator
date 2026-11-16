@@ -11,8 +11,9 @@
 //! The version of an OSM address accepted as it is by hand is saved the same way (see `AddressAction::ForceOsm`):
 //! the OSM address is compared with its combined address again once it changes.
 //!
-//! * OSM address: a fingerprint of its row (see `osm_version_sql`)
+//! * OSM address: a fingerprint of the rows of its OSM element (see `osm_version_sql`)
 
+use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
@@ -43,10 +44,18 @@ fn pr_version_sql(id: &str) -> String {
     )
 }
 
-/// SQL of the version of the OSM address of the table alias `a`: the md5 of its row, without its row id and
-/// timestamps, any change of its tags or point changing it
+/// SQL of the version of the OSM element of the OSM address of the table alias `a`: the md5 of its row, without
+/// its row id and timestamps, any change of its tags or point changing it. An OSM element with a list of civic
+/// numbers or units (`310;310A`) has one row per address, with the same `osm_id`: its version is then the md5 of
+/// the sorted md5 of its rows, the same for each of its addresses.
 pub fn osm_version_sql(a: &str) -> String {
-    format!("md5((to_jsonb({a}) - 'id' - 'created_at' - 'updated_at')::text)")
+    format!(
+        "(SELECT CASE WHEN count(*) = 1 THEN min(v.fingerprint) \
+             ELSE md5(string_agg(v.fingerprint, ',' ORDER BY v.fingerprint)) END \
+         FROM (SELECT md5((to_jsonb(e) - 'id' - 'created_at' - 'updated_at')::text) AS fingerprint \
+             FROM {osm} e WHERE e.osm_id = {a}.osm_id) v)",
+        osm = get_full_osm_addresses_table(),
+    )
 }
 
 /// SQL of the current version of the source address `source` (`pr` or `rqa`) with the id `id` (SQL expressions)

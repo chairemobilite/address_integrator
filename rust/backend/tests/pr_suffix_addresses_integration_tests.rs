@@ -3,12 +3,15 @@ mod common;
 // Property registry address with a range of civic suffixes of one letter (7-A - 7-B), whose unit has the RQA
 // addresses 7, 7A and 7B: 7A and 7B are combined addresses of the unit with their suffix, and 7, which the property
 // registry does not have, is combined at its RQA point without a decision. Each one is on the point of its OSM
-// address, 7 and 7A being on the same OSM node (`7;7A`). The test combined street, RQA addresses, OSM addresses,
-// property registry unit and address are deleted before and after, the property registry street names being
-// refreshed.
+// address, 7 and 7A being on the same OSM node (`7;7A`), which can be accepted as it is for 7A. The test combined
+// street, RQA addresses, OSM addresses, decision, property registry unit and address are deleted before and
+// after, the property registry street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_suffix_addresses_integration_tests
 
+use backend::db::combined::address_decisions::{
+    decide_address, delete_address_decision, AddressAction, DecidedAddress, PrAddressKey,
+};
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::matched_addresses::get_municipality_addresses_geojson;
 use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
@@ -35,8 +38,18 @@ const RQA_7B: &str = "pr-suffix-test-7b";
 const OSM_ID: &str = "node/987620001";
 const OSM_POINT: (f64, f64) = (-61.5, 47.50018);
 
-/// Delete the test combined street, RQA addresses, OSM addresses, property registry unit and address
+/// The test property registry address, of 7A and 7B
+fn pr_address() -> DecidedAddress {
+    DecidedAddress::Pr(PrAddressKey {
+        id_provinc: ID_PROVINC.to_string(),
+        numero: 7,
+        odonyme: "TEST".to_string(),
+    })
+}
+
+/// Delete the test decision, combined street, RQA addresses, OSM addresses, property registry unit and address
 async fn cleanup(pool: &Pool<Postgres>) {
+    delete_address_decision(&pr_address()).await.unwrap();
     for table in [
         get_full_combined_streets_table(),
         get_full_rqa_table(),
@@ -204,6 +217,23 @@ async fn test_pr_suffix_addresses() {
             feature("7A", Some("A"), None, "a_completer", &on_osm_node),
             feature("7B", Some("B"), None, "absente", &on_unit),
         ]
+    );
+
+    // The OSM node of 7A accepted as it is, whatever its city: its version is the one of the node, not of the row of
+    // one of its addresses
+    decide_address(
+        &pr_address(),
+        AddressAction::ForceOsm,
+        None,
+        Some(OSM_ID),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        features().await[1]["osm"],
+        "presente",
+        "7A accepted as it is"
     );
 
     cleanup(&pool).await;
