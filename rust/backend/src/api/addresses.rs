@@ -37,7 +37,7 @@ struct Decision {
     address: DecidedAddress,
     action: AddressAction,
     reason: Option<String>,
-    /// OSM id of the accepted OSM address, with the `accept_osm` decision
+    /// OSM id of the accepted OSM address, with the `accept_osm_but_update_pr` decision
     accepted_osm_id: Option<String>,
     /// Id of the accepted RQA address, with the `accept_rqa` decision
     accepted_rqa_id: Option<String>,

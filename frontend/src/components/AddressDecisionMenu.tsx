@@ -10,7 +10,7 @@ export type AddressAction =
     | 'postpone'
     | 'unit'
     | 'suffix'
-    | 'accept_osm'
+    | 'accept_osm_but_update_pr'
     | 'keep'
     | 'accept_rqa'
     | 'accept_without_pr'
@@ -30,7 +30,7 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
         'Reporter (à revalider plus tard : en construction, pas encore dans les données officielles)',
     unit: "Mettre dans l'unité",
     suffix: 'Mettre dans le suffixe',
-    accept_osm:
+    accept_osm_but_update_pr:
         'Point OSM correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
     keep: 'Conserver et combiner (absente du RQA, signalée au RQA)',
     accept_rqa:
@@ -88,7 +88,7 @@ type Props = {
     actions: AddressAction[];
     /** Saved decision, none when undefined */
     saved?: SavedDecision;
-    /** OSM id of the OSM address to accept with the `accept_osm` decision */
+    /** OSM id of the OSM address to accept with the `accept_osm_but_update_pr` decision */
     acceptedOsmId?: string | null;
     /** Id of the RQA address to accept with the `accept_rqa` decision */
     acceptedRqaId?: string | null;
@@ -110,7 +110,7 @@ type Props = {
  * @param props.title Title of the menu
  * @param props.actions Decisions offered
  * @param props.saved Saved decision
- * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm` decision
+ * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm_but_update_pr` decision
  * @param props.acceptedRqaId Id of the RQA address to accept with the `accept_rqa` decision
  * @param props.otherUnits Other units of the civic number of the address, to save the decision on them too
  * @param props.onChange Called with the new saved decision after the change, none when cancelled
@@ -129,7 +129,7 @@ const AddressDecisionMenu = ({
 }: Props): React.JSX.Element => {
     // The id of the accepted address goes with its decision only
     const acceptedId = (decided: AddressAction | null) => ({
-        ...(decided === 'accept_osm' && { accepted_osm_id: acceptedOsmId }),
+        ...(decided === 'accept_osm_but_update_pr' && { accepted_osm_id: acceptedOsmId }),
         ...(decided === 'accept_rqa' && { accepted_rqa_id: acceptedRqaId }),
     });
     // Reason of the saved decision, edited and saved again with the same decision

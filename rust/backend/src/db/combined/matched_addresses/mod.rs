@@ -425,7 +425,7 @@ fn match_address(
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
 /// `presente` within `MAX_OSM_DISTANCE_M` (at any distance for a civic number of an expanded range with one of
 /// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
-/// `AddressAction::AcceptOsm`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
+/// `AddressAction::AcceptOsmButUpdatePr`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`) or another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the accepted names `villes`, see

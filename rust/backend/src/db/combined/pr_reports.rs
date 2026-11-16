@@ -17,7 +17,7 @@ use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 const REPORTS_NAME: &str = "Signalements du rôle foncier corrigé de la Chaire Mobilité \
     (pas pour le rôle foncier du MAMH, aux centroïdes des terrains)";
 
-/// Property registry units of the municipality whose OSM address is accepted (see `AddressAction::AcceptOsm`)
+/// Property registry units of the municipality whose OSM address is accepted (see `AddressAction::AcceptOsmButUpdatePr`)
 /// farther than `MAX_OSM_DISTANCE_M` from their point, or whose RQA address is accepted (see
 /// `AddressAction::AcceptRqa`) at least `MIN_WRONG_LOT_DISTANCE_M` from their point, or whose point was moved by
 /// hand on a copy of the property registry (see `move_pr_address`), as a GeoJSON FeatureCollection
@@ -55,9 +55,9 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
         -- The point moved by hand, else the one of the accepted address, and the distance from it within which
         -- the unit is on it
         CROSS JOIN LATERAL (SELECT COALESCE(d.moved_geog, o.geog, r.geog) AS geog,
-            CASE WHEN d.moved_geog IS NOT NULL THEN 0 WHEN d.action = 'accept_osm' THEN $2 ELSE $4 END
+            CASE WHEN d.moved_geog IS NOT NULL THEN 0 WHEN d.action = 'accept_osm_but_update_pr' THEN $2 ELSE $4 END
                 AS tolerance) t
-        WHERE d.source = 'pr' AND (d.action IN ('accept_osm', 'accept_rqa') OR d.moved_geog IS NOT NULL)
+        WHERE d.source = 'pr' AND (d.action IN ('accept_osm_but_update_pr', 'accept_rqa') OR d.moved_geog IS NOT NULL)
             AND d.municipality_code = $1
             AND t.geog IS NOT NULL AND NOT ST_DWithin(p.geog, t.geog, t.tolerance)
         "#,

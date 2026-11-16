@@ -1,6 +1,6 @@
 mod common;
 
-// accept_osm and accept_rqa decisions on a property registry address and the reports of the corrected property
+// accept_osm_but_update_pr and accept_rqa decisions on a property registry address and the reports of the corrected property
 // registry of the Chaire Mobilité. The test unit, OSM and RQA addresses and decision are deleted before and after.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_reports_integration_tests
@@ -72,7 +72,7 @@ async fn test_pr_reports() {
     accept_rqa_reports(&pool).await;
 }
 
-/// The accept_osm decision is reported until the unit is on the OSM point
+/// The accept_osm_but_update_pr decision is reported until the unit is on the OSM point
 async fn accept_osm_reports(pool: &Pool<Postgres>) {
     cleanup(pool).await;
     sqlx::query(&format!(
@@ -97,9 +97,9 @@ async fn accept_osm_reports(pool: &Pool<Postgres>) {
     .await
     .unwrap();
 
-    // The OSM id is required with accept_osm only
+    // The OSM id is required with accept_osm_but_update_pr only
     for (action, osm_id) in [
-        (AddressAction::AcceptOsm, None),
+        (AddressAction::AcceptOsmButUpdatePr, None),
         (AddressAction::Ignore, Some(OSM_ID)),
     ] {
         assert!(
@@ -111,7 +111,7 @@ async fn accept_osm_reports(pool: &Pool<Postgres>) {
     }
     decide_address(
         &address(),
-        AddressAction::AcceptOsm,
+        AddressAction::AcceptOsmButUpdatePr,
         Some("Porte OSM"),
         Some(OSM_ID),
         None,

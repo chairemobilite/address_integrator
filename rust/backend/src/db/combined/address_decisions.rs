@@ -39,7 +39,7 @@ pub enum AddressAction {
     Suffix,
     /// The OSM address (`accepted_osm_id`) of a combined address is on the right point, the point of its property
     /// registry unit is to correct in the corrected property registry of the Chaire Mobilité
-    AcceptOsm,
+    AcceptOsmButUpdatePr,
     /// A property registry address missing in the RQA kept as a combined address, reported to the RQA: a civic
     /// number of a civic number range (see `matched_addresses::RangeSummary`), or an address the RQA lacks (see
     /// `matched_addresses::Unmatched::NotInRqa`), e.g. seen on the imagery and added in OSM
@@ -70,7 +70,7 @@ pub struct SavedDecision {
     /// Error of the property registry address to report to the MAMH (see `AddressAction::ReportMamh`)
     pub report_mamh: bool,
     pub reason: Option<String>,
-    /// OSM id of the accepted OSM address, with `AddressAction::AcceptOsm` only
+    /// OSM id of the accepted OSM address, with `AddressAction::AcceptOsmButUpdatePr` only
     pub accepted_osm_id: Option<String>,
     /// `identifiant_unique_adresse` of the accepted RQA address, with `AddressAction::AcceptRqa` only
     pub accepted_rqa_id: Option<String>,
@@ -125,7 +125,7 @@ impl DecidedAddress {
 /// * `address` - Source address
 /// * `action` - Decision
 /// * `reason` - Optional reason
-/// * `accepted_osm_id` - OSM id of the accepted OSM address, required with `AddressAction::AcceptOsm` only
+/// * `accepted_osm_id` - OSM id of the accepted OSM address, required with `AddressAction::AcceptOsmButUpdatePr` only
 /// * `accepted_rqa_id` - Id of the accepted RQA address, required with `AddressAction::AcceptRqa` only
 pub async fn decide_address(
     address: &DecidedAddress,
@@ -135,8 +135,8 @@ pub async fn decide_address(
     accepted_rqa_id: Option<&str>,
 ) -> Result<()> {
     ensure!(
-        (action == AddressAction::AcceptOsm) == accepted_osm_id.is_some(),
-        "The accepted OSM id is required with the accept_osm decision only"
+        (action == AddressAction::AcceptOsmButUpdatePr) == accepted_osm_id.is_some(),
+        "The accepted OSM id is required with the accept_osm_but_update_pr decision only"
     );
     ensure!(
         (action == AddressAction::AcceptRqa) == accepted_rqa_id.is_some(),
@@ -153,7 +153,7 @@ pub async fn decide_address(
                     action,
                     AddressAction::Postpone
                         | AddressAction::Report
-                        | AddressAction::AcceptOsm
+                        | AddressAction::AcceptOsmButUpdatePr
                         | AddressAction::Keep
                         | AddressAction::AcceptRqa
                         | AddressAction::AcceptOutOfSequence

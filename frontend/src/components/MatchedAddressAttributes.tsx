@@ -190,16 +190,16 @@ const label = (address: MatchedAddress): string => address.etiquette ?? String(a
 
 /**
  * Whether the OSM address of a combined address farther than the tolerance of its point can be accepted (see
- * `AddressAction::AcceptOsm`): it can be the right point, the property registry point being then wrong
+ * `AddressAction::AcceptOsmButUpdatePr`): it can be the right point, the property registry point being then wrong
  * @param address Address of the address validation
- * @returns Whether the `accept_osm` decision is offered, or saved
+ * @returns Whether the `accept_osm_but_update_pr` decision is offered, or saved
  */
 const canAcceptOsm = (address: MatchedAddress): boolean =>
     address.combinee &&
     !!address.id_provinc &&
     !!address.osm_id &&
     address.decision !== 'keep' &&
-    (address.osm === 'a_corriger' || address.decision === 'accept_osm');
+    (address.osm === 'a_corriger' || address.decision === 'accept_osm_but_update_pr');
 
 /**
  * Correction of a RQA row to validate or report (see `corrected_units` in rust/backend)
@@ -282,7 +282,7 @@ const MatchedAddressAttributes = ({
                 odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
             }}
             title={`Le point OSM du ${combinedAddress.numero} est-il le bon ?`}
-            actions={['accept_osm']}
+            actions={['accept_osm_but_update_pr']}
             saved={savedDecision(combinedAddress.decision, false, combinedAddress.raison_decision)}
             acceptedOsmId={combinedAddress.osm_accepte ?? combinedAddress.osm_id}
             onChange={(saved) =>
