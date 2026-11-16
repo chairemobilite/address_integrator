@@ -17,6 +17,28 @@ export const UNMATCHED_REASONS: Record<string, string> = {
 export const AUTO_IGNORED_REASON =
     'Terrain vague (TEVA) sans adresse du rôle foncier ni d’OSM : ignorée automatiquement, sans être enregistrée';
 
+/** Names of the sources of an ignored address which can change (`SOURCES` of `matched_addresses/ignored.rs` in the
+ * api-server) */
+const CHANGED_SOURCE_LABELS: Record<string, string> = {
+    pr: 'rôle foncier',
+    rqa: 'RQA',
+    dgeq: 'DGEQ',
+    osm: 'OSM',
+};
+
+/**
+ * Why an address is to validate again (`a_revalider`): ignored, with the sources which changed since
+ * (`sources_modifiees`), else postponed, its source having changed since
+ * @param changedSources Sources of the ignored address which changed since, none for a postponed address
+ * @returns The text
+ */
+export const revalidationText = (changedSources: string[] | null | undefined): string =>
+    changedSources
+        ? `Ignorée, à revalider : ${changedSources
+              .map((source) => CHANGED_SOURCE_LABELS[source] ?? source)
+              .join(', ')} modifié depuis`
+        : 'Reportée, à revalider : la source a changé depuis';
+
 /**
  * Decision taken by hand on an address not combined, which is then no longer to validate: its saved decision, else
  * `report` for an address only reported to the RQA or the MAMH, none without any

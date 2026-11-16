@@ -3,7 +3,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
-import { AUTO_IGNORED_REASON, UNMATCHED_REASONS } from './unmatchedReasons.js';
+import { AUTO_IGNORED_REASON, UNMATCHED_REASONS, revalidationText } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 import AttributesTable from './AttributesTable.js';
 import { sourceRowDescription } from './sourceRowDescription.js';
@@ -54,9 +54,11 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Point of its OSM address, to save as its point when the OSM address is the right one */
     osm_lon?: number | null;
     osm_lat?: number | null;
-    /** Postponed address whose source changed since, to validate again: without decision, with the reason of the
-     * postponement */
+    /** Postponed or ignored address whose source changed since, to validate again: without decision, with the reason
+     * of the previous one */
     a_revalider?: boolean;
+    /** Sources of an ignored address to validate again which changed since (see `revalidationText`) */
+    sources_modifiees?: string[] | null;
     /** RQA address without property registry address ignored without a saved decision (see `AUTO_IGNORED_REASON`):
      * its `decision` is `ignore` */
     ignoree_auto?: boolean;
@@ -519,7 +521,7 @@ const MatchedAddressAttributes = ({
                     )}
                     {address.a_revalider && (
                         <p className="warning">
-                            Reportée, à revalider : la source a changé depuis
+                            {revalidationText(address.sources_modifiees)}
                             {address.raison_decision && ` (raison : ${address.raison_decision})`}
                         </p>
                     )}
@@ -643,7 +645,7 @@ const MatchedAddressAttributes = ({
                             title={`Suffixe RQA « ${rowValue(row, 'numero_municipal_suffixe')} » : que faire ?`}
                             actions={
                                 rqaCorrection(row) === 'invalid'
-                                    ? ['unit', 'suffix', 'ignore', 'postpone', 'report']
+                                    ? ['unit', 'suffix', 'postpone', 'report']
                                     : ['report']
                             }
                             saved={savedDecision(

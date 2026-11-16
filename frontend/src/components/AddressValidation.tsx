@@ -10,7 +10,12 @@ import { nextAddress } from './nextAddress.js';
 import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
-import { AUTO_IGNORED_REASON, UNMATCHED_REASONS, unmatchedDecision } from './unmatchedReasons.js';
+import {
+    AUTO_IGNORED_REASON,
+    UNMATCHED_REASONS,
+    revalidationText,
+    unmatchedDecision,
+} from './unmatchedReasons.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
 
 type Props = {
@@ -181,8 +186,16 @@ const AddressValidation = ({
             .catch((e: Error) => onError(e.message));
     };
     const item = (feature: Feature<Point>, decided: boolean) => {
-        const { numero, odonyme, raison, raison_decision, id_provinc, a_revalider, ignoree_auto } =
-            feature.properties ?? {};
+        const {
+            numero,
+            odonyme,
+            raison,
+            raison_decision,
+            id_provinc,
+            a_revalider,
+            sources_modifiees,
+            ignoree_auto,
+        } = feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
         const key = `${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${numero} ${odonyme}`;
         const locate = (
@@ -217,10 +230,10 @@ const AddressValidation = ({
                 {locate}{' '}
                 <small>
                     {UNMATCHED_REASONS[raison] ?? raison}
-                    {/* A postponed address whose source changed since is listed again, with the reason of the
-                        postponement */}
+                    {/* A postponed or ignored address whose source changed since is listed again, with the reason
+                        of the decision */}
                     {a_revalider &&
-                        ` · reportée, à revalider${raison_decision ? ` (${raison_decision})` : ''}`}
+                        ` · ${revalidationText(sources_modifiees)}${raison_decision ? ` (${raison_decision})` : ''}`}
                 </small>
             </li>
         );
