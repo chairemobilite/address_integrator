@@ -884,11 +884,12 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     .get(&point_key(point))
                     .map(|street| street == base)
             };
-            // Not with a civic suffix: the RQA point of its civic number can be the one of another address
+            // Not a RQA address accepted without property registry address: it has no point of a unit, its point
+            // being its RQA point or the one moved by hand on its door
             let wrong_lot = rqa_points
                 .get(&(key.clone(), address.civic))
                 .filter(|&&(lon, lat)| {
-                    suffix.is_none()
+                    address.rqa_id.is_none()
                         && distance_meters(address.lat, address.lon, lat, lon)
                             > MIN_WRONG_LOT_DISTANCE_M
                 })
@@ -915,7 +916,7 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 ));
                 continue;
             }
-            let suggested_street = (suffix.is_none()
+            let suggested_street = (address.rqa_id.is_none()
                 && far_rqa_point(&rqa_points, &key, address.civic, (address.lon, address.lat)))
             .then(|| neighbours.get(&point_key((address.lon, address.lat))))
             .flatten()

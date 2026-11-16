@@ -1,8 +1,9 @@
 mod common;
 
 // RQA addresses with a civic suffix of one letter (1A, 1B), without property registry address nor RQA address
-// without suffix at their civic number, accepted by hand: each one is a combined address with its suffix. The test
-// combined street, RQA addresses, OSM address, property registry unit and decisions are deleted before and after.
+// without suffix at their civic number, accepted by hand: each one is a combined address with its suffix. One
+// accepted by its move near another street (3) stays combined. The test combined street, RQA addresses, OSM
+// addresses and streets, property registry unit and decisions are deleted before and after.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test accepted_suffix_addresses_integration_tests
 
@@ -11,7 +12,10 @@ use backend::db::combined::address_decisions::{
 };
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::matched_addresses::get_municipality_addresses_geojson;
-use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
+use backend::db::openstreetmap::connection::{
+    get_full_addresses_table as get_full_osm_addresses_table,
+    get_full_streets_table as get_full_osm_streets_table,
+};
 use backend::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
@@ -22,9 +26,10 @@ use sqlx::{Pool, Postgres};
 
 const MUNICIPALITY_CODE: i32 = 98761;
 const STREET: &str = "Allée du Test";
-/// RQA ids of 1A and 1B
+/// RQA ids of 1A, 1B and 3
 const RQA_A: &str = "accepted-suffix-test-a";
 const RQA_B: &str = "accepted-suffix-test-b";
+const RQA_3: &str = "accepted-suffix-test-3";
 /// Property registry unit of the municipality, on another street: the addresses of a municipality are those of
 /// its units and of the RQA addresses with them
 const ID_PROVINC: &str = "98761000000000000001";
@@ -33,10 +38,16 @@ const OSM_ID: &str = "node/987610001";
 /// Points of 1A and 1B, 1B being moved by hand on the point of its OSM address
 const POINT_A: (f64, f64) = (-61.5, 47.5);
 const POINT_B: (f64, f64) = (-61.501, 47.5);
+/// RQA point of 3, next to its street, and its point moved by hand 200 m from it, next to another street
+const POINT_3: (f64, f64) = (-61.499, 47.5);
+const MOVED_POINT_3: (f64, f64) = (-61.499, 47.5018);
+/// OSM street of the addresses, along their RQA points, and another street along the moved point of 3
+const STREET_LINE: &str = "LINESTRING(-61.502 47.5001, -61.498 47.5001)";
+const OTHER_STREET_LINE: &str = "LINESTRING(-61.502 47.502, -61.498 47.502)";
 
 /// Delete the test decisions, combined street, RQA addresses, OSM address and property registry unit
 async fn cleanup(pool: &Pool<Postgres>) {
-    for id in [RQA_A, RQA_B] {
+    for id in [RQA_A, RQA_B, RQA_3] {
         delete_address_decision(&DecidedAddress::Rqa {
             identifiant_unique_adresse: id.to_string(),
         })
@@ -47,6 +58,7 @@ async fn cleanup(pool: &Pool<Postgres>) {
         get_full_combined_streets_table(),
         get_full_rqa_table(),
         get_full_osm_addresses_table(),
+        get_full_osm_streets_table(),
     ] {
         sqlx::query(&format!("DELETE FROM {table} WHERE municipality_code = $1"))
             .bind(MUNICIPALITY_CODE)
@@ -198,6 +210,46 @@ async fn test_accepted_suffix_addresses() {
         feature(RQA_B).await,
         combined("B", Some(OSM_ID)),
         "1B, both accepted"
+    );
+
+    // 3 accepted by its move next to another street: its point is the one chosen by hand, it stays combined
+    sqlx::query(&format!(
+        "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, \
+         odonyme_recompose_normal, categorie, geog) \
+         VALUES ($1, $2, 3, $3, 'RESI', ST_Point($4, $5, 4326)::geography)",
+        get_full_rqa_table()
+    ))
+    .bind(RQA_3)
+    .bind(MUNICIPALITY_CODE)
+    .bind(STREET)
+    .bind(POINT_3.0)
+    .bind(POINT_3.1)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (element_id, name, line) in [
+        (987610002_i64, STREET, STREET_LINE),
+        (987610003, "Rue Autre", OTHER_STREET_LINE),
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, geog) \
+             VALUES ($1, 'way', $2, $3, $4, ST_GeogFromText($5))",
+            get_full_osm_streets_table()
+        ))
+        .bind(format!("way/{element_id}"))
+        .bind(element_id)
+        .bind(MUNICIPALITY_CODE)
+        .bind(name)
+        .bind(line)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    move_rqa_address(RQA_3, MOVED_POINT_3, true).await.unwrap();
+    assert_eq!(
+        feature(RQA_3).await,
+        json!({ "combinee": true, "etiquette": "3", "suffixe": null, "osm_id": null }),
+        "3 moved next to another street"
     );
 
     cleanup(&pool).await;
