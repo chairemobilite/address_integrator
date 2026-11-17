@@ -21,3 +21,11 @@ export const nextAddress = (
         (_, step) => addresses[(index + 1 + step) % addresses.length]
     ).find((address) => !isDone(address));
 };
+
+/**
+ * Addresses from south to north, those at the same latitude staying in the order of the list
+ * @param addresses Addresses of a list, in its order
+ * @returns The addresses by latitude, in a new list
+ */
+export const southToNorth = (addresses: Feature<Point>[]): Feature<Point>[] =>
+    [...addresses].sort((a, b) => a.geometry.coordinates[1] - b.geometry.coordinates[1]);

@@ -7,7 +7,7 @@ use super::*;
 pub struct ToValidate {
     /// Number of addresses not combined, without decision and not reported
     count: usize,
-    /// The first of them by street name and civic number, to open in the UI
+    /// The first of them from south to north, then by street name and civic number, to open in the UI
     first: Option<Value>,
 }
 
@@ -34,6 +34,11 @@ fn street_and_civic(feature: &Value) -> (Option<&str>, Option<i64>) {
     )
 }
 
+/// Latitude of the point of an address feature
+fn latitude(feature: &Value) -> Option<f64> {
+    feature["geometry"]["coordinates"][1].as_f64()
+}
+
 /// The features not combined, without decision and not reported (`signalee`, `signalee_mamh`)
 fn to_validate(features: Vec<Value>) -> ToValidate {
     let remaining: Vec<Value> = features
@@ -48,9 +53,12 @@ fn to_validate(features: Vec<Value>) -> ToValidate {
         .collect();
     ToValidate {
         count: remaining.len(),
-        first: remaining
-            .into_iter()
-            .min_by(|a, b| street_and_civic(a).cmp(&street_and_civic(b))),
+        first: remaining.into_iter().min_by(|a, b| {
+            latitude(a)
+                .partial_cmp(&latitude(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| street_and_civic(a).cmp(&street_and_civic(b)))
+        }),
     }
 }
 
@@ -58,9 +66,16 @@ fn to_validate(features: Vec<Value>) -> ToValidate {
 mod tests {
     use super::*;
 
-    fn feature(combined: bool, decision: Option<&str>, street: &str, civic: i32) -> Value {
+    fn feature(
+        combined: bool,
+        decision: Option<&str>,
+        street: &str,
+        civic: i32,
+        latitude: f64,
+    ) -> Value {
         json!({
             "type": "Feature",
+            "geometry": { "type": "Point", "coordinates": [-61.5, latitude] },
             "properties": {
                 "combinee": combined,
                 "decision": decision,
@@ -72,15 +87,17 @@ mod tests {
 
     #[test]
     fn test_to_validate() {
-        let combined = feature(true, None, "Rue A", 1);
-        let ignored = feature(false, Some("ignore"), "Rue A", 2);
-        let postponed = feature(false, Some("postpone"), "Rue A", 3);
-        let on_b = feature(false, None, "Rue B", 4);
-        let on_a_10 = feature(false, None, "Rue A", 10);
-        let on_a_9 = feature(false, None, "Rue A", 9);
+        let combined = feature(true, None, "Rue A", 1, 47.1);
+        let ignored = feature(false, Some("ignore"), "Rue A", 2, 47.1);
+        let postponed = feature(false, Some("postpone"), "Rue A", 3, 47.1);
+        let on_b = feature(false, None, "Rue B", 4, 47.5);
+        let on_a_10 = feature(false, None, "Rue A", 10, 47.5);
+        let on_a_9 = feature(false, None, "Rue A", 9, 47.5);
+        let north_on_a = feature(false, None, "Rue A", 1, 47.6);
+        let south_on_c = feature(false, None, "Rue C", 20, 47.4);
         // Reported only, to the RQA or the MAMH
         let reported = |flag: &str| {
-            let mut feature = feature(false, None, "Rue A", 5);
+            let mut feature = feature(false, None, "Rue A", 5, 47.1);
             feature["properties"][flag] = json!(true);
             feature
         };
@@ -107,10 +124,16 @@ mod tests {
                 Some(&on_b),
             ),
             (
-                "first by street, then by civic number as a number",
+                "at the same latitude, first by street, then by civic number as a number",
                 vec![&on_b, &on_a_10, &postponed, &on_a_9],
                 3,
                 Some(&on_a_9),
+            ),
+            (
+                "first from south to north, whatever the street and the civic number",
+                vec![&north_on_a, &on_a_9, &south_on_c],
+                3,
+                Some(&south_on_c),
             ),
         ];
         for (description, features, count, first) in cases {

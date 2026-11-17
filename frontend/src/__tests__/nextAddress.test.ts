@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import type { Feature, Point } from 'geojson';
 
-import { nextAddress } from '../components/nextAddress.js';
+import { nextAddress, southToNorth } from '../components/nextAddress.js';
 
-/** Address of the unit 1 not combined with this civic number */
-const address = (numero: number): Feature<Point> => ({
+/** Address of the unit 1 not combined with this civic number, at this latitude */
+const address = (numero: number, latitude = 47.6): Feature<Point> => ({
     type: 'Feature',
     properties: { id_provinc: '1', numero, etiquette: String(numero), combinee: false },
-    geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
+    geometry: { type: 'Point', coordinates: [-61.5, latitude] },
 });
 
 const list = [address(7), address(9), address(11)];
@@ -25,6 +25,26 @@ describe('nextAddress', () => {
     ])('%s', (_, addresses, open, expected, done: number[] = []) => {
         const isDone = (feature: Feature<Point>) => done.includes(feature.properties?.numero);
         expect(nextAddress(addresses, open ?? undefined, isDone)?.properties?.numero).toEqual(
+            expected
+        );
+    });
+});
+
+describe('southToNorth', () => {
+    test.each([
+        { description: 'no address', addresses: [], expected: [] },
+        {
+            description: 'by latitude, whatever the order of the list',
+            addresses: [address(7, 47.6), address(9, 47.4), address(11, 47.5)],
+            expected: [9, 11, 7],
+        },
+        {
+            description: 'in the order of the list at the same latitude',
+            addresses: [address(11, 47.5), address(7, 47.5), address(9, 47.4)],
+            expected: [9, 11, 7],
+        },
+    ])('$description', ({ addresses, expected }) => {
+        expect(southToNorth(addresses).map((feature) => feature.properties?.numero)).toEqual(
             expected
         );
     });

@@ -6,7 +6,7 @@ import { request } from '../socket.js';
 import CopyGeojsonButton from './CopyGeojsonButton.js';
 import PrReportsSqlDialog from './PrReportsSqlDialog.js';
 import { downloadGeojson } from './downloadGeojson.js';
-import { nextAddress } from './nextAddress.js';
+import { nextAddress, southToNorth } from './nextAddress.js';
 import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
@@ -147,14 +147,14 @@ const AddressValidation = ({
             })),
         [addresses, municipalityCode]
     );
-    // Addresses to validate when the button was first clicked, browsed by the next clicks while the open address is
-    // one of them: opening an address zooms in, and the view then holds only its neighbours
+    // Addresses to validate when the button was first clicked, from south to north, browsed by the next clicks while
+    // the open address is one of them: opening an address zooms in, and the view then holds only its neighbours
     const [toValidate, setToValidate] = React.useState<Feature<Point>[]>([]);
     const openNext = () => {
         const list =
             openAddress && toValidate.some((feature) => isSameAddress(feature, openAddress))
                 ? toValidate
-                : lists[0].features;
+                : southToNorth(lists[0].features);
         setToValidate(list);
         // An address in view no longer among those to validate got a decision since
         const isDone = (address: Feature<Point>) =>
