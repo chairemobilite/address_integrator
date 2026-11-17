@@ -26,7 +26,7 @@ import StreetChoiceMenu, { streetChoices, type StreetChoice } from './StreetChoi
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
 import { useOsmMismatches } from './useOsmMismatches.js';
 import type { Municipality } from './MunicipalitySearch.js';
-import { getDisplayedBaseMap } from '../config/baseMapLayers.js';
+import { OSM_BASEMAP, getDisplayedBaseMap } from '../config/baseMapLayers.js';
 import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
 import { ADDRESS_COLORS } from './addressColors.js';
 import AddressPopup, { type ClickedAddress } from './AddressPopup.js';
@@ -57,6 +57,8 @@ const isValidationAddress = (source: ClickedAddress['source'] | undefined): bool
 /** Zoom of a located street or address (maximum zoom of fitted bounds), where the buildings and the civic numbers
  * of the neighbouring lots are readable */
 const FOCUS_ZOOM = 17;
+/** localStorage key of the shortname of the selected basemap, selected again when the page opens */
+const BASE_MAP_KEY = 'baseMap';
 
 /** Initial view: the view of the URL path (see `parseUrlView`), else Quebec province */
 const URL_VIEW = parseUrlView(window.location.pathname);
@@ -161,7 +163,10 @@ const MunicipalityMap: React.FC<Props> = ({
     onError,
 }) => {
     const mapRef = React.useRef<MapRef>(null);
-    const [baseMap, setBaseMap] = React.useState('osm');
+    const [baseMap, setBaseMap] = React.useState(
+        () => localStorage.getItem(BASE_MAP_KEY) ?? OSM_BASEMAP.shortname
+    );
+    React.useEffect(() => localStorage.setItem(BASE_MAP_KEY, baseMap), [baseMap]);
     const [zoom, setZoom] = React.useState(INITIAL_VIEW.zoom);
     // Point of the last right-click, where the context menu is shown
     const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
