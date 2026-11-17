@@ -20,7 +20,7 @@ vi.mock('../components/PrReportsSqlDialog.js', () => ({ default: () => null }));
 vi.mock('../socket.js', () => ({ request: vi.fn() }));
 
 const MUNICIPALITY_CODE = 1042;
-const CHECK_BUTTON = 'Vérifier toute la municipalité';
+const CHECK_BUTTON = 'Prochaine dans toute la municipalité';
 const CHECK_MARK_TITLE = 'Aucune adresse à valider dans la municipalité';
 const COUNT_LABEL = /Adresses à valider dans la municipalité/;
 

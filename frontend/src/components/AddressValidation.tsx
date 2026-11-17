@@ -271,7 +271,7 @@ const AddressValidation = ({
                 title="Adresses non combinées et sans décision dans toute la municipalité, peu importe la vue (long pour une grande municipalité)"
                 onClick={checkMunicipality}
             >
-                Vérifier toute la municipalité
+                Prochaine dans toute la municipalité
             </WaButton>
             {!!toValidateCount && (
                 <p>Adresses à valider dans la municipalité : {toValidateCount}</p>
