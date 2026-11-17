@@ -57,6 +57,8 @@ const isValidationAddress = (source: ClickedAddress['source'] | undefined): bool
 /** Zoom of a located street or address (maximum zoom of fitted bounds), where the buildings and the civic numbers
  * of the neighbouring lots are readable */
 const FOCUS_ZOOM = 17;
+/** Zoom of the next address to validate, chosen to read its building and its door on the aerial imagery */
+const NEXT_ADDRESS_ZOOM = 17.5;
 /** localStorage key of the shortname of the selected basemap, selected again when the page opens */
 const BASE_MAP_KEY = 'baseMap';
 
@@ -102,7 +104,7 @@ type Props = {
     onDeselect: () => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
     focusBounds?: [number, number, number, number];
-    /** Centered at `FOCUS_ZOOM` when set to a new array: `[longitude, latitude]` in WGS84 */
+    /** Centered at `NEXT_ADDRESS_ZOOM` when set to a new array: `[longitude, latitude]` in WGS84 */
     focusPoint?: [number, number];
     /** Sections of the street being split, with their `color` property */
     splitSections?: FeatureCollection;
@@ -230,7 +232,7 @@ const MunicipalityMap: React.FC<Props> = ({
 
     React.useEffect(() => {
         if (focusPoint) {
-            mapRef.current?.jumpTo({ center: focusPoint, zoom: FOCUS_ZOOM });
+            mapRef.current?.jumpTo({ center: focusPoint, zoom: NEXT_ADDRESS_ZOOM });
         }
     }, [focusPoint]);
 
