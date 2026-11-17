@@ -14,7 +14,9 @@ use crate::utils::street_names::parse_street;
 
 /// Property registry names of the municipality by street key (see `street_key`): each name counts for
 /// its own key and for the key of the combined streets having it as `pr_name`, with and without their
-/// discriminator (e.g. `Chemin PATTON` for `chemin patton` and `chemin des patton`). A name also
+/// discriminator (e.g. `Chemin PATTON` for `chemin patton` and `chemin des patton`), and for the key of their
+/// RQA name, which can have a discriminator the combined street does not have (e.g. `Chemin du GROS-CAP` for
+/// `chemin du gros-cap (l'etang-du-nord)`, the RQA name of the combined street `chemin du gros-cap`). A name also
 /// counts for the only combined street with the same matching key (see `pr_match_key`), e.g.
 /// `AVENUE 13e` and `13E AVENUE` both for `13e avenue`.
 pub async fn get_pr_names_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<String>>> {
@@ -44,7 +46,7 @@ pub async fn get_pr_names_by_key(municipality_code: i32) -> Result<HashMap<Strin
     // base and to each of its sections
     let mut normalized_by_base: HashMap<String, Vec<String>> = HashMap::new();
     for row in sqlx::query(&format!(
-        "SELECT normalized, pr_name FROM {} WHERE municipality_code = $1",
+        "SELECT normalized, pr_name, rqa_name FROM {} WHERE municipality_code = $1",
         get_full_combined_streets_table()
     ))
     .bind(municipality_code)
@@ -52,12 +54,16 @@ pub async fn get_pr_names_by_key(municipality_code: i32) -> Result<HashMap<Strin
     .await?
     {
         let (normalized, pr_name): (String, Option<String>) = (row.get(0), row.get(1));
+        let rqa_name: Option<String> = row.get(2);
         let base = normalized
             .split(" (")
             .next()
             .unwrap_or(&normalized)
             .to_string();
         if let Some(name) = pr_name {
+            if let Some(rqa_name) = rqa_name {
+                add(street_key(&rqa_name, municipality_code), name.clone());
+            }
             add(base.clone(), name.clone());
             if base != normalized {
                 add(normalized.clone(), name);
