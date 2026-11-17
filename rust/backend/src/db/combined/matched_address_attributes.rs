@@ -15,6 +15,7 @@ use crate::db::combined::decision_versions::revalidate_sql;
 use crate::db::combined::split_streets::{
     rqa_section_join_sql, rqa_section_name_sql, section_name_sql,
 };
+use crate::db::dgeq::connection::get_full_addresses_table as get_full_dgeq_addresses_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
@@ -161,9 +162,12 @@ pub async fn get_matched_address_attributes(
         (
             "dgeq",
             rows_sql(
+                // The date of the last update of the address by the DGEQ is not in the view
                 &format!(
-                    "{} t WHERE municipality_code = $3 AND civic_number = $2",
-                    get_full_dgeq_addresses_view()
+                    "(SELECT v.*, a.last_update FROM {} v JOIN {} a ON a.no_sequence = v.no_sequence) t \
+                     WHERE municipality_code = $3 AND civic_number = $2",
+                    get_full_dgeq_addresses_view(),
+                    get_full_dgeq_addresses_table()
                 ),
                 &format!("{NO_POINT_COLUMNS}, t.dgeq_odonym_street_name AS street_name"),
             ),

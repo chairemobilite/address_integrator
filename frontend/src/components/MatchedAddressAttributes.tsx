@@ -7,6 +7,7 @@ import { AUTO_IGNORED_REASON, UNMATCHED_REASONS, revalidationText } from './unma
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 import AttributesTable from './AttributesTable.js';
 import { sourceRowDescription } from './sourceRowDescription.js';
+import { sourceRowDates } from './sourceRowDates.js';
 import RangeCandidates, { RANGE_WARNINGS, type RangeCandidate } from './RangeCandidates.js';
 import {
     rowValue,
@@ -660,6 +661,11 @@ const MatchedAddressAttributes = ({
                                 {sourceRowDescription(row) && (
                                     <small className="source-row-description">
                                         {sourceRowDescription(row)}
+                                    </small>
+                                )}
+                                {sourceRowDates(row) && (
+                                    <small className="source-row-description">
+                                        {sourceRowDates(row)}
                                     </small>
                                 )}
                                 {row.source === 'rqa' && rqaCorrection(row) && (
