@@ -84,7 +84,10 @@ fn rows_sql(from: &str, columns: &str) -> String {
 /// its matched OSM address (`osm_id`). The RQA street name is `odonyme`
 /// for a combined address, else `odonyme_rqa`. A RQA address whose matricule is the one of another property
 /// registry unit with an address at the civic number is the address of this other unit (see
-/// `matched_addresses::Unmatched::RqaOfOtherUnit`): it is left out.
+/// `matched_addresses::Unmatched::RqaOfOtherUnit`): it is left out. A RQA address without property registry
+/// address has the rows of the property registry unit of its matricule and of its addresses with the civic number,
+/// if any, without the point of the unit: a unit which is not used (see `pr_used_units`), e.g. a vacant lot, shown
+/// with its attributes only.
 pub async fn get_matched_address_attributes(
     address: &MatchedAddress,
 ) -> Result<MatchedAddressSources> {
@@ -95,6 +98,18 @@ pub async fn get_matched_address_attributes(
         address.odonyme_rqa.as_ref()
     };
     let code = address.code;
+    // Matricules of the current RQA addresses with the civic number on the street
+    let rqa_matricules = format!(
+        "SELECT r.matricule_unite_evaluation FROM {table} r {section} WHERE {name} = $4 \
+         AND r.municipality_code = $3 AND r.numero_municipal = $2 AND r.date_fin IS NULL",
+        table = get_full_rqa_table(),
+        section = rqa_section_join_sql("r", "$3"),
+        name = rqa_section_name_sql("r"),
+    );
+    // Without property registry unit, the units of the matricules of the RQA addresses, without their point
+    let is_rqa_unit = format!(
+        "$1::text IS NULL AND code_int = $3 AND right(id_provinc, {MATRICULE_LENGTH}) IN ({rqa_matricules})"
+    );
     let queries = [
         (
             "combined",
@@ -123,6 +138,27 @@ pub async fn get_matched_address_attributes(
             rows_sql(
                 &format!(
                     "{} t WHERE id_provinc = $1 AND $2 BETWEEN address_civic_number_start \
+                     AND GREATEST(address_civic_number_start, address_civic_number_end)",
+                    get_full_pr_addresses_table()
+                ),
+                NO_POINT_COLUMNS,
+            ),
+        ),
+        (
+            "pr",
+            rows_sql(
+                &format!(
+                    "{} t WHERE {is_rqa_unit}",
+                    get_full_property_registry_table()
+                ),
+                NO_POINT_COLUMNS,
+            ),
+        ),
+        (
+            "pr_address",
+            rows_sql(
+                &format!(
+                    "{} t WHERE {is_rqa_unit} AND $2 BETWEEN address_civic_number_start \
                      AND GREATEST(address_civic_number_start, address_civic_number_end)",
                     get_full_pr_addresses_table()
                 ),
