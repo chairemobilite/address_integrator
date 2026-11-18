@@ -286,16 +286,20 @@ const MatchedAddressAttributes = ({
     onOpenStreet: (address: MatchedAddress) => void;
     sources?: MatchedAddressSources;
     onDecision: (
-        decision?: Pick<
-            MatchedAddress,
-            | 'decision'
-            | 'signalee'
-            | 'signalee_mamh'
-            | 'raison_decision'
-            | 'raison_signalement'
-            | 'raison_signalement_mamh'
-            | 'osm'
-            | 'osm_force'
+        decision?: Partial<
+            Pick<
+                MatchedAddress,
+                | 'combinee'
+                | 'raison'
+                | 'decision'
+                | 'signalee'
+                | 'signalee_mamh'
+                | 'raison_decision'
+                | 'raison_signalement'
+                | 'raison_signalement_mamh'
+                | 'osm'
+                | 'osm_force'
+            >
         >
     ) => void;
     onError: (message: string) => void;
@@ -521,7 +525,19 @@ const MatchedAddressAttributes = ({
                         report_reason: address.raison_signalement ?? null,
                         report_mamh_reason: address.raison_signalement_mamh ?? null,
                     }}
-                    onChange={() => onDecision()}
+                    // No longer accepted (ignored instead, or its decision cancelled): not combined, found again
+                    // as such once the addresses are loaded
+                    onChange={(saved) =>
+                        onDecision(
+                            saved?.action === 'accept_without_pr'
+                                ? undefined
+                                : {
+                                      combinee: false,
+                                      raison: 'not_in_pr',
+                                      decision: saved?.action ?? null,
+                                  }
+                        )
+                    }
                     onError={onError}
                 />
             )}
@@ -541,7 +557,14 @@ const MatchedAddressAttributes = ({
                     saved={savedDecision(null, false, null, address.signalee_mamh, false, {
                         report_mamh: address.raison_signalement_mamh,
                     })}
-                    onChange={() => onDecision()}
+                    // Ignored: not combined, found again as such once the addresses are loaded
+                    onChange={(saved) =>
+                        onDecision(
+                            saved?.action === 'ignore'
+                                ? { combinee: false, raison: 'ignored', decision: 'ignore' }
+                                : undefined
+                        )
+                    }
                     onError={onError}
                 />
             )}
@@ -691,7 +714,9 @@ const MatchedAddressAttributes = ({
                                 source: 'pr',
                                 id_provinc: address.id_provinc,
                                 numero: address.numero,
-                                odonyme: address.odonyme,
+                                // The property registry street name of an address which was combined until
+                                // it was ignored, the addresses not being loaded again yet
+                                odonyme: address.odonyme_pr ?? address.odonyme,
                             }}
                             title="Que faire de cette adresse ?"
                             actions={unmatchedActions(address)}
@@ -706,6 +731,13 @@ const MatchedAddressAttributes = ({
                             )}
                             onChange={(saved) =>
                                 onDecision({
+                                    // No longer ignored by hand: combined again, found again as such once the
+                                    // addresses are loaded
+                                    ...(address.raison === 'ignored' &&
+                                        saved?.action !== 'ignore' && {
+                                            combinee: true,
+                                            raison: undefined,
+                                        }),
                                     decision: saved?.action ?? null,
                                     signalee: saved?.report ?? false,
                                     signalee_mamh: saved?.report_mamh ?? false,
