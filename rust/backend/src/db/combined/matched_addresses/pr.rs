@@ -356,6 +356,15 @@ pub(in crate::db::combined) async fn pr_addresses(
     for row in rows {
         by_code.entry(row.get("code_int")).or_default().push(row);
     }
+    // A municipality of the area without property registry address at these civic numbers is kept, without address:
+    // its RQA addresses without property registry address are found with it
+    let area_codes: HashSet<i32> = match area {
+        Area::Bounds(_) => civics.iter().flatten().map(|(code, _)| *code).collect(),
+        Area::Municipality(code) => HashSet::from([code]),
+    };
+    for code in area_codes {
+        by_code.entry(code).or_default();
+    }
     let mut addresses = HashMap::new();
     for (code, rows) in by_code {
         // The full street names (with generic, link and orientation) are only in the street names view.
