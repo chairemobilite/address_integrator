@@ -24,15 +24,19 @@ export type MovableAddress = {
  * apart on a copy of it (see `move_pr_address`). Must be a child of the react-map-gl `Map`.
  * @param props.address Address to move
  * @param props.onMoved Called after the point is saved
+ * @param props.onPressedChange Called with whether the marker is pressed, from the press to the release: while it is
+ * dragged, and before
  * @param props.onError Called with the message of a failed request
  */
 const MovableAddressMarker = ({
     address,
     onMoved,
+    onPressedChange,
     onError,
 }: {
     address: MovableAddress;
     onMoved: (address: MovableAddress) => void;
+    onPressedChange: (pressed: boolean) => void;
     onError: (message: string) => void;
 }): React.JSX.Element => {
     // Incremented to put the marker back on the point of the address after a move fails
@@ -66,9 +70,17 @@ const MovableAddressMarker = ({
             longitude={address.coordinates[0]}
             latitude={address.coordinates[1]}
             draggable
-            onDragEnd={({ lngLat }) => move(lngLat.lng, lngLat.lat)}
+            onDragEnd={({ lngLat }) => {
+                onPressedChange(false);
+                move(lngLat.lng, lngLat.lat);
+            }}
         >
-            <div className="movable-address" title="Glisser sur la porte pour déplacer l'adresse" />
+            <div
+                className="movable-address"
+                title="Glisser sur la porte pour déplacer l'adresse"
+                onPointerDown={() => onPressedChange(true)}
+                onPointerUp={() => onPressedChange(false)}
+            />
         </Marker>
     );
 };

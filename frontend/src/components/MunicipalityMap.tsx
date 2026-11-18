@@ -182,6 +182,9 @@ const MunicipalityMap: React.FC<Props> = ({
     const [clickedAddress, setClickedAddress] = React.useState<ClickedAddress>();
     // Matched address under the mouse, whose sources are shown in a popup
     const [hoveredAddress, setHoveredAddress] = React.useState<ClickedAddress>();
+    // Whether the marker of the open address is pressed: no address is hovered while it is dragged, its popup would
+    // be under the pointer
+    const [markerPressed, setMarkerPressed] = React.useState(false);
     // Whether the property registry addresses not combined yet are shown, in the address validation
     const [showUnmatched, setShowUnmatched] = React.useState(true);
     const chooseStreet = (choice: StreetChoice) =>
@@ -323,7 +326,7 @@ const MunicipalityMap: React.FC<Props> = ({
                     onClose={() => setClickedAddress(undefined)}
                 />
             )}
-            {hoveredAddress && <AddressPopup address={hoveredAddress} />}
+            {hoveredAddress && !markerPressed && <AddressPopup address={hoveredAddress} />}
             {contextMenu && (
                 <MapContextMenu {...contextMenu} onClose={() => setContextMenu(undefined)} />
             )}
@@ -414,6 +417,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 <MovableAddressMarker
                     address={movableAddress}
                     onMoved={onAddressMoved}
+                    onPressedChange={setMarkerPressed}
                     onError={onError}
                 />
             )}
