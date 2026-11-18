@@ -120,6 +120,18 @@ describe('osmStatusText', () => {
             'À compléter (nœud node/14, à 0 m ; manque addr:unit 1;2)',
         ],
         [
+            'units missing in OSM, too many for one tag',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/14',
+                osm_type: 'node',
+                osm_entree: false,
+                distance_osm_m: 0,
+                osm_unites_manquantes: Array.from({ length: 100 }, (_, index) => `L${100 + index}`),
+            },
+            'À compléter (nœud node/14, à 0 m ; manque 100 unités dans addr:unit)',
+        ],
+        [
             'accepted as it is by hand',
             {
                 osm: 'presente',

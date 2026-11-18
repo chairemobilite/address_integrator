@@ -8,7 +8,26 @@ const MAX_SAME_POINT_M = 3;
 
 /** Longest value of an OSM tag, in characters (limit of the OSM API): a longer list of housenumbers is not copied,
  * its civic numbers being added by hand (a large complex, often with several entrances or buildings) */
-const MAX_TAG_LENGTH = 255;
+export const MAX_TAG_LENGTH = 255;
+
+/**
+ * Values of an OSM tag with a list (e.g. the units of `addr:unit`) in lists separated by semicolons, each one not
+ * longer than `MAX_TAG_LENGTH`: a list too long for one tag goes on several OSM elements
+ * @param values Values of the list, in their order, each one shorter than `MAX_TAG_LENGTH`
+ * @returns The lists, each one a tag value, none without values
+ */
+export const tagValueLists = (values: string[]): string[] => {
+    const lists: string[] = [];
+    for (const value of values) {
+        const last = lists[lists.length - 1];
+        if (last !== undefined && last.length + 1 + value.length <= MAX_TAG_LENGTH) {
+            lists[lists.length - 1] = `${last};${value}`;
+        } else {
+            lists.push(value);
+        }
+    }
+    return lists;
+};
 
 /** Distance, in metres, between the nodes of a point whose civic numbers cannot go on one node (see `nodesOfPoint`),
  * on a line from west to east centred on the point: chosen by us, far enough to select each node in iD and for the

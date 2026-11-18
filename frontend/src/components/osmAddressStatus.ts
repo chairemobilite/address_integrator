@@ -1,4 +1,5 @@
 import { ADDRESS_COLORS } from './addressColors.js';
+import { tagValueLists } from './osmNodesToAdd.js';
 
 /** OSM status of a combined address (see `get_matched_addresses_geojson` in matched_addresses/mod.rs) */
 export type OsmAddressStatus = {
@@ -119,6 +120,22 @@ const cityText = (
 };
 
 /**
+ * Text of the units missing in OSM: their list as the value of `addr:unit`, or their number when the list is too
+ * long for one tag (see `tagValueLists`)
+ * @param units Units of the combined address missing in OSM
+ * @returns The text, undefined without missing units
+ */
+const missingUnitsText = (units: string[]): string | undefined => {
+    const lists = tagValueLists(units);
+    if (lists.length === 0) {
+        return undefined;
+    }
+    return lists.length === 1
+        ? `manque addr:unit ${lists[0]}`
+        : `manque ${units.length} unités dans addr:unit`;
+};
+
+/**
  * Text of the differences of the address tags of the OSM address with the combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
@@ -134,9 +151,7 @@ const tagDifferencesText = ({
 }: OsmAddressStatus): string =>
     [
         osm_tags_manquants?.length ? `manque ${osm_tags_manquants.join(', ')}` : undefined,
-        osm_unites_manquantes?.length
-            ? `manque addr:unit ${osm_unites_manquantes.join(';')}`
-            : undefined,
+        missingUnitsText(osm_unites_manquantes ?? []),
         osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
         cityText(villes, osm_ville, osm_ville_corrigee),
     ]

@@ -3,7 +3,7 @@ import type { Feature, GeoJsonProperties } from 'geojson';
 
 import { distance } from '@turf/turf';
 
-import { osmNodesToAdd } from '../components/osmNodesToAdd.js';
+import { osmNodesToAdd, tagValueLists } from '../components/osmNodesToAdd.js';
 
 /** Combined address at (-61.5, 47.6), or at these coordinates, not in OSM, to add as a node, with these properties
  * replaced */
@@ -205,5 +205,24 @@ describe('osmNodesToAdd', () => {
             { ...tags, 'addr:postcode': undefined },
         ]);
         expect(skipped).toEqual(NONE_SKIPPED);
+    });
+});
+
+describe('tagValueLists', () => {
+    // 100 units of 4 characters: 499 characters in one list
+    const units = Array.from({ length: 100 }, (_, index) => `L${100 + index}`);
+    test.each([
+        { description: 'no value', values: [], expected: [] },
+        { description: 'a short list', values: ['1', '2', '3'], expected: ['1;2;3'] },
+        {
+            description: 'a list too long for one tag, in lists of at most 255 characters',
+            values: units,
+            // 51 units and their 50 separators are 254 characters
+            expected: [units.slice(0, 51).join(';'), units.slice(51).join(';')],
+        },
+    ])('$description', ({ values, expected }) => {
+        const lists = tagValueLists(values);
+        expect(lists).toEqual(expected);
+        expect(lists.every((list) => list.length <= 255)).toBe(true);
     });
 });

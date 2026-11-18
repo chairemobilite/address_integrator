@@ -236,6 +236,22 @@ body,
     --spacing: 0.25rem;
 }
 
+/* A long text without space (e.g. a list of units) wraps in the panel */
+.matched-address {
+    overflow-wrap: anywhere;
+}
+
+/* Values of `addr:unit` to copy in OSM: a click selects a whole value */
+.osm-missing-units {
+    margin: 0;
+    padding-left: 1rem;
+}
+
+.osm-missing-units code {
+    user-select: all;
+    font-size: 0.8em;
+}
+
 .matched-address small {
     color: var(--wa-color-text-quiet, #666);
 }

@@ -5,6 +5,7 @@ import { request } from '../socket.js';
 import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
 import { AUTO_IGNORED_REASON, UNMATCHED_REASONS, revalidationText } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
+import { tagValueLists } from './osmNodesToAdd.js';
 import AttributesTable from './AttributesTable.js';
 import { sourceRowDescription } from './sourceRowDescription.js';
 import { sourceRowDates } from './sourceRowDates.js';
@@ -203,6 +204,28 @@ const reportReasons = (address: MatchedAddress) => ({
     report: address.raison_signalement,
     report_mamh: address.raison_signalement_mamh,
 });
+
+/**
+ * Units of a combined address missing in OSM whose list is too long for one tag, as the values of `addr:unit` to
+ * copy in OSM (see `tagValueLists`): one per line, a click selecting it whole. A list short enough for one tag is
+ * in the text of the OSM status.
+ * @param address Combined address
+ * @returns The list of the values, nothing when the missing units fit in one tag
+ */
+const missingOsmUnits = (address: MatchedAddress): React.JSX.Element | false => {
+    const lists = tagValueLists(address.osm_unites_manquantes ?? []);
+    return (
+        lists.length > 1 && (
+            <ul className="osm-missing-units" aria-label="addr:unit manquants dans OSM">
+                {lists.map((list) => (
+                    <li key={list}>
+                        <code>{list}</code>
+                    </li>
+                ))}
+            </ul>
+        )
+    );
+};
 
 /**
  * Label of an address: its civic number with its civic suffix (1062A), its units or its range (see `etiquette`)
@@ -496,12 +519,14 @@ const MatchedAddressAttributes = ({
             {address.combinee && combined.length === 1 && osmStatusText(address) && (
                 <p>OSM : {osmStatusText(address)}</p>
             )}
+            {address.combinee && combined.length === 1 && missingOsmUnits(address)}
             {/* Each combined address on the point has its own OSM status */}
             {address.combinee && combined.length > 1 && (
                 <ul className="osm-statuses">
                     {combined.map((other) => (
                         <li key={`${other.id_provinc} ${label(other)}`}>
                             OSM {label(other)} : {osmStatusText(other)}
+                            {missingOsmUnits(other)}
                             {osmActions(other).length > 0 && osmMenu(other)}
                         </li>
                     ))}
