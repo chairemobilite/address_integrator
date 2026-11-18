@@ -225,8 +225,9 @@ fn closest<'a>(addresses: impl Iterator<Item = OsmDistance<'a>>) -> OsmDistance<
 /// OSM address of a combined address at `point`, among those with its street key and civic number. The
 /// addresses without unit come first, the combined address being the one of the building, its units
 /// combined on it. An entrance with the address is kept and the other points ignored (a shop often has its
-/// address both on its entrance and on a separate point of interest); without entrance, several points
-/// with the same unit are duplicates, otherwise the closest point is kept.
+/// address both on its entrance and on a separate point of interest), the entrance without unit first, else the
+/// one with the units of the building (`280` with `addr:unit=102;103;106` on the door); without entrance, several
+/// points with the same unit are duplicates, otherwise the closest point is kept.
 ///
 /// * `found` - OSM addresses with the same street key and civic number
 /// * `point` - `(lon, lat)` of the combined address
@@ -241,11 +242,13 @@ pub(super) fn osm_match(
     } else {
         without_unit
     };
-    if candidates.iter().any(|address| address.entrance) {
-        let entrances = candidates.iter().filter(|a| a.entrance);
-        return Some(OsmMatch::Found(closest(
-            entrances.map(|a| with_distance(a, point)),
-        )));
+    for addresses in [&candidates, &found.iter().collect()] {
+        if addresses.iter().any(|address| address.entrance) {
+            let entrances = addresses.iter().filter(|a| a.entrance);
+            return Some(OsmMatch::Found(closest(
+                entrances.map(|a| with_distance(a, point)),
+            )));
+        }
     }
     let mut by_unit: HashMap<Option<&str>, Vec<OsmDistance>> = HashMap::new();
     for address in &candidates {
@@ -562,6 +565,26 @@ mod tests {
                     address("node/3", -61.0002, true, None),
                 ],
                 "node/3 15",
+            ),
+            (
+                // The entrance has the units of the building: the points without unit are points of interest
+                "entrance with units and points of interest",
+                vec![
+                    address("node/11", -61.00001, false, None),
+                    address("way/12", -61.0003, false, None),
+                    address("node/13", -61.0002, true, Some("102")),
+                    address("node/13", -61.0002, true, Some("103")),
+                ],
+                "node/13 15",
+            ),
+            (
+                // The entrance without unit comes before the one of a unit
+                "entrance without unit and entrance of a unit",
+                vec![
+                    address("node/14", -61.0002, true, None),
+                    address("node/15", -61.00001, true, Some("1")),
+                ],
+                "node/14 15",
             ),
             (
                 "duplicates without entrance",
