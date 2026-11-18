@@ -499,6 +499,100 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
         .collect())
 }
 
+/// Street key of the current RQA addresses of the municipality with these ids, by id: the street of a property
+/// registry address whose RQA address on another street name is accepted by hand (see
+/// `AddressAction::AcceptRqaStreet`)
+///
+/// * `code` - Municipality code
+/// * `ids` - `identifiant_unique_adresse` of the RQA addresses
+pub(super) async fn accepted_rqa_street_keys(
+    code: i32,
+    ids: &[&String],
+) -> Result<HashMap<String, String>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query(&format!(
+        "SELECT a.identifiant_unique_adresse, {name} FROM {table} a {section} \
+         WHERE a.municipality_code = $1 AND a.date_fin IS NULL \
+         AND a.identifiant_unique_adresse IN (SELECT unnest($2::text[]))",
+        name = rqa_section_name_sql("a"),
+        section = rqa_section_join_sql("a", "$1"),
+        table = get_full_rqa_table(),
+    ))
+    .bind(code)
+    .bind(ids)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| (row.get(0), street_key(&row.get::<String, _>(1), code)))
+        .collect())
+}
+
+/// Set the RQA address proposed for each property registry address missing in the RQA on its street
+/// (`Unmatched::NotInRqa`): the closest current RQA address of its municipality with its civic number, on another
+/// street name, within `MAX_UNMOVED_OSM_DISTANCE_M` of the point of its unit (the RQA points are not on the doors),
+/// with its id (`rqa_candidat`), its street name (`rue_rqa_candidate`) and its distance in metres
+/// (`distance_rqa_candidat_m`). It is its RQA address when the street name is wrong in the property registry: to
+/// accept by hand (see `AddressAction::AcceptRqaStreet`).
+///
+/// * `features` - Features of the address validation
+pub(super) async fn set_rqa_candidates(features: &mut [Value]) -> Result<()> {
+    let missing: Vec<(usize, i64, i64, f64, f64)> = features
+        .iter()
+        .enumerate()
+        .filter_map(|(index, feature)| {
+            let properties = &feature["properties"];
+            let coordinates = &feature["geometry"]["coordinates"];
+            (properties["raison"] == json!(Unmatched::NotInRqa)).then_some(())?;
+            Some((
+                index,
+                properties["code"].as_i64()?,
+                properties["numero"].as_i64()?,
+                coordinates[0].as_f64()?,
+                coordinates[1].as_f64()?,
+            ))
+        })
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let column = |value: fn(&(usize, i64, i64, f64, f64)) -> f64| -> Vec<f64> {
+        missing.iter().map(value).collect()
+    };
+    let rows = sqlx::query(&format!(
+        "SELECT m.position, r.id, r.name, r.distance \
+         FROM unnest($1::float8[], $2::float8[], $3::float8[], $4::float8[]) \
+             WITH ORDINALITY AS m(code, civic, lon, lat, position) \
+         CROSS JOIN LATERAL (SELECT a.identifiant_unique_adresse AS id, {name} AS name, \
+                 ST_Distance(a.geog, ST_Point(m.lon, m.lat, 4326)::geography) AS distance \
+             FROM {table} a {section} \
+             WHERE a.municipality_code = m.code::int AND a.numero_municipal = m.civic::int \
+             AND a.date_fin IS NULL AND a.odonyme_recompose_normal IS NOT NULL \
+             AND ST_DWithin(a.geog, ST_Point(m.lon, m.lat, 4326)::geography, $5) \
+             ORDER BY distance LIMIT 1) r",
+        name = rqa_section_name_sql("a"),
+        section = rqa_section_join_sql("a", "m.code::int"),
+        table = get_full_rqa_table(),
+    ))
+    .bind(column(|m| m.1 as f64))
+    .bind(column(|m| m.2 as f64))
+    .bind(column(|m| m.3))
+    .bind(column(|m| m.4))
+    .bind(MAX_UNMOVED_OSM_DISTANCE_M)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    for row in &rows {
+        let position: i64 = row.get(0);
+        let properties = &mut features[missing[position as usize - 1].0]["properties"];
+        properties["rqa_candidat"] = json!(row.get::<String, _>(1));
+        properties["rue_rqa_candidate"] = json!(row.get::<String, _>(2));
+        properties["distance_rqa_candidat_m"] = json!(row.get::<f64, _>(3).round());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

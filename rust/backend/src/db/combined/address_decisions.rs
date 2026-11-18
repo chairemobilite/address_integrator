@@ -51,6 +51,11 @@ pub enum AddressAction {
     /// `matched_addresses::Unmatched::PrOnOtherStreet`) is on the right point, the point of its unit is to correct in
     /// the corrected property registry of the Chaire Mobilité
     AcceptRqa,
+    /// The RQA address (`accepted_rqa_id`) with the same civic number on another street name is the RQA address of
+    /// a property registry address missing in the RQA on its street (see `matched_addresses::Unmatched::NotInRqa`):
+    /// combined on the RQA street name, the street name being wrong in the property registry (e.g. Chemin MARCONI
+    /// for Chemin du Marconi)
+    AcceptRqaStreet,
     /// A RQA address without property registry address is combined at its RQA point, without the property registry
     /// as source (see `matched_addresses::PrAddress::from_rqa`)
     AcceptWithoutPr,
@@ -96,7 +101,8 @@ pub struct SavedDecision {
     pub report_mamh_reason: Option<String>,
     /// OSM id of the accepted OSM address, with `AddressAction::AcceptOsmButUpdatePr` only
     pub accepted_osm_id: Option<String>,
-    /// `identifiant_unique_adresse` of the accepted RQA address, with `AddressAction::AcceptRqa` only
+    /// `identifiant_unique_adresse` of the accepted RQA address, with `AddressAction::AcceptRqa` and
+    /// `AddressAction::AcceptRqaStreet` only
     pub accepted_rqa_id: Option<String>,
     /// OSM address accepted as it is (see `AddressAction::ForceOsm`)
     pub forced_osm: Option<ForcedOsm>,
@@ -171,8 +177,11 @@ pub async fn decide_address(
         "The accepted OSM id is required with the accept_osm_but_update_pr and force_osm decisions only"
     );
     ensure!(
-        (action == AddressAction::AcceptRqa) == accepted_rqa_id.is_some(),
-        "The accepted RQA id is required with the accept_rqa decision only"
+        matches!(
+            action,
+            AddressAction::AcceptRqa | AddressAction::AcceptRqaStreet
+        ) == accepted_rqa_id.is_some(),
+        "The accepted RQA id is required with the accept_rqa and accept_rqa_street decisions only"
     );
     if action == AddressAction::Ignore {
         return ignore_address(address, reason).await;
@@ -188,6 +197,7 @@ pub async fn decide_address(
                         | AddressAction::AcceptOsmButUpdatePr
                         | AddressAction::Keep
                         | AddressAction::AcceptRqa
+                        | AddressAction::AcceptRqaStreet
                         | AddressAction::AcceptOutOfSequence
                         | AddressAction::ReportMamh
                         | AddressAction::ForceOsm

@@ -13,6 +13,7 @@ export type AddressAction =
     | 'accept_osm_but_update_pr'
     | 'keep'
     | 'accept_rqa'
+    | 'accept_rqa_street'
     | 'accept_without_pr'
     | 'accept_out_of_sequence'
     | 'report'
@@ -36,6 +37,8 @@ export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     keep: 'Conserver et combiner (absente du RQA, signalée au RQA)',
     accept_rqa:
         'Point RQA correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
+    accept_rqa_street:
+        'Combiner avec l’adresse du RQA au même numéro (nom de rue du rôle foncier à corriger)',
     accept_without_pr: 'Accepter et combiner, en ignorant le rôle foncier',
     accept_out_of_sequence: 'Numéro correct malgré ses voisins : combiner',
     report: 'À signaler au RQA (exporté dans les signalements RQA)',
@@ -119,7 +122,7 @@ type Props = {
     saved?: SavedDecision;
     /** OSM id of the OSM address to accept with the `accept_osm_but_update_pr` and `force_osm` decisions */
     acceptedOsmId?: string | null;
-    /** Id of the RQA address to accept with the `accept_rqa` decision */
+    /** Id of the RQA address to accept with the `accept_rqa` and `accept_rqa_street` decisions */
     acceptedRqaId?: string | null;
     /** Other units of the civic number of the address, each one a source address with its own decision: the
      * decision is saved on them too when asked, none by default */
@@ -143,7 +146,7 @@ type Props = {
  * @param props.saved Saved decision
  * @param props.acceptedOsmId OSM id of the OSM address to accept with the `accept_osm_but_update_pr` and `force_osm`
  * decisions
- * @param props.acceptedRqaId Id of the RQA address to accept with the `accept_rqa` decision
+ * @param props.acceptedRqaId Id of the RQA address to accept with the `accept_rqa` and `accept_rqa_street` decisions
  * @param props.otherUnits Other units of the civic number of the address, to save the decision on them too
  * @param props.onChange Called with the new saved decision after the change, none when nothing is left
  * @param props.onError Called with the server error message
@@ -165,7 +168,9 @@ const AddressDecisionMenu = ({
         ...((decided === 'accept_osm_but_update_pr' || decided === 'force_osm') && {
             accepted_osm_id: acceptedOsmId,
         }),
-        ...(decided === 'accept_rqa' && { accepted_rqa_id: acceptedRqaId }),
+        ...((decided === 'accept_rqa' || decided === 'accept_rqa_street') && {
+            accepted_rqa_id: acceptedRqaId,
+        }),
     });
     // Reasons being edited: of the action, and of each report
     const [note, setNote] = React.useState(saved?.reason ?? '');

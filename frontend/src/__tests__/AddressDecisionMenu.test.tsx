@@ -229,6 +229,39 @@ describe('AddressDecisionMenu with saved reports', () => {
     });
 });
 
+describe('AddressDecisionMenu with a RQA address to accept', () => {
+    afterEach(cleanup);
+
+    test.each([
+        { description: 'RQA point accepted', action: 'accept_rqa' as const },
+        { description: 'RQA address on another street name', action: 'accept_rqa_street' as const },
+    ])('$description: saved with the id of the RQA address', async ({ action }) => {
+        vi.mocked(request).mockClear();
+        const onChange = vi.fn();
+        const address: DecidedAddress = {
+            source: 'pr',
+            id_provinc: '0102',
+            numero: 564,
+            odonyme: 'Chemin MARCONI',
+        };
+        render(
+            <AddressDecisionMenu
+                address={address}
+                title="Que faire de cette adresse ?"
+                actions={[action, 'postpone']}
+                acceptedRqaId="rqa-564"
+                onChange={onChange}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: action } });
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.decide', { ...address, accepted_rqa_id: 'rqa-564', action, reason: '' }],
+        ]);
+    });
+});
+
 describe('AddressDecisionMenu of an OSM address', () => {
     const prAddress: DecidedAddress = {
         source: 'pr',

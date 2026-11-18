@@ -55,10 +55,11 @@ pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MA
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::RqaSuffix;
-pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{
-    is_ignored_automatically, rqa_in_bounds, sort_keys_by_rqa_distance, sort_units, RqaInBounds,
+    accepted_rqa_street_keys, is_ignored_automatically, rqa_in_bounds, set_rqa_candidates,
+    sort_keys_by_rqa_distance, sort_units, RqaInBounds,
 };
+pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{with_matricule_keys, RqaPoints, UnitLinks};
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
 pub use to_validate::get_addresses_to_validate;
@@ -573,9 +574,18 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             .filter(|rqa| rqa.letter_suffix.is_none())
             .map(|rqa| (rqa.name.as_str(), rqa.civic))
             .collect();
+        // The RQA address of a property registry address accepted by hand on another street name (see
+        // `AddressAction::AcceptRqaStreet`) is combined with it: not an address of its own, even accepted without
+        // property registry address before
+        let combined_with_pr: HashSet<&String> = decisions
+            .values()
+            .filter(|d| d.action == Some(AddressAction::AcceptRqaStreet))
+            .filter_map(|d| d.accepted_rqa_id.as_ref())
+            .collect();
         addresses.extend(
             accepted
                 .iter()
+                .filter(|rqa| !combined_with_pr.contains(&rqa.id))
                 .filter(|rqa| {
                     rqa.letter_suffix.is_none()
                         || !accepted_civics.contains(&(rqa.name.as_str(), rqa.civic))
@@ -646,6 +656,31 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let matricule_keys = keys_by_unit.get(&(matricule, address.civic));
             keyed.keys =
                 with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
+        }
+        // The RQA address on another street name accepted by hand for a property registry address (see
+        // `AddressAction::AcceptRqaStreet`): the address is on its street
+        let accepted_streets = accepted_rqa_street_keys(
+            code,
+            &decisions
+                .values()
+                .filter(|d| d.action == Some(AddressAction::AcceptRqaStreet))
+                .filter_map(|d| d.accepted_rqa_id.as_ref())
+                .collect::<Vec<_>>(),
+        )
+        .await?;
+        for (address, keyed) in addresses.iter().zip(pr.iter_mut()) {
+            let decision = decisions.get(&(
+                address.id_provinc.clone(),
+                address.civic,
+                address.street_name.clone(),
+            ));
+            if let Some(key) = decision
+                .filter(|d| d.action == Some(AddressAction::AcceptRqaStreet))
+                .and_then(|d| d.accepted_rqa_id.as_ref())
+                .and_then(|id| accepted_streets.get(id))
+            {
+                keyed.keys = vec![key.clone()];
+            }
         }
         let (corrected, complete) = combined_names(code, &rqa_names).await?;
         let (dgeq, dgeq_suffixes) = dgeq_addresses(code, &civics).await?;
@@ -1393,6 +1428,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 json!(if on_entrance { "porte" } else { "noeud" });
         }
     }
+    set_rqa_candidates(&mut features).await?;
     Ok(features)
 }
 

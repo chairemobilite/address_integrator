@@ -45,6 +45,12 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Decision taken by hand on an address not combined, with its reason */
     decision?: AddressAction | null;
     raison_decision?: string | null;
+    /** RQA address proposed for a property registry address missing in the RQA on its street: the closest one with
+     * its civic number on another street name (its id, street name and distance in metres), to accept by hand when
+     * the street name is wrong in the property registry (`accept_rqa_street` decision) */
+    rqa_candidat?: string | null;
+    rue_rqa_candidate?: string | null;
+    distance_rqa_candidat_m?: number | null;
     /** Reason of its report to the RQA (`signalee`) and to the MAMH (`signalee_mamh`) */
     raison_signalement?: string | null;
     raison_signalement_mamh?: string | null;
@@ -189,11 +195,19 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
     if (address.raison === 'ignored') {
         return ['ignore', 'report_mamh'];
     }
-    // Missing in the RQA: can be kept as a combined address, reported to the RQA
+    // Missing in the RQA: can be kept as a combined address, reported to the RQA. With a RQA address with its civic
+    // number on another street name nearby, it can be combined with it, the street name being then wrong in the
+    // property registry: to report to the MAMH
     const keep: AddressAction[] = address.raison === 'not_in_rqa' ? ['keep'] : [];
-    return address.unites_manquantes_rqa
-        ? [...keep, 'ignore', 'postpone', 'report']
-        : [...keep, 'ignore', 'postpone'];
+    const otherStreet: AddressAction[] = address.rqa_candidat ? ['accept_rqa_street'] : [];
+    return [
+        ...otherStreet,
+        ...keep,
+        'ignore',
+        'postpone',
+        ...(address.unites_manquantes_rqa ? (['report'] as const) : []),
+        ...(address.rqa_candidat ? (['report_mamh'] as const) : []),
+    ];
 };
 
 /**
@@ -632,6 +646,30 @@ const MatchedAddressAttributes = ({
                     onError={onError}
                 />
             )}
+            {address.combinee && address.decision === 'accept_rqa_street' && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'pr',
+                        id_provinc: address.id_provinc,
+                        numero: address.numero,
+                        odonyme: address.odonyme_pr ?? address.odonyme,
+                    }}
+                    title="Combinée avec l’adresse du RQA d’un autre nom de rue"
+                    actions={['accept_rqa_street']}
+                    saved={savedDecision(address.decision, false, address.raison_decision)}
+                    acceptedRqaId={address.rqa_accepte}
+                    // No longer combined with it: missing in the RQA, found again as such once the addresses are
+                    // loaded
+                    onChange={(saved) =>
+                        onDecision(
+                            saved?.action === 'accept_rqa_street'
+                                ? { raison_decision: saved.reason }
+                                : { combinee: false, raison: 'not_in_rqa', decision: null }
+                        )
+                    }
+                    onError={onError}
+                />
+            )}
             {address.combinee && address.decision === 'accept_out_of_sequence' && (
                 <AddressDecisionMenu
                     address={{
@@ -680,6 +718,12 @@ const MatchedAddressAttributes = ({
                         Non combinée : {UNMATCHED_REASONS[address.raison ?? ''] ?? address.raison}
                     </p>
                     {address.rue_suggeree && <p>Rue probable : {address.rue_suggeree}</p>}
+                    {address.rqa_candidat && (
+                        <p>
+                            Adresse du RQA au même numéro à {address.distance_rqa_candidat_m} m :{' '}
+                            {address.numero} {address.rue_rqa_candidate}
+                        </p>
+                    )}
                     {address.ignoree_auto && <p>{AUTO_IGNORED_REASON}</p>}
                     {address.unites_pr && (
                         <p>
@@ -759,7 +803,7 @@ const MatchedAddressAttributes = ({
                             }}
                             title="Que faire de cette adresse ?"
                             actions={unmatchedActions(address)}
-                            acceptedRqaId={rqaId}
+                            acceptedRqaId={address.rqa_candidat ?? rqaId}
                             saved={savedDecision(
                                 address.decision,
                                 address.signalee,
@@ -770,13 +814,14 @@ const MatchedAddressAttributes = ({
                             )}
                             onChange={(saved) =>
                                 onDecision({
-                                    // No longer ignored by hand: combined again, found again as such once the
-                                    // addresses are loaded
-                                    ...(address.raison === 'ignored' &&
-                                        saved?.action !== 'ignore' && {
-                                            combinee: true,
-                                            raison: undefined,
-                                        }),
+                                    // No longer ignored by hand, or combined with its RQA address on another
+                                    // street name: combined, found again as such once the addresses are loaded
+                                    ...(((address.raison === 'ignored' &&
+                                        saved?.action !== 'ignore') ||
+                                        saved?.action === 'accept_rqa_street') && {
+                                        combinee: true,
+                                        raison: undefined,
+                                    }),
                                     decision: saved?.action ?? null,
                                     signalee: saved?.report ?? false,
                                     signalee_mamh: saved?.report_mamh ?? false,
