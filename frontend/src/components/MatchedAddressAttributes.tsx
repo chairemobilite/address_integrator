@@ -553,7 +553,10 @@ const MatchedAddressAttributes = ({
                                     {label(other)}
                                 </button>
                             )}{' '}
-                            : {osmStatusText(other)}
+                            :{' '}
+                            {osmStatusText(other) ??
+                                // A unit with its own point (see `RqaHorizontalUnits` in the api-server)
+                                'unité avec son propre point, non comparée à OSM et jamais copiée vers OSM'}
                             {missingOsmUnits(other)}
                             {osmActions(other).length > 0 && osmMenu(other)}
                         </li>
