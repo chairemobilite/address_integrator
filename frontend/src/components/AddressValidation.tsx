@@ -234,6 +234,7 @@ const AddressValidation = ({
     const item = (feature: Feature<Point>, decided: boolean) => {
         const {
             numero,
+            etiquette,
             odonyme,
             raison,
             raison_decision,
@@ -243,13 +244,15 @@ const AddressValidation = ({
             ignoree_auto,
         } = feature.properties ?? {};
         const [longitude, latitude] = feature.geometry.coordinates;
-        const key = `${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${numero} ${odonyme}`;
+        // Its civic number with its civic suffix and its unit (2-38, 38A): each one is an address of its own
+        const label = etiquette ?? numero;
+        const key = `${id_provinc ?? feature.properties?.identifiant_unique_adresse} ${label} ${odonyme}`;
         const locate = (
             <button
                 type="button"
                 onClick={() => onLocate([longitude, latitude, longitude, latitude])}
             >
-                {numero} {odonyme}
+                {label} {odonyme}
             </button>
         );
         if (decided) {

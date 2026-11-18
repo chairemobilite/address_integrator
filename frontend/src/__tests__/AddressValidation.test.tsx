@@ -163,6 +163,33 @@ describe('AddressValidation: lists of the addresses in view', () => {
         expect(onOpen).toHaveBeenCalledWith(ignored);
     });
 
+    test('lists each address with its civic suffix and its unit', () => {
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                addresses={{
+                    type: 'FeatureCollection',
+                    features: [
+                        address(9, { decision: 'postpone' }),
+                        address(9, { decision: 'postpone', etiquette: '2-9' }),
+                        address(9, { decision: null, etiquette: '9A' }),
+                    ],
+                }}
+                onLocate={vi.fn()}
+                onOpen={vi.fn()}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        expect(
+            screen
+                .getAllByRole('button', { name: /Chemin Head$/ })
+                .map((button) => button.textContent)
+        ).toEqual(['9A Chemin Head', '9 Chemin Head', '2-9 Chemin Head']);
+    });
+
     test('lists the combined addresses on several OSM points, with their OSM points', () => {
         const onOpen = vi.fn();
         const duplicate = address(8, {
