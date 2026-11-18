@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { screen } from '@testing-library/dom';
 
-import AddressDecisionMenu, { type DecidedAddress } from '../components/AddressDecisionMenu.js';
+import AddressDecisionMenu, {
+    type DecidedAddress,
+    type SavedDecision,
+} from '../components/AddressDecisionMenu.js';
 import { request } from '../socket.js';
 
 // jsdom does not provide ElementInternals (Web Awesome form controls): a plain button, no note
@@ -29,6 +32,20 @@ const postponement = (id: string) => [
     { ...rqaAddress(id), action: 'postpone', reason: '' },
 ];
 
+/** Saved decision with these values, without action, report nor reason otherwise */
+const decision = (values: Partial<SavedDecision>): SavedDecision => ({
+    action: null,
+    report: false,
+    report_mamh: false,
+    force_osm: false,
+    reason: null,
+    report_reason: null,
+    report_mamh_reason: null,
+    ...values,
+});
+
+const RQA_REPORT = 'À signaler au RQA (exporté dans les signalements RQA)';
+
 describe('AddressDecisionMenu with other units', () => {
     const onChange = vi.fn();
     beforeEach(() => {
@@ -51,13 +68,7 @@ describe('AddressDecisionMenu with other units', () => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'postpone' } });
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([postponement('6')]);
-        expect(onChange).toHaveBeenCalledWith({
-            action: 'postpone',
-            report: false,
-            report_mamh: false,
-            force_osm: false,
-            reason: null,
-        });
+        expect(onChange).toHaveBeenCalledWith(decision({ action: 'postpone' }));
     });
 
     test('saves the decision on the other units too when asked', async () => {
@@ -81,7 +92,8 @@ describe('AddressDecisionMenu with other units', () => {
     });
 });
 
-describe('AddressDecisionMenu with a saved decision', () => {
+describe('AddressDecisionMenu with a saved action', () => {
+    const postponed = decision({ action: 'postpone', reason: 'chantier' });
     const onChange = vi.fn();
     beforeEach(() => {
         vi.mocked(request).mockClear();
@@ -91,13 +103,7 @@ describe('AddressDecisionMenu with a saved decision', () => {
                 address={rqaAddress('6')}
                 title="Que faire de cette adresse ?"
                 actions={['ignore', 'postpone', 'report']}
-                saved={{
-                    action: 'postpone',
-                    report: false,
-                    report_mamh: false,
-                    force_osm: false,
-                    reason: 'chantier',
-                }}
+                saved={postponed}
                 onChange={onChange}
                 onError={vi.fn()}
             />
@@ -105,18 +111,15 @@ describe('AddressDecisionMenu with a saved decision', () => {
     });
     afterEach(cleanup);
 
-    test('shows the saved decision selected, every decision still offered', () => {
+    test('shows the saved action selected, the report as a checkbox apart from the actions', () => {
         const menu = screen.getByRole('combobox') as HTMLSelectElement;
         expect(menu.value).toBe('postpone');
-        expect([...menu.options].map((option) => option.value)).toEqual([
-            '',
-            'ignore',
-            'postpone',
-            'report',
-        ]);
+        expect([...menu.options].map((option) => option.value)).toEqual(['', 'ignore', 'postpone']);
+        const report = screen.getByRole('checkbox', { name: RQA_REPORT }) as HTMLInputElement;
+        expect(report.checked).toBe(false);
     });
 
-    test('cancels the decision with the empty choice', async () => {
+    test('cancels the whole decision with the empty choice, without report', async () => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([
@@ -125,36 +128,104 @@ describe('AddressDecisionMenu with a saved decision', () => {
         expect(onChange).toHaveBeenCalledWith(undefined);
     });
 
-    test.each([
-        {
-            description: 'another decision replaces it, its reason kept',
-            action: 'ignore',
-            expected: {
-                action: 'ignore',
-                report: false,
-                report_mamh: false,
-                force_osm: false,
-                reason: 'chantier',
-            },
-        },
-        {
-            description: 'a report is added to it',
-            action: 'report',
-            expected: {
-                action: 'postpone',
-                report: true,
-                report_mamh: false,
-                force_osm: false,
-                reason: 'chantier',
-            },
-        },
-    ])('$description', async ({ action, expected }) => {
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: action } });
+    test('another action replaces it, its reason kept', async () => {
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ignore' } });
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([
-            ['addresses.decide', { ...rqaAddress('6'), action, reason: 'chantier' }],
+            ['addresses.decide', { ...rqaAddress('6'), action: 'ignore', reason: 'chantier' }],
         ]);
-        expect(onChange).toHaveBeenCalledWith(expected);
+        expect(onChange).toHaveBeenCalledWith({ ...postponed, action: 'ignore' });
+    });
+
+    test('a checked report is added to it, without reason', async () => {
+        fireEvent.click(screen.getByRole('checkbox', { name: RQA_REPORT }));
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.decide', { ...rqaAddress('6'), action: 'report', reason: '' }],
+        ]);
+        expect(onChange).toHaveBeenCalledWith({ ...postponed, report: true });
+    });
+});
+
+describe('AddressDecisionMenu with saved reports', () => {
+    const reported = decision({
+        action: 'ignore',
+        report: true,
+        report_mamh: true,
+        report_mamh_reason: 'Adresse à retirer',
+    });
+    const onChange = vi.fn();
+    const renderMenu = (saved: SavedDecision) =>
+        render(
+            <AddressDecisionMenu
+                address={rqaAddress('6')}
+                title="Que faire de cette adresse ?"
+                actions={['ignore', 'postpone', 'report', 'report_mamh']}
+                saved={saved}
+                onChange={onChange}
+                onError={vi.fn()}
+            />
+        );
+    beforeEach(() => {
+        vi.mocked(request).mockClear();
+        onChange.mockClear();
+    });
+    afterEach(cleanup);
+
+    test('shows each report checked, with its own reason and the suggested reasons', () => {
+        const { container } = renderMenu(reported);
+        const reasons = screen.getAllByRole('combobox').slice(1) as HTMLInputElement[];
+        expect(
+            (screen.getAllByRole('checkbox') as HTMLInputElement[]).map((box) => box.checked)
+        ).toEqual([true, true]);
+        expect(reasons.map((reason) => reason.value)).toEqual(['', 'Adresse à retirer']);
+        expect(
+            [...container.querySelectorAll('datalist option')].map((option) =>
+                option.getAttribute('value')
+            )
+        ).toEqual(["N'existe plus", "N'existe pas"]);
+    });
+
+    test('an unchecked report is cancelled alone, with its reason', async () => {
+        renderMenu(reported);
+        fireEvent.click(screen.getAllByRole('checkbox')[1]);
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.undoReport', { ...rqaAddress('6'), report: 'report_mamh' }],
+        ]);
+        expect(onChange).toHaveBeenCalledWith({
+            ...reported,
+            report_mamh: false,
+            report_mamh_reason: null,
+        });
+    });
+
+    test('the action is cancelled alone, the reports kept', async () => {
+        renderMenu(reported);
+        fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '' } });
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([['addresses.undoAction', rqaAddress('6')]]);
+        expect(onChange).toHaveBeenCalledWith({ ...reported, action: null });
+    });
+
+    test('the reason of a report is saved on this report', async () => {
+        renderMenu(reported);
+        fireEvent.change(screen.getAllByRole('combobox')[1], {
+            target: { value: "N'existe plus" },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la raison' }));
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.decide', { ...rqaAddress('6'), action: 'report', reason: "N'existe plus" }],
+        ]);
+        expect(onChange).toHaveBeenCalledWith({ ...reported, report_reason: "N'existe plus" });
+    });
+
+    test('the report of a kept address, reported to the RQA, cannot be unchecked', () => {
+        renderMenu(decision({ action: 'keep', report: true }));
+        const report = screen.getByRole('checkbox', { name: RQA_REPORT }) as HTMLInputElement;
+        expect(report.checked).toBe(true);
+        expect(report.disabled).toBe(true);
     });
 });
 
@@ -165,15 +236,9 @@ describe('AddressDecisionMenu of an OSM address', () => {
         numero: 10,
         odonyme: 'Allée Cummings',
     };
-    const forced = {
-        action: null,
-        report: false,
-        report_mamh: false,
-        force_osm: true,
-        reason: null,
-    };
+    const forced = decision({ force_osm: true });
     const onChange = vi.fn();
-    const renderMenu = (saved?: typeof forced) =>
+    const renderMenu = (saved?: SavedDecision) =>
         render(
             <AddressDecisionMenu
                 address={prAddress}
@@ -191,9 +256,11 @@ describe('AddressDecisionMenu of an OSM address', () => {
     });
     afterEach(cleanup);
 
-    test('force_osm is saved with the id of the OSM address', async () => {
+    test('force_osm is a checkbox under the title, saved with the id of the OSM address', async () => {
         renderMenu();
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'force_osm' } });
+        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(screen.getByText('L’adresse OSM du 10 est-elle la bonne ?')).toBeTruthy();
+        fireEvent.click(screen.getByRole('checkbox'));
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([
             [
@@ -206,7 +273,7 @@ describe('AddressDecisionMenu of an OSM address', () => {
 
     test('force_osm alone is cancelled apart, without the other decision of the address', async () => {
         renderMenu(forced);
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('checkbox'));
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([['addresses.unforceOsm', prAddress]]);
         expect(onChange).toHaveBeenCalledWith(undefined);

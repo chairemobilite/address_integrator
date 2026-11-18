@@ -44,6 +44,9 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Decision taken by hand on an address not combined, with its reason */
     decision?: AddressAction | null;
     raison_decision?: string | null;
+    /** Reason of its report to the RQA (`signalee`) and to the MAMH (`signalee_mamh`) */
+    raison_signalement?: string | null;
+    raison_signalement_mamh?: string | null;
     /** Civic suffix of a combined address with one, a distinct address (1062A) with its own RQA address */
     suffixe?: string;
     /** Address whose point can be moved by hand on its door (see `MovableAddressMarker`) */
@@ -188,6 +191,15 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
 };
 
 /**
+ * Reasons of the reports of an address, for its saved decision (see `savedDecision`)
+ * @param address Address of the address validation
+ */
+const reportReasons = (address: MatchedAddress) => ({
+    report: address.raison_signalement,
+    report_mamh: address.raison_signalement_mamh,
+});
+
+/**
  * Label of an address: its civic number with its civic suffix (1062A), its units or its range (see `etiquette`)
  * @param address Address of the address validation
  * @returns Its label, its civic number without one
@@ -270,7 +282,14 @@ const MatchedAddressAttributes = ({
     onDecision: (
         decision?: Pick<
             MatchedAddress,
-            'decision' | 'signalee' | 'signalee_mamh' | 'raison_decision' | 'osm' | 'osm_force'
+            | 'decision'
+            | 'signalee'
+            | 'signalee_mamh'
+            | 'raison_decision'
+            | 'raison_signalement'
+            | 'raison_signalement_mamh'
+            | 'osm'
+            | 'osm_force'
         >
     ) => void;
     onError: (message: string) => void;
@@ -493,6 +512,8 @@ const MatchedAddressAttributes = ({
                         report_mamh: !!address.signalee_mamh,
                         force_osm: false,
                         reason: address.raison_decision ?? null,
+                        report_reason: address.raison_signalement ?? null,
+                        report_mamh_reason: address.raison_signalement_mamh ?? null,
                     }}
                     onChange={() => onDecision()}
                     onError={onError}
@@ -511,11 +532,13 @@ const MatchedAddressAttributes = ({
                     }}
                     title="Signaler les unités absentes au RQA ?"
                     actions={['report']}
-                    saved={savedDecision(null, address.signalee, address.raison_decision)}
+                    saved={savedDecision(null, address.signalee, null, false, false, {
+                        report: address.raison_signalement,
+                    })}
                     onChange={(saved) =>
                         onDecision({
                             signalee: saved?.report ?? false,
-                            raison_decision: saved?.reason ?? null,
+                            raison_signalement: saved?.report_reason ?? null,
                         })
                     }
                     onError={onError}
@@ -612,7 +635,9 @@ const MatchedAddressAttributes = ({
                                 address.ignoree_auto ? null : address.decision,
                                 address.signalee,
                                 address.raison_decision,
-                                address.signalee_mamh
+                                address.signalee_mamh,
+                                false,
+                                reportReasons(address)
                             )}
                             onChange={(saved) =>
                                 onDecision({
@@ -620,6 +645,8 @@ const MatchedAddressAttributes = ({
                                     signalee: saved?.report ?? false,
                                     signalee_mamh: saved?.report_mamh ?? false,
                                     raison_decision: saved?.reason ?? null,
+                                    raison_signalement: saved?.report_reason ?? null,
+                                    raison_signalement_mamh: saved?.report_mamh_reason ?? null,
                                 })
                             }
                             onError={onError}
@@ -647,7 +674,9 @@ const MatchedAddressAttributes = ({
                                 address.decision,
                                 address.signalee,
                                 address.raison_decision,
-                                address.signalee_mamh
+                                address.signalee_mamh,
+                                false,
+                                reportReasons(address)
                             )}
                             onChange={(saved) =>
                                 onDecision({
@@ -655,6 +684,8 @@ const MatchedAddressAttributes = ({
                                     signalee: saved?.report ?? false,
                                     signalee_mamh: saved?.report_mamh ?? false,
                                     raison_decision: saved?.reason ?? null,
+                                    raison_signalement: saved?.report_reason ?? null,
+                                    raison_signalement_mamh: saved?.report_mamh_reason ?? null,
                                 })
                             }
                             onError={onError}
@@ -722,7 +753,10 @@ const MatchedAddressAttributes = ({
                             saved={savedDecision(
                                 rowValue(row, 'decision'),
                                 rowValue(row, 'signalee'),
-                                rowValue(row, 'raison_decision')
+                                rowValue(row, 'raison_decision'),
+                                false,
+                                false,
+                                { report: rowValue(row, 'raison_signalement') }
                             )}
                             onChange={() => onDecision()}
                             onError={onError}

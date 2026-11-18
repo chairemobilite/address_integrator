@@ -301,6 +301,19 @@ body,
     flex-basis: 100%;
 }
 
+/* Title of the decisions without menu, above their checkboxes */
+.address-decision-title {
+    flex-basis: 100%;
+    font-weight: 600;
+}
+
+/* Reason of a report, under its checkbox, its save button beside it */
+.address-report-reason {
+    flex: 1;
+    min-width: 12rem;
+    margin-left: 1.5rem;
+}
+
 .split-section-discriminator {
     display: flex;
     flex-direction: column;
