@@ -16,7 +16,7 @@ use shared::types::address_validation::MATRICULE_LENGTH;
 const REPORTS_NAME: &str = "Signalements au MAMH du rôle foncier";
 
 /// Addresses of the municipality reported to the MAMH, as a GeoJSON FeatureCollection, each feature with its
-/// `source`, the other decision on it and the reason of the decision (e.g. the right street name):
+/// `source`, the other decision on it with its reason, and the reason of the report (e.g. the right street name):
 /// - `pr`: property registry address, at the point of its unit, with its `id_provinc`, civic number and street name
 ///   in the property registry
 /// - `rqa`: RQA address which the property registry lacks, at its RQA point or at the point moved by hand on its
@@ -38,13 +38,14 @@ pub async fn get_mamh_reports_geojson(municipality_code: i32) -> Result<Value> {
                     'odonyme', s.source_street_name,
                     'code_municipalite', s.municipality_code,
                     'decision', s.action,
-                    'raison_decision', s.reason
+                    'raison_decision', s.reason,
+                    'raison_signalement', s.report_mamh_reason
                 ),
                 'geometry', ST_AsGeoJSON(s.geog::geometry, 7)::json
             ) ORDER BY s.source_street_name, s.civic_number, s.source), '[]'))::text
         FROM (
             SELECT d.source, d.source_id AS id_provinc, NULL AS rqa_id, d.civic_number, d.source_street_name,
-                d.municipality_code, d.action, d.reason, p.geog
+                d.municipality_code, d.action, d.reason, d.report_mamh_reason, p.geog
             FROM {decisions} d
             LEFT JOIN {units} p ON p.id_provinc = d.source_id
             WHERE d.source = 'pr' AND d.report_mamh AND d.municipality_code = $1
@@ -52,7 +53,7 @@ pub async fn get_mamh_reports_geojson(municipality_code: i32) -> Result<Value> {
             SELECT d.source, (SELECT min(p.id_provinc) FROM {units} p WHERE p.code_int = d.municipality_code
                     AND right(p.id_provinc, {MATRICULE_LENGTH}) = r.matricule_unite_evaluation),
                 d.source_id, d.civic_number, d.source_street_name, d.municipality_code, d.action, d.reason,
-                COALESCE(d.moved_geog, r.geog)
+                d.report_mamh_reason, COALESCE(d.moved_geog, r.geog)
             FROM {decisions} d
             LEFT JOIN {rqa} r ON r.identifiant_unique_adresse = d.source_id AND r.date_fin IS NULL
             WHERE d.source = 'rqa' AND d.report_mamh AND d.municipality_code = $1

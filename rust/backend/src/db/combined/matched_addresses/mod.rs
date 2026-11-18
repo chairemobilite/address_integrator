@@ -740,6 +740,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         .map(|ignored| &ignored.changed_sources),
                     "signalee": decision.is_some_and(|d| d.report),
                     "signalee_mamh": decision.is_some_and(|d| d.report_mamh),
+                    "raison_signalement": decision.and_then(|d| d.report_reason.as_ref()),
+                    "raison_signalement_mamh": decision.and_then(|d| d.report_mamh_reason.as_ref()),
                     "raison_decision": ignored
                         .and_then(|ignored| ignored.reason.as_ref())
                         .or(decision.and_then(|d| d.reason.as_ref())),
@@ -1210,6 +1212,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 "geometry": { "type": "Point", "coordinates": point_of(address, on_osm_point) },
             });
             // Apart: the `json!` macro has a limit of keys
+            feature["properties"]["raison_signalement"] = json!(decision
+                .and_then(|d| d.report_reason.as_ref())
+                .or(rqa_decision.and_then(|rqa| rqa.report_reason.as_ref())));
+            feature["properties"]["raison_signalement_mamh"] = json!(decision
+                .and_then(|d| d.report_mamh_reason.as_ref())
+                .or(rqa_decision.and_then(|rqa| rqa.report_mamh_reason.as_ref())));
             feature["properties"]["suffixe"] = json!(suffix);
             feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                 .map(|_| &units_missing_in_osm)
@@ -1484,6 +1492,8 @@ fn rqa_without_pr(
                     .map(|ignored| &ignored.changed_sources),
                 "signalee": rqa.report,
                 "signalee_mamh": rqa.report_mamh,
+                "raison_signalement": rqa.report_reason,
+                "raison_signalement_mamh": rqa.report_mamh_reason,
                 "raison_decision": ignored
                     .and_then(|ignored| ignored.reason.as_ref())
                     .or(rqa.reason.as_ref()),

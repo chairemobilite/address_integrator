@@ -3,13 +3,14 @@ mod common;
 // RQA address without property registry address, whose matricule is the one of a property registry unit with
 // another address, reported to the MAMH: the property registry lacks its address. It is reported while not combined
 // and once accepted without the property registry, and it is among the reports to the MAMH with the unit of its
-// matricule. Once accepted, it can be reported to the RQA too, and ignored instead, with its reports. The test decision, combined street, RQA address, property registry unit and address are deleted
+// matricule. Once accepted, it can be reported to the RQA too, and ignored instead, with its reports. Each report
+// has its own reason and is cancelled alone. The test decision, combined street, RQA address, property registry unit and address are deleted
 // before and after, the property registry street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test rqa_mamh_report_integration_tests
 
 use backend::db::combined::address_decisions::{
-    decide_address, delete_address_decision, AddressAction, DecidedAddress,
+    decide_address, delete_address_decision, undo_address_report, AddressAction, DecidedAddress,
 };
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::mamh_reports::get_mamh_reports_geojson;
@@ -32,7 +33,10 @@ const RQA_ID: &str = "rqa-mamh-report-test";
 /// Civic number of the RQA address, which the unit has not
 const RQA_CIVIC: i32 = 11;
 const RQA_POINT: [f64; 2] = [-61.5, 47.5];
+/// Reason of the report to the MAMH
 const REASON: &str = "Second house of the unit";
+/// Reason of the report to the RQA
+const RQA_REASON: &str = "Matricule of another address";
 
 /// The test RQA address
 fn rqa_address() -> DecidedAddress {
@@ -165,8 +169,12 @@ async fn test_rqa_address_reported_to_mamh() {
         ),
     ];
     for (description, action, combined, decision, reported_to_rqa, reported_decision) in cases {
-        // The reason is given with the report only, and kept with the next decision
-        let reason = (action == AddressAction::ReportMamh).then_some(REASON);
+        // Each report has its own reason, kept with the next decisions, which have none
+        let reason = match action {
+            AddressAction::ReportMamh => Some(REASON),
+            AddressAction::Report => Some(RQA_REASON),
+            _ => None,
+        };
         decide_address(&rqa_address(), action, reason, None, None)
             .await
             .unwrap();
@@ -188,6 +196,8 @@ async fn test_rqa_address_reported_to_mamh() {
                     "signalee": properties["signalee"],
                     "signalee_mamh": properties["signalee_mamh"],
                     "raison_decision": properties["raison_decision"],
+                    "raison_signalement": properties["raison_signalement"],
+                    "raison_signalement_mamh": properties["raison_signalement_mamh"],
                 })
             })
             .collect();
@@ -199,7 +209,9 @@ async fn test_rqa_address_reported_to_mamh() {
                 "decision": decision,
                 "signalee": reported_to_rqa,
                 "signalee_mamh": true,
-                "raison_decision": REASON,
+                "raison_decision": null,
+                "raison_signalement": reported_to_rqa.then_some(RQA_REASON),
+                "raison_signalement_mamh": REASON,
             })],
             "{description}"
         );
@@ -216,13 +228,35 @@ async fn test_rqa_address_reported_to_mamh() {
                     "odonyme": STREET,
                     "code_municipalite": MUNICIPALITY_CODE,
                     "decision": reported_decision,
-                    "raison_decision": REASON,
+                    "raison_decision": null,
+                    "raison_signalement": REASON,
                 },
                 "geometry": { "type": "Point", "coordinates": RQA_POINT },
             }]),
             "{description}"
         );
     }
+
+    // A report is cancelled alone: the other one is kept
+    undo_address_report(&rqa_address(), AddressAction::Report)
+        .await
+        .unwrap();
+    let reports = get_mamh_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
+    assert_eq!(
+        reports["features"][0]["properties"]["raison_signalement"],
+        REASON
+    );
+    undo_address_report(&rqa_address(), AddressAction::ReportMamh)
+        .await
+        .unwrap();
+    let reports = get_mamh_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
+    assert_eq!(reports["features"], json!([]));
+    assert!(
+        undo_address_report(&rqa_address(), AddressAction::Ignore)
+            .await
+            .is_err(),
+        "not a report"
+    );
 
     cleanup(&pool).await;
 }

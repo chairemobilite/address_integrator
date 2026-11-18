@@ -39,7 +39,8 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
                 'numero_unite_corrige', {unit},
                 'numero_municipal_suffixe_corrige', {suffix},
                 'decision', d.action,
-                'raison_decision', d.reason
+                'raison_decision', d.reason,
+                'raison_signalement', d.report_reason
             ),
             'geometry', ST_AsGeoJSON(geog::geometry, 7)::json
         ) ORDER BY odonyme_recompose_normal, numero_municipal, numero_municipal_suffixe), '[]'))::text
@@ -86,7 +87,8 @@ async fn kept_addresses_features(municipality_code: i32) -> Result<Vec<Value>> {
                 'numero_unite_corrige', NULL,
                 'numero_municipal_suffixe_corrige', NULL,
                 'id_provinc', d.source_id,
-                'raison_decision', d.reason
+                'raison_decision', d.reason,
+                'raison_signalement', d.report_reason
             ),
             'geometry', ST_AsGeoJSON(p.geog::geometry, 7)::json
         ) ORDER BY d.source_street_name, d.civic_number), '[]')::text

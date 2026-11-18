@@ -177,7 +177,8 @@ pub async fn get_matched_address_attributes(
                      COALESCE({invalid}, false) AS suffixe_invalide, \
                      CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
                      {revalidate} AS a_revalider, \
-                     COALESCE(d.report, false) AS signalee, d.reason AS raison_decision FROM {table} r \
+                     COALESCE(d.report, false) AS signalee, d.reason AS raison_decision, \
+                     d.report_reason AS raison_signalement FROM {table} r \
                      LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse \
                      {section} WHERE {name} = $4) t \
                      WHERE municipality_code = $3 AND numero_municipal = $2 AND date_fin IS NULL \
