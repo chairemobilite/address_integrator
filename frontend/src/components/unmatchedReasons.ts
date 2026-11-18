@@ -12,6 +12,7 @@ export const UNMATCHED_REASONS: Record<string, string> = {
     not_in_pr: 'Absente du rôle foncier (RQA seulement)',
     pr_on_other_street: 'Point PR plus près d’une autre rue (point RQA sur sa rue)',
     civic_out_of_sequence: 'Numéro hors séquence sur sa rue (nom de rue PR douteux)',
+    ignored: 'Combinée automatiquement, ignorée à la main',
 };
 
 /** Why a RQA address without property registry address is ignored without a saved decision (`ignoree_auto`, see

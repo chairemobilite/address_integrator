@@ -213,6 +213,9 @@ enum Unmatched {
     /// Civic number far from those of the RQA addresses of its street around the point of its unit (see `sequence`):
     /// its street name, civic number or point is wrong in the property registry
     CivicOutOfSequence,
+    /// Combined automatically but ignored by hand (see `AddressAction::Ignore`): an error seen on the imagery, which
+    /// no source tells, e.g. its building no longer exists
+    Ignored,
 }
 
 /// Civic numbers of an expanded property registry range (see `expand_ranges`) not combined automatically
@@ -1000,6 +1003,14 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     unmatched_feature(address, street_keys, Unmatched::CivicOutOfSequence);
                 feature["properties"]["rue_suggeree"] = json!(suggested_street);
                 features.push(feature);
+                continue;
+            }
+            // Ignored by hand, its sources unchanged since: not combined, whatever its sources
+            if ignored
+                .find(&address.street_name, street_keys, address.civic)
+                .is_some_and(|ignored| !ignored.to_revalidate())
+            {
+                features.push(unmatched_feature(address, street_keys, Unmatched::Ignored));
                 continue;
             }
             // The address is combined

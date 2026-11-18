@@ -165,7 +165,8 @@ export const useMatchedAddressSources = (
 };
 
 /**
- * Decisions offered on a property registry address not combined: its RQA point can be accepted when its point is on
+ * Decisions offered on a property registry address not combined, the report of each of its RQA addresses to the RQA
+ * being under its RQA source row: its RQA point can be accepted when its point is on
  * the wrong lot (`pr_on_other_street`), its civic number when out of the sequence of its street
  * (`civic_out_of_sequence`), otherwise reported to the MAMH, its units missing in the RQA reported. One whose RQA
  * address is the one of another unit (`rqa_of_other_unit`) cannot be ignored: its civic number would be ignored on
@@ -182,6 +183,10 @@ const unmatchedActions = (address: MatchedAddress): AddressAction[] => {
     }
     if (address.raison === 'rqa_of_other_unit') {
         return ['keep', 'postpone'];
+    }
+    // Combined automatically, ignored by hand: its error is in no source, to report to the MAMH
+    if (address.raison === 'ignored') {
+        return ['ignore', 'report_mamh'];
     }
     // Missing in the RQA: can be kept as a combined address, reported to the RQA
     const keep: AddressAction[] = address.raison === 'not_in_rqa' ? ['keep'] : [];
@@ -253,8 +258,9 @@ const rqaCorrection = (row: SourceRow): 'invalid' | 'unit' | undefined =>
 
 /**
  * Parsed name and attributes of the combined street and attributes of each source of an address of the address
- * validation, one table per row, with the menu of the decision on the address when it is not combined and on each
- * RQA address with a civic suffix to validate or report (see `rqaCorrection`)
+ * validation, one table per row, with the menu of the decision on the address when it is not combined, on a combined
+ * address with an error seen on the imagery, and on each RQA address to report or with a civic suffix to validate
+ * (see `rqaCorrection`)
  * @param props.address Address clicked on the map
  * @param props.samePoint Other addresses on its point (see `samePointAddresses`), hidden under it on the map
  * @param props.onSelect Called with one of `samePoint` not combined with it to show it instead
@@ -519,6 +525,26 @@ const MatchedAddressAttributes = ({
                     onError={onError}
                 />
             )}
+            {/* An error seen on the imagery, which no source tells (e.g. its building no longer exists): the
+                address is ignored, no longer combined, and its error reported to the MAMH; each of its RQA
+                addresses is reported to the RQA under its source row. Not a RQA address, with its own menu. */}
+            {address.combinee && address.id_provinc && !address.identifiant_unique_adresse && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'pr',
+                        id_provinc: address.id_provinc,
+                        numero: address.numero,
+                        odonyme: address.odonyme_pr ?? address.odonyme,
+                    }}
+                    title="Adresse combinée : une erreur ?"
+                    actions={['ignore', 'report_mamh']}
+                    saved={savedDecision(null, false, null, address.signalee_mamh, false, {
+                        report_mamh: address.raison_signalement_mamh,
+                    })}
+                    onChange={() => onDecision()}
+                    onError={onError}
+                />
+            )}
             {address.combinee && address.unites_manquantes_rqa && (
                 <p>Unités PR absentes du RQA : {address.unites_manquantes_rqa}</p>
             )}
@@ -735,7 +761,9 @@ const MatchedAddressAttributes = ({
                         attributes={row.attributes}
                         open={false}
                     />
-                    {row.source === 'rqa' && rqaCorrection(row) && (
+                    {/* The RQA address of a property registry address is reported to the RQA here: a RQA address
+                        without property registry address is reported in its own menu */}
+                    {row.source === 'rqa' && (rqaCorrection(row) || address.id_provinc) && (
                         <AddressDecisionMenu
                             address={{
                                 source: 'rqa',
@@ -744,7 +772,11 @@ const MatchedAddressAttributes = ({
                                     'identifiant_unique_adresse'
                                 ),
                             }}
-                            title={`Suffixe RQA « ${rowValue(row, 'numero_municipal_suffixe')} » : que faire ?`}
+                            title={
+                                rqaCorrection(row)
+                                    ? `Suffixe RQA « ${rowValue(row, 'numero_municipal_suffixe')} » : que faire ?`
+                                    : 'Adresse RQA : une erreur ?'
+                            }
                             actions={
                                 rqaCorrection(row) === 'invalid'
                                     ? ['unit', 'suffix', 'postpone', 'report']
