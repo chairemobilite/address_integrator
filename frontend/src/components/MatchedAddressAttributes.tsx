@@ -473,13 +473,13 @@ const MatchedAddressAttributes = ({
                         identifiant_unique_adresse: address.identifiant_unique_adresse,
                     }}
                     title="Combinée sans le rôle foncier"
-                    actions={['accept_without_pr']}
+                    actions={['accept_without_pr', 'report_mamh']}
                     saved={{
                         action: 'accept_without_pr',
                         report: false,
-                        report_mamh: false,
+                        report_mamh: !!address.signalee_mamh,
                         force_osm: false,
-                        reason: null,
+                        reason: address.raison_decision ?? null,
                     }}
                     onChange={() => onDecision()}
                     onError={onError}
@@ -583,7 +583,13 @@ const MatchedAddressAttributes = ({
                                 identifiant_unique_adresse: address.identifiant_unique_adresse,
                             }}
                             title="Que faire de cette adresse ?"
-                            actions={['accept_without_pr', 'ignore', 'postpone', 'report']}
+                            actions={[
+                                'accept_without_pr',
+                                'ignore',
+                                'postpone',
+                                'report',
+                                'report_mamh',
+                            ]}
                             otherUnits={otherUnitIds(address, samePoint).map((id) => ({
                                 source: 'rqa',
                                 identifiant_unique_adresse: id,
@@ -592,12 +598,14 @@ const MatchedAddressAttributes = ({
                                 // Nothing is saved for an address ignored automatically: any decision can be taken
                                 address.ignoree_auto ? null : address.decision,
                                 address.signalee,
-                                address.raison_decision
+                                address.raison_decision,
+                                address.signalee_mamh
                             )}
                             onChange={(saved) =>
                                 onDecision({
                                     decision: saved?.action ?? null,
                                     signalee: saved?.report ?? false,
+                                    signalee_mamh: saved?.report_mamh ?? false,
                                     raison_decision: saved?.reason ?? null,
                                 })
                             }

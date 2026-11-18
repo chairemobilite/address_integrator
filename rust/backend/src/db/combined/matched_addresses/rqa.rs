@@ -384,6 +384,8 @@ pub(super) struct RqaInBounds {
     /// Postponed address whose RQA address changed since, to validate again
     pub(super) revalidate: bool,
     pub(super) report: bool,
+    /// Reported to the MAMH: the property registry lacks its address (see `AddressAction::ReportMamh`)
+    pub(super) report_mamh: bool,
     pub(super) reason: Option<String>,
     /// (longitude, latitude) of its point moved by hand on its door (see `move_rqa_address`), none for an address
     /// to validate again
@@ -426,7 +428,8 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
          {suffix} AS suffix, {unit} IS NOT NULL AS has_unit, \
          {name} AS name, a.matricule_unite_evaluation AS matricule, \
          CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
-         {revalidate} AS revalidate, COALESCE(d.report, false) AS report, d.reason, \
+         {revalidate} AS revalidate, COALESCE(d.report, false) AS report, \
+         COALESCE(d.report_mamh, false) AS report_mamh, d.reason, \
          CASE WHEN NOT {revalidate} THEN ST_X(d.moved_geog::geometry) END AS moved_lon, \
          CASE WHEN NOT {revalidate} THEN ST_Y(d.moved_geog::geometry) END AS moved_lat, \
          a.categorie AS category, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
@@ -466,6 +469,7 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
             decision: r.get("decision"),
             revalidate: r.get("revalidate"),
             report: r.get("report"),
+            report_mamh: r.get("report_mamh"),
             reason: r.get("reason"),
             moved: r
                 .get::<Option<f64>, _>("moved_lon")

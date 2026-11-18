@@ -59,8 +59,9 @@ pub enum AddressAction {
     AcceptOutOfSequence,
     /// Correction to report to the RQA (`report` column of the decisions table), kept with the other action
     Report,
-    /// Error of a property registry address (street name, civic number or point) to report to the MAMH, which
-    /// produces the property registry (`report_mamh` column of the decisions table), kept with the other action
+    /// Error of a property registry address (street name, civic number or point), or RQA address the property
+    /// registry lacks, to report to the MAMH, which produces the property registry (`report_mamh` column of the
+    /// decisions table), kept with the other action
     ReportMamh,
     /// The OSM address (`forced_osm_id`) of a combined address is accepted as it is, whatever its differences with
     /// the combined address (point, address tags, section of the street), e.g. an `addr:city` checked by hand for

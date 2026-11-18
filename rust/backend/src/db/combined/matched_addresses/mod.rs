@@ -570,6 +570,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                         })
                 }
             });
+        // Decision on each RQA address accepted without property registry address, by its RQA id
+        let accepted_by_id: HashMap<&str, &RqaInBounds> =
+            accepted.iter().map(|rqa| (rqa.id.as_str(), rqa)).collect();
         // An accepted civic suffix whose civic number is accepted too is combined with it (see `separate_suffixes`)
         let accepted_civics: HashSet<(&str, i32)> = accepted
             .iter()
@@ -1157,6 +1160,11 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 && in_osm.is_some_and(|(osm, _)| {
                     is_forced(osm, decision.and_then(|d| d.forced_osm.as_ref()))
                 });
+            // The decision on a RQA address accepted without property registry address is on its RQA address
+            let rqa_decision = address
+                .rqa_id
+                .as_deref()
+                .and_then(|id| accepted_by_id.get(id));
             let mut feature = json!({
                 "type": "Feature",
                 "properties": {
@@ -1170,7 +1178,8 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "unites_manquantes_rqa": (!missing.is_empty())
                         .then(|| missing_units_text(address.letter_units.len(), &missing)),
                     "signalee": decision.is_some_and(|d| d.report),
-                    "signalee_mamh": decision.is_some_and(|d| d.report_mamh),
+                    "signalee_mamh": decision.is_some_and(|d| d.report_mamh)
+                        || rqa_decision.is_some_and(|rqa| rqa.report_mamh),
                     "distance_rqa_m": distance.filter(|_| address.rqa_id.is_none()),
                     "id_provinc": address.rqa_id.is_none().then_some(&address.id_provinc),
                     "identifiant_unique_adresse": address.rqa_id,
@@ -1189,7 +1198,9 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                     "villes": cities,
                     "odonyme_pr": address.street_name,
                     "decision": decision.and_then(|d| d.action),
-                    "raison_decision": decision.and_then(|d| d.reason.as_ref()),
+                    "raison_decision": decision
+                        .and_then(|d| d.reason.as_ref())
+                        .or(rqa_decision.and_then(|rqa| rqa.reason.as_ref())),
                     "osm_accepte": decision.and_then(|d| d.accepted_osm_id.as_ref()),
                     "rqa_accepte": decision.and_then(|d| d.accepted_rqa_id.as_ref()),
                     "rqa_autre_terrain": wrong_lot == Some(WrongLot::Rqa),
@@ -1477,6 +1488,7 @@ fn rqa_without_pr(
                     .filter(|ignored| ignored.to_revalidate())
                     .map(|ignored| &ignored.changed_sources),
                 "signalee": rqa.report,
+                "signalee_mamh": rqa.report_mamh,
                 "raison_decision": ignored
                     .and_then(|ignored| ignored.reason.as_ref())
                     .or(rqa.reason.as_ref()),
