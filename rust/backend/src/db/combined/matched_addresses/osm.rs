@@ -105,31 +105,40 @@ pub(super) fn civic_and_suffix(housenumber: &str) -> Option<(i32, Option<String>
     }
 }
 
+/// SQL of the street name of the OSM address `address`: the name of the closest OSM street with its `addr:street`
+/// as name, its `official_name` when present, which has the discriminator of a street in sections (as in
+/// `osm_street_names_by_municipality_code`), else its `addr:street`
+///
+/// * `address` - Alias of the OSM addresses table
+pub(in crate::db::combined) fn osm_street_name_sql(address: &str) -> String {
+    format!(
+        "COALESCE((SELECT COALESCE(NULLIF(s.official_name, ''), s.name) FROM {streets} s \
+         WHERE s.municipality_code = {address}.municipality_code AND s.name = {address}.street \
+         ORDER BY s.geog <-> {address}.geog LIMIT 1), {address}.street)",
+        streets = get_full_osm_streets_table(),
+    )
+}
+
 /// OSM addresses of the municipality with the civic numbers, by street key (of the OSM street name) and civic
 /// number, those with a civic suffix of one letter apart (see `OsmIndex::by_suffix`)
 ///
 /// * `code` - Municipality code
 /// * `civics` - Civic numbers of the addresses to find in OSM
 pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex> {
-    // The street of an address is the name of the closest OSM street with its `addr:street` as name: its
-    // `official_name` when present, which has the discriminator of a street in sections, as in
-    // `osm_street_names_by_municipality_code`. The housenumber is compared as text: a cast of the non
-    // numeric housenumbers would fail. With a letter, its number is compared (see `civic_and_suffix`); a list
+    // The street of an address is the one of its closest OSM street (see `osm_street_name_sql`). The housenumber is
+    // compared as text: a cast of the non numeric housenumbers would fail. With a letter, its number is compared (see `civic_and_suffix`); a list
     // (see `civics_and_suffixes`) is read whatever its civic numbers, the lists being few.
     let rows = sqlx::query(&format!(
-        "SELECT a.osm_id, a.element_type, COALESCE(s.street_name, a.street) AS street, a.housenumber, \
+        "SELECT a.osm_id, a.element_type, {street} AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
          NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
          {version} AS version FROM {addresses} a \
-         LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(s.official_name, ''), s.name) AS street_name \
-             FROM {streets} s WHERE s.municipality_code = a.municipality_code AND s.name = a.street \
-             ORDER BY s.geog <-> a.geog LIMIT 1) s ON true \
          WHERE a.municipality_code = $1 AND a.street IS NOT NULL AND a.geog IS NOT NULL \
          AND (COALESCE(substring(a.housenumber from '^([0-9]+) ?[A-Za-z]$'), a.housenumber) \
              IN (SELECT unnest($2::int[])::text) OR a.housenumber LIKE '%;%')",
+        street = osm_street_name_sql("a"),
         version = osm_version_sql("a"),
         addresses = get_full_osm_addresses_table(),
-        streets = get_full_osm_streets_table(),
     ))
     .bind(code)
     .bind(civics)
@@ -368,7 +377,7 @@ fn city_key(city: &str) -> String {
 /// * `postal_codes` - Postal codes, with a space
 ///
 /// Returns the names by postal code, with a space.
-pub(super) async fn postal_city_names(
+pub(in crate::db::combined) async fn postal_city_names(
     postal_codes: &[&String],
 ) -> Result<HashMap<String, Vec<String>>> {
     let codes: Vec<String> = postal_codes

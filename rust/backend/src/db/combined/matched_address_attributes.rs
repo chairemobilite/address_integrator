@@ -1,10 +1,13 @@
 //! Attributes of each source of a matched address (see `matched_addresses`), shown in the address validation.
 
+use std::collections::HashSet;
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shared::types::address_validation::MATRICULE_LENGTH;
 use shared::types::parsed_street::ParsedStreet;
+use shared::utils::format_postal_code_with_space;
 use sqlx::Row;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
@@ -12,6 +15,7 @@ use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
 use crate::db::combined::decision_versions::revalidate_sql;
+use crate::db::combined::matched_addresses::{osm_street_name_sql, postal_city_names};
 use crate::db::combined::split_streets::{
     rqa_section_join_sql, rqa_section_name_sql, section_name_sql,
 };
@@ -237,14 +241,42 @@ pub async fn get_matched_address_attributes(
             });
         }
     }
+    // Canada Post municipality names of the postal codes of the RQA addresses of the address
+    let postal_codes: Vec<String> = rows
+        .iter()
+        .filter(|row| row.source == "rqa")
+        .filter_map(|row| {
+            row.attributes
+                .as_array()?
+                .iter()
+                .find(|attribute| attribute[0] == "code_postal")?[1]
+                .as_str()
+                .map(format_postal_code_with_space)
+        })
+        .collect();
+    let postal_cities: HashSet<String> =
+        postal_city_names(&postal_codes.iter().collect::<Vec<_>>())
+            .await?
+            .into_values()
+            .flatten()
+            .collect();
+    // Without discriminator, the street of the address is compared without the one of the OSM street
+    let section_key = street_key(name, code);
     // OSM addresses with the civic number on the street (e.g. an entrance and the points of interest of the
-    // building), and the matched one
+    // building), and the matched one. The `addr:street` has no discriminator: on a street in sections, an OSM
+    // address with the civic number is the one of this address when its `addr:city` is a Canada Post municipality
+    // name of the address, else when its closest OSM street is the section of the address; otherwise it is another
+    // address, with the same civic number on another section of the street.
     let query = rows_sql(
         &format!(
             "{} t WHERE (municipality_code = $1 AND housenumber = $2::text) OR osm_id = $3",
             get_full_osm_addresses_table()
         ),
-        &format!("{POINT_COLUMNS}, t.osm_id, t.street AS street_name"),
+        &format!(
+            "{POINT_COLUMNS}, t.osm_id, t.street AS street_name, NULLIF(t.city, '') AS city, \
+             {} AS section_name",
+            osm_street_name_sql("t")
+        ),
     );
     for row in sqlx::query(&query)
         .bind(code)
@@ -254,8 +286,23 @@ pub async fn get_matched_address_attributes(
         .await?
     {
         let matched = address.osm_id.as_ref() == Some(&row.get::<String, _>("osm_id"));
-        let name: Option<String> = row.get("street_name");
-        if !matched && name.is_none_or(|name| street_key(&name, code) != key) {
+        let street_name: Option<String> = row.get("street_name");
+        let on_street =
+            street_name.is_some_and(|street_name| street_key(&street_name, code) == key);
+        let same_city = row
+            .get::<Option<String>, _>("city")
+            .is_some_and(|city| postal_cities.contains(&city));
+        let same_section = row
+            .get::<Option<String>, _>("section_name")
+            .is_some_and(|section| {
+                let section = if name == base {
+                    section.split(" (").next().unwrap_or(&section)
+                } else {
+                    &section
+                };
+                street_key(section, code) == section_key
+            });
+        if !matched && !(on_street && (same_city || same_section)) {
             continue;
         }
         let attributes: Option<String> = row.get("attributes");

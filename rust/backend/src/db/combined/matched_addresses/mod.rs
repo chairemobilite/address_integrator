@@ -45,13 +45,13 @@ mod to_validate;
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
 pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
-pub(in crate::db::combined) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, is_forced,
-    missing_osm_units, osm_addresses, osm_match, osm_tag_differences, postal_city_names,
-    with_distance, OsmDistance, OsmIndex, OsmMatch, CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M,
-    MAX_UNMOVED_OSM_DISTANCE_M, UNMOVED_OSM_WARNING_DISTANCE_M,
+    missing_osm_units, osm_addresses, osm_match, osm_tag_differences, with_distance, OsmDistance,
+    OsmIndex, OsmMatch, CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
+    UNMOVED_OSM_WARNING_DISTANCE_M,
 };
+pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
 use pr::{address_label, expand_ranges, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::RqaSuffix;
