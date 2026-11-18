@@ -173,4 +173,29 @@ describe('AddressValidation: lists of the addresses in view', () => {
         fireEvent.click(screen.getByRole('button', { name: '8 Chemin Head' }));
         expect(onOpen).toHaveBeenCalledWith(duplicate);
     });
+
+    test.each([
+        { description: 'on several OSM points', osm: 'doublon_osm', opened: true },
+        { description: 'on an OSM point too far', osm: 'a_corriger', opened: true },
+        { description: 'on another section of its street', osm: 'autre_section', opened: true },
+        { description: 'in OSM', osm: 'presente', opened: false },
+        { description: 'to add in OSM', osm: 'absente', opened: false },
+    ])('next address to validate: combined address $description', ({ osm, opened }) => {
+        const onOpen = vi.fn();
+        const combined = address(8, { combinee: true, etiquette: '8', osm });
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                addresses={{ type: 'FeatureCollection', features: [combined] }}
+                onLocate={vi.fn()}
+                onOpen={onOpen}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Prochaine adresse à valider' }));
+        expect(onOpen.mock.calls).toEqual(opened ? [[combined]] : []);
+    });
 });

@@ -10,6 +10,7 @@ import { nextAddress, southToNorth } from './nextAddress.js';
 import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
+import { OSM_STATUSES_TO_CORRECT } from './osmAddressStatus.js';
 import {
     AUTO_IGNORED_REASON,
     UNMATCHED_REASONS,
@@ -167,6 +168,21 @@ const AddressValidation = ({
             })),
         [addresses, municipalityCode]
     );
+    // Addresses to validate in the map view: those not combined without decision, and the combined ones to correct
+    // in OSM by hand (see `OSM_STATUSES_TO_CORRECT`)
+    const toValidateInView = React.useMemo(
+        () => [
+            ...lists[0].features,
+            ...(addresses?.features ?? []).filter(
+                (feature): feature is Feature<Point> =>
+                    feature.properties?.combinee === true &&
+                    OSM_STATUSES_TO_CORRECT.includes(feature.properties.osm) &&
+                    feature.properties.code === municipalityCode &&
+                    feature.geometry.type === 'Point'
+            ),
+        ],
+        [lists, addresses, municipalityCode]
+    );
     // Addresses to validate when the button was first clicked, from south to north, browsed by the next clicks while
     // the open address is one of them: opening an address zooms in, and the view then holds only its neighbours
     const [toValidate, setToValidate] = React.useState<Feature<Point>[]>([]);
@@ -174,13 +190,13 @@ const AddressValidation = ({
         const list =
             openAddress && toValidate.some((feature) => isSameAddress(feature, openAddress))
                 ? toValidate
-                : southToNorth(lists[0].features);
+                : southToNorth(toValidateInView);
         setToValidate(list);
-        // An address in view no longer among those to validate got a decision since
+        // An address in view no longer among those to validate got a decision, or was corrected in OSM, since
         const isDone = (address: Feature<Point>) =>
             !!address.properties &&
             !!addresses?.features.some((feature) => isSameAddress(feature, address.properties!)) &&
-            !lists[0].features.some((feature) => isSameAddress(feature, address.properties!));
+            !toValidateInView.some((feature) => isSameAddress(feature, address.properties!));
         const next = nextAddress(list, openAddress, isDone);
         if (next) {
             onOpen(next);
@@ -282,12 +298,12 @@ const AddressValidation = ({
                     </span>
                 )}
             </h2>
-            {/* The next red point of the map: not combined, without decision, after the open one */}
+            {/* The next address to validate of the map view (see `toValidateInView`), after the open one */}
             <WaButton
                 size="s"
                 variant="brand"
-                disabled={!lists[0].features.length && !toValidate.length}
-                title="Prochaine adresse non combinée et sans décision dans la vue"
+                disabled={!toValidateInView.length && !toValidate.length}
+                title="Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue"
                 onClick={openNext}
             >
                 Prochaine adresse à valider
@@ -298,7 +314,7 @@ const AddressValidation = ({
                 size="s"
                 appearance="outlined"
                 loading={checking}
-                title="Adresses non combinées et sans décision dans toute la municipalité, peu importe la vue (long pour une grande municipalité)"
+                title="Adresses non combinées et sans décision, ou à corriger dans OSM, dans toute la municipalité, peu importe la vue (long pour une grande municipalité)"
                 onClick={checkMunicipality}
             >
                 Prochaine dans toute la municipalité

@@ -5,23 +5,22 @@ use super::*;
 /// Addresses of a municipality left to validate
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ToValidate {
-    /// Number of addresses not combined, without decision and not reported
+    /// Number of addresses left to validate (see `is_to_validate`)
     count: usize,
     /// The first of them from south to north, then by street name and civic number, to open in the UI
     first: Option<Value>,
 }
 
-/// Addresses of the municipality left to validate: its features of the address validation (see
-/// `get_matched_addresses_geojson`) not combined, without decision and not reported to the RQA or the MAMH, an
-/// address ignored automatically being decided. All the addresses of the municipality are matched: long in a
-/// large one.
+/// OSM statuses of a combined address to correct or check by hand in OSM: on several OSM points, on an OSM point
+/// too far, or only on another section of its street. Same as `OSM_STATUSES_TO_CORRECT` in the frontend.
+const OSM_STATUSES_TO_CORRECT: [&str; 3] = ["doublon_osm", "a_corriger", "autre_section"];
+
+/// Addresses of the municipality left to validate (see `is_to_validate`), among its features of the address
+/// validation (see `get_matched_addresses_geojson`). All the addresses of the municipality are matched: long in
+/// a large one.
 pub async fn get_addresses_to_validate(municipality_code: i32) -> Result<ToValidate> {
     Ok(to_validate(
-        matched_features(
-            Area::Municipality(municipality_code),
-            WantedAddresses::NotCombined,
-        )
-        .await?,
+        matched_features(Area::Municipality(municipality_code)).await?,
     ))
 }
 
@@ -39,18 +38,24 @@ fn latitude(feature: &Value) -> Option<f64> {
     feature["geometry"]["coordinates"][1].as_f64()
 }
 
-/// The features not combined, without decision and not reported (`signalee`, `signalee_mamh`)
+/// Whether an address feature is left to validate: not combined, without decision and not reported to the RQA or
+/// the MAMH (`signalee`, `signalee_mamh`), an address ignored automatically being decided; or combined with an
+/// OSM address to correct by hand (see `OSM_STATUSES_TO_CORRECT`)
+fn is_to_validate(feature: &Value) -> bool {
+    let properties = &feature["properties"];
+    if properties["combinee"] == true {
+        return properties["osm"]
+            .as_str()
+            .is_some_and(|status| OSM_STATUSES_TO_CORRECT.contains(&status));
+    }
+    properties["decision"].is_null()
+        && properties["signalee"] != true
+        && properties["signalee_mamh"] != true
+}
+
+/// The features left to validate (see `is_to_validate`)
 fn to_validate(features: Vec<Value>) -> ToValidate {
-    let remaining: Vec<Value> = features
-        .into_iter()
-        .filter(|feature| {
-            let properties = &feature["properties"];
-            properties["combinee"] == false
-                && properties["decision"].is_null()
-                && properties["signalee"] != true
-                && properties["signalee_mamh"] != true
-        })
-        .collect();
+    let remaining: Vec<Value> = features.into_iter().filter(is_to_validate).collect();
     ToValidate {
         count: remaining.len(),
         first: remaining.into_iter().min_by(|a, b| {
@@ -93,6 +98,17 @@ mod tests {
         let on_b = feature(false, None, "Rue B", 4, 47.5);
         let on_a_10 = feature(false, None, "Rue A", 10, 47.5);
         let on_a_9 = feature(false, None, "Rue A", 9, 47.5);
+        // Combined, with its OSM status
+        let combined_with = |status: &str| {
+            let mut feature = feature(true, None, "Rue A", 6, 47.1);
+            feature["properties"]["osm"] = json!(status);
+            feature
+        };
+        let (in_osm, to_add) = (combined_with("presente"), combined_with("absente"));
+        let osm_to_correct: Vec<Value> = OSM_STATUSES_TO_CORRECT
+            .iter()
+            .map(|status| combined_with(status))
+            .collect();
         let north_on_a = feature(false, None, "Rue A", 1, 47.6);
         let south_on_c = feature(false, None, "Rue C", 20, 47.4);
         // Reported only, to the RQA or the MAMH
@@ -116,6 +132,18 @@ mod tests {
                 vec![&reported_rqa, &reported_mamh],
                 0,
                 None,
+            ),
+            (
+                "combined, in OSM or to add in OSM",
+                vec![&in_osm, &to_add],
+                0,
+                None,
+            ),
+            (
+                "combined, to correct in OSM",
+                osm_to_correct.iter().collect(),
+                OSM_STATUSES_TO_CORRECT.len(),
+                osm_to_correct.first(),
             ),
             (
                 "one not combined without decision",

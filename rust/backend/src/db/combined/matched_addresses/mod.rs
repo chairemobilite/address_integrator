@@ -509,7 +509,7 @@ fn match_address(
 /// corrected in the reference property registry, or on its moved point (`deplacee`) on a copy of it (see
 /// `move_pr_address`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
-    let features = matched_features(Area::Bounds(bounds), WantedAddresses::All).await?;
+    let features = matched_features(Area::Bounds(bounds)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
@@ -517,22 +517,13 @@ pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
 /// FeatureCollection of `get_matched_addresses_geojson`, e.g. to copy all its addresses to add in OSM. All the
 /// addresses of the municipality are matched: long in a large one.
 pub async fn get_municipality_addresses_geojson(municipality_code: i32) -> Result<Value> {
-    let features =
-        matched_features(Area::Municipality(municipality_code), WantedAddresses::All).await?;
+    let features = matched_features(Area::Municipality(municipality_code)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
-/// Addresses of the area whose features are built (see `matched_features`)
-#[derive(Clone, Copy, PartialEq)]
-enum WantedAddresses {
-    All,
-    /// Those not combined only: the features of the combined addresses, the largest ones, are not built
-    NotCombined,
-}
-
-/// Features of the wanted addresses of the area (see `get_matched_addresses_geojson`): those of a whole
-/// municipality, or of the units and RQA addresses in the bounds
-async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Value>> {
+/// Features of the addresses of the area (see `get_matched_addresses_geojson`): those of a whole municipality, or
+/// of the units and RQA addresses in the bounds
+async fn matched_features(area: Area) -> Result<Vec<Value>> {
     let mut features = Vec::new();
     for (code, addresses) in pr_addresses(area).await? {
         let mut addresses = expand_ranges(addresses);
@@ -1010,9 +1001,6 @@ async fn matched_features(area: Area, wanted: WantedAddresses) -> Result<Vec<Val
                 continue;
             }
             // The address is combined
-            if wanted == WantedAddresses::NotCombined {
-                continue;
-            }
             let rqa_name = names_by_key.get(&key);
             // The units of a civic number are those of its address without civic suffix
             let horizontal = horizontal_units

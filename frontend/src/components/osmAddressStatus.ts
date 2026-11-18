@@ -70,6 +70,14 @@ export const OSM_STATUS_SEVERITY: NonNullable<OsmAddressStatus['osm']>[] = [
     'presente',
 ];
 
+/** OSM statuses of a combined address to correct or check by hand in OSM: among the addresses to validate. Same as
+ * `OSM_STATUSES_TO_CORRECT` in the api-server (to_validate.rs). */
+export const OSM_STATUSES_TO_CORRECT: OsmAddressStatus['osm'][] = [
+    'doublon_osm',
+    'a_corriger',
+    'autre_section',
+];
+
 /**
  * Worst OSM status of addresses (see `OSM_STATUS_SEVERITY`)
  * @param statuses OSM statuses, undefined for an address without status
