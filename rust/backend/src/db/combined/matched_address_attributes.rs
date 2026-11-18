@@ -43,6 +43,9 @@ pub struct MatchedAddress {
     pub combinee: bool,
     /// RQA street name with this civic number on the street of an address not combined
     pub odonyme_rqa: Option<String>,
+    /// RQA name of the street of an address not combined whose civic number is not in the RQA on it, e.g. its
+    /// section
+    pub odonyme_section: Option<String>,
     /// OSM id of the OSM address of a combined address
     pub osm_id: Option<String>,
 }
@@ -99,7 +102,10 @@ pub async fn get_matched_address_attributes(
     let rqa_name = if address.combinee {
         Some(&address.odonyme)
     } else {
-        address.odonyme_rqa.as_ref()
+        address
+            .odonyme_rqa
+            .as_ref()
+            .or(address.odonyme_section.as_ref())
     };
     let code = address.code;
     // Matricules of the current RQA addresses with the civic number on the street

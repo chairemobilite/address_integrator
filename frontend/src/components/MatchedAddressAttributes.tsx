@@ -36,6 +36,9 @@ export type MatchedAddress = OsmAddressStatus & {
     code: number;
     /** RQA street name with this civic number on the street of an address not combined */
     odonyme_rqa?: string;
+    /** RQA name of the street of an address not combined whose civic number is not in the RQA on it, e.g. its
+     * section (Route 199 (Havre-aux-Maisons)) */
+    odonyme_section?: string | null;
     /** Property registry street name of a combined address, in the key of its decision */
     odonyme_pr?: string;
     /** RQA units of a combined address, comma separated, each one a combined address on the same point */
@@ -341,7 +344,7 @@ const MatchedAddressAttributes = ({
     ) => void;
     onError: (message: string) => void;
 }): React.JSX.Element => {
-    const street = sources?.street?.original ?? address.odonyme;
+    const street = sources?.street?.original ?? address.odonyme_section ?? address.odonyme;
     // A combined address with the other combined addresses on its point, side by side
     // The RQA address with the civic number, without unit: the one to accept when the point of the unit is wrong
     const rqaId = sources?.rows

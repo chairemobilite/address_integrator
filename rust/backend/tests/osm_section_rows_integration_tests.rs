@@ -179,6 +179,7 @@ async fn test_osm_rows_of_the_section() {
         odonyme: name,
         combinee: true,
         odonyme_rqa: None,
+        odonyme_section: None,
         osm_id: None,
     })
     .await

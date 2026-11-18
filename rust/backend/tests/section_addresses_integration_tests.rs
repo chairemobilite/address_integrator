@@ -170,6 +170,7 @@ async fn test_matched_address_attributes_of_sections() {
             odonyme: name.clone(),
             combinee: true,
             odonyme_rqa: None,
+            odonyme_section: None,
             osm_id: None,
         })
         .await

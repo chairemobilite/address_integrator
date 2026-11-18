@@ -177,7 +177,9 @@ const App = (): JSX.Element => {
     const findAddressStreet = (
         address: MatchedAddress
     ): Promise<StreetNameLocation | undefined> => {
-        const name = address.combinee ? address.odonyme : address.odonyme_rqa;
+        const name = address.combinee
+            ? address.odonyme
+            : (address.odonyme_rqa ?? address.odonyme_section);
         const requestId = ++lastStreetRequest.current;
         if (!name) {
             return Promise.resolve(undefined);

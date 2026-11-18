@@ -124,6 +124,7 @@ async fn test_rqa_matricule_unit_rows() {
             odonyme: STREET.to_string(),
             combinee: false,
             odonyme_rqa: Some(STREET.to_string()),
+            odonyme_section: None,
             osm_id: None,
         })
         .await

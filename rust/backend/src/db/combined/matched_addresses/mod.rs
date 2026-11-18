@@ -408,10 +408,16 @@ pub(super) type ToValidate = HashSet<(String, i32)>;
 
 /// Street keys on which the RQA street of a property registry address not combined is looked for (see `rqa_key`):
 /// the keys it is matched on, which can be those of the RQA addresses of its matricule on a street named otherwise
-/// in the RQA (see `with_matricule_keys`), then the keys of its street name, the only ones of an address on a
-/// street in sections without a link
+/// in the RQA (see `with_matricule_keys`); without any, the keys of its street name, those of an address on a
+/// street in sections without a link. The keys of its street name are not those of an address matched on a
+/// section: its civic number on another section of the street is another address (106 Route 199 in
+/// Havre-aux-Maisons and in Grande-Entrée).
 fn rqa_street_keys(keyed: &KeyedAddress, name_keys: &[String]) -> Vec<String> {
-    [keyed.keys.as_slice(), name_keys].concat()
+    if keyed.keys.is_empty() {
+        name_keys.to_vec()
+    } else {
+        keyed.keys.clone()
+    }
 }
 
 /// Street key of a property registry address matched in the RQA, with whether the DGEQ has it too, else why it
@@ -793,6 +799,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "etiquette": address_label(address),
                     "odonyme": address.street_name,
                     "odonyme_rqa": rqa_name,
+                    // RQA name of its street when it is matched on one street only, e.g. its section, without its
+                    // civic number in the RQA
+                    "odonyme_section": match street_keys {
+                        [key] if rqa_name.is_none() => names_by_key.get(key),
+                        _ => None,
+                    },
                     "unites_pr": match address.letter_units.as_slice() {
                         [] => None,
                         [unit] => Some(unit.clone()),
@@ -1871,6 +1883,12 @@ mod tests {
                 Some(section),
             ),
             ("not in the RQA", vec![name], vec![name], None),
+            (
+                "on another section than the one of the RQA address: not its RQA street",
+                vec!["chemin du gros-cap (fatima)"],
+                vec![name, section, "chemin du gros-cap (fatima)"],
+                None,
+            ),
         ];
         for (description, keys, name_keys, expected) in cases {
             let keyed = KeyedAddress {
