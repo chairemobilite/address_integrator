@@ -2,7 +2,8 @@ mod common;
 
 // Two property registry units with the same civic number on a street: a building whose address has units (7-1 à
 // 7-2) and a house whose address has none (7). The RQA units of the civic number are those of the building, the
-// house being combined without unit. The test combined street, RQA addresses, property registry units and
+// house being combined without unit, with the RQA address without unit, though the RQA gives it the matricule of
+// the building as to the units. The test combined street, RQA addresses, property registry units and
 // addresses are deleted before and after, the property registry street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_units_of_other_unit_integration_tests
@@ -24,9 +25,10 @@ const STREET: &str = "Allée du Test";
 const BUILDING: &str = "98773000000000000001";
 /// Unit of the house, without unit in its address
 const HOUSE: &str = "98773000000000000002";
-/// (RQA id, unit, property registry unit of its matricule) of the RQA addresses at the civic number 7
+/// (RQA id, unit, property registry unit of its matricule) of the RQA addresses at the civic number 7: all with
+/// the matricule of the building
 const RQA_ADDRESSES: [(&str, Option<&str>, &str); 3] = [
-    ("pr-units-of-other-unit-test-7", None, HOUSE),
+    ("pr-units-of-other-unit-test-7", None, BUILDING),
     ("pr-units-of-other-unit-test-7-1", Some("1"), BUILDING),
     ("pr-units-of-other-unit-test-7-2", Some("2"), BUILDING),
 ];
@@ -73,9 +75,10 @@ async fn test_rqa_units_of_the_unit_with_units() {
     common::ensure_test_municipality_exists(&pool, MUNICIPALITY_CODE)
         .await
         .unwrap();
+    // The street has the property registry name of the addresses: the house has no RQA address by matricule
     sqlx::query(&format!(
-        "INSERT INTO {} (municipality_code, normalized, corrected, rqa_name, is_complete) \
-         VALUES ($1, $2, $3, $3, true)",
+        "INSERT INTO {} (municipality_code, normalized, corrected, rqa_name, pr_name, is_complete) \
+         VALUES ($1, $2, $3, $3, 'TEST', true)",
         get_full_combined_streets_table()
     ))
     .bind(MUNICIPALITY_CODE)
@@ -141,6 +144,7 @@ async fn test_rqa_units_of_the_unit_with_units() {
             json!({
                 "id_provinc": properties["id_provinc"],
                 "combinee": properties["combinee"],
+                "raison": properties["raison"],
                 "unites": properties["unites"],
             })
         })
@@ -149,8 +153,8 @@ async fn test_rqa_units_of_the_unit_with_units() {
     assert_eq!(
         addresses,
         vec![
-            json!({ "id_provinc": BUILDING, "combinee": true, "unites": "1, 2" }),
-            json!({ "id_provinc": HOUSE, "combinee": true, "unites": null }),
+            json!({ "id_provinc": BUILDING, "combinee": true, "raison": null, "unites": "1, 2" }),
+            json!({ "id_provinc": HOUSE, "combinee": true, "raison": null, "unites": null }),
         ]
     );
 

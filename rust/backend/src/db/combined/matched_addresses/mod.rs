@@ -631,6 +631,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
         } = rqa_addresses(code, &civics).await?;
         let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
         let rqa_index = simple_index(&rqa);
+        // (Street key, civic number) of the RQA addresses without civic suffix nor unit
+        let rqa_without_unit: HashSet<(String, i32)> = rqa
+            .iter()
+            .filter(|rqa| rqa.simple)
+            .flat_map(|rqa| rqa.keys.iter().map(|key| (key.clone(), rqa.civic)))
+            .collect();
         let farther_homonyms = farther_homonym_keys(
             code,
             &addresses
@@ -878,9 +884,22 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             }
             // Combined with the RQA addresses of its own unit only; a civic number of an expanded range is the one
             // of its unit alone (see `PrAddress::other_unit_civics`)
+            // Without unit in its civic letters while another unit has some at its civic number, the RQA address
+            // without unit is its own, whatever its matricule: a house (1300) and the chalets of its lot (1300-1 à
+            // 1300-5), whose matricule the RQA gives to every address of the civic number
+            let has_rqa_address_without_unit = |key: &str| {
+                let at = (key.to_string(), address.civic);
+                address.letter_units.is_empty()
+                    && suffix.is_none()
+                    && rqa_without_unit.contains(&at)
+                    && units_with_letter_units
+                        .get(&(&at.0, at.1))
+                        .is_some_and(|units| units.iter().any(|unit| **unit != address.id_provinc))
+            };
             let of_other_units = |key: &str| {
                 address.rqa_id.is_none()
                     && address.expanded_range().is_none()
+                    && !has_rqa_address_without_unit(key)
                     && unit_links.of_other_units(key, address.civic, &address.id_provinc)
             };
             let (key, in_dgeq) =
@@ -1066,16 +1085,16 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             }
             // The address is combined
             let rqa_name = names_by_key.get(&key);
-            // The units of a civic number are those of its address without civic suffix
-            let horizontal = horizontal_units
-                .get(&(key.clone(), address.civic))
-                .filter(|_| suffix.is_none());
             // Without unit in its civic letters, while another unit has some at its civic number: the RQA units
             // are those of the other unit
             let units_of_other_unit = address.letter_units.is_empty()
                 && units_with_letter_units
                     .get(&(&key, address.civic))
                     .is_some_and(|units| units.iter().any(|unit| **unit != address.id_provinc));
+            // The units of a civic number are those of its address without civic suffix
+            let horizontal = horizontal_units
+                .get(&(key.clone(), address.civic))
+                .filter(|_| suffix.is_none() && !units_of_other_unit);
             let own_units = match suffix {
                 Some(suffix) => {
                     rqa_suffix(&rqa_suffixes, &key, address.civic, suffix).map(|rqa| &rqa.units)
