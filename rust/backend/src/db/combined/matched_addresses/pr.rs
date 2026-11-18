@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// Civic letter of the last civic number of a civic number range
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::db::combined) enum EndLetter {
+    /// Unit number (592-2)
+    Unit(u32),
+    /// Uppercase civic suffix of one letter (135B)
+    Suffix(char),
+}
+
 /// Civic number range of a property registry address (e.g. 7 à 19)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::db::combined) struct CivicRange {
@@ -9,6 +18,12 @@ pub(in crate::db::combined) struct CivicRange {
     pub(in crate::db::combined) end: i32,
     /// Without civic letters nor unit: its civic numbers are simple addresses (see `expand_ranges`)
     pub(in crate::db::combined) plain: bool,
+    /// With a civic letter at its start or its end, each one a unit number or a civic suffix of one letter, and
+    /// without apartment number (1749-1 à 1753, 133A à 135, 590 à 592-2): the letter is the one of its first or
+    /// last civic number only, and the range is expanded like a plain one (see `expand_ranges`)
+    pub(in crate::db::combined) lettered: bool,
+    /// Civic letter of its last civic number, in a lettered range
+    pub(in crate::db::combined) end_letter: Option<EndLetter>,
 }
 
 impl CivicRange {
@@ -125,6 +140,8 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
             start,
             end,
             plain: true,
+            lettered: false,
+            end_letter: None,
         }),
         other_unit_civics: vec![],
         rqa_id: None,
@@ -150,16 +167,18 @@ const MAX_LETTER_UNITS: u32 = 100;
 /// addresses
 const MAX_RANGE_LENGTH: i32 = 200;
 
-/// Whether a range is expanded in its civic numbers (see `expand_ranges`): plain and not longer than
+/// Whether a range is expanded in its civic numbers (see `expand_ranges`): plain or lettered, and not longer than
 /// `MAX_RANGE_LENGTH`
 fn expandable(range: &CivicRange) -> bool {
-    range.plain && range.end - range.start <= MAX_RANGE_LENGTH
+    (range.plain || range.lettered) && range.end - range.start <= MAX_RANGE_LENGTH
 }
 
-/// Property registry addresses with each plain civic number range (see `CivicRange::plain`) not longer than
-/// `MAX_RANGE_LENGTH` replaced by a simple address on each of its civic numbers (see `CivicRange::civics`), except
-/// those of other units (see `PrAddress::other_unit_civics`), at the point of the unit, keeping the range: each one is
-/// then matched as a simple address.
+/// Property registry addresses with each plain or lettered civic number range (see `CivicRange::plain` and
+/// `CivicRange::lettered`) not longer than `MAX_RANGE_LENGTH` replaced by a simple address on each of its civic
+/// numbers (see `CivicRange::civics`), except those of other units (see `PrAddress::other_unit_civics`), at the point
+/// of the unit, keeping the range: each one is then matched as a simple address. The civic letter of the start of a
+/// lettered range (the unit or the civic suffix of the address) stays on its first civic number only, the one of
+/// its end goes on its last civic number.
 pub(super) fn expand_ranges(addresses: Vec<PrAddress>) -> Vec<PrAddress> {
     addresses
         .into_iter()
@@ -167,10 +186,23 @@ pub(super) fn expand_ranges(addresses: Vec<PrAddress>) -> Vec<PrAddress> {
             Some(range) if expandable(&range) => range
                 .civics()
                 .filter(|civic| !address.other_unit_civics.contains(civic))
-                .map(|civic| PrAddress {
-                    civic,
-                    simple: true,
-                    ..address.clone()
+                .map(|civic| {
+                    let end_letter = range.end_letter.filter(|_| civic == range.end);
+                    let (suffix, letter_units) = match end_letter {
+                        _ if civic == range.start => {
+                            (address.suffix.clone(), address.letter_units.clone())
+                        }
+                        Some(EndLetter::Unit(unit)) => (None, vec![unit.to_string()]),
+                        Some(EndLetter::Suffix(suffix)) => (Some(suffix.to_string()), vec![]),
+                        None => (None, vec![]),
+                    };
+                    PrAddress {
+                        civic,
+                        simple: true,
+                        suffix,
+                        letter_units,
+                        ..address.clone()
+                    }
                 })
                 .collect(),
             _ => vec![address],
@@ -322,6 +354,10 @@ pub(in crate::db::combined) async fn pr_addresses(
             a.address_civic_letter_end AS letter_end,
             a.address_civic_letter_start IS NULL AND a.address_civic_letter_end IS NULL
                 AND a.address_app_number IS NULL AS plain,
+            a.address_app_number IS NULL
+                AND (a.address_civic_letter_start IS NOT NULL OR a.address_civic_letter_end IS NOT NULL)
+                AND COALESCE(a.address_civic_letter_start, '1') ~ '^([0-9]+|[A-Za-z])$'
+                AND COALESCE(a.address_civic_letter_end, '1') ~ '^([0-9]+|[A-Za-z])$' AS lettered,
             a.address_app_number IS NULL AND (a.address_civic_number_end IS NULL
                 OR a.address_civic_number_end = a.address_civic_number_start) AS single_civic,
             COALESCE(p.building_flats, 0) > 0 AS has_flats,
@@ -494,10 +530,24 @@ fn row_range(row: &sqlx::postgres::PgRow) -> Option<CivicRange> {
     let start: i32 = row.get("civic");
     row.get::<Option<i32>, _>("civic_end")
         .filter(|end| *end > start)
-        .map(|end| CivicRange {
-            start,
-            end,
-            plain: row.get("plain"),
+        .map(|end| {
+            let lettered: bool = row.get("lettered");
+            let end_letter = row
+                .get::<Option<String>, _>("letter_end")
+                .filter(|_| lettered)
+                .and_then(|letter| {
+                    letter.parse().map(EndLetter::Unit).ok().or_else(|| {
+                        let suffix = letter.chars().next()?.to_ascii_uppercase();
+                        Some(EndLetter::Suffix(suffix))
+                    })
+                });
+            CivicRange {
+                start,
+                end,
+                plain: row.get("plain"),
+                lettered,
+                end_letter,
+            }
         })
 }
 
@@ -661,6 +711,8 @@ mod tests {
             start: 38,
             end: 42,
             plain: true,
+            lettered: false,
+            end_letter: None,
         };
         let cases = [
             ("civic only", None, vec![], None, "38"),
@@ -709,7 +761,15 @@ mod tests {
 
     #[test]
     fn test_expand_ranges() {
-        let range = |start, end, plain| Some(CivicRange { start, end, plain });
+        let range = |start, end, plain| {
+            Some(CivicRange {
+                start,
+                end,
+                plain,
+                lettered: false,
+                end_letter: None,
+            })
+        };
         let cases = [
             ("no range", None, vec![], vec![7]),
             ("plain", range(7, 13, true), vec![], vec![7, 9, 11, 13]),
@@ -765,6 +825,93 @@ mod tests {
                 simple,
                 expected.len() > 1 || range.is_none(),
                 "{name}: simple"
+            );
+        }
+    }
+
+    #[test]
+    fn test_expand_lettered_ranges() {
+        // (description, civic suffix and units of the address, end letter, whether lettered, expected label of each
+        // civic number)
+        let cases = [
+            (
+                "unit at the start",
+                None,
+                vec!["1"],
+                None,
+                true,
+                vec!["1-1749", "1751", "1753"],
+            ),
+            (
+                "suffix at the start",
+                Some("A"),
+                vec![],
+                None,
+                true,
+                vec!["1749A", "1751", "1753"],
+            ),
+            (
+                "unit at the end",
+                None,
+                vec![],
+                Some(EndLetter::Unit(2)),
+                true,
+                vec!["1749", "1751", "2-1753"],
+            ),
+            (
+                "suffix at the end",
+                None,
+                vec![],
+                Some(EndLetter::Suffix('B')),
+                true,
+                vec!["1749", "1751", "1753B"],
+            ),
+            (
+                "unit at the start and at the end",
+                None,
+                vec!["1"],
+                Some(EndLetter::Unit(2)),
+                true,
+                vec!["1-1749", "1751", "2-1753"],
+            ),
+            // The address is kept as it is, with its civic letter
+            (
+                "not lettered",
+                Some("A"),
+                vec![],
+                None,
+                false,
+                vec!["1749A"],
+            ),
+        ];
+        for (description, suffix, units, end_letter, lettered, expected) in cases {
+            let address = PrAddress {
+                suffix: suffix.map(String::from),
+                letter_units: units.into_iter().map(String::from).collect(),
+                range: Some(CivicRange {
+                    start: 1749,
+                    end: 1753,
+                    plain: false,
+                    lettered,
+                    end_letter,
+                }),
+                ..range_address(1749, 1753)
+            };
+            let expanded = expand_ranges(vec![address]);
+            let labels: Vec<String> = expanded
+                .iter()
+                .map(|address| {
+                    address_label(&PrAddress {
+                        range: None,
+                        ..address.clone()
+                    })
+                })
+                .collect();
+            assert_eq!(labels, expected, "{description}");
+            assert_eq!(
+                expanded.iter().all(|address| address.simple),
+                lettered,
+                "{description}: simple"
             );
         }
     }

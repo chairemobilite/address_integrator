@@ -883,9 +883,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                                 );
                             }
                             let mut feature = unmatched_feature(address, street_keys, reason);
-                            // A range with civic letters or units, or too long, is not expanded
-                            feature["properties"]["avertissement_plage"] =
-                                json!(address.range.map(|range| if range.plain {
+                            // A range too long, or with an apartment number or a civic letter which is neither a
+                            // unit number nor a civic suffix of one letter, is not expanded
+                            feature["properties"]["avertissement_plage"] = json!(address
+                                .range
+                                .map(|range| if range.plain || range.lettered {
                                     "trop_longue"
                                 } else {
                                     "suffixe_unite"
