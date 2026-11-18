@@ -182,8 +182,9 @@ const MunicipalityMap: React.FC<Props> = ({
     const [clickedAddress, setClickedAddress] = React.useState<ClickedAddress>();
     // Matched address under the mouse, whose sources are shown in a popup
     const [hoveredAddress, setHoveredAddress] = React.useState<ClickedAddress>();
-    // Whether the marker of the open address is pressed: no address is hovered while it is dragged, its popup would
-    // be under the pointer
+    // Whether the marker of the open address is pressed: no address is hovered while it is dragged. Its popup would
+    // be under the pointer, and each change of the hovered address renders the map again, which puts the marker
+    // back on its point: the marker dragged close to its point flickered between both.
     const [markerPressed, setMarkerPressed] = React.useState(false);
     // Whether the property registry addresses not combined yet are shown, in the address validation
     const [showUnmatched, setShowUnmatched] = React.useState(true);
@@ -288,6 +289,9 @@ const MunicipalityMap: React.FC<Props> = ({
                 onZoomChange(e.viewState.zoom);
             }}
             onMouseMove={(e: MapLayerMouseEvent) => {
+                if (markerPressed) {
+                    return;
+                }
                 // The address points of the validation and the OSM addresses under them
                 const matched = e.features?.find((feature) => {
                     const source = ADDRESS_LAYERS[feature.layer.id];
@@ -326,7 +330,7 @@ const MunicipalityMap: React.FC<Props> = ({
                     onClose={() => setClickedAddress(undefined)}
                 />
             )}
-            {hoveredAddress && !markerPressed && <AddressPopup address={hoveredAddress} />}
+            {hoveredAddress && <AddressPopup address={hoveredAddress} />}
             {contextMenu && (
                 <MapContextMenu {...contextMenu} onClose={() => setContextMenu(undefined)} />
             )}
@@ -417,7 +421,10 @@ const MunicipalityMap: React.FC<Props> = ({
                 <MovableAddressMarker
                     address={movableAddress}
                     onMoved={onAddressMoved}
-                    onPressedChange={setMarkerPressed}
+                    onPressedChange={(pressed) => {
+                        setMarkerPressed(pressed);
+                        setHoveredAddress(undefined);
+                    }}
                     onError={onError}
                 />
             )}
