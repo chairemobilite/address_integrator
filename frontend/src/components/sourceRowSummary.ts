@@ -13,6 +13,18 @@ export const SOURCE_ABBREVIATIONS: Record<SourceRow['source'], string> = {
     osm: 'OSM',
 };
 
+/**
+ * Label of the source of a row, shown next to its summary: its abbreviation, the property registry rows of an address
+ * without property registry unit being those of the unit of the matricule of its RQA address, not a source of the
+ * address (e.g. the unit of another address, whose lot has the address too)
+ * @param row Row of a source of the address
+ * @param idProvinc Property registry unit of the address, none for a RQA address without property registry address
+ */
+export const sourceRowLabel = (row: SourceRow, idProvinc: string | null | undefined): string =>
+    !idProvinc && (row.source === 'pr' || row.source === 'pr_address')
+        ? `${SOURCE_ABBREVIATIONS[row.source]} du matricule RQA`
+        : SOURCE_ABBREVIATIONS[row.source];
+
 /** Columns of the unit (number and suffix), civic number, civic suffix and street name of the address rows */
 const ADDRESS_COLUMNS: Partial<
     Record<SourceRow['source'], { unit: string[]; civic: string; suffix?: string; street?: string }>

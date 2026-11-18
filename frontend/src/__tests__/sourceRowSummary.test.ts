@@ -6,6 +6,7 @@ import {
     formatPostalCode,
     rqaPostalCodesByUnit,
     sortedSourceRows,
+    sourceRowLabel,
     sourceRowSummary,
     sourcesByUnit,
 } from '../components/sourceRowSummary.js';
@@ -194,4 +195,33 @@ test('rqaPostalCodesByUnit gives the RQA postal code of each unit', () => {
         ['', 'G4T 6E1'],
         ['1', 'G4T 6E2'],
     ]);
+});
+
+test.each([
+    {
+        description: 'property registry unit of the address',
+        source: 'pr' as const,
+        idProvinc: '1',
+        expected: 'PR point',
+    },
+    {
+        description: 'property registry unit of the matricule of a RQA address',
+        source: 'pr' as const,
+        idProvinc: null,
+        expected: 'PR point du matricule RQA',
+    },
+    {
+        description: 'property registry address of the matricule of a RQA address',
+        source: 'pr_address' as const,
+        idProvinc: undefined,
+        expected: 'PR adresse du matricule RQA',
+    },
+    {
+        description: 'RQA address without property registry unit',
+        source: 'rqa' as const,
+        idProvinc: null,
+        expected: 'RQA',
+    },
+])('sourceRowLabel: $description', ({ source, idProvinc, expected }) => {
+    expect(sourceRowLabel(row(source, {}), idProvinc)).toBe(expected);
 });

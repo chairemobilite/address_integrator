@@ -11,7 +11,7 @@ import { sourceRowDates } from './sourceRowDates.js';
 import RangeCandidates, { RANGE_WARNINGS, type RangeCandidate } from './RangeCandidates.js';
 import {
     rowValue,
-    SOURCE_ABBREVIATIONS,
+    sourceRowLabel,
     sortedSourceRows,
     sourcesByUnit,
     rqaPostalCodesByUnit,
@@ -665,7 +665,7 @@ const MatchedAddressAttributes = ({
                     <AttributesTable
                         summary={
                             <>
-                                {summary} <small>{SOURCE_ABBREVIATIONS[row.source]}</small>
+                                {summary} <small>{sourceRowLabel(row, address.id_provinc)}</small>
                                 {sourceRowDescription(row) && (
                                     <small className="source-row-description">
                                         {sourceRowDescription(row)}
