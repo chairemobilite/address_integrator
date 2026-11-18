@@ -69,12 +69,32 @@ const unmatchedAddresses = (
                 a.properties?.numero - b.properties?.numero
         );
 
+/** Combined point addresses of the municipality on several OSM points without entrance (`osm_doublons`, see
+ * `osm_match` in the api-server), to correct in OSM by hand, by street and civic number */
+const osmDuplicateAddresses = (
+    addresses: FeatureCollection | undefined,
+    municipalityCode: number
+): Feature<Point>[] => {
+    const label = ({ properties }: Feature<Point>) =>
+        `${properties?.odonyme} ${properties?.etiquette}`;
+    return (addresses?.features ?? [])
+        .filter(
+            (feature): feature is Feature<Point> =>
+                feature.properties?.osm === 'doublon_osm' &&
+                feature.properties.code === municipalityCode &&
+                feature.geometry.type === 'Point'
+        )
+        .sort((a, b) => label(a).localeCompare(label(b), 'fr', { numeric: true }));
+};
+
 /**
  * Address validation of a municipality, shown in the side panel instead of the street names validation: the
  * property registry addresses in the map view not combined yet, by street and civic number, and those ignored,
  * postponed or reported in compact lists: by hand, whose decision can be cancelled, or ignored automatically (see
  * `AUTO_IGNORED_REASON`). The whole municipality is checked on demand, whatever the view: its title has a check
- * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened
+ * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened.
+ * The combined addresses on several OSM points (see `osmDuplicateAddresses`) are listed with their OSM points, to
+ * correct in OSM: those of the whole municipality once its addresses are loaded, else those of the map view.
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
@@ -166,6 +186,16 @@ const AddressValidation = ({
             onOpen(next);
         }
     };
+    // Of the whole municipality once its addresses are loaded, else of the map view
+    const municipalityLoaded = loaded?.version === addressesVersion;
+    const osmDuplicates = React.useMemo(
+        () =>
+            osmDuplicateAddresses(
+                municipalityLoaded ? loaded?.addresses : addresses,
+                municipalityCode
+            ),
+        [municipalityLoaded, loaded, addresses, municipalityCode]
+    );
     const municipalityAddresses = React.useMemo<FeatureCollection | undefined>(
         () =>
             addresses && {
@@ -359,6 +389,39 @@ const AddressValidation = ({
                 }}
                 onError={onError}
             />
+            {osmDuplicates.length > 0 && (
+                <>
+                    <h3>
+                        Doublons OSM à corriger dans{' '}
+                        {municipalityLoaded ? 'la municipalité' : 'la vue'} ({osmDuplicates.length})
+                    </h3>
+                    <ul className="search-results decided-addresses">
+                        {osmDuplicates.map((feature) => {
+                            const { etiquette, odonyme, osm_doublons } = feature.properties ?? {};
+                            return (
+                                <li key={`${odonyme} ${etiquette}`}>
+                                    <button type="button" onClick={() => onOpen(feature)}>
+                                        {etiquette} {odonyme}
+                                    </button>
+                                    <small className="street-note">
+                                        {(osm_doublons as string[] | undefined)?.map((osmId) => (
+                                            <React.Fragment key={osmId}>
+                                                <a
+                                                    href={`https://www.openstreetmap.org/${osmId}`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                >
+                                                    {osmId}
+                                                </a>{' '}
+                                            </React.Fragment>
+                                        ))}
+                                    </small>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            )}
             {addresses === undefined ? (
                 <p>Zoomer davantage pour voir les adresses.</p>
             ) : (

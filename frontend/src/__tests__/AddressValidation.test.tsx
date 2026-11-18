@@ -133,4 +133,44 @@ describe('AddressValidation: lists of the addresses in view', () => {
             'Signalées dans la vue (2)',
         ]);
     });
+
+    test('lists the combined addresses on several OSM points, with their OSM points', () => {
+        const onOpen = vi.fn();
+        const duplicate = address(8, {
+            combinee: true,
+            etiquette: '8',
+            osm: 'doublon_osm',
+            osm_doublons: ['node/1', 'node/2'],
+        });
+        const addresses: FeatureCollection = {
+            type: 'FeatureCollection',
+            features: [
+                duplicate,
+                address(9, { combinee: true, etiquette: '9', osm: 'presente' }),
+                // Of another municipality
+                address(10, { combinee: true, etiquette: '10', osm: 'doublon_osm', code: 1 }),
+            ],
+        };
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                addresses={addresses}
+                onLocate={vi.fn()}
+                onOpen={onOpen}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        expect(
+            screen.getByRole('heading', { name: 'Doublons OSM à corriger dans la vue (1)' })
+        ).toBeTruthy();
+        expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+            'https://www.openstreetmap.org/node/1',
+            'https://www.openstreetmap.org/node/2',
+        ]);
+        fireEvent.click(screen.getByRole('button', { name: '8 Chemin Head' }));
+        expect(onOpen).toHaveBeenCalledWith(duplicate);
+    });
 });
