@@ -1165,7 +1165,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "unites": units.map(|units| units.join(", ")),
                     "unites_manquantes_rqa": (!missing.is_empty())
                         .then(|| missing_units_text(address.letter_units.len(), &missing)),
-                    "signalee": decision.is_some_and(|d| d.report),
+                    "signalee": decision.is_some_and(|d| d.report)
+                        || rqa_decision.is_some_and(|rqa| rqa.report),
                     "signalee_mamh": decision.is_some_and(|d| d.report_mamh)
                         || rqa_decision.is_some_and(|rqa| rqa.report_mamh),
                     "distance_rqa_m": distance.filter(|_| address.rqa_id.is_none()),

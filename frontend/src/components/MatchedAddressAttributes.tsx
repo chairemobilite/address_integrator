@@ -485,10 +485,11 @@ const MatchedAddressAttributes = ({
                         identifiant_unique_adresse: address.identifiant_unique_adresse,
                     }}
                     title="Combinée sans le rôle foncier"
-                    actions={['accept_without_pr', 'report_mamh']}
+                    // Ignored instead (e.g. its building no longer exists), its reports are kept
+                    actions={['accept_without_pr', 'ignore', 'report', 'report_mamh']}
                     saved={{
                         action: 'accept_without_pr',
-                        report: false,
+                        report: !!address.signalee,
                         report_mamh: !!address.signalee_mamh,
                         force_osm: false,
                         reason: address.raison_decision ?? null,

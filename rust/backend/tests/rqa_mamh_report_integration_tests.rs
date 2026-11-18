@@ -3,7 +3,7 @@ mod common;
 // RQA address without property registry address, whose matricule is the one of a property registry unit with
 // another address, reported to the MAMH: the property registry lacks its address. It is reported while not combined
 // and once accepted without the property registry, and it is among the reports to the MAMH with the unit of its
-// matricule. The test decision, combined street, RQA address, property registry unit and address are deleted
+// matricule. Once accepted, it can be reported to the RQA too, and ignored instead, with its reports. The test decision, combined street, RQA address, property registry unit and address are deleted
 // before and after, the property registry street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test rqa_mamh_report_integration_tests
@@ -128,11 +128,14 @@ async fn test_rqa_address_reported_to_mamh() {
     }
     refresh_street_names(&pool).await;
 
-    // (description, decision to take, whether combined, decision in the reports)
+    // (description, decision to take, whether combined, decision on the address, whether reported to the RQA,
+    // decision in the reports)
     let cases = [
         (
             "reported while not combined",
             AddressAction::ReportMamh,
+            false,
+            Value::Null,
             false,
             Value::Null,
         ),
@@ -140,10 +143,28 @@ async fn test_rqa_address_reported_to_mamh() {
             "still reported once accepted without the property registry",
             AddressAction::AcceptWithoutPr,
             true,
+            Value::Null,
+            false,
             json!("accept_without_pr"),
         ),
+        (
+            "reported to the RQA too once accepted",
+            AddressAction::Report,
+            true,
+            Value::Null,
+            true,
+            json!("accept_without_pr"),
+        ),
+        (
+            "ignored instead, with its reports",
+            AddressAction::Ignore,
+            false,
+            json!("ignore"),
+            true,
+            Value::Null,
+        ),
     ];
-    for (description, action, combined, reported_decision) in cases {
+    for (description, action, combined, decision, reported_to_rqa, reported_decision) in cases {
         // The reason is given with the report only, and kept with the next decision
         let reason = (action == AddressAction::ReportMamh).then_some(REASON);
         decide_address(&rqa_address(), action, reason, None, None)
@@ -163,6 +184,8 @@ async fn test_rqa_address_reported_to_mamh() {
                 json!({
                     "combinee": properties["combinee"],
                     "identifiant_unique_adresse": properties["identifiant_unique_adresse"],
+                    "decision": properties["decision"],
+                    "signalee": properties["signalee"],
                     "signalee_mamh": properties["signalee_mamh"],
                     "raison_decision": properties["raison_decision"],
                 })
@@ -173,6 +196,8 @@ async fn test_rqa_address_reported_to_mamh() {
             vec![json!({
                 "combinee": combined,
                 "identifiant_unique_adresse": RQA_ID,
+                "decision": decision,
+                "signalee": reported_to_rqa,
                 "signalee_mamh": true,
                 "raison_decision": REASON,
             })],
