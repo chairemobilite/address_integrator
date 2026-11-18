@@ -2,13 +2,15 @@ mod common;
 
 // Combined address with a civic suffix of the RQA (7A, of the property registry unit of 7) whose OSM address is
 // farther than the tolerance of the point of the unit: accepted as it is by hand, on its RQA address, it is in OSM,
-// until the decision is cancelled. The test decision, combined street, RQA addresses, OSM address, property
+// until the decision is cancelled. On the point of its unit, it can be moved by hand on its own door: no longer
+// too far once on its OSM point. The test decision, combined street, RQA addresses, OSM address, property
 // registry unit and address are deleted before and after, the property registry street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test rqa_suffix_forced_osm_integration_tests
 
 use backend::db::combined::address_decisions::{
-    decide_address, delete_address_decision, unforce_osm_address, AddressAction, DecidedAddress,
+    decide_address, delete_address_decision, move_rqa_address, unforce_osm_address, AddressAction,
+    DecidedAddress,
 };
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::combined::matched_addresses::get_municipality_addresses_geojson;
@@ -30,6 +32,7 @@ const MATRICULE: &str = "768000000000000001";
 const RQA_7A: &str = "rqa-suffix-forced-osm-test-7a";
 /// OSM node of 7A, 5.6 m north of the point of the unit: farther than the tolerance of a point of a unit
 const OSM_ID: &str = "node/987680001";
+const OSM_POINT: (f64, f64) = (-61.5, 47.50005);
 
 /// The test RQA address with the civic suffix
 fn rqa_7a() -> DecidedAddress {
@@ -76,7 +79,7 @@ async fn refresh_street_names(pool: &Pool<Postgres>) {
     .unwrap();
 }
 
-/// OSM status of 7A, and its status without the OSM address accepted as it is
+/// OSM status of 7A, its status without the OSM address accepted as it is, and whether its point can be moved
 async fn osm_status_of_7a() -> Value {
     let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
         .await
@@ -88,7 +91,11 @@ async fn osm_status_of_7a() -> Value {
         .filter(|feature| feature["properties"]["etiquette"] == "7A")
         .map(|feature| {
             let properties = &feature["properties"];
-            json!({ "osm": properties["osm"], "osm_force": properties["osm_force"] })
+            json!({
+                "osm": properties["osm"],
+                "osm_force": properties["osm_force"],
+                "deplacable": properties["deplacable"],
+            })
         })
         .collect();
     assert_eq!(statuses.len(), 1, "one address 7A");
@@ -137,8 +144,10 @@ async fn test_rqa_suffix_forced_osm_address() {
         format!(
             "INSERT INTO {} (osm_id, element_type, element_id, housenumber, street, municipality_code, geog) \
              VALUES ('{OSM_ID}', 'node', 987680001, '7A', '{STREET}', {MUNICIPALITY_CODE}, \
-             ST_Point(-61.5, 47.50005, 4326)::geography)",
-            get_full_osm_addresses_table()
+             ST_Point({}, {}, 4326)::geography)",
+            get_full_osm_addresses_table(),
+            OSM_POINT.0,
+            OSM_POINT.1
         ),
     ] {
         sqlx::query(&sql).execute(&pool).await.unwrap();
@@ -161,7 +170,7 @@ async fn test_rqa_suffix_forced_osm_address() {
         .unwrap();
     }
 
-    let to_correct = json!({ "osm": "a_corriger", "osm_force": null });
+    let to_correct = json!({ "osm": "a_corriger", "osm_force": null, "deplacable": true });
     assert_eq!(osm_status_of_7a().await, to_correct, "before the decision");
 
     decide_address(&rqa_7a(), AddressAction::ForceOsm, None, Some(OSM_ID), None)
@@ -169,12 +178,20 @@ async fn test_rqa_suffix_forced_osm_address() {
         .unwrap();
     assert_eq!(
         osm_status_of_7a().await,
-        json!({ "osm": "presente", "osm_force": "a_corriger" }),
+        json!({ "osm": "presente", "osm_force": "a_corriger", "deplacable": true }),
         "OSM address accepted as it is"
     );
 
     unforce_osm_address(&rqa_7a()).await.unwrap();
     assert_eq!(osm_status_of_7a().await, to_correct, "decision cancelled");
+
+    move_rqa_address(RQA_7A, OSM_POINT, false).await.unwrap();
+    assert_eq!(
+        osm_status_of_7a().await,
+        // No longer too far: the test OSM address only lacks its city
+        json!({ "osm": "a_completer", "osm_force": null, "deplacable": true }),
+        "moved by hand on its OSM point"
+    );
 
     cleanup(&pool).await;
 }

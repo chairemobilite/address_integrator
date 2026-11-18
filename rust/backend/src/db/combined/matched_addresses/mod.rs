@@ -1354,7 +1354,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "osm_ville": differences.other_city.as_ref().map(|other| other.city),
                         "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                         "identifiant_unique_adresse": id,
-                        "deplacable": own_point.is_some() || moved.is_some(),
+                        // Moved by hand, it has its own point, apart from the one of the unit
+                        "deplacable": true,
                         "deplacee": moved.is_some(),
                         "osm_a_verifier": on_rqa_point
                             && on_osm_point.is_some_and(|(_, distance)| {
