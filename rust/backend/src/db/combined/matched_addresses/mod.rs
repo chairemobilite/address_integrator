@@ -1245,6 +1245,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 id,
                 own_point,
                 moved,
+                forced_osm,
             } in rqa_suffixes
                 .get(&(key.clone(), address.civic))
                 .filter(|_| suffix.is_none())
@@ -1296,6 +1297,10 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 // is then on the map at its OSM point
                 let on_osm_point =
                     in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
+                // Its OSM address which differs from it accepted as it is by hand, while unchanged in OSM: in OSM
+                // whatever its differences
+                let forced = osm_status != "presente"
+                    && in_osm.is_some_and(|(osm, _)| is_forced(osm, forced_osm.as_ref()));
                 let suffix_point = match on_osm_point {
                     Some((osm, _)) if own_point.is_some() || moved.is_some() => [osm.lon, osm.lat],
                     _ => [point.0, point.1],
@@ -1313,7 +1318,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "id_provinc": address.id_provinc,
                         "dgeq": in_dgeq,
                         "logements": address.has_flats,
-                        "osm": osm_status,
+                        "osm": if forced { "presente" } else { osm_status },
+                        "osm_force": forced.then_some(osm_status),
                         "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
                         "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
                         "osm_entree": in_osm.map(|(osm, _)| osm.entrance),

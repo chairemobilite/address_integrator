@@ -1,6 +1,7 @@
 //! RQA addresses of the map: street keys, units and points
 
 use super::*;
+use crate::db::combined::address_decisions::ForcedOsm;
 use shared::utils::format_postal_code_with_space;
 
 /// (longitude, latitude) of a RQA address, by street key and civic number: the point of the address without unit, else
@@ -54,6 +55,8 @@ pub(in crate::db::combined) struct RqaSuffix {
     pub(in crate::db::combined) own_point: Option<(f64, f64)>,
     /// (longitude, latitude) of its point moved by hand on its door (see `move_rqa_address`)
     pub(in crate::db::combined) moved: Option<(f64, f64)>,
+    /// OSM address accepted as it is by hand for it (see `AddressAction::ForceOsm`)
+    pub(in crate::db::combined) forced_osm: Option<ForcedOsm>,
 }
 
 /// RQA addresses whose civic suffix makes a distinct address, sorted by suffix, by street key and civic number
@@ -204,6 +207,10 @@ pub(in crate::db::combined) async fn rqa_addresses(
              AND d.source_id = a.identifiant_unique_adresse AND NOT {revalidate}) AS moved_lon, \
          (SELECT ST_Y(d.moved_geog::geometry) FROM {decisions} d WHERE d.source = 'rqa' \
              AND d.source_id = a.identifiant_unique_adresse AND NOT {revalidate}) AS moved_lat, \
+         (SELECT d.forced_osm_id FROM {decisions} d WHERE d.source = 'rqa' \
+             AND d.source_id = a.identifiant_unique_adresse) AS forced_osm_id, \
+         (SELECT d.forced_osm_version FROM {decisions} d WHERE d.source = 'rqa' \
+             AND d.source_id = a.identifiant_unique_adresse) AS forced_osm_version, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
@@ -333,6 +340,10 @@ pub(in crate::db::combined) async fn rqa_addresses(
             moved: r
                 .get::<Option<f64>, _>("moved_lon")
                 .zip(r.get::<Option<f64>, _>("moved_lat")),
+            forced_osm: r
+                .get::<Option<String>, _>("forced_osm_id")
+                .zip(r.get::<Option<String>, _>("forced_osm_version"))
+                .map(|(osm_id, version)| ForcedOsm { osm_id, version }),
         });
     }
     suffixes

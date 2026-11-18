@@ -150,7 +150,7 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.unforceOsm",
-        async |Payload(address): Payload<PrAddressKey>, ack: AckSender| {
+        async |Payload(address): Payload<DecidedAddress>, ack: AckSender| {
             ack.send(&Status::from(unforce_osm_address(&address).await))
                 .ok();
         },

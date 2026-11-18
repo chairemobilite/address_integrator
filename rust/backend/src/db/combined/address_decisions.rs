@@ -66,7 +66,8 @@ pub enum AddressAction {
     /// The OSM address (`forced_osm_id`) of a combined address is accepted as it is, whatever its differences with
     /// the combined address (point, address tags, section of the street), e.g. an `addr:city` checked by hand for
     /// an address without RQA postal code; kept with the other action, until the OSM address changes (see
-    /// `decision_versions`)
+    /// `decision_versions`). The decision of a combined address with a civic suffix of the RQA (see
+    /// `matched_addresses::RqaSuffix`) is on its RQA address, the other ones on their property registry address.
     ForceOsm,
 }
 
@@ -194,10 +195,6 @@ pub async fn decide_address(
             )
         }
         DecidedAddress::Rqa { .. } => {
-            ensure!(
-                action != AddressAction::ForceOsm,
-                "The OSM address of a property registry address only can be accepted as it is"
-            );
             format!(
                 "SELECT numero_municipal, odonyme_recompose_normal, municipality_code FROM {} \
              WHERE identifiant_unique_adresse = $2 AND date_fin IS NULL",
@@ -402,9 +399,10 @@ pub(in crate::db::combined) async fn clear_address_action(address: &DecidedAddre
     Ok(())
 }
 
-/// No longer accept as it is the OSM address of a property registry address (see `AddressAction::ForceOsm`): its
-/// action, its reports and its moved point are kept, a decision without them is deleted
-pub async fn unforce_osm_address(address: &PrAddressKey) -> Result<()> {
+/// No longer accept as it is the OSM address of a source address (see `AddressAction::ForceOsm`): its action, its
+/// reports and its moved point are kept, a decision without them is deleted
+pub async fn unforce_osm_address(address: &DecidedAddress) -> Result<()> {
+    let (source, id, civic, name) = address.key();
     let table = get_full_combined_address_decisions_table();
     for sql in [
         format!(
@@ -417,10 +415,10 @@ pub async fn unforce_osm_address(address: &PrAddressKey) -> Result<()> {
         ),
     ] {
         sqlx::query(&sql)
-            .bind("pr")
-            .bind(&address.id_provinc)
-            .bind(address.numero)
-            .bind(&address.odonyme)
+            .bind(source)
+            .bind(id)
+            .bind(civic)
+            .bind(name)
             .execute(&get_shared_pool().await)
             .await?;
     }

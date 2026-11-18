@@ -118,7 +118,9 @@ async fn test_forced_osm_address() {
     assert_ne!(forced_again.version, forced.version);
 
     // No longer accepted as it is: the other action is kept
-    unforce_osm_address(&key()).await.unwrap();
+    unforce_osm_address(&DecidedAddress::Pr(key()))
+        .await
+        .unwrap();
     let decision = saved().await.unwrap();
     assert_eq!(decision.action, Some(AddressAction::Keep));
     assert_eq!(decision.forced_osm, None);
@@ -129,7 +131,9 @@ async fn test_forced_osm_address() {
         .unwrap();
     decide(AddressAction::ForceOsm, Some(OSM_ID)).await.unwrap();
     assert_eq!(saved().await.unwrap().action, None);
-    unforce_osm_address(&key()).await.unwrap();
+    unforce_osm_address(&DecidedAddress::Pr(key()))
+        .await
+        .unwrap();
     assert!(saved().await.is_none());
 
     cleanup(&pool).await;

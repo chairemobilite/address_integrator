@@ -205,7 +205,9 @@ const DIFFERENT_OSM_STATUSES: OsmAddressStatus['osm'][] = [
  * Decisions on the OSM address of a combined address, offered or saved. Farther than the tolerance of its point, it
  * can be accepted (see `AddressAction::AcceptOsmButUpdatePr`): it can be the right point, the property registry
  * point being then wrong. Whatever its difference with the combined address (see `DIFFERENT_OSM_STATUSES`), it can
- * be accepted as it is (see `AddressAction::ForceOsm`).
+ * be accepted as it is (see `AddressAction::ForceOsm`). The OSM address of an address with a civic suffix of the RQA
+ * (`identifiant_unique_adresse` of a property registry unit) can only be accepted as it is: the point of its unit is
+ * the one of its civic number, not to correct for the civic suffix.
  * @param address Address of the address validation
  * @returns The decisions, in the order of the menu, none without OSM address or property registry address
  */
@@ -215,6 +217,7 @@ const osmActions = (address: MatchedAddress): AddressAction[] => {
     }
     const status = address.osm_force ?? address.osm;
     const updatePr =
+        !address.identifiant_unique_adresse &&
         address.decision !== 'keep' &&
         (status === 'a_corriger' || address.decision === 'accept_osm_but_update_pr');
     return [
@@ -295,7 +298,8 @@ const MatchedAddressAttributes = ({
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
     // Menu of the decisions on the OSM address of a combined address of the point: the clicked one gets the saved
     // decision back, the others are loaded again. Its other decision, taken in another menu, is not the one of
-    // this menu: it is kept.
+    // this menu: it is kept. The decision of an address with a civic suffix of the RQA is on its RQA address, the
+    // property registry address being the one of its civic number.
     const osmMenu = (combinedAddress: MatchedAddress) => {
         const otherDecision =
             combinedAddress.decision === 'accept_osm_but_update_pr'
@@ -303,13 +307,21 @@ const MatchedAddressAttributes = ({
                 : (combinedAddress.decision ?? null);
         return (
             <AddressDecisionMenu
-                address={{
-                    source: 'pr',
-                    id_provinc: combinedAddress.id_provinc,
-                    numero: combinedAddress.numero,
-                    odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
-                }}
-                title={`L’adresse OSM du ${combinedAddress.numero} est-elle la bonne ?`}
+                address={
+                    combinedAddress.identifiant_unique_adresse
+                        ? {
+                              source: 'rqa',
+                              identifiant_unique_adresse:
+                                  combinedAddress.identifiant_unique_adresse,
+                          }
+                        : {
+                              source: 'pr',
+                              id_provinc: combinedAddress.id_provinc,
+                              numero: combinedAddress.numero,
+                              odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
+                          }
+                }
+                title={`L’adresse OSM du ${label(combinedAddress)} est-elle la bonne ?`}
                 actions={osmActions(combinedAddress)}
                 saved={savedDecision(
                     otherDecision ? null : combinedAddress.decision,
