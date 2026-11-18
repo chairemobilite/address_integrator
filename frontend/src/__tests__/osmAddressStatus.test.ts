@@ -12,7 +12,7 @@ describe('osmStatusText', () => {
         [
             'farther, at the building center',
             { osm: 'a_corriger', osm_id: 'way/2', osm_type: 'way', distance_osm_m: 8.5 },
-            'À corriger ou confirmer (bâtiment way/2, à 8.5 m)',
+            'Point OSM trop loin du point de l’adresse : à corriger ou confirmer (bâtiment way/2, à 8.5 m)',
         ],
         [
             'not in OSM, as a node',
@@ -68,7 +68,7 @@ describe('osmStatusText', () => {
                 distance_osm_m: 3,
                 osm_tags_manquants: ['addr:postcode'],
             },
-            'À corriger ou confirmer (nœud node/9, à 3 m ; manque addr:postcode)',
+            'Point OSM trop loin du point de l’adresse : à corriger ou confirmer (nœud node/9, à 3 m ; manque addr:postcode)',
         ],
         [
             'city typo',

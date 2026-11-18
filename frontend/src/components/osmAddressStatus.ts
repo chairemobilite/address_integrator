@@ -193,5 +193,8 @@ export const osmStatusText = (status: OsmAddressStatus): string | undefined => {
     if (osm === 'a_completer') {
         return `À compléter (${element})`;
     }
-    return osm === 'presente' ? `Présente (${element})` : `À corriger ou confirmer (${element})`;
+    // To correct: only its point differs, farther from the point of the address than the tolerance
+    return osm === 'presente'
+        ? `Présente (${element})`
+        : `Point OSM trop loin du point de l’adresse : à corriger ou confirmer (${element})`;
 };
