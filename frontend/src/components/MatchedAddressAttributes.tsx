@@ -286,7 +286,7 @@ const rqaCorrection = (row: SourceRow): 'invalid' | 'unit' | undefined =>
  * (see `rqaCorrection`)
  * @param props.address Address clicked on the map
  * @param props.samePoint Other addresses on its point (see `samePointAddresses`), hidden under it on the map
- * @param props.onSelect Called with one of `samePoint` not combined with it to show it instead
+ * @param props.onSelect Called with one of `samePoint` to show it instead
  * @param props.onOpenStreet Called with the address to open its street in the street validation
  * @param props.sources Combined street name and rows of the address (see `useMatchedAddressSources`), undefined while
  * loading
@@ -520,12 +520,26 @@ const MatchedAddressAttributes = ({
                 <p>OSM : {osmStatusText(address)}</p>
             )}
             {address.combinee && combined.length === 1 && missingOsmUnits(address)}
-            {/* Each combined address on the point has its own OSM status */}
+            {/* Each combined address on the point has its own OSM status. The open one has the marker to move its
+                point: another one is opened by its button */}
             {address.combinee && combined.length > 1 && (
                 <ul className="osm-statuses">
                     {combined.map((other) => (
                         <li key={`${other.id_provinc} ${label(other)}`}>
-                            OSM {label(other)} : {osmStatusText(other)}
+                            OSM{' '}
+                            {other === address ? (
+                                <strong>{label(other)}</strong>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="street-action"
+                                    title="Ouvrir cette adresse, pour déplacer son point"
+                                    onClick={() => onSelect(other)}
+                                >
+                                    {label(other)}
+                                </button>
+                            )}{' '}
+                            : {osmStatusText(other)}
                             {missingOsmUnits(other)}
                             {osmActions(other).length > 0 && osmMenu(other)}
                         </li>
