@@ -46,6 +46,7 @@ const MAX_CITY_TYPO_DISTANCE: usize = 2;
 const BUILDING_BUFFER_M: f64 = 2.0;
 
 /// OSM address point (a node, or the center of a way or relation)
+#[derive(Clone)]
 pub(super) struct OsmAddress {
     pub(super) osm_id: String,
     /// `node`, `way` or `relation`

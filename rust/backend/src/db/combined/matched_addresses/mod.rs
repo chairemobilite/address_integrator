@@ -846,6 +846,20 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             .zip(&name_keys)
             .map(|(keyed, name_keys)| rqa_street_keys(keyed, name_keys))
             .collect();
+        // Units (`id_provinc`) of the property registry addresses with units in their civic letters, by street key
+        // and civic number: the RQA units of a civic number are theirs, not those of the address without unit of
+        // another unit with this civic number (139-1 à 139-5, a building, and 139, a house)
+        let mut units_with_letter_units: HashMap<(&String, i32), HashSet<&String>> = HashMap::new();
+        for (address, keyed) in addresses.iter().zip(&pr) {
+            if !address.letter_units.is_empty() {
+                for key in &keyed.keys {
+                    units_with_letter_units
+                        .entry((key, address.civic))
+                        .or_default()
+                        .insert(&address.id_provinc);
+                }
+            }
+        }
         'addresses: for ((address, keyed), street_keys) in
             addresses.iter().zip(&pr).zip(&street_keys)
         {
@@ -1056,10 +1070,17 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let horizontal = horizontal_units
                 .get(&(key.clone(), address.civic))
                 .filter(|_| suffix.is_none());
+            // Without unit in its civic letters, while another unit has some at its civic number: the RQA units
+            // are those of the other unit
+            let units_of_other_unit = address.letter_units.is_empty()
+                && units_with_letter_units
+                    .get(&(&key, address.civic))
+                    .is_some_and(|units| units.iter().any(|unit| **unit != address.id_provinc));
             let own_units = match suffix {
                 Some(suffix) => {
                     rqa_suffix(&rqa_suffixes, &key, address.civic, suffix).map(|rqa| &rqa.units)
                 }
+                None if units_of_other_unit => None,
                 None => rqa_units.get(&(key.clone(), address.civic)),
             };
             // With a civic suffix, its OSM address is the one with its suffix in the housenumber
@@ -1069,6 +1090,16 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         .get(&(key.clone(), address.civic, suffix.to_string()))
                 }
                 None => osm.by_key.get(&(key.clone(), address.civic)),
+            };
+            // Its own OSM address has no unit either: those with a unit are the ones of the other unit
+            let without_unit: Option<Vec<osm::OsmAddress>> =
+                found.filter(|_| units_of_other_unit).map(|found| {
+                    let without_unit = found.iter().filter(|osm| osm.unit.is_none());
+                    without_unit.cloned().collect()
+                });
+            let found = match &without_unit {
+                Some(without_unit) => Some(without_unit).filter(|found| !found.is_empty()),
+                None => found,
             };
             // Units of the property registry address missing in the RQA, to report; those in OSM are combined,
             // OSM being the source of truth
