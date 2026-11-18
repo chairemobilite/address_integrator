@@ -134,6 +134,35 @@ describe('AddressValidation: lists of the addresses in view', () => {
         ]);
     });
 
+    test.each([
+        { description: 'ignored by hand', properties: { decision: 'ignore' }, cancellable: true },
+        {
+            description: 'ignored automatically',
+            properties: { decision: 'ignore', ignoree_auto: true },
+            cancellable: false,
+        },
+    ])('opens a decided address from its list: $description', ({ properties, cancellable }) => {
+        const onOpen = vi.fn();
+        const ignored = address(2, properties);
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                addresses={{ type: 'FeatureCollection', features: [ignored] }}
+                onLocate={vi.fn()}
+                onOpen={onOpen}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        expect(screen.queryAllByRole('button', { name: 'Annuler' })).toHaveLength(
+            cancellable ? 1 : 0
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Ouvrir' }));
+        expect(onOpen).toHaveBeenCalledWith(ignored);
+    });
+
     test('lists the combined addresses on several OSM points, with their OSM points', () => {
         const onOpen = vi.fn();
         const duplicate = address(8, {

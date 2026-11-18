@@ -258,15 +258,21 @@ const AddressValidation = ({
             return (
                 <li key={key}>
                     {locate}
-                    {/* Nothing is saved for an address ignored automatically, which is not on the map as the
-                        other decided addresses: opened in the side panel to take another decision */}
-                    <button
-                        type="button"
-                        className="street-action"
-                        onClick={() => (ignoree_auto ? onOpen(feature) : undo(feature))}
-                    >
-                        {ignoree_auto ? 'Ouvrir' : 'Annuler'}
+                    {/* A decided address is not on the map: opened in the side panel to change its decision or
+                        its reports */}
+                    <button type="button" className="street-action" onClick={() => onOpen(feature)}>
+                        Ouvrir
                     </button>
+                    {/* Nothing is saved for an address ignored automatically: nothing to cancel */}
+                    {!ignoree_auto && (
+                        <button
+                            type="button"
+                            className="street-action"
+                            onClick={() => undo(feature)}
+                        >
+                            Annuler
+                        </button>
+                    )}
                     {note && <small className="street-note">{note}</small>}
                 </li>
             );
