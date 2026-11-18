@@ -2,7 +2,8 @@ mod common;
 
 // Address combined automatically (property registry and RQA) whose error is seen on the imagery only, e.g. its
 // building no longer exists: ignored by hand on its property registry address, it is no longer combined, until the
-// decision is cancelled. The test decision, combined street, RQA address, property registry
+// decision is cancelled; its RQA address reported by hand, without correction of its civic suffix, is among the
+// RQA reports with the reason of the report. The test decisions, combined street, RQA address, property registry
 // unit and address are deleted before and after, the property registry street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test combined_address_errors_integration_tests
@@ -17,6 +18,7 @@ use backend::db::property_registry::connection::{
     get_full_property_registry_table,
 };
 use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use backend::db::rqa::reports::get_reports_geojson;
 use backend::utils::street_names::parse_street;
 use serde_json::{json, Value};
 use sqlx::{Pool, Postgres};
@@ -27,7 +29,16 @@ const CIVIC: i32 = 7;
 const ID_PROVINC: &str = "98770000000000000001";
 /// Matricule of the RQA address of the unit: the end of its `id_provinc`
 const MATRICULE: &str = "770000000000000001";
+const RQA_ID: &str = "combined-address-errors-test";
 const POINT: [f64; 2] = [-61.5, 47.5];
+const REPORT_REASON: &str = "N'existe plus";
+
+/// The test RQA address
+fn rqa_address() -> DecidedAddress {
+    DecidedAddress::Rqa {
+        identifiant_unique_adresse: RQA_ID.to_string(),
+    }
+}
 
 /// The test property registry address, with its street name in the address validation
 fn pr_address(street_name: &str) -> DecidedAddress {
@@ -40,6 +51,7 @@ fn pr_address(street_name: &str) -> DecidedAddress {
 
 /// Delete the test combined street, RQA address, property registry unit and address
 async fn cleanup(pool: &Pool<Postgres>) {
+    delete_address_decision(&rqa_address()).await.unwrap();
     for table in [get_full_combined_streets_table(), get_full_rqa_table()] {
         sqlx::query(&format!("DELETE FROM {table} WHERE municipality_code = $1"))
             .bind(MUNICIPALITY_CODE)
@@ -134,7 +146,7 @@ async fn test_combined_address_ignored_and_reported() {
         format!(
             "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, \
              odonyme_recompose_normal, categorie, matricule_unite_evaluation, geog) \
-             VALUES ('combined-address-errors-test', {MUNICIPALITY_CODE}, {CIVIC}, '{STREET}', 'RESI', '{MATRICULE}', \
+             VALUES ('{RQA_ID}', {MUNICIPALITY_CODE}, {CIVIC}, '{STREET}', 'RESI', '{MATRICULE}', \
              ST_Point({}, {}, 4326)::geography)",
             get_full_rqa_table(),
             POINT[0],
@@ -157,6 +169,39 @@ async fn test_combined_address_ignored_and_reported() {
         status(&address_properties().await),
         json!({ "combinee": false, "raison": "ignored", "decision": "ignore" }),
         "ignored by hand"
+    );
+
+    decide_address(
+        &rqa_address(),
+        AddressAction::Report,
+        Some(REPORT_REASON),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let reports = get_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
+    assert_eq!(
+        reports["features"],
+        json!([{
+            "type": "Feature",
+            "properties": {
+                "identifiant_unique_adresse": RQA_ID,
+                "numero_municipal": CIVIC,
+                "numero_municipal_suffixe": null,
+                "numero_unite": null,
+                "odonyme_recompose_normal": STREET,
+                "code_municipalite": MUNICIPALITY_CODE,
+                "correction": "adresse_signalee",
+                "numero_unite_corrige": null,
+                "numero_municipal_suffixe_corrige": null,
+                "decision": null,
+                "raison_decision": null,
+                "raison_signalement": REPORT_REASON,
+            },
+            "geometry": { "type": "Point", "coordinates": POINT },
+        }]),
+        "RQA address reported without correction"
     );
 
     delete_address_decision(&pr).await.unwrap();

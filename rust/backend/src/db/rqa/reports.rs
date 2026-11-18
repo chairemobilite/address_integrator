@@ -1,7 +1,8 @@
 //! Corrections of the RQA addresses to report, found automatically and reported by hand (see
 //! `address_decisions`): a numeric civic suffix is a unit, an invalid civic suffix is validated by hand (see
 //! `corrected_units`), the units of a property registry range missing in the RQA (see `missing_rqa_units`), and
-//! the civic numbers of a property registry range missing in the RQA kept by hand (see `AddressAction::Keep`).
+//! the civic numbers of a property registry range missing in the RQA kept by hand (see `AddressAction::Keep`), and
+//! the RQA addresses reported by hand without such a correction (e.g. their building no longer exists).
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -21,8 +22,9 @@ use crate::db::rqa::corrected_units::{
 /// taken by hand with its reason. The corrections: a numeric civic suffix (`suffixe_numerique`), moved to the unit
 /// when it has none, and an invalid civic suffix (`suffixe_invalide`, e.g. B6), corrected by the `unit` or
 /// `suffix` decision. With the units missing in the RQA of the reported property registry addresses
-/// (`unite_manquante`), and the kept civic numbers missing in the RQA (`adresse_manquante`, see
-/// `kept_addresses_features`).
+/// (`unite_manquante`), the kept civic numbers missing in the RQA (`adresse_manquante`, see
+/// `kept_addresses_features`), and the other RQA addresses reported by hand (`adresse_signalee`, see
+/// `reported_addresses_features`).
 pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
     let row = sqlx::query(&format!(
         r#"
@@ -64,8 +66,49 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
     if let Some(features) = geojson["features"].as_array_mut() {
         features.extend(get_missing_units_features(municipality_code).await?);
         features.extend(kept_addresses_features(municipality_code).await?);
+        features.extend(reported_addresses_features(municipality_code).await?);
     }
     Ok(geojson)
+}
+
+/// Current RQA addresses of the municipality reported by hand without correction of their civic suffix (e.g. their
+/// building no longer exists, see the reason of the report), as GeoJSON features at their RQA point, or at their
+/// point moved by hand, with the same properties as the RQA reports: correction `adresse_signalee`
+async fn reported_addresses_features(municipality_code: i32) -> Result<Vec<Value>> {
+    let row = sqlx::query(&format!(
+        r#"
+        SELECT COALESCE(json_agg(json_build_object(
+            'type', 'Feature',
+            'properties', json_build_object(
+                'identifiant_unique_adresse', identifiant_unique_adresse,
+                'numero_municipal', numero_municipal,
+                'numero_municipal_suffixe', numero_municipal_suffixe,
+                'numero_unite', numero_unite,
+                'odonyme_recompose_normal', odonyme_recompose_normal,
+                'code_municipalite', a.municipality_code,
+                'correction', 'adresse_signalee',
+                'numero_unite_corrige', NULL,
+                'numero_municipal_suffixe_corrige', NULL,
+                'decision', d.action,
+                'raison_decision', d.reason,
+                'raison_signalement', d.report_reason
+            ),
+            'geometry', ST_AsGeoJSON(COALESCE(d.moved_geog, a.geog)::geometry, 7)::json
+        ) ORDER BY odonyme_recompose_normal, numero_municipal, numero_municipal_suffixe, numero_unite), '[]')::text
+        FROM {rqa} a
+        JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse AND d.report
+        WHERE a.municipality_code = $1 AND date_fin IS NULL
+            AND NOT COALESCE(numero_municipal_suffixe IS NOT NULL AND ({shown} IS NULL OR {invalid}), false)
+        "#,
+        rqa = get_full_addresses_table(),
+        decisions = get_full_combined_address_decisions_table(),
+        shown = shown_suffix_sql("a"),
+        invalid = invalid_suffix_sql("a")
+    ))
+    .bind(municipality_code)
+    .fetch_one(&get_shared_pool().await)
+    .await?;
+    serde_json::from_str(row.get(0)).context("Invalid reported addresses GeoJSON")
 }
 
 /// Civic numbers of property registry ranges missing in the RQA kept by hand (see `AddressAction::Keep`) in the
