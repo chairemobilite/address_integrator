@@ -95,5 +95,9 @@ name = "report-qo-renamed-streets"
 path = "src/bin/report_qo_renamed_streets.rs"
 
 [[bin]]
+name = "osm-unit-lists-change"
+path = "src/bin/osm_unit_lists_change.rs"
+
+[[bin]]
 name = "survey-address-matcher"
 path = "src/bin/survey_address_matcher.rs"

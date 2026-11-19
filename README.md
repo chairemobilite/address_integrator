@@ -399,6 +399,7 @@ The selected street shows its RQA address points (dark purple) and the points of
 | `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
 | `address-validator`         | Match unique addresses after streets are kept                 | `cargo run --bin address-validator -- --municipality-code 1023`      |
 | `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
+| `osm-unit-lists-change`     | osmChange adding the address without unit to OSM unit lists   | `cargo run --bin osm-unit-lists-change -- --municipality-code 1023`  |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
 
