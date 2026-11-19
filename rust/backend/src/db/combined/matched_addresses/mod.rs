@@ -890,6 +890,10 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             })
             .flat_map(|(address, keyed)| keyed.keys.iter().map(|key| (key, address.civic)))
             .collect();
+        // Addresses of the units in the building of another unit with the same address, which has the matricule of
+        // its RQA addresses (see `UnitLinks::same_building_unit`): with their street keys, this other unit and their
+        // RQA street name
+        let mut in_building_of: Vec<(&PrAddress, &Vec<String>, &str, Option<&String>)> = Vec::new();
         'addresses: for ((address, keyed), street_keys) in
             addresses.iter().zip(&pr).zip(&street_keys)
         {
@@ -1114,6 +1118,24 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             }
             // The address is combined
             let rqa_name = names_by_key.get(&key);
+            // In the building of the unit of the matricule of its RQA address: the same combined address, on the
+            // point of that unit
+            let building_unit = (address.rqa_id.is_none()
+                && address.expanded_range().is_none()
+                && !has_rqa_address_without_unit(&key))
+            .then(|| {
+                unit_links.same_building_unit(
+                    &key,
+                    address.civic,
+                    &address.id_provinc,
+                    (address.lon, address.lat),
+                )
+            })
+            .flatten();
+            if let Some(building_unit) = building_unit {
+                in_building_of.push((address, street_keys, building_unit, rqa_name.copied()));
+                continue;
+            }
             // Without unit in its civic letters, while another unit has some at its civic number: the RQA units
             // are those of the other unit
             let units_of_other_unit = address.letter_units.is_empty()
@@ -1513,6 +1535,31 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
         ));
         for summary in ranges {
             features.extend(summary.feature(&unmatched_feature));
+        }
+        // A unit in the building of another unit is on the combined address of that unit, when it is combined
+        for (address, street_keys, building_unit, rqa_name) in in_building_of {
+            let combined = features.iter_mut().find(|feature| {
+                let properties = &feature["properties"];
+                properties["combinee"] == true
+                    && properties["id_provinc"] == building_unit
+                    && properties["numero"] == address.civic
+                    && properties["suffixe"].is_null()
+                    && properties["odonyme"].as_str() == rqa_name.map(String::as_str)
+            });
+            match combined {
+                Some(feature) => {
+                    let others = &mut feature["properties"]["id_provinc_meme_batiment"];
+                    match others.as_array_mut() {
+                        Some(others) => others.push(json!(address.id_provinc)),
+                        None => *others = json!([address.id_provinc]),
+                    }
+                }
+                None => features.push(unmatched_feature(
+                    address,
+                    street_keys,
+                    Unmatched::RqaOfOtherUnit,
+                )),
+            }
         }
         // Not in OSM: placed on an entrance of its building in the iD editor, or added as a node
         let points: Vec<(f64, f64)> = not_in_osm.iter().map(|(_, point)| *point).collect();

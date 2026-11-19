@@ -27,6 +27,8 @@ import { combinedOnPoint, otherUnitIds } from './samePointAddresses.js';
 export type MatchedAddress = OsmAddressStatus & {
     /** Property registry unit, null for a RQA address without property registry address (`not_in_pr`) */
     id_provinc: string;
+    /** Other property registry units (`id_provinc`) of its building with the same address, combined with it */
+    id_provinc_meme_batiment?: string[] | null;
     /** Id of a RQA address without property registry address */
     identifiant_unique_adresse?: string;
     numero: number;
@@ -443,6 +445,12 @@ const MatchedAddressAttributes = ({
                             {!other.combinee && ' (non combinée)'}
                         </WaButton>
                     ))}
+                </p>
+            )}
+            {address.id_provinc_meme_batiment?.length && (
+                <p>
+                    Aussi l’adresse d’autres unités du rôle foncier dans le même bâtiment :{' '}
+                    {address.id_provinc_meme_batiment.join(', ')}
                 </p>
             )}
             {address.unites && (

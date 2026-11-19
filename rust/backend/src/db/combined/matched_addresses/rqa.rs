@@ -73,15 +73,17 @@ pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>
 /// of two buildings of a lot (a house and a campground) are farther.
 const MAX_SAME_BUILDING_DISTANCE_M: f64 = 10.0;
 
+/// (`id_provinc`, longitude, latitude) of the property registry units with an address at a civic number which are
+/// the matricule of a RQA address, by the street key and civic number of this RQA address
+type LinkedUnits<'a> = HashMap<(String, i32), Vec<(&'a str, f64, f64)>>;
+
 /// Links by matricule between the RQA addresses and the property registry units of a municipality: which unit a
 /// RQA address is the address of, when several units have the same civic number on a street (e.g. a house and a
 /// campground on the same lot)
 pub(super) struct UnitLinks<'a> {
     keys_by_unit: &'a KeysByUnit,
     without_matricule: &'a HashSet<(String, i32)>,
-    /// (longitude, latitude) of the property registry units with an address at a civic number which are the
-    /// matricule of a RQA address, by the street key and civic number of this RQA address
-    linked: HashMap<(String, i32), Vec<(f64, f64)>>,
+    linked: LinkedUnits<'a>,
 }
 
 impl<'a> UnitLinks<'a> {
@@ -89,11 +91,11 @@ impl<'a> UnitLinks<'a> {
     /// * `keys_by_unit` - Street keys of the RQA addresses by matricule and civic number
     /// * `without_matricule` - (Street key, civic number) with a RQA address without matricule
     pub(super) fn new(
-        addresses: &[PrAddress],
+        addresses: &'a [PrAddress],
         keys_by_unit: &'a KeysByUnit,
         without_matricule: &'a HashSet<(String, i32)>,
     ) -> Self {
-        let mut linked: HashMap<(String, i32), Vec<(f64, f64)>> = HashMap::new();
+        let mut linked = LinkedUnits::new();
         for address in addresses.iter().filter(|a| a.rqa_id.is_none()) {
             let matricule = pr_matricule(&address.id_provinc).to_string();
             for key in keys_by_unit
@@ -104,7 +106,7 @@ impl<'a> UnitLinks<'a> {
                 linked
                     .entry((key.clone(), address.civic))
                     .or_default()
-                    .push((address.lon, address.lat));
+                    .push((&address.id_provinc, address.lon, address.lat));
             }
         }
         Self {
@@ -114,12 +116,50 @@ impl<'a> UnitLinks<'a> {
         }
     }
 
+    /// Whether the RQA addresses at `civic` on the street `key` have the matricules of other property registry
+    /// units than `id_provinc`: each one has a matricule, none is the one of this unit, and one is the one of
+    /// another unit with an address at this civic number. Without matricule in the RQA, or when none is one of these
+    /// units (the RQA can keep the matricules of a previous roll), the unit of the RQA addresses is unknown: false.
+    fn linked_to_other_units(&self, key: &str, civic: i32, id_provinc: &str) -> bool {
+        let at = (key.to_string(), civic);
+        let matricule = pr_matricule(id_provinc).to_string();
+        !self.without_matricule.contains(&at)
+            && self.linked.contains_key(&at)
+            && !self
+                .keys_by_unit
+                .get(&(matricule, civic))
+                .is_some_and(|keys| keys.iter().any(|unit_key| unit_key == key))
+    }
+
+    /// Property registry unit (`id_provinc`) of the same building as the unit `id_provinc`, whose RQA addresses at
+    /// `civic` on the street `key` are then also those of `id_provinc`: the RQA addresses have the matricules of
+    /// other units only (see `linked_to_other_units`), one of them within `MAX_SAME_BUILDING_DISTANCE_M`. The
+    /// closest one, none when they are all farther.
+    ///
+    /// * `point` - (longitude, latitude) of the unit `id_provinc`
+    pub(super) fn same_building_unit(
+        &self,
+        key: &str,
+        civic: i32,
+        id_provinc: &str,
+        (lon, lat): (f64, f64),
+    ) -> Option<&'a str> {
+        if !self.linked_to_other_units(key, civic, id_provinc) {
+            return None;
+        }
+        self.linked
+            .get(&(key.to_string(), civic))?
+            .iter()
+            .map(|&(other, other_lon, other_lat)| {
+                (other, distance_meters(lat, lon, other_lat, other_lon))
+            })
+            .filter(|(_, distance)| *distance <= MAX_SAME_BUILDING_DISTANCE_M)
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map(|(other, _)| other)
+    }
+
     /// Whether the RQA addresses at `civic` on the street `key` are those of other property registry units than
-    /// `id_provinc`: each one has a matricule, none is the one of this unit, and one is the one of another unit
-    /// with an address at this civic number, farther than `MAX_SAME_BUILDING_DISTANCE_M`: a unit beside the one of
-    /// the matricule is in the same building, the RQA address being the address of both. Without matricule in the
-    /// RQA, or when none is one of these units (the RQA can keep the matricules of a previous roll), the unit of the
-    /// RQA addresses is unknown: false.
+    /// `id_provinc` (see `linked_to_other_units`), none of them in its building (see `same_building_unit`)
     ///
     /// * `point` - (longitude, latitude) of the unit `id_provinc`
     pub(super) fn of_other_units(
@@ -127,20 +167,12 @@ impl<'a> UnitLinks<'a> {
         key: &str,
         civic: i32,
         id_provinc: &str,
-        (lon, lat): (f64, f64),
+        point: (f64, f64),
     ) -> bool {
-        let at = (key.to_string(), civic);
-        let matricule = pr_matricule(id_provinc).to_string();
-        !self.without_matricule.contains(&at)
-            && self.linked.get(&at).is_some_and(|points| {
-                points.iter().all(|&(other_lon, other_lat)| {
-                    distance_meters(lat, lon, other_lat, other_lon) > MAX_SAME_BUILDING_DISTANCE_M
-                })
-            })
-            && !self
-                .keys_by_unit
-                .get(&(matricule, civic))
-                .is_some_and(|keys| keys.iter().any(|unit_key| unit_key == key))
+        self.linked_to_other_units(key, civic, id_provinc)
+            && self
+                .same_building_unit(key, civic, id_provinc, point)
+                .is_none()
     }
 }
 
@@ -763,6 +795,12 @@ mod tests {
                     links.of_other_units(key, 87, CAMPGROUND, campground_point)
                 ),
                 (house, campground),
+                "{description}"
+            );
+            // The house is the unit of the building of the campground only when beside it
+            assert_eq!(
+                links.same_building_unit(key, 87, CAMPGROUND, campground_point),
+                (campground_point == NEAR_POINT).then_some(HOUSE),
                 "{description}"
             );
         }

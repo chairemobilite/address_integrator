@@ -1,8 +1,8 @@
 mod common;
 
 // Two property registry units with the same address (7), the RQA address having the matricule of the first one:
-// the second one is combined too when its point is beside the first one (the same building), and not combined when
-// farther (another building of the lot, whose address the RQA lacks). The test combined street, RQA address,
+// the second one is on the combined address of the first one when its point is beside it (the same building), and
+// not combined when farther (another building of the lot, whose address the RQA lacks). The test combined street, RQA address,
 // property registry units and addresses are deleted before and after, the property registry street names being
 // refreshed.
 // Run with:
@@ -71,8 +71,11 @@ struct Case {
     description: &'static str,
     /// Latitude of the other unit, north of the unit of the RQA matricule
     other_latitude: f64,
-    /// Expected `combinee` and `raison` of the other unit
-    expected: Value,
+    /// Expected `combinee`, `raison` and `id_provinc_meme_batiment` of the unit of the RQA matricule
+    expected_rqa_unit: Value,
+    /// Expected `combinee`, `raison` and `id_provinc_meme_batiment` of the other unit, none without address of its
+    /// own
+    expected_other_unit: Option<Value>,
 }
 
 #[tokio::test]
@@ -126,12 +129,26 @@ async fn test_unit_beside_the_unit_of_the_rqa_matricule() {
         Case {
             description: "about 4 m from the unit of the RQA matricule",
             other_latitude: LATITUDE + 0.00004,
-            expected: json!({ "combinee": true, "raison": null }),
+            expected_rqa_unit: json!({
+                "combinee": true,
+                "raison": null,
+                "id_provinc_meme_batiment": [OTHER_UNIT],
+            }),
+            expected_other_unit: None,
         },
         Case {
             description: "about 110 m from the unit of the RQA matricule",
             other_latitude: LATITUDE + 0.001,
-            expected: json!({ "combinee": false, "raison": "rqa_of_other_unit" }),
+            expected_rqa_unit: json!({
+                "combinee": true,
+                "raison": null,
+                "id_provinc_meme_batiment": null,
+            }),
+            expected_other_unit: Some(json!({
+                "combinee": false,
+                "raison": "rqa_of_other_unit",
+                "id_provinc_meme_batiment": null,
+            })),
         },
     ];
     for case in cases {
@@ -164,19 +181,23 @@ async fn test_unit_beside_the_unit_of_the_rqa_matricule() {
                 .map(|feature| &feature["properties"])
                 .filter(|properties| properties["id_provinc"] == id_provinc)
                 .map(|properties| {
-                    json!({ "combinee": properties["combinee"], "raison": properties["raison"] })
+                    json!({
+                        "combinee": properties["combinee"],
+                        "raison": properties["raison"],
+                        "id_provinc_meme_batiment": properties["id_provinc_meme_batiment"],
+                    })
                 })
                 .collect()
         };
         assert_eq!(
             status_of(RQA_UNIT),
-            vec![json!({ "combinee": true, "raison": null })],
+            vec![case.expected_rqa_unit],
             "unit of the RQA matricule, the other one {}",
             case.description
         );
         assert_eq!(
             status_of(OTHER_UNIT),
-            vec![case.expected],
+            case.expected_other_unit.into_iter().collect::<Vec<_>>(),
             "{}",
             case.description
         );
