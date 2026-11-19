@@ -14,6 +14,7 @@ import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js
 import ResetCombinedStreets from './ResetCombinedStreets.js';
 import { findDifference, findRqrrStreet, locateStreet } from './streetMapLocation.js';
 import {
+    missingSourcesNote,
     missingSourcesReason,
     streetWithoutDiscriminator,
     toCheckReason,
@@ -90,7 +91,7 @@ const CombinedStreets = ({
     // Odonymie Québec odonyms reported to the Commission de toponymie, and the one being reported
     const [qoReports, setQoReports] = React.useState<string[]>([]);
     const [reportingQo, setReportingQo] = React.useState<QoMissingDiscriminator>();
-    // Street of the "À vérifier" or "Pas dans RQRR, PR et OSM" list clicked, with its reason in the left
+    // Street of the "À vérifier" or "Absentes d’une source requise" list clicked, with its reason in the left
     // panel
     const [checkingKey, setCheckingKey] = React.useState<string>();
     React.useEffect(() => setCheckingKey(undefined), [deselectVersion]);
@@ -515,10 +516,13 @@ const CombinedStreets = ({
                         setCheckingKey(street.key);
                     }}
                     onCountAll={loadAllAddressCounts}
-                    title="Pas dans RQRR, PR et OSM"
+                    title="Absentes d’une source requise"
                     streets={summary.queue
                         .filter((street) => !isReportedRqrr(street) && !isQoOnly(street))
-                        .map(listedSummary)}
+                        .map((street) => ({
+                            ...listedSummary(street),
+                            note: missingSourcesNote(street),
+                        }))}
                     onSelect={selectQueued}
                     isSelectable={isLocatable}
                     // A RQRR street missing from a source, e.g. the property registry, is combined once

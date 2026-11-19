@@ -40,12 +40,28 @@ export const toCheckReason = (street: SummaryStreet, others: SummaryStreet[]): s
 const REQUIRED_SOURCES = ['RQRR', 'PR', 'OSM'];
 
 /**
+ * Required sources missing a street
+ * @param street Street of the "Absentes d’une source requise" list
+ * @returns Abbreviations of the sources, in the order of `REQUIRED_SOURCES`
+ */
+const missingSources = (street: Pick<SummaryStreet, 'sources'>): string[] =>
+    REQUIRED_SOURCES.filter((source) => !street.sources.includes(source));
+
+/**
+ * Required sources missing a street, as the note of its row in the list
+ * @param street Street of the "Absentes d’une source requise" list
+ * @returns Text naming the sources
+ */
+export const missingSourcesNote = (street: Pick<SummaryStreet, 'sources'>): string =>
+    `Absente des sources suivantes : ${missingSources(street).join(', ')}`;
+
+/**
  * Why a street is not combined: the required sources missing it, with what to do
- * @param street Street of the "Pas dans RQRR, PR et OSM" list
+ * @param street Street of the "Absentes d’une source requise" list
  * @returns Text telling the user what to check
  */
 export const missingSourcesReason = (street: SummaryStreet): string => {
-    const missing = REQUIRED_SOURCES.filter((source) => !street.sources.includes(source));
+    const missing = missingSources(street);
     return missing.includes('RQRR')
         ? `Absente de ${missing.join(', ')} : pas de tronçon RQRR à combiner`
         : `Absente de ${missing.join(', ')} : confirmer si la rue existe, sinon signaler ses tronçons au MTMD`;
