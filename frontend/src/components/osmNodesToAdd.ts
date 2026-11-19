@@ -29,6 +29,17 @@ export const tagValueLists = (values: string[]): string[] => {
     return lists;
 };
 
+/**
+ * Elements of the `addr:unit` list of the OSM address of a combined address with units. The address without unit
+ * is an address of its own when the RQA has it: an empty first element (`;1;2`), the housenumber alone being the
+ * building of the units otherwise.
+ * @param units Units of the combined address
+ * @param withoutUnit Whether the address without unit is an address too (`sans_unite`)
+ * @returns The elements of the list, in their order
+ */
+export const unitListElements = (units: string[], withoutUnit: boolean): string[] =>
+    withoutUnit ? ['', ...units] : units;
+
 /** Distance, in metres, between the nodes of a point whose civic numbers cannot go on one node (see `nodesOfPoint`),
  * on a line from west to east centred on the point: chosen by us, far enough to select each node in iD and for the
  * OSM validators not to report duplicates, the nodes staying within `MAX_SAME_POINT_M` of the point */
@@ -134,7 +145,7 @@ const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooL
  * entrance in iD), on a complete combined street. With the postal codes, an address without a single RQA postal
  * code is left out, the whole address being required in OSM. An address of several property registry units (e.g. the units of a lot)
  * is added once when they are on the same point, and left out otherwise. Its units go in `addr:unit`, separated
- * by semicolons. Distinct civic numbers on the same point go on a single node when their other tags are the same,
+ * by semicolons (see `unitListElements`). Distinct civic numbers on the same point go on a single node when their other tags are the same,
  * else on nodes side by side (see `nodesOfPoint`).
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
  * @param withPostcode Whether to add `addr:postcode` (see `COPY_POSTCODES`)
@@ -173,7 +184,10 @@ export const osmNodesToAdd = (
             'addr:street': addrStreet(properties.rue),
         };
         if (properties.unites) {
-            tags['addr:unit'] = properties.unites.split(', ').join(';');
+            tags['addr:unit'] = unitListElements(
+                properties.unites.split(', '),
+                properties.sans_unite === true
+            ).join(';');
         }
         if (withPostcode) {
             tags['addr:postcode'] = postalCodes[0];

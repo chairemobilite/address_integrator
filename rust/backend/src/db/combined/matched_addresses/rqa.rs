@@ -37,6 +37,8 @@ pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) keys_by_unit: KeysByUnit,
     /// (Street key, civic number) with a RQA address without matricule
     pub(in crate::db::combined) without_matricule: HashSet<(String, i32)>,
+    /// (Street key, civic number) with a RQA address without civic suffix nor unit
+    pub(in crate::db::combined) without_unit: HashSet<(String, i32)>,
     /// Those whose civic suffix makes a distinct address (see `separate_suffixes`)
     pub(in crate::db::combined) suffixes: RqaSuffixes,
 }
@@ -261,6 +263,11 @@ pub(in crate::db::combined) async fn rqa_addresses(
             (key_of(r), r.get("civic"), r.get("suffix"), unit.is_some())
         })
         .collect();
+    let without_unit = suffix_rows
+        .iter()
+        .filter(|(_, _, suffix, has_unit)| suffix.is_none() && !has_unit)
+        .map(|(key, civic, ..)| (key.clone(), *civic))
+        .collect();
     let mut separate = separate_suffixes(
         suffix_rows
             .iter()
@@ -396,6 +403,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         to_validate,
         keys_by_unit,
         without_matricule,
+        without_unit,
         suffixes,
     })
 }

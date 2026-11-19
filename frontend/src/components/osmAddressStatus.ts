@@ -1,5 +1,5 @@
 import { ADDRESS_COLORS } from './addressColors.js';
-import { tagValueLists } from './osmNodesToAdd.js';
+import { MAX_TAG_LENGTH, tagValueLists, unitListElements } from './osmNodesToAdd.js';
 
 /** OSM status of a combined address (see `get_matched_addresses_geojson` in matched_addresses/mod.rs) */
 export type OsmAddressStatus = {
@@ -35,6 +35,13 @@ export type OsmAddressStatus = {
     osm_tags_manquants?: string[] | null;
     /** Units of the combined address which no OSM address of its civic number on its street has in `addr:unit` */
     osm_unites_manquantes?: string[] | null;
+    /** Units of the combined address, comma separated */
+    unites?: string | null;
+    /** With units: the address without unit is an address too, the RQA having it */
+    sans_unite?: boolean | null;
+    /** When no OSM address of its civic number is without unit while `sans_unite`: the `addr:unit` of its OSM
+     * address with an empty first element for the address without unit (`;1;2`) */
+    osm_unites_avec_sans_unite?: string | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
     /** Accepted `addr:city`: the municipality name and the Canada Post names of the postal codes */
@@ -121,12 +128,19 @@ const cityText = (
 
 /**
  * Text of the units missing in OSM: their list as the value of `addr:unit`, or their number when the list is too
- * long for one tag (see `tagValueLists`)
- * @param units Units of the combined address missing in OSM
+ * long for one tag (see `tagValueLists`). When OSM has none of the units, the list is the one to add to the OSM
+ * address, with the address without unit (see `unitListElements`).
+ * @param status OSM status of the address
  * @returns The text, undefined without missing units
  */
-const missingUnitsText = (units: string[]): string | undefined => {
-    const lists = tagValueLists(units);
+const missingUnitsText = ({
+    osm_unites_manquantes,
+    unites,
+    sans_unite,
+}: OsmAddressStatus): string | undefined => {
+    const units = osm_unites_manquantes ?? [];
+    const everyUnit = units.length === unites?.split(', ').length;
+    const lists = tagValueLists(unitListElements(units, everyUnit && sans_unite === true));
     if (lists.length === 0) {
         return undefined;
     }
@@ -136,27 +150,44 @@ const missingUnitsText = (units: string[]): string | undefined => {
 };
 
 /**
+ * Text of the address without unit missing in OSM, its units being in OSM: the `addr:unit` to set on its OSM
+ * address, when it fits in one tag
+ * @param list `osm_unites_avec_sans_unite`
+ * @returns The text, undefined when the address without unit is in OSM or is not an address
+ */
+const missingAddressWithoutUnitText = (list: string | null | undefined): string | undefined => {
+    if (!list) {
+        return undefined;
+    }
+    return list.length <= MAX_TAG_LENGTH
+        ? `manque l’adresse sans unité : addr:unit ${list}`
+        : 'manque l’adresse sans unité : « ; » au début de addr:unit';
+};
+
+/**
  * Text of the differences of the address tags of the OSM address with the combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
  */
-const tagDifferencesText = ({
-    osm_tags_manquants,
-    osm_unites_manquantes,
-    osm_code_postal,
-    code_postal,
-    villes,
-    osm_ville,
-    osm_ville_corrigee,
-}: OsmAddressStatus): string =>
-    [
+const tagDifferencesText = (status: OsmAddressStatus): string => {
+    const {
+        osm_tags_manquants,
+        osm_code_postal,
+        code_postal,
+        villes,
+        osm_ville,
+        osm_ville_corrigee,
+    } = status;
+    return [
         osm_tags_manquants?.length ? `manque ${osm_tags_manquants.join(', ')}` : undefined,
-        missingUnitsText(osm_unites_manquantes ?? []),
+        missingUnitsText(status),
+        missingAddressWithoutUnitText(status.osm_unites_avec_sans_unite),
         osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
         cityText(villes, osm_ville, osm_ville_corrigee),
     ]
         .filter(Boolean)
         .join(' ; ');
+};
 
 /**
  * Text of the OSM status of a combined address

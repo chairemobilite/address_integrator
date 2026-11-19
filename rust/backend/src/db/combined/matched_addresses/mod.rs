@@ -47,8 +47,9 @@ pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, is_forced,
-    missing_osm_units, osm_addresses, osm_match, osm_tag_differences, with_distance, OsmDistance,
-    OsmIndex, OsmMatch, CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
+    missing_osm_units, osm_addresses, osm_match, osm_tag_differences,
+    unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex, OsmMatch,
+    CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
     UNMOVED_OSM_WARNING_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
@@ -633,6 +634,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             to_validate: rqa_to_validate,
             keys_by_unit,
             without_matricule,
+            without_unit: rqa_plain,
             suffixes: rqa_suffixes,
         } = rqa_addresses(code, &civics, &pr_suffix_addresses(&addresses)).await?;
         let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
@@ -878,6 +880,16 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 }
             }
         }
+        // (Street key, civic number) of the property registry addresses without unit in their civic letters nor
+        // civic suffix: the RQA address without unit at their civic number is theirs
+        let pr_without_letter_units: HashSet<(&String, i32)> = addresses
+            .iter()
+            .zip(&pr)
+            .filter(|(address, _)| {
+                address.letter_units.is_empty() && !address.is_pr_suffix_address()
+            })
+            .flat_map(|(address, keyed)| keyed.keys.iter().map(|key| (key, address.civic)))
+            .collect();
         'addresses: for ((address, keyed), street_keys) in
             addresses.iter().zip(&pr).zip(&street_keys)
         {
@@ -1153,6 +1165,17 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             // Its units on its point which no OSM address of its civic number has: to complete in OSM
             let units_missing_in_osm =
                 missing_osm_units(units.map(Vec::as_slice).unwrap_or_default(), found);
+            // With units, the address without unit is an address too when the RQA has it, unless it is the one of
+            // another unit of the property registry (a house, besides the building with the units)
+            let without_unit = units.is_some()
+                && suffix.is_none()
+                && rqa_plain.contains(&(key.clone(), address.civic))
+                && (address.letter_units.is_empty()
+                    || !pr_without_letter_units.contains(&(&key, address.civic)));
+            // None of the OSM addresses of its civic number is without unit: to complete in OSM, on a node of its
+            // own or as the empty first element of a list of units (`;1;2`)
+            let without_unit_missing_in_osm = without_unit
+                && found.is_some_and(|found| found.iter().all(|osm| osm.unit.is_some()));
             // The DGEQ has the units of a building as distinct addresses
             let in_dgeq = in_dgeq
                 || (units.is_some() || horizontal.is_some()) && {
@@ -1234,6 +1257,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 Some(OsmMatch::Found(found))
                     if on_point(found)
                         && units_missing_in_osm.is_empty()
+                        && !without_unit_missing_in_osm
                         && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
                             .is_empty() =>
                 {
@@ -1332,6 +1356,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                 .map(|_| &units_missing_in_osm)
                 .filter(|units| !units.is_empty()));
+            feature["properties"]["sans_unite"] = json!(without_unit);
+            feature["properties"]["osm_unites_avec_sans_unite"] = json!(in_osm
+                .filter(|_| without_unit_missing_in_osm)
+                .zip(found)
+                .map(|((osm, _), found)| unit_list_with_address_without_unit(&osm.osm_id, found)));
             features.push(feature);
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {

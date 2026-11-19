@@ -43,6 +43,12 @@ describe('osmNodesToAdd', () => {
         ['civic suffix', { suffixe: 'A' }, { ...tags, 'addr:housenumber': '50A' }, undefined],
         ['units', { unites: '1, 2, 3' }, { ...tags, 'addr:unit': '1;2;3' }, undefined],
         [
+            'units and the address without unit',
+            { unites: '1, 2, 3', sans_unite: true },
+            { ...tags, 'addr:unit': ';1;2;3' },
+            undefined,
+        ],
+        [
             'street in sections, Canada Post name',
             {
                 rue: 'Chemin Central (Havre-aux-Maisons)',
