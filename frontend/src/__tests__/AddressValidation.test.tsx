@@ -234,11 +234,18 @@ describe('AddressValidation: lists of the addresses in view', () => {
         { description: 'on several OSM points', osm: 'doublon_osm', opened: true },
         { description: 'on an OSM point too far', osm: 'a_corriger', opened: true },
         { description: 'on another section of its street', osm: 'autre_section', opened: true },
+        { description: 'to complete in OSM', osm: 'a_completer', opened: true },
         { description: 'in OSM', osm: 'presente', opened: false },
+        {
+            description: 'in OSM, far from its RQA point',
+            osm: 'presente',
+            osm_a_verifier: true,
+            opened: true,
+        },
         { description: 'to add in OSM', osm: 'absente', opened: false },
-    ])('next address to validate: combined address $description', ({ osm, opened }) => {
+    ])('next address to validate: combined address $description', ({ opened, ...status }) => {
         const onOpen = vi.fn();
-        const combined = address(8, { combinee: true, etiquette: '8', osm });
+        const combined = address(8, { combinee: true, etiquette: '8', ...status });
         render(
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}

@@ -11,9 +11,11 @@ pub struct ToValidate {
     first: Option<Value>,
 }
 
-/// OSM statuses of a combined address to correct or check by hand in OSM: on several OSM points, on an OSM point
-/// too far, or only on another section of its street. Same as `OSM_STATUSES_TO_CORRECT` in the frontend.
-const OSM_STATUSES_TO_CORRECT: [&str; 3] = ["doublon_osm", "a_corriger", "autre_section"];
+/// OSM statuses of a combined address to correct, check or complete by hand in OSM: on several OSM points, on an
+/// OSM point too far, only on another section of its street, or on an OSM address which differs from it. Same as
+/// `OSM_STATUSES_TO_CORRECT` in the frontend.
+const OSM_STATUSES_TO_CORRECT: [&str; 4] =
+    ["doublon_osm", "a_corriger", "autre_section", "a_completer"];
 
 /// Addresses of the municipality left to validate (see `is_to_validate`), among its features of the address
 /// validation (see `get_matched_addresses_geojson`). All the addresses of the municipality are matched: long in
@@ -40,13 +42,14 @@ fn latitude(feature: &Value) -> Option<f64> {
 
 /// Whether an address feature is left to validate: not combined, without decision and not reported to the RQA or
 /// the MAMH (`signalee`, `signalee_mamh`), an address ignored automatically being decided; or combined with an
-/// OSM address to correct by hand (see `OSM_STATUSES_TO_CORRECT`)
+/// OSM address to correct by hand (see `OSM_STATUSES_TO_CORRECT`) or to check (`osm_a_verifier`)
 fn is_to_validate(feature: &Value) -> bool {
     let properties = &feature["properties"];
     if properties["combinee"] == true {
-        return properties["osm"]
-            .as_str()
-            .is_some_and(|status| OSM_STATUSES_TO_CORRECT.contains(&status));
+        return properties["osm_a_verifier"] == true
+            || properties["osm"]
+                .as_str()
+                .is_some_and(|status| OSM_STATUSES_TO_CORRECT.contains(&status));
     }
     properties["decision"].is_null()
         && properties["signalee"] != true
@@ -105,6 +108,9 @@ mod tests {
             feature
         };
         let (in_osm, to_add) = (combined_with("presente"), combined_with("absente"));
+        // In OSM, far from its RQA point not moved on its door
+        let mut osm_to_check = combined_with("presente");
+        osm_to_check["properties"]["osm_a_verifier"] = json!(true);
         let osm_to_correct: Vec<Value> = OSM_STATUSES_TO_CORRECT
             .iter()
             .map(|status| combined_with(status))
@@ -144,6 +150,12 @@ mod tests {
                 osm_to_correct.iter().collect(),
                 OSM_STATUSES_TO_CORRECT.len(),
                 osm_to_correct.first(),
+            ),
+            (
+                "combined, OSM address to check",
+                vec![&in_osm, &osm_to_check],
+                1,
+                Some(&osm_to_check),
             ),
             (
                 "one not combined without decision",

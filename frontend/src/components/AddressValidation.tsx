@@ -169,14 +169,15 @@ const AddressValidation = ({
         [addresses, municipalityCode]
     );
     // Addresses to validate in the map view: those not combined without decision, and the combined ones to correct
-    // in OSM by hand (see `OSM_STATUSES_TO_CORRECT`)
+    // in OSM by hand (see `OSM_STATUSES_TO_CORRECT`) or whose OSM address is to check (`osm_a_verifier`)
     const toValidateInView = React.useMemo(
         () => [
             ...lists[0].features,
             ...(addresses?.features ?? []).filter(
                 (feature): feature is Feature<Point> =>
                     feature.properties?.combinee === true &&
-                    OSM_STATUSES_TO_CORRECT.includes(feature.properties.osm) &&
+                    (OSM_STATUSES_TO_CORRECT.includes(feature.properties.osm) ||
+                        feature.properties.osm_a_verifier === true) &&
                     feature.properties.code === municipalityCode &&
                     feature.geometry.type === 'Point'
             ),
