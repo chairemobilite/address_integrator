@@ -924,7 +924,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 address.rqa_id.is_none()
                     && address.expanded_range().is_none()
                     && !has_rqa_address_without_unit(key)
-                    && unit_links.of_other_units(key, address.civic, &address.id_provinc)
+                    && unit_links.of_other_units(
+                        key,
+                        address.civic,
+                        &address.id_provinc,
+                        (address.lon, address.lat),
+                    )
             };
             let (key, in_dgeq) =
                 match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys)

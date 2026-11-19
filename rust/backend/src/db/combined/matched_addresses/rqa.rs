@@ -67,15 +67,21 @@ pub(in crate::db::combined) type RqaSuffixes = HashMap<(String, i32), Vec<RqaSuf
 /// RQA street keys by (assessment unit matricule, civic number)
 pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>>;
 
+/// Largest distance, in metres, between the points of two property registry units of the same building (e.g. an
+/// office and the telecommunication equipment of its building, 4 m apart at 399 Route 199): the RQA address of one
+/// is then the address of both. Chosen by us: the points of the units of a building are within a few metres, those
+/// of two buildings of a lot (a house and a campground) are farther.
+const MAX_SAME_BUILDING_DISTANCE_M: f64 = 10.0;
+
 /// Links by matricule between the RQA addresses and the property registry units of a municipality: which unit a
 /// RQA address is the address of, when several units have the same civic number on a street (e.g. a house and a
 /// campground on the same lot)
 pub(super) struct UnitLinks<'a> {
     keys_by_unit: &'a KeysByUnit,
     without_matricule: &'a HashSet<(String, i32)>,
-    /// (Street key, civic number) of the RQA addresses whose matricule is a property registry unit with an address
-    /// at this civic number
-    linked: HashSet<(String, i32)>,
+    /// (longitude, latitude) of the property registry units with an address at a civic number which are the
+    /// matricule of a RQA address, by the street key and civic number of this RQA address
+    linked: HashMap<(String, i32), Vec<(f64, f64)>>,
 }
 
 impl<'a> UnitLinks<'a> {
@@ -87,18 +93,20 @@ impl<'a> UnitLinks<'a> {
         keys_by_unit: &'a KeysByUnit,
         without_matricule: &'a HashSet<(String, i32)>,
     ) -> Self {
-        let linked = addresses
-            .iter()
-            .filter(|address| address.rqa_id.is_none())
-            .filter_map(|address| {
-                let matricule = pr_matricule(&address.id_provinc).to_string();
-                Some((
-                    keys_by_unit.get(&(matricule, address.civic))?,
-                    address.civic,
-                ))
-            })
-            .flat_map(|(keys, civic)| keys.iter().map(move |key| (key.clone(), civic)))
-            .collect();
+        let mut linked: HashMap<(String, i32), Vec<(f64, f64)>> = HashMap::new();
+        for address in addresses.iter().filter(|a| a.rqa_id.is_none()) {
+            let matricule = pr_matricule(&address.id_provinc).to_string();
+            for key in keys_by_unit
+                .get(&(matricule, address.civic))
+                .into_iter()
+                .flatten()
+            {
+                linked
+                    .entry((key.clone(), address.civic))
+                    .or_default()
+                    .push((address.lon, address.lat));
+            }
+        }
         Self {
             keys_by_unit,
             without_matricule,
@@ -108,13 +116,27 @@ impl<'a> UnitLinks<'a> {
 
     /// Whether the RQA addresses at `civic` on the street `key` are those of other property registry units than
     /// `id_provinc`: each one has a matricule, none is the one of this unit, and one is the one of another unit
-    /// with an address at this civic number. Without matricule in the RQA, or when none is one of these units (the
-    /// RQA can keep the matricules of a previous roll), the unit of the RQA addresses is unknown: false.
-    pub(super) fn of_other_units(&self, key: &str, civic: i32, id_provinc: &str) -> bool {
+    /// with an address at this civic number, farther than `MAX_SAME_BUILDING_DISTANCE_M`: a unit beside the one of
+    /// the matricule is in the same building, the RQA address being the address of both. Without matricule in the
+    /// RQA, or when none is one of these units (the RQA can keep the matricules of a previous roll), the unit of the
+    /// RQA addresses is unknown: false.
+    ///
+    /// * `point` - (longitude, latitude) of the unit `id_provinc`
+    pub(super) fn of_other_units(
+        &self,
+        key: &str,
+        civic: i32,
+        id_provinc: &str,
+        (lon, lat): (f64, f64),
+    ) -> bool {
         let at = (key.to_string(), civic);
         let matricule = pr_matricule(id_provinc).to_string();
         !self.without_matricule.contains(&at)
-            && self.linked.contains(&at)
+            && self.linked.get(&at).is_some_and(|points| {
+                points.iter().all(|&(other_lon, other_lat)| {
+                    distance_meters(lat, lon, other_lat, other_lon) > MAX_SAME_BUILDING_DISTANCE_M
+                })
+            })
             && !self
                 .keys_by_unit
                 .get(&(matricule, civic))
@@ -632,28 +654,43 @@ mod tests {
         const HOUSE: &str = "01023745228371900000000";
         const CAMPGROUND: &str = "01023745228371900000001";
         let key = "chemin du rivage";
-        let unit = |id_provinc: &str, civic: i32| {
-            let mut address = pr::range_address(civic, civic);
+        // The house, and the campground about 110 m north of it, else about 4 m
+        const HOUSE_POINT: (f64, f64) = (-61.5, 47.5);
+        const FAR_POINT: (f64, f64) = (-61.5, 47.501);
+        const NEAR_POINT: (f64, f64) = (-61.5, 47.50004);
+        let unit = |id_provinc: &str, (lon, lat): (f64, f64)| {
+            let mut address = pr::range_address(87, 87);
             address.id_provinc = id_provinc.to_string();
+            (address.lon, address.lat) = (lon, lat);
             address
         };
-        let addresses = [unit(HOUSE, 87), unit(CAMPGROUND, 87)];
         let at = |key: &str, civic: i32| (key.to_string(), civic);
         // (description, RQA addresses with a matricule: unit, civic number and street key; whether a RQA address at
-        // 87 on the street has no matricule; expected for the house and for the campground)
+        // 87 on the street has no matricule; point of the campground; expected for the house and for the campground)
         type Rqa<'a> = Vec<(&'a str, i32, &'a str)>;
-        let cases: Vec<(&str, Rqa, bool, bool, bool)> = vec![
+        type Case<'a> = (&'a str, Rqa<'a>, bool, (f64, f64), bool, bool);
+        let cases: Vec<Case> = vec![
             (
                 "RQA address of the house",
                 vec![(HOUSE, 87, key)],
                 false,
+                FAR_POINT,
                 false,
                 true,
+            ),
+            (
+                "RQA address of the house, the other unit in its building",
+                vec![(HOUSE, 87, key)],
+                false,
+                NEAR_POINT,
+                false,
+                false,
             ),
             (
                 "RQA address of each unit",
                 vec![(HOUSE, 87, key), (CAMPGROUND, 87, key)],
                 false,
+                FAR_POINT,
                 false,
                 false,
             ),
@@ -661,6 +698,7 @@ mod tests {
                 "another RQA address without matricule",
                 vec![(HOUSE, 87, key)],
                 true,
+                FAR_POINT,
                 false,
                 false,
             ),
@@ -668,14 +706,23 @@ mod tests {
                 "RQA matricule of no unit",
                 vec![("01023999999999999999999", 87, key)],
                 false,
+                FAR_POINT,
                 false,
                 false,
             ),
-            ("RQA without matricule", vec![], true, false, false),
+            (
+                "RQA without matricule",
+                vec![],
+                true,
+                FAR_POINT,
+                false,
+                false,
+            ),
             (
                 "RQA address of the house at another civic number",
                 vec![(HOUSE, 89, key)],
                 false,
+                FAR_POINT,
                 false,
                 false,
             ),
@@ -683,11 +730,21 @@ mod tests {
                 "RQA address of the house on another street",
                 vec![(HOUSE, 87, "chemin edgar-thorne")],
                 false,
+                FAR_POINT,
                 false,
                 false,
             ),
         ];
-        for (description, rqa, has_address_without_matricule, house, campground) in cases {
+        for (
+            description,
+            rqa,
+            has_address_without_matricule,
+            campground_point,
+            house,
+            campground,
+        ) in cases
+        {
+            let addresses = [unit(HOUSE, HOUSE_POINT), unit(CAMPGROUND, campground_point)];
             let mut keys_by_unit = KeysByUnit::new();
             for (id_provinc, civic, rqa_key) in rqa {
                 keys_by_unit
@@ -702,8 +759,8 @@ mod tests {
             let links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
             assert_eq!(
                 (
-                    links.of_other_units(key, 87, HOUSE),
-                    links.of_other_units(key, 87, CAMPGROUND)
+                    links.of_other_units(key, 87, HOUSE, HOUSE_POINT),
+                    links.of_other_units(key, 87, CAMPGROUND, campground_point)
                 ),
                 (house, campground),
                 "{description}"
