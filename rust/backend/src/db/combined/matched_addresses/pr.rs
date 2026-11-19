@@ -121,6 +121,25 @@ impl PrAddress {
     }
 }
 
+/// (Matricule, civic number, uppercase civic suffix) of the property registry addresses with a civic suffix which
+/// makes a distinct address (see `PrAddress::is_pr_suffix_address`): the RQA address of their matricule with this
+/// suffix is a distinct address too (see `rqa_addresses`)
+pub(in crate::db::combined) fn pr_suffix_addresses(
+    addresses: &[PrAddress],
+) -> HashSet<(String, i32, String)> {
+    addresses
+        .iter()
+        .filter(|address| address.is_pr_suffix_address())
+        .filter_map(|address| {
+            Some((
+                pr_matricule(&address.id_provinc).to_string(),
+                address.civic,
+                address.distinct_suffix()?.to_ascii_uppercase(),
+            ))
+        })
+        .collect()
+}
+
 /// Property registry address of a plain civic number range, for tests
 #[cfg(test)]
 pub(super) fn range_address(start: i32, end: i32) -> PrAddress {

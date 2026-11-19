@@ -88,7 +88,8 @@ pub async fn get_missing_units_features(code: i32) -> Result<Vec<Value>> {
         units: rqa_units,
         horizontal_units,
         ..
-    } = rqa_addresses(code, &civics).await?;
+    // Addresses with units in their civic letters: none has a civic suffix
+    } = rqa_addresses(code, &civics, &HashSet::new()).await?;
     let rqa = simple_index(&rqa);
     let names_by_key: HashMap<String, &String> = rqa_names
         .iter()

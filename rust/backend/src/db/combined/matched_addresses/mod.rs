@@ -52,7 +52,7 @@ use osm::{
     UNMOVED_OSM_WARNING_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
-use pr::{address_label, expand_ranges, CivicRange, PrAddress};
+use pr::{address_label, expand_ranges, pr_suffix_addresses, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::RqaSuffix;
 use rqa::{
@@ -634,7 +634,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             keys_by_unit,
             without_matricule,
             suffixes: rqa_suffixes,
-        } = rqa_addresses(code, &civics).await?;
+        } = rqa_addresses(code, &civics, &pr_suffix_addresses(&addresses)).await?;
         let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
         let rqa_index = simple_index(&rqa);
         // (Street key, civic number) of the RQA addresses without civic suffix nor unit

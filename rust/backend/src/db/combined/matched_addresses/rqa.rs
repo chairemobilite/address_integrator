@@ -191,10 +191,18 @@ pub(super) fn sort_units(units: &mut Vec<String>) {
 
 /// Current RQA addresses of the municipality with the civic numbers, simple when without
 /// civic suffix (the units of a building are combined) or when their civic suffix makes a distinct address (see
-/// `separate_suffixes`)
+/// `separate_suffixes`). A civic suffix of one letter also makes a distinct address when the property registry
+/// confirms it: the unit of the matricule of the RQA address has an address with this civic number and this
+/// suffix (1234A and 1234B, two houses, without address 1234).
+///
+/// * `code` - Municipality code
+/// * `civics` - Civic numbers of the addresses
+/// * `pr_suffixes` - (Matricule, civic number, uppercase civic suffix) of the property registry addresses with a
+///   civic suffix which makes a distinct address (see `pr_suffix_addresses`)
 pub(in crate::db::combined) async fn rqa_addresses(
     code: i32,
     civics: &[i32],
+    pr_suffixes: &HashSet<(String, i32, String)>,
 ) -> Result<RqaAddresses> {
     // Ordered for the point of each address (see `RqaPoints`), the first one being kept: an address without civic
     // suffix before those with one.
@@ -253,11 +261,25 @@ pub(in crate::db::combined) async fn rqa_addresses(
             (key_of(r), r.get("civic"), r.get("suffix"), unit.is_some())
         })
         .collect();
-    let separate = separate_suffixes(
+    let mut separate = separate_suffixes(
         suffix_rows
             .iter()
             .map(|(key, civic, suffix, unit)| (key.as_str(), *civic, suffix.as_deref(), *unit)),
     );
+    // With the civic suffixes of the addresses of the property registry units of their matricule
+    for (r, (key, civic, suffix, has_unit)) in rows.iter().zip(&suffix_rows) {
+        let confirmed = letter_suffix(suffix.as_deref(), *has_unit).filter(|letter| {
+            r.get::<Option<String>, _>("matricule")
+                .is_some_and(|matricule| pr_suffixes.contains(&(matricule, *civic, letter.clone())))
+        });
+        if let Some(letter) = confirmed {
+            let letters = separate.entry((key.clone(), *civic)).or_default();
+            if !letters.contains(&letter) {
+                letters.push(letter);
+                letters.sort();
+            }
+        }
+    }
     // Whether the civic suffix of a row is the one of a distinct address, with or without unit
     let has_separate_suffix = |r: &sqlx::postgres::PgRow| {
         let suffix: Option<String> = r.get("suffix");
