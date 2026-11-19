@@ -345,9 +345,36 @@ const CombinedStreets = ({
     // A street of the lists to correct can be shown when in RQRR, OSM or the property registry
     const isLocatable = (street: ListedStreet) =>
         !!street.rqrrName || street.sources.includes('OSM') || street.sources.includes('PR');
+    // Combined streets differing between RQRR and OSM, not confirmed, and the streets not combined for it
+    const differences = [
+        ...combined
+            .filter((street) => !street.confirmed && street.manual_actions.length === 0)
+            .map(listedCombined),
+        ...(summary?.osm_mismatched ?? []).map(listedSummary),
+    ];
+    // Streets missing from a required source, to confirm
+    const missingFromSources = (summary?.queue ?? [])
+        .filter((street) => !isReportedRqrr(street) && !isQoOnly(street))
+        .map((street) => ({ ...listedSummary(street), note: missingSourcesNote(street) }));
+    // Once the streets are validated, none is left in the lists to confirm or correct
+    const isComplete =
+        !!summary &&
+        summary.to_check.length === 0 &&
+        differences.length === 0 &&
+        missingFromSources.length === 0;
     return (
         <section className="combined-streets">
-            <h2>Rues de {municipalityName}</h2>
+            <h2>
+                Rues de {municipalityName}
+                {isComplete && (
+                    <span
+                        className="combined-street-confirmed"
+                        title="Aucune rue à confirmer ou corriger"
+                    >
+                        {' ✓'}
+                    </span>
+                )}
+            </h2>
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
                 {summary ? 'Revalider les rues' : 'Valider les rues'}
             </WaButton>
@@ -491,12 +518,7 @@ const CombinedStreets = ({
                 onShow={loadAddressCounts}
                 onCountAll={loadAllAddressCounts}
                 title="Différences RQRR / OSM (géométrie ou discriminant)"
-                streets={[
-                    ...combined
-                        .filter((street) => !street.confirmed && street.manual_actions.length === 0)
-                        .map(listedCombined),
-                    ...(summary?.osm_mismatched ?? []).map(listedSummary),
-                ]}
+                streets={differences}
                 onSelect={selectDifference}
                 actions={
                     summary && [
@@ -517,12 +539,7 @@ const CombinedStreets = ({
                     }}
                     onCountAll={loadAllAddressCounts}
                     title="Absentes d’une source requise"
-                    streets={summary.queue
-                        .filter((street) => !isReportedRqrr(street) && !isQoOnly(street))
-                        .map((street) => ({
-                            ...listedSummary(street),
-                            note: missingSourcesNote(street),
-                        }))}
+                    streets={missingFromSources}
                     onSelect={selectQueued}
                     isSelectable={isLocatable}
                     // A RQRR street missing from a source, e.g. the property registry, is combined once
