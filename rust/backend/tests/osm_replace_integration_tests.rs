@@ -6,7 +6,10 @@ mod common;
 
 use backend::db::openstreetmap::addresses_replace::store_addresses;
 use backend::db::openstreetmap::buildings_import::{store_buildings, OsmBuilding};
-use backend::db::openstreetmap::connection::{get_full_addresses_table, get_full_buildings_table};
+use backend::db::openstreetmap::connection::{
+    get_full_addresses_table, get_full_buildings_table, get_full_streets_table,
+};
+use backend::db::openstreetmap::streets_import::replace_osm_streets_in_bounds;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use serde_json::{json, Value};
 use sqlx::{Pool, Postgres};
@@ -229,4 +232,108 @@ async fn test_store_buildings() {
 
     delete_buildings(&pool).await;
     reset_municipality(&pool, BUILDINGS_MUNICIPALITY, false).await;
+}
+
+/// Municipality of the streets test
+const STREETS_MUNICIPALITY: i32 = 98777;
+/// Bounds of the download of the streets test: a strip of the municipality, from west to east
+const STRIP: [f64; 4] = [-73.58, 45.54, -73.57, 45.56];
+/// Longitudes west of the strip, in it and east of it
+const WEST_OF_STRIP: f64 = -73.59;
+const IN_STRIP: f64 = -73.575;
+const EAST_OF_STRIP: f64 = -73.56;
+
+/// Overpass `out geom` street way, from west to east at the latitude of the strip
+fn street(id: i64, name: &str, longitudes: [f64; 2]) -> Value {
+    json!({
+        "type": "way",
+        "id": id,
+        "tags": { "highway": "residential", "name": name },
+        "geometry": longitudes.map(|lon| json!({ "lat": 45.55, "lon": lon })),
+    })
+}
+
+/// (OSM id, name) of the stored streets of the streets test, by OSM id
+async fn stored_streets(pool: &Pool<Postgres>) -> Vec<(String, String)> {
+    sqlx::query_as(&format!(
+        "SELECT osm_id, name FROM {} WHERE municipality_code = $1 ORDER BY osm_id",
+        get_full_streets_table()
+    ))
+    .bind(STREETS_MUNICIPALITY)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Delete the streets of the streets test
+async fn delete_streets(pool: &Pool<Postgres>) {
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE municipality_code = $1",
+        get_full_streets_table()
+    ))
+    .bind(STREETS_MUNICIPALITY)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_replace_osm_streets_in_bounds() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_streets(&pool).await;
+    reset_municipality(&pool, STREETS_MUNICIPALITY, true).await;
+
+    let (crossing, ending, renamed, east) =
+        (990000000021, 990000000022, 990000000023, 990000000024);
+    let row = |id: i64, name: &str| (format!("way/{id}"), name.to_string());
+    let replace = |streets: Vec<Value>, bounds: [f64; 4]| {
+        let pool = pool.clone();
+        async move {
+            let mut transaction = pool.begin().await.unwrap();
+            let count = replace_osm_streets_in_bounds(
+                &mut transaction,
+                STREETS_MUNICIPALITY,
+                bounds,
+                &json!({ "elements": streets }).to_string(),
+            )
+            .await
+            .unwrap();
+            transaction.commit().await.unwrap();
+            count
+        }
+    };
+    // The whole municipality: a street crossing the strip without node in it, two with a node in it, and one
+    // east of it
+    let stored = replace(
+        vec![
+            street(crossing, "Rue A", [WEST_OF_STRIP, EAST_OF_STRIP]),
+            street(ending, "Rue B", [IN_STRIP, EAST_OF_STRIP]),
+            street(renamed, "Rue C", [WEST_OF_STRIP, IN_STRIP]),
+            street(east, "Rue D", [EAST_OF_STRIP, -73.55]),
+        ],
+        [-73.6, 45.5, -73.5, 45.6],
+    )
+    .await;
+    assert_eq!(stored, 4, "streets of the municipality");
+
+    // The strip, as the OSM API returns it: only the ways with a node in it, here one, renamed. The street
+    // crossing the strip between its nodes is kept, the one with a node in the strip not downloaded is deleted.
+    let stored = replace(
+        vec![street(renamed, "Rue E", [WEST_OF_STRIP, IN_STRIP])],
+        STRIP,
+    )
+    .await;
+    assert_eq!(stored, 1, "streets of the strip");
+    assert_eq!(
+        stored_streets(&pool).await,
+        vec![
+            row(crossing, "Rue A"),
+            row(renamed, "Rue E"),
+            row(east, "Rue D")
+        ]
+    );
+
+    delete_streets(&pool).await;
+    reset_municipality(&pool, STREETS_MUNICIPALITY, false).await;
 }

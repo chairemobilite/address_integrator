@@ -294,8 +294,10 @@ pub async fn replace_osm_streets(municipality_code: i32) -> Result<usize> {
 /// Map bounds in degrees: west, south, east, north
 pub type Bounds = [f64; 4];
 
-/// Replace the OSM streets of a municipality crossing the bounds (or moved into them) by the streets
-/// downloaded within the bounds from the main OSM API (see `osm_api`)
+/// Replace the OSM streets of a municipality with a node within the bounds (or moved into them) by the streets
+/// downloaded within the bounds from the main OSM API (see `osm_api`). The OSM API returns the ways with a node
+/// within the bounds only: a stored street crossing the bounds between two of its nodes is not downloaded, and is
+/// kept.
 ///
 /// * `transaction` - Transaction of the replacement
 /// * `municipality_code` - Municipality of the streets
@@ -317,7 +319,10 @@ pub async fn replace_osm_streets_in_bounds(
     let osm_ids: Vec<&str> = streets.iter().map(|s| s.record.osm_id.as_str()).collect();
     sqlx::query(&format!(
         r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1
-           AND (ST_Intersects(geog, ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography) OR osm_id = ANY($6))"#,
+           AND (osm_id = ANY($6) OR EXISTS (
+               SELECT 1 FROM ST_DumpPoints(geog::geometry) AS node
+               WHERE node.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
+           ))"#,
         get_schema(),
         get_streets_table()
     ))
