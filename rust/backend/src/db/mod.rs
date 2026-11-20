@@ -82,6 +82,7 @@ pub mod combined {
     pub mod matched_address_attributes;
     pub mod matched_addresses;
     pub mod missing_rqa_units;
+    pub mod municipality_report;
     pub mod osm_sync_queries;
     pub mod pr_reports;
     pub mod reset;
