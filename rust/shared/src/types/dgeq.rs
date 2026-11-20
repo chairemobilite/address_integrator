@@ -248,11 +248,11 @@ where
     D: serde::Deserializer<'de>,
 {
     let s = String::deserialize(deserializer)?;
-    Ok(format_dgeq_date_internal(&s).unwrap_or(s))
+    Ok(format_dgeq_date(&s).unwrap_or(s))
 }
 
-/// Internal function to format DGEQ dates (YY-M-D or YY-M-D HH:MM:SS) to PostgreSQL ISO format
-fn format_dgeq_date_internal(date_str: &str) -> Option<String> {
+/// Convert DGEQ date format (YY-M-D or YY-M-D HH:MM:SS) to PostgreSQL ISO format (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)
+pub fn format_dgeq_date(date_str: &str) -> Option<String> {
     if date_str.is_empty() {
         return None;
     }
@@ -307,52 +307,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_format_dgeq_date_internal() {
-        // Test 2-digit year < 50 (assumed to be 2000+) - date only
-        assert_eq!(
-            format_dgeq_date_internal("23-1-15"),
-            Some("2023-01-15".to_string())
-        );
-        assert_eq!(
-            format_dgeq_date_internal("00-3-16"),
-            Some("2000-03-16".to_string())
-        );
-
-        // Test 2-digit year >= 50 (assumed to be 1900+) - date only
-        assert_eq!(
-            format_dgeq_date_internal("97-8-16"),
-            Some("1997-08-16".to_string())
-        );
-        assert_eq!(
-            format_dgeq_date_internal("50-1-1"),
-            Some("1950-01-01".to_string())
-        );
-
-        // Test edge case: year 49 vs 50
-        assert_eq!(
-            format_dgeq_date_internal("49-12-31"),
-            Some("2049-12-31".to_string())
-        );
-
-        // Test with time component
-        assert_eq!(
-            format_dgeq_date_internal("23-1-15 10:30:00"),
-            Some("2023-01-15 10:30:00".to_string())
-        );
-
-        // Test 4-digit year (should pass through)
-        assert_eq!(
-            format_dgeq_date_internal("2023-12-31"),
-            Some("2023-12-31".to_string())
-        );
-
-        // Test empty string
-        assert_eq!(format_dgeq_date_internal(""), None);
-
-        // Test malformed date
-        assert_eq!(
-            format_dgeq_date_internal("invalid-date"),
-            Some("invalid-date".to_string())
-        );
+    fn test_format_dgeq_date() {
+        // (case, DGEQ date, expected)
+        let cases = [
+            ("year under 50, in the 2000s", "23-1-15", Some("2023-01-15")),
+            ("year 00", "00-1-15", Some("2000-01-15")),
+            ("month and day padded", "00-3-16", Some("2000-03-16")),
+            ("year from 50, in the 1900s", "97-8-16", Some("1997-08-16")),
+            ("year 50", "50-1-1", Some("1950-01-01")),
+            ("year 49", "49-12-31", Some("2049-12-31")),
+            (
+                "with a time",
+                "23-1-15 10:30:00",
+                Some("2023-01-15 10:30:00"),
+            ),
+            (
+                "year 00, with a time",
+                "00-1-15 10:30:00",
+                Some("2000-01-15 10:30:00"),
+            ),
+            (
+                "year from 50, with a time",
+                "96-1-1 00:00:00",
+                Some("1996-01-01 00:00:00"),
+            ),
+            ("year of four digits", "2023-12-31", Some("2023-12-31")),
+            (
+                "year of four digits, with a time",
+                "2023-12-31 23:59:59",
+                Some("2023-12-31 23:59:59"),
+            ),
+            ("empty", "", None),
+            ("not a date, as it is", "invalid-date", Some("invalid-date")),
+        ];
+        for (label, date, expected) in cases {
+            assert_eq!(
+                format_dgeq_date(date),
+                expected.map(str::to_string),
+                "{label}"
+            );
+        }
     }
 }

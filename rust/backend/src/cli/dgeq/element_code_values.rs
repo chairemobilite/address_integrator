@@ -1,9 +1,7 @@
 use anyhow::Result;
-use shared::types::dgeq::ElementCodeValueDbRecord;
+use shared::types::dgeq::{format_dgeq_date, ElementCodeValueDbRecord};
 use sqlx::query_builder::Separated;
 use sqlx::Postgres;
-
-use crate::cli::dgeq::format_dgeq_date;
 
 use super::table_import::DgeqCsvTable;
 
