@@ -37,6 +37,7 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 mod homonyms;
 mod ignored;
 mod osm;
+mod osm_status;
 mod pr;
 mod rqa;
 mod sequence;
@@ -46,13 +47,12 @@ use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street}
 pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
-    accepted_cities, closest_street_names, in_buildings_with_entrance, is_forced,
-    missing_osm_units, osm_addresses, osm_match, osm_tag_differences,
-    unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex, OsmMatch,
-    CHECK_POSTCODES, MAX_OTHER_SECTION_DISTANCE_M, MAX_UNMOVED_OSM_DISTANCE_M,
-    UNMOVED_OSM_WARNING_DISTANCE_M,
+    accepted_cities, closest_street_names, in_buildings_with_entrance, missing_osm_units,
+    osm_addresses, osm_match, unit_list_with_address_without_unit, with_distance, OsmDistance,
+    OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
+use osm_status::{compare_with_osm, OsmComparison};
 use pr::{address_label, expand_ranges, pr_suffix_addresses, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
 use rqa::RqaSuffix;
@@ -1229,13 +1229,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .and_then(|d| d.accepted_osm_id.as_ref())
                 .and_then(|id| found?.iter().find(|osm| &osm.osm_id == id))
                 .map(|osm| with_distance(osm, point));
-            let in_osm = street_complete
-                .then(|| {
-                    accepted
-                        .map(OsmMatch::Found)
-                        .or_else(|| osm_match(found, point))
-                })
-                .flatten();
             // A civic number of an expanded range with one of its civic numbers on the point: the property
             // registry has a single point for the range, the others being split on their own points in OSM
             let range_on_point = address.expanded_range().is_some_and(|range| {
@@ -1256,66 +1249,34 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             } else {
                 MAX_OSM_DISTANCE_M
             };
-            let on_point = |(_, distance): OsmDistance| {
-                accepted.is_some() || range_on_point || distance <= tolerance
-            };
-            // Not accepted on another section: its OSM street has another discriminator in its
-            // `official_name`, to check before adding the address again
             let base = base_keys.get(&key).unwrap_or(&key);
-            let on_other_section = || {
-                let on_base = osm.by_base_key.get(&(base.clone(), address.civic));
-                osm_match(on_base.filter(|_| suffix.is_none()), point)
-                    .map(|other| other.closest())
-                    .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M)
-            };
             let codes = postal_codes
                 .get(&(key.clone(), address.civic))
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             let cities = accepted_cities(&municipality_name, codes, &postal_names);
-            // Ids of the OSM points with the address, without entrance: to correct in OSM
-            let mut duplicate_ids: Vec<&String> = Vec::new();
-            let (osm_status, in_osm) = match in_osm {
-                _ if !street_complete => ("rue_a_valider", None),
-                Some(OsmMatch::Duplicates(duplicates)) => {
-                    duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
-                    ("doublon_osm", None)
-                }
-                Some(OsmMatch::Found(found))
-                    if on_point(found)
-                        && units_missing_in_osm.is_empty()
-                        && !without_unit_missing_in_osm
-                        && found.0.street_in_other_case.is_none()
-                        && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
-                            .is_empty() =>
-                {
-                    ("presente", Some(found))
-                }
-                Some(OsmMatch::Found(found)) if on_point(found) => ("a_completer", Some(found)),
-                Some(OsmMatch::Found(found)) => ("a_corriger", Some(found)),
-                None => match on_other_section() {
-                    Some(other) => ("autre_section", Some(other)),
-                    None => {
-                        not_in_osm.push((features.len(), point));
-                        ("absente", None)
-                    }
-                },
-            };
-            let differences = in_osm
-                .map(|(osm, _)| osm_tag_differences(osm, codes, &cities, CHECK_POSTCODES))
-                .unwrap_or_default();
-            // The OSM address when the combined address is on its point, not when it is to correct
-            let on_osm_point = in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
-            // Its OSM address far from its RQA point not moved on its door: to check
-            let osm_to_check = on_rqa_point
-                && on_osm_point
-                    .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
-            // Its OSM address which differs from it, or to check, accepted as it is by hand, while unchanged in
-            // OSM: in OSM whatever its differences
-            let forced = (osm_status != "presente" || osm_to_check)
-                && in_osm.is_some_and(|(osm, _)| {
-                    is_forced(osm, decision.and_then(|d| d.forced_osm.as_ref()))
-                });
+            let osm_status = compare_with_osm(&OsmComparison {
+                point,
+                street_complete,
+                found,
+                accepted,
+                on_any_section: osm
+                    .by_base_key
+                    .get(&(base.clone(), address.civic))
+                    .filter(|_| suffix.is_none()),
+                tolerance,
+                range_on_point,
+                units_missing: !units_missing_in_osm.is_empty() || without_unit_missing_in_osm,
+                on_rqa_point,
+                forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
+                postal_codes: codes,
+                cities: &cities,
+            });
+            if osm_status.status == "absente" {
+                not_in_osm.push((features.len(), point));
+            }
+            let in_osm = osm_status.address;
+            let on_osm_point = osm_status.on_point();
             // The decision on a RQA address accepted without property registry address is on its RQA address
             let rqa_decision = address
                 .rqa_id
@@ -1342,16 +1303,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "identifiant_unique_adresse": address.rqa_id,
                     "dgeq": in_dgeq,
                     "logements": address.has_flats,
-                    "osm": if forced { "presente" } else { osm_status },
-                    "osm_force": forced.then_some(osm_status),
-                    "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
-                    "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
-                    "osm_entree": in_osm.map(|(osm, _)| osm.entrance),
-                    "osm_doublons": (!duplicate_ids.is_empty()).then_some(duplicate_ids),
-                    "distance_osm_m": in_osm.map(|(_, distance)| (distance * 10.0).round() / 10.0),
                     "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
-                    "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
-                    "osm_code_postal": differences.other_postcode,
                     "villes": cities,
                     "odonyme_pr": address.street_name,
                     "decision": decision.and_then(|d| d.action),
@@ -1361,14 +1313,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "osm_accepte": decision.and_then(|d| d.accepted_osm_id.as_ref()),
                     "rqa_accepte": decision.and_then(|d| d.accepted_rqa_id.as_ref()),
                     "rqa_autre_terrain": wrong_lot == Some(WrongLot::Rqa),
-                    "osm_ville": differences.other_city.as_ref().map(|other| other.city),
-                    "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                     // Not a civic number of a range, nor an address with a civic suffix, on its OSM address: the
                     // point moved would be the one of the unit, of every civic number or civic suffix of the unit
                     "deplacable": (address.expanded_range().is_none() && !address.is_pr_suffix_address())
                         || on_osm_point.is_none(),
                     "deplacee": address.moved,
-                    "osm_a_verifier": osm_to_check && !forced,
                     "osm_lon": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lon),
                     "osm_lat": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lat),
                 },
@@ -1390,7 +1339,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .filter(|_| without_unit_missing_in_osm)
                 .zip(found)
                 .map(|((osm, _), found)| unit_list_with_address_without_unit(&osm.osm_id, found)));
-            feature["properties"]["osm_nom_rue_different"] = street_in_other_case(in_osm);
+            osm_status.set_properties(&mut feature);
             features.push(feature);
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {
@@ -1446,45 +1395,26 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 let found = osm
                     .by_suffix
                     .get(&(key.clone(), address.civic, suffix.clone()));
-                let mut duplicate_ids: Vec<&String> = Vec::new();
-                let (osm_status, in_osm) = match osm_match(found, point) {
-                    _ if !street_complete => ("rue_a_valider", None),
-                    Some(OsmMatch::Duplicates(duplicates)) => {
-                        duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
-                        ("doublon_osm", None)
-                    }
-                    Some(OsmMatch::Found(found)) if found.1 > tolerance => {
-                        ("a_corriger", Some(found))
-                    }
-                    Some(OsmMatch::Found(found))
-                        if found.0.street_in_other_case.is_none()
-                            && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
-                                .is_empty() =>
-                    {
-                        ("presente", Some(found))
-                    }
-                    Some(OsmMatch::Found(found)) => ("a_completer", Some(found)),
-                    None => {
-                        not_in_osm.push((features.len(), point));
-                        ("absente", None)
-                    }
-                };
-                let differences = in_osm
-                    .map(|(osm, _)| osm_tag_differences(osm, codes, &cities, CHECK_POSTCODES))
-                    .unwrap_or_default();
-                // The OSM address when the address is on its point; an address on its own RQA point or moved by hand
-                // is then on the map at its OSM point
-                let on_osm_point =
-                    in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
-                // Its OSM address far from its RQA point not moved on its door: to check
-                let osm_to_check = on_rqa_point
-                    && on_osm_point
-                        .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
-                // Its OSM address which differs from it, or to check, accepted as it is by hand, while unchanged in
-                // OSM: in OSM whatever its differences
-                let forced = (osm_status != "presente" || osm_to_check)
-                    && in_osm.is_some_and(|(osm, _)| is_forced(osm, forced_osm.as_ref()));
-                let suffix_point = match on_osm_point {
+                let osm_status = compare_with_osm(&OsmComparison {
+                    point,
+                    street_complete,
+                    found,
+                    accepted: None,
+                    on_any_section: None,
+                    tolerance,
+                    range_on_point: false,
+                    units_missing: false,
+                    on_rqa_point,
+                    forced_osm: forced_osm.as_ref(),
+                    postal_codes: codes,
+                    cities: &cities,
+                });
+                if osm_status.status == "absente" {
+                    not_in_osm.push((features.len(), point));
+                }
+                let in_osm = osm_status.address;
+                // An address on its own RQA point or moved by hand is on the map at its OSM point, when on it
+                let suffix_point = match osm_status.on_point() {
                     Some((osm, _)) if own_point.is_some() || moved.is_some() => [osm.lon, osm.lat],
                     _ => [point.0, point.1],
                 };
@@ -1501,24 +1431,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "id_provinc": address.id_provinc,
                         "dgeq": in_dgeq,
                         "logements": address.has_flats,
-                        "osm": if forced { "presente" } else { osm_status },
-                        "osm_force": forced.then_some(osm_status),
-                        "osm_id": in_osm.map(|(osm, _)| &osm.osm_id),
-                        "osm_type": in_osm.map(|(osm, _)| &osm.element_type),
-                        "osm_entree": in_osm.map(|(osm, _)| osm.entrance),
-                        "osm_doublons": (!duplicate_ids.is_empty()).then_some(duplicate_ids),
-                        "distance_osm_m": in_osm.map(|(_, distance)| (distance * 10.0).round() / 10.0),
                         "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
-                        "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
-                        "osm_code_postal": differences.other_postcode,
                         "villes": cities,
-                        "osm_ville": differences.other_city.as_ref().map(|other| other.city),
-                        "osm_ville_corrigee": differences.other_city.as_ref().and_then(|other| other.typo_of),
                         "identifiant_unique_adresse": id,
                         // Moved by hand, it has its own point, apart from the one of the unit
                         "deplacable": true,
                         "deplacee": moved.is_some(),
-                        "osm_a_verifier": osm_to_check && !forced,
                         "osm_lon": in_osm.map(|(osm, _)| osm.lon),
                         "osm_lat": in_osm.map(|(osm, _)| osm.lat),
                     },
@@ -1532,7 +1450,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                     .map(|_| &units_missing_in_osm)
                     .filter(|units| !units.is_empty()));
-                feature["properties"]["osm_nom_rue_different"] = street_in_other_case(in_osm);
+                osm_status.set_properties(&mut feature);
                 features.push(feature);
             }
         }
@@ -1579,14 +1497,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
     }
     set_rqa_candidates(&mut features).await?;
     Ok(features)
-}
-
-/// `addr:street` of the OSM address of a combined address and name of the closest OSM street with this name in
-/// another case, when it is closer than the streets with exactly its `addr:street` (see
-/// `OsmAddress::street_in_other_case`): `{ "addr_street": ..., "rue": ... }`, null otherwise
-fn street_in_other_case(in_osm: Option<OsmDistance>) -> Value {
-    let names = in_osm.and_then(|(osm, _)| osm.street_in_other_case.as_ref());
-    json!(names.map(|(addr_street, street)| json!({ "addr_street": addr_street, "rue": street })))
 }
 
 /// Features of the current RQA addresses of the municipality in the bounds without property registry address with
