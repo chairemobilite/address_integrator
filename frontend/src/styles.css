@@ -560,9 +560,15 @@ body,
         visibility: hidden;
     }
 
-    .municipality-report,
-    .municipality-report * {
+    /* As specific as the rule hiding the page, to show the report */
+    body .municipality-report,
+    body .municipality-report * {
         visibility: visible;
+    }
+
+    /* The report is placed on the page instead of on the map panel, which would cut it to its height */
+    .map-panel:has(.municipality-report) {
+        position: static;
     }
 
     .municipality-report {
