@@ -69,11 +69,12 @@ pub fn source_version_sql(source: &str, id: &str) -> String {
 
 /// SQL of whether the decision of the table alias `d` is on an address whose source changed since (or with no saved
 /// version), to validate again: a postponed address, a RQA address accepted without property registry address or
-/// one whose point was moved by hand; false without decision
+/// one whose point was moved by hand; false without decision. The current version of the source is read for these
+/// decisions only: for a property registry address, it is a lookup in the property registry, which can be remote.
 pub fn revalidate_sql(d: &str) -> String {
     format!(
-        "COALESCE(({d}.action IN ('postpone', 'accept_without_pr') OR {d}.moved_geog IS NOT NULL) \
-         AND {d}.source_version IS DISTINCT FROM {}, false)",
+        "CASE WHEN {d}.action IN ('postpone', 'accept_without_pr') OR {d}.moved_geog IS NOT NULL \
+         THEN {d}.source_version IS DISTINCT FROM {} ELSE false END",
         source_version_sql(&format!("{d}.source"), &format!("{d}.source_id"))
     )
 }
