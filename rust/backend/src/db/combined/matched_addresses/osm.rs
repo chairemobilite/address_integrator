@@ -409,7 +409,7 @@ fn city_key(city: &str) -> String {
 ///
 /// * `postal_codes` - Postal codes, with a space
 ///
-/// Returns the names by postal code, with a space.
+/// Returns the names by postal code, with a space, in alphabetical order.
 pub(in crate::db::combined) async fn postal_city_names(
     postal_codes: &[&String],
 ) -> Result<HashMap<String, Vec<String>>> {
@@ -419,7 +419,8 @@ pub(in crate::db::combined) async fn postal_city_names(
         .collect();
     let rows = sqlx::query(&format!(
         "SELECT DISTINCT postal_code, municipality_name_postal AS name FROM {} \
-         WHERE postal_code IN (SELECT unnest($1::text[])) AND municipality_name_postal IS NOT NULL",
+         WHERE postal_code IN (SELECT unnest($1::text[])) AND municipality_name_postal IS NOT NULL \
+         ORDER BY postal_code, name",
         get_full_postal_codes_table()
     ))
     .bind(&codes)
