@@ -18,7 +18,10 @@ type Props = {
     onError: (message: string) => void;
 };
 
-/** Number of a count cell, to align the counts of a table to the right */
+/**
+ * Number of a count cell, to align the counts of a table to the right, with the header of a column holding only
+ * counts
+ */
 const COUNT = /^\d+$/;
 
 /**
@@ -34,8 +37,17 @@ const Table = ({ table }: { table: ReportTable }): React.JSX.Element => (
             <table>
                 <thead>
                     <tr>
-                        {table.columns.map((column) => (
-                            <th key={column}>{column}</th>
+                        {table.columns.map((column, index) => (
+                            <th
+                                key={column}
+                                className={
+                                    table.rows.every((row) => COUNT.test(row[index]))
+                                        ? 'report-count'
+                                        : undefined
+                                }
+                            >
+                                {column}
+                            </th>
                         ))}
                     </tr>
                 </thead>
