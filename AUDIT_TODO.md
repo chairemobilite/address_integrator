@@ -98,9 +98,6 @@ distinctes (`quebec_odonyms` et `rqrr`).
   pas de contrôle `exhaustive-deps`.
 - Logique métier sous `cli/`: `api/street_validation.rs` et `db/openstreetmap/addresses_replace.rs`
   importent depuis `cli::`, dont des `save_*` qui écrivent dans le terminal.
-- `matched_features` (`db/combined/matched_addresses/mod.rs`) fait 522 lignes, avec 9 niveaux
-  d'imbrication et 14 `await`. Ses tests unitaires ne couvrent que `match_address` et
-  `RangeSummary::add`.
 - Pool de connexions (`db/mod.rs`):
     - en `TEST_MODE`, chacun des 145 appels à `get_shared_pool` crée un pool neuf;
     - le mot de passe n'est pas encodé dans l'URL de connexion;
@@ -151,3 +148,66 @@ distinctes (`quebec_odonyms` et `rqrr`).
   configuration et du pool. Le reste (CLI d'import, mappers, analyse des noms de rue, la plupart des
   composants React) est échantillonné.
 - Performances non remesurées: la section 5.3 reste la référence.
+
+---
+
+## 7. Audit de maintenabilité de novembre 2026
+
+Méthode, en plus de celle de la section 5: fonctions publiques et types partagés nommés seulement
+dans des tests, fonctions de plus de 60 lignes des plus gros fichiers avec leur niveau
+d'imbrication, et pour chaque changement de l'appariement, comparaison des réponses de
+l'`api-server` avant et après (toutes les adresses de municipalités validées, leur rapport et
+leurs adresses à valider).
+
+### 7.1 Appariement des adresses
+
+- `matched_features` (`db/combined/matched_addresses/mod.rs`) fait 964 lignes, avec 11 niveaux
+  d'imbrication et 17 `await`: une seule boucle par municipalité, qui prépare ses index puis
+  parcourt les adresses. Ses tests unitaires ne couvrent que `match_address` et
+  `RangeSummary::add`.
+- Les propriétés d'une adresse sont écrites avec `json!`, sans type: la macro a une limite de
+  clés, donc des propriétés sont ajoutées après coup, et `to_validate.rs`,
+  `municipality_report/addresses.rs` et `cli/osm_unit_lists.rs` les relisent par leur nom. Une
+  struct sérialisée donnerait un contrat vérifié à la compilation, à reprendre dans le type
+  `MatchedAddress` du frontend, écrit à la main.
+- Ordre proposé: la struct des propriétés d'abord, puis le contexte d'une municipalité dans une
+  struct et une fonction par adresse.
+- À décider: les unités d'une adresse avec suffixe civique (796A) absentes d'OSM sont listées
+  (`osm_unites_manquantes`) sans que son statut passe à `a_completer`, contrairement à une adresse
+  sans suffixe (`units_missing` dans les deux appels de `compare_with_osm`).
+
+### 7.2 Code sans appelant en production
+
+- Fonctions appelées seulement par des tests d'intégration: `validate_address_string`,
+  `process_addresses_file`, `fetch_osm_streets_by_municipality_code`, `get_municipality_by_id` et
+  `get_validations_by_old_normalized_by_municipality`. Les retirer demande de réécrire ces tests.
+- `UniqueAddress::new_with_postal` ne sert qu'à construire des données de test, dans deux
+  fichiers.
+- `rust/docs/rust-patterns-guide.md`: ses exemples utilisent `OsmId`, un type retiré.
+- À vérifier: les validateurs en terminal (`street-validator`, `address-validator`) servent-ils
+  encore depuis l'interface web? Sinon, leurs menus et leur affichage (`cli/street_validation`,
+  `cli/address_validation`) sont le plus gros retrait possible, une fois déplacé ce que l'API en
+  importe (section 6.1).
+
+Gardés volontairement: les types exportés du frontend que seul leur fichier nomme (`UrlView`,
+`BaseMapLayer`, etc.) sont dans la signature de fonctions exportées.
+
+### 7.3 Tests
+
+- Suite d'intégration: `ignored_addresses_integration_tests` et
+  `osm_street_links_integration_tests` sont restés bloqués une fois chacun, sans activité ni
+  requête en cours, pendant un lancement de toute la suite. Chacun passe seul, et les lancements
+  suivants de la suite ont passé. Cause non trouvée.
+- L'ordre des noms de `postal_city_names` n'a pas de test: sur la base de test, PostgreSQL trie
+  les lignes sans `ORDER BY`.
+
+### 7.4 Frontend
+
+- `MatchedAddressAttributes` et `CombinedStreets` sont chacun un seul composant de plusieurs
+  centaines de lignes, le second avec une dizaine d'états et autant de requêtes.
+- `App.tsx` porte une vingtaine de `useState`.
+
+### 7.5 Non couvert
+
+- Pas relu: les CLI d'import, la validation des rues en terminal, les migrations Knex.
+- Performances non remesurées.
