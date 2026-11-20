@@ -7,7 +7,6 @@ pub mod database_types;
 pub mod dgeq;
 mod geojson_point;
 pub mod openstreetmap_addresses;
-pub mod openstreetmap_ids;
 pub mod openstreetmap_streets;
 pub mod parsed_street;
 pub mod quebec_odonyms;
@@ -29,6 +28,3 @@ pub use quebec_odonyms::*;
 pub use rqa::*;
 pub use stat_can_oda::*;
 pub use survey_address_matcher::*;
-
-// Re-export types from openstreetmap_ids
-pub use openstreetmap_ids::{OsmElementType, OsmId};
