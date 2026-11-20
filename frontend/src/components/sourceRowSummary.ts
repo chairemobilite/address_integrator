@@ -4,7 +4,7 @@ import type { SourceRow } from './MatchedAddressAttributes.js';
  * Abbreviation of the source of a row, shown next to its summary like the sources of the street names, in the
  * order of the source groups
  */
-export const SOURCE_ABBREVIATIONS: Record<SourceRow['source'], string> = {
+const SOURCE_ABBREVIATIONS: Record<SourceRow['source'], string> = {
     combined: 'Combinée',
     pr: 'PR point',
     pr_address: 'PR adresse',
@@ -123,7 +123,7 @@ const prAddressSummary = (row: SourceRow, street: string): string => {
  * @param row Row of a source of the address
  * @returns The units, undefined for a row which is not an address (combined street, property registry unit)
  */
-export const sourceRowUnits = (row: SourceRow): string[] | undefined =>
+const sourceRowUnits = (row: SourceRow): string[] | undefined =>
     row.source === 'pr_address'
         ? prAddressUnits(row)
         : ADDRESS_COLUMNS[row.source] && [

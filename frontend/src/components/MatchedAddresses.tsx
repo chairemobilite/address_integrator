@@ -40,7 +40,7 @@ const UNMATCHED_POINT_RADIUS: ExpressionSpecification = [
 ];
 
 /** Minimum zoom of the matched addresses, same as `MIN_MATCHED_ADDRESSES_ZOOM` in the api-server */
-export const MIN_MATCHED_ADDRESSES_ZOOM = 12;
+const MIN_MATCHED_ADDRESSES_ZOOM = 12;
 
 /** Minimum zoom of the OSM addresses and of the combined addresses already in OSM on their point (`presente`):
  * below, only the addresses to add or correct are shown */

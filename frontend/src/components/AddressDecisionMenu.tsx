@@ -26,7 +26,7 @@ export type DecidedAddress =
     | { source: 'rqa'; identifiant_unique_adresse: string };
 
 /** Labels of the decisions */
-export const ADDRESS_ACTIONS: Record<AddressAction, string> = {
+const ADDRESS_ACTIONS: Record<AddressAction, string> = {
     ignore: 'Ignorer',
     postpone:
         'Reporter (à revalider plus tard : en construction, pas encore dans les données officielles)',

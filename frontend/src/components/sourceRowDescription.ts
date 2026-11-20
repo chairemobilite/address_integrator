@@ -5,7 +5,7 @@ import type { SourceRow } from './MatchedAddressAttributes.js';
  * Descriptions of the categories of the RQA addresses (`categorie`), derived from the use code of the assessment roll
  * with the classification of the MAMH (Guide d'utilisation du RQA, MRNF, references/rqa/Guide_d_utilisation_RQA.pdf)
  */
-export const RQA_CATEGORIES: Record<string, string> = {
+const RQA_CATEGORIES: Record<string, string> = {
     AGRI: 'Agricole',
     COMM: 'Commercial',
     EXMI: 'Exploitation minière et services connexes',
