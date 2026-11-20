@@ -263,8 +263,9 @@ const DIFFERENT_OSM_STATUSES: OsmAddressStatus['osm'][] = [
 /**
  * Decisions on the OSM address of a combined address, offered or saved. Farther than the tolerance of its point, it
  * can be accepted (see `AddressAction::AcceptOsmButUpdatePr`): it can be the right point, the property registry
- * point being then wrong. Whatever its difference with the combined address (see `DIFFERENT_OSM_STATUSES`), it can
- * be accepted as it is (see `AddressAction::ForceOsm`). The OSM address of an address with a civic suffix of the RQA
+ * point being then wrong. Whatever its difference with the combined address (see `DIFFERENT_OSM_STATUSES`), or when
+ * it is to check, far from the RQA point of the address (`osm_a_verifier`), it can be accepted as it is (see
+ * `AddressAction::ForceOsm`). The OSM address of an address with a civic suffix of the RQA
  * (`identifiant_unique_adresse` of a property registry unit) can only be accepted as it is: the point of its unit is
  * the one of its civic number, not to correct for the civic suffix.
  * @param address Address of the address validation
@@ -279,9 +280,11 @@ const osmActions = (address: MatchedAddress): AddressAction[] => {
         !address.identifiant_unique_adresse &&
         address.decision !== 'keep' &&
         (status === 'a_corriger' || address.decision === 'accept_osm_but_update_pr');
+    // In OSM and to check, or checked: accepted as it is by hand
+    const toCheck = address.osm_a_verifier || address.osm_force === 'presente';
     return [
         ...(updatePr ? (['accept_osm_but_update_pr'] as const) : []),
-        ...(DIFFERENT_OSM_STATUSES.includes(status) ? (['force_osm'] as const) : []),
+        ...(DIFFERENT_OSM_STATUSES.includes(status) || toCheck ? (['force_osm'] as const) : []),
     ];
 };
 
@@ -341,6 +344,7 @@ const MatchedAddressAttributes = ({
                 | 'raison_signalement_mamh'
                 | 'osm'
                 | 'osm_force'
+                | 'osm_a_verifier'
             >
         >
     ) => void;
@@ -416,6 +420,8 @@ const MatchedAddressAttributes = ({
                         ...(forced !== !!combinedAddress.osm_force && {
                             osm: forced ? 'presente' : (combinedAddress.osm_force ?? undefined),
                             osm_force: forced ? combinedAddress.osm : null,
+                            // In OSM and far from its RQA point: checked once accepted, to check again otherwise
+                            osm_a_verifier: !forced && combinedAddress.osm_force === 'presente',
                         }),
                     });
                 }}

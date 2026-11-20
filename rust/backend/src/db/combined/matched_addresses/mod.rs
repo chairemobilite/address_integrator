@@ -1305,9 +1305,13 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .unwrap_or_default();
             // The OSM address when the combined address is on its point, not when it is to correct
             let on_osm_point = in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
-            // Its OSM address which differs from it accepted as it is by hand, while unchanged in OSM: in OSM
-            // whatever its differences
-            let forced = osm_status != "presente"
+            // Its OSM address far from its RQA point not moved on its door: to check
+            let osm_to_check = on_rqa_point
+                && on_osm_point
+                    .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
+            // Its OSM address which differs from it, or to check, accepted as it is by hand, while unchanged in
+            // OSM: in OSM whatever its differences
+            let forced = (osm_status != "presente" || osm_to_check)
                 && in_osm.is_some_and(|(osm, _)| {
                     is_forced(osm, decision.and_then(|d| d.forced_osm.as_ref()))
                 });
@@ -1363,10 +1367,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "deplacable": (address.expanded_range().is_none() && !address.is_pr_suffix_address())
                         || on_osm_point.is_none(),
                     "deplacee": address.moved,
-                    "osm_a_verifier": on_rqa_point
-                        && on_osm_point.is_some_and(|(_, distance)| {
-                            distance > UNMOVED_OSM_WARNING_DISTANCE_M
-                        }),
+                    "osm_a_verifier": osm_to_check && !forced,
                     "osm_lon": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lon),
                     "osm_lat": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lat),
                 },
@@ -1472,9 +1473,13 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 // is then on the map at its OSM point
                 let on_osm_point =
                     in_osm.filter(|_| matches!(osm_status, "presente" | "a_completer"));
-                // Its OSM address which differs from it accepted as it is by hand, while unchanged in OSM: in OSM
-                // whatever its differences
-                let forced = osm_status != "presente"
+                // Its OSM address far from its RQA point not moved on its door: to check
+                let osm_to_check = on_rqa_point
+                    && on_osm_point
+                        .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
+                // Its OSM address which differs from it, or to check, accepted as it is by hand, while unchanged in
+                // OSM: in OSM whatever its differences
+                let forced = (osm_status != "presente" || osm_to_check)
                     && in_osm.is_some_and(|(osm, _)| is_forced(osm, forced_osm.as_ref()));
                 let suffix_point = match on_osm_point {
                     Some((osm, _)) if own_point.is_some() || moved.is_some() => [osm.lon, osm.lat],
@@ -1510,10 +1515,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         // Moved by hand, it has its own point, apart from the one of the unit
                         "deplacable": true,
                         "deplacee": moved.is_some(),
-                        "osm_a_verifier": on_rqa_point
-                            && on_osm_point.is_some_and(|(_, distance)| {
-                                distance > UNMOVED_OSM_WARNING_DISTANCE_M
-                            }),
+                        "osm_a_verifier": osm_to_check && !forced,
                         "osm_lon": in_osm.map(|(osm, _)| osm.lon),
                         "osm_lat": in_osm.map(|(osm, _)| osm.lat),
                     },
