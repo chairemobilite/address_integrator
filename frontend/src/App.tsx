@@ -16,6 +16,7 @@ import CombinedStreets from './components/CombinedStreets.js';
 import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
+import MunicipalityReport from './components/MunicipalityReport.js';
 import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
@@ -280,6 +281,8 @@ const App = (): JSX.Element => {
         addMunicipality(clicked);
     };
 
+    // Municipality whose report is shown in place of the map
+    const [reportOf, setReportOf] = React.useState<Municipality>();
     return (
         <WaSplitPanel
             className="app"
@@ -315,6 +318,18 @@ const App = (): JSX.Element => {
                             >
                                 {m.name} ({m.code_int})
                             </WaTag>
+                        ))}
+                    </div>
+                    <div className="municipality-reports">
+                        {municipalities.map((m) => (
+                            <WaButton
+                                key={m.code_int}
+                                size="s"
+                                appearance="outlined"
+                                onClick={() => setReportOf(m)}
+                            >
+                                Rapport de {m.name}
+                            </WaButton>
                         ))}
                     </div>
                     <BilingualTerritories
@@ -394,6 +409,15 @@ const App = (): JSX.Element => {
                 onWaReposition={onStreetsPanelReposition}
             >
                 <main slot="start" className="map-panel">
+                    {/* Over the map, which keeps its view */}
+                    {reportOf && (
+                        <MunicipalityReport
+                            municipalityCode={reportOf.code_int}
+                            municipalityName={reportOf.name}
+                            onClose={() => setReportOf(undefined)}
+                            onError={setError}
+                        />
+                    )}
                     <MunicipalityMap
                         municipalityCodes={municipalities.map((m) => m.code_int)}
                         boundaries={Object.values(boundaries)}
