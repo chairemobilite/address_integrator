@@ -33,13 +33,13 @@ export type OsmAddressStatus = {
     code_postal?: string | null;
     /** Address tags missing on the OSM address, e.g. `addr:postcode` */
     osm_tags_manquants?: string[] | null;
-    /** Units of the combined address which no OSM address of its civic number on its street has in `addr:unit` */
+    /** Units of the combined address which no OSM address of its civic number on its street has in `addr:flats` */
     osm_unites_manquantes?: string[] | null;
     /** Units of the combined address, comma separated */
     unites?: string | null;
     /** With units: the address without unit is an address too, the RQA having it */
     sans_unite?: boolean | null;
-    /** When no OSM address of its civic number is without unit while `sans_unite`: the `addr:unit` of its OSM
+    /** When no OSM address of its civic number is without unit while `sans_unite`: the `addr:flats` of its OSM
      * address with an empty first element for the address without unit (`;1;2`) */
     osm_unites_avec_sans_unite?: string | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
@@ -128,7 +128,7 @@ const cityText = (
 };
 
 /**
- * Text of the units missing in OSM: their list as the value of `addr:unit`, or their number when the list is too
+ * Text of the units missing in OSM: their list as the value of `addr:flats`, or their number when the list is too
  * long for one tag (see `tagValueLists`). When OSM has none of the units, the list is the one to add to the OSM
  * address, with the address without unit (see `unitListElements`).
  * @param status OSM status of the address
@@ -146,12 +146,12 @@ const missingUnitsText = ({
         return undefined;
     }
     return lists.length === 1
-        ? `manque addr:unit ${lists[0]}`
-        : `manque ${units.length} unités dans addr:unit`;
+        ? `manque addr:flats ${lists[0]}`
+        : `manque ${units.length} unités dans addr:flats`;
 };
 
 /**
- * Text of the address without unit missing in OSM, its units being in OSM: the `addr:unit` to set on its OSM
+ * Text of the address without unit missing in OSM, its units being in OSM: the `addr:flats` to set on its OSM
  * address, when it fits in one tag
  * @param list `osm_unites_avec_sans_unite`
  * @returns The text, undefined when the address without unit is in OSM or is not an address
@@ -161,8 +161,8 @@ const missingAddressWithoutUnitText = (list: string | null | undefined): string 
         return undefined;
     }
     return list.length <= MAX_TAG_LENGTH
-        ? `manque l’adresse sans unité : addr:unit ${list}`
-        : 'manque l’adresse sans unité : « ; » au début de addr:unit';
+        ? `manque l’adresse sans unité : addr:flats ${list}`
+        : 'manque l’adresse sans unité : « ; » au début de addr:flats';
 };
 
 /**

@@ -117,7 +117,7 @@ describe('osmStatusText', () => {
                 distance_osm_m: 0,
                 osm_unites_manquantes: ['1', '2'],
             },
-            'À compléter (nœud node/14, à 0 m ; manque addr:unit 1;2)',
+            'À compléter (nœud node/14, à 0 m ; manque addr:flats 1;2)',
         ],
         [
             'every unit missing in OSM, with the address without unit',
@@ -131,7 +131,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_manquantes: ['1', '2'],
             },
-            'À compléter (nœud node/14, à 0 m ; manque addr:unit ;1;2)',
+            'À compléter (nœud node/14, à 0 m ; manque addr:flats ;1;2)',
         ],
         [
             'a unit missing in OSM, with the address without unit',
@@ -145,7 +145,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_manquantes: ['2'],
             },
-            'À compléter (nœud node/14, à 0 m ; manque addr:unit 2)',
+            'À compléter (nœud node/14, à 0 m ; manque addr:flats 2)',
         ],
         [
             'address without unit missing in OSM',
@@ -159,7 +159,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_avec_sans_unite: ';1;2',
             },
-            'À compléter (nœud node/14, à 0 m ; manque l’adresse sans unité : addr:unit ;1;2)',
+            'À compléter (nœud node/14, à 0 m ; manque l’adresse sans unité : addr:flats ;1;2)',
         ],
         [
             'address without unit missing in OSM, list too long for one tag',
@@ -172,7 +172,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_avec_sans_unite: `;${Array.from({ length: 100 }, (_, index) => `L${100 + index}`).join(';')}`,
             },
-            'À compléter (nœud node/14, à 0 m ; manque l’adresse sans unité : « ; » au début de addr:unit)',
+            'À compléter (nœud node/14, à 0 m ; manque l’adresse sans unité : « ; » au début de addr:flats)',
         ],
         [
             'units missing in OSM, too many for one tag',
@@ -184,7 +184,7 @@ describe('osmStatusText', () => {
                 distance_osm_m: 0,
                 osm_unites_manquantes: Array.from({ length: 100 }, (_, index) => `L${100 + index}`),
             },
-            'À compléter (nœud node/14, à 0 m ; manque 100 unités dans addr:unit)',
+            'À compléter (nœud node/14, à 0 m ; manque 100 unités dans addr:flats)',
         ],
         [
             'accepted as it is by hand',

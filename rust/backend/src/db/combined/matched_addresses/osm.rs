@@ -53,7 +53,7 @@ pub(super) struct OsmAddress {
     pub(super) element_type: String,
     /// Tagged `entrance` or `routing:entrance`: the address on a door of the building
     pub(super) entrance: bool,
-    /// `addr:unit`
+    /// One of the units of its `addr:flats` (see `element_units`)
     pub(super) unit: Option<String>,
     /// `addr:postcode`
     pub(super) postcode: Option<String>,
@@ -227,7 +227,7 @@ fn closest<'a>(addresses: impl Iterator<Item = OsmDistance<'a>>) -> OsmDistance<
 /// addresses without unit come first, the combined address being the one of the building, its units
 /// combined on it. An entrance with the address is kept and the other points ignored (a shop often has its
 /// address both on its entrance and on a separate point of interest), the entrance without unit first, else the
-/// one with the units of the building (`280` with `addr:unit=102;103;106` on the door); without entrance, several
+/// one with the units of the building (`280` with `addr:flats=102;103;106` on the door); without entrance, several
 /// points with the same unit are duplicates, otherwise the closest point is kept.
 ///
 /// * `found` - OSM addresses with the same street key and civic number
@@ -267,7 +267,7 @@ pub(super) fn osm_match(
 }
 
 /// Units of a combined address missing in OSM: those none of the OSM addresses with its civic number on its street
-/// has in its `addr:unit`, on one node per unit or in a list on a node (`1;2`, read as one address per unit, see
+/// has in its `addr:flats`, on one node per unit or in a list on a node (`1;2`, read as one address per unit, see
 /// `address_records`)
 ///
 /// * `units` - Units of the combined address
@@ -284,7 +284,7 @@ pub(super) fn missing_osm_units<'a>(
     units.iter().filter(|unit| !in_osm.contains(unit)).collect()
 }
 
-/// `addr:unit` of an OSM element with the address without unit added to its units: the empty first element of the
+/// `addr:flats` of an OSM element with the address without unit added to its units: the empty first element of the
 /// list (`;1;2`, read as an address without unit and one address per unit, see `address_records`)
 ///
 /// * `osm_id` - OSM element
@@ -732,7 +732,7 @@ mod tests {
             lat: 47.0,
             version: String::new(),
         };
-        // (case, units of the combined address, `addr:unit` of each OSM address, none without OSM address; expected)
+        // (case, units of the combined address, `addr:flats` of each OSM address, none without OSM address; expected)
         type Osm<'a> = Option<Vec<Option<&'a str>>>;
         let cases: Vec<(&str, Vec<&str>, Osm, Vec<&str>)> = vec![
             ("without units", vec![], Some(vec![None]), vec![]),
@@ -787,7 +787,7 @@ mod tests {
             lat: 47.0,
             version: String::new(),
         };
-        // (case, (OSM element, `addr:unit`) of each OSM address; expected for node/1)
+        // (case, (OSM element, `addr:flats`) of each OSM address; expected for node/1)
         type Osm<'a> = Vec<(&'a str, Option<&'a str>)>;
         let cases: Vec<(&str, Osm, &str)> = vec![
             ("one unit", vec![("node/1", Some("1"))], ";1"),

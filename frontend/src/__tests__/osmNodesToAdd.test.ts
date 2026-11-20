@@ -41,11 +41,11 @@ describe('osmNodesToAdd', () => {
     test.each<[string, GeoJsonProperties, Record<string, string> | undefined, string | undefined]>([
         ['to add as a node', {}, tags, undefined],
         ['civic suffix', { suffixe: 'A' }, { ...tags, 'addr:housenumber': '50A' }, undefined],
-        ['units', { unites: '1, 2, 3' }, { ...tags, 'addr:unit': '1;2;3' }, undefined],
+        ['units', { unites: '1, 2, 3' }, { ...tags, 'addr:flats': '1;2;3' }, undefined],
         [
             'units and the address without unit',
             { unites: '1, 2, 3', sans_unite: true },
-            { ...tags, 'addr:unit': ';1;2;3' },
+            { ...tags, 'addr:flats': ';1;2;3' },
             undefined,
         ],
         [
@@ -140,7 +140,7 @@ describe('osmNodesToAdd', () => {
             other: { suffixe: 'B' },
             first: { unites: '1' },
             expected: [
-                { 'addr:housenumber': '50', 'addr:unit': '1' },
+                { 'addr:housenumber': '50', 'addr:flats': '1' },
                 { 'addr:housenumber': '50B' },
             ],
         },
@@ -163,8 +163,8 @@ describe('osmNodesToAdd', () => {
         nodes.features.forEach((node, index) => {
             expect(node.properties).toMatchObject(expected[index]);
             // The units of a civic number are not on the node of the other one
-            expect(node.properties?.['addr:unit']).toBe(
-                (expected[index] as Record<string, string>)['addr:unit']
+            expect(node.properties?.['addr:flats']).toBe(
+                (expected[index] as Record<string, string>)['addr:flats']
             );
         });
         const [west, east] = nodes.features;

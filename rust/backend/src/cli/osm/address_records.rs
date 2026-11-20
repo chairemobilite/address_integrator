@@ -4,6 +4,35 @@ use geo_types::Point;
 use serde_json::Value;
 use shared::types::openstreetmap_addresses::DbOpenStreetMapAddressRecord;
 
+/// Largest number of units of a range of `addr:flats` (`1-48`) read as one unit each. Chosen by us, above the
+/// units of the largest buildings: a longer range is kept as a single value, probably not a range of units.
+const MAX_FLATS_RANGE: u32 = 2000;
+
+/// Units of an OSM element as a list separated by semicolons: those of its `addr:flats`, the tag of the units
+/// behind a door or in a building (<https://wiki.openstreetmap.org/wiki/Key:addr:flats>), its ranges of numbers
+/// being expanded (`;1-3;10` is `;1;2;3;10`, the leading semicolon being the address without unit). Its
+/// `addr:unit`, the tag of a single unit, is not read.
+///
+/// * `flats` - `addr:flats` of the element, empty without it
+pub(crate) fn element_units(flats: &str) -> String {
+    if flats.trim().is_empty() {
+        return String::new();
+    }
+    let range = |part: &str| -> Option<std::ops::RangeInclusive<u32>> {
+        let (start, end) = part.split_once('-')?;
+        let (start, end): (u32, u32) = (start.trim().parse().ok()?, end.trim().parse().ok()?);
+        (start < end && end - start < MAX_FLATS_RANGE).then_some(start..=end)
+    };
+    flats
+        .split(';')
+        .flat_map(|part| match range(part) {
+            Some(range) => range.map(|unit| unit.to_string()).collect(),
+            None => vec![part.trim().to_string()],
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 /// Utility function to parse housenumbers and units and determine how records should be created
 pub(crate) fn parse_housenumber_and_units(
     housenumber_str: &str,
@@ -196,6 +225,25 @@ pub(crate) fn create_address_record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_element_units() {
+        // (case, `addr:flats`; expected)
+        let cases = [
+            ("without units", "", ""),
+            ("single unit", "2", "2"),
+            ("list of flats", "1;2;A", "1;2;A"),
+            ("range", "97-99", "97;98;99"),
+            ("ranges and units", "3-5; 10 ;14", "3;4;5;10;14"),
+            ("address without unit", ";1-2", ";1;2"),
+            ("not a range of numbers", "A-1;2-B", "A-1;2-B"),
+            ("decreasing range", "5-3", "5-3"),
+            ("range too long", "1-5000", "1-5000"),
+        ];
+        for (label, flats, expected) in cases {
+            assert_eq!(element_units(flats), expected, "{label}");
+        }
+    }
 
     #[test]
     fn test_parse_housenumber_and_unit_combinations() {

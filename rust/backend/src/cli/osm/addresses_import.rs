@@ -10,7 +10,7 @@ use std::io::Write;
 
 use crate::cli::import_common::create_progress_bar;
 use crate::cli::osm::address_records::{
-    create_address_record, parse_housenumber_and_units, AddressElement,
+    create_address_record, element_units, parse_housenumber_and_units, AddressElement,
 };
 use crate::db::openstreetmap::connection::{get_addresses_table, get_schema};
 use crate::db::openstreetmap::municipality_polygon::points_in_municipality;
@@ -87,11 +87,9 @@ pub(crate) fn element_records(
         .get("addr:housenumber")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let unit_str = tags_obj
-        .get("addr:unit")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let (housenumbers, units, mismatch) = parse_housenumber_and_units(housenumber_str, unit_str);
+    let flats = tags_obj.get("addr:flats").and_then(|v| v.as_str());
+    let unit_str = element_units(flats.unwrap_or_default());
+    let (housenumbers, units, mismatch) = parse_housenumber_and_units(housenumber_str, &unit_str);
     let record = |housenumber: Option<&str>, unit: Option<&str>| {
         create_address_record(address, municipality_code, housenumber, unit)
     };
@@ -449,6 +447,42 @@ mod tests {
             assert!(is_address_element(&element), "{label}");
             let found = address_element(&element).map(|a| (a.element_type, a.id, a.lat, a.lon));
             assert_eq!(found, expected, "{label}");
+        }
+    }
+
+    #[test]
+    fn test_element_records_units() {
+        // (label, unit tags of an element with the housenumber 12; expected unit of each of its records)
+        let cases: Vec<(&str, Value, Vec<Option<&str>>)> = vec![
+            ("without units", json!({}), vec![None]),
+            ("single flat", json!({"addr:flats": "2"}), vec![Some("2")]),
+            ("addr:unit, not read", json!({"addr:unit": "2"}), vec![None]),
+            (
+                "list of flats",
+                json!({"addr:flats": "1;2"}),
+                vec![Some("1"), Some("2")],
+            ),
+            (
+                "range of flats, with the address without unit",
+                json!({"addr:flats": ";1-3"}),
+                vec![None, Some("1"), Some("2"), Some("3")],
+            ),
+            (
+                "flats, with an addr:unit not read",
+                json!({"addr:flats": "1;2", "addr:unit": "3"}),
+                vec![Some("1"), Some("2")],
+            ),
+        ];
+        for (label, unit_tags, expected) in cases {
+            let mut tags = json!({"addr:housenumber": "12", "addr:street": "Rue Principale"});
+            for (key, value) in unit_tags.as_object().unwrap() {
+                tags[key] = value.clone();
+            }
+            let element = json!({"type": "node", "id": 7, "lat": 45.5, "lon": -73.6, "tags": tags});
+            let (records, warning) = element_records(&address_element(&element).unwrap(), None);
+            let units: Vec<Option<&str>> = records.iter().map(|r| r.unit.as_deref()).collect();
+            assert_eq!(units, expected, "{label}");
+            assert_eq!(warning, None, "{label}");
         }
     }
 

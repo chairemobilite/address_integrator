@@ -47,14 +47,14 @@ describe('osmTagCorrections', () => {
             'every unit missing',
             { unites: '1, 2', osm_unites_manquantes: ['1', '2'] },
             true,
-            { osm_id: 'node/1', 'addr:unit': '1;2' },
+            { osm_id: 'node/1', 'addr:flats': '1;2' },
             0,
         ],
         [
             'every unit missing, with the address without unit',
             { unites: '1, 2', osm_unites_manquantes: ['1', '2'], sans_unite: true },
             true,
-            { osm_id: 'node/1', 'addr:unit': ';1;2' },
+            { osm_id: 'node/1', 'addr:flats': ';1;2' },
             0,
         ],
         // The other units are on the OSM address or on their own nodes

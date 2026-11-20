@@ -225,7 +225,7 @@ const reportReasons = (address: MatchedAddress) => ({
 });
 
 /**
- * Units of a combined address missing in OSM whose list is too long for one tag, as the values of `addr:unit` to
+ * Units of a combined address missing in OSM whose list is too long for one tag, as the values of `addr:flats` to
  * copy in OSM (see `tagValueLists`): one per line, a click selecting it whole. A list short enough for one tag is
  * in the text of the OSM status.
  * @param address Combined address
@@ -235,7 +235,7 @@ const missingOsmUnits = (address: MatchedAddress): React.JSX.Element | false => 
     const lists = tagValueLists(address.osm_unites_manquantes ?? []);
     return (
         lists.length > 1 && (
-            <ul className="osm-missing-units" aria-label="addr:unit manquants dans OSM">
+            <ul className="osm-missing-units" aria-label="addr:flats manquants dans OSM">
                 {lists.map((list) => (
                     <li key={list}>
                         <code>{list}</code>

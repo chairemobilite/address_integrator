@@ -28,8 +28,8 @@ fn xml_attribute(value: &str) -> String {
 }
 
 /// osmChange document (<https://wiki.openstreetmap.org/wiki/OsmChange>) modifying OSM elements to add the address
-/// without unit to their `addr:unit`, as its empty first element (`1;2` becomes `;1;2`), the element being
-/// otherwise unchanged. An element is left out, with a message, when its `addr:unit` is missing or already has an
+/// without unit to their `addr:flats`, as its empty first element (`1;2` becomes `;1;2`), the element being
+/// otherwise unchanged. An element is left out, with a message, when its `addr:flats` is missing or already has an
 /// empty element: it changed in OSM since its import.
 ///
 /// * `elements` - Current OSM elements, as the OSM API returns them in JSON
@@ -44,10 +44,11 @@ fn unit_lists_osm_change(elements: &[Value]) -> (String, Vec<String>) {
     for element in elements {
         let element_type = element["type"].as_str().unwrap_or_default();
         let osm_id = format!("{element_type}/{}", element["id"]);
-        let unit = element["tags"]["addr:unit"].as_str().map(str::trim);
-        let Some(unit) = unit.filter(|unit| unit.split(';').all(|part| !part.trim().is_empty()))
+        let flats = element["tags"]["addr:flats"].as_str().map(str::trim);
+        let Some(flats) =
+            flats.filter(|flats| flats.split(';').all(|part| !part.trim().is_empty()))
         else {
-            left_out.push(format!("{osm_id}: addr:unit {unit:?}"));
+            left_out.push(format!("{osm_id}: addr:flats {flats:?}"));
             continue;
         };
         let position = match (element["lat"].as_f64(), element["lon"].as_f64()) {
@@ -74,7 +75,7 @@ fn unit_lists_osm_change(elements: &[Value]) -> (String, Vec<String>) {
         }
         for (key, value) in element["tags"].as_object().into_iter().flatten() {
             let value = match key.as_str() {
-                "addr:unit" => format!(";{unit}"),
+                "addr:flats" => format!(";{flats}"),
                 _ => value.as_str().unwrap_or_default().to_string(),
             };
             let _ = writeln!(
@@ -119,7 +120,7 @@ async fn fetch_elements(client: &Client, element_type: &str, ids: &[String]) -> 
     Ok(elements)
 }
 
-/// Print, as an osmChange document on stdout, the OSM addresses of a municipality whose `addr:unit` lacks the
+/// Print, as an osmChange document on stdout, the OSM addresses of a municipality whose `addr:flats` lacks the
 /// address without unit, with it added (see `unit_lists_osm_change`): combined addresses with units whose address
 /// without unit is an address too (the RQA has it), while no OSM address of their civic number on their street is
 /// without unit. The elements are fetched from the main OSM API, an osmChange needing their current version and
@@ -176,7 +177,7 @@ mod tests {
         let node = |unit: Option<&str>| {
             let mut tags = json!({ "addr:housenumber": "7", "name": "A & \"B\"" });
             if let Some(unit) = unit {
-                tags["addr:unit"] = json!(unit);
+                tags["addr:flats"] = json!(unit);
             }
             json!({ "type": "node", "id": 1, "version": 3, "lat": 47.5, "lon": -61.5, "tags": tags })
         };
@@ -188,16 +189,24 @@ mod tests {
             )
         };
         let node_change = "    <node id=\"1\" version=\"3\" lat=\"47.5\" lon=\"-61.5\">\n      \
-             <tag k=\"addr:housenumber\" v=\"7\"/>\n      <tag k=\"addr:unit\" v=\";1;2\"/>\n      \
+             <tag k=\"addr:flats\" v=\";1;2\"/>\n      <tag k=\"addr:housenumber\" v=\"7\"/>\n      \
              <tag k=\"name\" v=\"A &amp; &quot;B&quot;\"/>\n    </node>\n";
         let way_change = "    <way id=\"2\" version=\"1\">\n      <nd ref=\"10\"/>\n      <nd ref=\"11\"/>\n      \
-             <tag k=\"addr:unit\" v=\";A\"/>\n    </way>\n";
+             <tag k=\"addr:flats\" v=\";A\"/>\n    </way>\n";
         let relation_change = "    <relation id=\"3\" version=\"2\">\n      \
-             <member type=\"way\" ref=\"2\" role=\"outer\"/>\n      <tag k=\"addr:unit\" v=\";A\"/>\n    \
+             <member type=\"way\" ref=\"2\" role=\"outer\"/>\n      <tag k=\"addr:flats\" v=\";A\"/>\n    \
              </relation>\n";
         // (case, OSM element; expected element of the document, expected message)
         let cases: Vec<(&str, Value, &str, Option<&str>)> = vec![
             ("list of units", node(Some("1;2")), node_change, None),
+            (
+                "with an addr:unit, left as it is",
+                json!({ "type": "way", "id": 2, "version": 1, "nodes": [10, 11],
+                    "tags": { "addr:flats": "A", "addr:unit": "B" } }),
+                "    <way id=\"2\" version=\"1\">\n      <nd ref=\"10\"/>\n      <nd ref=\"11\"/>\n      \
+                 <tag k=\"addr:flats\" v=\";A\"/>\n      <tag k=\"addr:unit\" v=\"B\"/>\n    </way>\n",
+                None,
+            ),
             (
                 "spaces around the list",
                 node(Some(" 1;2 ")),
@@ -206,14 +215,14 @@ mod tests {
             ),
             (
                 "way",
-                json!({ "type": "way", "id": 2, "version": 1, "nodes": [10, 11], "tags": { "addr:unit": "A" } }),
+                json!({ "type": "way", "id": 2, "version": 1, "nodes": [10, 11], "tags": { "addr:flats": "A" } }),
                 way_change,
                 None,
             ),
             (
                 "relation",
                 json!({ "type": "relation", "id": 3, "version": 2,
-                    "members": [{ "type": "way", "ref": 2, "role": "outer" }], "tags": { "addr:unit": "A" } }),
+                    "members": [{ "type": "way", "ref": 2, "role": "outer" }], "tags": { "addr:flats": "A" } }),
                 relation_change,
                 None,
             ),
@@ -221,19 +230,19 @@ mod tests {
                 "already with the address without unit",
                 node(Some(";1;2")),
                 "",
-                Some("node/1: addr:unit Some(\";1;2\")"),
+                Some("node/1: addr:flats Some(\";1;2\")"),
             ),
             (
                 "empty element in the list",
                 node(Some("1;;2")),
                 "",
-                Some("node/1: addr:unit Some(\"1;;2\")"),
+                Some("node/1: addr:flats Some(\"1;;2\")"),
             ),
             (
                 "without units",
                 node(None),
                 "",
-                Some("node/1: addr:unit None"),
+                Some("node/1: addr:flats None"),
             ),
         ];
         for (label, element, expected, message) in cases {

@@ -11,7 +11,7 @@ const MAX_SAME_POINT_M = 3;
 export const MAX_TAG_LENGTH = 255;
 
 /**
- * Values of an OSM tag with a list (e.g. the units of `addr:unit`) in lists separated by semicolons, each one not
+ * Values of an OSM tag with a list (e.g. the units of `addr:flats`) in lists separated by semicolons, each one not
  * longer than `MAX_TAG_LENGTH`: a list too long for one tag goes on several OSM elements
  * @param values Values of the list, in their order, each one shorter than `MAX_TAG_LENGTH`
  * @returns The lists, each one a tag value, none without values
@@ -30,7 +30,7 @@ export const tagValueLists = (values: string[]): string[] => {
 };
 
 /**
- * Elements of the `addr:unit` list of the OSM address of a combined address with units. The address without unit
+ * Elements of the `addr:flats` list of the OSM address of a combined address with units. The address without unit
  * is an address of its own when the RQA has it: an empty first element (`;1;2`), the housenumber alone being the
  * building of the units otherwise.
  * @param units Units of the combined address
@@ -144,7 +144,7 @@ const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooL
  * OSM and not in a building having an entrance (`ajout_osm` = `noeud`; an address in such a building goes on an
  * entrance in iD), on a complete combined street. With the postal codes, an address without a single RQA postal
  * code is left out, the whole address being required in OSM. An address of several property registry units (e.g. the units of a lot)
- * is added once when they are on the same point, and left out otherwise. Its units go in `addr:unit`, separated
+ * is added once when they are on the same point, and left out otherwise. Its units go in `addr:flats`, separated
  * by semicolons (see `unitListElements`). Distinct civic numbers on the same point go on a single node when their other tags are the same,
  * else on nodes side by side (see `nodesOfPoint`).
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
@@ -184,7 +184,7 @@ export const osmNodesToAdd = (
             'addr:street': addrStreet(properties.rue),
         };
         if (properties.unites) {
-            tags['addr:unit'] = unitListElements(
+            tags['addr:flats'] = unitListElements(
                 properties.unites.split(', '),
                 properties.sans_unite === true
             ).join(';');
