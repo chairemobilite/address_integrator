@@ -52,6 +52,7 @@ use osm::{
     OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
+pub(in crate::db::combined) use osm_status::OsmStatus;
 use osm_status::{compare_with_osm, OsmComparison};
 use pr::{address_label, expand_ranges, pr_suffix_addresses, CivicRange, PrAddress};
 pub(super) use pr::{pr_addresses, pr_keys, Area};
@@ -1272,7 +1273,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 postal_codes: codes,
                 cities: &cities,
             });
-            if osm_status.status == "absente" {
+            if osm_status.status == OsmStatus::Absent {
                 not_in_osm.push((features.len(), point));
             }
             let in_osm = osm_status.address;
@@ -1409,7 +1410,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     postal_codes: codes,
                     cities: &cities,
                 });
-                if osm_status.status == "absente" {
+                if osm_status.status == OsmStatus::Absent {
                     not_in_osm.push((features.len(), point));
                 }
                 let in_osm = osm_status.address;

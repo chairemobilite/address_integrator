@@ -1,10 +1,12 @@
 //! Addresses of the report of a municipality, from the features of its address validation (see
 //! `get_matched_addresses_geojson`)
 
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 use super::{ReportSection, ReportTable};
+use crate::db::combined::matched_addresses::OsmStatus;
 
 /// Labels of the reasons why an address is not combined (see `Unmatched`), as `UNMATCHED_REASONS` in the frontend
 const UNMATCHED_REASONS: [(&str, &str); 10] = [
@@ -65,17 +67,20 @@ const DECISIONS: [(&str, &str); 10] = [
 ];
 
 /// Labels of the OSM statuses of a combined address (see `get_matched_addresses_geojson`), from the one in OSM
-const OSM_STATUSES: [(&str, &str); 7] = [
-    ("presente", "Présente dans OSM"),
-    ("a_completer", "À compléter dans OSM"),
+const OSM_STATUSES: [(OsmStatus, &str); 7] = [
+    (OsmStatus::Present, "Présente dans OSM"),
+    (OsmStatus::ToComplete, "À compléter dans OSM"),
     (
-        "a_corriger",
+        OsmStatus::ToCorrect,
         "Point OSM trop loin : à corriger ou confirmer",
     ),
-    ("autre_section", "Sur une autre section de sa rue dans OSM"),
-    ("doublon_osm", "Sur plusieurs points OSM"),
-    ("absente", "Absente d’OSM"),
-    ("rue_a_valider", "Rue à valider avant l’adresse"),
+    (
+        OsmStatus::OtherSection,
+        "Sur une autre section de sa rue dans OSM",
+    ),
+    (OsmStatus::Duplicates, "Sur plusieurs points OSM"),
+    (OsmStatus::Absent, "Absente d’OSM"),
+    (OsmStatus::StreetToValidate, "Rue à valider avant l’adresse"),
 ];
 
 /// Label of a key among `labels`, the key itself when it has none
@@ -325,9 +330,13 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
                 "Adresses combinées dans OSM",
                 "Statut",
                 counts_in_order(
-                    combined.iter().map(|f| match f["properties"]["osm"].as_str() {
-                        Some(status) => label_of(&OSM_STATUSES, status),
-                        None => "Non comparée à OSM (unité sur son propre point)".to_string(),
+                    combined.iter().map(|f| {
+                        let status = OsmStatus::deserialize(&f["properties"]["osm"]).ok();
+                        OSM_STATUSES
+                            .iter()
+                            .find(|(labelled, _)| Some(*labelled) == status)
+                            .map_or("Non comparée à OSM (unité sur son propre point)", |(_, label)| *label)
+                            .to_string()
                     }),
                     &osm_order,
                 ),

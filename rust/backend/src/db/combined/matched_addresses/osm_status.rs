@@ -1,5 +1,6 @@
 //! Status in OSM of a combined address: whether OSM has it, on its point, with its whole address
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::osm::{
@@ -41,11 +42,39 @@ pub(super) struct OsmComparison<'a> {
     pub(super) cities: &'a [String],
 }
 
-/// Status in OSM of a combined address, see `compare_with_osm`
-pub(super) struct OsmStatus<'a> {
-    /// `rue_a_valider`, `doublon_osm`, `presente`, `a_completer`, `a_corriger`, `autre_section` or `absente`
-    pub(super) status: &'static str,
-    /// Its OSM address, none for `rue_a_valider`, `doublon_osm` and `absente`
+/// Status in OSM of a combined address, the `osm` property of its feature: the first of these which applies
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::db::combined) enum OsmStatus {
+    /// Its combined street is incomplete: the address is not compared with OSM
+    #[serde(rename = "rue_a_valider")]
+    StreetToValidate,
+    /// Several OSM points have the address, without entrance
+    #[serde(rename = "doublon_osm")]
+    Duplicates,
+    /// On its point (within the tolerance, accepted by hand, or a civic number of a range on the point), with the
+    /// whole address
+    #[serde(rename = "presente")]
+    Present,
+    /// On its point, with units missing, a street name to correct or differences of its address tags (see
+    /// `osm_tag_differences`)
+    #[serde(rename = "a_completer")]
+    ToComplete,
+    /// Farther than the tolerance
+    #[serde(rename = "a_corriger")]
+    ToCorrect,
+    /// In OSM only on another section of its street within `MAX_OTHER_SECTION_DISTANCE_M`: its OSM street has
+    /// another discriminator in its `official_name`, to check before adding the address again
+    #[serde(rename = "autre_section")]
+    OtherSection,
+    /// Not in OSM
+    #[serde(rename = "absente")]
+    Absent,
+}
+
+/// A combined address compared with OSM, see `compare_with_osm`
+pub(super) struct ComparedAddress<'a> {
+    pub(super) status: OsmStatus,
+    /// Its OSM address, none for `StreetToValidate`, `Duplicates` and `Absent`
     pub(super) address: Option<OsmDistance<'a>>,
     /// Ids of the OSM points with the address, without entrance: to correct in OSM
     duplicate_ids: Vec<&'a String>,
@@ -58,7 +87,7 @@ pub(super) struct OsmStatus<'a> {
     forced: bool,
 }
 
-impl<'a> OsmStatus<'a> {
+impl<'a> ComparedAddress<'a> {
     /// The OSM address when the combined address is on its point, not when it is to correct
     pub(super) fn on_point(&self) -> Option<OsmDistance<'a>> {
         address_on_point(self.status, self.address)
@@ -73,7 +102,11 @@ impl<'a> OsmStatus<'a> {
     pub(super) fn set_properties(&self, feature: &mut Value) {
         let differences = &self.differences;
         let properties = &mut feature["properties"];
-        properties["osm"] = json!(if self.forced { "presente" } else { self.status });
+        properties["osm"] = json!(if self.forced {
+            OsmStatus::Present
+        } else {
+            self.status
+        });
         properties["osm_force"] = json!(self.forced.then_some(self.status));
         properties["osm_id"] = json!(self.address.map(|(osm, _)| &osm.osm_id));
         properties["osm_type"] = json!(self.address.map(|(osm, _)| &osm.element_type));
@@ -96,9 +129,9 @@ impl<'a> OsmStatus<'a> {
     }
 }
 
-/// The OSM address of a combined address when it is on its point (`presente` or `a_completer`)
-fn address_on_point<'a>(status: &str, address: Option<OsmDistance<'a>>) -> Option<OsmDistance<'a>> {
-    address.filter(|_| matches!(status, "presente" | "a_completer"))
+/// The OSM address of a combined address when it is on its point
+fn address_on_point(status: OsmStatus, address: Option<OsmDistance>) -> Option<OsmDistance> {
+    address.filter(|_| matches!(status, OsmStatus::Present | OsmStatus::ToComplete))
 }
 
 /// `addr:street` of the OSM address of a combined address and name of the closest OSM street with this name in
@@ -109,14 +142,9 @@ fn street_in_other_case(in_osm: Option<OsmDistance>) -> Value {
     json!(names.map(|(addr_street, street)| json!({ "addr_street": addr_street, "rue": street })))
 }
 
-/// Status in OSM of a combined address: `rue_a_valider` when its combined street is incomplete, otherwise
-/// `doublon_osm` when several OSM points have the address without entrance, `presente` on its point (within the
-/// tolerance, accepted by hand, or a civic number of a range on the point) with the whole address, `a_completer` on
-/// its point with units missing, a street name to correct or differences of its address tags (see
-/// `osm_tag_differences`), `a_corriger` farther, `autre_section` when OSM has it only on another section of the
-/// street within `MAX_OTHER_SECTION_DISTANCE_M` (its OSM street has another discriminator in its `official_name`,
-/// to check before adding the address again), or `absente`
-pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> OsmStatus<'a> {
+/// A combined address compared with the OSM addresses with its civic number on its street: its status in OSM (see
+/// `OsmStatus`), its OSM address, and whether this one is to check or accepted as it is by hand
+pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAddress<'a> {
     let matched = comparison
         .street_complete
         .then(|| {
@@ -141,10 +169,10 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> OsmStatus<
     };
     let mut duplicate_ids: Vec<&String> = Vec::new();
     let (status, address) = match matched {
-        _ if !comparison.street_complete => ("rue_a_valider", None),
+        _ if !comparison.street_complete => (OsmStatus::StreetToValidate, None),
         Some(OsmMatch::Duplicates(duplicates)) => {
             duplicate_ids = duplicates.iter().map(|(osm, _)| &osm.osm_id).collect();
-            ("doublon_osm", None)
+            (OsmStatus::Duplicates, None)
         }
         Some(OsmMatch::Found(found))
             if is_on_point(found)
@@ -152,24 +180,24 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> OsmStatus<
                 && found.0.street_in_other_case.is_none()
                 && tag_differences(found.0).is_empty() =>
         {
-            ("presente", Some(found))
+            (OsmStatus::Present, Some(found))
         }
-        Some(OsmMatch::Found(found)) if is_on_point(found) => ("a_completer", Some(found)),
-        Some(OsmMatch::Found(found)) => ("a_corriger", Some(found)),
+        Some(OsmMatch::Found(found)) if is_on_point(found) => (OsmStatus::ToComplete, Some(found)),
+        Some(OsmMatch::Found(found)) => (OsmStatus::ToCorrect, Some(found)),
         None => {
             let on_other_section = osm_match(comparison.on_any_section, comparison.point)
                 .map(|other| other.closest())
                 .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M);
             match on_other_section {
-                Some(other) => ("autre_section", Some(other)),
-                None => ("absente", None),
+                Some(other) => (OsmStatus::OtherSection, Some(other)),
+                None => (OsmStatus::Absent, None),
             }
         }
     };
     let to_check = comparison.on_rqa_point
         && address_on_point(status, address)
             .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
-    OsmStatus {
+    ComparedAddress {
         status,
         address,
         duplicate_ids,
@@ -177,7 +205,7 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> OsmStatus<
             .map(|(osm, _)| tag_differences(osm))
             .unwrap_or_default(),
         to_check,
-        forced: (status != "presente" || to_check)
+        forced: (status != OsmStatus::Present || to_check)
             && address.is_some_and(|(osm, _)| is_forced(osm, comparison.forced_osm)),
     }
 }
