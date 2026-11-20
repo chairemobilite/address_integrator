@@ -15,20 +15,6 @@ fn get_cache_table() -> String {
     )
 }
 
-/// Generate cache key for lookup
-pub fn generate_cache_key(
-    input_address: &str,
-    input_civic_number: i32,
-    input_civic_suffix: Option<&str>,
-) -> String {
-    format!(
-        "{}-{}-{}",
-        input_address,
-        input_civic_number,
-        input_civic_suffix.unwrap_or("")
-    )
-}
-
 /// Look up a cached Canada Post response
 pub async fn get_cached_response(
     input_address: &str,
@@ -155,21 +141,4 @@ pub async fn insert_cache_entry(entry: &CanadaPostCacheEntry) -> Result<i32> {
         .await?;
 
     Ok(row.get("id"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_cache_key_generation() {
-        assert_eq!(
-            generate_cache_key("123 Main St", 123, Some("A")),
-            "123 Main St-123-A"
-        );
-        assert_eq!(
-            generate_cache_key("123 Main St", 123, None),
-            "123 Main St-123-"
-        );
-    }
 }

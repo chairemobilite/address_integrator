@@ -80,62 +80,6 @@ pub async fn search_municipalities(search_term: &str, limit: usize) -> Result<Ve
     Ok(municipalities)
 }
 
-/// Search municipalities specifically by code prefix
-/// Returns up to `limit` municipalities that match the code search term
-/// Requires at least 2 characters in the search term
-pub async fn search_municipalities_by_code(
-    search_term: &str,
-    limit: usize,
-) -> Result<Vec<Municipality>> {
-    if search_term.len() < 2 {
-        return Ok(Vec::new());
-    }
-
-    let pool = get_shared_pool().await;
-    let table_name = get_full_municipalities_table();
-
-    let query = format!(
-        r#"
-        SELECT no_sequence, name, sortable_name, code
-        FROM {}
-        WHERE LOWER(COALESCE(code, '')) LIKE LOWER($1)
-        ORDER BY 
-            CASE 
-                WHEN LOWER(COALESCE(code, '')) = LOWER($2) THEN 1
-                WHEN LOWER(COALESCE(code, '')) LIKE LOWER($3) THEN 2
-                ELSE 3
-            END,
-            code,
-            name
-        LIMIT $4
-        "#,
-        table_name
-    );
-
-    let search_pattern = format!("{}%", search_term);
-    let exact_pattern = search_term.to_string();
-
-    let rows = sqlx::query(&query)
-        .bind(&search_pattern)
-        .bind(&exact_pattern)
-        .bind(&search_pattern)
-        .bind(limit as i64)
-        .fetch_all(&pool)
-        .await?;
-
-    let municipalities = rows
-        .into_iter()
-        .map(|row| Municipality {
-            no_sequence: row.get("no_sequence"),
-            name: row.get("name"),
-            sortable_name: row.get("sortable_name"),
-            code: row.get("code"),
-        })
-        .collect();
-
-    Ok(municipalities)
-}
-
 /// Get a municipality by its exact code
 pub async fn get_municipality_by_code(code: &str) -> Result<Option<Municipality>> {
     let pool = get_shared_pool().await;
@@ -221,18 +165,6 @@ mod tests {
     #[tokio::test]
     async fn test_search_municipalities_short_term() {
         let result = search_municipalities("a", 10).await.unwrap();
-        assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_search_municipalities_by_code_empty_term() {
-        let result = search_municipalities_by_code("", 10).await.unwrap();
-        assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_search_municipalities_by_code_short_term() {
-        let result = search_municipalities_by_code("1", 10).await.unwrap();
         assert!(result.is_empty());
     }
 

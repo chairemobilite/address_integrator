@@ -33,21 +33,6 @@ fn extract_unit_number(row: &sqlx::postgres::PgRow) -> Result<Option<i32>, sqlx:
     }
 }
 
-#[allow(dead_code)]
-fn index_by_unique_key(addresses: Vec<UniqueAddress>) -> HashMap<String, UniqueAddress> {
-    let mut map: HashMap<String, UniqueAddress> = HashMap::new();
-    for addr in addresses {
-        let key = addr.get_unique_key();
-        if let Some(existing) = map.get_mut(&key) {
-            existing.merge_foreign_keys(&addr);
-            existing.merge_postal_info(&addr, false);
-        } else {
-            map.insert(key, addr);
-        }
-    }
-    map
-}
-
 /// Unitless civic+suffix index. Postal is never part of the key (PR has none).
 fn index_unitless_by_civic(addresses: Vec<UniqueAddress>) -> HashMap<String, UniqueAddress> {
     let mut map: HashMap<String, UniqueAddress> = HashMap::new();

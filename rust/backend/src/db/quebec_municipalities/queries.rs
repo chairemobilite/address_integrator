@@ -184,30 +184,6 @@ pub async fn get_municipality_by_id(id: i32) -> Result<Option<Municipality>> {
     }))
 }
 
-/// Get count of municipalities matching search term
-/// Useful for providing feedback about search results before full query
-pub async fn get_municipality_count(search_term: &str) -> Result<i64> {
-    if search_term.len() < 2 {
-        return Ok(0);
-    }
-
-    let pool = get_shared_pool().await;
-    let table_name = get_full_municipalities_table();
-
-    let query = format!(
-        "SELECT COUNT(*) as count FROM {} WHERE LOWER(name) LIKE LOWER($1)",
-        table_name
-    );
-
-    let search_pattern = format!("%{}%", search_term);
-    let row = sqlx::query(&query)
-        .bind(&search_pattern)
-        .fetch_one(&pool)
-        .await?;
-
-    Ok(row.get("count"))
-}
-
 /// Get all municipalities
 /// Returns all municipalities from the database
 pub async fn get_all_municipalities(pool: &sqlx::PgPool) -> Result<Vec<Municipality>> {
@@ -256,17 +232,5 @@ mod tests {
     async fn test_search_municipalities_short_term() {
         let result = search_municipalities("a", 10).await.unwrap();
         assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_get_municipality_count_empty_term() {
-        let result = get_municipality_count("").await.unwrap();
-        assert_eq!(result, 0);
-    }
-
-    #[tokio::test]
-    async fn test_get_municipality_count_short_term() {
-        let result = get_municipality_count("a").await.unwrap();
-        assert_eq!(result, 0);
     }
 }
