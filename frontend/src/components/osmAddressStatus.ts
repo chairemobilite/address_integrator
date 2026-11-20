@@ -55,6 +55,9 @@ export type OsmAddressStatus = {
     /** Status the OSM address would have, when it is accepted as it is by hand (`force_osm` decision) and unchanged
      * in OSM since: `osm` is then `presente` */
     osm_force?: OsmAddressStatus['osm'] | null;
+    /** `addr:street` of the OSM address and name of the closest OSM street with this name in another case, closer
+     * than the streets with exactly its `addr:street`: one of the two names is to correct in OSM */
+    osm_nom_rue_different?: { addr_street: string; rue: string } | null;
 };
 
 /** Outline of the combined address points in OSM, on the point, to complete, farther, on another section or on several
@@ -166,6 +169,15 @@ const missingAddressWithoutUnitText = (list: string | null | undefined): string 
 };
 
 /**
+ * Text of the `addr:street` of the OSM address and of the name of the closest OSM street, which differ by their case:
+ * one of the two is to correct in OSM
+ * @param names `osm_nom_rue_different`
+ * @returns The text
+ */
+const streetNameText = ({ addr_street, rue }: { addr_street: string; rue: string }): string =>
+    `addr:street « ${addr_street} » pour l’adresse, « ${rue} » pour la rue la plus proche`;
+
+/**
  * Text of the differences of the address tags of the OSM address with the combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
@@ -183,6 +195,9 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
         osm_tags_manquants?.length ? `manque ${osm_tags_manquants.join(', ')}` : undefined,
         missingUnitsText(status),
         missingAddressWithoutUnitText(status.osm_unites_avec_sans_unite),
+        status.osm_nom_rue_different
+            ? `nom de rue à corriger : ${streetNameText(status.osm_nom_rue_different)}`
+            : undefined,
         osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
         cityText(villes, osm_ville, osm_ville_corrigee),
     ]
@@ -218,6 +233,11 @@ export const osmStatusText = (status: OsmAddressStatus): string | undefined => {
             ? ' ; accepté, rôle foncier à corriger'
             : '';
     const forced = status.osm_force ? ' ; accepté tel quel à la main' : '';
+    const street = status.osm_nom_rue_different;
+    // Its street is then the one with exactly its `addr:street`, farther: not really on another section
+    if (street && osm === 'autre_section') {
+        return `Nom de rue à corriger dans OSM : ${streetNameText(street)} (${type} ${osm_id}, à ${distance_osm_m} m)`;
+    }
     const element = `${type} ${osm_id}, à ${distance_osm_m} m${accepted}${forced}${differences ? ` ; ${differences}` : ''}`;
     if (osm === 'autre_section') {
         return `Sur une autre section de la rue, à vérifier (${element})`;

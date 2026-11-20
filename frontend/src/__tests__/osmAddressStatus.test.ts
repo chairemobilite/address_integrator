@@ -108,6 +108,33 @@ describe('osmStatusText', () => {
             'Présente (entrée node/12, à 8 m ; accepté, rôle foncier à corriger)',
         ],
         [
+            'closest OSM street named in another case',
+            {
+                osm: 'autre_section',
+                osm_id: 'node/15',
+                osm_type: 'node',
+                osm_entree: false,
+                distance_osm_m: 0,
+                osm_nom_rue_different: { addr_street: 'Chemin du Quai', rue: 'Chemin du quai' },
+            },
+            'Nom de rue à corriger dans OSM : addr:street « Chemin du Quai » pour l’adresse, « Chemin du quai » pour la rue la plus proche (nœud node/15, à 0 m)',
+        ],
+        [
+            'on its point, closest OSM street named in another case',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/16',
+                osm_type: 'node',
+                osm_entree: false,
+                distance_osm_m: 1,
+                osm_nom_rue_different: {
+                    addr_street: 'Chemin des CHALETS',
+                    rue: 'Chemin des Chalets',
+                },
+            },
+            'À compléter (nœud node/16, à 1 m ; nom de rue à corriger : addr:street « Chemin des CHALETS » pour l’adresse, « Chemin des Chalets » pour la rue la plus proche)',
+        ],
+        [
             'units missing in OSM',
             {
                 osm: 'a_completer',

@@ -1285,6 +1285,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     if on_point(found)
                         && units_missing_in_osm.is_empty()
                         && !without_unit_missing_in_osm
+                        && found.0.street_in_other_case.is_none()
                         && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
                             .is_empty() =>
                 {
@@ -1389,6 +1390,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .filter(|_| without_unit_missing_in_osm)
                 .zip(found)
                 .map(|((osm, _), found)| unit_list_with_address_without_unit(&osm.osm_id, found)));
+            feature["properties"]["osm_nom_rue_different"] = street_in_other_case(in_osm);
             features.push(feature);
             // A unit with its own point is a combined address on its RQA point
             for (unit, lon, lat) in horizontal.into_iter().flatten() {
@@ -1455,8 +1457,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         ("a_corriger", Some(found))
                     }
                     Some(OsmMatch::Found(found))
-                        if osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
-                            .is_empty() =>
+                        if found.0.street_in_other_case.is_none()
+                            && osm_tag_differences(found.0, codes, &cities, CHECK_POSTCODES)
+                                .is_empty() =>
                     {
                         ("presente", Some(found))
                     }
@@ -1529,6 +1532,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                     .map(|_| &units_missing_in_osm)
                     .filter(|units| !units.is_empty()));
+                feature["properties"]["osm_nom_rue_different"] = street_in_other_case(in_osm);
                 features.push(feature);
             }
         }
@@ -1575,6 +1579,14 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
     }
     set_rqa_candidates(&mut features).await?;
     Ok(features)
+}
+
+/// `addr:street` of the OSM address of a combined address and name of the closest OSM street with this name in
+/// another case, when it is closer than the streets with exactly its `addr:street` (see
+/// `OsmAddress::street_in_other_case`): `{ "addr_street": ..., "rue": ... }`, null otherwise
+fn street_in_other_case(in_osm: Option<OsmDistance>) -> Value {
+    let names = in_osm.and_then(|(osm, _)| osm.street_in_other_case.as_ref());
+    json!(names.map(|(addr_street, street)| json!({ "addr_street": addr_street, "rue": street })))
 }
 
 /// Features of the current RQA addresses of the municipality in the bounds without property registry address with
@@ -1795,6 +1807,7 @@ mod tests {
             lon: -61.9,
             lat: 47.4,
             version: String::new(),
+            street_in_other_case: None,
         };
         let mut unit = pr::range_address(148, 152);
         unit.range = None;

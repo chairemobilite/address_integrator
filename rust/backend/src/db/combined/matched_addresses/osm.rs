@@ -64,6 +64,11 @@ pub(super) struct OsmAddress {
     /// Fingerprint of its row, without its row id and timestamps: any change of its tags or point changes it (see
     /// `ignored`)
     pub(super) version: String,
+    /// Its `addr:street` and the name of the closest OSM street with this name in another case (`Chemin du Quai`
+    /// and `Chemin du quai`), closer than those with exactly its `addr:street`, within
+    /// `MAX_OTHER_SECTION_DISTANCE_M`: one of the two names is to correct in OSM. Its street is otherwise the
+    /// one with exactly its `addr:street` farther, e.g. another section of the street.
+    pub(super) street_in_other_case: Option<(String, String)>,
 }
 
 /// OSM addresses with a numeric housenumber and a street, by street key and civic number
@@ -133,13 +138,18 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
         "SELECT a.osm_id, a.element_type, {street} AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
          NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
-         {version} AS version FROM {addresses} a \
+         {version} AS version, a.street AS addr_street, \
+         (SELECT s.name FROM {streets} s WHERE s.municipality_code = a.municipality_code \
+             AND lower(s.name) = lower(a.street) AND ST_DWithin(s.geog, a.geog, {MAX_OTHER_SECTION_DISTANCE_M}) \
+             ORDER BY s.geog <-> a.geog LIMIT 1) AS closest_street_any_case \
+         FROM {addresses} a \
          WHERE a.municipality_code = $1 AND a.street IS NOT NULL AND a.geog IS NOT NULL \
          AND (COALESCE(substring(a.housenumber from '^([0-9]+) ?[A-Za-z]$'), a.housenumber) \
              IN (SELECT unnest($2::int[])::text) OR a.housenumber LIKE '%;%')",
         street = osm_street_name_sql("a"),
         version = osm_version_sql("a"),
         addresses = get_full_osm_addresses_table(),
+        streets = get_full_osm_streets_table(),
     ))
     .bind(code)
     .bind(civics)
@@ -168,6 +178,10 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
             lon: r.get("lon"),
             lat: r.get("lat"),
             version: r.get("version"),
+            street_in_other_case: r
+                .get::<Option<String>, _>("closest_street_any_case")
+                .map(|closest| (r.get::<String, _>("addr_street"), closest))
+                .filter(|(addr_street, closest)| addr_street != closest),
         };
         let street: String = r.get("street");
         let base = street.split(" (").next().unwrap_or(&street);
@@ -566,6 +580,7 @@ mod tests {
             lon,
             lat: 47.0,
             version: String::new(),
+            street_in_other_case: None,
         };
         let cases = [
             (
@@ -705,6 +720,7 @@ mod tests {
                 lon: -61.0,
                 lat: 47.0,
                 version: String::new(),
+                street_in_other_case: None,
             };
             let postal_codes = if with_codes { &codes[..] } else { &[] };
             assert_eq!(
@@ -731,6 +747,7 @@ mod tests {
             lon: -61.0,
             lat: 47.0,
             version: String::new(),
+            street_in_other_case: None,
         };
         // (case, units of the combined address, `addr:flats` of each OSM address, none without OSM address; expected)
         type Osm<'a> = Option<Vec<Option<&'a str>>>;
@@ -786,6 +803,7 @@ mod tests {
             lon: -61.0,
             lat: 47.0,
             version: String::new(),
+            street_in_other_case: None,
         };
         // (case, (OSM element, `addr:flats`) of each OSM address; expected for node/1)
         type Osm<'a> = Vec<(&'a str, Option<&'a str>)>;
@@ -831,6 +849,7 @@ mod tests {
             lon: -61.0,
             lat: 47.0,
             version: "v1".to_string(),
+            street_in_other_case: None,
         };
         // (case, id and version of the OSM address accepted as it is, expected)
         let cases = [
@@ -899,6 +918,7 @@ mod tests {
                 lon: -61.0,
                 lat: 47.0,
                 version: String::new(),
+                street_in_other_case: None,
             };
             assert_eq!(
                 osm_tag_differences(&osm, &[], accepted, true).other_city,
@@ -965,6 +985,7 @@ mod tests {
                 lon: -61.0,
                 lat: 47.0,
                 version: String::new(),
+                street_in_other_case: None,
             };
             assert_eq!(
                 osm_tag_differences(&osm, &codes, &[], false),
