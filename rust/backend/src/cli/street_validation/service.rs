@@ -8,7 +8,7 @@ use shared::types::{CombinedStreet, CombinedStreetValidationType};
 use sqlx::PgConnection;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::helpers::get_sources_for_normalized;
+use crate::cli::street_validation::helpers::{find_parsed_street, get_sources_for_normalized};
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::collect_source_names;
 use crate::db::combined::split_streets::set_proposed_section;
@@ -57,11 +57,9 @@ impl ValidationData<'_> {
         )
     }
 
-    /// Parsed street of a normalized name, from the first source that contains it
+    /// Parsed street of a normalized name, from its first source by priority (see `find_parsed_street`)
     fn parsed_street(&self, normalized: &str) -> Result<&ParsedStreet> {
-        self.all_parsed_streets_by_data_source
-            .values()
-            .find_map(|streets| streets.get(normalized))
+        find_parsed_street(normalized, self.all_parsed_streets_by_data_source)
             .ok_or_else(|| anyhow!("Could not find parsed street for: {normalized}"))
     }
 

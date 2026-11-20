@@ -183,6 +183,49 @@ async fn test_keep_and_future_actions() {
     pool.close().await;
 }
 
+/// Sessions of the test of the name of a kept street: the sources of a session are in a map without
+/// order, a new one for each session, so a single session could give the expected name by chance
+const KEPT_NAME_SESSIONS: usize = 12;
+
+#[tokio::test]
+async fn test_keep_names_the_street_after_its_first_source_by_priority() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98779;
+    let chalets = normalized("Chemin des Chalets", code);
+    let streets = AllStreetsByDataSource::default();
+
+    let mut corrected_names = Vec::new();
+    for _ in 0..KEPT_NAME_SESSIONS {
+        reset_municipality(&pool, code).await;
+        // The property registry writes the specific part in capitals
+        let parsed = parsed_streets(
+            code,
+            &[
+                ("Property Registry", "Chemin des CHALETS"),
+                ("Quebec Odonyms", "Chemin des Chalets"),
+            ],
+        );
+        let empty_group = CombinedStreetGroup::new(code);
+        let data = ValidationData {
+            municipality_code: code,
+            existing_data: &empty_group,
+            all_streets_by_data_source: &streets,
+            all_parsed_streets_by_data_source: &parsed,
+        };
+        data.keep(&chalets).await.unwrap();
+        corrected_names.push(combined_streets(code).await[&chalets].corrected.clone());
+    }
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    // Odonymie Québec comes before the property registry (see `find_parsed_street_with_priority`)
+    assert_eq!(
+        corrected_names,
+        vec![Some("Chemin des Chalets".to_string()); KEPT_NAME_SESSIONS]
+    );
+}
+
 #[tokio::test]
 async fn test_replace_creates_and_keeps_the_target() {
     skip_if_no_integration_tests!();

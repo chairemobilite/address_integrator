@@ -13,7 +13,7 @@ use crate::cli::street_validation::combine_data_manager::{
 use crate::cli::street_validation::data_fetcher::fetch_all_streets_from_sources;
 use crate::cli::street_validation::helpers::{
     calculate_potential_matches, categorize_normalizeds, find_original_name_with_priority,
-    get_osm_alt_names, get_sources_for_normalized, NormalizedCategories,
+    find_parsed_street, get_osm_alt_names, get_sources_for_normalized, NormalizedCategories,
 };
 use crate::cli::street_validation::input::street_search::search_streets_by_name;
 use crate::cli::street_validation::models::{
@@ -322,10 +322,7 @@ impl ValidationSession {
 
     /// Everything shown to validate one street
     pub fn street(&self, normalized: &str) -> Result<StreetDetail> {
-        let parsed = self
-            .all_parsed_streets_by_data_source
-            .values()
-            .find_map(|streets| streets.get(normalized))
+        let parsed = find_parsed_street(normalized, &self.all_parsed_streets_by_data_source)
             .ok_or_else(|| anyhow!("Unknown street: {normalized}"))?
             .clone();
         let names_by_source = DATA_SOURCES
