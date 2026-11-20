@@ -3,52 +3,6 @@
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 
-/// Base type for common fields in both official and desofficialized odonyms
-#[serde_as]
-#[skip_serializing_none]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BaseOdonymFields {
-    pub entity_type: String,
-    pub code_int: i32,
-    pub municipality: String,
-    pub designation: Option<String>,
-    pub code_int_before_merger: Option<i32>,
-    pub municipality_before_merger: Option<String>,
-    pub designation_before_merger: Option<String>,
-    pub decision_date: String, // Date as ISO string
-    pub linguistic_origin: Option<String>,
-    pub specific_part: Option<String>,
-    pub generic_part: Option<String>,
-    pub gender: Option<String>,
-}
-
-/// Represents an official odonym record
-#[serde_as]
-#[skip_serializing_none]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OfficialOdonymRecord {
-    pub id: i32,
-    pub name: String,
-    pub mtq_number: Option<String>,
-    pub publication_date: String, // Date as ISO string
-    #[serde(flatten)]
-    pub base: BaseOdonymFields,
-}
-
-/// Represents a desofficialized odonym record
-#[serde_as]
-#[skip_serializing_none]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DesofficializedOdonymRecord {
-    pub id: Option<i32>, // Optional because it may be auto-generated
-    pub original_id: i32,
-    pub former_official_name: String,
-    pub official_name_id: Option<i32>,
-    pub official_name: Option<String>,
-    #[serde(flatten)]
-    pub base: BaseOdonymFields,
-}
-
 /// Database representation of an official odonym record
 #[serde_as]
 #[skip_serializing_none]
@@ -181,69 +135,6 @@ pub struct DesofficializedOdonymCsvRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_official_odonym_record() {
-        let record = OfficialOdonymRecord {
-            id: 12345,
-            name: "Rue Sherbrooke".to_string(),
-            mtq_number: Some("MTQ-123".to_string()),
-            publication_date: "2023-01-15".to_string(),
-            base: BaseOdonymFields {
-                entity_type: "Voie de communication".to_string(),
-                code_int: 12345,
-                municipality: "Montréal".to_string(),
-                designation: Some("Ville".to_string()),
-                code_int_before_merger: Some(65535),
-                municipality_before_merger: Some("Ville-Marie".to_string()),
-                designation_before_merger: Some("Borough".to_string()),
-                decision_date: "2022-12-01".to_string(),
-                linguistic_origin: Some("Français".to_string()),
-                specific_part: Some("Sherbrooke".to_string()),
-                generic_part: Some("Rue".to_string()),
-                gender: Some("F".to_string()),
-            },
-        };
-
-        assert_eq!(record.id, 12345);
-        assert_eq!(record.name, "Rue Sherbrooke");
-        assert_eq!(record.mtq_number, Some("MTQ-123".to_string()));
-        assert_eq!(record.base.code_int, 12345);
-        assert_eq!(record.base.municipality, "Montréal");
-    }
-
-    #[test]
-    fn test_desofficialized_odonym_record() {
-        let record = DesofficializedOdonymRecord {
-            id: Some(789),
-            original_id: 456,
-            former_official_name: "Rue Dorchester".to_string(),
-            official_name_id: Some(12345),
-            official_name: Some("Rue Sherbrooke".to_string()),
-            base: BaseOdonymFields {
-                entity_type: "Voie de communication".to_string(),
-                code_int: 12345,
-                municipality: "Montréal".to_string(),
-                designation: Some("Ville".to_string()),
-                code_int_before_merger: Some(65535),
-                municipality_before_merger: Some("Ville-Marie".to_string()),
-                designation_before_merger: Some("Borough".to_string()),
-                decision_date: "2022-12-01".to_string(),
-                linguistic_origin: Some("Français".to_string()),
-                specific_part: Some("Dorchester".to_string()),
-                generic_part: Some("Rue".to_string()),
-                gender: Some("F".to_string()),
-            },
-        };
-
-        assert_eq!(record.id, Some(789));
-        assert_eq!(record.original_id, 456);
-        assert_eq!(record.former_official_name, "Rue Dorchester");
-        assert_eq!(record.official_name_id, Some(12345));
-        assert_eq!(record.official_name, Some("Rue Sherbrooke".to_string()));
-        assert_eq!(record.base.code_int, 12345);
-        assert_eq!(record.base.municipality, "Montréal");
-    }
 
     #[test]
     fn test_db_official_odonym_record() {
