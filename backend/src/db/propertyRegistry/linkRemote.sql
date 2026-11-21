@@ -12,9 +12,15 @@ DROP SERVER IF EXISTS :"server" CASCADE;
 -- The PostGIS operators (e.g. && on geog) are evaluated by the remote server. With the remote estimates (and the
 -- statistics of the foreign tables, see the end), the joins and filters of the foreign tables are sent to the remote
 -- server instead of reading whole tables; the rows are fetched by 10 000 rather than 100 (the default).
+-- A connection cut without notice (e.g. this computer changing network during a query) is detected by TCP
+-- keepalives: after 10 s without traffic, a probe every 5 s, the connection being closed after 3 probes without
+-- answer, about 25 s in all, and the query waiting for the remote server fails. Without them, it waits for the
+-- keepalives of the system, 2 hours by default. Chosen by us: short for a user waiting for the map, longer than a
+-- change of Wi-Fi access point; a long query is not cut, the remote system answering the probes while it runs.
 CREATE SERVER :"server" FOREIGN DATA WRAPPER postgres_fdw
     OPTIONS (host :'remote_host', port :'remote_port', dbname :'remote_name', extensions 'postgis',
-        use_remote_estimate 'true', fetch_size '10000');
+        use_remote_estimate 'true', fetch_size '10000',
+        keepalives_idle '10', keepalives_interval '5', keepalives_count '3');
 CREATE USER MAPPING FOR CURRENT_USER SERVER :"server"
     OPTIONS (user :'remote_user', password :'remote_password');
 CREATE SCHEMA :"remote_schema_local";
