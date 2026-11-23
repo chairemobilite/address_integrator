@@ -11,6 +11,7 @@ type Report = {
         | 'geometry'
         | 'missing_discriminator'
         | 'qo_discriminator'
+        | 'odonym'
         | 'missing'
         | 'osm_fix';
     note: string | null;
@@ -33,6 +34,7 @@ const CHOICES: Record<'rqrr' | 'osm', Partial<Record<Choice, string>>> = {
         geometry: 'Signaler au MTMD : géométrie à corriger (en partie disparu ou mal placé)',
         missing_discriminator: 'Signaler au MTMD : discriminant manquant (à donner dans la note)',
         qo_discriminator: 'Signaler au MTMD : discriminant différent dans Odonymie Québec',
+        odonym: 'Signaler au MTMD : odonyme non standard ou incorrect',
     },
     osm: {
         ignore: 'Ignorer la différence (acceptée)',

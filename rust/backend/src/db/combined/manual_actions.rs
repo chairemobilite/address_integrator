@@ -58,6 +58,7 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
                 WHEN 'geometry' THEN 'géométrie à corriger'
                 WHEN 'missing_discriminator' THEN 'discriminant manquant'
                 WHEN 'qo_discriminator' THEN 'discriminant différent dans Odonymie Québec'
+                WHEN 'odonym' THEN 'odonyme non standard ou incorrect'
                 WHEN 'missing' THEN 'tronçon manquant dans le RQRR'
                 ELSE 'à corriger dans OSM' END || COALESCE(' (' || note || ')', '')
             FROM {reported} WHERE municipality_code = $1
