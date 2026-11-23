@@ -15,6 +15,7 @@ use super::queries::{compared_name_sql, is_excluded_sql};
 use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
+use crate::utils::street_names::parse_street;
 
 /// Reported differences table
 pub(crate) fn get_full_reported_table() -> String {
@@ -99,29 +100,57 @@ pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -
 /// Kinds of report correcting the name of the whole street: one reported segment reports the street
 const STREET_NAME_KINDS_SQL: &str = "('missing_discriminator', 'qo_discriminator', 'odonym')";
 
+/// Query of the id and name (see `compared_name_sql`) of the RQRR road segments with a side in the
+/// municipality `$1`, except the excluded sides (see `is_excluded_sql`)
+/// * `side` - "gauche" or "droite"
+fn side_names_sql(side: &str) -> String {
+    format!(
+        "SELECT id, {} AS name FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
+        compared_name_sql(side),
+        get_full_road_segments_table(),
+        is_excluded_sql(side)
+    )
+}
+
 /// Names (see `compared_name_sql`) of the RQRR streets of the municipality whose road segments are all
 /// reported (see `reported_ids_sql`), e.g. a street that no longer exists, or with a segment reported for
 /// its name (`STREET_NAME_KINDS_SQL`): nothing else to do for them
 pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<String>> {
-    let side = |side: &str| {
-        format!(
-            "SELECT id, {} AS name FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
-            compared_name_sql(side),
-            get_full_road_segments_table(),
-            is_excluded_sql(side)
-        )
-    };
     let rows = sqlx::query(&format!(
         "SELECT name FROM ({} UNION ALL {}) AS sides GROUP BY name \
          HAVING bool_and(id IN ({reported})) OR bool_or(id IN ({reported} AND r.kind IN {STREET_NAME_KINDS_SQL}))",
-        side("gauche"),
-        side("droite"),
+        side_names_sql("gauche"),
+        side_names_sql("droite"),
         reported = reported_ids_sql(StreetSource::Rqrr)
     ))
     .bind(municipality_code)
     .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows.iter().map(|row| row.get(0)).collect())
+}
+
+/// Normalized names (see `parse_street`) of the streets of the municipality with a report to send to the
+/// ministry (see `reported_ids_sql`): a RQRR street with a reported road segment, or an OSM street
+/// reported as missing from the RQRR
+pub async fn get_reported_street_keys(municipality_code: i32) -> Result<Vec<String>> {
+    let rows = sqlx::query(&format!(
+        "SELECT DISTINCT name FROM ( \
+            SELECT name FROM ({} UNION ALL {}) AS sides WHERE id IN ({}) \
+            UNION ALL \
+            SELECT name FROM {} WHERE municipality_code = $1 AND id IN ({} AND r.kind <> 'osm_fix') \
+         ) AS reported WHERE name IS NOT NULL ORDER BY name",
+        side_names_sql("gauche"),
+        side_names_sql("droite"),
+        reported_ids_sql(StreetSource::Rqrr),
+        get_full_streets_table(),
+        reported_ids_sql(StreetSource::Osm)
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    rows.iter()
+        .map(|row| Ok(parse_street(row.get(0), municipality_code)?.normalized))
+        .collect()
 }
 
 /// Reports of the municipality to send to the ministry, as a GeoJSON FeatureCollection: the RQRR segments

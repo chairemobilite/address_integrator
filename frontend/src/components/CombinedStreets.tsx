@@ -132,6 +132,14 @@ const CombinedStreets = ({
             .then(setReportedRqrrNames)
             .catch((e: Error) => onError(e.message));
     }, [municipalityCode, ignoredVersion]);
+    // Keys of the streets with a report to send to the ministry: a reported RQRR segment, or an OSM street
+    // missing from the RQRR
+    const [reportedKeys, setReportedKeys] = React.useState<string[]>([]);
+    React.useEffect(() => {
+        request<string[]>('rqrr.reportedStreetKeys', municipalityCode)
+            .then(setReportedKeys)
+            .catch((e: Error) => onError(e.message));
+    }, [municipalityCode, ignoredVersion]);
     // Address counts of the clicked streets by key, loaded on click (too slow for a whole city): e.g. a
     // street in DGEQ only without address is an old name
     const [addressCounts, setAddressCounts] = React.useState<Record<string, KeyAddressCounts>>({});
@@ -565,13 +573,26 @@ const CombinedStreets = ({
                 onCountAll={loadAllAddressCounts}
                 title="Signalées au MTMD"
                 streets={[
-                    ...(summary?.queue ?? []).filter(isReportedRqrr).map((street) => ({
-                        ...listedSummary(street),
-                        confirmed: true,
-                    })),
+                    ...[
+                        ...(summary?.queue ?? []),
+                        ...(summary?.osm_mismatched ?? []),
+                        ...(summary?.to_check ?? []),
+                    ]
+                        .filter(
+                            (street) =>
+                                isReportedRqrr(street) || reportedKeys.includes(street.normalized)
+                        )
+                        .map((street) => ({
+                            ...listedSummary(street),
+                            confirmed: isReportedRqrr(street),
+                        })),
                     ...streets
                         .map(listedCombined)
-                        .filter((street) => reportedRqrrNames.includes(street.name)),
+                        .filter(
+                            (street) =>
+                                reportedRqrrNames.includes(street.name) ||
+                                reportedKeys.includes(street.key)
+                        ),
                 ]}
                 onSelect={(street) =>
                     summary?.queue.some((queued) => queued.normalized === street.key)

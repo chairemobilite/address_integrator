@@ -1,0 +1,185 @@
+mod common;
+
+// Streets with a report to send to the ministry (see `reported_differences`). The test has its own
+// municipality, deleted with its data before and after. Run with:
+// RUN_INTEGRATION_TESTS=true cargo test --test rqrr_reported_streets_integration_tests
+
+use backend::db::openstreetmap::connection::get_full_streets_table;
+use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
+use backend::db::rqrr::connection::get_full_road_segments_table;
+use backend::db::rqrr::osm_mismatch_reason::StreetSource;
+use backend::db::rqrr::reported_differences::{
+    get_reported_rqrr_names, get_reported_street_keys, set_report, Report,
+};
+use sqlx::{Pool, Postgres};
+
+const MUNICIPALITY: i32 = 98780;
+/// RQRR classification of a street: a segment without classification is not compared (see
+/// `is_excluded_sql`)
+const STREET_CLASSIFICATION: &str = "Locale";
+/// (RQRR road segment id, odonym, line, kind of its report) of each RQRR road segment
+const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 4] = [
+    (
+        "test-98780-partly-1",
+        "Rue Signalée en Partie",
+        "LINESTRING(-73.58 45.58, -73.57 45.58)",
+        Some("geometry"),
+    ),
+    (
+        "test-98780-partly-2",
+        "Rue Signalée en Partie",
+        "LINESTRING(-73.57 45.58, -73.56 45.58)",
+        None,
+    ),
+    (
+        "test-98780-removed",
+        "Rue Retirée",
+        "LINESTRING(-73.58 45.56, -73.57 45.56)",
+        Some("removed"),
+    ),
+    (
+        "test-98780-unreported",
+        "Rue Sans Signalement",
+        "LINESTRING(-73.58 45.54, -73.57 45.54)",
+        None,
+    ),
+];
+/// (OSM id, name, line, kind of its report) of each OSM street
+const OSM_STREETS: [(&str, &str, &str, Option<&str>); 3] = [
+    (
+        "way/990000000021",
+        "Chemin Absent du RQRR",
+        "LINESTRING(-73.58 45.52, -73.57 45.52)",
+        Some("missing"),
+    ),
+    (
+        "way/990000000022",
+        "Chemin à Corriger dans OSM",
+        "LINESTRING(-73.58 45.50, -73.57 45.50)",
+        Some("osm_fix"),
+    ),
+    (
+        "way/990000000023",
+        "Chemin Sans Signalement",
+        "LINESTRING(-73.58 45.48, -73.57 45.48)",
+        None,
+    ),
+];
+
+/// Ids of the rows of the test municipality in the table
+async fn ids(pool: &Pool<Postgres>, table: &str, municipality_column: &str) -> Vec<i32> {
+    sqlx::query_scalar(&format!(
+        "SELECT id FROM {table} WHERE {municipality_column} = $1"
+    ))
+    .bind(MUNICIPALITY)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Delete the test municipality with its reports, OSM streets and RQRR road segments
+async fn delete_data(pool: &Pool<Postgres>) {
+    let sources = [
+        (
+            StreetSource::Rqrr,
+            get_full_road_segments_table(),
+            "municipality_code_gauche",
+        ),
+        (
+            StreetSource::Osm,
+            get_full_streets_table(),
+            "municipality_code",
+        ),
+    ];
+    for (source, table, municipality_column) in sources {
+        for id in ids(pool, &table, municipality_column).await {
+            set_report(source, id, None).await.unwrap();
+        }
+        sqlx::query(&format!(
+            "DELETE FROM {table} WHERE {municipality_column} = $1"
+        ))
+        .bind(MUNICIPALITY)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE code_int = $1",
+        get_full_municipalities_table()
+    ))
+    .bind(MUNICIPALITY)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Report the row inserted by the query when it has a kind of report
+async fn report_inserted(source: StreetSource, id: i32, kind: Option<&str>) {
+    if let Some(kind) = kind {
+        let report = Report {
+            kind: kind.to_string(),
+            note: None,
+        };
+        set_report(source, id, Some(report)).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn test_reported_streets_of_a_municipality() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    for (segment_id, odonym, line, kind) in RQRR_SEGMENTS {
+        let id = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             classification_routiere, geog) \
+             VALUES ($1, $2, $2, $3, $3, $4, ST_GeogFromText($5)) RETURNING id",
+            get_full_road_segments_table()
+        ))
+        .bind(segment_id)
+        .bind(MUNICIPALITY)
+        .bind(odonym)
+        .bind(STREET_CLASSIFICATION)
+        .bind(line)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        report_inserted(StreetSource::Rqrr, id, kind).await;
+    }
+    for (osm_id, name, line, kind) in OSM_STREETS {
+        let (element_type, element_id) = osm_id.split_once('/').unwrap();
+        let id = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, geog) \
+             VALUES ($1, $2, $3, $4, $5, ST_GeogFromText($6)) RETURNING id",
+            get_full_streets_table()
+        ))
+        .bind(osm_id)
+        .bind(element_type)
+        .bind(element_id.parse::<i64>().unwrap())
+        .bind(MUNICIPALITY)
+        .bind(name)
+        .bind(line)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        report_inserted(StreetSource::Osm, id, kind).await;
+    }
+
+    let keys = get_reported_street_keys(MUNICIPALITY).await.unwrap();
+    let entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
+
+    delete_data(&pool).await;
+    assert_eq!(
+        keys,
+        [
+            "chemin absent du rqrr",
+            "rue retiree",
+            "rue signalee en partie"
+        ]
+    );
+    assert_eq!(entirely_reported, ["Rue Retirée"]);
+}

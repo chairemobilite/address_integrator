@@ -18,7 +18,8 @@ use crate::db::rqrr::queries::{
     get_road_segments_geojson, search_street_names, StreetNameLocation,
 };
 use crate::db::rqrr::reported_differences::{
-    get_report, get_reported_rqrr_names, get_reports_geojson, set_report, Report,
+    get_report, get_reported_rqrr_names, get_reported_street_keys, get_reports_geojson, set_report,
+    Report,
 };
 use crate::db::rqrr::section_discriminators::get_section_discriminators;
 use crate::db::rqrr::split_streets::{get_street_sections, StreetSection};
@@ -113,6 +114,13 @@ pub fn register(socket: &SocketRef) {
         "rqrr.reportedNames",
         async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_reported_rqrr_names(code).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "rqrr.reportedStreetKeys",
+        async |Payload(code): Payload<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_reported_street_keys(code).await))
                 .ok();
         },
     );
