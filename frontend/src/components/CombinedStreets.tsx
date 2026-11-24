@@ -140,6 +140,14 @@ const CombinedStreets = ({
             .then(setReportedKeys)
             .catch((e: Error) => onError(e.message));
     }, [municipalityCode, ignoredVersion]);
+    // Keys of the OSM streets reported as missing from the RQRR, the others of the same name being
+    // ignored
+    const [reportedMissingOsmKeys, setReportedMissingOsmKeys] = React.useState<string[]>([]);
+    React.useEffect(() => {
+        request<string[]>('rqrr.reportedMissingOsmKeys', municipalityCode)
+            .then(setReportedMissingOsmKeys)
+            .catch((e: Error) => onError(e.message));
+    }, [municipalityCode, ignoredVersion]);
     // Address counts of the clicked streets by key, loaded on click (too slow for a whole city): e.g. a
     // street in DGEQ only without address is an old name
     const [addressCounts, setAddressCounts] = React.useState<Record<string, KeyAddressCounts>>({});
@@ -162,8 +170,12 @@ const CombinedStreets = ({
     // A street only in Odonymie Québec is ignored without saving anything: once in RQRR or RQA, the
     // validation combines it with them
     const isQoOnly = (street: StreetSummary) => street.sources.join() === 'QO';
-    const isReportedRqrr = (street: StreetSummary) =>
-        !!street.rqrr_name && reportedRqrrNames.includes(street.rqrr_name);
+    // Nothing else to do for a street reported to the ministry: its RQRR segments, or without RQRR
+    // segment, its OSM streets missing from the RQRR
+    const isReported = (street: StreetSummary) =>
+        street.rqrr_name
+            ? reportedRqrrNames.includes(street.rqrr_name)
+            : reportedMissingOsmKeys.includes(street.normalized);
     // Summary of the last validation, to show the lists without running the validation again
     React.useEffect(() => {
         setSummary(undefined);
@@ -362,7 +374,7 @@ const CombinedStreets = ({
     ];
     // Streets missing from a required source, to confirm
     const missingFromSources = (summary?.queue ?? [])
-        .filter((street) => !isReportedRqrr(street) && !isQoOnly(street))
+        .filter((street) => !isReported(street) && !isQoOnly(street))
         .map((street) => ({ ...listedSummary(street), note: missingSourcesNote(street) }));
     // Once the streets are validated, none is left in the lists to confirm or correct
     const isComplete =
@@ -461,11 +473,11 @@ const CombinedStreets = ({
                     <>
                         {toCheckDetails(
                             queued,
-                            isReportedRqrr(queued)
+                            isReported(queued)
                                 ? 'Tronçons signalés au MTMD : rien d’autre à faire'
                                 : missingSourcesReason(queued)
                         )}
-                        {!isReportedRqrr(queued) && (
+                        {!isReported(queued) && (
                             <StreetCandidates
                                 normalized={queued.normalized}
                                 onLink={(kind, candidate) =>
@@ -580,11 +592,11 @@ const CombinedStreets = ({
                     ]
                         .filter(
                             (street) =>
-                                isReportedRqrr(street) || reportedKeys.includes(street.normalized)
+                                isReported(street) || reportedKeys.includes(street.normalized)
                         )
                         .map((street) => ({
                             ...listedSummary(street),
-                            confirmed: isReportedRqrr(street),
+                            confirmed: isReported(street),
                         })),
                     ...streets
                         .map(listedCombined)

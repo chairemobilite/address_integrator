@@ -7,9 +7,10 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use shared::config;
 use sqlx::Row;
+use std::collections::BTreeMap;
 
 use super::connection::{get_full_road_segments_table, get_schema};
-use super::ignored_differences::{source_table, GEOMETRY_MD5_SQL};
+use super::ignored_differences::{ignored_ids_sql, source_table, GEOMETRY_MD5_SQL};
 use super::osm_mismatch_reason::StreetSource;
 use super::queries::{compared_name_sql, is_excluded_sql};
 use crate::db::env_names::qualified_table;
@@ -151,6 +152,32 @@ pub async fn get_reported_street_keys(municipality_code: i32) -> Result<Vec<Stri
     rows.iter()
         .map(|row| Ok(parse_street(row.get(0), municipality_code)?.normalized))
         .collect()
+}
+
+/// Normalized names (see `parse_street`) of the OSM streets of the municipality reported as missing from
+/// the RQRR (see `reported_ids_sql`), the others of the same name being ignored (see `ignored_ids_sql`):
+/// nothing else to do for them when they are not in the RQRR
+pub async fn get_reported_missing_osm_keys(municipality_code: i32) -> Result<Vec<String>> {
+    let rows = sqlx::query(&format!(
+        "SELECT name, bool_and(id IN ({})) AND bool_or(id IN ({} AND r.kind = 'missing')) FROM {} \
+         WHERE municipality_code = $1 AND name IS NOT NULL GROUP BY name",
+        ignored_ids_sql(StreetSource::Osm),
+        reported_ids_sql(StreetSource::Osm),
+        get_full_streets_table()
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    // Names written differently in OSM can have the same normalized name
+    let mut is_reported_by_key: BTreeMap<String, bool> = BTreeMap::new();
+    for row in rows {
+        let key = parse_street(row.get(0), municipality_code)?.normalized;
+        *is_reported_by_key.entry(key).or_insert(true) &= row.get::<bool, _>(1);
+    }
+    Ok(is_reported_by_key
+        .into_iter()
+        .filter_map(|(key, is_reported)| is_reported.then_some(key))
+        .collect())
 }
 
 /// Reports of the municipality to send to the ministry, as a GeoJSON FeatureCollection: the RQRR segments

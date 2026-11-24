@@ -7,9 +7,11 @@ mod common;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
+use backend::db::rqrr::ignored_differences::set_ignored;
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
 use backend::db::rqrr::reported_differences::{
-    get_reported_rqrr_names, get_reported_street_keys, set_report, Report,
+    get_reported_missing_osm_keys, get_reported_rqrr_names, get_reported_street_keys, set_report,
+    Report,
 };
 use sqlx::{Pool, Postgres};
 
@@ -45,7 +47,7 @@ const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 4] = [
     ),
 ];
 /// (OSM id, name, line, kind of its report) of each OSM street
-const OSM_STREETS: [(&str, &str, &str, Option<&str>); 3] = [
+const OSM_STREETS: [(&str, &str, &str, Option<&str>); 7] = [
     (
         "way/990000000021",
         "Chemin Absent du RQRR",
@@ -64,7 +66,33 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 3] = [
         "LINESTRING(-73.58 45.48, -73.57 45.48)",
         None,
     ),
+    (
+        "way/990000000024",
+        "Chemin Absent en Partie",
+        "LINESTRING(-73.58 45.46, -73.57 45.46)",
+        Some("missing"),
+    ),
+    (
+        "way/990000000025",
+        "Chemin Absent en Partie",
+        "LINESTRING(-73.57 45.46, -73.56 45.46)",
+        None,
+    ),
+    (
+        "way/990000000026",
+        "Chemin Absent et Ignoré",
+        "LINESTRING(-73.58 45.44, -73.57 45.44)",
+        Some("missing"),
+    ),
+    (
+        IGNORED_OSM_STREET,
+        "Chemin Absent et Ignoré",
+        "LINESTRING(-73.57 45.44, -73.56 45.44)",
+        None,
+    ),
 ];
+/// OSM id of the OSM street whose difference with the RQRR is ignored
+const IGNORED_OSM_STREET: &str = "way/990000000027";
 
 /// Ids of the rows of the test municipality in the table
 async fn ids(pool: &Pool<Postgres>, table: &str, municipality_column: &str) -> Vec<i32> {
@@ -94,6 +122,7 @@ async fn delete_data(pool: &Pool<Postgres>) {
     for (source, table, municipality_column) in sources {
         for id in ids(pool, &table, municipality_column).await {
             set_report(source, id, None).await.unwrap();
+            set_ignored(source, id, false).await.unwrap();
         }
         sqlx::query(&format!(
             "DELETE FROM {table} WHERE {municipality_column} = $1"
@@ -167,19 +196,29 @@ async fn test_reported_streets_of_a_municipality() {
         .await
         .unwrap();
         report_inserted(StreetSource::Osm, id, kind).await;
+        if osm_id == IGNORED_OSM_STREET {
+            set_ignored(StreetSource::Osm, id, true).await.unwrap();
+        }
     }
 
     let keys = get_reported_street_keys(MUNICIPALITY).await.unwrap();
     let entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
+    let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
 
     delete_data(&pool).await;
     assert_eq!(
         keys,
         [
             "chemin absent du rqrr",
+            "chemin absent en partie",
+            "chemin absent et ignore",
             "rue retiree",
             "rue signalee en partie"
         ]
     );
     assert_eq!(entirely_reported, ["Rue Retirée"]);
+    assert_eq!(
+        entirely_missing,
+        ["chemin absent du rqrr", "chemin absent et ignore"]
+    );
 }
