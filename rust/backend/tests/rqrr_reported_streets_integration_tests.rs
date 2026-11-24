@@ -20,7 +20,7 @@ const MUNICIPALITY: i32 = 98780;
 /// `is_excluded_sql`)
 const STREET_CLASSIFICATION: &str = "Locale";
 /// (RQRR road segment id, odonym, line, kind of its report) of each RQRR road segment
-const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 4] = [
+const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 8] = [
     (
         "test-98780-partly-1",
         "Rue Signalée en Partie",
@@ -43,6 +43,30 @@ const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 4] = [
         "test-98780-unreported",
         "Rue Sans Signalement",
         "LINESTRING(-73.58 45.54, -73.57 45.54)",
+        None,
+    ),
+    (
+        "test-98780-odonym-1",
+        "Rue à l'Odonyme Incorrect",
+        "LINESTRING(-73.58 45.42, -73.57 45.42)",
+        Some("odonym"),
+    ),
+    (
+        "test-98780-odonym-2",
+        "Rue à l'Odonyme Incorrect",
+        "LINESTRING(-73.57 45.42, -73.56 45.42)",
+        None,
+    ),
+    (
+        "test-98780-other-street-1",
+        "Rue au Nom d'une Autre Rue",
+        "LINESTRING(-73.58 45.40, -73.57 45.40)",
+        Some("other_street"),
+    ),
+    (
+        "test-98780-other-street-2",
+        "Rue au Nom d'une Autre Rue",
+        "LINESTRING(-73.57 45.40, -73.56 45.40)",
         None,
     ),
 ];
@@ -202,7 +226,8 @@ async fn test_reported_streets_of_a_municipality() {
     }
 
     let keys = get_reported_street_keys(MUNICIPALITY).await.unwrap();
-    let entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
+    let mut entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
+    entirely_reported.sort();
     let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
 
     delete_data(&pool).await;
@@ -212,11 +237,16 @@ async fn test_reported_streets_of_a_municipality() {
             "chemin absent du rqrr",
             "chemin absent en partie",
             "chemin absent et ignore",
+            "rue a l'odonyme incorrect",
+            "rue au nom d'une autre rue",
             "rue retiree",
             "rue signalee en partie"
         ]
     );
-    assert_eq!(entirely_reported, ["Rue Retirée"]);
+    assert_eq!(
+        entirely_reported,
+        ["Rue Retirée", "Rue à l'Odonyme Incorrect"]
+    );
     assert_eq!(
         entirely_missing,
         ["chemin absent du rqrr", "chemin absent et ignore"]

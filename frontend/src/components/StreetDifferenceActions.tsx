@@ -12,6 +12,7 @@ type Report = {
         | 'missing_discriminator'
         | 'qo_discriminator'
         | 'odonym'
+        | 'other_street'
         | 'missing'
         | 'osm_fix';
     note: string | null;
@@ -35,6 +36,7 @@ const CHOICES: Record<'rqrr' | 'osm', Partial<Record<Choice, string>>> = {
         missing_discriminator: 'Signaler au MTMD : discriminant manquant (à donner dans la note)',
         qo_discriminator: 'Signaler au MTMD : discriminant différent dans Odonymie Québec',
         odonym: 'Signaler au MTMD : odonyme non standard ou incorrect',
+        other_street: 'Signaler au MTMD : nom de rue incorrect (à donner dans la note)',
     },
     osm: {
         ignore: 'Ignorer la différence (acceptée)',

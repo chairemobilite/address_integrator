@@ -152,7 +152,8 @@ carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src
 rue érodé par le littoral), dont la géométrie est à corriger ou dont le discriminant manque (ex. une
 section d'une rue en plusieurs parties, le discriminant étant donné dans la note) ou diffère de celui
 d'Odonymie Québec (ex. `Havre-Aubert` pour `Île de Havre-Aubert`), ou dont l'odonyme n'est pas un nom de
-rue standard ou est incorrect (ex. `Le 47` pour `Route Transanticostienne`), et une voie OSM absente du RQRR (sa
+rue standard ou est incorrect (ex. `Le 47` pour `Route Transanticostienne`), ou qui porte le nom d'une autre rue
+que la sienne (ex. `Rue les Érables` sur un segment du `Chemin de l'Île-Roussin`, le nom étant donné dans la note), et une voie OSM absente du RQRR (sa
 géométrie OSM donnant le segment à ajouter), sont signalés depuis la carte, avec une note (table
 `reported_differences` du schéma RQRR). Contrairement à une différence ignorée, qui accepte une
 différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une voie signalé n'est plus
