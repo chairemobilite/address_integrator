@@ -5,6 +5,7 @@ use strsim;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, REQUIRED_SOURCES};
 use crate::db::openstreetmap::queries::OsmStreet;
+use shared::config::STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL;
 use shared::types::parsed_street::ParsedStreet;
 
 /// Helper function to get the list of data sources for a given normalized street name
@@ -396,21 +397,84 @@ pub fn categorize_normalizeds(
     }
 }
 
+/// Maximum number of streets of the municipality with a word in their specific part for this word to tell
+/// streets apart, e.g. "martin" but not "riviere" or "lac" where many streets are named after one.
+/// Chosen by us: a word in more streets proposes too many of them.
+const MAX_STREETS_WITH_DISTINCTIVE_WORD: usize = 5;
+
+/// Words of the normalized specific part of a street, without the determinants, e.g. "martin" and "mer"
+/// for "martin-la-mer"
+fn specific_words(street: &ParsedStreet) -> HashSet<&str> {
+    street
+        .specific_normalized
+        .iter()
+        .flat_map(|specific| specific.split(|character: char| !character.is_alphanumeric()))
+        .filter(|word| !word.is_empty() && !is_determinant_word(word))
+        .collect()
+}
+
+/// Whether the word is one of a determinant (see `STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL`), e.g.
+/// "de" or "la"
+fn is_determinant_word(word: &str) -> bool {
+    STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL
+        .values()
+        .any(|determinant| {
+            determinant
+                .split(|character: char| !character.is_alphanumeric())
+                .any(|determinant_word| determinant_word == word)
+        })
+}
+
+/// Parsed street of a normalized name, in the first source having it
+fn parsed_street<'a>(
+    normalized: &str,
+    all_parsed_streets_by_data_source: &'a AllParsedStreetsByDataSource,
+) -> Option<&'a ParsedStreet> {
+    all_parsed_streets_by_data_source
+        .values()
+        .find_map(|source_data| source_data.get(normalized))
+}
+
+/// Number of streets having each word in their specific part (see `specific_words`)
+fn specific_word_counts<'a>(
+    normalizeds: &HashSet<String>,
+    all_parsed_streets_by_data_source: &'a AllParsedStreetsByDataSource,
+) -> HashMap<&'a str, usize> {
+    let mut counts = HashMap::new();
+    for normalized in normalizeds {
+        let words = parsed_street(normalized, all_parsed_streets_by_data_source)
+            .map(specific_words)
+            .unwrap_or_default();
+        for word in words {
+            *counts.entry(word).or_default() += 1;
+        }
+    }
+    counts
+}
+
 /// Calculate potential matches for a given street against a set of candidates
-/// Returns a sorted vector of (normalized_name, specific_similarity, global_similarity)
+/// Returns a vector of (normalized_name, specific_similarity, global_similarity). A candidate sharing a
+/// distinctive word (see `MAX_STREETS_WITH_DISTINCTIVE_WORD`) of its specific part with the street is
+/// kept whatever its similarities, lowered by the other words of the longer name: e.g. "GENEVIEVE" and
+/// "Chemin de la Pourvoirie Lac-Geneviève", or "RUISSEAU MARTIN" and "Chemin de Martin-la-Mer". The
+/// candidates are sorted by decreasing number of shared distinctive words, then by decreasing specific
+/// similarity.
 pub fn calculate_potential_matches(
     target_normalized: &str,
     normalizeds_to_match_with: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
 ) -> Vec<(String, i16, i16)> {
     // Get the parsed street for the target
-    let parsed_street1 = match all_parsed_streets_by_data_source
-        .values()
-        .find_map(|source_data| source_data.get(target_normalized))
-    {
+    let parsed_street1 = match parsed_street(target_normalized, all_parsed_streets_by_data_source) {
         Some(parsed) => parsed,
         None => return Vec::new(), // Return empty if target street not found
     };
+    let word_counts =
+        specific_word_counts(normalizeds_to_match_with, all_parsed_streets_by_data_source);
+    let distinctive_words: HashSet<&str> = specific_words(parsed_street1)
+        .into_iter()
+        .filter(|word| word_counts.get(word).copied() <= Some(MAX_STREETS_WITH_DISTINCTIVE_WORD))
+        .collect();
 
     let mut potential_matches = Vec::new();
 
@@ -422,10 +486,7 @@ pub fn calculate_potential_matches(
         }
 
         // Get precomputed parsed street for candidate
-        let parsed_street2 = match all_parsed_streets_by_data_source
-            .values()
-            .find_map(|source_data| source_data.get(normalized2))
-        {
+        let parsed_street2 = match parsed_street(normalized2, all_parsed_streets_by_data_source) {
             Some(parsed) => parsed,
             None => continue, // Skip if candidate street not found
         };
@@ -459,22 +520,30 @@ pub fn calculate_potential_matches(
                 (spec_sim, global_sim)
             };
 
+        let shared_words = specific_words(parsed_street2)
+            .intersection(&distinctive_words)
+            .count();
         // Apply threshold filter
-        if specific_similarity_percentage < 25 || global_similarity_percentage < 25 {
+        if shared_words == 0
+            && (specific_similarity_percentage < 25 || global_similarity_percentage < 25)
+        {
             continue;
         }
 
         potential_matches.push((
+            shared_words,
             normalized2.clone(),
             specific_similarity_percentage,
             global_similarity_percentage,
         ));
     }
 
-    // Sort matches by decreasing specific similarity
-    potential_matches.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    potential_matches.sort_by_key(|candidate| std::cmp::Reverse((candidate.0, candidate.2)));
 
     potential_matches
+        .into_iter()
+        .map(|(_, normalized, specific, global)| (normalized, specific, global))
+        .collect()
 }
 
 /// Whether a street sorts before `start_letter` (option `--start-at` of the validators): the first
@@ -516,6 +585,7 @@ pub fn check_start_letter(start_at: Option<char>) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::street_names::parse_street;
     use shared::types::parsed_street::ParsedStreet;
     use shared::types::CombinedStreet;
     use std::collections::HashMap;
@@ -877,6 +947,77 @@ mod tests {
             &data_sources,
         );
         assert_eq!(matches.len(), 0);
+    }
+
+    #[test]
+    fn test_calculate_potential_matches_sharing_a_distinctive_word() {
+        const MUNICIPALITY: i32 = 98020;
+        let cases = [
+            // (street, candidates, expected matches)
+            (
+                "GENEVIEVE",
+                vec![
+                    "Chemin de la Pourvoirie Lac-Geneviève",
+                    "Chemin Gérard-Lelièvre",
+                    "Chemin du Lac-Simonne",
+                ],
+                vec![
+                    ("chemin de la pourvoirie lac-genevieve", 38, 24),
+                    ("chemin gerard-lelievre", 47, 32),
+                ],
+            ),
+            (
+                "RUISSEAU MARTIN",
+                vec![
+                    "Chemin de Martin-la-Mer",
+                    "Chemin du Ruisseau-Corbet",
+                    "Chemin de la Mer",
+                ],
+                vec![
+                    ("chemin du ruisseau-corbet", 60, 36),
+                    ("chemin de martin-la-mer", 20, 30),
+                ],
+            ),
+            // "riviere" is in the specific part of too many streets to propose them all
+            (
+                "RIVIERE BELL",
+                vec![
+                    "Chemin de la Rivière-Bell Est",
+                    "Chemin de la Rivière-aux-Canards",
+                    "Chemin de la Rivière-Dauphinée",
+                    "Chemin de la Rivière-Observation",
+                    "Chemin de la Rivière-de-l'Ours",
+                    "Chemin de la Rivière-du-Brick",
+                ],
+                vec![
+                    ("chemin de la riviere-bell est", 92, 38),
+                    ("chemin de la riviere-de-l'ours", 53, 30),
+                    ("chemin de la riviere-du-brick", 50, 28),
+                    ("chemin de la riviere-observation", 47, 28),
+                ],
+            ),
+        ];
+        for (street, candidates, expected) in cases {
+            let parsed: HashMap<String, ParsedStreet> = candidates
+                .iter()
+                .chain([&street])
+                .map(|name| {
+                    let parsed = parse_street(name, MUNICIPALITY).unwrap();
+                    (parsed.normalized.clone(), parsed)
+                })
+                .collect();
+            let target = parse_street(street, MUNICIPALITY).unwrap().normalized;
+            let to_match_with = parsed.keys().cloned().collect();
+            let data_sources = HashMap::from([("OpenStreetMap".to_string(), parsed)]);
+
+            let matches = calculate_potential_matches(&target, &to_match_with, &data_sources);
+
+            let expected: Vec<(String, i16, i16)> = expected
+                .into_iter()
+                .map(|(normalized, specific, global)| (normalized.to_string(), specific, global))
+                .collect();
+            assert_eq!(matches, expected, "{street}");
+        }
     }
 
     #[test]
