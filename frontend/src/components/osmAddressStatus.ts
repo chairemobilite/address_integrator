@@ -1,5 +1,10 @@
 import { ADDRESS_COLORS } from './addressColors.js';
-import { MAX_TAG_LENGTH, tagValueLists, unitListElements } from './osmNodesToAdd.js';
+import {
+    MAX_TAG_LENGTH,
+    requiredCities,
+    tagValueLists,
+    unitListElements,
+} from './osmNodesToAdd.js';
 
 /** OSM status of a combined address (see `get_matched_addresses_geojson` in matched_addresses/mod.rs) */
 export type OsmAddressStatus = {
@@ -44,9 +49,10 @@ export type OsmAddressStatus = {
     osm_unites_avec_sans_unite?: string | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
-    /** Accepted `addr:city`: the municipality name and the Canada Post names of the postal codes */
+    /** City names of the combined address: the municipality name, then the Canada Post names of its postal codes
+     * (see `requiredCities` for those accepted in `addr:city`) */
     villes?: string[];
-    /** `addr:city` of the OSM address, when it is not one of `villes` */
+    /** `addr:city` of the OSM address, when it is not an accepted name of `villes` */
     osm_ville?: string | null;
     /** Name of `villes` of which `osm_ville` is a typo, none for another city */
     osm_ville_corrigee?: string | null;
@@ -112,7 +118,7 @@ const OSM_TYPES: Record<string, string> = {
 
 /**
  * Text of the `addr:city` of the OSM address when it is not an accepted name
- * @param villes Accepted names
+ * @param villes City names of the combined address (see `requiredCities` for the accepted ones)
  * @param osm_ville `addr:city`, undefined when accepted
  * @param osm_ville_corrigee Accepted name of which `osm_ville` is a typo
  * @returns The text, undefined when accepted
@@ -127,7 +133,7 @@ const cityText = (
     }
     return osm_ville_corrigee
         ? `addr:city ${osm_ville} : faute, ${osm_ville_corrigee}`
-        : `addr:city ${osm_ville} au lieu de ${villes?.join(' ou ')}`;
+        : `addr:city ${osm_ville} au lieu de ${requiredCities(villes ?? []).join(' ou ')}`;
 };
 
 /**

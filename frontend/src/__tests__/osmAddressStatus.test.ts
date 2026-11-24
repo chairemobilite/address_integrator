@@ -91,9 +91,21 @@ describe('osmStatusText', () => {
                 osm_type: 'node',
                 distance_osm_m: 0.1,
                 villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules'],
-                osm_ville: 'Fatima',
+                osm_ville: 'Les Îles-de-la-Madeleine',
             },
-            'À compléter (nœud node/11, à 0.1 m ; addr:city Fatima au lieu de Les Îles-de-la-Madeleine ou Cap-aux-Meules)',
+            'À compléter (nœud node/11, à 0.1 m ; addr:city Les Îles-de-la-Madeleine au lieu de Cap-aux-Meules)',
+        ],
+        [
+            'other city, several Canada Post names',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/11',
+                osm_type: 'node',
+                distance_osm_m: 0.1,
+                villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules', 'Fatima'],
+                osm_ville: 'Grosse-Île',
+            },
+            'À compléter (nœud node/11, à 0.1 m ; addr:city Grosse-Île au lieu de Les Îles-de-la-Madeleine ou Cap-aux-Meules ou Fatima)',
         ],
         [
             'accepted by hand',

@@ -48,8 +48,8 @@ pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, missing_osm_units,
-    osm_addresses, osm_match, unit_list_with_address_without_unit, with_distance, OsmDistance,
-    OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
+    osm_addresses, osm_match, required_cities, unit_list_with_address_without_unit, with_distance,
+    OsmDistance, OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
 pub(in crate::db::combined) use osm_status::OsmStatus;
@@ -488,8 +488,8 @@ fn match_address(
 /// `AddressAction::AcceptOsmButUpdatePr`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
-/// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the accepted names `villes`, see
-/// `osm_tag_differences`) or units which no OSM address of its civic number has (`osm_unites_manquantes`, see
+/// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the names accepted among `villes`, see
+/// `required_cities`) or units which no OSM address of its civic number has (`osm_unites_manquantes`, see
 /// `missing_osm_units`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
@@ -1271,7 +1271,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 on_rqa_point,
                 forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
                 postal_codes: codes,
-                cities: &cities,
+                cities: required_cities(&cities),
             });
             if osm_status.status == OsmStatus::Absent {
                 not_in_osm.push((features.len(), point));
@@ -1408,7 +1408,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     on_rqa_point,
                     forced_osm: forced_osm.as_ref(),
                     postal_codes: codes,
-                    cities: &cities,
+                    cities: required_cities(&cities),
                 });
                 if osm_status.status == OsmStatus::Absent {
                     not_in_osm.push((features.len(), point));

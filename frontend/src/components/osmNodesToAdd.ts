@@ -77,13 +77,21 @@ export type OsmNodesToAdd = {
 const addrStreet = (street: string): string => street.split(' (')[0];
 
 /**
+ * City names accepted in the `addr:city` of an address: the Canada Post municipality name when there is a single
+ * one (after the municipality name in `villes`), otherwise all of them
+ * @param cities City names, the municipality name first (`villes` of the combined address)
+ * @returns The accepted names
+ */
+export const requiredCities = (cities: string[]): string[] =>
+    cities.length === 2 ? [cities[1]] : cities;
+
+/**
  * `addr:city` of an address: the Canada Post municipality name when there is a single one (after the municipality
  * name in `villes`), otherwise the municipality name
- * @param cities Accepted city names, the municipality name first (`villes` of the combined address)
+ * @param cities City names, the municipality name first (`villes` of the combined address)
  * @returns The city, undefined without names
  */
-export const addrCity = (cities: string[]): string | undefined =>
-    cities.length === 2 ? cities[1] : cities[0];
+export const addrCity = (cities: string[]): string | undefined => requiredCities(cities)[0];
 
 /**
  * Nodes of the distinct civic numbers combined on the same point (the property registry has one point for them,

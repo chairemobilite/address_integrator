@@ -358,7 +358,7 @@ impl OsmTagDifferences<'_> {
 ///
 /// * `osm` - OSM address matched with the combined address
 /// * `postal_codes` - Postal codes of the combined address, with a space
-/// * `cities` - Accepted city names of the combined address (see `accepted_cities`)
+/// * `cities` - Accepted city names of the combined address (see `required_cities`)
 /// * `check_postcodes` - Whether to check the postal code (see `CHECK_POSTCODES`)
 pub(super) fn osm_tag_differences<'a>(
     osm: &'a OsmAddress,
@@ -438,8 +438,8 @@ pub(in crate::db::combined) async fn postal_city_names(
     Ok(names)
 }
 
-/// Accepted city names of a combined address: the name of its municipality, and the Canada Post municipality
-/// names of its postal codes
+/// City names of a combined address: the name of its municipality, then the Canada Post municipality names of
+/// its postal codes (see `required_cities` for those accepted in `addr:city`)
 ///
 /// * `municipality_name` - Name of the municipality of the address
 /// * `postal_codes` - Postal codes of the address, with a space
@@ -459,6 +459,17 @@ pub(super) fn accepted_cities(
         }
     }
     cities
+}
+
+/// City names accepted in the `addr:city` of the OSM address of a combined address: its Canada Post municipality
+/// name when its postal codes have a single one, else all its city names, none telling which one is its own
+///
+/// * `cities` - City names of the combined address, the municipality name first (see `accepted_cities`)
+pub(super) fn required_cities(cities: &[String]) -> &[String] {
+    match cities {
+        [_, postal_name] => std::slice::from_ref(postal_name),
+        _ => cities,
+    }
 }
 
 /// Whether each `(lon, lat)` point is within `BUILDING_BUFFER_M` of an OSM building having an entrance
@@ -958,6 +969,33 @@ mod tests {
                 all,
                 "{label}"
             );
+        }
+    }
+
+    #[test]
+    fn test_required_cities() {
+        // (case, city names of the address, expected names accepted in `addr:city`)
+        let cases = [
+            ("no name", vec![], vec![]),
+            (
+                "municipality name only",
+                vec!["L'Île-d'Anticosti"],
+                vec!["L'Île-d'Anticosti"],
+            ),
+            (
+                "one Canada Post name",
+                vec!["L'Île-d'Anticosti", "Port-Menier"],
+                vec!["Port-Menier"],
+            ),
+            (
+                "several Canada Post names",
+                vec!["Les Îles-de-la-Madeleine", "Cap-aux-Meules", "Fatima"],
+                vec!["Les Îles-de-la-Madeleine", "Cap-aux-Meules", "Fatima"],
+            ),
+        ];
+        for (label, cities, expected) in cases {
+            let cities: Vec<String> = cities.into_iter().map(str::to_string).collect();
+            assert_eq!(required_cities(&cities), expected, "{label}");
         }
     }
 
