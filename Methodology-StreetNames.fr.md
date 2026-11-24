@@ -157,7 +157,9 @@ que la sienne (ex. `Rue les Érables` sur un segment du `Chemin de l'Île-Roussi
 géométrie OSM donnant le segment à ajouter), sont signalés depuis la carte, avec une note (table
 `reported_differences` du schéma RQRR). Contrairement à une différence ignorée, qui accepte une
 différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une voie signalé n'est plus
-comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouvel import. Les signalements
+comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouvel import. Une voie OSM entièrement
+dans la tolérance des segments du RQRR signalés pour porter le nom d'une autre rue ne diffère pas non plus:
+son nom est le bon. Les signalements
 d'une municipalité sont exportés en GeoJSON, avec l'`identifiant_unique_reseau_routier` du RQRR ou
 l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Le même menu de la rue sélectionnée
 ignore sa différence, la signale, ou les deux (ex. une différence de géométrie acceptée et un

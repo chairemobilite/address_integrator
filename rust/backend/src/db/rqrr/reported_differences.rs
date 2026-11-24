@@ -48,6 +48,15 @@ pub(crate) fn reported_ids_sql(source: StreetSource) -> String {
     )
 }
 
+/// Subquery of the ids of the RQRR road segments reported for having the name of another street (see
+/// `reported_ids_sql`): the OSM street along them has the right name
+pub(crate) fn other_street_ids_sql() -> String {
+    format!(
+        "{} AND r.kind = 'other_street'",
+        reported_ids_sql(StreetSource::Rqrr)
+    )
+}
+
 /// Report of the RQRR road segment or OSM street, `None` when not reported or when its geometry changed
 pub async fn get_report(source: StreetSource, id: i32) -> Result<Option<Report>> {
     let (name, table, stable_id) = source_table(source);

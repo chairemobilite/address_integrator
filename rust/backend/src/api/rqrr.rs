@@ -11,7 +11,8 @@ use crate::db::rqrr::osm_mismatch_reason::{
     get_osm_mismatch_reasons, selected_street_names, OsmMismatchReason, StreetSource,
 };
 use crate::db::rqrr::osm_mismatches::{
-    get_osm_mismatched_streets, get_osm_mismatches, MismatchedStreet, OsmMismatches,
+    get_osm_mismatched_streets, get_osm_mismatches, is_along_other_street_segments,
+    MismatchedStreet, OsmMismatches,
 };
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
@@ -162,8 +163,14 @@ struct IgnoredDifference {
     ignored: bool,
 }
 
-/// Differences of the selected street with the other source, none when they are ignored
+/// Differences of the selected street with the other source, none when they are ignored, or for an OSM
+/// street along RQRR road segments reported for having the name of another street
 async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchReason>> {
+    if matches!(street.source, StreetSource::Osm)
+        && is_along_other_street_segments(street.id).await?
+    {
+        return Ok(Vec::new());
+    }
     let reasons = get_osm_mismatch_reasons(street.source, street.id).await?;
     // A missing discriminator cannot be ignored (see `get_osm_mismatches`)
     let misses_discriminator = reasons.iter().any(|reason| {

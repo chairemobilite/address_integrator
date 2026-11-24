@@ -4,7 +4,9 @@
 //! (see `osm_endpoint_gaps`) all make it differ. The names must also be spelled exactly the same, e.g.
 //! the case of the determinant: `De Lorimier` for a person, `du Moulin` for a place. The ignored road
 //! segments and streets (see `ignored_differences`) never differ, except the OSM streets near a RQRR
-//! road segment of the same name with a discriminator: a missing `official_name` cannot be ignored.
+//! road segment of the same name with a discriminator: a missing `official_name` cannot be ignored. Nor
+//! does an OSM street lying entirely within the tolerance of the RQRR road segments reported for having
+//! the name of another street (`other_street` report): the error is in the RQRR.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -16,6 +18,7 @@ use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::StreetSource;
 use super::queries::{compared_name_sql, is_excluded_sql};
+use super::reported_differences::other_street_ids_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 
@@ -53,11 +56,16 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
                 SELECT 1 FROM lines r
                 WHERE r.source = 'rqrr' AND r.key LIKE l.key || ' (%' AND ST_DWithin(r.geom, l.geom, $5)
             ))
+            AND NOT (l.source = 'osm' AND ST_Covers((
+                SELECT ST_Buffer(ST_Union(renamed.geom), $5) FROM lines renamed
+                WHERE renamed.source = 'rqrr' AND renamed.id IN ({other_street_rqrr})
+            ), l.geom))
         ORDER BY l.source, l.id
         "#,
         cte = lines.cte,
         ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
         ignored_osm = ignored_ids_sql(StreetSource::Osm),
+        other_street_rqrr = other_street_ids_sql(),
     );
     let rows = lines.fetch(&query).await?;
     let mut mismatches = OsmMismatches::default();
@@ -69,6 +77,27 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         }
     }
     Ok(mismatches)
+}
+
+/// Whether the OSM street lies entirely within `ENDPOINT_GAP_TOLERANCE_METERS` of the RQRR road segments
+/// reported for having the name of another street (see `other_street_ids_sql`): it does not differ from
+/// the RQRR (see `get_osm_mismatches`)
+pub async fn is_along_other_street_segments(osm_street_id: i32) -> Result<bool> {
+    let covered: Option<bool> = sqlx::query_scalar(&format!(
+        "SELECT ST_Covers(ST_Buffer(ST_Union(ST_Transform(s.geog::geometry, 32198)), $2), \
+             ST_Transform(o.geog::geometry, 32198)) \
+         FROM {osm} o JOIN {rqrr} s ON ST_DWithin(s.geog, o.geog, $2) \
+         WHERE o.id = $1 AND s.id IN ({}) GROUP BY o.id",
+        other_street_ids_sql(),
+        osm = get_full_streets_table(),
+        rqrr = get_full_road_segments_table(),
+    ))
+    .bind(osm_street_id)
+    .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+    .fetch_optional(&get_shared_pool().await)
+    .await?
+    .flatten();
+    Ok(covered.unwrap_or(false))
 }
 
 /// Keys (see `street_key`) of the RQRR streets of the municipality with a discriminator having an OSM

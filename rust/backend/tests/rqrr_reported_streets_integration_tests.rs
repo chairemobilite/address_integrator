@@ -9,11 +9,13 @@ use backend::db::quebec_municipalities::connection::get_full_municipalities_tabl
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::ignored_differences::set_ignored;
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
+use backend::db::rqrr::osm_mismatches::{get_osm_mismatches, is_along_other_street_segments};
 use backend::db::rqrr::reported_differences::{
     get_reported_missing_osm_keys, get_reported_rqrr_names, get_reported_street_keys, set_report,
     Report,
 };
 use sqlx::{Pool, Postgres};
+use std::collections::HashMap;
 
 const MUNICIPALITY: i32 = 98780;
 /// RQRR classification of a street: a segment without classification is not compared (see
@@ -71,7 +73,7 @@ const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 8] = [
     ),
 ];
 /// (OSM id, name, line, kind of its report) of each OSM street
-const OSM_STREETS: [(&str, &str, &str, Option<&str>); 7] = [
+const OSM_STREETS: [(&str, &str, &str, Option<&str>); 8] = [
     (
         "way/990000000021",
         "Chemin Absent du RQRR",
@@ -85,7 +87,7 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 7] = [
         Some("osm_fix"),
     ),
     (
-        "way/990000000023",
+        UNREPORTED_OSM_STREET,
         "Chemin Sans Signalement",
         "LINESTRING(-73.58 45.48, -73.57 45.48)",
         None,
@@ -114,9 +116,19 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 7] = [
         "LINESTRING(-73.57 45.44, -73.56 45.44)",
         None,
     ),
+    (
+        OSM_STREET_OF_OTHER_STREET_SEGMENT,
+        "Chemin au Bon Nom",
+        "LINESTRING(-73.58 45.40, -73.57 45.40)",
+        None,
+    ),
 ];
 /// OSM id of the OSM street whose difference with the RQRR is ignored
 const IGNORED_OSM_STREET: &str = "way/990000000027";
+/// OSM id of the OSM street along the RQRR road segment reported for having the name of another street
+const OSM_STREET_OF_OTHER_STREET_SEGMENT: &str = "way/990000000028";
+/// OSM id of an OSM street without RQRR road segment nor report
+const UNREPORTED_OSM_STREET: &str = "way/990000000023";
 
 /// Ids of the rows of the test municipality in the table
 async fn ids(pool: &Pool<Postgres>, table: &str, municipality_column: &str) -> Vec<i32> {
@@ -203,6 +215,7 @@ async fn test_reported_streets_of_a_municipality() {
         .unwrap();
         report_inserted(StreetSource::Rqrr, id, kind).await;
     }
+    let mut ids_by_osm_id = HashMap::new();
     for (osm_id, name, line, kind) in OSM_STREETS {
         let (element_type, element_id) = osm_id.split_once('/').unwrap();
         let id = sqlx::query_scalar(&format!(
@@ -219,6 +232,7 @@ async fn test_reported_streets_of_a_municipality() {
         .fetch_one(&pool)
         .await
         .unwrap();
+        ids_by_osm_id.insert(osm_id, id);
         report_inserted(StreetSource::Osm, id, kind).await;
         if osm_id == IGNORED_OSM_STREET {
             set_ignored(StreetSource::Osm, id, true).await.unwrap();
@@ -229,6 +243,12 @@ async fn test_reported_streets_of_a_municipality() {
     let mut entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
     entirely_reported.sort();
     let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
+    let differing_osm_ids = get_osm_mismatches(MUNICIPALITY).await.unwrap().osm_ids;
+    let mut along_other_street_segments = HashMap::new();
+    for (&osm_id, &id) in &ids_by_osm_id {
+        let is_along = is_along_other_street_segments(id).await.unwrap();
+        along_other_street_segments.insert(osm_id, is_along);
+    }
 
     delete_data(&pool).await;
     assert_eq!(
@@ -251,4 +271,16 @@ async fn test_reported_streets_of_a_municipality() {
         entirely_missing,
         ["chemin absent du rqrr", "chemin absent et ignore"]
     );
+    // (OSM street, whether it differs from the RQRR)
+    for (osm_id, expected) in [
+        (UNREPORTED_OSM_STREET, true),
+        (OSM_STREET_OF_OTHER_STREET_SEGMENT, false),
+    ] {
+        assert_eq!(
+            differing_osm_ids.contains(&ids_by_osm_id[osm_id]),
+            expected,
+            "{osm_id}"
+        );
+        assert_eq!(along_other_street_segments[osm_id], !expected, "{osm_id}");
+    }
 }
