@@ -17,7 +17,6 @@ use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Completeness {
     pub is_in_rqrr: bool,
-    pub is_in_pr: bool,
     pub is_in_osm: bool,
     pub is_ignored: bool,
     pub is_errored: bool,
@@ -25,10 +24,11 @@ pub struct Completeness {
     pub osm_mismatched: bool,
 }
 
-/// Whether the combined street is complete: in the required sources (RQRR, property registry,
-/// OpenStreetMap), not ignored nor errored, without difference between RQRR and OSM
+/// Whether the combined street is complete: in RQRR and OpenStreetMap, not ignored nor errored, without
+/// difference between RQRR and OSM. The property registry is not required: it names few of the streets of
+/// some municipalities.
 pub fn is_complete(c: Completeness) -> bool {
-    c.is_in_rqrr && c.is_in_pr && c.is_in_osm && !c.is_ignored && !c.is_errored && !c.osm_mismatched
+    c.is_in_rqrr && c.is_in_osm && !c.is_ignored && !c.is_errored && !c.osm_mismatched
 }
 
 /// Ids of the sections of the municipality whose linked OSM streets all have the section name, with
@@ -139,7 +139,6 @@ pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
         in_pr.push(is_in_pr);
         complete.push(is_complete(Completeness {
             is_in_rqrr: row.get("is_in_rqrr"),
-            is_in_pr,
             is_in_osm,
             is_ignored: row.get("is_ignored"),
             is_errored: row.get("is_errored"),
@@ -171,24 +170,15 @@ mod tests {
     fn test_is_complete() {
         let all = Completeness {
             is_in_rqrr: true,
-            is_in_pr: true,
             is_in_osm: true,
             ..Default::default()
         };
         let cases = [
-            ("in the required sources", all, true),
+            ("in RQRR and OSM", all, true),
             (
                 "not in RQRR",
                 Completeness {
                     is_in_rqrr: false,
-                    ..all
-                },
-                false,
-            ),
-            (
-                "not in PR",
-                Completeness {
-                    is_in_pr: false,
                     ..all
                 },
                 false,
