@@ -40,6 +40,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 ## Street validation UI
 
+- [ ] Accept as complete a combined street which is only in the RQRR (not in OSM): its addresses are not compared with OSM for now (see `is_complete`)
 - [ ] Add the validation actions of the CLI still missing in the UI, already accepted by `streetValidation.action`: `edit` (field for the corrected name), `future`, `error` (with its reason) and `ignoreAll`
 - [ ] Address errors section: list the doubtful source links (returned by `link_sources`, shown on no section of a street in sections, e.g. 371 Route 199 in 1023, 204 m from Route 199 (Fatima)) and link them by hand (`method = manual`); a RQA address with the same civic number near the unit could suggest the section
 
@@ -70,3 +71,4 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Add by hand a unit to an existing civic number, or a new address, as an « Ajoutée » source keyed like the others so a later RQA, DGEQ or property registry import finds it
 - [ ] Combine the RQA units of a property registry unit range (38, letters 1 to 3, still not combined)
 - [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses/pr.rs` if longer unit ranges exist
+- [ ] Accept an address without street: several houses on islands have the name of the island instead of a street (e.g. L'Île-d'Anticosti, 98020). Handle them apart from the combined streets, with a combined place (`addr:place` in OSM) instead of a combined street, so that the address is compared with OSM and exported without a complete street
