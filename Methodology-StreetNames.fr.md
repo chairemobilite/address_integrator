@@ -122,6 +122,17 @@ Le système conserve des enregistrements de rues combinées qui comprennent :
 - **Historique de validation** : toutes les décisions de validation prises
 - **Noms alternatifs** : noms alternatifs OSM et alternatifs définis par l'utilisateur
 
+### Segments et sections
+
+- **Segment**: un segment routier du RQRR, soit une ligne de la table `road_segments`, avec un odonyme de
+  chaque côté.
+- **Section**: une des parties d'un odonyme présent plusieurs fois dans une municipalité, soit tous les
+  segments routiers ayant le même discriminant, ex. `Chemin des Buttes (Havre-Aubert)` et
+  `Chemin des Buttes (Havre-aux-Maisons)` aux Îles-de-la-Madeleine (1023). Chaque section a son propre
+  enregistrement de rue combinée. Ses segments sont ceux qui portent son nom RQRR quand le RQRR a le
+  discriminant; quand le discriminant a été saisi à la main pour être proposé au RQRR (rue scindée dans
+  l'interface), ils sont listés dans `rqrr_segment_ids`.
+
 ## Sources et leur rôle
 
 | Source                        | Rôle pour les odonymes                                                                   |

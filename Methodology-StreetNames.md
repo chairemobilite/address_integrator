@@ -118,6 +118,16 @@ The system maintains combined street records that include:
 - **Validation History**: Tracks all validation decisions made
 - **Alternative Names**: OSM alternative names and user-defined alternates
 
+### Segments and sections
+
+- **Segment**: a RQRR road segment, one row of the `road_segments` table, with a street name on each side.
+- **Section**: one of the parts of a street name present several times in a municipality, i.e. all the
+  road segments with the same discriminator, e.g. `Chemin des Buttes (Havre-Aubert)` and
+  `Chemin des Buttes (Havre-aux-Maisons)` in Les Îles-de-la-Madeleine (1023). Each section has its own
+  combined street record. Its segments are those with its RQRR name when the RQRR has the discriminator;
+  when the discriminator was entered by hand to be proposed to the RQRR (street split in the interface),
+  they are listed in `rqrr_segment_ids`.
+
 ## Sources and their role
 
 | Source                       | Role for street names                                                  |
