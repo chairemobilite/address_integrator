@@ -172,7 +172,10 @@ comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouv
 dans la tolérance des segments du RQRR signalés pour porter le nom d'une autre rue ne diffère pas non plus:
 son nom est le bon. Les signalements
 d'une municipalité sont exportés en GeoJSON, avec l'`identifiant_unique_reseau_routier` du RQRR ou
-l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Sur la carte, un clic avec la touche Maj
+l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Les signalements de même source, type,
+note et nom de rue dont les géométries se touchent forment une seule correction, ex. les segments d'un
+chemin coupé à chaque pont: ils ont le même numéro d'`intervention` dans l'export et comptent une fois
+dans le rapport de la municipalité. Sur la carte, un clic avec la touche Maj
 ajoute un segment ou une voie de la même source à celui sélectionné, et l'action choisie dans le menu est
 enregistrée pour tous. Le même menu de la rue sélectionnée
 ignore sa différence, la signale, ou les deux (ex. une différence de géométrie acceptée et un

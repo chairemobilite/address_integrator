@@ -11,8 +11,8 @@ use backend::db::rqrr::ignored_differences::set_ignored;
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
 use backend::db::rqrr::osm_mismatches::{get_osm_mismatches, is_along_other_street_segments};
 use backend::db::rqrr::reported_differences::{
-    get_reported_missing_osm_keys, get_reported_rqrr_names, get_reported_street_keys, set_report,
-    Report,
+    get_intervention_counts, get_reported_missing_osm_keys, get_reported_rqrr_names,
+    get_reported_street_keys, get_reports_geojson, set_report, InterventionCounts, Report,
 };
 use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ const MUNICIPALITY: i32 = 98780;
 /// `is_excluded_sql`)
 const STREET_CLASSIFICATION: &str = "Locale";
 /// (RQRR road segment id, odonym, line, kind of its report) of each RQRR road segment
-const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 8] = [
+const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 9] = [
     (
         "test-98780-partly-1",
         "Rue Signalée en Partie",
@@ -39,6 +39,13 @@ const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 8] = [
         "test-98780-removed",
         "Rue Retirée",
         "LINESTRING(-73.58 45.56, -73.57 45.56)",
+        Some("removed"),
+    ),
+    // Follows the previous segment, with the same report: one correction
+    (
+        "test-98780-removed-2",
+        "Rue Retirée",
+        "LINESTRING(-73.57 45.56, -73.56 45.56)",
         Some("removed"),
     ),
     (
@@ -244,6 +251,9 @@ async fn test_reported_streets_of_a_municipality() {
     entirely_reported.sort();
     let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
     let differing_osm_ids = get_osm_mismatches(MUNICIPALITY).await.unwrap().osm_ids;
+    let interventions = get_intervention_counts(MUNICIPALITY).await.unwrap();
+    let reports: serde_json::Value =
+        serde_json::from_str(&get_reports_geojson(MUNICIPALITY).await.unwrap()).unwrap();
     let mut along_other_street_segments = HashMap::new();
     for (&osm_id, &id) in &ids_by_osm_id {
         let is_along = is_along_other_street_segments(id).await.unwrap();
@@ -270,6 +280,34 @@ async fn test_reported_streets_of_a_municipality() {
     assert_eq!(
         entirely_missing,
         ["chemin absent du rqrr", "chemin absent et ignore"]
+    );
+    // The two segments of Rue Retirée are one correction among the 5 RQRR and 3 OSM reports sent to the ministry
+    assert_eq!(
+        interventions,
+        InterventionCounts {
+            ministry: 7,
+            osm: 1
+        }
+    );
+    let intervention_of = |segment_id: &str| {
+        reports["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|feature| {
+                feature["properties"]["identifiant_unique_reseau_routier"] == segment_id
+            })
+            .map(|feature| feature["properties"]["intervention"].clone())
+            .unwrap()
+    };
+    assert_eq!(reports["features"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        intervention_of("test-98780-removed"),
+        intervention_of("test-98780-removed-2")
+    );
+    assert_ne!(
+        intervention_of("test-98780-removed"),
+        intervention_of("test-98780-partly-1")
     );
     // (OSM street, whether it differs from the RQRR)
     for (osm_id, expected) in [

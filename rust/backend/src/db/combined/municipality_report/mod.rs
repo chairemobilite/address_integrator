@@ -12,7 +12,7 @@ use super::split_streets::get_split_streets;
 use super::streets_crud::get_combined_streets_by_municipality;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 use crate::db::quebec_odonyms::reported_differences::get_reports as get_qo_reports;
-use crate::db::rqrr::reported_differences::get_reported_rqrr_names;
+use crate::db::rqrr::reported_differences::{get_intervention_counts, get_reported_rqrr_names};
 
 mod addresses;
 mod streets;
@@ -109,6 +109,7 @@ pub async fn get_municipality_report(municipality_code: i32) -> Result<Municipal
                 &combined_streets,
                 &get_linked_streets(municipality_code).await?,
                 &get_reported_rqrr_names(municipality_code).await?,
+                &get_intervention_counts(municipality_code).await?,
                 &get_qo_reports(municipality_code).await?,
             ),
             addresses::addresses_section(

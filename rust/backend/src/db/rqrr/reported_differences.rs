@@ -190,13 +190,15 @@ pub async fn get_reported_missing_osm_keys(municipality_code: i32) -> Result<Vec
         .collect())
 }
 
-/// Reports of the municipality to send to the ministry, as a GeoJSON FeatureCollection: the RQRR segments
-/// with their RQRR id and odonyms, the OSM streets missing from the RQRR with their OSM id and name (the
-/// geometry of the segment to add), and the kind, note and dates of each report
-pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
-    let row = sqlx::query(&format!(
+/// `reports` CTE of the reports of the municipality `$1` with the id, names and geometry of their RQRR road
+/// segment or OSM street, and their `intervention`: the reports of the same source, kind, note and street name
+/// whose geometries touch are one correction, e.g. the road segments of a street cut at each bridge. The
+/// interventions are numbered from 1, apart for the OSM streets to correct in OSM (`osm_fix`), which are not
+/// sent to the ministry.
+fn reports_cte() -> String {
+    format!(
         r#"
-        WITH reports AS (
+        WITH located AS (
             SELECT r.*, s.identifiant_unique_reseau_routier, NULL::text AS osm_id,
                 s.odonyme_recompose_normal_gauche AS odonyme_gauche,
                 s.odonyme_recompose_normal_droite AS odonyme_droite, s.geog
@@ -205,8 +207,61 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
             UNION ALL
             SELECT r.*, NULL, s.osm_id, s.name, s.name, s.geog
             FROM {reported} r JOIN {osm} s ON s.osm_id::text = r.source_id
-            WHERE r.source = 'osm' AND r.kind <> 'osm_fix' AND r.municipality_code = $1
+            WHERE r.source = 'osm' AND r.municipality_code = $1
+        ), clustered AS (
+            SELECT *, ST_ClusterDBSCAN(geog::geometry, 0, 1) OVER same_correction AS cluster
+            FROM located
+            WINDOW same_correction AS (
+                PARTITION BY source, kind, COALESCE(note, ''), COALESCE(odonyme_gauche, '')
+            )
+        ), reports AS (
+            SELECT *, dense_rank() OVER (
+                PARTITION BY kind = 'osm_fix'
+                ORDER BY source, kind, COALESCE(note, ''), COALESCE(odonyme_gauche, ''), cluster
+            ) AS intervention
+            FROM clustered
         )
+        "#,
+        reported = get_full_reported_table(),
+        rqrr = get_full_road_segments_table(),
+        osm = get_full_streets_table()
+    )
+}
+
+/// Numbers of corrections reported in a municipality, see `get_intervention_counts`
+#[derive(Debug, PartialEq, Eq)]
+pub struct InterventionCounts {
+    /// Corrections to send to the ministry
+    pub ministry: usize,
+    /// Corrections to make in OSM
+    pub osm: usize,
+}
+
+/// Numbers of corrections reported in the municipality, the reports of road segments or streets following each
+/// other counting once (see `reports_cte`)
+pub async fn get_intervention_counts(municipality_code: i32) -> Result<InterventionCounts> {
+    let row = sqlx::query(&format!(
+        "{} SELECT COUNT(DISTINCT intervention) FILTER (WHERE kind <> 'osm_fix'), \
+         COUNT(DISTINCT intervention) FILTER (WHERE kind = 'osm_fix') FROM reports",
+        reports_cte()
+    ))
+    .bind(municipality_code)
+    .fetch_one(&get_shared_pool().await)
+    .await?;
+    Ok(InterventionCounts {
+        ministry: usize::try_from(row.get::<i64, _>(0))?,
+        osm: usize::try_from(row.get::<i64, _>(1))?,
+    })
+}
+
+/// Reports of the municipality to send to the ministry, as a GeoJSON FeatureCollection: the RQRR segments
+/// with their RQRR id and odonyms, the OSM streets missing from the RQRR with their OSM id and name (the
+/// geometry of the segment to add), and the kind, note, dates and intervention number (see `reports_cte`)
+/// of each report
+pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
+    let row = sqlx::query(&format!(
+        r#"
+        {}
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
             'type', 'Feature',
             'properties', json_build_object(
@@ -216,17 +271,16 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
                 'odonyme_droite', odonyme_droite,
                 'code_municipalite', municipality_code,
                 'correction', kind,
+                'intervention', intervention,
                 'note', note,
                 'signale_le', created_at,
                 'envoye_le', reported_at
             ),
             'geometry', ST_AsGeoJSON(geog::geometry, 7)::json
         ) ORDER BY source, source_id), '[]'))::text
-        FROM reports
+        FROM reports WHERE kind <> 'osm_fix'
         "#,
-        reported = get_full_reported_table(),
-        rqrr = get_full_road_segments_table(),
-        osm = get_full_streets_table()
+        reports_cte()
     ))
     .bind(municipality_code)
     .fetch_one(&get_shared_pool().await)

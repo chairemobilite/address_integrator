@@ -7,6 +7,7 @@ use super::{ReportSection, ReportTable};
 use crate::cli::street_validation::combine_data_manager::DEFAULT_IGNORE_REASON;
 use crate::db::combined::linked_streets::LinkedStreet;
 use crate::db::quebec_odonyms::reported_differences::QoReport;
+use crate::db::rqrr::reported_differences::InterventionCounts;
 
 /// Combined street of the report, with what the street validation lists with it
 pub(super) struct ReportedStreet {
@@ -62,11 +63,13 @@ fn counts_by<'a>(values: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> 
 /// * `streets` - Combined streets of the municipality, ignored ones included
 /// * `linked` - Streets linked to another name by the user
 /// * `reported_rqrr` - Names of the RQRR streets reported to the ministry
+/// * `interventions` - Numbers of corrections reported from the map
 /// * `qo_reports` - Odonymie Québec odonyms reported to the Commission de toponymie
 pub(super) fn streets_section(
     streets: &[ReportedStreet],
     linked: &[LinkedStreet],
     reported_rqrr: &[String],
+    interventions: &InterventionCounts,
     qo_reports: &[QoReport],
 ) -> ReportSection {
     let mut combined: Vec<&ReportedStreet> =
@@ -104,6 +107,14 @@ pub(super) fn streets_section(
         (
             "Rues signalées au MTMD (RQRR)".to_string(),
             reported_rqrr.len(),
+        ),
+        (
+            "Corrections signalées au MTMD (tronçons qui se suivent regroupés)".to_string(),
+            interventions.ministry,
+        ),
+        (
+            "Corrections à faire dans OSM (voies qui se suivent regroupées)".to_string(),
+            interventions.osm,
         ),
         (
             "Odonymes signalés à la Commission de toponymie (Odonymie Québec)".to_string(),
@@ -307,7 +318,17 @@ mod tests {
             rqrr_names: vec!["Rue A (Fatima)".to_string(), "Rue A (Bassin)".to_string()],
             note: None,
         }];
-        let section = streets_section(&streets, &linked, &reported_rqrr, &qo_reports);
+        let interventions = InterventionCounts {
+            ministry: 3,
+            osm: 2,
+        };
+        let section = streets_section(
+            &streets,
+            &linked,
+            &reported_rqrr,
+            &interventions,
+            &qo_reports,
+        );
         assert_eq!(section.title, "Rues");
         // (title of the table, expected rows)
         let cases: Vec<(&str, Vec<Vec<String>>)> = vec![
@@ -326,6 +347,14 @@ mod tests {
                     ],
                     &["Rues ignorées", "1"],
                     &["Rues signalées au MTMD (RQRR)", "1"],
+                    &[
+                        "Corrections signalées au MTMD (tronçons qui se suivent regroupés)",
+                        "3",
+                    ],
+                    &[
+                        "Corrections à faire dans OSM (voies qui se suivent regroupées)",
+                        "2",
+                    ],
                     &[
                         "Odonymes signalés à la Commission de toponymie (Odonymie Québec)",
                         "1",
