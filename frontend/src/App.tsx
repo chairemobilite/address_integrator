@@ -20,6 +20,7 @@ import MunicipalityReport from './components/MunicipalityReport.js';
 import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
+import { toggledGroupIds } from './components/streetGroup.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
 import {
@@ -142,13 +143,28 @@ const App = (): JSX.Element => {
     const [focusPoint, setFocusPoint] = React.useState<[number, number]>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
-    const selectSegment = (id: number) => {
+    // Ids of the other streets of the source of the selected one, added to it by shift-clicks on the map: an action
+    // on the difference of the selected street applies to all of them
+    const [groupIds, setGroupIds] = React.useState<number[]>([]);
+    React.useEffect(() => setGroupIds([]), [segmentId, osmStreetId]);
+
+    // With `add` (shift-click), the segment joins or leaves the group of the selected segment
+    const selectSegment = (id: number, add = false) => {
+        if (add && segmentId !== undefined) {
+            setGroupIds((current) => toggledGroupIds(current, segmentId, id));
+            return;
+        }
         setSegmentId(id);
         setOsmStreetId(undefined);
         setNamedPrAddresses(undefined);
     };
 
-    const selectOsmStreet = (id: number) => {
+    // With `add` (shift-click), the OSM street joins or leaves the group of the selected OSM street
+    const selectOsmStreet = (id: number, add = false) => {
+        if (add && osmStreetId !== undefined) {
+            setGroupIds((current) => toggledGroupIds(current, osmStreetId, id));
+            return;
+        }
         setOsmStreetId(id);
         setSegmentId(undefined);
         setNamedPrAddresses(undefined);
@@ -351,6 +367,7 @@ const App = (): JSX.Element => {
                                 <OsmMismatchReasons
                                     source="osm"
                                     id={osmStreetId}
+                                    groupIds={groupIds}
                                     osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
@@ -364,6 +381,7 @@ const App = (): JSX.Element => {
                                 <OsmMismatchReasons
                                     source="rqrr"
                                     id={segmentId}
+                                    groupIds={groupIds}
                                     osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
@@ -428,6 +446,7 @@ const App = (): JSX.Element => {
                         onSegmentClick={selectSegment}
                         selectedOsmStreetId={osmStreetId}
                         onOsmStreetClick={selectOsmStreet}
+                        groupIds={groupIds}
                         onDeselect={() => {
                             setSegmentId(undefined);
                             setOsmStreetId(undefined);

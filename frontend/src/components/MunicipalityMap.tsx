@@ -94,12 +94,20 @@ type Props = {
     onZoomChange: (zoom: number) => void;
     /** Id of the highlighted RQRR road segment */
     selectedSegmentId?: number;
-    /** Clicking an RQRR road segment calls `onSegmentClick` with its id, except while selecting municipalities */
-    onSegmentClick: (id: number) => void;
+    /**
+     * Clicking an RQRR road segment calls `onSegmentClick` with its id, and `add` true for a shift-click, except
+     * while selecting municipalities
+     */
+    onSegmentClick: (id: number, add: boolean) => void;
     /** Id of the highlighted OSM street */
     selectedOsmStreetId?: number;
-    /** Clicking an OSM street calls `onOsmStreetClick` with its id, except while selecting municipalities */
-    onOsmStreetClick: (id: number) => void;
+    /**
+     * Clicking an OSM street calls `onOsmStreetClick` with its id, and `add` true for a shift-click, except while
+     * selecting municipalities
+     */
+    onOsmStreetClick: (id: number, add: boolean) => void;
+    /** Ids of the streets of the source of the selected one grouped with it, highlighted too */
+    groupIds: number[];
     /** Clicking the map elsewhere than on a street calls `onDeselect`, except while selecting municipalities */
     onDeselect: () => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
@@ -147,6 +155,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onSegmentClick,
     selectedOsmStreetId,
     onOsmStreetClick,
+    groupIds,
     onDeselect,
     focusBounds,
     focusPoint,
@@ -177,6 +186,8 @@ const MunicipalityMap: React.FC<Props> = ({
         longitude: number;
         latitude: number;
         choices: StreetChoice[];
+        /** Whether the chosen street is added to the group of the selected one (shift-click) */
+        add: boolean;
     }>();
     // Address point clicked, whose properties are shown in a popup
     const [clickedAddress, setClickedAddress] = React.useState<ClickedAddress>();
@@ -188,8 +199,8 @@ const MunicipalityMap: React.FC<Props> = ({
     const [markerPressed, setMarkerPressed] = React.useState(false);
     // Whether the property registry addresses not combined yet are shown, in the address validation
     const [showUnmatched, setShowUnmatched] = React.useState(true);
-    const chooseStreet = (choice: StreetChoice) =>
-        choice.source === 'osm' ? onOsmStreetClick(choice.id) : onSegmentClick(choice.id);
+    const chooseStreet = (choice: StreetChoice, add: boolean) =>
+        choice.source === 'osm' ? onOsmStreetClick(choice.id, add) : onSegmentClick(choice.id, add);
     // Incremented after each OSM streets download, so the OSM streets are fetched again
     const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
     const [errorsOnly, setErrorsOnly] = React.useState(true);
@@ -245,8 +256,8 @@ const MunicipalityMap: React.FC<Props> = ({
             ref={mapRef}
             initialViewState={INITIAL_VIEW}
             locale={MAPLIBRE_LOCALE}
-            // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities
-            boxZoom={!selectable}
+            // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities and on streets
+            boxZoom={false}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
             // The OSM streets are drawn over the RQRR road segments; a click on several streets opens a menu to choose one
             interactiveLayerIds={
@@ -273,15 +284,25 @@ const MunicipalityMap: React.FC<Props> = ({
                 if (address) {
                     return;
                 }
-                const choices = streetChoices(features);
+                // A shift-click adds a street of the source of the selected one to its group: the streets of the
+                // other source under the click, often drawn over each other, are not offered
+                const add = e.originalEvent.shiftKey && selectedStreet !== undefined;
+                const choices = streetChoices(features).filter(
+                    (choice) => !add || choice.source === selectedStreet.source
+                );
                 if (choices.length === 0) {
-                    if (!selectable) {
+                    if (!selectable && !add) {
                         onDeselect();
                     }
                 } else if (choices.length === 1) {
-                    chooseStreet(choices[0]);
+                    chooseStreet(choices[0], add);
                 } else {
-                    setChoiceMenu({ longitude: e.lngLat.lng, latitude: e.lngLat.lat, choices });
+                    setChoiceMenu({
+                        longitude: e.lngLat.lng,
+                        latitude: e.lngLat.lat,
+                        choices,
+                        add,
+                    });
                 }
             }}
             onZoom={(e: ViewStateChangeEvent) => {
@@ -320,7 +341,7 @@ const MunicipalityMap: React.FC<Props> = ({
             {choiceMenu && (
                 <StreetChoiceMenu
                     {...choiceMenu}
-                    onChoose={chooseStreet}
+                    onChoose={(choice) => chooseStreet(choice, choiceMenu.add)}
                     onClose={() => setChoiceMenu(undefined)}
                 />
             )}
@@ -366,6 +387,7 @@ const MunicipalityMap: React.FC<Props> = ({
             <RqrrRoadSegments
                 municipalityCodes={municipalityCodes}
                 selectedId={selectedSegmentId}
+                groupIds={selectedSegmentId === undefined ? [] : groupIds}
                 visibleIds={errorsOnly ? mismatches?.rqrrIds : undefined}
                 onError={onError}
             />
@@ -373,6 +395,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 municipalityCodes={municipalityCodes}
                 version={osmStreetsVersion}
                 selectedId={selectedOsmStreetId}
+                groupIds={selectedOsmStreetId === undefined ? [] : groupIds}
                 differingIds={mismatches?.osmIds}
                 differingOnly={errorsOnly}
                 onError={onError}

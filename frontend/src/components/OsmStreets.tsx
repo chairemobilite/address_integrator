@@ -8,7 +8,7 @@ import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
-import { osmHighlightedStreets } from './osmHighlightedStreets.js';
+import { OSM_HIGHLIGHT_COLORS, osmHighlightedStreets } from './osmHighlightedStreets.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 
 /** Layer of the OSM streets lines, also used to click on them */
@@ -18,12 +18,17 @@ export const OSM_CLICK_LAYER = 'osm-streets-casing';
 /** Lowest layer of the OSM streets, under which the RQRR road segments are drawn */
 export const OSM_STREETS_SHADOW_LAYER = 'osm-streets-shadow';
 
+/** Width in pixels of the highlighted streets: the selected one, the related ones and its group */
+const HIGHLIGHT_WIDTH_PX = 6;
+
 type Props = {
     municipalityCodes: number[];
     /** Changed after each OSM streets download, to fetch the streets again */
     version: number;
     /** Id of the highlighted street */
     selectedId?: number;
+    /** Ids of the streets grouped with the selected one, highlighted too */
+    groupIds: number[];
     /** Ids of the streets differing from RQRR, drawn in red: something must be corrected */
     differingIds?: number[];
     /** Whether only the differing streets are shown */
@@ -41,6 +46,7 @@ const OsmStreets: React.FC<Props> = ({
     municipalityCodes,
     version,
     selectedId,
+    groupIds,
     differingIds,
     differingOnly = false,
     onError,
@@ -111,11 +117,22 @@ const OsmStreets: React.FC<Props> = ({
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{ 'line-opacity': 0, 'line-width': STREET_CLICK_WIDTH }}
                 />
+                {/* Streets grouped with the selected one, in its color */}
+                <Layer
+                    id="osm-streets-group"
+                    type="line"
+                    filter={['in', ['id'], ['literal', groupIds]]}
+                    layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                    paint={{
+                        'line-color': OSM_HIGHLIGHT_COLORS.selected,
+                        'line-width': HIGHLIGHT_WIDTH_PX,
+                    }}
+                />
             </Source>
             <AnimatedArrowPaths
                 id="osm-streets-highlighted"
                 features={highlighted}
-                widthPx={6}
+                widthPx={HIGHLIGHT_WIDTH_PX}
                 halo={SELECTED_SHADOW}
                 arrowDarkness={0.25}
             />

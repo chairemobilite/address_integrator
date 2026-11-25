@@ -50,6 +50,11 @@ type Props = {
     /** Id of the RQRR road segment or of the OSM street */
     id: number;
     /**
+     * Ids of the streets of the same source grouped with this one (shift-clicks on the map): a decision is saved
+     * or cancelled for all of them, with the same note, as one correction
+     */
+    groupIds: number[];
+    /**
      * Whether the street differs from the other source, to offer the choices. An ignored difference is no
      * longer found: the choices are then offered only when a decision is saved, to add the other kind.
      */
@@ -77,6 +82,7 @@ type Props = {
  * discriminator to correct; each saved decision is shown with a button to cancel it.
  * @param props.source Source of the street
  * @param props.id Id of the RQRR road segment or of the OSM street
+ * @param props.groupIds Ids of the streets grouped with this one, which get the same decisions
  * @param props.hasDifference Whether the street differs from the other source
  * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
  * @param props.missesDiscriminator Whether the OSM name lacks the RQRR discriminator
@@ -86,6 +92,7 @@ type Props = {
 const StreetDifferenceActions = ({
     source,
     id,
+    groupIds,
     hasDifference,
     hasGeometryDifference,
     missesDiscriminator,
@@ -124,14 +131,15 @@ const StreetDifferenceActions = ({
     // Save the decision, or cancel it when `cancel` is true; a report replaces the saved one
     const save = (decision: Decision, cancel = false) => {
         const isIgnore = decision.choice === 'ignore';
-        const change = isIgnore
-            ? request<null>('rqrr.setDifferenceIgnored', { source, id, ignored: !cancel })
-            : request<null>('rqrr.setReport', {
-                  source,
-                  id,
-                  report: cancel ? null : { kind: decision.choice, note: decision.note },
-              });
-        change
+        const change = (id: number) =>
+            isIgnore
+                ? request<null>('rqrr.setDifferenceIgnored', { source, id, ignored: !cancel })
+                : request<null>('rqrr.setReport', {
+                      source,
+                      id,
+                      report: cancel ? null : { kind: decision.choice, note: decision.note },
+                  });
+        Promise.all([id, ...groupIds].map(change))
             .then(() => {
                 setSaved((current) => [
                     ...(current ?? []).filter((other) => (other.choice === 'ignore') !== isIgnore),
@@ -169,6 +177,13 @@ const StreetDifferenceActions = ({
     );
     return (
         <div className="street-difference-actions">
+            {groupIds.length > 0 && (
+                <p>
+                    {groupIds.length + 1}{' '}
+                    {source === 'rqrr' ? 'tronçons RQRR sélectionnés' : 'voies OSM sélectionnées'}:
+                    l’action s’applique à tous.
+                </p>
+            )}
             {saved.map((decision) => (
                 <p key={decision.choice}>
                     {labels[decision.choice] ?? CHOICES[source][decision.choice]}

@@ -166,7 +166,9 @@ compared with the other source, until its geometry changes in a new import. An O
 within the tolerance of the RQRR segments reported for having the name of another street does not differ
 either: its name is the right one. The reports of a
 municipality are exported as GeoJSON, with the RQRR `identifiant_unique_reseau_routier` or the OSM
-`osm_id`, the odonyms, the kind of correction and the note. The same menu of the selected street
+`osm_id`, the odonyms, the kind of correction and the note. On the map, a shift-click adds a segment or
+street of the same source to the selected one, and the action chosen in the menu is saved for all of
+them. The same menu of the selected street
 ignores its difference, reports it, or both (e.g. a geometry difference accepted and a discriminator
 to correct), and also records an OSM street to correct in OSM (`osm_fix`, not
 exported), to share the OSM edits between people or over time. An OSM street whose name differs can
