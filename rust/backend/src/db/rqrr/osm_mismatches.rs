@@ -123,6 +123,8 @@ pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashS
 /// `lines` CTE of the RQRR road segment sides and OSM streets of a municipality, with their name and its
 /// key (see `street_key`, computed in Rust) and their geometry in Québec Lambert (EPSG:32198), in meters.
 /// The queries using it bind the municipality code ($1), the keys ($2 to $4) and the tolerance ($5).
+/// The RQRR sides are materialized (`sides`) before their join to the keys: their name is a subquery (see
+/// `compared_name_sql`), which the planner otherwise compares with every key for each side.
 struct KeyedLines {
     municipality_code: i32,
     cte: String,
@@ -172,9 +174,11 @@ impl KeyedLines {
             r#"
         WITH keys AS (
             SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS k(source, name, key)
+        ), sides AS MATERIALIZED (
+            {gauche} UNION ALL {droite}
         ), lines AS (
             SELECT 'rqrr' AS source, s.id, s.name, k.key, ST_Transform(s.geog::geometry, 32198) AS geom
-            FROM ({gauche} UNION ALL {droite}) AS s
+            FROM sides AS s
             LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
             UNION ALL
             SELECT 'osm', o.id, COALESCE(o.official_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
