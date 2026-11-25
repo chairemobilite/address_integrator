@@ -105,10 +105,11 @@ pub async fn is_along_other_street_segments(osm_street_id: i32) -> Result<bool> 
 /// missing its `official_name`, unlike an OSM street of this name elsewhere, e.g. a usual name kept
 pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashSet<String>> {
     let lines = KeyedLines::new(municipality_code).await?;
+    // The key of an OSM street named without the discriminator is the RQRR key before its " (discriminator)"
     let query = format!(
         "{} SELECT DISTINCT r.key FROM lines r JOIN lines o \
-         ON o.source = 'osm' AND r.key LIKE o.key || ' (%' AND ST_DWithin(r.geom, o.geom, $5) \
-         WHERE r.source = 'rqrr'",
+         ON o.source = 'osm' AND o.key = split_part(r.key, ' (', 1) AND ST_DWithin(r.geom, o.geom, $5) \
+         WHERE r.source = 'rqrr' AND r.key LIKE '% (%'",
         lines.cte
     );
     Ok(lines
