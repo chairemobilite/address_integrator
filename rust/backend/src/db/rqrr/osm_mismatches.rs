@@ -56,10 +56,11 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
                 SELECT 1 FROM lines r
                 WHERE r.source = 'rqrr' AND r.key LIKE l.key || ' (%' AND ST_DWithin(r.geom, l.geom, $5)
             ))
-            AND NOT (l.source = 'osm' AND ST_Covers((
+            -- Without such a segment in the municipality, the union is NULL: false, not NULL, for the street to differ
+            AND NOT (l.source = 'osm' AND COALESCE(ST_Covers((
                 SELECT ST_Buffer(ST_Union(renamed.geom), $5) FROM lines renamed
                 WHERE renamed.source = 'rqrr' AND renamed.id IN ({other_street_rqrr})
-            ), l.geom))
+            ), l.geom), false))
         ORDER BY l.source, l.id
         "#,
         cte = lines.cte,

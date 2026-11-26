@@ -1,0 +1,117 @@
+mod common;
+
+// RQRR road segments and OSM streets differing from the other source (see `get_osm_mismatches`) in a municipality
+// without report. The test has its own municipality, deleted with its data before and after each case. Run with:
+// RUN_INTEGRATION_TESTS=true cargo test --test rqrr_osm_mismatches_integration_tests
+
+use backend::db::combined::connection::get_full_combined_streets_table;
+use backend::db::openstreetmap::connection::get_full_streets_table;
+use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
+use backend::db::rqrr::connection::get_full_road_segments_table;
+use backend::db::rqrr::osm_mismatches::get_osm_mismatches;
+use backend::utils::street_names::parse_street;
+use sqlx::{Pool, Postgres};
+
+const MUNICIPALITY: i32 = 98781;
+/// RQRR classification of a street: a segment without classification is not compared (see
+/// `is_excluded_sql`)
+const STREET_CLASSIFICATION: &str = "Locale";
+const RQRR_NAME: &str = "Rue des Oeillets";
+/// Line of the RQRR road segment and of the OSM street
+const LINE: &str = "LINESTRING(-73.58 45.58, -73.57 45.58)";
+
+/// Delete the test municipality with its combined streets, OSM streets and RQRR road segments
+async fn delete_data(pool: &Pool<Postgres>) {
+    let tables = [
+        (get_full_road_segments_table(), "municipality_code_gauche"),
+        (get_full_streets_table(), "municipality_code"),
+        (get_full_combined_streets_table(), "municipality_code"),
+        (get_full_municipalities_table(), "code_int"),
+    ];
+    for (table, municipality_column) in tables {
+        sqlx::query(&format!(
+            "DELETE FROM {table} WHERE {municipality_column} = $1"
+        ))
+        .bind(MUNICIPALITY)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// Insert the RQRR road segment named `RQRR_NAME`, its combined street with the corrected name and an OSM street
+/// along it with the OSM name
+/// Returns the ids of the RQRR road segment and of the OSM street
+async fn insert_data(pool: &Pool<Postgres>, corrected: &str, osm_name: &str) -> (i32, i32) {
+    common::ensure_test_municipality_exists(pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    let rqrr_id: i32 = sqlx::query_scalar(&format!(
+        "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+         municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+         classification_routiere, geog) \
+         VALUES ('test-98781-street', $1, $1, $2, $2, $3, ST_GeogFromText($4)) RETURNING id",
+        get_full_road_segments_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(RQRR_NAME)
+    .bind(STREET_CLASSIFICATION)
+    .bind(LINE)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {} (municipality_code, normalized, corrected, rqrr_name) VALUES ($1, $2, $3, $4)",
+        get_full_combined_streets_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(parse_street(corrected, MUNICIPALITY).unwrap().normalized)
+    .bind(corrected)
+    .bind(RQRR_NAME)
+    .execute(pool)
+    .await
+    .unwrap();
+    let osm_id: i32 = sqlx::query_scalar(&format!(
+        "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, geog) \
+         VALUES ('way/990000000031', 'way', 990000000031, $1, $2, ST_GeogFromText($3)) RETURNING id",
+        get_full_streets_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(osm_name)
+    .bind(LINE)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (rqrr_id, osm_id)
+}
+
+#[tokio::test]
+async fn test_get_osm_mismatches_without_report() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let cases = [
+        ("OSM name of the RQRR name", RQRR_NAME, RQRR_NAME, false),
+        (
+            "OSM name of another street",
+            RQRR_NAME,
+            "Rue des Lilas",
+            true,
+        ),
+    ];
+    for (description, corrected, osm_name, differ) in cases {
+        delete_data(&pool).await;
+        let (rqrr_id, osm_id) = insert_data(&pool, corrected, osm_name).await;
+        let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+        delete_data(&pool).await;
+        let expected = if differ {
+            (vec![rqrr_id], vec![osm_id])
+        } else {
+            (vec![], vec![])
+        };
+        assert_eq!(
+            (mismatches.rqrr_ids, mismatches.osm_ids),
+            expected,
+            "{description}"
+        );
+    }
+}
