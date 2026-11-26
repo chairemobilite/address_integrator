@@ -12,6 +12,7 @@ use crate::db::openstreetmap::connection::{
     get_full_addresses_table as get_full_osm_addresses_table, get_full_buildings_table,
     get_full_streets_table as get_full_osm_streets_table,
 };
+use crate::utils::street_names::discriminator;
 
 /// Largest distance, in metres, between a combined address and its OSM address: the combined point
 /// is on the door, farther the OSM address is to correct or confirm. A door placed by hand on the
@@ -358,7 +359,7 @@ impl OsmTagDifferences<'_> {
 ///
 /// * `osm` - OSM address matched with the combined address
 /// * `postal_codes` - Postal codes of the combined address, with a space
-/// * `cities` - Accepted city names of the combined address (see `required_cities`)
+/// * `cities` - Accepted city names of the combined address (see `osm_cities`)
 /// * `check_postcodes` - Whether to check the postal code (see `CHECK_POSTCODES`)
 pub(super) fn osm_tag_differences<'a>(
     osm: &'a OsmAddress,
@@ -439,7 +440,7 @@ pub(in crate::db::combined) async fn postal_city_names(
 }
 
 /// City names of a combined address: the name of its municipality, then the Canada Post municipality names of
-/// its postal codes (see `required_cities` for those accepted in `addr:city`)
+/// its postal codes (see `osm_cities` for those accepted in `addr:city`)
 ///
 /// * `municipality_name` - Name of the municipality of the address
 /// * `postal_codes` - Postal codes of the address, with a space
@@ -461,15 +462,23 @@ pub(super) fn accepted_cities(
     cities
 }
 
-/// City names accepted in the `addr:city` of the OSM address of a combined address: its Canada Post municipality
-/// name when its postal codes have a single one, else all its city names, none telling which one is its own
+/// City names accepted in the `addr:city` of the OSM address of a combined address. The first one is the
+/// `addr:city` of an address added to OSM (`ville` of its feature): the discriminator of its street, which tells
+/// apart the same civic number on the streets of the same name of a municipality, otherwise the name of its
+/// municipality. Then its Canada Post municipality names, which the addresses added to OSM before had.
 ///
+/// * `street_name` - Corrected name of the combined street of the address, with its discriminator
 /// * `cities` - City names of the combined address, the municipality name first (see `accepted_cities`)
-pub(super) fn required_cities(cities: &[String]) -> &[String] {
-    match cities {
-        [_, postal_name] => std::slice::from_ref(postal_name),
-        _ => cities,
-    }
+pub(super) fn osm_cities(street_name: Option<&str>, cities: &[String]) -> Vec<String> {
+    let Some((municipality_name, postal_names)) = cities.split_first() else {
+        return Vec::new();
+    };
+    let city = street_name
+        .and_then(discriminator)
+        .unwrap_or(municipality_name);
+    let mut accepted = vec![city.to_string()];
+    accepted.extend(postal_names.iter().filter(|name| *name != city).cloned());
+    accepted
 }
 
 /// Whether each `(lon, lat)` point is within `BUILDING_BUFFER_M` of an OSM building having an entrance
@@ -973,29 +982,44 @@ mod tests {
     }
 
     #[test]
-    fn test_required_cities() {
-        // (case, city names of the address, expected names accepted in `addr:city`)
+    fn test_osm_cities() {
+        // (case, street name, city names of the address, expected names accepted in `addr:city`)
         let cases = [
-            ("no name", vec![], vec![]),
+            ("no name", Some("Chemin Principal"), vec![], vec![]),
             (
                 "municipality name only",
+                Some("Chemin Principal"),
                 vec!["L'Île-d'Anticosti"],
                 vec!["L'Île-d'Anticosti"],
             ),
             (
-                "one Canada Post name",
+                "without street",
+                None,
                 vec!["L'Île-d'Anticosti", "Port-Menier"],
-                vec!["Port-Menier"],
+                vec!["L'Île-d'Anticosti", "Port-Menier"],
             ),
             (
-                "several Canada Post names",
+                "street without discriminator, Canada Post names after the municipality name",
+                Some("Chemin du Marconi"),
                 vec!["Les Îles-de-la-Madeleine", "Cap-aux-Meules", "Fatima"],
                 vec!["Les Îles-de-la-Madeleine", "Cap-aux-Meules", "Fatima"],
+            ),
+            (
+                "discriminator first, without the municipality name",
+                Some("Route 199 (Havre-aux-Maisons)"),
+                vec!["Les Îles-de-la-Madeleine", "Pointe-aux-Loups"],
+                vec!["Havre-aux-Maisons", "Pointe-aux-Loups"],
+            ),
+            (
+                "discriminator which is the Canada Post name, once",
+                Some("Chemin Lapierre (Fatima)"),
+                vec!["Les Îles-de-la-Madeleine", "Fatima"],
+                vec!["Fatima"],
             ),
         ];
-        for (label, cities, expected) in cases {
+        for (label, street_name, cities, expected) in cases {
             let cities: Vec<String> = cities.into_iter().map(str::to_string).collect();
-            assert_eq!(required_cities(&cities), expected, "{label}");
+            assert_eq!(osm_cities(street_name, &cities), expected, "{label}");
         }
     }
 

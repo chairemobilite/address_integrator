@@ -38,7 +38,7 @@ pub(super) struct OsmComparison<'a> {
     pub(super) forced_osm: Option<&'a ForcedOsm>,
     /// Its postal codes, with a space
     pub(super) postal_codes: &'a [String],
-    /// Its accepted city names (see `required_cities`)
+    /// Its accepted city names (see `osm_cities`)
     pub(super) cities: &'a [String],
 }
 

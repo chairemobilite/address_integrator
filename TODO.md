@@ -72,3 +72,20 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Combine the RQA units of a property registry unit range (38, letters 1 to 3, still not combined)
 - [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses/pr.rs` if longer unit ranges exist
 - [ ] Accept an address without street: several houses on islands have the name of the island instead of a street (e.g. L'Île-d'Anticosti, 98020). Handle them apart from the combined streets, with a combined place (`addr:place` in OSM) instead of a combined street, so that the address is compared with OSM and exported without a complete street
+
+## `addr:city` of the addresses added to OSM
+
+Rule of the methodologies since 2026-11-25: the discriminator of the street when it has one (RQRR, RQA,
+Odonymie Québec or chosen by hand), otherwise the official name of the municipality. No name written to OSM comes
+from the DGEQ postal codes anymore.
+
+- [ ] The Canada Post municipality names of the DGEQ postal codes are still accepted in the `addr:city` of an
+      OSM address (`postal_city_names`), as the addresses added to OSM before have them (Grosse-Île, Les
+      Îles-de-la-Madeleine, L'Île-d'Anticosti). Remove this tolerance once these addresses have the `addr:city`
+      of the rule in OSM (an automated edit, to document and discuss first)
+- [ ] Discriminators that are not a locality: the RQRR has 97 distinct discriminators (2026-11-25), some of them
+      a direction, a kilometre marker, a number or another street (`Nord`, `km 200`, `23`, `C-901`, `Secteur`,
+      `Rang Saint-Esprit`, `Canton Lejeune`, `Lac Farrington`, `cuisine`), which would be written as `addr:city`
+      (`osm_cities`). None among the combined streets of the completed municipalities. Decide which
+      discriminators are a valid `addr:city` (a list, or a check against the place names) and use the name of
+      the municipality for the others

@@ -28,7 +28,7 @@ use crate::db::property_registry::connection::{
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use crate::db::rqa::corrected_units::{invalid_suffix_sql, shown_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
-use crate::utils::street_names::parse_street;
+use crate::utils::street_names::{discriminator, parse_street};
 
 /// Matched address, from the properties of its map point
 #[derive(Debug, Deserialize)]
@@ -271,9 +271,10 @@ pub async fn get_matched_address_attributes(
     let section_key = street_key(name, code);
     // OSM addresses with the civic number on the street (e.g. an entrance and the points of interest of the
     // building), and the matched one. The `addr:street` has no discriminator: on a street in sections, an OSM
-    // address with the civic number is the one of this address when its `addr:city` is a Canada Post municipality
-    // name of the address, else when its closest OSM street is the section of the address; otherwise it is another
-    // address, with the same civic number on another section of the street.
+    // address with the civic number is the one of this address when its `addr:city` is the discriminator of its
+    // section or a Canada Post municipality name of the address, else when its closest OSM street is the section
+    // of the address; otherwise it is another address, with the same civic number on another section of the
+    // street.
     let query = rows_sql(
         &format!(
             "{} t WHERE (municipality_code = $1 AND housenumber = $2::text) OR osm_id = $3",
@@ -296,9 +297,9 @@ pub async fn get_matched_address_attributes(
         let street_name: Option<String> = row.get("street_name");
         let on_street =
             street_name.is_some_and(|street_name| street_key(&street_name, code) == key);
-        let same_city = row
-            .get::<Option<String>, _>("city")
-            .is_some_and(|city| postal_cities.contains(&city));
+        let same_city = row.get::<Option<String>, _>("city").is_some_and(|city| {
+            discriminator(name) == Some(city.as_str()) || postal_cities.contains(&city)
+        });
         let same_section = row
             .get::<Option<String>, _>("section_name")
             .is_some_and(|section| {

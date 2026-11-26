@@ -268,8 +268,7 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
                 .count(),
         ),
     ];
-    // Accepted `addr:city` of a combined address: the municipality name, then the Canada Post names of its
-    // postal codes
+    // City names of a combined address: the municipality name, then the Canada Post names of its postal codes
     let postal_city = |feature: &&&Value| {
         let cities = feature["properties"]["villes"].as_array()?;
         let other: Vec<&str> = cities.iter().skip(1).filter_map(Value::as_str).collect();
@@ -305,7 +304,7 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
                 particularities,
             ),
             ReportTable::counts(
-                "Adresses combinées dont le nom de municipalité postale (addr:city) diffère du nom de la municipalité",
+                "Adresses combinées dont le nom de municipalité postale diffère du nom de la municipalité",
                 "Nom de municipalité postale",
                 counts_in_order(combined.iter().filter_map(|f| postal_city(&f)), &[]),
             ),
@@ -520,7 +519,7 @@ mod tests {
                 ]),
             ),
             (
-                "Adresses combinées dont le nom de municipalité postale (addr:city) diffère du nom de la municipalité",
+                "Adresses combinées dont le nom de municipalité postale diffère du nom de la municipalité",
                 expected(&[&["Fatima", "1"]]),
             ),
             (

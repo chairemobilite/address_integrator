@@ -237,10 +237,11 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   import matches the RQRR name with `official_name` when present, otherwise with `name`, as does the
   validation. The sources without discriminators (property registry, DGEQ, Statistics Canada ODA)
   only have the name without it: for a RQRR street with a discriminator, their street of the same name
-  counts for each RQRR street, and their addresses are linked to the nearest one. Only the
-  discriminators of RQRR or Odonymie Québec go to OSM: the postal municipality that distinguishes
-  the addresses of a street without discriminator goes to the `addr:city` of each address, and the
-  discriminators added by this project stay in its database. The homogenized name is not stored in OSM: it is computed from `name` by the
+  counts for each RQRR street, and their addresses are linked to the nearest one. Every
+  discriminator goes to OSM, whether it comes from the RQRR, the RQA or Odonymie Québec, or was chosen by hand
+  in this project to be proposed to the RQRR: in parentheses in the `official_name` of the street, and in the
+  `addr:city` of the addresses of this street. The address of a street without discriminator has the official
+  name of its municipality in `addr:city`. The homogenized name is not stored in OSM: it is computed from `name` by the
   parser, so a parser change must be checked against the saved keys (see open questions). The abbreviated
   discriminators of Odonymie Québec for the cities merged before the 2000s mergers follow the same
   rule: the discriminator goes to `official_name` without being expanded, and is removed from `name`

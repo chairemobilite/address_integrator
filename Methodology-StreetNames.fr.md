@@ -246,10 +246,11 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   L'import apparie le nom RQRR avec `official_name` lorsqu'il existe, sinon avec `name`, tout comme la
   validation. Les sources sans discriminants (rôle foncier, DGEQ, ODA de Statistique Canada) n'ont que
   le nom sans discriminant : pour une rue RQRR avec discriminant, leur rue du même nom compte pour
-  chaque rue RQRR, et leurs adresses sont liées à la plus proche. Seuls les
-  discriminants du RQRR ou d'Odonymie Québec vont dans OSM : la municipalité postale qui distingue
-  les adresses d'une rue sans discriminant va dans le `addr:city` de chaque adresse, et les
-  discriminants ajoutés par ce projet restent dans sa base de données. Le nom
+  chaque rue RQRR, et leurs adresses sont liées à la plus proche. Tout
+  discriminant va dans OSM, qu'il vienne du RQRR, du RQA ou d'Odonymie Québec, ou qu'il ait été choisi à la
+  main dans ce projet pour être proposé au RQRR : entre parenthèses dans le `official_name` de la rue, et dans
+  le `addr:city` des adresses de cette rue. L'adresse d'une rue sans discriminant a le nom officiel de sa
+  municipalité dans `addr:city`. Le nom
   homogénéisé n'est pas stocké dans OSM : il est calculé à partir de `name` par le parseur; un
   changement du parseur doit donc être vérifié contre les clés enregistrées (voir les questions
   ouvertes). Les

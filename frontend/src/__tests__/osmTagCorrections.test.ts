@@ -27,11 +27,8 @@ describe('osmTagCorrections', () => {
             0,
         ],
         [
-            'missing city, Canada Post name',
-            {
-                osm_tags_manquants: ['addr:city'],
-                villes: ['Les Îles-de-la-Madeleine', 'Cap-aux-Meules'],
-            },
+            'missing city, discriminator of the street',
+            { osm_tags_manquants: ['addr:city'], ville: 'Cap-aux-Meules' },
             true,
             { osm_id: 'node/1', 'addr:city': 'Cap-aux-Meules' },
             0,
@@ -85,7 +82,7 @@ describe('osmTagCorrections', () => {
                             osm: 'a_completer',
                             osm_id: 'node/1',
                             code_postal: 'G4T 6A6',
-                            villes: ['Grosse-Île'],
+                            ville: 'Grosse-Île',
                             ...properties,
                         },
                         geometry: { type: 'Point', coordinates: [-61.5, 47.6] },

@@ -1,10 +1,5 @@
 import { ADDRESS_COLORS } from './addressColors.js';
-import {
-    MAX_TAG_LENGTH,
-    requiredCities,
-    tagValueLists,
-    unitListElements,
-} from './osmNodesToAdd.js';
+import { MAX_TAG_LENGTH, tagValueLists, unitListElements } from './osmNodesToAdd.js';
 
 /** OSM status of a combined address (see `get_matched_addresses_geojson` in matched_addresses/mod.rs) */
 export type OsmAddressStatus = {
@@ -49,12 +44,15 @@ export type OsmAddressStatus = {
     osm_unites_avec_sans_unite?: string | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
-    /** City names of the combined address: the municipality name, then the Canada Post names of its postal codes
-     * (see `requiredCities` for those accepted in `addr:city`) */
+    /** `addr:city` of the combined address in OSM: the discriminator of its street, otherwise the name of its
+     * municipality (see `osm_cities` in matched_addresses/osm.rs) */
+    ville?: string | null;
+    /** City names of the combined address: the municipality name, then the Canada Post names of its postal codes.
+     * The Canada Post names are accepted in `addr:city` too, the municipality name only when it is `ville` */
     villes?: string[];
-    /** `addr:city` of the OSM address, when it is not an accepted name of `villes` */
+    /** `addr:city` of the OSM address, when it is neither `ville` nor a Canada Post name of `villes` */
     osm_ville?: string | null;
-    /** Name of `villes` of which `osm_ville` is a typo, none for another city */
+    /** Accepted name of which `osm_ville` is a typo, none for another city */
     osm_ville_corrigee?: string | null;
     /** OSM id of the OSM address accepted by hand: the point of the property registry unit is to correct */
     osm_accepte?: string | null;
@@ -118,13 +116,13 @@ const OSM_TYPES: Record<string, string> = {
 
 /**
  * Text of the `addr:city` of the OSM address when it is not an accepted name
- * @param villes City names of the combined address (see `requiredCities` for the accepted ones)
+ * @param ville `addr:city` of the combined address in OSM
  * @param osm_ville `addr:city`, undefined when accepted
  * @param osm_ville_corrigee Accepted name of which `osm_ville` is a typo
  * @returns The text, undefined when accepted
  */
 const cityText = (
-    villes: OsmAddressStatus['villes'],
+    ville: OsmAddressStatus['ville'],
     osm_ville: OsmAddressStatus['osm_ville'],
     osm_ville_corrigee: OsmAddressStatus['osm_ville_corrigee']
 ): string | undefined => {
@@ -133,7 +131,7 @@ const cityText = (
     }
     return osm_ville_corrigee
         ? `addr:city ${osm_ville} : faute, ${osm_ville_corrigee}`
-        : `addr:city ${osm_ville} au lieu de ${requiredCities(villes ?? []).join(' ou ')}`;
+        : `addr:city ${osm_ville} au lieu de ${ville}`;
 };
 
 /**
@@ -193,7 +191,7 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
         osm_tags_manquants,
         osm_code_postal,
         code_postal,
-        villes,
+        ville,
         osm_ville,
         osm_ville_corrigee,
     } = status;
@@ -205,7 +203,7 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
             ? `nom de rue à corriger : ${streetNameText(status.osm_nom_rue_different)}`
             : undefined,
         osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
-        cityText(villes, osm_ville, osm_ville_corrigee),
+        cityText(ville, osm_ville, osm_ville_corrigee),
     ]
         .filter(Boolean)
         .join(' ; ');

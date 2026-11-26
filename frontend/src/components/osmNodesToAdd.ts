@@ -77,23 +77,6 @@ export type OsmNodesToAdd = {
 const addrStreet = (street: string): string => street.split(' (')[0];
 
 /**
- * City names accepted in the `addr:city` of an address: the Canada Post municipality name when there is a single
- * one (after the municipality name in `villes`), otherwise all of them
- * @param cities City names, the municipality name first (`villes` of the combined address)
- * @returns The accepted names
- */
-export const requiredCities = (cities: string[]): string[] =>
-    cities.length === 2 ? [cities[1]] : cities;
-
-/**
- * `addr:city` of an address: the Canada Post municipality name when there is a single one (after the municipality
- * name in `villes`), otherwise the municipality name
- * @param cities City names, the municipality name first (`villes` of the combined address)
- * @returns The city, undefined without names
- */
-export const addrCity = (cities: string[]): string | undefined => requiredCities(cities)[0];
-
-/**
  * Nodes of the distinct civic numbers combined on the same point (the property registry has one point for them,
  * e.g. 1062 and 1062A, or the civic numbers of a range). Those with the same other tags go on one node, their
  * housenumbers in one `addr:housenumber`, separated by semicolons in numeric order (`1062;1062A`): they are moved
@@ -200,9 +183,10 @@ export const osmNodesToAdd = (
         if (withPostcode) {
             tags['addr:postcode'] = postalCodes[0];
         }
-        const city = addrCity(properties.villes ?? []);
-        if (city) {
-            tags['addr:city'] = city;
+        // Discriminator of its street, otherwise the name of its municipality (see `osm_cities` in
+        // matched_addresses/osm.rs)
+        if (properties.ville) {
+            tags['addr:city'] = properties.ville;
         }
         const key = JSON.stringify(tags);
         byAddress.set(key, [

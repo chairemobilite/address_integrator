@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Point } from 'geojson';
 
-import { addrCity, COPY_POSTCODES, unitListElements } from './osmNodesToAdd.js';
+import { COPY_POSTCODES, unitListElements } from './osmNodesToAdd.js';
 
 /** Missing address tags to add to OSM addresses, see `osmTagCorrections` */
 export type OsmTagCorrections = {
@@ -44,9 +44,8 @@ export const osmTagCorrections = (
         if (missing.includes('addr:postcode')) {
             tags['addr:postcode'] = postalCodes[0];
         }
-        const city = addrCity(properties.villes ?? []);
-        if (missing.includes('addr:city') && city) {
-            tags['addr:city'] = city;
+        if (missing.includes('addr:city') && properties.ville) {
+            tags['addr:city'] = properties.ville;
         }
         const units: string[] = properties.unites?.split(', ') ?? [];
         if (units.length && properties.osm_unites_manquantes?.length === units.length) {
