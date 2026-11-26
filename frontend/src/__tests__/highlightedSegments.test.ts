@@ -53,6 +53,25 @@ describe('highlightedSegments', () => {
         });
     });
 
+    test('segments grouped with the selected one have its color, whatever their name', () => {
+        const highlighted = highlightedSegments(
+            [
+                selected,
+                segment(2, 'Rue Saint-Louis', 'Lachine'),
+                segment(3, 'Rue Saint-Paul', null),
+                segment(4, 'Rue Saint-Louis', 'Lachine'),
+            ],
+            1,
+            [2, 3]
+        );
+        expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
+            [4, RQRR_HIGHLIGHT_COLORS.sameName],
+            [1, RQRR_HIGHLIGHT_COLORS.selected],
+            [2, RQRR_HIGHLIGHT_COLORS.selected],
+            [3, RQRR_HIGHLIGHT_COLORS.selected],
+        ]);
+    });
+
     test('no discriminator on the selected segment: no other discriminator highlight', () => {
         const highlighted = highlightedSegments(
             [segment(1, 'Rue Saint-Louis', null), segment(2, 'Rue Saint-Louis', 'Lachine')],

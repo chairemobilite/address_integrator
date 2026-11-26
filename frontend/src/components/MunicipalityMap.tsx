@@ -84,6 +84,9 @@ const getBounds = (geometries: Geometry[]): LngLatBounds => {
     return bounds;
 };
 
+/** Group of the source without selected street: the same array at each render, so nothing is highlighted again */
+const NO_GROUP: number[] = [];
+
 type Props = {
     /** Codes of the selected municipalities, whose RQRR road segments are shown */
     municipalityCodes: number[];
@@ -392,7 +395,7 @@ const MunicipalityMap: React.FC<Props> = ({
             <RqrrRoadSegments
                 municipalityCodes={municipalityCodes}
                 selectedId={selectedSegmentId}
-                groupIds={selectedSegmentId === undefined ? [] : groupIds}
+                groupIds={selectedSegmentId === undefined ? NO_GROUP : groupIds}
                 visibleIds={errorsOnly ? mismatches?.rqrrIds : undefined}
                 onError={onError}
             />
@@ -400,7 +403,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 municipalityCodes={municipalityCodes}
                 version={osmStreetsVersion}
                 selectedId={selectedOsmStreetId}
-                groupIds={selectedOsmStreetId === undefined ? [] : groupIds}
+                groupIds={selectedOsmStreetId === undefined ? NO_GROUP : groupIds}
                 differingIds={mismatches?.osmIds}
                 differingOnly={errorsOnly}
                 onError={onError}

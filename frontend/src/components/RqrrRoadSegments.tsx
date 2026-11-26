@@ -8,15 +8,12 @@ import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
-import { highlightedSegments, RQRR_HIGHLIGHT_COLORS } from './highlightedSegments.js';
+import { highlightedSegments } from './highlightedSegments.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 import { OSM_STREETS_SHADOW_LAYER } from './OsmStreets.js';
 
 /** Invisible layer wider than the lines, used to click on the segments */
 export const RQRR_CLICK_LAYER = 'rqrr-road-segments-casing';
-
-/** Width in pixels of the highlighted segments: the selected one, the related ones and its group */
-const HIGHLIGHT_WIDTH_PX = 8;
 
 type Props = {
     municipalityCodes: number[];
@@ -62,8 +59,8 @@ const RqrrRoadSegments: React.FC<Props> = ({
     }, [codesKey, onError]);
 
     const highlighted = React.useMemo(
-        () => highlightedSegments(segments?.features ?? [], selectedId),
-        [segments, selectedId]
+        () => highlightedSegments(segments?.features ?? [], selectedId, groupIds),
+        [segments, selectedId, groupIds]
     );
 
     // The layers are added again in any order when the base map style changes (e.g. with the zoom), so the
@@ -121,22 +118,11 @@ const RqrrRoadSegments: React.FC<Props> = ({
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
                     paint={{ 'line-color': '#8ec9ff', 'line-width': widthByZoom(2.5, 10) }}
                 />
-                {/* Streets grouped with the selected one, in its color */}
-                <Layer
-                    id="rqrr-road-segments-group"
-                    type="line"
-                    filter={['in', ['id'], ['literal', groupIds]]}
-                    layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{
-                        'line-color': RQRR_HIGHLIGHT_COLORS.selected,
-                        'line-width': HIGHLIGHT_WIDTH_PX,
-                    }}
-                />
             </Source>
             <AnimatedArrowPaths
                 id="rqrr-road-segments-highlighted"
                 features={highlighted}
-                widthPx={HIGHLIGHT_WIDTH_PX}
+                widthPx={8}
                 halo={SELECTED_SHADOW}
                 arrowDarkness={0.25}
             />

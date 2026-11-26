@@ -25,12 +25,18 @@ const reverseAgainstWay = (street: Feature): Feature =>
  * their traffic direction (see `get_osm_streets_geojson`); the others have a darker plain color.
  * @param streets OSM streets, see `get_osm_streets_geojson`
  * @param selectedId Id of the selected street
- * @returns The highlighted streets, the selected one last so it is drawn on top
+ * @param groupIds Ids of the streets grouped with the selected one, highlighted like it
+ * @returns The highlighted streets, the selected one and its group last so they are drawn on top
  */
-export const osmHighlightedStreets = (streets: Feature[], selectedId?: number): Feature[] =>
+export const osmHighlightedStreets = (
+    streets: Feature[],
+    selectedId?: number,
+    groupIds: number[] = []
+): Feature[] =>
     highlightRelated(
         streets,
         selectedId,
+        groupIds,
         (street, selected) => {
             const selectedNames = names(selected.properties);
             const sameName =

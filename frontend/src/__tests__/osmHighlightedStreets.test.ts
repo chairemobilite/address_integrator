@@ -41,6 +41,23 @@ describe('osmHighlightedStreets', () => {
         });
     });
 
+    test('streets grouped with the selected one have its color, whatever their name', () => {
+        const highlighted = osmHighlightedStreets(
+            [
+                selected,
+                street(2, { name: 'Avenue Clarke' }),
+                street(3, { name: 'Avenue Victoria' }),
+            ],
+            1,
+            [2]
+        );
+        expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
+            [3, OSM_HIGHLIGHT_COLORS.sameName],
+            [1, OSM_HIGHLIGHT_COLORS.selected],
+            [2, OSM_HIGHLIGHT_COLORS.selected],
+        ]);
+    });
+
     test.each([
         [
             'two-way',

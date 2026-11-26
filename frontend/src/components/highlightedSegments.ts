@@ -89,15 +89,17 @@ const inTrafficDirection = (segment: Feature): Feature =>
  * `arrows` false for the two-way features, drawn in a darker plain color instead (see `AnimatedArrowPaths`)
  * @param features Line features of the map layer
  * @param selectedId Id of the selected feature
+ * @param groupIds Ids of the features grouped with the selected one, highlighted like it
  * @param relatedColor Highlight color of a feature compared to the selected one, undefined when not related
  * @param selectedColor Highlight color of the selected feature
  * @param isOneWay Whether the feature is one-way, so drawn with arrows
  * @param direction Feature drawn in the direction of its arrows, the feature itself by default
- * @returns The highlighted features, the selected one last so it is drawn on top
+ * @returns The highlighted features, the selected one and its group last so they are drawn on top
  */
 export const highlightRelated = (
     features: Feature[],
     selectedId: number | undefined,
+    groupIds: number[],
     relatedColor: (feature: Feature, selected: Feature) => string | undefined,
     selectedColor: string,
     isOneWay: (feature: Feature) => boolean,
@@ -111,11 +113,16 @@ export const highlightRelated = (
         ...direction(feature),
         properties: { color, arrows: isOneWay(feature) },
     });
+    const isSelected = (feature: Feature) =>
+        feature === selected || (typeof feature.id === 'number' && groupIds.includes(feature.id));
     const related = features.flatMap((feature) => {
-        const color = feature === selected ? undefined : relatedColor(feature, selected);
+        const color = isSelected(feature) ? undefined : relatedColor(feature, selected);
         return color ? [toHighlight(feature, color)] : [];
     });
-    return [...related, toHighlight(selected, selectedColor)];
+    return [
+        ...related,
+        ...features.filter(isSelected).map((feature) => toHighlight(feature, selectedColor)),
+    ];
 };
 
 /**
@@ -124,12 +131,18 @@ export const highlightRelated = (
  * traffic
  * @param segments RQRR road segments, see `get_road_segments_geojson`
  * @param selectedId Id of the selected segment
- * @returns The highlighted segments, the selected one last so it is drawn on top
+ * @param groupIds Ids of the segments grouped with the selected one, highlighted like it
+ * @returns The highlighted segments, the selected one and its group last so they are drawn on top
  */
-export const highlightedSegments = (segments: Feature[], selectedId?: number): Feature[] =>
+export const highlightedSegments = (
+    segments: Feature[],
+    selectedId?: number,
+    groupIds: number[] = []
+): Feature[] =>
     highlightRelated(
         segments,
         selectedId,
+        groupIds,
         (segment, selected) => {
             const found = highlight(segment.properties, selected.properties);
             return found && RQRR_HIGHLIGHT_COLORS[found];
