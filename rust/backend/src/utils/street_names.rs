@@ -412,6 +412,14 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     })
 }
 
+/// Discriminator of a street name: its last part in parentheses, `Route 199 (Grande-Entrée)`
+pub fn discriminator(street_name: &str) -> Option<&str> {
+    street_name
+        .strip_suffix(')')?
+        .rsplit_once(" (")
+        .map(|(_, discriminator)| discriminator)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,5 +587,22 @@ mod tests {
         assert_eq!(normalize_street_name("2er", false), "2er");
         assert_eq!(normalize_street_name("3re", false), "3re");
         assert_eq!(normalize_street_name("4th", false), "4th");
+    }
+
+    #[test]
+    fn test_discriminator() {
+        let cases = [
+            ("Route 199 (Grande-Entrée)", Some("Grande-Entrée")),
+            ("Chemin Principal", None),
+            ("Chemin (du Quai) Sud", None),
+            ("", None),
+        ];
+        for (street_name, discriminator_of_street) in cases {
+            assert_eq!(
+                discriminator(street_name),
+                discriminator_of_street,
+                "{street_name}"
+            );
+        }
     }
 }

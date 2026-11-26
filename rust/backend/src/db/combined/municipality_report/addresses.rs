@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use super::{ReportSection, ReportTable};
 use crate::db::combined::matched_addresses::OsmStatus;
+use crate::utils::street_names::discriminator;
 
 /// Labels of the reasons why an address is not combined (see `Unmatched`), as `UNMATCHED_REASONS` in the frontend
 const UNMATCHED_REASONS: [(&str, &str); 10] = [
@@ -136,14 +137,6 @@ fn ignored_reason(feature: &Value) -> String {
         }
         _ => "N’existe pas".to_string(),
     }
-}
-
-/// Discriminator of a street name: its last part in parentheses, `Route 199 (Grande-Entrée)`
-fn discriminator(street_name: &str) -> Option<&str> {
-    street_name
-        .strip_suffix(')')?
-        .rsplit_once(" (")
-        .map(|(_, discriminator)| discriminator)
 }
 
 /// Type of a combined address, by its civic suffix and units
@@ -422,23 +415,6 @@ mod tests {
         rows.iter()
             .map(|row| row.iter().map(|cell| cell.to_string()).collect())
             .collect()
-    }
-
-    #[test]
-    fn test_discriminator() {
-        let cases = [
-            ("Route 199 (Grande-Entrée)", Some("Grande-Entrée")),
-            ("Chemin Principal", None),
-            ("Chemin (du Quai) Sud", None),
-            ("", None),
-        ];
-        for (street_name, discriminator_of_street) in cases {
-            assert_eq!(
-                discriminator(street_name),
-                discriminator_of_street,
-                "{street_name}"
-            );
-        }
     }
 
     #[test]
