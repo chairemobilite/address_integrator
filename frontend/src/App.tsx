@@ -21,6 +21,7 @@ import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import { toggledGroupIds } from './components/streetGroup.js';
+import { applyGroupDecisions, type GroupStreet } from './components/streetGroupDecisions.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
 import RoadSegmentAttributes from './components/RoadSegmentAttributes.js';
 import {
@@ -143,12 +144,14 @@ const App = (): JSX.Element => {
     const [focusPoint, setFocusPoint] = React.useState<[number, number]>();
     const canSelectOnMap = zoom >= MIN_MUNICIPALITIES_ZOOM;
 
-    // Ids of the other streets of the source of the selected one, added to it by shift-clicks on the map: an action
-    // on the difference of the selected street applies to all of them
+    // Ids of the other streets of the source of the selected one, added to it by shift-clicks on the map
     const [groupIds, setGroupIds] = React.useState<number[]>([]);
+    // Whether the selected streets are a group, on which an action applies to all of them: those reported or
+    // ignored together, or those grouped in the menu of a right-click; not after a shift-click changed them
+    const [isGrouped, setIsGrouped] = React.useState(false);
     // The streets reported or ignored with the selected one, as one correction, are selected with it
     const selectedStreet = React.useMemo(
-        (): { source: 'rqrr' | 'osm'; id: number } | undefined =>
+        (): GroupStreet | undefined =>
             segmentId !== undefined
                 ? { source: 'rqrr', id: segmentId }
                 : osmStreetId !== undefined
@@ -158,6 +161,7 @@ const App = (): JSX.Element => {
     );
     React.useEffect(() => {
         setGroupIds([]);
+        setIsGrouped(false);
         const street = selectedStreet;
         if (street === undefined || mode !== 'streets') {
             return;
@@ -165,17 +169,81 @@ const App = (): JSX.Element => {
         // Ignore the group of a street replaced by a newer one
         let current = true;
         request<number[]>('rqrr.differenceGroup', street)
-            .then((ids) => current && setGroupIds(ids))
+            .then((ids) => {
+                if (current) {
+                    setGroupIds(ids);
+                    setIsGrouped(true);
+                }
+            })
             .catch((e: Error) => setError(e.message));
         return () => {
             current = false;
         };
     }, [selectedStreet, mode]);
 
-    // With `add` (shift-click), the segment joins or leaves the group of the selected segment
+    // No street is selected, and the details of the left panel are emptied
+    const deselect = () => {
+        setSegmentId(undefined);
+        setOsmStreetId(undefined);
+        setNamedPrAddresses(undefined);
+        setDeselectVersion((v) => v + 1);
+    };
+
+    // The selected streets become a group, at once: those selected with the selected street then get the action
+    // saved on it, if any (see `applyGroupDecisions`), and the comparisons are loaded again only in this case
+    const groupSelection = () => {
+        if (selectedStreet === undefined) {
+            return;
+        }
+        setIsGrouped(true);
+        applyGroupDecisions(selectedStreet, groupIds, false)
+            .then((changed) => changed && incrementIgnoredVersion())
+            .catch((e: Error) => {
+                setIsGrouped(false);
+                setError(e.message);
+            });
+    };
+
+    // The selected street and those selected with it lose the action saved on the selected street, and are no
+    // longer selected
+    const deleteGroup = () => {
+        if (selectedStreet === undefined) {
+            return;
+        }
+        applyGroupDecisions(selectedStreet, [selectedStreet.id, ...groupIds], true)
+            .then(() => {
+                deselect();
+                incrementIgnoredVersion();
+            })
+            .catch((e: Error) => setError(e.message));
+    };
+
+    // The street leaves the group of the selected street and loses the action saved for the group, kept by the
+    // others; when it is the selected street, another street of the group is selected
+    const removeFromGroup = (id: number) => {
+        if (selectedStreet === undefined) {
+            return;
+        }
+        const { source } = selectedStreet;
+        applyGroupDecisions(selectedStreet, [id], true)
+            .then(() => {
+                if (id !== selectedStreet.id) {
+                    setGroupIds((current) => current.filter((other) => other !== id));
+                } else if (source === 'rqrr') {
+                    selectSegment(groupIds[0]);
+                } else {
+                    selectOsmStreet(groupIds[0]);
+                }
+                incrementIgnoredVersion();
+            })
+            .catch((e: Error) => setError(e.message));
+    };
+
+    // With `add` (shift-click), the segment joins or leaves those selected with the selected segment
     const selectSegment = (id: number, add = false) => {
-        if (add && segmentId !== undefined) {
-            setGroupIds((current) => toggledGroupIds(current, segmentId, id));
+        if (add && selectedStreet?.source === 'rqrr') {
+            setGroupIds((current) => toggledGroupIds(current, selectedStreet.id, id));
+            setIsGrouped(false);
             return;
         }
         setSegmentId(id);
@@ -183,10 +251,11 @@ const App = (): JSX.Element => {
         setNamedPrAddresses(undefined);
     };
 
-    // With `add` (shift-click), the OSM street joins or leaves the group of the selected OSM street
+    // With `add` (shift-click), the OSM street joins or leaves those selected with the selected OSM street
     const selectOsmStreet = (id: number, add = false) => {
-        if (add && osmStreetId !== undefined) {
-            setGroupIds((current) => toggledGroupIds(current, osmStreetId, id));
+        if (add && selectedStreet?.source === 'osm') {
+            setGroupIds((current) => toggledGroupIds(current, selectedStreet.id, id));
+            setIsGrouped(false);
             return;
         }
         setOsmStreetId(id);
@@ -392,6 +461,7 @@ const App = (): JSX.Element => {
                                     source="osm"
                                     id={osmStreetId}
                                     groupIds={groupIds}
+                                    isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
@@ -406,6 +476,7 @@ const App = (): JSX.Element => {
                                     source="rqrr"
                                     id={segmentId}
                                     groupIds={groupIds}
+                                    isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
@@ -471,12 +542,11 @@ const App = (): JSX.Element => {
                         selectedOsmStreetId={osmStreetId}
                         onOsmStreetClick={selectOsmStreet}
                         groupIds={groupIds}
-                        onDeselect={() => {
-                            setSegmentId(undefined);
-                            setOsmStreetId(undefined);
-                            setNamedPrAddresses(undefined);
-                            setDeselectVersion((v) => v + 1);
-                        }}
+                        isGrouped={isGrouped}
+                        onGroup={groupSelection}
+                        onRemoveFromGroup={removeFromGroup}
+                        onDeleteGroup={deleteGroup}
+                        onDeselect={deselect}
                         focusBounds={streetBounds}
                         focusPoint={focusPoint}
                         splitSections={splitSections}

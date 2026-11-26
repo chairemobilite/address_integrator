@@ -203,7 +203,6 @@ body,
 .map-context-menu a {
     display: block;
     padding: 0.25rem 0;
-    white-space: nowrap;
 }
 
 .search-results button[aria-disabled='true'] {

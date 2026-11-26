@@ -177,9 +177,14 @@ note et nom de rue dont les géométries se touchent forment une seule correctio
 chemin coupé à chaque pont: ils ont le même numéro d'`intervention` dans l'export et comptent une fois
 dans le rapport de la municipalité. Sur la carte, un clic avec la touche Maj
 ajoute un segment ou une voie de la même source à celui sélectionné, et l'action choisie dans le menu est
-enregistrée pour tous; sélectionner plus tard l'un d'eux sélectionne de nouveau les autres de sa
-correction, ou ceux ignorés avec lui (même nom de rue, géométries qui se touchent). Le même menu de la rue
-sélectionnée
+enregistrée pour tous une fois groupés; sélectionner plus tard l'un d'eux sélectionne de nouveau les autres de sa
+correction, ou ceux ignorés avec lui (même nom de rue, géométries qui se touchent). Un clic avec la touche
+Maj ne change que la sélection, et aucune action ne peut être choisie tant qu'elle n'est pas groupée: le
+menu du clic droit sur l'un des segments ou voies sélectionnés en fait un groupe et donne à tous l'action
+déjà enregistrée pour le premier sélectionné (« Grouper les segments et les actions associées »). Sur un
+groupe, ce menu retire celui du clic du groupe avec cette action, que les autres gardent (« Retirer du
+groupe »), ou retire cette action de tous (« Supprimer le groupe de segments et les actions associées »).
+Le même menu de la rue sélectionnée
 ignore sa différence, la signale, ou les deux (ex. une différence de géométrie acceptée et un
 discriminant à corriger), et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
 exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Une voie OSM

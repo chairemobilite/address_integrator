@@ -49,11 +49,14 @@ type Props = {
     source: 'rqrr' | 'osm';
     /** Id of the RQRR road segment or of the OSM street */
     id: number;
-    /**
-     * Ids of the streets of the same source grouped with this one (shift-clicks on the map): a decision is saved
-     * or cancelled for all of them, with the same note, as one correction
-     */
+    /** Ids of the streets of the same source selected with this one (shift-clicks on the map) */
     groupIds: number[];
+    /**
+     * Whether the selected streets are a group: a decision is saved or cancelled for all of them, with the same
+     * note, as one correction. Otherwise, no decision can be saved or cancelled while several streets are
+     * selected.
+     */
+    isGrouped: boolean;
     /**
      * Whether the street differs from the other source, to offer the choices. An ignored difference is no
      * longer found: the choices are then offered only when a decision is saved, to add the other kind.
@@ -82,7 +85,8 @@ type Props = {
  * discriminator to correct; each saved decision is shown with a button to cancel it.
  * @param props.source Source of the street
  * @param props.id Id of the RQRR road segment or of the OSM street
- * @param props.groupIds Ids of the streets grouped with this one, which get the same decisions
+ * @param props.groupIds Ids of the streets selected with this one
+ * @param props.isGrouped Whether the selected streets are a group, which get the same decisions
  * @param props.hasDifference Whether the street differs from the other source
  * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
  * @param props.missesDiscriminator Whether the OSM name lacks the RQRR discriminator
@@ -93,6 +97,7 @@ const StreetDifferenceActions = ({
     source,
     id,
     groupIds,
+    isGrouped,
     hasDifference,
     hasGeometryDifference,
     missesDiscriminator,
@@ -175,20 +180,29 @@ const StreetDifferenceActions = ({
         ([key]) =>
             (hasDifference || saved.length > 0) && (key === 'ignore' ? !hasIgnore : !hasReport)
     );
+    // Several selected streets get an action only once grouped
+    const disabled = groupIds.length > 0 && !isGrouped;
     return (
         <div className="street-difference-actions">
             {groupIds.length > 0 && (
                 <p>
                     {groupIds.length + 1}{' '}
-                    {source === 'rqrr' ? 'tronçons RQRR sélectionnés' : 'voies OSM sélectionnées'}:
-                    l’action s’applique à tous.
+                    {source === 'rqrr' ? 'tronçons RQRR sélectionnés' : 'voies OSM sélectionnées'}:{' '}
+                    {disabled
+                        ? 'choisir « Grouper » au clic droit sur l’un d’eux pour leur appliquer une action.'
+                        : 'l’action s’applique à tous.'}
                 </p>
             )}
             {saved.map((decision) => (
                 <p key={decision.choice}>
                     {labels[decision.choice] ?? CHOICES[source][decision.choice]}
                     {decision.note && ` (${decision.note})`}.{' '}
-                    <WaButton size="s" appearance="outlined" onClick={() => save(decision, true)}>
+                    <WaButton
+                        size="s"
+                        appearance="outlined"
+                        disabled={disabled}
+                        onClick={() => save(decision, true)}
+                    >
                         Annuler
                     </WaButton>
                 </p>
@@ -197,6 +211,7 @@ const StreetDifferenceActions = ({
                 <>
                     <select
                         value={choice}
+                        disabled={disabled}
                         onChange={(e) => setChoice(e.target.value as Choice | '')}
                     >
                         <option value="">Que faire de cette différence ?</option>
@@ -206,7 +221,7 @@ const StreetDifferenceActions = ({
                             </option>
                         ))}
                     </select>
-                    {choice !== '' && (
+                    {choice !== '' && !disabled && (
                         <>
                             {choice !== 'ignore' && (
                                 <WaTextarea

@@ -73,8 +73,10 @@ type Props = {
     source: 'rqrr' | 'osm';
     /** Id of the RQRR road segment or of the OSM street */
     id: number;
-    /** Ids of the streets of the same source grouped with the selected one: an action applies to all of them */
+    /** Ids of the streets of the same source selected with the selected one */
     groupIds: number[];
+    /** Whether the selected streets are a group: an action applies to all of them, and to none otherwise */
+    isGrouped: boolean;
     /** Changes after each OSM streets download, to compare again */
     osmStreetsVersion: unknown;
     /** Called after the difference of the street is ignored or no longer ignored */
@@ -86,7 +88,8 @@ type Props = {
  * Differences of the selected RQRR road segment or OSM street with the other source, nothing when it matches
  * @param props.source Source of the selected street
  * @param props.id Id of the selected street
- * @param props.groupIds Ids of the streets grouped with the selected one
+ * @param props.groupIds Ids of the streets selected with the selected one
+ * @param props.isGrouped Whether the selected streets are a group
  * @param props.osmStreetsVersion Changes after each OSM streets download
  * @param props.onIgnoredChange Called after the difference of the street is ignored or no longer ignored
  * @param props.onError Called with the server error message
@@ -95,6 +98,7 @@ const OsmMismatchReasons = ({
     source,
     id,
     groupIds,
+    isGrouped,
     osmStreetsVersion,
     onIgnoredChange,
     onError,
@@ -120,6 +124,7 @@ const OsmMismatchReasons = ({
             source={source}
             id={id}
             groupIds={groupIds}
+            isGrouped={isGrouped}
             hasDifference={reasons.length > 0}
             // Same name or no named street nearby: only the geometry differs
             hasGeometryDifference={reasons.some(

@@ -109,8 +109,25 @@ type Props = {
      * selecting municipalities
      */
     onOsmStreetClick: (id: number, add: boolean) => void;
-    /** Ids of the streets of the source of the selected one grouped with it, highlighted too */
+    /** Ids of the streets of the source of the selected one selected with it, highlighted too */
     groupIds: number[];
+    /** Whether the selected streets are a group, to offer to change it instead of grouping them */
+    isGrouped: boolean;
+    /**
+     * Choosing to group the selected streets with their actions, in the menu of a right-click on one of them,
+     * calls `onGroup`
+     */
+    onGroup: () => void;
+    /**
+     * Choosing to remove a street of the group of the selected one (the selected one included), in the menu of
+     * a right-click on it, calls `onRemoveFromGroup` with its id
+     */
+    onRemoveFromGroup: (id: number) => void;
+    /**
+     * Choosing to delete the group of the selected streets with their actions, in the menu of a right-click on
+     * one of them, calls `onDeleteGroup`
+     */
+    onDeleteGroup: () => void;
     /** Clicking the map elsewhere than on a street calls `onDeselect`, except while selecting municipalities */
     onDeselect: () => void;
     /** Fitted when set to a new array: `[west, south, east, north]` in WGS84 */
@@ -159,6 +176,10 @@ const MunicipalityMap: React.FC<Props> = ({
     selectedOsmStreetId,
     onOsmStreetClick,
     groupIds,
+    isGrouped,
+    onGroup,
+    onRemoveFromGroup,
+    onDeleteGroup,
     onDeselect,
     focusBounds,
     focusPoint,
@@ -183,7 +204,12 @@ const MunicipalityMap: React.FC<Props> = ({
     React.useEffect(() => localStorage.setItem(BASE_MAP_KEY, baseMap), [baseMap]);
     const [zoom, setZoom] = React.useState(INITIAL_VIEW.zoom);
     // Point of the last right-click, where the context menu is shown
-    const [contextMenu, setContextMenu] = React.useState<{ longitude: number; latitude: number }>();
+    const [contextMenu, setContextMenu] = React.useState<{
+        longitude: number;
+        latitude: number;
+        /** Id of the street under the right-click when it is one of several selected streets */
+        groupStreetId?: number;
+    }>();
     // Point of the last click on overlapping streets, where the menu to choose one of them is shown
     const [choiceMenu, setChoiceMenu] = React.useState<{
         longitude: number;
@@ -192,6 +218,7 @@ const MunicipalityMap: React.FC<Props> = ({
         /** Whether the chosen street is added to the group of the selected one (shift-click) */
         add: boolean;
     }>();
+    const groupStreetId = contextMenu?.groupStreetId;
     // Address point clicked, whose properties are shown in a popup
     const [clickedAddress, setClickedAddress] = React.useState<ClickedAddress>();
     // Matched address under the mouse, whose sources are shown in a popup
@@ -343,7 +370,20 @@ const MunicipalityMap: React.FC<Props> = ({
             }
             onContextMenu={(e: MapLayerMouseEvent) => {
                 e.preventDefault();
-                setContextMenu({ longitude: e.lngLat.lng, latitude: e.lngLat.lat });
+                // The changes of the group are offered on one of several selected streets
+                const underClick =
+                    groupIds.length > 0
+                        ? streetChoices(e.features ?? []).find(
+                              ({ source, id }) =>
+                                  source === selectedStreet?.source &&
+                                  (id === selectedStreet.id || groupIds.includes(id))
+                          )
+                        : undefined;
+                setContextMenu({
+                    longitude: e.lngLat.lng,
+                    latitude: e.lngLat.lat,
+                    groupStreetId: underClick?.id,
+                });
             }}
         >
             {choiceMenu && (
@@ -361,7 +401,21 @@ const MunicipalityMap: React.FC<Props> = ({
             )}
             {hoveredAddress && <AddressPopup address={hoveredAddress} />}
             {contextMenu && (
-                <MapContextMenu {...contextMenu} onClose={() => setContextMenu(undefined)} />
+                <MapContextMenu
+                    longitude={contextMenu.longitude}
+                    latitude={contextMenu.latitude}
+                    groupChanges={
+                        groupStreetId === undefined
+                            ? undefined
+                            : isGrouped
+                              ? {
+                                    onRemove: () => onRemoveFromGroup(groupStreetId),
+                                    onDelete: onDeleteGroup,
+                                }
+                              : { onGroup }
+                    }
+                    onClose={() => setContextMenu(undefined)}
+                />
             )}
             <NavigationControl position="top-right" />
             <ValidationModeControl mode={mode} onChange={onModeChange} />
