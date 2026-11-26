@@ -216,9 +216,10 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   `Route 132` before it becomes `Rue Principale` in the centre: `name=Route 132`, `ref=132`).
 - **Unnamed ways**: roundabouts and some ramps (to highways or between multi-lane boulevards)
   normally have no name.
-- **Typography**: `œ` in `name`, with the `oe` form in `alt_name`; when the way already has a
-  different `alt_name`, it is flagged for the user to decide. Always the ASCII apostrophe `'`, never
-  the typographic `’`, which older search engines do not handle.
+- **Typography**: `œ` in `name` where the official odonym has it (`Rue du Sacré-Cœur`), without an
+  `oe` form in `alt_name`: Nominatim and Photon find the name written either way. A `name` with `oe`
+  is corrected. Always the ASCII apostrophe `'`, never the typographic `’`, which older search
+  engines do not handle.
 - **No abbreviations** in any name tag (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, etc.).
   The parser already detects the abbreviations listed in `rust/shared/src/config/street_names.rs`.
 - **Numbered streets** are the only exception: their ordinal is always abbreviated, `1re`, `2e`, `3e`,
@@ -377,7 +378,6 @@ replayed after each source import.
 | Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config/street_names.rs`) |
 | `œ` kept in the corrected name, `oe` when normalized | Done                                               |
 | Typographic apostrophe `’` replaced by `'`           | Done                                               |
-| `oe` form added to `alt_name`, conflict flag         | Not yet                                            |
 | Validation actions (keep, replace, alternate…)       | CLI done, web UI: perfect matches and list done    |
 | RQRR import and segment inspection in the UI         | Done                                               |
 | OSM streets download from the UI                     | In progress (geometry to add again)                |

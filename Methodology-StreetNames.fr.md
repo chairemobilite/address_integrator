@@ -225,9 +225,10 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   `ref=132`).
 - **Ways sans nom** : les carrefours giratoires et certaines bretelles (vers les autoroutes ou entre
   des boulevards à plusieurs voies) n'ont normalement pas de nom.
-- **Typographie** : `œ` dans `name`, avec la forme `oe` dans `alt_name`; lorsque le way a déjà un
-  `alt_name` différent, il est signalé pour que l'utilisateur tranche. Toujours l'apostrophe ASCII
-  `'`, jamais l'apostrophe typographique `’`, que les anciens moteurs de recherche ne gèrent pas.
+- **Typographie** : `œ` dans `name` là où l'odonyme officiel l'a (`Rue du Sacré-Cœur`), sans forme
+  `oe` dans `alt_name` : Nominatim et Photon trouvent le nom écrit d'une façon ou de l'autre. Un
+  `name` avec `oe` est corrigé. Toujours l'apostrophe ASCII `'`, jamais l'apostrophe typographique
+  `’`, que les anciens moteurs de recherche ne gèrent pas.
 - **Aucune abréviation** dans les tags de nom (`St-`, `Ste-`, `Boul.`, `Ch.`, `Mgr`, etc.).
   Le parseur détecte déjà les abréviations listées dans `rust/shared/src/config/street_names.rs`.
 - **Les rues numérotées** sont la seule exception : leur ordinal est toujours abrégé, `1re`, `2e`,
@@ -402,7 +403,6 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 | Clé normalisée, parsing, expansion des abréviations       | Fait (`street_names.rs`, `config/street_names.rs`)        |
 | `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait                                                      |
 | Apostrophe typographique `’` remplacée par `'`            | Fait                                                      |
-| Forme `oe` ajoutée à `alt_name`, signalement de conflit   | Pas encore                                                |
 | Actions de validation (conserver, remplacer, alternatif…) | CLI fait; web : correspondances parfaites et liste faites |
 | Import RQRR et inspection des segments dans l'interface   | Fait                                                      |
 | Téléchargement des rues OSM depuis l'interface            | En cours (géométrie à rajouter)                           |
