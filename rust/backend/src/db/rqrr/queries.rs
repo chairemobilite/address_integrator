@@ -18,13 +18,28 @@ fn section_sql(side: &str, column: &str) -> String {
     )
 }
 
+/// SQL subquery of the corrected name of the combined street with the RQRR name of a side, when it differs from
+/// it only by its spelling (case, accents, `œ`), e.g. `Rue des Œillets` of Odonymie Québec for the RQRR
+/// `Rue des Oeillets`, otherwise NULL
+/// * `side` - "gauche" or "droite"
+fn corrected_spelling_sql(side: &str) -> String {
+    format!(
+        "(SELECT c.corrected FROM {} c WHERE c.corrected <> c.rqrr_name AND NOT c.proposed_rqrr_discriminator \
+         AND c.municipality_code = municipality_code_{side} AND c.rqrr_name = odonyme_recompose_normal_{side} \
+         AND LOWER(unaccent(c.corrected)) = LOWER(unaccent(c.rqrr_name)) LIMIT 1)",
+        get_full_combined_streets_table()
+    )
+}
+
 /// SQL expression of the street name of a side compared with the other sources and shown on the map:
-/// the name of its section (see `section_sql`), otherwise the recomposed odonym
+/// the name of its section (see `section_sql`), otherwise the recomposed odonym, spelled as the corrected
+/// name of its combined street (see `corrected_spelling_sql`): the OSM `name` must have this spelling
 /// * `side` - "gauche" or "droite"
 pub(crate) fn compared_name_sql(side: &str) -> String {
     format!(
-        "COALESCE({}, odonyme_recompose_normal_{side})",
-        section_sql(side, "corrected")
+        "COALESCE({}, {}, odonyme_recompose_normal_{side})",
+        section_sql(side, "corrected"),
+        corrected_spelling_sql(side)
     )
 }
 

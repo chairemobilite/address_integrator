@@ -191,7 +191,10 @@ exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans
 dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
 manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré : une voie OSM proche d'un
 segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `official_name`, même si sa
-différence a été ignorée.
+différence a été ignorée. Les noms doivent avoir exactement la même graphie (casse, accents, `œ`). Le nom
+RQRR prend la graphie du nom corrigé de sa rue combinée quand ils ne diffèrent que par elle (ex.
+`Rue des Œillets` d'Odonymie Québec pour le `Rue des Oeillets` du RQRR) : un `name` OSM avec `oe` diffère
+alors.
 
 **Corrections d'Odonymie Québec signalées à la Commission de toponymie.** Un odonyme d'Odonymie Québec
 sans le discriminant des rues RQRR de ce nom (ex. `Chemin de Gros-Cap` pour

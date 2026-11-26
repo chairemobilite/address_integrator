@@ -184,6 +184,9 @@ exported), to share the OSM edits between people or over time. An OSM street who
 also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR. A missing
 discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a
 discriminator differs until its `official_name` is added, even when its difference was ignored.
+The names must be spelled exactly the same (case, accents, `œ`). The RQRR name is spelled as the corrected
+name of its combined street when they differ only by their spelling (e.g. `Rue des Œillets` of Odonymie
+Québec for the RQRR `Rue des Oeillets`): an OSM `name` with `oe` then differs.
 
 **Odonymie Québec corrections reported to the Commission de toponymie.** An Odonymie Québec odonym
 without the discriminator of the RQRR streets of this name (e.g. `Chemin de Gros-Cap` for

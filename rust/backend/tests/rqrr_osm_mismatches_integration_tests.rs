@@ -97,6 +97,25 @@ async fn test_get_osm_mismatches_without_report() {
             "Rue des Lilas",
             true,
         ),
+        // The RQRR name is compared with the spelling of the corrected name of its combined street
+        (
+            "OSM name spelled as the RQRR name, not as the corrected name",
+            "Rue des Œillets",
+            RQRR_NAME,
+            true,
+        ),
+        (
+            "OSM name spelled as the corrected name",
+            "Rue des Œillets",
+            "Rue des Œillets",
+            false,
+        ),
+        (
+            "corrected name with other words than the RQRR name: the RQRR name is compared",
+            "Rue des Lilas",
+            RQRR_NAME,
+            false,
+        ),
     ];
     for (description, corrected, osm_name, differ) in cases {
         delete_data(&pool).await;
