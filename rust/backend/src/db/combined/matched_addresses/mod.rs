@@ -1628,7 +1628,7 @@ fn rqa_without_pr(
 
 /// Corrected (homogenized) name of the combined streets of the municipality by their RQA name (see
 /// `section_name_sql`), and the RQA names of the complete ones (see `completeness`)
-async fn combined_names(
+pub(in crate::db::combined) async fn combined_names(
     code: i32,
     rqa_names: &HashSet<String>,
 ) -> Result<(HashMap<String, String>, HashSet<String>)> {

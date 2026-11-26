@@ -15,7 +15,9 @@ use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
 use crate::db::combined::decision_versions::revalidate_sql;
-use crate::db::combined::matched_addresses::{osm_street_name_sql, postal_city_names};
+use crate::db::combined::matched_addresses::{
+    combined_names, osm_street_name_sql, postal_city_names,
+};
 use crate::db::combined::split_streets::{
     rqa_section_join_sql, rqa_section_name_sql, section_name_sql,
 };
@@ -269,12 +271,18 @@ pub async fn get_matched_address_attributes(
             .collect();
     // Without discriminator, the street of the address is compared without the one of the OSM street
     let section_key = street_key(name, code);
+    // The discriminator of the corrected name of its combined street, as in the `official_name` of its OSM street
+    // and the `addr:city` of the addresses added to OSM (see `osm_cities`), not the one of its RQA name
+    let (corrected, _) = combined_names(code, &HashSet::from([name.to_string()])).await?;
+    let section_discriminator = corrected
+        .get(name)
+        .and_then(|corrected| discriminator(corrected));
     // OSM addresses with the civic number on the street (e.g. an entrance and the points of interest of the
     // building), and the matched one. The `addr:street` has no discriminator: on a street in sections, an OSM
     // address with the civic number is the one of this address when its `addr:city` is the discriminator of its
-    // section or a Canada Post municipality name of the address, else when its closest OSM street is the section
-    // of the address; otherwise it is another address, with the same civic number on another section of the
-    // street.
+    // section (`section_discriminator`) or a Canada Post municipality name of the address, else when its closest
+    // OSM street is the section of the address; otherwise it is another address, with the same civic number on
+    // another section of the street.
     let query = rows_sql(
         &format!(
             "{} t WHERE (municipality_code = $1 AND housenumber = $2::text) OR osm_id = $3",
@@ -298,7 +306,7 @@ pub async fn get_matched_address_attributes(
         let on_street =
             street_name.is_some_and(|street_name| street_key(&street_name, code) == key);
         let same_city = row.get::<Option<String>, _>("city").is_some_and(|city| {
-            discriminator(name) == Some(city.as_str()) || postal_cities.contains(&city)
+            section_discriminator == Some(city.as_str()) || postal_cities.contains(&city)
         });
         let same_section = row
             .get::<Option<String>, _>("section_name")
