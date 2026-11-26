@@ -96,3 +96,38 @@ pub async fn set_ignored(source: StreetSource, id: i32, ignored: bool) -> Result
     sqlx::query(&query).bind(id).execute(&pool).await?;
     Ok(())
 }
+
+/// Ids of the other RQRR road segments or OSM streets ignored with the ignored one, to select them with it:
+/// those of the same street name whose geometries touch, e.g. the pieces of a street cut where its number of
+/// lanes changes. None when it is not ignored, or alone.
+pub async fn get_ignored_group_ids(source: StreetSource, id: i32) -> Result<Vec<i32>> {
+    let (name, table, stable_id) = source_table(source);
+    let street_name = match source {
+        StreetSource::Rqrr => "odonyme_recompose_normal_gauche",
+        StreetSource::Osm => "name",
+    };
+    let rows: Vec<i32> = sqlx::query_scalar(&format!(
+        r#"
+        WITH located AS (
+            SELECT s.id, COALESCE(s.{street_name}, '') AS name, s.geog
+            FROM {ignored} i JOIN {table} s ON s.{stable_id} = i.source_id
+            WHERE i.source = '{name}' AND i.municipality_code = (
+                SELECT other.municipality_code FROM {ignored} other
+                JOIN {table} selected ON selected.{stable_id} = other.source_id
+                WHERE other.source = '{name}' AND selected.id = $1
+            )
+        ), clustered AS (
+            SELECT id, name, ST_ClusterDBSCAN(geog::geometry, 0, 1) OVER (PARTITION BY name) AS cluster
+            FROM located
+        )
+        SELECT c.id FROM clustered c
+        JOIN clustered selected ON selected.name = c.name AND selected.cluster = c.cluster
+        WHERE selected.id = $1 AND c.id <> $1 ORDER BY c.id
+        "#,
+        ignored = get_full_ignored_table()
+    ))
+    .bind(id)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows)
+}

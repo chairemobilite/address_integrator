@@ -228,6 +228,38 @@ fn reports_cte() -> String {
     )
 }
 
+/// Ids of the other RQRR road segments or OSM streets of the correction of the reported one (see
+/// `reports_cte`), to select them with it: none when it is not reported, or alone in its correction
+pub async fn get_report_group_ids(source: StreetSource, id: i32) -> Result<Vec<i32>> {
+    let pool = get_shared_pool().await;
+    let (name, table, stable_id) = source_table(source);
+    let municipality_code: Option<i32> = sqlx::query_scalar(&format!(
+        "SELECT r.municipality_code FROM {} r JOIN {table} s ON s.{stable_id}::text = r.source_id \
+         WHERE r.source = '{name}' AND s.id = $1",
+        get_full_reported_table()
+    ))
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?;
+    let Some(municipality_code) = municipality_code else {
+        return Ok(Vec::new());
+    };
+    let rows = sqlx::query(&format!(
+        "{} SELECT s.id FROM reports r \
+         JOIN reports selected ON selected.source = r.source AND selected.intervention = r.intervention \
+             AND (selected.kind = 'osm_fix') = (r.kind = 'osm_fix') \
+         JOIN {table} selected_street ON selected_street.{stable_id}::text = selected.source_id \
+         JOIN {table} s ON s.{stable_id}::text = r.source_id \
+         WHERE r.source = '{name}' AND selected_street.id = $2 AND s.id <> $2 ORDER BY s.id",
+        reports_cte()
+    ))
+    .bind(municipality_code)
+    .bind(id)
+    .fetch_all(&pool)
+    .await?;
+    Ok(rows.iter().map(|row| row.get(0)).collect())
+}
+
 /// Numbers of corrections reported in a municipality, see `get_intervention_counts`
 #[derive(Debug, PartialEq, Eq)]
 pub struct InterventionCounts {

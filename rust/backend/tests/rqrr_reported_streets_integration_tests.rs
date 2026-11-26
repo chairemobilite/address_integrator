@@ -7,12 +7,13 @@ mod common;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
-use backend::db::rqrr::ignored_differences::set_ignored;
+use backend::db::rqrr::ignored_differences::{get_ignored_group_ids, set_ignored};
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
 use backend::db::rqrr::osm_mismatches::{get_osm_mismatches, is_along_other_street_segments};
 use backend::db::rqrr::reported_differences::{
-    get_intervention_counts, get_reported_missing_osm_keys, get_reported_rqrr_names,
-    get_reported_street_keys, get_reports_geojson, set_report, InterventionCounts, Report,
+    get_intervention_counts, get_report_group_ids, get_reported_missing_osm_keys,
+    get_reported_rqrr_names, get_reported_street_keys, get_reports_geojson, set_report,
+    InterventionCounts, Report,
 };
 use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
@@ -112,7 +113,7 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 8] = [
         None,
     ),
     (
-        "way/990000000026",
+        MISSING_AND_IGNORED_OSM_STREET,
         "Chemin Absent et Ignoré",
         "LINESTRING(-73.58 45.44, -73.57 45.44)",
         Some("missing"),
@@ -132,6 +133,8 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 8] = [
 ];
 /// OSM id of the OSM street whose difference with the RQRR is ignored
 const IGNORED_OSM_STREET: &str = "way/990000000027";
+/// OSM id of the OSM street reported as missing and ignored, which touches `IGNORED_OSM_STREET`
+const MISSING_AND_IGNORED_OSM_STREET: &str = "way/990000000026";
 /// OSM id of the OSM street along the RQRR road segment reported for having the name of another street
 const OSM_STREET_OF_OTHER_STREET_SEGMENT: &str = "way/990000000028";
 /// OSM id of an OSM street without RQRR road segment nor report
@@ -204,8 +207,9 @@ async fn test_reported_streets_of_a_municipality() {
     common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
         .await
         .unwrap();
+    let mut ids_by_segment_id = HashMap::new();
     for (segment_id, odonym, line, kind) in RQRR_SEGMENTS {
-        let id = sqlx::query_scalar(&format!(
+        let id: i32 = sqlx::query_scalar(&format!(
             "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
              municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
              classification_routiere, geog) \
@@ -220,6 +224,7 @@ async fn test_reported_streets_of_a_municipality() {
         .fetch_one(&pool)
         .await
         .unwrap();
+        ids_by_segment_id.insert(segment_id, id);
         report_inserted(StreetSource::Rqrr, id, kind).await;
     }
     let mut ids_by_osm_id = HashMap::new();
@@ -241,7 +246,7 @@ async fn test_reported_streets_of_a_municipality() {
         .unwrap();
         ids_by_osm_id.insert(osm_id, id);
         report_inserted(StreetSource::Osm, id, kind).await;
-        if osm_id == IGNORED_OSM_STREET {
+        if [IGNORED_OSM_STREET, MISSING_AND_IGNORED_OSM_STREET].contains(&osm_id) {
             set_ignored(StreetSource::Osm, id, true).await.unwrap();
         }
     }
@@ -252,6 +257,16 @@ async fn test_reported_streets_of_a_municipality() {
     let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
     let differing_osm_ids = get_osm_mismatches(MUNICIPALITY).await.unwrap().osm_ids;
     let interventions = get_intervention_counts(MUNICIPALITY).await.unwrap();
+    let mut report_groups = HashMap::new();
+    for (&segment_id, &id) in &ids_by_segment_id {
+        let group = get_report_group_ids(StreetSource::Rqrr, id).await.unwrap();
+        report_groups.insert(segment_id, group);
+    }
+    let mut ignored_groups = HashMap::new();
+    for (&osm_id, &id) in &ids_by_osm_id {
+        let group = get_ignored_group_ids(StreetSource::Osm, id).await.unwrap();
+        ignored_groups.insert(osm_id, group);
+    }
     let reports: serde_json::Value =
         serde_json::from_str(&get_reports_geojson(MUNICIPALITY).await.unwrap()).unwrap();
     let mut along_other_street_segments = HashMap::new();
@@ -309,6 +324,25 @@ async fn test_reported_streets_of_a_municipality() {
         intervention_of("test-98780-removed"),
         intervention_of("test-98780-partly-1")
     );
+    // (RQRR road segment, the other segments of its correction)
+    for (segment_id, expected) in [
+        ("test-98780-removed", vec!["test-98780-removed-2"]),
+        ("test-98780-removed-2", vec!["test-98780-removed"]),
+        ("test-98780-partly-1", vec![]),
+        ("test-98780-unreported", vec![]),
+    ] {
+        let expected: Vec<i32> = expected.iter().map(|id| ids_by_segment_id[id]).collect();
+        assert_eq!(report_groups[segment_id], expected, "{segment_id}");
+    }
+    // (OSM street, the other streets ignored with it)
+    for (osm_id, expected) in [
+        (IGNORED_OSM_STREET, vec![MISSING_AND_IGNORED_OSM_STREET]),
+        (MISSING_AND_IGNORED_OSM_STREET, vec![IGNORED_OSM_STREET]),
+        (UNREPORTED_OSM_STREET, vec![]),
+    ] {
+        let expected: Vec<i32> = expected.iter().map(|id| ids_by_osm_id[id]).collect();
+        assert_eq!(ignored_groups[osm_id], expected, "{osm_id}");
+    }
     // (OSM street, whether it differs from the RQRR)
     for (osm_id, expected) in [
         (UNREPORTED_OSM_STREET, true),

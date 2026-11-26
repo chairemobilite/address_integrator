@@ -146,7 +146,31 @@ const App = (): JSX.Element => {
     // Ids of the other streets of the source of the selected one, added to it by shift-clicks on the map: an action
     // on the difference of the selected street applies to all of them
     const [groupIds, setGroupIds] = React.useState<number[]>([]);
-    React.useEffect(() => setGroupIds([]), [segmentId, osmStreetId]);
+    // The streets reported or ignored with the selected one, as one correction, are selected with it
+    const selectedStreet = React.useMemo(
+        (): { source: 'rqrr' | 'osm'; id: number } | undefined =>
+            segmentId !== undefined
+                ? { source: 'rqrr', id: segmentId }
+                : osmStreetId !== undefined
+                  ? { source: 'osm', id: osmStreetId }
+                  : undefined,
+        [segmentId, osmStreetId]
+    );
+    React.useEffect(() => {
+        setGroupIds([]);
+        const street = selectedStreet;
+        if (street === undefined || mode !== 'streets') {
+            return;
+        }
+        // Ignore the group of a street replaced by a newer one
+        let current = true;
+        request<number[]>('rqrr.differenceGroup', street)
+            .then((ids) => current && setGroupIds(ids))
+            .catch((e: Error) => setError(e.message));
+        return () => {
+            current = false;
+        };
+    }, [selectedStreet, mode]);
 
     // With `add` (shift-click), the segment joins or leaves the group of the selected segment
     const selectSegment = (id: number, add = false) => {

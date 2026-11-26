@@ -5,7 +5,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 use std::collections::BTreeSet;
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
-use crate::db::rqrr::ignored_differences::{is_ignored, set_ignored};
+use crate::db::rqrr::ignored_differences::{get_ignored_group_ids, is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
 use crate::db::rqrr::osm_mismatch_reason::{
     get_osm_mismatch_reasons, selected_street_names, OsmMismatchReason, StreetSource,
@@ -19,8 +19,8 @@ use crate::db::rqrr::queries::{
     get_road_segments_geojson, search_street_names, StreetNameLocation,
 };
 use crate::db::rqrr::reported_differences::{
-    get_report, get_reported_missing_osm_keys, get_reported_rqrr_names, get_reported_street_keys,
-    get_reports_geojson, set_report, Report,
+    get_report, get_report_group_ids, get_reported_missing_osm_keys, get_reported_rqrr_names,
+    get_reported_street_keys, get_reports_geojson, set_report, Report,
 };
 use crate::db::rqrr::section_discriminators::get_section_discriminators;
 use crate::db::rqrr::split_streets::{get_street_sections, StreetSection};
@@ -96,6 +96,12 @@ pub fn register(socket: &SocketRef) {
         },
     );
     socket.on(
+        "rqrr.differenceGroup",
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(difference_group(street).await)).ok();
+        },
+    );
+    socket.on(
         "rqrr.report",
         async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(get_report(street.source, street.id).await))
@@ -161,6 +167,16 @@ struct IgnoredDifference {
     source: StreetSource,
     id: i32,
     ignored: bool,
+}
+
+/// Ids of the other RQRR road segments or OSM streets reported with the selected one as one correction (see
+/// `get_report_group_ids`), otherwise of those ignored with it (see `get_ignored_group_ids`)
+async fn difference_group(street: SelectedStreet) -> anyhow::Result<Vec<i32>> {
+    let reported = get_report_group_ids(street.source, street.id).await?;
+    if !reported.is_empty() {
+        return Ok(reported);
+    }
+    get_ignored_group_ids(street.source, street.id).await
 }
 
 /// Differences of the selected street with the other source, none when they are ignored, or for an OSM

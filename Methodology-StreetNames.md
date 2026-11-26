@@ -171,7 +171,8 @@ and street name whose geometries touch are one correction, e.g. the segments of 
 bridge: they have the same `intervention` number in the export, and count once in the report of the
 municipality. On the map, a shift-click adds a segment or
 street of the same source to the selected one, and the action chosen in the menu is saved for all of
-them. The same menu of the selected street
+them; selecting later one of them selects again the others of its correction, or those ignored with it
+(same street name, touching geometries). The same menu of the selected street
 ignores its difference, reports it, or both (e.g. a geometry difference accepted and a discriminator
 to correct), and also records an OSM street to correct in OSM (`osm_fix`, not
 exported), to share the OSM edits between people or over time. An OSM street whose name differs can
