@@ -528,6 +528,23 @@ test_cases:
     number: null
     number_suffix: null
 
+  - original: "Rue du Coeur-Vaillant"
+    municipality_code: 1
+    corrected: "Rue du Cœur-Vaillant"
+    normalized: "rue du coeur-vaillant"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Cœur-Vaillant"
+    specific_normalized: "coeur-vaillant"
+    determinant: "du"
+    determinant_normalized: "du"
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
   - original: "Rang à l'Endroit"
     municipality_code: 1
     corrected: "Rang à l'Endroit"

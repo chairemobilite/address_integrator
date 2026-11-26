@@ -4,7 +4,7 @@ use anyhow::Result;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use shared::config::{
-    normalize_latin_text, standardize_orientation, unabbreviate_number_suffixes,
+    ligate_oe, normalize_latin_text, standardize_orientation, unabbreviate_number_suffixes,
     unabbreviate_saint, REPLACE_ORIENTATIONS_MAP, STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL,
     STREET_GENERICS_BY_LANGUAGE, STREET_GENERICS_PREFIXES_BY_NORMALIZED,
     STREET_GENERICS_SUFFIXES_BY_NORMALIZED, STREET_NUMBER_SUFFIXES,
@@ -198,6 +198,7 @@ fn capitalize_generics(name: &str) -> String {
 /// - Unabbreviate number suffixes
 /// - Standardize orientations (including context-aware abbreviation expansion)
 /// - Capitalize generics to sentence case
+/// - Write the ligature `œ` in the words that require it (see `ligate_oe`)
 pub fn correct_street_name(name: &str) -> String {
     let mut modified_name = name.to_string();
 
@@ -213,6 +214,7 @@ pub fn correct_street_name(name: &str) -> String {
     modified_name = unabbreviate_number_suffixes(&modified_name);
     modified_name = standardize_orientation_with_context(&modified_name);
     modified_name = capitalize_generics(&modified_name);
+    modified_name = ligate_oe(&modified_name);
 
     modified_name
 }

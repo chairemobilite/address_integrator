@@ -376,7 +376,7 @@ replayed after each source import.
 | Element                                              | Status                                             |
 | ---------------------------------------------------- | -------------------------------------------------- |
 | Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config/street_names.rs`) |
-| `œ` kept in the corrected name, `oe` when normalized | Done                                               |
+| `œ` kept in the corrected name, `oe` when normalized | Done (Odonymie Québec, then `ligate_oe`)           |
 | Typographic apostrophe `’` replaced by `'`           | Done                                               |
 | Validation actions (keep, replace, alternate…)       | CLI done, web UI: perfect matches and list done    |
 | RQRR import and segment inspection in the UI         | Done                                               |

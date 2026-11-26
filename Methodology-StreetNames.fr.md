@@ -401,7 +401,7 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 | Élément                                                   | État                                                      |
 | --------------------------------------------------------- | --------------------------------------------------------- |
 | Clé normalisée, parsing, expansion des abréviations       | Fait (`street_names.rs`, `config/street_names.rs`)        |
-| `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait                                                      |
+| `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait (Odonymie Québec, puis `ligate_oe`)                  |
 | Apostrophe typographique `’` remplacée par `'`            | Fait                                                      |
 | Actions de validation (conserver, remplacer, alternatif…) | CLI fait; web : correspondances parfaites et liste faites |
 | Import RQRR et inspection des segments dans l'interface   | Fait                                                      |

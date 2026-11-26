@@ -47,6 +47,20 @@ static ORIENTATION_REGEX_MAP: Lazy<HashMap<&'static str, Regex>> = Lazy::new(|| 
     map
 });
 
+/// Parts of the French words written with the ligature `œ`, in their `oe` form: cœur, sœur, chœur, mœurs, bœuf,
+/// œuf, œil (œillet), œuvre (manœuvre), vœu, nœud. They are matched inside words too (Belœil, Jolicœur).
+/// Taken from the official odonyms of Odonymie Québec, which write these words with `œ` and the foreign names
+/// with `oe` (Joe, Glencoe, Goethe). French has `oe` without ligature too (moelle, coefficient): `oe` is not
+/// replaced everywhere.
+static LIGATURE_OE_WORD_PARTS: [&str; 10] = [
+    "coeur", "soeur", "choeur", "moeur", "boeuf", "oeuf", "oeil", "oeuvr", "voeu", "noeud",
+];
+
+static LIGATURE_OE_REGEX: Lazy<Regex> = Lazy::new(|| {
+    // ASCII case insensitive: the parts are ASCII, and the replacement keeps the byte positions
+    Regex::new(&format!("(?i-u){}", LIGATURE_OE_WORD_PARTS.join("|"))).unwrap()
+});
+
 /// Latin character to ASCII mappings for street name normalization
 /// This mapping handles French diacritics and other Latin characters commonly found in Quebec street names
 pub static LATIN_TO_ASCII_MAP: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
@@ -399,6 +413,26 @@ pub fn normalize_latin_text(text: &str) -> String {
     result
 }
 
+/// Write the ligature `œ` in the words that require it (see `LIGATURE_OE_WORD_PARTS`), keeping the case:
+/// "Rue du Sacré-Coeur" -> "Rue du Sacré-Cœur", "RUE DU SACRE-COEUR" -> "RUE DU SACRE-CŒUR"
+pub fn ligate_oe(text: &str) -> String {
+    LIGATURE_OE_REGEX
+        .replace_all(text, |caps: &regex::Captures| {
+            let part = &caps[0];
+            let index = part
+                .to_ascii_lowercase()
+                .find("oe")
+                .expect("every part of LIGATURE_OE_WORD_PARTS has oe");
+            let ligature = if part[index..].starts_with('O') {
+                "Œ"
+            } else {
+                "œ"
+            };
+            format!("{}{ligature}{}", &part[..index], &part[index + 2..])
+        })
+        .to_string()
+}
+
 /// Unabbreviate saint/sainte in text
 /// This replaces abbreviated forms like "St-" with their full forms like "Saint-"
 /// using regex to ensure we only match at word boundaries or beginning of string
@@ -509,6 +543,33 @@ mod tests {
         assert_eq!(normalize_latin_text("Ÿ"), "Y");
         assert_eq!(normalize_latin_text("Rue du Château"), "Rue du Chateau");
         assert_eq!(normalize_latin_text("Voilà"), "Voila");
+    }
+
+    #[test]
+    fn test_ligate_oe() {
+        let cases = [
+            ("Rue du Sacré-Coeur", "Rue du Sacré-Cœur"),
+            ("RUE DU SACRE-COEUR", "RUE DU SACRE-CŒUR"),
+            ("Rue des Oeillets", "Rue des Œillets"),
+            ("Rue des Soeurs", "Rue des Sœurs"),
+            ("Chemin du Boeuf", "Chemin du Bœuf"),
+            ("Rue de l'Oeuvre", "Rue de l'Œuvre"),
+            ("Rue de la Manoeuvre", "Rue de la Manœuvre"),
+            ("Rue du Voeu", "Rue du Vœu"),
+            ("Rue du Noeud", "Rue du Nœud"),
+            ("Rue du Choeur", "Rue du Chœur"),
+            ("Rue Jolicoeur", "Rue Jolicœur"),
+            ("Rue de Beloeil", "Rue de Belœil"),
+            ("Rue Joe", "Rue Joe"),
+            ("Rue Goethe", "Rue Goethe"),
+            ("Rue du Groenland", "Rue du Groenland"),
+            ("Rue Moeller", "Rue Moeller"),
+            ("Rue de la Moelle", "Rue de la Moelle"),
+            ("Rue du Sacré-Cœur", "Rue du Sacré-Cœur"),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(ligate_oe(text), expected, "{text}");
+        }
     }
 
     #[test]
