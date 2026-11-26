@@ -272,7 +272,15 @@ const MunicipalityMap: React.FC<Props> = ({
                 // An address of the address validation shows its sources in the left panel, emptied by a click
                 // elsewhere
                 const matched = address && isValidationAddress(ADDRESS_LAYERS[address.layer.id]);
-                onMatchedAddressClick(matched ? (address.properties as MatchedAddress) : undefined);
+                // A shift-click adds a street of the source of the selected one to its group: the streets of the
+                // other source under the click, often drawn over each other, are not offered
+                const add = e.originalEvent.shiftKey && selectedStreet !== undefined;
+                // Emptying the address also deselects the RQRR segment, which a shift-click keeps with its group
+                if (matched || !add) {
+                    onMatchedAddressClick(
+                        matched ? (address.properties as MatchedAddress) : undefined
+                    );
+                }
                 if (address && !matched) {
                     setClickedAddress({
                         longitude: e.lngLat.lng,
@@ -284,9 +292,6 @@ const MunicipalityMap: React.FC<Props> = ({
                 if (address) {
                     return;
                 }
-                // A shift-click adds a street of the source of the selected one to its group: the streets of the
-                // other source under the click, often drawn over each other, are not offered
-                const add = e.originalEvent.shiftKey && selectedStreet !== undefined;
                 const choices = streetChoices(features).filter(
                     (choice) => !add || choice.source === selectedStreet.source
                 );
