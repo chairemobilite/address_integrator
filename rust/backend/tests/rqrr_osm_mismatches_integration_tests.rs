@@ -192,7 +192,14 @@ async fn test_get_osm_mismatch_reasons_of_a_short_segment() {
     // The street along the segment, not the crossing one, whose official_name differs from the RQRR
     let found: Vec<_> = reasons
         .iter()
-        .map(|reason| (reason.name.as_str(), reason.other_name.as_deref()))
+        .map(|reason| {
+            (
+                reason.name.as_str(),
+                reason.other_name.as_deref(),
+                reason.is_official_name,
+                reason.other_is_official_name,
+            )
+        })
         .collect();
-    assert_eq!(found, [(RQRR_NAME, Some(OFFICIAL_NAME))]);
+    assert_eq!(found, [(RQRR_NAME, Some(OFFICIAL_NAME), false, true)]);
 }

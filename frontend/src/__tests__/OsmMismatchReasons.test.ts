@@ -66,10 +66,41 @@ describe('describeOsmMismatch', () => {
             expected:
                 'Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
         },
+        {
+            source: 'rqrr' as const,
+            reason: {
+                name: 'Rue les Érables',
+                other_name: 'Boulevard Sainte-Rose (Laval-Ouest)',
+                outside_meters: null,
+                other_is_official_name: true,
+            },
+            expected:
+                'Nom différent : RQRR « Rue les Érables », OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) »',
+        },
+        {
+            source: 'osm' as const,
+            reason: {
+                name: 'Boulevard Sainte-Rose (Laval-Ouest)',
+                other_name: 'Rue les Érables',
+                outside_meters: null,
+                is_official_name: true,
+            },
+            expected:
+                'Nom différent : OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) », RQRR « Rue les Érables ». Corriger official_name=Rue les Érables, ou le retirer si name est déjà ce nom',
+        },
     ])('$source $reason.name', ({ source, reason, expected }) => {
-        expect(describeOsmMismatch({ ...reason, street: null, other_street: null }, source)).toBe(
-            expected
-        );
+        expect(
+            describeOsmMismatch(
+                {
+                    is_official_name: false,
+                    other_is_official_name: false,
+                    ...reason,
+                    street: null,
+                    other_street: null,
+                },
+                source
+            )
+        ).toBe(expected);
     });
 });
 
@@ -77,6 +108,8 @@ describe('missingDiscriminatorFix', () => {
     const reason = (name: string, other_name: string) => ({
         name,
         other_name,
+        is_official_name: false,
+        other_is_official_name: false,
         outside_meters: null,
         street: null,
         other_street: null,

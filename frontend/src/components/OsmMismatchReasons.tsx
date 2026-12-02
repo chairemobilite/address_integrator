@@ -9,6 +9,10 @@ export type OsmMismatchReason = {
     name: string;
     /** Name of the street of the other source covering most of this one, null when none is near */
     other_name: string | null;
+    /** Whether `name` is the OSM `official_name` */
+    is_official_name: boolean;
+    /** Whether `other_name` is the OSM `official_name` */
+    other_is_official_name: boolean;
     /** Length farther than 20 m from the streets of the other source with the same name, null when it has none */
     outside_meters: number | null;
     /** Components of `name`, null when it cannot be parsed */
@@ -22,6 +26,7 @@ const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
 /**
  * Text telling what differs and, for an OSM street, what to correct in OSM, e.g.
  * "Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=…".
+ * An OSM name taken from `official_name` is labelled with the tag, the editors showing `name` first.
  * A missing discriminator is corrected as told by `missingDiscriminatorFix`.
  * @param reason Difference with the other source
  * @param source Source of the street
@@ -41,13 +46,16 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
     const fix =
         source !== 'osm'
             ? ''
-            : withoutDiscriminator === reason.name
-              ? ''
-              : // Same letters: only the spelling (e.g. the case of the determinant) is to correct
-                withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
-                ? `. Corriger name=${withoutDiscriminator}${officialName}`
-                : `. Corriger name=${withoutDiscriminator}${officialName}, ou garder le nom usuel avec official_name=${reason.other_name}`;
-    return `Nom différent : ${own} « ${reason.name} », ${other} « ${reason.other_name} »${fix}`;
+            : reason.is_official_name
+              ? `. Corriger official_name=${reason.other_name}, ou le retirer si name est déjà ce nom`
+              : withoutDiscriminator === reason.name
+                ? ''
+                : // Same letters: only the spelling (e.g. the case of the determinant) is to correct
+                  withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
+                  ? `. Corriger name=${withoutDiscriminator}${officialName}`
+                  : `. Corriger name=${withoutDiscriminator}${officialName}, ou garder le nom usuel avec official_name=${reason.other_name}`;
+    const official = (isOfficialName: boolean) => (isOfficialName ? ' official_name' : '');
+    return `Nom différent : ${own}${official(reason.is_official_name)} « ${reason.name} », ${other}${official(reason.other_is_official_name)} « ${reason.other_name} »${fix}`;
 };
 
 /**

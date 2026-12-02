@@ -68,6 +68,10 @@ pub struct OsmMismatchReason {
     /// e.g. all those within the tolerance of a segment shorter than it, the one closest in shape (by
     /// Hausdorff distance), not a crossing street.
     pub other_name: Option<String>,
+    /// Whether `name` is the OSM `official_name`, which a user may not see when looking for the error
+    pub is_official_name: bool,
+    /// Whether `other_name` is the OSM `official_name`
+    pub other_is_official_name: bool,
     /// Length, in meters, of this street farther than the tolerance from the streets of the other
     /// source with exactly the same name, none when the other source has no street with this name
     pub outside_meters: Option<f64>,
@@ -86,7 +90,7 @@ pub async fn get_osm_mismatch_reasons(
 ) -> Result<Vec<OsmMismatchReason>> {
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT 'rqrr' AS source, id, {} AS name, \
+            "SELECT 'rqrr' AS source, id, {} AS name, false AS official, \
              municipality_code_{side} AS code, geog FROM {} WHERE NOT {}",
             compared_name_sql(side),
             get_full_road_segments_table(),
@@ -100,18 +104,20 @@ pub async fn get_osm_mismatch_reasons(
     let query = format!(
         r#"
         WITH lines AS (
-            SELECT source, id, name, code, ST_Transform(geog::geometry, 32198) AS geom
+            SELECT source, id, name, official, code, ST_Transform(geog::geometry, 32198) AS geom
             FROM ({gauche} UNION ALL {droite}
-                UNION ALL SELECT 'osm', id, COALESCE(official_name, name), municipality_code, geog FROM {osm}
+                UNION ALL SELECT 'osm', id, COALESCE(official_name, name), official_name IS NOT NULL,
+                    municipality_code, geog FROM {osm}
             ) AS l
             WHERE code = ANY($4) AND geog IS NOT NULL
         ), selected AS (
             SELECT DISTINCT ON (name, code) * FROM lines WHERE source = $1 AND id = $2
         )
-        SELECT s.name, s.code, other.name AS other_name, same_name.outside_meters
+        SELECT s.name, s.code, s.official AS is_official_name, other.name AS other_name,
+            COALESCE(other.official, false) AS other_is_official_name, same_name.outside_meters
         FROM selected s
         LEFT JOIN LATERAL (
-            SELECT o.name FROM lines o
+            SELECT o.name, o.official FROM lines o
             WHERE o.source <> s.source AND o.code = s.code AND ST_DWithin(o.geom, s.geom, $3)
             ORDER BY ST_Length(ST_Intersection(s.geom, ST_Buffer(o.geom, $3))) DESC,
                 ST_HausdorffDistance(s.geom, o.geom)
@@ -131,7 +137,7 @@ pub async fn get_osm_mismatch_reasons(
     );
     let pool = get_shared_pool().await;
     let codes: Vec<i32> = sqlx::query_scalar(&format!(
-        "SELECT code FROM ({} UNION ALL {} UNION ALL SELECT 'osm', id, name, municipality_code, geog FROM {}) AS l \
+        "SELECT code FROM ({} UNION ALL {} UNION ALL SELECT 'osm', id, name, false, municipality_code, geog FROM {}) AS l \
          WHERE source = $1 AND id = $2 AND code IS NOT NULL",
         rqrr_side("gauche"),
         rqrr_side("droite"),
@@ -161,6 +167,8 @@ pub async fn get_osm_mismatch_reasons(
                     .and_then(|other| parse_street(other, code).ok()),
                 name,
                 other_name,
+                is_official_name: row.get("is_official_name"),
+                other_is_official_name: row.get("other_is_official_name"),
                 outside_meters: row.get("outside_meters"),
             }
         })
