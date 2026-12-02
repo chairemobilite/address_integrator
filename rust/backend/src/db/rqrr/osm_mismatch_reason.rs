@@ -64,7 +64,9 @@ pub struct OsmMismatchReason {
     /// Name compared: the RQRR odonym of the side, or the OSM `official_name` when present, otherwise `name`
     pub name: String,
     /// Name of the street of the other source that covers most of this one within the tolerance, none
-    /// when no street of the other source is that close
+    /// when no street of the other source is that close. Among the streets covering the same length,
+    /// e.g. all those within the tolerance of a segment shorter than it, the one closest in shape (by
+    /// Hausdorff distance), not a crossing street.
     pub other_name: Option<String>,
     /// Length, in meters, of this street farther than the tolerance from the streets of the other
     /// source with exactly the same name, none when the other source has no street with this name
@@ -111,7 +113,8 @@ pub async fn get_osm_mismatch_reasons(
         LEFT JOIN LATERAL (
             SELECT o.name FROM lines o
             WHERE o.source <> s.source AND o.code = s.code AND ST_DWithin(o.geom, s.geom, $3)
-            ORDER BY ST_Length(ST_Intersection(s.geom, ST_Buffer(o.geom, $3))) DESC
+            ORDER BY ST_Length(ST_Intersection(s.geom, ST_Buffer(o.geom, $3))) DESC,
+                ST_HausdorffDistance(s.geom, o.geom)
             LIMIT 1
         ) AS other ON true
         LEFT JOIN LATERAL (

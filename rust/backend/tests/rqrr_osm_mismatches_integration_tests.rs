@@ -8,6 +8,7 @@ use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
+use backend::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, StreetSource};
 use backend::db::rqrr::osm_mismatches::get_osm_mismatches;
 use backend::utils::street_names::parse_street;
 use sqlx::{Pool, Postgres};
@@ -133,4 +134,65 @@ async fn test_get_osm_mismatches_without_report() {
             "{description}"
         );
     }
+}
+
+/// RQRR road segment shorter than the tolerance of the comparison (about 8 m): every OSM street within the
+/// tolerance covers it entirely
+const SHORT_LINE: &str = "LINESTRING(-73.58 45.58, -73.5799 45.58)";
+/// OSM street crossing the short segment at its start
+const CROSSING_LINE: &str = "LINESTRING(-73.58 45.578, -73.58 45.582)";
+const OFFICIAL_NAME: &str = "Boulevard des Tests (Ouest)";
+
+#[tokio::test]
+async fn test_get_osm_mismatch_reasons_of_a_short_segment() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    let rqrr_id: i32 = sqlx::query_scalar(&format!(
+        "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+         municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+         classification_routiere, geog) \
+         VALUES ('test-98781-short', $1, $1, $2, $2, $3, ST_GeogFromText($4)) RETURNING id",
+        get_full_road_segments_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(RQRR_NAME)
+    .bind(STREET_CLASSIFICATION)
+    .bind(SHORT_LINE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // The crossing street first, the order of the rows deciding between equal coverages otherwise
+    let osm_streets = [
+        (990000000032_i64, "Rue des Lilas", None, CROSSING_LINE),
+        (990000000033, RQRR_NAME, Some(OFFICIAL_NAME), SHORT_LINE),
+    ];
+    for (element_id, name, official_name, line) in osm_streets {
+        sqlx::query(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, official_name, geog) \
+             VALUES ('way/' || $1, 'way', $1, $2, $3, $4, ST_GeogFromText($5))",
+            get_full_streets_table()
+        ))
+        .bind(element_id)
+        .bind(MUNICIPALITY)
+        .bind(name)
+        .bind(official_name)
+        .bind(line)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
+        .await
+        .unwrap();
+    delete_data(&pool).await;
+    // The street along the segment, not the crossing one, whose official_name differs from the RQRR
+    let found: Vec<_> = reasons
+        .iter()
+        .map(|reason| (reason.name.as_str(), reason.other_name.as_deref()))
+        .collect();
+    assert_eq!(found, [(RQRR_NAME, Some(OFFICIAL_NAME))]);
 }
