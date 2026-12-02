@@ -7,9 +7,9 @@ use sqlx::Row;
 
 use super::connection::get_full_road_segments_table;
 use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
-use super::queries::{compared_name_sql, is_excluded_sql};
+use super::queries::{compared_name_sql, is_excluded_sql, is_place_name, is_virtual_sql};
 use crate::db::get_shared_pool;
-use crate::db::openstreetmap::connection::get_full_streets_table;
+use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 use crate::utils::street_names::parse_street;
 use shared::types::parsed_street::ParsedStreet;
 
@@ -72,6 +72,9 @@ pub struct OsmMismatchReason {
     pub is_official_name: bool,
     /// Whether `other_name` is the OSM `official_name`
     pub other_is_official_name: bool,
+    /// Whether `name` names a place (see `is_place_name`), compared with the OSM places: `other_name` is
+    /// then the name of the nearest OSM place within the tolerance
+    pub is_place: bool,
     /// Length, in meters, of this street farther than the tolerance from the streets of the other
     /// source with exactly the same name, none when the other source has no street with this name
     pub outside_meters: Option<f64>,
@@ -154,23 +157,100 @@ pub async fn get_osm_mismatch_reasons(
         .bind(&codes)
         .fetch_all(&pool)
         .await?;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            let code: i32 = row.get("code");
-            let name: String = row.get("name");
-            let other_name: Option<String> = row.get("other_name");
-            OsmMismatchReason {
-                street: parse_street(&name, code).ok(),
-                other_street: other_name
-                    .as_deref()
-                    .and_then(|other| parse_street(other, code).ok()),
-                name,
-                other_name,
-                is_official_name: row.get("is_official_name"),
-                other_is_official_name: row.get("other_is_official_name"),
-                outside_meters: row.get("outside_meters"),
-            }
-        })
+    let place_names = place_side_names(source, id).await?;
+    let mut reasons = place_reasons(id, &place_names).await?;
+    reasons.extend(
+        rows.iter()
+            .filter(|row| !place_names.contains(&(row.get("name"), row.get("code"))))
+            .map(|row| {
+                let code: i32 = row.get("code");
+                let name: String = row.get("name");
+                let other_name: Option<String> = row.get("other_name");
+                OsmMismatchReason {
+                    street: parse_street(&name, code).ok(),
+                    other_street: other_name
+                        .as_deref()
+                        .and_then(|other| parse_street(other, code).ok()),
+                    name,
+                    other_name,
+                    is_official_name: row.get("is_official_name"),
+                    other_is_official_name: row.get("other_is_official_name"),
+                    is_place: false,
+                    outside_meters: row.get("outside_meters"),
+                }
+            }),
+    );
+    Ok(reasons)
+}
+
+/// Names, with their municipality code, of the sides of a virtual RQRR road segment naming a place (see
+/// `is_place_name`), empty for another segment or an OSM street
+async fn place_side_names(source: StreetSource, id: i32) -> Result<Vec<(String, i32)>> {
+    if matches!(source, StreetSource::Osm) {
+        return Ok(Vec::new());
+    }
+    let is_virtual: Option<bool> = sqlx::query_scalar(&format!(
+        "SELECT {} FROM {} WHERE id = $1",
+        is_virtual_sql(),
+        get_full_road_segments_table()
+    ))
+    .bind(id)
+    .fetch_optional(&get_shared_pool().await)
+    .await?;
+    if is_virtual != Some(true) {
+        return Ok(Vec::new());
+    }
+    Ok(selected_street_names(source, id)
+        .await?
+        .into_iter()
+        .filter(|(name, code)| is_place_name(name, *code))
         .collect())
+}
+
+/// Differences of the place names of a RQRR road segment with the OSM places: none for a name of an OSM
+/// place within the tolerance, otherwise the name of the nearest OSM place within it, if any
+async fn place_reasons(
+    segment_id: i32,
+    place_names: &[(String, i32)],
+) -> Result<Vec<OsmMismatchReason>> {
+    let query = format!(
+        "SELECT COALESCE(p.official_name, p.name) AS other_name, \
+         p.official_name IS NOT NULL AS other_is_official_name, \
+         COALESCE($2 IN (p.name, p.official_name), false) AS same_name \
+         FROM {} p JOIN {} s ON ST_DWithin(p.geog, s.geog, $3) WHERE s.id = $1 \
+         ORDER BY same_name DESC, ST_Distance(p.geog, s.geog) LIMIT 1",
+        get_full_places_table(),
+        get_full_road_segments_table()
+    );
+    let pool = get_shared_pool().await;
+    let mut reasons = Vec::new();
+    for (name, code) in place_names {
+        let nearest = sqlx::query(&query)
+            .bind(segment_id)
+            .bind(name)
+            .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+            .fetch_optional(&pool)
+            .await?;
+        if nearest
+            .as_ref()
+            .is_some_and(|row| row.get::<bool, _>("same_name"))
+        {
+            continue;
+        }
+        let other_name: Option<String> = nearest.as_ref().map(|row| row.get("other_name"));
+        reasons.push(OsmMismatchReason {
+            street: parse_street(name, *code).ok(),
+            other_street: other_name
+                .as_deref()
+                .and_then(|other| parse_street(other, *code).ok()),
+            name: name.clone(),
+            other_name,
+            is_official_name: false,
+            other_is_official_name: nearest
+                .is_some_and(|row| row.get::<bool, _>("other_is_official_name")),
+            is_place: true,
+            outside_meters: None,
+        });
+    }
+    Ok(reasons)
 }

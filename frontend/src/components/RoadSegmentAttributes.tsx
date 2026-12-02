@@ -16,6 +16,8 @@ type RoadSegment = {
         street: ParsedStreet;
         /** Other street names of the municipality only differing by their discriminator */
         other_discriminators: { location: StreetNameLocation; street: ParsedStreet }[];
+        /** Whether the name names a place (island, lake...) on a virtual segment, not a street */
+        is_place: boolean;
     }[];
 };
 
@@ -45,32 +47,46 @@ const RoadSegmentAttributes: React.FC<Props> = ({ segmentId, onStreetSelect, onE
 
     return (
         <>
-            {segment?.streets.map(({ side, municipality_code, street, other_discriminators }) => {
-                // The side and municipality distinguish the sides when they have different street names
-                const twoSides = segment.streets.length > 1;
-                const municipalityCode = twoSides ? municipality_code : undefined;
-                return (
-                    <React.Fragment key={`${street.original} ${municipality_code}`}>
-                        <ParsedStreetsTable
-                            streets={[street]}
-                            caption={
-                                twoSides ? `Côté ${side} (dans le sens de numérisation)` : undefined
-                            }
-                            municipalityCode={municipalityCode}
-                        />
-                        {other_discriminators.length > 0 && (
+            {segment?.streets.map(
+                ({ side, municipality_code, street, other_discriminators, is_place }) => {
+                    // The side and municipality distinguish the sides when they have different street names
+                    const twoSides = segment.streets.length > 1;
+                    const municipalityCode = twoSides ? municipality_code : undefined;
+                    return (
+                        <React.Fragment key={`${street.original} ${municipality_code}`}>
+                            {is_place && (
+                                <p>
+                                    <small>
+                                        Segment virtuel du RQRR : « {street.original} » est un lieu
+                                        (île, lac…), pas une rue. Les lieux OSM ne sont téléchargés
+                                        que par le bouton OSM des limites de la carte : le cliquer
+                                        pour vérifier que ce lieu est dans OSM.
+                                    </small>
+                                </p>
+                            )}
                             <ParsedStreetsTable
-                                streets={other_discriminators.map((other) => other.street)}
-                                caption="Même nom, autre discriminant ou aucun"
-                                municipalityCode={municipalityCode}
-                                onSelect={(index) =>
-                                    onStreetSelect(other_discriminators[index].location)
+                                streets={[street]}
+                                caption={
+                                    twoSides
+                                        ? `Côté ${side} (dans le sens de numérisation)`
+                                        : undefined
                                 }
+                                municipalityCode={municipalityCode}
                             />
-                        )}
-                    </React.Fragment>
-                );
-            })}
+                            {other_discriminators.length > 0 && (
+                                <ParsedStreetsTable
+                                    streets={other_discriminators.map((other) => other.street)}
+                                    caption="Même nom, autre discriminant ou aucun"
+                                    municipalityCode={municipalityCode}
+                                    onSelect={(index) =>
+                                        onStreetSelect(other_discriminators[index].location)
+                                    }
+                                />
+                            )}
+                        </React.Fragment>
+                    );
+                }
+            )}
             <AttributesTable
                 summary="Attributs du segment RQRR"
                 attributes={segment?.attributes ?? []}

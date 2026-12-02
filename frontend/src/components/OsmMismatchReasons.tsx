@@ -13,6 +13,8 @@ export type OsmMismatchReason = {
     is_official_name: boolean;
     /** Whether `other_name` is the OSM `official_name` */
     other_is_official_name: boolean;
+    /** Whether `name` names a place (island, lake...), compared with the OSM places: `other_name` is then the nearest one */
+    is_place: boolean;
     /** Length farther than 20 m from the streets of the other source with the same name, null when it has none */
     outside_meters: number | null;
     /** Components of `name`, null when it cannot be parsed */
@@ -34,6 +36,12 @@ const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
 export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 'osm'): string => {
     const own = SOURCE_LABELS[source];
     const other = SOURCE_LABELS[source === 'rqrr' ? 'osm' : 'rqrr'];
+    const official = (isOfficialName: boolean) => (isOfficialName ? ' official_name' : '');
+    if (reason.is_place) {
+        return reason.other_name === null
+            ? `Lieu absent de OSM : aucun lieu « ${reason.name} » (île, lac…) à cet endroit`
+            : `Nom de lieu différent : RQRR « ${reason.name} », OSM${official(reason.other_is_official_name)} « ${reason.other_name} »`;
+    }
     // A different name here comes first: the streets with the same name may be elsewhere in the municipality
     if (reason.other_name === null || reason.other_name === reason.name) {
         return reason.outside_meters !== null
@@ -54,7 +62,6 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
                   withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
                   ? `. Corriger name=${withoutDiscriminator}${officialName}`
                   : `. Corriger name=${withoutDiscriminator}${officialName}, ou garder le nom usuel avec official_name=${reason.other_name}`;
-    const official = (isOfficialName: boolean) => (isOfficialName ? ' official_name' : '');
     return `Nom différent : ${own}${official(reason.is_official_name)} « ${reason.name} », ${other}${official(reason.other_is_official_name)} « ${reason.other_name} »${fix}`;
 };
 

@@ -5,7 +5,7 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test rqrr_osm_mismatches_integration_tests
 
 use backend::db::combined::connection::get_full_combined_streets_table;
-use backend::db::openstreetmap::connection::get_full_streets_table;
+use backend::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, StreetSource};
@@ -202,4 +202,108 @@ async fn test_get_osm_mismatch_reasons_of_a_short_segment() {
         })
         .collect();
     assert_eq!(found, [(RQRR_NAME, Some(OFFICIAL_NAME), false, true)]);
+}
+
+/// OSM id of the test place
+const PLACE_OSM_ID: &str = "way/990000000040";
+const PLACE_NAME: &str = "Île des Essais";
+/// Island around the start of `SHORT_LINE`
+const ISLAND: &str =
+    "POLYGON((-73.581 45.579, -73.579 45.579, -73.579 45.581, -73.581 45.581, -73.581 45.579))";
+
+#[tokio::test]
+async fn test_osm_mismatches_of_a_place_segment() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    // (description, virtual segment, OSM place name, differs, reason other name)
+    let cases = [
+        (
+            "virtual segment inside the OSM place of its name",
+            true,
+            Some(PLACE_NAME),
+            false,
+            None,
+        ),
+        ("virtual segment without OSM place", true, None, true, None),
+        (
+            "virtual segment inside an OSM place of another name",
+            true,
+            Some("Île Voisine"),
+            true,
+            Some("Île Voisine"),
+        ),
+        // Without OSM street of its name, a street segment differs, whatever the places
+        (
+            "segment with a road, compared with the OSM streets",
+            false,
+            Some(PLACE_NAME),
+            true,
+            None,
+        ),
+    ];
+    for (description, is_virtual, place_name, differs, other_name) in cases {
+        delete_data(&pool).await;
+        delete_place(&pool).await;
+        common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+            .await
+            .unwrap();
+        let rqrr_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             classification_routiere, caracteristique_route, geog) \
+             VALUES ('test-98781-place', $1, $1, $2, $2, $3, $4, ST_GeogFromText($5)) RETURNING id",
+            get_full_road_segments_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(PLACE_NAME)
+        .bind(STREET_CLASSIFICATION)
+        .bind(is_virtual.then_some("Virtuel"))
+        .bind(SHORT_LINE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if let Some(place_name) = place_name {
+            sqlx::query(&format!(
+                "INSERT INTO {} (osm_id, element_type, element_id, name, kind, geog) \
+                 VALUES ($1, 'way', 990000000040, $2, 'place=islet', ST_GeogFromText($3))",
+                get_full_places_table()
+            ))
+            .bind(PLACE_OSM_ID)
+            .bind(place_name)
+            .bind(ISLAND)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+        let reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
+            .await
+            .unwrap();
+        delete_data(&pool).await;
+        delete_place(&pool).await;
+        let expected_ids = if differs { vec![rqrr_id] } else { vec![] };
+        assert_eq!(mismatches.rqrr_ids, expected_ids, "{description}");
+        let found: Vec<_> = reasons
+            .iter()
+            .map(|reason| (reason.is_place, reason.other_name.as_deref()))
+            .collect();
+        let expected_reasons = match (differs, is_virtual) {
+            (false, _) => vec![],
+            (true, true) => vec![(true, other_name)],
+            (true, false) => vec![(false, None)],
+        };
+        assert_eq!(found, expected_reasons, "{description}");
+    }
+}
+
+/// Delete the test OSM place
+async fn delete_place(pool: &Pool<Postgres>) {
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE osm_id = $1",
+        get_full_places_table()
+    ))
+    .bind(PLACE_OSM_ID)
+    .execute(pool)
+    .await
+    .unwrap();
 }

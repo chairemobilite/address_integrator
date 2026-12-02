@@ -88,12 +88,33 @@ describe('describeOsmMismatch', () => {
             expected:
                 'Nom différent : OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) », RQRR « Rue les Érables ». Corriger official_name=Rue les Érables, ou le retirer si name est déjà ce nom',
         },
+        {
+            source: 'rqrr' as const,
+            reason: {
+                name: 'Île Morton',
+                other_name: null,
+                outside_meters: null,
+                is_place: true,
+            },
+            expected: 'Lieu absent de OSM : aucun lieu « Île Morton » (île, lac…) à cet endroit',
+        },
+        {
+            source: 'rqrr' as const,
+            reason: {
+                name: 'Île Morton',
+                other_name: 'Île Rathé',
+                outside_meters: null,
+                is_place: true,
+            },
+            expected: 'Nom de lieu différent : RQRR « Île Morton », OSM « Île Rathé »',
+        },
     ])('$source $reason.name', ({ source, reason, expected }) => {
         expect(
             describeOsmMismatch(
                 {
                     is_official_name: false,
                     other_is_official_name: false,
+                    is_place: false,
                     ...reason,
                     street: null,
                     other_street: null,
@@ -110,6 +131,7 @@ describe('missingDiscriminatorFix', () => {
         other_name,
         is_official_name: false,
         other_is_official_name: false,
+        is_place: false,
         outside_meters: null,
         street: null,
         other_street: null,

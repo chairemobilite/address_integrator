@@ -1,10 +1,13 @@
 use anyhow::Result;
-use shared::config::{RQRR_EXCLUDED_CLASSIFICATIONS, RQRR_UNNAMED_ODONYMS};
+use shared::config::{
+    RQRR_EXCLUDED_CLASSIFICATIONS, RQRR_UNNAMED_ODONYMS, RQRR_VIRTUAL_CHARACTERISTIC,
+};
 use sqlx::Row;
 
 use super::connection::get_full_road_segments_table;
 use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
+use crate::utils::street_names::parse_street;
 
 /// SQL subquery of `column` of the combined street of the section of a side, when its street was split
 /// with discriminators to propose to the RQRR (see `rqrr_segment_ids`), otherwise NULL
@@ -69,6 +72,20 @@ fn sql_list(values: &[&str]) -> String {
         .map(|value| format!("'{}'", value.replace('\'', "''")))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// SQL condition true when the segment is virtual, without a road (see `RQRR_VIRTUAL_CHARACTERISTIC`)
+pub(crate) fn is_virtual_sql() -> String {
+    format!("caracteristique_route IS NOT DISTINCT FROM '{RQRR_VIRTUAL_CHARACTERISTIC}'")
+}
+
+/// Whether the name of a side of a virtual segment (see `is_virtual_sql`) names a place, e.g.
+/// `Île Morton` or `Lac à Jules`, instead of a street without a road, e.g. `Chemin Adam`: it has no
+/// street generic
+/// * `name` - Name of the side
+/// * `municipality_code` - Municipality of the side, for the parser
+pub(crate) fn is_place_name(name: &str, municipality_code: i32) -> bool {
+    parse_street(name, municipality_code).is_ok_and(|street| street.generic.is_none())
 }
 
 /// SQL condition true when a side is excluded from the map and the analyses: its odonym is a

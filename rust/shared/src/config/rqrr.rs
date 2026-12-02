@@ -15,3 +15,8 @@ pub static RQRR_UNNAMED_ODONYMS: [&str; 1] = [
 pub static RQRR_EXCLUDED_CLASSIFICATIONS: [&str; 1] = [
     "Liaison maritime", // RQRR 2026: 99 segments
 ];
+
+/// RQRR `caracteristique_route` of the segments without a road: points of about 5 m anchoring the
+/// addresses of a place (an island, a lake, a club...) or of a street without a road. A side whose name
+/// has no street generic names a place, which is compared with the OSM places instead of the OSM streets.
+pub static RQRR_VIRTUAL_CHARACTERISTIC: &str = "Virtuel"; // RQRR 2026: 1 742 segments, in 313 municipalities

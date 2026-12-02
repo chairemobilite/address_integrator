@@ -6,7 +6,9 @@
 //! segments and streets (see `ignored_differences`) never differ, except the OSM streets near a RQRR
 //! road segment of the same name with a discriminator: a missing `official_name` cannot be ignored. Nor
 //! does an OSM street lying entirely within the tolerance of the RQRR road segments reported for having
-//! the name of another street (`other_street` report): the error is in the RQRR.
+//! the name of another street (`other_street` report): the error is in the RQRR. A RQRR side naming a
+//! place (see `is_place_name`) is compared with the OSM places instead: it matches when an OSM place of
+//! the same name lies within the tolerance, e.g. the island containing it.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -17,10 +19,10 @@ use super::connection::get_full_road_segments_table;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::StreetSource;
-use super::queries::{compared_name_sql, is_excluded_sql};
+use super::queries::{compared_name_sql, is_excluded_sql, is_place_name, is_virtual_sql};
 use super::reported_differences::other_street_ids_sql;
 use crate::db::get_shared_pool;
-use crate::db::openstreetmap::connection::get_full_streets_table;
+use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 
 /// Ids of the RQRR road segments and of the OSM streets of a municipality differing from the other source
 #[derive(Debug, Default, Serialize)]
@@ -47,10 +49,15 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             GROUP BY source, key
         )
         SELECT DISTINCT l.source, l.id FROM lines l
+        -- Two NOT EXISTS, each for its kind of line, so that each one stays an anti-join
         WHERE NOT EXISTS (
             SELECT 1 FROM corridors c
-            WHERE c.source <> l.source AND c.key = l.key AND l.name = ANY(c.names)
+            WHERE NOT l.is_place AND c.source <> l.source AND c.key = l.key AND l.name = ANY(c.names)
                 AND ST_Covers(c.area, l.geom)
+        ) AND NOT EXISTS (
+            SELECT 1 FROM {places} p
+            WHERE l.is_place AND l.name IN (p.name, p.official_name)
+                AND ST_DWithin(p.geog, ST_Transform(l.geom, 4326)::geography, $5)
         ) AND NOT (l.source = 'rqrr' AND l.id IN ({ignored_rqrr}))
             AND NOT (l.source = 'osm' AND l.id IN ({ignored_osm}) AND NOT EXISTS (
                 SELECT 1 FROM lines r
@@ -67,6 +74,7 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
         ignored_osm = ignored_ids_sql(StreetSource::Osm),
         other_street_rqrr = other_street_ids_sql(),
+        places = get_full_places_table(),
     );
     let rows = lines.fetch(&query).await?;
     let mut mismatches = OsmMismatches::default();
@@ -122,8 +130,9 @@ pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashS
 }
 
 /// `lines` CTE of the RQRR road segment sides and OSM streets of a municipality, with their name and its
-/// key (see `street_key`, computed in Rust) and their geometry in Québec Lambert (EPSG:32198), in meters.
-/// The queries using it bind the municipality code ($1), the keys ($2 to $4) and the tolerance ($5).
+/// key (see `street_key`, computed in Rust), whether it names a place (a RQRR virtual segment side, see
+/// `is_place_name`) and their geometry in Québec Lambert (EPSG:32198), in meters. The queries using it
+/// bind the municipality code ($1), the keys ($2 to $4), the tolerance ($5) and the place names ($6).
 /// The RQRR sides are materialized (`sides`) before their join to the keys: their name is a subquery (see
 /// `compared_name_sql`), which the planner otherwise compares with every key for each side.
 struct KeyedLines {
@@ -132,6 +141,8 @@ struct KeyedLines {
     sources: Vec<String>,
     names: Vec<String>,
     keys: Vec<String>,
+    /// Whether each name of `names` names a place when on a virtual segment
+    places: Vec<bool>,
 }
 
 impl KeyedLines {
@@ -140,9 +151,10 @@ impl KeyedLines {
         let pool = get_shared_pool().await;
         let rqrr_side = |side: &str| {
             format!(
-                "SELECT id, {} AS name, geog FROM {} \
+                "SELECT id, {} AS name, {} AS is_virtual, geog FROM {} \
                  WHERE municipality_code_{side} = $1 AND NOT {}",
                 compared_name_sql(side),
+                is_virtual_sql(),
                 get_full_road_segments_table(),
                 is_excluded_sql(side)
             )
@@ -164,9 +176,11 @@ impl KeyedLines {
             .iter()
             .filter_map(|row| Some((row.get(0), row.get::<Option<String>, _>(1)?)))
             .collect();
-        let (mut sources, mut source_names, mut keys) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut sources, mut source_names, mut keys, mut places) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (source, name) in names {
             keys.push(street_key(&name, municipality_code));
+            places.push(source == "rqrr" && is_place_name(&name, municipality_code));
             sources.push(source);
             source_names.push(name);
         }
@@ -174,15 +188,18 @@ impl KeyedLines {
         let cte = format!(
             r#"
         WITH keys AS (
-            SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS k(source, name, key)
+            SELECT * FROM unnest($2::text[], $3::text[], $4::text[], $6::bool[])
+                AS k(source, name, key, is_place)
         ), sides AS MATERIALIZED (
             {gauche} UNION ALL {droite}
         ), lines AS (
-            SELECT 'rqrr' AS source, s.id, s.name, k.key, ST_Transform(s.geog::geometry, 32198) AS geom
+            SELECT 'rqrr' AS source, s.id, s.name, k.key, s.is_virtual AND COALESCE(k.is_place, false) AS is_place,
+                ST_Transform(s.geog::geometry, 32198) AS geom
             FROM sides AS s
             LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
             UNION ALL
-            SELECT 'osm', o.id, COALESCE(o.official_name, o.name), k.key, ST_Transform(o.geog::geometry, 32198)
+            SELECT 'osm', o.id, COALESCE(o.official_name, o.name), k.key, false,
+                ST_Transform(o.geog::geometry, 32198)
             FROM {osm} o
             LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.official_name, o.name)
             WHERE o.municipality_code = $1
@@ -194,6 +211,7 @@ impl KeyedLines {
             sources,
             names: source_names,
             keys,
+            places,
         })
     }
 
@@ -205,6 +223,7 @@ impl KeyedLines {
             .bind(&self.names)
             .bind(&self.keys)
             .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+            .bind(&self.places)
             .fetch_all(&pool)
             .await?)
     }

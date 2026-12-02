@@ -1,5 +1,6 @@
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
+use shared::config::RQRR_VIRTUAL_CHARACTERISTIC;
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, SocketRef};
 use std::collections::BTreeSet;
@@ -16,7 +17,7 @@ use crate::db::rqrr::osm_mismatches::{
 };
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
-    get_road_segments_geojson, search_street_names, StreetNameLocation,
+    get_road_segments_geojson, is_place_name, search_street_names, StreetNameLocation,
 };
 use crate::db::rqrr::reported_differences::{
     get_report, get_report_group_ids, get_reported_missing_osm_keys, get_reported_rqrr_names,
@@ -301,6 +302,8 @@ struct SideStreet {
     street: ParsedStreet,
     /// Other street names of the municipality only differing by their discriminator
     other_discriminators: Vec<LocatedStreet>,
+    /// Whether the name names a place on a virtual segment (see `is_place_name`), not a street
+    is_place: bool,
 }
 
 /// A road segment with its attributes and its parsed street names
@@ -325,6 +328,8 @@ async fn road_segment(id: i32) -> anyhow::Result<Option<RoadSegment>> {
             .find(|(key, _)| *key == column)
             .map(|(_, value)| value)
     };
+    let is_virtual = attribute("caracteristique_route".to_string()).and_then(|v| v.as_str())
+        == Some(RQRR_VIRTUAL_CHARACTERISTIC);
     let mut streets: Vec<SideStreet> = Vec::new();
     for side in ["gauche", "droite"] {
         let name = attribute(format!("odonyme_recompose_normal_{side}")).and_then(|v| v.as_str());
@@ -355,6 +360,7 @@ async fn road_segment(id: i32) -> anyhow::Result<Option<RoadSegment>> {
             municipality_code: code,
             street: parse_street(name, code)?,
             other_discriminators,
+            is_place: is_virtual && is_place_name(name, code),
         });
     }
     Ok(Some(RoadSegment {
