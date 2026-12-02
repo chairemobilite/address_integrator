@@ -58,8 +58,10 @@ type Props = {
      */
     isGrouped: boolean;
     /**
-     * Whether the street differs from the other source, to offer the choices. An ignored difference is no
-     * longer found: the choices are then offered only when a decision is saved, to add the other kind.
+     * Whether the street differs from the other source, to offer the choices of an OSM street. A RQRR segment
+     * can always be reported, e.g. a short segment that does not exist next to an OSM street of the same name.
+     * An ignored difference is no longer found: the choices are then offered only when a decision is saved,
+     * to add the other kind.
      */
     hasDifference: boolean;
     /**
@@ -178,7 +180,8 @@ const StreetDifferenceActions = ({
     const hasReport = saved.some((decision) => decision.choice !== 'ignore');
     const choices = Object.entries(labels).filter(
         ([key]) =>
-            (hasDifference || saved.length > 0) && (key === 'ignore' ? !hasIgnore : !hasReport)
+            (hasDifference || saved.length > 0 || source === 'rqrr') &&
+            (key === 'ignore' ? !hasIgnore : !hasReport)
     );
     // Several selected streets get an action only once grouped
     const disabled = groupIds.length > 0 && !isGrouped;
@@ -214,7 +217,11 @@ const StreetDifferenceActions = ({
                         disabled={disabled}
                         onChange={(e) => setChoice(e.target.value as Choice | '')}
                     >
-                        <option value="">Que faire de cette différence ?</option>
+                        <option value="">
+                            {hasDifference || source === 'osm'
+                                ? 'Que faire de cette différence ?'
+                                : 'Signaler ce tronçon ?'}
+                        </option>
                         {choices.map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
