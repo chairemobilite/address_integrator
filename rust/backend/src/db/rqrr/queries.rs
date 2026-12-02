@@ -3,10 +3,13 @@ use shared::config::{
     RQRR_EXCLUDED_CLASSIFICATIONS, RQRR_UNNAMED_ODONYMS, RQRR_VIRTUAL_CHARACTERISTIC,
 };
 use sqlx::Row;
+use std::collections::HashSet;
 
 use super::connection::get_full_road_segments_table;
+use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
 use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::get_full_places_table;
 use crate::utils::street_names::parse_street;
 
 /// SQL subquery of `column` of the combined street of the section of a side, when its street was split
@@ -86,6 +89,63 @@ pub(crate) fn is_virtual_sql() -> String {
 /// * `municipality_code` - Municipality of the side, for the parser
 pub(crate) fn is_place_name(name: &str, municipality_code: i32) -> bool {
     parse_street(name, municipality_code).is_ok_and(|street| street.generic.is_none())
+}
+
+/// Names of the RQRR sides of a municipality naming a place (see `is_place_name`), each with whether an
+/// OSM place of this name (`name` or `official_name`) lies within `ENDPOINT_GAP_TOLERANCE_METERS` of
+/// its segment
+async fn get_place_side_names(municipality_code: i32) -> Result<Vec<(String, bool)>> {
+    let side = |side: &str| {
+        format!(
+            "SELECT s.odonyme_recompose_normal_{side} AS name, EXISTS (\
+                 SELECT 1 FROM {places} p \
+                 WHERE s.odonyme_recompose_normal_{side} IN (p.name, p.official_name) \
+                     AND ST_DWithin(p.geog, s.geog, $2)\
+             ) AS in_osm \
+             FROM {segments} s \
+             WHERE s.municipality_code_{side} = $1 AND {} AND NOT {}",
+            is_virtual_sql(),
+            is_excluded_sql(side),
+            places = get_full_places_table(),
+            segments = get_full_road_segments_table(),
+        )
+    };
+    let rows = sqlx::query(&format!(
+        "SELECT name, bool_or(in_osm) AS in_osm FROM ({} UNION ALL {}) AS sides \
+         WHERE name IS NOT NULL GROUP BY name",
+        side("gauche"),
+        side("droite")
+    ))
+    .bind(municipality_code)
+    .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| (row.get::<String, _>("name"), row.get("in_osm")))
+        .filter(|(name, _)| is_place_name(name, municipality_code))
+        .collect())
+}
+
+/// Normalized names of the RQRR sides of a municipality naming a place (see `is_place_name`): they need
+/// no property registry name, and their OSM name is an OSM place (see `get_place_names_in_osm`)
+pub async fn get_place_normalizeds(municipality_code: i32) -> Result<HashSet<String>> {
+    Ok(get_place_side_names(municipality_code)
+        .await?
+        .iter()
+        .filter_map(|(name, _)| parse_street(name, municipality_code).ok())
+        .map(|street| street.normalized)
+        .collect())
+}
+
+/// Names of the RQRR places of a municipality (see `is_place_name`) having an OSM place of the same name
+/// at their segment: they are the OSM names of these places, an OSM place having no OSM street
+pub async fn get_place_names_in_osm(municipality_code: i32) -> Result<Vec<String>> {
+    Ok(get_place_side_names(municipality_code)
+        .await?
+        .into_iter()
+        .filter_map(|(name, in_osm)| in_osm.then_some(name))
+        .collect())
 }
 
 /// SQL condition true when a side is excluded from the map and the analyses: its odonym is a

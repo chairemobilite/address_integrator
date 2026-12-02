@@ -153,6 +153,17 @@ names containing `Sans Nom`, `Privé` or `Voie` are real names (`Lac-Sans-Nom, C
 streets: like the unnamed segments, they stay in the RQRR table but are excluded from the map and from
 every analysis (`RQRR_EXCLUDED_CLASSIFICATIONS` in `rust/shared/src/config/rqrr.rs`).
 
+**RQRR places.** The RQRR segments with `caracteristique_route` `Virtuel` (1 742 in 313 municipalities in
+2026, about 5 m long) have no road: they anchor the addresses of a place (an island, a lake, a club, a
+township...) or of a street without a road. A side whose name has no street generic names a place (e.g.
+`Île Morton`, `Lac à Jules`; `Chemin Adam` stays a street; `RQRR_VIRTUAL_CHARACTERISTIC` in
+`rust/shared/src/config/rqrr.rs`). A place needs no OSM street and none is created in OSM: it matches
+when an OSM place of the same name (`name` or `official_name`, tagged `place`, `natural`, `water`,
+`waterway`, `leisure` or `tourism`) lies within the tolerance, e.g. the island `place=islet` containing
+it, and differs otherwise. This OSM place is the OSM source of the name; the property registry is not
+required for a place, but is recorded when it has the name. The OSM places are only downloaded with the OSM data within the map bounds, a
+whole municipality having too many; the addresses of a place will use it as `addr:place`.
+
 **RQRR corrections reported to the ministry.** A RQRR segment that no longer exists (e.g. the end of
 a street eroded by the shore), whose geometry is to correct or whose discriminator is missing (e.g. a
 section of a street in several parts, the discriminator being given in the note) or differs from the

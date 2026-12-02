@@ -159,6 +159,17 @@ partie spécifique, `Voie` seul n'est jamais officiel, et les noms contenant `Sa
 sont pas des rues : comme les segments sans nom, ils restent dans la table RQRR, mais sont exclus de la
 carte et de toute analyse (`RQRR_EXCLUDED_CLASSIFICATIONS` dans `rust/shared/src/config/rqrr.rs`).
 
+**Lieux du RQRR.** Les segments RQRR dont la `caracteristique_route` est `Virtuel` (1 742 dans 313
+municipalités en 2026, d'environ 5 m) n'ont pas de route: ils ancrent les adresses d'un lieu (une île, un
+lac, un club, un canton…) ou d'une rue sans route. Un côté dont le nom n'a pas de générique de rue nomme
+un lieu (ex. `Île Morton`, `Lac à Jules`; `Chemin Adam` reste une rue; `RQRR_VIRTUAL_CHARACTERISTIC` dans
+`rust/shared/src/config/rqrr.rs`). Un lieu ne demande aucune rue OSM et on n'en crée pas dans OSM: il
+concorde quand un lieu OSM du même nom (`name` ou `official_name`, avec un tag `place`, `natural`,
+`water`, `waterway`, `leisure` ou `tourism`) est dans la tolérance, ex. l'île `place=islet` qui le
+contient, et diffère sinon. Ce lieu OSM est la source OSM du nom; le rôle foncier n'est pas requis pour
+un lieu, mais il est noté quand il a le nom. Les lieux OSM ne sont téléchargés qu'avec les données OSM des limites de la
+carte, une municipalité entière en ayant trop; les adresses d'un lieu l'utiliseront comme `addr:place`.
+
 **Corrections du RQRR signalées au ministère.** Un segment RQRR qui n'existe plus (ex. le bout d'une
 rue érodé par le littoral), dont la géométrie est à corriger ou dont le discriminant manque (ex. une
 section d'une rue en plusieurs parties, le discriminant étant donné dans la note) ou diffère de celui

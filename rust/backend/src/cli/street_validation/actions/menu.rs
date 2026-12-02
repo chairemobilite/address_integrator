@@ -298,7 +298,7 @@ pub async fn process_custom_street_edit_action(
     let potential_matches = display_street(
         parsed_street,
         sources,
-        in_required_sources(sources),
+        in_required_sources(sources, data.existing_data.is_place(normalized)),
         &data,
         &municipality_name,
         true,

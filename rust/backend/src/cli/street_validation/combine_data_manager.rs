@@ -2,13 +2,14 @@ use anyhow::Result;
 use colored::*;
 use shared::types::combined_street_validations::CombinedStreetValidationSimplified;
 use shared::types::CombinedStreet;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::db::combined::street_status_queries::upsert_street_ignored_globally;
 use crate::db::combined::streets_crud::{
     get_combined_streets_by_municipality, get_global_ignored_combined_streets, upsert_combined,
 };
 use crate::db::combined::validations_queries::get_validations_simplified_by_old_normalized_by_municipality;
+use crate::db::rqrr::queries::get_place_normalizeds;
 use crate::utils::street_names::parse_street;
 
 /// Ignore reason of a street touching the municipality boundary without being in the municipality
@@ -22,6 +23,9 @@ pub struct CombinedStreetGroup {
     pub validations_simplified_by_old_normalized:
         HashMap<String, Vec<CombinedStreetValidationSimplified>>,
     pub municipality_code: i32,
+    /// Normalized names of the RQRR places of the municipality (see `get_place_normalizeds`), which need
+    /// no property registry name
+    pub place_normalizeds: HashSet<String>,
 }
 
 impl CombinedStreetGroup {
@@ -31,7 +35,13 @@ impl CombinedStreetGroup {
             combined_streets_by_normalized: HashMap::new(),
             validations_simplified_by_old_normalized: HashMap::new(),
             municipality_code,
+            place_normalizeds: HashSet::new(),
         }
+    }
+
+    /// Whether a normalized name is a RQRR place, which needs no property registry name
+    pub fn is_place(&self, normalized: &str) -> bool {
+        self.place_normalizeds.contains(normalized)
     }
 
     /// Check if a normalized street name exists in the combined streets
@@ -209,6 +219,7 @@ pub async fn get_combined_group_for_municipality(
         combined_streets_by_normalized,
         validations_simplified_by_old_normalized: validations_simplified,
         municipality_code,
+        place_normalizeds: get_place_normalizeds(municipality_code).await?,
     })
 }
 

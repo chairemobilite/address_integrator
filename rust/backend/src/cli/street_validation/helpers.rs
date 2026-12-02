@@ -3,7 +3,9 @@ use std::collections::{HashMap, HashSet};
 use strsim;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
-use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, REQUIRED_SOURCES};
+use crate::cli::street_validation::models::{
+    AllParsedStreetsByDataSource, PROPERTY_REGISTRY_SOURCE, REQUIRED_SOURCES,
+};
 use crate::db::openstreetmap::queries::OsmStreet;
 use shared::config::STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL;
 use shared::types::parsed_street::ParsedStreet;
@@ -271,12 +273,16 @@ pub fn find_parsed_street<'a>(
 }
 
 /// Whether the sources of a street include all the `REQUIRED_SOURCES` (a perfect match when it has
-/// no status)
+/// no status), except the property registry for a place: its addresses may be in another name, e.g. of
+/// the street serving the island. The OSM name of a place is its OSM place (see
+/// `get_place_names_in_osm`).
 ///
 /// * `sources` - Sources having the street
-pub fn in_required_sources(sources: &[String]) -> bool {
+/// * `is_place` - Whether the name is a RQRR place (see `get_place_normalizeds`)
+pub fn in_required_sources(sources: &[String], is_place: bool) -> bool {
     REQUIRED_SOURCES
         .iter()
+        .filter(|required| !(is_place && **required == PROPERTY_REGISTRY_SOURCE))
         .all(|required| sources.iter().any(|source| source == required))
 }
 
@@ -361,7 +367,10 @@ pub fn categorize_normalizeds(
         }
 
         let sources = get_sources_for_normalized(normalized, all_parsed_streets_by_data_source);
-        if !is_ignored && !is_errored && !has_missing_discriminator && in_required_sources(&sources)
+        if !is_ignored
+            && !is_errored
+            && !has_missing_discriminator
+            && in_required_sources(&sources, existing_combined_group.is_place(normalized))
         {
             has_all_sources = true;
             normalizeds_with_all_sources.insert(normalized.clone());
@@ -1142,14 +1151,27 @@ mod tests {
 
     #[test]
     fn test_in_required_sources() {
-        let cases: [(&[&str], bool); 3] = [
-            (&["RQRR", "Property Registry", "OpenStreetMap", "RQA"], true),
-            (&["RQRR", "Property Registry"], false),
-            (&[], false),
+        // (sources, is_place, expected)
+        let cases: [(&[&str], bool, bool); 6] = [
+            (
+                &["RQRR", "Property Registry", "OpenStreetMap", "RQA"],
+                false,
+                true,
+            ),
+            (&["RQRR", "Property Registry"], false, false),
+            (&[], false, false),
+            // A place needs no property registry name
+            (&["RQRR", "OpenStreetMap"], true, true),
+            (&["RQRR", "Property Registry", "OpenStreetMap"], true, true),
+            (&["RQRR", "Property Registry"], true, false),
         ];
-        for (sources, expected) in cases {
+        for (sources, is_place, expected) in cases {
             let sources: Vec<String> = sources.iter().map(|s| s.to_string()).collect();
-            assert_eq!(in_required_sources(&sources), expected, "{sources:?}");
+            assert_eq!(
+                in_required_sources(&sources, is_place),
+                expected,
+                "{sources:?} {is_place}"
+            );
         }
     }
 }

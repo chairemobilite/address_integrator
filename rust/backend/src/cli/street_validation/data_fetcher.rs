@@ -6,13 +6,33 @@ use crate::cli::street_validation::discriminated_streets::spread_to_discriminate
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::pr_name_matching::match_pr_names;
 use crate::db::dgeq::queries::fetch_streets_by_municipality_code as fetch_dgeq_streets;
-use crate::db::openstreetmap::queries::fetch_streets_by_municipality_code as fetch_osm_streets;
+use crate::db::openstreetmap::queries::{
+    fetch_streets_by_municipality_code as fetch_osm_streets, OsmStreet,
+};
 use crate::db::property_registry::queries::fetch_streets_by_municipality_code as fetch_property_registry_streets;
 use crate::db::quebec_odonyms::queries::fetch_streets_by_municipality_code as fetch_odonym_streets;
 use crate::db::rqa::queries::fetch_streets_by_municipality_code as fetch_rqa_streets;
-use crate::db::rqrr::queries::get_street_names as fetch_rqrr_streets;
+use crate::db::rqrr::queries::{get_place_names_in_osm, get_street_names as fetch_rqrr_streets};
 use crate::db::stat_can_oda::queries::fetch_streets_by_municipality_code as fetch_stat_can_oda_streets;
 use crate::utils::street_names::parse_street;
+
+/// OSM street names of the municipality, with the names of its RQRR places having an OSM place at their
+/// segment (see `get_place_names_in_osm`) and no OSM street of this name, whose alternate names are kept
+async fn fetch_osm_streets_and_places(municipality_code: i32) -> anyhow::Result<Vec<OsmStreet>> {
+    let mut streets = fetch_osm_streets(municipality_code, false).await?;
+    let places: Vec<String> = get_place_names_in_osm(municipality_code)
+        .await?
+        .into_iter()
+        .filter(|name| !streets.iter().any(|street| street.street_name == *name))
+        .collect();
+    streets.extend(places.into_iter().map(|street_name| OsmStreet {
+        municipality_code,
+        street_name,
+        alt_names: Vec::new(),
+        osm_ids: None,
+    }));
+    Ok(streets)
+}
 
 /// Fetches all street names from all available data sources for a given municipality
 pub async fn fetch_all_streets_from_sources(
@@ -43,7 +63,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "OpenStreetMap",
-        fetch_osm_streets(municipality_code, false).await,
+        fetch_osm_streets_and_places(municipality_code).await,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.openstreetmap,

@@ -10,6 +10,7 @@ use backend::db::quebec_municipalities::connection::get_full_municipalities_tabl
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, StreetSource};
 use backend::db::rqrr::osm_mismatches::get_osm_mismatches;
+use backend::db::rqrr::queries::{get_place_names_in_osm, get_place_normalizeds};
 use backend::utils::street_names::parse_street;
 use sqlx::{Pool, Postgres};
 
@@ -279,8 +280,18 @@ async fn test_osm_mismatches_of_a_place_segment() {
         let reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
             .await
             .unwrap();
+        let place_count = get_place_normalizeds(MUNICIPALITY).await.unwrap().len();
+        let names_in_osm = get_place_names_in_osm(MUNICIPALITY).await.unwrap();
         delete_data(&pool).await;
         delete_place(&pool).await;
+        // A place is a RQRR name on a virtual segment; its OSM name is the OSM place of its name
+        assert_eq!(place_count, usize::from(is_virtual), "{description}");
+        let expected_in_osm: Vec<&str> = if is_virtual && !differs {
+            vec![PLACE_NAME]
+        } else {
+            vec![]
+        };
+        assert_eq!(names_in_osm, expected_in_osm, "{description}");
         let expected_ids = if differs { vec![rqrr_id] } else { vec![] };
         assert_eq!(mismatches.rqrr_ids, expected_ids, "{description}");
         let found: Vec<_> = reasons

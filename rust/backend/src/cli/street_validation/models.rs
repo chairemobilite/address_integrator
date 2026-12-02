@@ -95,7 +95,9 @@ pub fn get_abbreviation_from_normal(normal: &str) -> Option<&'static str> {
 
 /// Sources in which a street must have the same normalized name to be added to the combined streets
 /// automatically (perfect match); the other sources are only recorded when they have it
-pub const REQUIRED_SOURCES: [&str; 3] = ["RQRR", "Property Registry", "OpenStreetMap"];
+pub const REQUIRED_SOURCES: [&str; 3] = ["RQRR", PROPERTY_REGISTRY_SOURCE, "OpenStreetMap"];
+/// Name of the property registry source, not required for a place (see `in_required_sources`)
+pub const PROPERTY_REGISTRY_SOURCE: &str = "Property Registry";
 
 // Legacy constants (kept for backward compatibility)
 pub static DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
