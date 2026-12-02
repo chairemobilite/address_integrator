@@ -1,6 +1,6 @@
 //! Replace the OSM streets, addresses and buildings of municipalities: all of them from Overpass, or
 //! those within map bounds from the main OSM API, real-time while an Overpass server can be updated
-//! only daily
+//! only daily. The named places are only replaced within map bounds (see `places_import`).
 
 use anyhow::Result;
 use serde::Serialize;
@@ -11,8 +11,10 @@ use crate::db::openstreetmap::buildings_import::{
     parse_buildings, replace_osm_buildings, store_buildings,
 };
 use crate::db::openstreetmap::osm_api::{
-    addresses_as_overpass, buildings_as_overpass, fetch_map_in_bounds, streets_as_overpass,
+    addresses_as_overpass, buildings_as_overpass, fetch_map_in_bounds, fetch_place_relations,
+    places_as_overpass, streets_as_overpass,
 };
+use crate::db::openstreetmap::places_import::{parse_places, store_places};
 use crate::db::openstreetmap::streets_import::{
     overpass_client, replace_osm_streets, replace_osm_streets_in_bounds, Bounds,
 };
@@ -48,8 +50,8 @@ pub async fn replace_osm(municipality_code: i32) -> Result<ReplacedOsm> {
 }
 
 /// Download the OSM elements within the bounds from the main OSM API, and replace the streets,
-/// addresses and buildings of the municipalities within the bounds in one transaction. The bounds
-/// must be small enough for the OSM API (see `osm_api`).
+/// addresses and buildings of the municipalities within the bounds, and the places within the bounds,
+/// in one transaction. The bounds must be small enough for the OSM API (see `osm_api`).
 ///
 /// * `municipality_codes` - Municipalities of the OSM data
 /// * `bounds` - Bounds of the area to download
@@ -57,13 +59,17 @@ pub async fn replace_osm_in_bounds(
     municipality_codes: &[i32],
     bounds: Bounds,
 ) -> Result<Vec<ReplacedOsm>> {
-    let map = fetch_map_in_bounds(&overpass_client(OSM_API_TIMEOUT_SECONDS)?, bounds).await?;
+    let client = overpass_client(OSM_API_TIMEOUT_SECONDS)?;
+    let map = fetch_map_in_bounds(&client, bounds).await?;
     let streets = streets_as_overpass(&map).to_string();
     let addresses = addresses_as_overpass(&map);
     let buildings = parse_buildings(&buildings_as_overpass(&map).to_string())?;
+    let relations = fetch_place_relations(&client, &map).await?;
+    let places = parse_places(&places_as_overpass(&map, &relations).to_string())?;
 
     let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
+    store_places(&mut transaction, &places, bounds).await?;
     let mut replaced = Vec::with_capacity(municipality_codes.len());
     for &municipality_code in municipality_codes {
         replaced.push(ReplacedOsm {

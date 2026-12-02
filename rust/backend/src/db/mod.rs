@@ -36,6 +36,7 @@ pub mod openstreetmap {
     pub mod municipality_polygon;
     pub mod named_streets;
     pub mod osm_api;
+    pub mod places_import;
     pub mod queries;
     pub mod replace_osm;
     pub mod streets_import;

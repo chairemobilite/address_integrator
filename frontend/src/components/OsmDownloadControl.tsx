@@ -86,7 +86,7 @@ const OsmDownloadControl: React.FC<Props> = ({ municipalityCodes, onDownloaded, 
     const addressesTitle =
         'Télécharger (ou retélécharger) les adresses OSM des municipalités sélectionnées, sans les rues ni les bâtiments';
     const boundsTitle =
-        'Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM visibles sur la carte (en temps réel)';
+        'Télécharger (ou retélécharger) les rues, adresses, bâtiments et lieux (îles, lacs…) OSM visibles sur la carte (en temps réel)';
     const disabled = downloading !== null || municipalityCodes.length === 0;
     return createPortal(
         <>

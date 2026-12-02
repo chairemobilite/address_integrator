@@ -1,6 +1,6 @@
 //! Download the OSM elements of a small area from the main OSM API (`/api/0.6/map`), the one used by
-//! the editors, and convert them to the Overpass responses of the streets, addresses and buildings
-//! imports. It is real-time, while an Overpass server can be updated only daily, and answers in a
+//! the editors, and convert them to the Overpass responses of the streets, addresses, buildings and
+//! places imports. It is real-time, while an Overpass server can be updated only daily, and answers in a
 //! second when Overpass is overloaded, but only for areas up to 0.25 square degree and 50 000 nodes,
 //! and only for editing-like use, not for whole imports. An area with too many nodes is split in
 //! four until each part is accepted.
@@ -14,10 +14,13 @@ use std::pin::Pin;
 
 use super::buildings_import::ENTRANCE_TAGS;
 use super::municipality_polygon::STREET_HIGHWAYS;
+use super::places_import::PLACE_TAG_KEYS;
 use super::streets_import::Bounds;
 
 /// Main OSM API URL of the map call
 const OSM_API_MAP_URL: &str = "https://api.openstreetmap.org/api/0.6/map.json";
+/// Main OSM API URL of a relation, followed by `/{id}/full.json` for its members and their nodes
+const OSM_API_RELATION_URL: &str = "https://api.openstreetmap.org/api/0.6/relation";
 
 /// Download the elements within the bounds, as an OSM API map response with each element once (an
 /// element crossing several parts of a split area is in each part)
@@ -202,6 +205,79 @@ pub fn buildings_as_overpass(map: &Value) -> Value {
     json!({ "elements": buildings.chain(entrances).collect::<Vec<_>>() })
 }
 
+/// Whether an element of an OSM API response is a named place (see `PLACE_TAG_KEYS`)
+fn is_named_place(element: &Value) -> bool {
+    element["tags"]["name"].is_string()
+        && PLACE_TAG_KEYS
+            .iter()
+            .any(|key| element["tags"][key].is_string())
+}
+
+/// Download the named place relations of an OSM API map response with all their members: the map
+/// call only has the member ways within its bounds, e.g. a part of the shore of a lake
+pub async fn fetch_place_relations(client: &Client, map: &Value) -> Result<Vec<Value>> {
+    let mut elements = Vec::new();
+    for relation in map_elements(map)
+        .iter()
+        .filter(|e| e["type"] == "relation" && is_named_place(e))
+    {
+        let url = format!("{OSM_API_RELATION_URL}/{}/full.json", relation["id"]);
+        tracing::info!("OSM API request: {url}");
+        let response = client
+            .get(&url)
+            .send()
+            .await
+            .context("Failed to send request to the OSM API")?
+            .error_for_status()
+            .context("OSM API relation request failed")?;
+        let mut full: Value = response
+            .json()
+            .await
+            .context("Failed to parse the OSM API response as JSON")?;
+        if let Some(found) = full["elements"].as_array_mut() {
+            elements.append(found);
+        }
+    }
+    Ok(elements)
+}
+
+/// Named places of an OSM API map response and of the full relations of `fetch_place_relations`, in
+/// an Overpass `out geom` response so `parse_places` can read it: nodes with their position, ways with
+/// their `geometry`, relations with the `geometry` of their member ways
+pub fn places_as_overpass(map: &Value, relations: &[Value]) -> Value {
+    let elements: Vec<&Value> = map_elements(map).iter().chain(relations).collect();
+    let mut nodes = node_points(map_elements(map));
+    nodes.extend(node_points(relations));
+    let ways: HashMap<i64, &Value> = elements
+        .iter()
+        .filter(|e| e["type"] == "way")
+        .filter_map(|w| Some((w["id"].as_i64()?, *w)))
+        .collect();
+    let mut seen = HashSet::new();
+    let places: Vec<Value> = elements
+        .iter()
+        .filter(|e| is_named_place(e) && seen.insert((e["type"].to_string(), e["id"].as_i64())))
+        .map(|element| match element["type"].as_str() {
+            Some("way") => json!({"type": "way", "id": element["id"], "tags": element["tags"],
+                                  "geometry": way_geometry(element, &nodes)}),
+            Some("relation") => {
+                let members: Vec<Value> = element["members"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|member| member["type"] == "way")
+                    .filter_map(|member| ways.get(&member["ref"].as_i64()?))
+                    .map(|way| json!({"type": "way", "geometry": way_geometry(way, &nodes)}))
+                    .collect();
+                json!({"type": "relation", "id": element["id"], "tags": element["tags"],
+                       "members": members})
+            }
+            _ => (*element).clone(),
+        })
+        .collect();
+    json!({ "elements": places })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +357,44 @@ mod tests {
                  "geometry": [point(47.0, -61.0), point(47.1, -61.1), point(47.0, -61.0)]},
                 {"type": "node", "id": 1},
                 {"type": "node", "id": 3},
+            ]})
+        );
+    }
+
+    #[test]
+    fn test_places_as_overpass() {
+        let map = json!({"elements": [
+            {"type": "node", "id": 1, "lat": 47.0, "lon": -61.0},
+            {"type": "node", "id": 2, "lat": 47.1, "lon": -61.1},
+            {"type": "node", "id": 3, "lat": 47.1, "lon": -61.0,
+             "tags": {"name": "Camp Devlin", "tourism": "camp_site"}},
+            {"type": "way", "id": 10, "nodes": [1, 2, 3, 1],
+             "tags": {"name": "Île Morton", "place": "islet"}},
+            {"type": "way", "id": 11, "nodes": [1, 2], "tags": {"name": "Rue A", "highway": "service"}},
+            {"type": "way", "id": 12, "nodes": [1, 2], "tags": {"natural": "water"}},
+            // Its member way 20 is outside the bounds of the map call
+            {"type": "relation", "id": 30, "members": [{"type": "way", "ref": 20}],
+             "tags": {"name": "Lac à Jules", "natural": "water", "type": "multipolygon"}},
+        ]});
+        let relations = [
+            json!({"type": "node", "id": 4, "lat": 47.2, "lon": -61.2}),
+            json!({"type": "way", "id": 20, "nodes": [1, 4, 2, 1]}),
+            json!({"type": "relation", "id": 30, "members": [{"type": "way", "ref": 20}],
+                   "tags": {"name": "Lac à Jules", "natural": "water", "type": "multipolygon"}}),
+        ];
+        let point = |lat: f64, lon: f64| json!({"lat": lat, "lon": lon});
+        assert_eq!(
+            places_as_overpass(&map, &relations),
+            json!({"elements": [
+                {"type": "node", "id": 3, "lat": 47.1, "lon": -61.0,
+                 "tags": {"name": "Camp Devlin", "tourism": "camp_site"}},
+                {"type": "way", "id": 10, "tags": {"name": "Île Morton", "place": "islet"},
+                 "geometry": [point(47.0, -61.0), point(47.1, -61.1), point(47.1, -61.0), point(47.0, -61.0)]},
+                {"type": "relation", "id": 30,
+                 "tags": {"name": "Lac à Jules", "natural": "water", "type": "multipolygon"},
+                 "members": [{"type": "way", "geometry": [
+                     point(47.0, -61.0), point(47.2, -61.2), point(47.1, -61.1), point(47.0, -61.0)
+                 ]}]},
             ]})
         );
     }
