@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
@@ -82,6 +83,20 @@ export const missingDiscriminatorFix = (
     return rqrrName !== osmName && rqrrName.replace(/ \([^)]*\)$/, '') === osmName
         ? `Inscrire « ${rqrrName} » dans le tag official_name dans OSM pour corriger.`
         : null;
+};
+
+/**
+ * RQRR name with its discriminator to put in the OSM `official_name`, null when the RQRR name has no discriminator
+ * or when it is a place
+ * @param reason Difference with the other source
+ * @param source Source of the selected street
+ */
+export const officialNameToCopy = (
+    reason: OsmMismatchReason,
+    source: 'rqrr' | 'osm'
+): string | null => {
+    const rqrrName = source === 'rqrr' ? reason.name : reason.other_name;
+    return !reason.is_place && rqrrName !== null && / \([^)]*\)$/.test(rqrrName) ? rqrrName : null;
 };
 
 type Props = {
@@ -175,6 +190,20 @@ const OsmMismatchReasons = ({
                 return (
                     <React.Fragment key={reason.name}>
                         <p className="error">{describeOsmMismatch(reason, source)}</p>
+                        {officialNameToCopy(reason, source) && (
+                            <WaButton
+                                size="s"
+                                appearance="outlined"
+                                title={officialNameToCopy(reason, source) ?? undefined}
+                                onClick={() =>
+                                    navigator.clipboard
+                                        .writeText(officialNameToCopy(reason, source) ?? '')
+                                        .catch((error: Error) => onError(error.message))
+                                }
+                            >
+                                Copier official_name
+                            </WaButton>
+                        )}
                         {missingDiscriminatorFix(reason, source) && (
                             <p className="error">
                                 <small>{missingDiscriminatorFix(reason, source)}</small>

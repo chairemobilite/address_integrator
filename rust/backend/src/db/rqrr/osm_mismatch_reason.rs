@@ -7,7 +7,7 @@ use sqlx::Row;
 
 use super::connection::get_full_road_segments_table;
 use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
-use super::queries::{compared_name_sql, is_excluded_sql, is_place_name, is_virtual_sql};
+use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 use crate::utils::street_names::parse_street;
@@ -33,7 +33,7 @@ pub(crate) async fn selected_street_names(
                 format!(
                     "SELECT {}, municipality_code_{side} FROM {} \
                      WHERE id = $1 AND NOT {}",
-                    compared_name_sql(side),
+                    osm_compared_name_sql(side),
                     get_full_road_segments_table(),
                     is_excluded_sql(side)
                 )
@@ -95,7 +95,7 @@ pub async fn get_osm_mismatch_reasons(
         format!(
             "SELECT 'rqrr' AS source, id, {} AS name, false AS official, \
              municipality_code_{side} AS code, geog FROM {} WHERE NOT {}",
-            compared_name_sql(side),
+            osm_compared_name_sql(side),
             get_full_road_segments_table(),
             is_excluded_sql(side)
         )

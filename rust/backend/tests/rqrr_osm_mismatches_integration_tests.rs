@@ -318,3 +318,71 @@ async fn delete_place(pool: &Pool<Postgres>) {
     .await
     .unwrap();
 }
+
+/// RQRR name with its discriminator before the orientation, as the RQRR writes it
+const RQRR_NAME_WITH_DISCRIMINATOR: &str = "Boulevard des Essais (Secteur Nord) Ouest";
+const DISCRIMINATOR: &str = "Secteur Nord";
+/// `RQRR_NAME_WITH_DISCRIMINATOR` with its discriminator last, as in the OSM `official_name`
+const NAME_WITH_DISCRIMINATOR_LAST: &str = "Boulevard des Essais Ouest (Secteur Nord)";
+
+#[tokio::test]
+async fn test_osm_mismatches_of_a_discriminator_before_the_orientation() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    // (description, OSM official_name, differs)
+    let cases = [
+        (
+            "official_name with the discriminator last",
+            Some(NAME_WITH_DISCRIMINATOR_LAST),
+            false,
+        ),
+        ("no official_name", None, true),
+    ];
+    for (description, official_name, differs) in cases {
+        delete_data(&pool).await;
+        common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+            .await
+            .unwrap();
+        let rqrr_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             discriminant_odonyme_gauche, discriminant_odonyme_droite, classification_routiere, geog) \
+             VALUES ('test-98781-discriminator', $1, $1, $2, $2, $3, $3, $4, ST_GeogFromText($5)) RETURNING id",
+            get_full_road_segments_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(RQRR_NAME_WITH_DISCRIMINATOR)
+        .bind(DISCRIMINATOR)
+        .bind(STREET_CLASSIFICATION)
+        .bind(LINE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, official_name, geog) \
+             VALUES ('way/990000000032', 'way', 990000000032, $1, 'Boulevard des Essais Ouest', $2, \
+             ST_GeogFromText($3))",
+            get_full_streets_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(official_name)
+        .bind(LINE)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+        let reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
+            .await
+            .unwrap();
+        delete_data(&pool).await;
+        let expected_ids = if differs { vec![rqrr_id] } else { vec![] };
+        assert_eq!(mismatches.rqrr_ids, expected_ids, "{description}");
+        let names: Vec<_> = reasons.iter().map(|reason| reason.name.as_str()).collect();
+        let expected_names = if differs {
+            vec![NAME_WITH_DISCRIMINATOR_LAST]
+        } else {
+            vec![]
+        };
+        assert_eq!(names, expected_names, "{description}");
+    }
+}

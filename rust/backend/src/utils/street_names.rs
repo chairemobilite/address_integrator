@@ -397,7 +397,11 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
     Ok(ParsedStreet {
         municipality_code,
         original: original_name.to_string(),
-        corrected: corrected_name,
+        // The discriminator comes last, after the orientation, as in the normalized name
+        corrected: match &discriminator {
+            Some(d) => format!("{working_corrected_name} ({d})"),
+            None => corrected_name,
+        },
         normalized,
         generic,
         generic_normalized,

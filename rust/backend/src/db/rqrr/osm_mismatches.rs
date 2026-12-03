@@ -19,7 +19,7 @@ use super::connection::get_full_road_segments_table;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::StreetSource;
-use super::queries::{compared_name_sql, is_excluded_sql, is_place_name, is_virtual_sql};
+use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
 use super::reported_differences::other_street_ids_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
@@ -134,7 +134,7 @@ pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashS
 /// `is_place_name`) and their geometry in Québec Lambert (EPSG:32198), in meters. The queries using it
 /// bind the municipality code ($1), the keys ($2 to $4), the tolerance ($5) and the place names ($6).
 /// The RQRR sides are materialized (`sides`) before their join to the keys: their name is a subquery (see
-/// `compared_name_sql`), which the planner otherwise compares with every key for each side.
+/// `osm_compared_name_sql`), which the planner otherwise compares with every key for each side.
 struct KeyedLines {
     municipality_code: i32,
     cte: String,
@@ -153,7 +153,7 @@ impl KeyedLines {
             format!(
                 "SELECT id, {} AS name, {} AS is_virtual, geog FROM {} \
                  WHERE municipality_code_{side} = $1 AND NOT {}",
-                compared_name_sql(side),
+                osm_compared_name_sql(side),
                 is_virtual_sql(),
                 get_full_road_segments_table(),
                 is_excluded_sql(side)
@@ -250,7 +250,7 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
         format!(
             "SELECT 'rqrr' AS source, id, {} AS name, geog FROM {} \
              WHERE id = ANY($1) AND municipality_code_{side} = $3 AND NOT {}",
-            compared_name_sql(side),
+            osm_compared_name_sql(side),
             get_full_road_segments_table(),
             is_excluded_sql(side)
         )

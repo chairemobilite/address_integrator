@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
-import { describeOsmMismatch, missingDiscriminatorFix } from '../components/OsmMismatchReasons.js';
+import {
+    describeOsmMismatch,
+    missingDiscriminatorFix,
+    officialNameToCopy,
+} from '../components/OsmMismatchReasons.js';
 
 describe('describeOsmMismatch', () => {
     test.each([
@@ -165,5 +169,62 @@ describe('missingDiscriminatorFix', () => {
         },
     ])('$source $name', ({ source, name, other, expected }) => {
         expect(missingDiscriminatorFix(reason(name, other), source)).toBe(expected);
+    });
+});
+
+describe('officialNameToCopy', () => {
+    test.each([
+        {
+            description: 'RQRR street with a discriminator',
+            source: 'rqrr' as const,
+            name: 'Boulevard Dagenais Ouest (Laval-Ouest)',
+            otherName: 'Boulevard Dagenais Ouest',
+            isPlace: false,
+            expected: 'Boulevard Dagenais Ouest (Laval-Ouest)',
+        },
+        {
+            description: 'OSM street: the RQRR name is the other one',
+            source: 'osm' as const,
+            name: 'Boulevard Dagenais Ouest',
+            otherName: 'Boulevard Dagenais Ouest (Laval-Ouest)',
+            isPlace: false,
+            expected: 'Boulevard Dagenais Ouest (Laval-Ouest)',
+        },
+        {
+            description: 'RQRR name without discriminator',
+            source: 'rqrr' as const,
+            name: 'Rue de Lorimier',
+            otherName: 'Rue De Lorimier',
+            isPlace: false,
+            expected: null,
+        },
+        {
+            description: 'OSM street without RQRR street nearby',
+            source: 'osm' as const,
+            name: 'Rue A',
+            otherName: null,
+            isPlace: false,
+            expected: null,
+        },
+        {
+            description: 'place',
+            source: 'rqrr' as const,
+            name: 'Île Morton (Secteur)',
+            otherName: null,
+            isPlace: true,
+            expected: null,
+        },
+    ])('$description', ({ source, name, otherName, isPlace, expected }) => {
+        const reason = {
+            name,
+            other_name: otherName,
+            is_official_name: false,
+            other_is_official_name: false,
+            is_place: isPlace,
+            outside_meters: null,
+            street: null,
+            other_street: null,
+        };
+        expect(officialNameToCopy(reason, source)).toBe(expected);
     });
 });

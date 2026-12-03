@@ -49,6 +49,20 @@ pub(crate) fn compared_name_sql(side: &str) -> String {
     )
 }
 
+/// SQL expression of the street name of a side compared with the OSM streets: `compared_name_sql`, with
+/// the discriminator of the recomposed odonym last, as in the OSM `official_name`. The RQRR puts it before
+/// the orientation, e.g. `Boulevard Dagenais (Fabreville) Ouest` for `Boulevard Dagenais Ouest (Fabreville)`.
+/// * `side` - "gauche" or "droite"
+pub(crate) fn osm_compared_name_sql(side: &str) -> String {
+    format!(
+        "COALESCE({}, {}, CASE WHEN strpos(odonyme_recompose_normal_{side}, ' (' || discriminant_odonyme_{side} || ') ') > 0 \
+         THEN {} || ' (' || discriminant_odonyme_{side} || ')' ELSE odonyme_recompose_normal_{side} END)",
+        section_sql(side, "corrected"),
+        corrected_spelling_sql(side),
+        name_without_discriminator_sql(side)
+    )
+}
+
 /// SQL expression of the discriminator of a side: the one of its section (see `section_sql`), otherwise
 /// the RQRR one
 /// * `side` - "gauche" or "droite"

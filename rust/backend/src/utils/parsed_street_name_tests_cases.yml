@@ -802,7 +802,7 @@ test_cases:
 
   - original: "Boulevard Dagenais (Fabreville) Ouest"
     municipality_code: 65005
-    corrected: "Boulevard Dagenais (Fabreville) Ouest"
+    corrected: "Boulevard Dagenais Ouest (Fabreville)"
     normalized: "boulevard dagenais ouest (fabreville)"
     generic: "Boulevard"
     generic_normalized: "boulevard"
