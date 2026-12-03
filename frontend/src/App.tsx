@@ -5,6 +5,7 @@ import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js';
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
+import ActionTimer from './components/ActionTimer.js';
 import AddressCounts from './components/AddressCounts.js';
 import AddressValidation from './components/AddressValidation.js';
 import MatchedAddressAttributes, {
@@ -584,6 +585,7 @@ const App = (): JSX.Element => {
                     />
                 </main>
                 <aside slot="end" className="side-panel">
+                    <ActionTimer onError={setError} />
                     {mode === 'addresses' &&
                         municipalities.map((m) => (
                             <AddressValidation

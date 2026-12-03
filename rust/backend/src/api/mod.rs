@@ -1,3 +1,4 @@
+pub mod action_timings;
 pub mod addresses;
 pub mod municipalities;
 pub mod openstreetmap;
@@ -146,6 +147,7 @@ async fn unknown_event(Event(event): Event, ack: AckSender) {
 pub fn router() -> Router {
     let (layer, io) = SocketIo::new_layer();
     io.ns("/", async |socket: SocketRef| {
+        action_timings::register(&socket);
         addresses::register(&socket);
         municipalities::register(&socket);
         openstreetmap::register(&socket);

@@ -58,6 +58,17 @@ pub fn get_full_combined_ignored_addresses_table() -> String {
     )
 }
 
+/// Get the full table name of the durations of the actions timed by hand in the validation UI
+pub fn get_full_combined_action_timings_table() -> String {
+    qualified_table(
+        get_schema(),
+        &config::get_env_value(
+            "DB_COMBINED_TABLE_ACTION_TIMINGS",
+            "combined_action_timings",
+        ),
+    )
+}
+
 /// Get the full table name of the last street validation summary of each municipality
 pub fn get_full_combined_street_validation_summaries_table() -> String {
     qualified_table(
