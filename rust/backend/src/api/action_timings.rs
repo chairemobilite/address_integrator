@@ -11,6 +11,8 @@ struct ActionTiming {
     /// Type of action, e.g. `osm_street_name`
     action: String,
     duration_seconds: i32,
+    /// Number of items done in the action, e.g. streets corrected at once
+    item_count: i32,
 }
 
 /// Register the events of the action timings
@@ -19,7 +21,8 @@ pub fn register(socket: &SocketRef) {
         "actionTimings.save",
         async |Payload(timing): Payload<ActionTiming>, ack: AckSender| {
             ack.send(&Status::from(
-                save_action_timing(&timing.action, timing.duration_seconds).await,
+                save_action_timing(&timing.action, timing.duration_seconds, timing.item_count)
+                    .await,
             ))
             .ok();
         },

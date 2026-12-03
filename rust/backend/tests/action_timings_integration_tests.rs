@@ -27,18 +27,21 @@ async fn cleanup(pool: &Pool<Postgres>) {
 async fn test_save_action_timing() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
-    // (description, action, duration in seconds, saved)
+    // (description, action, duration in seconds, count, saved)
     let cases = [
-        ("valid timing", ACTION, 125, true),
-        ("zero second", ACTION, 0, true),
-        ("negative duration", ACTION, -1, false),
-        ("blank action", " ", 125, false),
+        ("valid timing", ACTION, 125, 1, true),
+        ("several items", ACTION, 125, 3, true),
+        ("zero second", ACTION, 0, 1, true),
+        ("negative duration", ACTION, -1, 1, false),
+        ("blank action", " ", 125, 1, false),
+        ("zero item", ACTION, 125, 0, false),
+        ("negative count", ACTION, 125, -1, false),
     ];
-    for (description, action, duration_seconds, saved) in cases {
+    for (description, action, duration_seconds, item_count, saved) in cases {
         cleanup(&pool).await;
-        let result = save_action_timing(action, duration_seconds).await;
-        let rows: Vec<(String, i32)> = sqlx::query_as(&format!(
-            "SELECT action, duration_seconds FROM {} WHERE action IN ($1, $2)",
+        let result = save_action_timing(action, duration_seconds, item_count).await;
+        let rows: Vec<(String, i32, i32)> = sqlx::query_as(&format!(
+            "SELECT action, duration_seconds, item_count FROM {} WHERE action IN ($1, $2)",
             get_full_combined_action_timings_table()
         ))
         .bind(ACTION)
@@ -49,7 +52,7 @@ async fn test_save_action_timing() {
         cleanup(&pool).await;
         assert_eq!(result.is_ok(), saved, "{description}");
         let expected = if saved {
-            vec![(action.to_string(), duration_seconds)]
+            vec![(action.to_string(), duration_seconds, item_count)]
         } else {
             vec![]
         };

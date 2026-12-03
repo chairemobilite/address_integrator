@@ -66,6 +66,10 @@ body,
     margin-bottom: 1rem;
 }
 
+.action-timer-count {
+    width: 4em;
+}
+
 .municipality-selection {
     display: flex;
     flex-wrap: wrap;
