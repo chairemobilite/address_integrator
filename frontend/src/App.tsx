@@ -1,5 +1,6 @@
 import React, { JSX } from 'react';
 import type { FeatureCollection, Geometry } from 'geojson';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js';
@@ -48,6 +49,7 @@ const MUNICIPALITIES_KEY = 'selectedMunicipalities';
 const MODE_KEY = 'validationMode';
 
 const App = (): JSX.Element => {
+    const { t } = useTranslation();
     const [sidePanelWidth, onSidePanelReposition] = usePanelWidth(
         SIDE_PANEL_WIDTH_KEY,
         DEFAULT_SIDE_PANEL_WIDTH
@@ -350,7 +352,7 @@ const App = (): JSX.Element => {
                 if (geometry) {
                     setBoundaries((current) => ({ ...current, [selected.code_int]: geometry }));
                 } else {
-                    setError(`Aucune limite pour ${selected.name}`);
+                    setError(t('app.noBoundary', { municipality: selected.name }));
                 }
             })
             .catch((e: Error) => setError(e.message));
@@ -402,8 +404,8 @@ const App = (): JSX.Element => {
             onWaReposition={onSidePanelReposition}
         >
             <aside slot="start" className="side-panel">
-                <h1>Validateur d'odonymes et d'adresses</h1>
-                <WaDetails summary={`Municipalités (${municipalities.length})`} open>
+                <h1>{t('app.title')}</h1>
+                <WaDetails summary={t('app.municipalities', { count: municipalities.length })} open>
                     <div className="municipality-selection">
                         <MunicipalitySearch onSelect={addMunicipality} />
                         <WaButton
@@ -413,11 +415,11 @@ const App = (): JSX.Element => {
                             title={
                                 canSelectOnMap
                                     ? undefined
-                                    : `Zoomer au niveau ${MIN_MUNICIPALITIES_ZOOM} ou plus`
+                                    : t('app.zoomToSelect', { zoom: MIN_MUNICIPALITIES_ZOOM })
                             }
                             onClick={() => setSelectingOnMap(!selectingOnMap)}
                         >
-                            {selectingOnMap ? 'Terminer la sélection' : 'Sélectionner sur la carte'}
+                            {selectingOnMap ? t('app.endSelection') : t('app.selectOnMap')}
                         </WaButton>
                     </div>
                     <div className="selected-municipalities">
@@ -439,7 +441,7 @@ const App = (): JSX.Element => {
                                 appearance="outlined"
                                 onClick={() => setReportOf(m)}
                             >
-                                Rapport de {m.name}
+                                {t('app.report', { municipality: m.name })}
                             </WaButton>
                         ))}
                     </div>
@@ -523,7 +525,11 @@ const App = (): JSX.Element => {
                     />
                 )}
                 {osmDownloaded && (
-                    <p>Téléchargés d’OSM : {osmDownloaded.map(replacedOsmText).join(', ')}</p>
+                    <p>
+                        {t('app.osmDownloaded', {
+                            counts: osmDownloaded.map(replacedOsmText).join(', '),
+                        })}
+                    </p>
                 )}
                 {error && <p className="error">{error}</p>}
             </aside>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useControl } from 'react-map-gl/maplibre';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaIcon from '@awesome.me/webawesome/dist/react/icon/index.js';
 
@@ -18,12 +19,11 @@ type Props = {
  * Must be rendered as a child of `Map` (react-map-gl).
  */
 const ErrorsOnlyControl: React.FC<Props> = ({ errorsOnly, onChange }) => {
+    const { t } = useTranslation();
     const control = useControl(() => new PortalControl('errors-only-control'), {
         position: 'top-right',
     });
-    const title = errorsOnly
-        ? 'Afficher toutes les rues'
-        : 'Afficher seulement les erreurs (rues à corriger)';
+    const title = errorsOnly ? t('errorsOnlyControl.showAll') : t('errorsOnlyControl.showErrors');
     return createPortal(
         <WaButton
             size="s"

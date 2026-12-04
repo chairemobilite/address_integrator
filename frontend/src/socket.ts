@@ -1,14 +1,12 @@
 import { io } from 'socket.io-client';
 
+import i18n from './i18n.js';
+
 /** Acknowledgement sent by the Rust server for every event (see `Status` in rust/backend/src/api/mod.rs) */
 type Status<T> = { status: 'ok'; result: T } | { status: 'error'; error: string };
 
 /** Socket.IO connection to the Rust api-server (proxied by Vite in development) */
 export const socket = io();
-
-/** Error of a request whose acknowledgement cannot come: the api-server is unreachable or was stopped */
-const NO_SERVER_MESSAGE =
-    'Le serveur (api-server) ne répond pas : requête annulée. Relancez-le, puis réessayez.';
 
 /**
  * Emit an event and wait for its acknowledgement. Socket.IO keeps an event until the server is connected and
@@ -21,7 +19,8 @@ const NO_SERVER_MESSAGE =
  */
 export const request = <T>(event: string, arg: unknown): Promise<T> =>
     new Promise<T>((resolve, reject) => {
-        const noServer = () => reject(new Error(NO_SERVER_MESSAGE));
+        // The acknowledgement cannot come: the api-server is unreachable or was stopped
+        const noServer = () => reject(new Error(i18n.t('socket.noServer')));
         socket.once('disconnect', noServer);
         socket.once('connect_error', noServer);
         socket

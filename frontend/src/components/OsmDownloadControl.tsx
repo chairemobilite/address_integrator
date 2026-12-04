@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useControl, useMap } from 'react-map-gl/maplibre';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaIcon from '@awesome.me/webawesome/dist/react/icon/index.js';
 
@@ -37,6 +38,7 @@ type Props = {
  * Must be rendered as a child of `Map` (react-map-gl).
  */
 const OsmDownloadControl: React.FC<Props> = ({ municipalityCodes, onDownloaded, onError }) => {
+    const { t } = useTranslation();
     const control = useControl(() => new PortalControl('osm-streets-download-control'), {
         position: 'top-right',
     });
@@ -81,12 +83,9 @@ const OsmDownloadControl: React.FC<Props> = ({ municipalityCodes, onDownloaded, 
         }
     };
 
-    const title =
-        'Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM des municipalités sélectionnées';
-    const addressesTitle =
-        'Télécharger (ou retélécharger) les adresses OSM des municipalités sélectionnées, sans les rues ni les bâtiments';
-    const boundsTitle =
-        'Télécharger (ou retélécharger) les rues, adresses, bâtiments et lieux (îles, lacs…) OSM visibles sur la carte (en temps réel)';
+    const title = t('osmDownloadControl.all');
+    const addressesTitle = t('osmDownloadControl.addresses');
+    const boundsTitle = t('osmDownloadControl.bounds');
     const disabled = downloading !== null || municipalityCodes.length === 0;
     return createPortal(
         <>

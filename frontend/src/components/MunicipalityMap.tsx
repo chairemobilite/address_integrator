@@ -10,6 +10,7 @@ import {
 } from 'react-map-gl/maplibre';
 import { LngLatBounds } from 'maplibre-gl';
 import type { FeatureCollection, Geometry, Position } from 'geojson';
+import { useTranslation } from 'react-i18next';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
@@ -17,6 +18,7 @@ import Districts from './Districts.js';
 import EndpointGapMarkers from './EndpointGapMarkers.js';
 import MovableAddressMarker, { type MovableAddress } from './MovableAddressMarker.js';
 import ErrorsOnlyControl from './ErrorsOnlyControl.js';
+import LanguageControl from './LanguageControl.js';
 import ValidationModeControl, { type ValidationMode } from './ValidationModeControl.js';
 import MapContextMenu from './MapContextMenu.js';
 import MunicipalitiesInView from './MunicipalitiesInView.js';
@@ -204,6 +206,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onAddressesLoaded,
     onError,
 }) => {
+    const { i18n } = useTranslation();
     const mapRef = React.useRef<MapRef>(null);
     const [baseMap, setBaseMap] = React.useState(
         () => localStorage.getItem(BASE_MAP_KEY) ?? OSM_BASEMAP.shortname
@@ -302,7 +305,9 @@ const MunicipalityMap: React.FC<Props> = ({
         <Map
             ref={mapRef}
             initialViewState={INITIAL_VIEW}
-            locale={MAPLIBRE_LOCALE}
+            // MapLibre reads its locale when the map is created: its controls change language on the next page load.
+            // Its default texts are in English.
+            locale={i18n.language === 'fr' ? MAPLIBRE_LOCALE : undefined}
             // Shift-drag zooms to a box, which swallows the shift-clicks on municipalities and on streets
             boxZoom={false}
             mapStyle={getDisplayedBaseMap(baseMap, zoom).style}
@@ -434,6 +439,7 @@ const MunicipalityMap: React.FC<Props> = ({
                     onClose={() => setContextMenu(undefined)}
                 />
             )}
+            <LanguageControl />
             <NavigationControl position="top-right" />
             <ValidationModeControl mode={mode} onChange={onModeChange} />
             <BaseMapControl current={baseMap} zoom={zoom} onChange={setBaseMap} />

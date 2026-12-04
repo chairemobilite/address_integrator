@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useControl } from 'react-map-gl/maplibre';
+import { useTranslation } from 'react-i18next';
 import WaDropdown from '@awesome.me/webawesome/dist/react/dropdown/index.js';
 import WaDropdownItem from '@awesome.me/webawesome/dist/react/dropdown-item/index.js';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
@@ -22,6 +23,7 @@ type Props = {
  * Must be rendered as a child of `Map` (react-map-gl).
  */
 const BaseMapControl: React.FC<Props> = ({ current, zoom, onChange }) => {
+    const { t } = useTranslation();
     const control = useControl(() => new PortalControl('base-map-control'), {
         position: 'top-right',
     });
@@ -31,8 +33,13 @@ const BaseMapControl: React.FC<Props> = ({ current, zoom, onChange }) => {
             placement="bottom-end"
             onWaSelect={(e) => onChange((e.detail.item as WaDropdownItemElement).value)}
         >
-            <WaButton slot="trigger" size="s" appearance="filled-outlined" title="Fond de carte">
-                <WaIcon name="gear" label="Fond de carte" />
+            <WaButton
+                slot="trigger"
+                size="s"
+                appearance="filled-outlined"
+                title={t('baseMapControl.title')}
+            >
+                <WaIcon name="gear" label={t('baseMapControl.title')} />
             </WaButton>
             {BASE_MAP_LAYERS.map((layer) => {
                 const available = isAvailableAtZoom(layer, zoom);
@@ -44,7 +51,9 @@ const BaseMapControl: React.FC<Props> = ({ current, zoom, onChange }) => {
                         checked={layer.shortname === current}
                         disabled={!available}
                     >
-                        {layer.name}
+                        {t(`baseMapControl.layerNames.${layer.shortname}`, {
+                            defaultValue: layer.name,
+                        })}
                         {!available && (
                             <small>
                                 {' '}

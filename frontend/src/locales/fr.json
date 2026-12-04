@@ -1,0 +1,45 @@
+{
+    "app": {
+        "title": "Validateur d'odonymes et d'adresses",
+        "noBoundary": "Aucune limite pour {{municipality}}",
+        "municipalities": "Municipalités ({{count}})",
+        "zoomToSelect": "Zoomer au niveau {{zoom}} ou plus",
+        "endSelection": "Terminer la sélection",
+        "selectOnMap": "Sélectionner sur la carte",
+        "report": "Rapport de {{municipality}}",
+        "osmDownloaded": "Téléchargés d’OSM: {{counts}}"
+    },
+    "languageControl": {
+        "switch": "Switch to English"
+    },
+    "errorsOnlyControl": {
+        "showAll": "Afficher toutes les rues",
+        "showErrors": "Afficher seulement les erreurs (rues à corriger)"
+    },
+    "validationModeControl": {
+        "validateAddresses": "Valider les adresses",
+        "validateStreets": "Valider les rues"
+    },
+    "unmatchedAddressesControl": {
+        "hide": "Cacher les adresses non combinées",
+        "show": "Afficher les adresses non combinées (rouge foncé)"
+    },
+    "baseMapControl": {
+        "title": "Fond de carte",
+        "layerNames": {
+            "aerial": "Imagerie aérienne (Québec)"
+        }
+    },
+    "municipalitySearch": {
+        "label": "Municipalité",
+        "placeholder": "Code ou nom"
+    },
+    "socket": {
+        "noServer": "Le serveur (api-server) ne répond pas: requête annulée. Relancez-le, puis réessayez."
+    },
+    "osmDownloadControl": {
+        "all": "Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM des municipalités sélectionnées",
+        "addresses": "Télécharger (ou retélécharger) les adresses OSM des municipalités sélectionnées, sans les rues ni les bâtiments",
+        "bounds": "Télécharger (ou retélécharger) les rues, adresses, bâtiments et lieux (îles, lacs…) OSM visibles sur la carte (en temps réel)"
+    }
+}

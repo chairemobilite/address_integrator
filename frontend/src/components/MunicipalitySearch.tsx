@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 import SearchBox from './SearchBox.js';
@@ -11,19 +12,22 @@ const search = (query: string) => request<Municipality[]>('municipalities.search
 type Props = { onSelect: (municipality: Municipality) => void };
 
 /** Search box for a municipality by code or by full or partial name */
-const MunicipalitySearch: React.FC<Props> = ({ onSelect }) => (
-    <SearchBox
-        label="Municipalité"
-        placeholder="Code ou nom"
-        search={search}
-        resultKey={(municipality) => municipality.id}
-        renderResult={(municipality) => (
-            <>
-                {municipality.name} <small>({municipality.code_int})</small>
-            </>
-        )}
-        onSelect={onSelect}
-    />
-);
+const MunicipalitySearch: React.FC<Props> = ({ onSelect }) => {
+    const { t } = useTranslation();
+    return (
+        <SearchBox
+            label={t('municipalitySearch.label')}
+            placeholder={t('municipalitySearch.placeholder')}
+            search={search}
+            resultKey={(municipality) => municipality.id}
+            renderResult={(municipality) => (
+                <>
+                    {municipality.name} <small>({municipality.code_int})</small>
+                </>
+            )}
+            onSelect={onSelect}
+        />
+    );
+};
 
 export default MunicipalitySearch;

@@ -1,0 +1,45 @@
+{
+    "app": {
+        "title": "Street name and address validator",
+        "noBoundary": "No boundary for {{municipality}}",
+        "municipalities": "Municipalities ({{count}})",
+        "zoomToSelect": "Zoom to level {{zoom}} or more",
+        "endSelection": "End the selection",
+        "selectOnMap": "Select on the map",
+        "report": "Report of {{municipality}}",
+        "osmDownloaded": "Downloaded from OSM: {{counts}}"
+    },
+    "languageControl": {
+        "switch": "Passer en français"
+    },
+    "errorsOnlyControl": {
+        "showAll": "Show all the streets",
+        "showErrors": "Show only the errors (streets to correct)"
+    },
+    "validationModeControl": {
+        "validateAddresses": "Validate the addresses",
+        "validateStreets": "Validate the streets"
+    },
+    "unmatchedAddressesControl": {
+        "hide": "Hide the addresses not combined",
+        "show": "Show the addresses not combined (dark red)"
+    },
+    "baseMapControl": {
+        "title": "Basemap",
+        "layerNames": {
+            "aerial": "Aerial imagery (Quebec)"
+        }
+    },
+    "municipalitySearch": {
+        "label": "Municipality",
+        "placeholder": "Code or name"
+    },
+    "socket": {
+        "noServer": "The server (api-server) does not respond: request canceled. Restart it, then try again."
+    },
+    "osmDownloadControl": {
+        "all": "Download (or download again) the OSM streets, addresses and buildings of the selected municipalities",
+        "addresses": "Download (or download again) the OSM addresses of the selected municipalities, without the streets and buildings",
+        "bounds": "Download (or download again) the OSM streets, addresses, buildings and places (islands, lakes…) visible on the map (in real time)"
+    }
+}

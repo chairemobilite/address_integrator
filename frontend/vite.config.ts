@@ -19,5 +19,7 @@ export default defineConfig({
     },
     test: {
         environment: 'jsdom',
+        // The components and the functions building texts need the translations
+        setupFiles: ['./src/i18n.ts'],
     },
 });
