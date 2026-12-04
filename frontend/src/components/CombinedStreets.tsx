@@ -92,6 +92,10 @@ const CombinedStreets = ({
     const [summary, setSummary] = React.useState<StartSummary>();
     // Street of the "À vérifier" list being split into sections
     const [splitting, setSplitting] = React.useState<ListedStreet>();
+    // Whether the streets in several parts are split one after the other
+    const [browsing, setBrowsing] = React.useState(false);
+    // Keys of the streets passed while browsing: postponed, they stay in the summary until the session ends
+    const [passedKeys, setPassedKeys] = React.useState<string[]>([]);
     // Odonymie Québec odonyms reported to the Commission de toponymie, and the one being reported
     const [qoReports, setQoReports] = React.useState<string[]>([]);
     const [reportingQo, setReportingQo] = React.useState<QoMissingDiscriminator>();
@@ -337,6 +341,43 @@ const CombinedStreets = ({
         }
     };
 
+    // RQRR streets in several parts among the streets to check, the others missing a discriminator in
+    // another source (see `toCheckReason`)
+    const inSeveralParts = (result: Pick<StartSummary, 'to_check' | 'queue'>) =>
+        result.to_check.filter(
+            (street) => street.rqrr_name && !streetWithoutDiscriminator(street, result.queue)
+        );
+    // After an action on the street being split: the next street in several parts when browsing them
+    const afterSplitAction = (
+        result: Omit<StartSummary, 'saved_perfect_matches'>,
+        passed: string[] = passedKeys
+    ) => {
+        const next = browsing
+            ? inSeveralParts(result).find((street) => !passed.includes(street.normalized))
+            : undefined;
+        if (next) {
+            split(listedSummary(next));
+        } else {
+            setSplitting(undefined);
+            setBrowsing(false);
+        }
+        return updateSummary(result);
+    };
+    // Action on the street being split other than the split: kept as one street, or postponed
+    const splittingAction = (action: 'keep' | 'postpone') => {
+        if (!splitting) {
+            return Promise.resolve();
+        }
+        const passed = action === 'postpone' ? [...passedKeys, splitting.key] : passedKeys;
+        setPassedKeys(passed);
+        return request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            normalized: splitting.key,
+            action,
+        })
+            .then((result) => afterSplitAction(result, passed))
+            .catch((e: Error) => onError(e.message));
+    };
+
     // The RQRR names are searched with the street search, which also gives the segments extent. A section
     // of a split street is found by its name (with its discriminator), the others by their RQRR name.
     const select = (street: ListedStreet) =>
@@ -435,6 +476,7 @@ const CombinedStreets = ({
                 onReset={() => {
                     setSummary(undefined);
                     setSplitting(undefined);
+                    setBrowsing(false);
                     return load();
                 }}
                 onError={onError}
@@ -470,9 +512,28 @@ const CombinedStreets = ({
                     }}
                     actions={[
                         { label: 'Confirmer', onClick: confirm },
-                        { label: 'Scinder', onClick: split },
+                        {
+                            label: 'Scinder',
+                            onClick: (street) => {
+                                setBrowsing(false);
+                                split(street);
+                            },
+                        },
                     ]}
                 />
+            )}
+            {summary && inSeveralParts(summary).length > 0 && (
+                <WaButton
+                    size="s"
+                    appearance="outlined"
+                    onClick={() => {
+                        setBrowsing(true);
+                        setPassedKeys([]);
+                        split(listedSummary(inSeveralParts(summary)[0]));
+                    }}
+                >
+                    Parcourir les rues en plusieurs parties ({inSeveralParts(summary).length})
+                </WaButton>
             )}
             {summary &&
                 toCheck &&
@@ -539,11 +600,15 @@ const CombinedStreets = ({
                     normalized={splitting.key}
                     rqrrName={splitting.rqrrName}
                     onSectionsChange={onSectionsChange}
-                    onSplit={(result) => {
+                    onSplit={(result) =>
+                        afterSplitAction(result as Omit<StartSummary, 'saved_perfect_matches'>)
+                    }
+                    onKeep={() => splittingAction('keep')}
+                    onSkip={browsing ? () => splittingAction('postpone') : undefined}
+                    onCancel={() => {
                         setSplitting(undefined);
-                        updateSummary(result as Omit<StartSummary, 'saved_perfect_matches'>);
+                        setBrowsing(false);
                     }}
-                    onCancel={() => setSplitting(undefined)}
                     onError={onError}
                 />
             )}

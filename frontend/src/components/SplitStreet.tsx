@@ -210,6 +210,10 @@ type SplitStreetProps = {
     onSectionsChange: (sections: FeatureCollection | undefined) => void;
     /** Called with the summary returned by the split action */
     onSplit: (summary: unknown) => void;
+    /** Called when the user confirms that the sections are one street, resolved once saved */
+    onKeep: () => Promise<unknown>;
+    /** Called when the user leaves the street for later, resolved once saved; undefined to hide the button */
+    onSkip?: () => Promise<unknown>;
     onCancel: () => void;
     onError: (message: string) => void;
 };
@@ -231,6 +235,8 @@ type SplitStreetProps = {
  * @param props.rqrrName RQRR name of the street
  * @param props.onSectionsChange Called with the sections to show on the map
  * @param props.onSplit Called with the summary returned by the split action
+ * @param props.onKeep Called when the user confirms that the sections are one street
+ * @param props.onSkip Called when the user leaves the street for later
  * @param props.onCancel Called when the user cancels
  * @param props.onError Called with the server error message
  */
@@ -240,12 +246,19 @@ const SplitStreet = ({
     rqrrName,
     onSectionsChange,
     onSplit,
+    onKeep,
+    onSkip,
     onCancel,
     onError,
 }: SplitStreetProps): JSX.Element => {
     const [sections, setSections] = React.useState<StreetSection[]>([]);
     const [discriminators, setDiscriminators] = React.useState<string[]>([]);
-    const [saving, setSaving] = React.useState(false);
+    // Action waiting for the server, whose button shows a spinner while the others are disabled
+    const [saving, setSaving] = React.useState<'split' | 'keep' | 'skip'>();
+    const save = (action: 'keep' | 'skip', onAction: () => Promise<unknown>) => {
+        setSaving(action);
+        onAction().finally(() => setSaving(undefined));
+    };
     // Discriminators of the Odonymie Québec names of the municipality, suggested for each section
     const [qoDiscriminators, setQoDiscriminators] = React.useState<string[]>([]);
     // Former municipalities of Toponymie Québec, for the official spelling (no geometry)
@@ -302,7 +315,7 @@ const SplitStreet = ({
     }, [municipalityCode, rqrrName]);
 
     const split = () => {
-        setSaving(true);
+        setSaving('split');
         request('streetValidation.action', {
             normalized,
             action: 'split',
@@ -313,7 +326,7 @@ const SplitStreet = ({
         })
             .then(onSplit)
             .catch((e: Error) => onError(e.message))
-            .finally(() => setSaving(false));
+            .finally(() => setSaving(undefined));
     };
 
     return (
@@ -398,12 +411,36 @@ const SplitStreet = ({
             ))}
             <WaButton
                 size="s"
-                loading={saving}
-                disabled={sections.length < 2 || !areDiscriminatorsValid(discriminators)}
+                loading={saving === 'split'}
+                disabled={
+                    saving !== undefined ||
+                    sections.length < 2 ||
+                    !areDiscriminatorsValid(discriminators)
+                }
                 onClick={split}
             >
                 Scinder
             </WaButton>
+            <WaButton
+                size="s"
+                appearance="outlined"
+                loading={saving === 'keep'}
+                disabled={saving !== undefined}
+                onClick={() => save('keep', onKeep)}
+            >
+                Une seule rue
+            </WaButton>
+            {onSkip && (
+                <WaButton
+                    size="s"
+                    appearance="outlined"
+                    loading={saving === 'skip'}
+                    disabled={saving !== undefined}
+                    onClick={() => save('skip', onSkip)}
+                >
+                    Passer
+                </WaButton>
+            )}
             <WaButton size="s" appearance="plain" onClick={onCancel}>
                 Annuler
             </WaButton>
