@@ -181,12 +181,16 @@ async fn difference_group(street: SelectedStreet) -> anyhow::Result<Vec<i32>> {
     get_ignored_group_ids(street.source, street.id).await
 }
 
-/// Differences of the selected street with the other source, none when they are ignored, or for an OSM
-/// street along RQRR road segments reported for having the name of another street
+/// Differences of the selected street with the other source, none when they are ignored, for a RQRR road
+/// segment reported for having the name of another street, or for an OSM street along such segments
 async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchReason>> {
-    if matches!(street.source, StreetSource::Osm)
-        && is_along_other_street_segments(street.id).await?
-    {
+    let names_other_street = match street.source {
+        StreetSource::Osm => is_along_other_street_segments(street.id).await?,
+        StreetSource::Rqrr => get_report(street.source, street.id)
+            .await?
+            .is_some_and(|report| report.kind == "other_street"),
+    };
+    if names_other_street {
         return Ok(Vec::new());
     }
     let reasons = get_osm_mismatch_reasons(street.source, street.id).await?;

@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use super::connection::get_full_road_segments_table;
 use super::osm_endpoint_gaps::street_key;
 use super::queries::is_excluded_sql;
+use super::reported_differences::{other_street_ids_sql, removed_ids_sql};
 use crate::db::get_shared_pool;
 
 /// Beyond this distance, in meters, two groups of road segments with the same name are distinct parts
@@ -24,15 +25,18 @@ pub struct StreetSection {
 }
 
 /// SQL of the parts of the RQRR street names of the municipality `$1`: rows (id, name, geog, part),
-/// `part` being the DBSCAN cluster of the segment within its name, at `$2` meters. The distances are
-/// computed in Québec Lambert (EPSG:32198).
+/// `part` being the DBSCAN cluster of the segment within its name, at `$2` meters. The segments reported as no
+/// longer existing or as having the name of another street are left out: they do not make a part of the street
+/// of their name. The distances are computed in Québec Lambert (EPSG:32198).
 fn parts_sql() -> String {
     let side = |side: &str| {
         format!(
             "SELECT identifiant_unique_reseau_routier AS id, odonyme_recompose_normal_{side} AS name, geog \
-             FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
+             FROM {} WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({}) AND id NOT IN ({})",
             get_full_road_segments_table(),
-            is_excluded_sql(side)
+            is_excluded_sql(side),
+            removed_ids_sql(),
+            other_street_ids_sql()
         )
     };
     format!(
