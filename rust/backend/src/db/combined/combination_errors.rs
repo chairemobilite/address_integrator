@@ -1,0 +1,435 @@
+//! RQRR road segments and OSM streets of a municipality whose street is not combined, or combined with an
+//! error, once the street names of the municipality are validated (see `validation_summaries`): every street
+//! of these sources is to combine before its addresses can be validated. These errors are not differences
+//! between RQRR and OSM (see `osm_mismatches`): they do not keep a street from being combined.
+
+use anyhow::Result;
+use serde::Serialize;
+use sqlx::Row;
+use std::collections::{HashMap, HashSet};
+
+use crate::db::combined::address_counts::get_address_counts_by_key;
+use crate::db::combined::connection::{
+    get_full_combined_street_source_links_table, get_full_combined_street_validations_table,
+    get_full_combined_streets_table,
+};
+use crate::db::combined::validation_summaries::get_validation_summary;
+use crate::db::get_shared_pool;
+use crate::db::openstreetmap::connection::get_full_streets_table as get_full_osm_streets_table;
+use crate::db::rqrr::connection::get_full_road_segments_table;
+use crate::db::rqrr::osm_endpoint_gaps::street_key;
+use crate::db::rqrr::osm_mismatch_reason::StreetSource;
+use crate::db::rqrr::queries::{is_excluded_sql, is_place_name, is_virtual_sql};
+use crate::db::rqrr::reported_differences::{
+    other_street_ids_sql, removed_ids_sql, reported_ids_sql,
+};
+use crate::db::rqrr::split_streets::get_split_street_keys;
+
+/// Why a RQRR road segment side or an OSM street is not combined, or combined with an error
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CombinationError {
+    /// Not combined, and its RQRR name has road segments in several parts of the municipality (see
+    /// `get_split_street_keys`): a discriminator is to give to each part, by splitting the street
+    SameNameElsewhere,
+    /// Not combined: the street is still to validate
+    NotCombined,
+    /// Combined as errored or missing a discriminator
+    Errored,
+    /// RQRR road segment of a combined street without OSM street
+    NotInOsm,
+    /// OSM street of a combined street without RQRR road segment, not reported as missing from the RQRR
+    NotInRqrrNotReported,
+    /// Combined as ignored, but with addresses in the RQA, the property registry or DGEQ
+    IgnoredWithAddresses,
+}
+
+/// Combination error of a RQRR road segment (the first of its sides with an error) or of an OSM street
+#[derive(Debug)]
+pub struct StreetCombinationError {
+    pub source: StreetSource,
+    pub id: i32,
+    pub error: CombinationError,
+}
+
+/// What a combined street tells of the RQRR road segments and OSM streets of its name
+#[derive(Debug, Clone, Copy, Default)]
+struct CombinedStatus {
+    is_ignored: bool,
+    /// Errored or missing a discriminator
+    is_errored: bool,
+    is_in_rqrr: bool,
+    is_in_osm: bool,
+    /// Ignored with addresses (see `CombinationError::IgnoredWithAddresses`)
+    has_addresses: bool,
+}
+
+/// Error of a RQRR road segment side or of an OSM street from its combined street, `None` when it is
+/// combined without error
+/// * `status` - Its combined street, `None` when not combined
+/// * `is_split` - Whether its name has RQRR road segments in several parts of the municipality
+/// * `source` - Its source
+/// * `is_reported_missing` - Whether the OSM street is reported as missing from the RQRR
+fn combination_error(
+    status: Option<CombinedStatus>,
+    is_split: bool,
+    source: StreetSource,
+    is_reported_missing: bool,
+) -> Option<CombinationError> {
+    let Some(status) = status else {
+        return Some(if is_split {
+            CombinationError::SameNameElsewhere
+        } else {
+            CombinationError::NotCombined
+        });
+    };
+    if status.is_ignored {
+        return status
+            .has_addresses
+            .then_some(CombinationError::IgnoredWithAddresses);
+    }
+    if status.is_errored {
+        return Some(CombinationError::Errored);
+    }
+    match source {
+        StreetSource::Rqrr => (!status.is_in_osm).then_some(CombinationError::NotInOsm),
+        StreetSource::Osm => (!status.is_in_rqrr && !is_reported_missing)
+            .then_some(CombinationError::NotInRqrrNotReported),
+    }
+}
+
+/// Combined streets of the municipality, and those ignored in all the municipalities
+struct CombinedStreets {
+    /// Status by street key (see `street_key`): of the normalized name, the RQRR and OSM names, and the
+    /// names replaced by the street (see `combined_street_validations`)
+    by_key: HashMap<String, CombinedStatus>,
+    /// Status of the sections of a street in several parts, by RQRR road segment
+    /// (`identifiant_unique_reseau_routier`)
+    by_segment: HashMap<String, CombinedStatus>,
+    /// Status by OSM street linked to a section (`osm_id`, see `source_links`)
+    by_osm_id: HashMap<String, CombinedStatus>,
+}
+
+impl CombinedStreets {
+    async fn load(municipality_code: i32) -> Result<Self> {
+        let pool = get_shared_pool().await;
+        let rows = sqlx::query(&format!(
+            "SELECT c.id, c.normalized, c.rqrr_name, c.osm_name, c.is_ignored, \
+             c.is_errored OR c.is_missing_discriminator AS is_errored, c.is_in_rqrr, c.is_in_osm, c.is_in_pr, \
+             c.is_in_dgeq, c.rqrr_segment_ids, \
+             ARRAY(SELECT v.old_normalized FROM {validations} v \
+                   WHERE v.combined_street_id = c.id AND v.old_normalized IS NOT NULL) AS replaced \
+             FROM {streets} c WHERE c.municipality_code = $1 OR (c.municipality_code IS NULL AND c.is_ignored)",
+            validations = get_full_combined_street_validations_table(),
+            streets = get_full_combined_streets_table()
+        ))
+        .bind(municipality_code)
+        .fetch_all(&pool)
+        .await?;
+        let mut streets = Self {
+            by_key: HashMap::new(),
+            by_segment: HashMap::new(),
+            by_osm_id: HashMap::new(),
+        };
+        let mut by_id = HashMap::new();
+        for row in rows {
+            let normalized: String = row.get("normalized");
+            let is_ignored: bool = row.get("is_ignored");
+            let has_addresses = is_ignored && {
+                let counts = get_address_counts_by_key(
+                    municipality_code,
+                    &normalized,
+                    row.get("is_in_pr"),
+                    row.get("is_in_dgeq"),
+                )
+                .await?;
+                counts.rqa + counts.pr_civic + counts.dgeq > 0
+            };
+            let status = CombinedStatus {
+                is_ignored,
+                is_errored: row.get("is_errored"),
+                is_in_rqrr: row.get("is_in_rqrr"),
+                is_in_osm: row.get("is_in_osm"),
+                has_addresses,
+            };
+            by_id.insert(row.get::<i32, _>("id"), status);
+            if let Some(segment_ids) = row.get::<Option<Vec<String>>, _>("rqrr_segment_ids") {
+                for segment_id in segment_ids {
+                    streets.by_segment.insert(segment_id, status);
+                }
+            }
+            let names: [Option<String>; 2] = [row.get("rqrr_name"), row.get("osm_name")];
+            let keys = names
+                .into_iter()
+                .flatten()
+                .map(|name: String| street_key(&name, municipality_code))
+                .chain(row.get::<Vec<String>, _>("replaced"))
+                .chain([normalized]);
+            for key in keys {
+                streets.by_key.insert(key, status);
+            }
+        }
+        let links = sqlx::query(&format!(
+            "SELECT l.source_id, l.combined_street_id FROM {} l JOIN {} c ON c.id = l.combined_street_id \
+             WHERE c.municipality_code = $1 AND l.source = 'osm_street'",
+            get_full_combined_street_source_links_table(),
+            get_full_combined_streets_table()
+        ))
+        .bind(municipality_code)
+        .fetch_all(&pool)
+        .await?;
+        for row in links {
+            if let Some(status) = by_id.get(&row.get::<i32, _>("combined_street_id")) {
+                streets.by_osm_id.insert(row.get("source_id"), *status);
+            }
+        }
+        Ok(streets)
+    }
+}
+
+/// RQRR road segments with a side in the municipality, except the excluded sides (see `is_excluded_sql`), the
+/// virtual sides naming a place (see `is_place_name`) and the segments reported as no longer existing or as
+/// having the name of another street (see `reported_differences`), and OSM streets of the municipality whose street
+/// is not combined or is combined with an error (see `CombinationError`). None until the street names of
+/// the municipality are validated.
+pub async fn get_combination_errors(municipality_code: i32) -> Result<Vec<StreetCombinationError>> {
+    if get_validation_summary(municipality_code).await?.is_none() {
+        return Ok(Vec::new());
+    }
+    let combined = CombinedStreets::load(municipality_code).await?;
+    let split_keys = get_split_street_keys(municipality_code).await?;
+    let pool = get_shared_pool().await;
+    let mut keys: HashMap<String, String> = HashMap::new();
+    let mut key = |name: &str| {
+        keys.entry(name.to_string())
+            .or_insert_with(|| street_key(name, municipality_code))
+            .clone()
+    };
+    let mut errors = Vec::new();
+
+    let side = |side: &str| {
+        format!(
+            "SELECT id, identifiant_unique_reseau_routier::text AS segment_id, \
+             odonyme_recompose_normal_{side} AS name, {} AS is_virtual FROM {} \
+             WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({}) AND id NOT IN ({})",
+            is_virtual_sql(),
+            get_full_road_segments_table(),
+            is_excluded_sql(side),
+            removed_ids_sql(),
+            other_street_ids_sql()
+        )
+    };
+    let sides = sqlx::query(&format!(
+        "{} UNION ALL {} ORDER BY id",
+        side("gauche"),
+        side("droite")
+    ))
+    .bind(municipality_code)
+    .fetch_all(&pool)
+    .await?;
+    let mut with_error = HashSet::new();
+    for row in sides {
+        let id: i32 = row.get("id");
+        let Some(name) = row.get::<Option<String>, _>("name") else {
+            continue;
+        };
+        if with_error.contains(&id)
+            || (row.get("is_virtual") && is_place_name(&name, municipality_code))
+        {
+            continue;
+        }
+        let name_key = key(&name);
+        let status = combined
+            .by_segment
+            .get(row.get::<&str, _>("segment_id"))
+            .or_else(|| combined.by_key.get(&name_key))
+            .copied();
+        let is_split = split_keys.contains(&name_key);
+        if let Some(error) = combination_error(status, is_split, StreetSource::Rqrr, false) {
+            with_error.insert(id);
+            errors.push(StreetCombinationError {
+                source: StreetSource::Rqrr,
+                id,
+                error,
+            });
+        }
+    }
+
+    let osm_streets = sqlx::query(&format!(
+        "SELECT id, osm_id, name, official_name, id IN ({} AND r.kind = 'missing') AS is_reported_missing \
+         FROM {} WHERE municipality_code = $1 AND name IS NOT NULL ORDER BY id",
+        reported_ids_sql(StreetSource::Osm),
+        get_full_osm_streets_table()
+    ))
+    .bind(municipality_code)
+    .fetch_all(&pool)
+    .await?;
+    for row in osm_streets {
+        let name_key = key(row.get::<&str, _>("name"));
+        let official_key = row
+            .get::<Option<String>, _>("official_name")
+            .filter(|name| !name.is_empty())
+            .map(|name| key(&name));
+        let status = combined
+            .by_osm_id
+            .get(row.get::<&str, _>("osm_id"))
+            .or_else(|| official_key.and_then(|k| combined.by_key.get(&k)))
+            .or_else(|| combined.by_key.get(&name_key))
+            .copied();
+        let is_split = split_keys.contains(&name_key);
+        let error = combination_error(
+            status,
+            is_split,
+            StreetSource::Osm,
+            row.get("is_reported_missing"),
+        );
+        if let Some(error) = error {
+            errors.push(StreetCombinationError {
+                source: StreetSource::Osm,
+                id: row.get("id"),
+                error,
+            });
+        }
+    }
+    Ok(errors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COMBINED: CombinedStatus = CombinedStatus {
+        is_ignored: false,
+        is_errored: false,
+        is_in_rqrr: true,
+        is_in_osm: true,
+        has_addresses: false,
+    };
+
+    #[test]
+    fn test_combination_error() {
+        struct Case {
+            description: &'static str,
+            status: Option<CombinedStatus>,
+            is_split: bool,
+            source: StreetSource,
+            is_reported_missing: bool,
+            expected: Option<CombinationError>,
+        }
+        let cases = [
+            Case {
+                description: "combined in RQRR and OSM",
+                status: Some(COMBINED),
+                is_split: false,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: None,
+            },
+            Case {
+                description: "not combined",
+                status: None,
+                is_split: false,
+                source: StreetSource::Osm,
+                is_reported_missing: false,
+                expected: Some(CombinationError::NotCombined),
+            },
+            Case {
+                description: "not combined, name in several parts",
+                status: None,
+                is_split: true,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: Some(CombinationError::SameNameElsewhere),
+            },
+            Case {
+                description: "combined in several parts as one street",
+                status: Some(COMBINED),
+                is_split: true,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: None,
+            },
+            Case {
+                description: "errored",
+                status: Some(CombinedStatus {
+                    is_errored: true,
+                    ..COMBINED
+                }),
+                is_split: false,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: Some(CombinationError::Errored),
+            },
+            Case {
+                description: "ignored without address",
+                status: Some(CombinedStatus {
+                    is_ignored: true,
+                    is_in_osm: false,
+                    ..COMBINED
+                }),
+                is_split: false,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: None,
+            },
+            Case {
+                description: "ignored with addresses",
+                status: Some(CombinedStatus {
+                    is_ignored: true,
+                    has_addresses: true,
+                    ..COMBINED
+                }),
+                is_split: false,
+                source: StreetSource::Osm,
+                is_reported_missing: false,
+                expected: Some(CombinationError::IgnoredWithAddresses),
+            },
+            Case {
+                description: "RQRR segment of a street not in OSM",
+                status: Some(CombinedStatus {
+                    is_in_osm: false,
+                    ..COMBINED
+                }),
+                is_split: false,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: Some(CombinationError::NotInOsm),
+            },
+            Case {
+                description: "OSM street of a street not in RQRR, not reported",
+                status: Some(CombinedStatus {
+                    is_in_rqrr: false,
+                    ..COMBINED
+                }),
+                is_split: false,
+                source: StreetSource::Osm,
+                is_reported_missing: false,
+                expected: Some(CombinationError::NotInRqrrNotReported),
+            },
+            Case {
+                description: "OSM street of a street not in RQRR, reported missing",
+                status: Some(CombinedStatus {
+                    is_in_rqrr: false,
+                    ..COMBINED
+                }),
+                is_split: false,
+                source: StreetSource::Osm,
+                is_reported_missing: true,
+                expected: None,
+            },
+        ];
+        for case in cases {
+            assert_eq!(
+                combination_error(
+                    case.status,
+                    case.is_split,
+                    case.source,
+                    case.is_reported_missing
+                ),
+                case.expected,
+                "{}",
+                case.description
+            );
+        }
+    }
+}

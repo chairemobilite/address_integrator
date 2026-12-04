@@ -6,6 +6,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 use std::collections::BTreeSet;
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
+use crate::db::combined::combination_errors::get_combination_errors;
 use crate::db::rqrr::ignored_differences::{get_ignored_group_ids, is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
 use crate::db::rqrr::osm_mismatch_reason::{
@@ -203,13 +204,24 @@ async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchR
     Ok(reasons)
 }
 
-/// RQRR road segments and OSM streets differing from the other source in the municipalities
+/// RQRR road segments and OSM streets of the municipalities differing from the other source, or whose
+/// street is not combined or combined with an error (see `get_combination_errors`)
 async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<OsmMismatches> {
     let mut mismatches = OsmMismatches::default();
     for &code in codes {
         let found = get_osm_mismatches(code).await?;
         mismatches.rqrr_ids.extend(found.rqrr_ids);
         mismatches.osm_ids.extend(found.osm_ids);
+        for error in get_combination_errors(code).await? {
+            match error.source {
+                StreetSource::Rqrr => mismatches.rqrr_ids.push(error.id),
+                StreetSource::Osm => mismatches.osm_ids.push(error.id),
+            }
+        }
+    }
+    for ids in [&mut mismatches.rqrr_ids, &mut mismatches.osm_ids] {
+        ids.sort_unstable();
+        ids.dedup();
     }
     Ok(mismatches)
 }

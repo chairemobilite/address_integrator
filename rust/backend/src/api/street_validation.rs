@@ -14,6 +14,7 @@ use crate::cli::street_validation::combine_data_manager::{
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::{get_address_counts, get_address_counts_by_key};
+use crate::db::combined::combination_errors::{get_combination_errors, CombinationError};
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
 use crate::db::combined::manual_actions::get_manual_actions;
@@ -27,6 +28,7 @@ use crate::db::combined::validation_summaries::{
 };
 use crate::db::quebec_toponyms::queries::get_former_municipalities;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
+use crate::db::rqrr::osm_mismatch_reason::selected_street_names;
 
 /// Validation session of the socket, `None` until `streetValidation.start`
 type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
@@ -177,6 +179,14 @@ pub fn register(socket: &SocketRef) {
         async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             let counts = get_address_counts(street.source, street.id).await;
             ack.send(&Status::from(counts)).ok();
+        },
+    );
+
+    socket.on(
+        "combinedStreets.combinationError",
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(combination_error(street).await))
+                .ok();
         },
     );
 
@@ -350,6 +360,28 @@ async fn saved_summary(
         track(running, code, task.abort_handle());
     }
     Ok(summary)
+}
+
+/// Combination error of the selected RQRR road segment or OSM street (see `get_combination_errors`), `None`
+/// when its street is combined without error or when the street names of its municipalities are not validated
+async fn combination_error(street: SelectedStreet) -> Result<Option<CombinationError>> {
+    let mut codes: Vec<i32> = selected_street_names(street.source, street.id)
+        .await?
+        .into_iter()
+        .map(|(_, code)| code)
+        .collect();
+    codes.sort_unstable();
+    codes.dedup();
+    for code in codes {
+        let found = get_combination_errors(code)
+            .await?
+            .into_iter()
+            .find(|error| error.source == street.source && error.id == street.id);
+        if let Some(found) = found {
+            return Ok(Some(found.error));
+        }
+    }
+    Ok(None)
 }
 
 /// Combined streets of the municipality, except the errored ones, sorted by normalized name

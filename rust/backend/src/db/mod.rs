@@ -73,6 +73,7 @@ pub mod combined {
     pub mod address_decisions;
     pub mod address_queries;
     pub mod canada_post_cache_queries;
+    pub mod combination_errors;
     pub mod combined_addresses_queries;
     pub mod completeness;
     pub mod connection;

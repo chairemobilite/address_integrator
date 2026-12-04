@@ -46,6 +46,8 @@ type CombinedStreetsProps = {
     onSectionsChange: (sections: FeatureCollection | undefined) => void;
     /** Incremented after a street is reported or its difference ignored, to load the reports again */
     ignoredVersion: number;
+    /** Called after the validation or an action on a street, which change the combined streets */
+    onCombinedChange: () => void;
     /** Incremented when the street is deselected on the map, which empties the details of the left panel */
     deselectVersion: number;
     /** Element of the left panel where the reason and the reports of the clicked street to check go */
@@ -66,6 +68,7 @@ type CombinedStreetsProps = {
  * @param props.onLocate Called with the OSM streets and property registry points of a street without RQRR
  * @param props.onSectionsChange Called with the sections of the street being split
  * @param props.ignoredVersion Incremented after a report or an ignored difference
+ * @param props.onCombinedChange Called after the validation or an action on a street
  * @param props.deselectVersion Incremented when the street is deselected on the map
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
  * @param props.onError Called with the server error message
@@ -78,6 +81,7 @@ const CombinedStreets = ({
     onLocate,
     onSectionsChange,
     ignoredVersion,
+    onCombinedChange,
     deselectVersion,
     detailsElement,
     onError,
@@ -190,6 +194,7 @@ const CombinedStreets = ({
         request<StartSummary>('streetValidation.start', municipalityCode)
             .then((result) => {
                 setSummary(result);
+                onCombinedChange();
                 return load();
             })
             .catch((e: Error) => onError(e.message))
@@ -269,6 +274,7 @@ const CombinedStreets = ({
     // An action returns the updated summary, without the perfect matches saved at start
     const updateSummary = (result: Omit<StartSummary, 'saved_perfect_matches'>) => {
         setSummary((current) => current && { ...current, ...result });
+        onCombinedChange();
         return load();
     };
 
@@ -398,6 +404,14 @@ const CombinedStreets = ({
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
                 {summary ? 'Revalider les rues' : 'Valider les rues'}
             </WaButton>
+            {!summary && (
+                <p>
+                    <small>
+                        Valider les rues pour voir en erreur sur la carte chaque rue RQRR ou OSM non
+                        combinée.
+                    </small>
+                </p>
+            )}
             <WaButton size="s" appearance="outlined" onClick={exportReports}>
                 Exporter les signalements RQRR (GeoJSON)
             </WaButton>

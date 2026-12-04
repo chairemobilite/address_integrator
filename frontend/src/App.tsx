@@ -13,6 +13,7 @@ import MatchedAddressAttributes, {
     useMatchedAddressSources,
 } from './components/MatchedAddressAttributes.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
+import CombinationErrorText from './components/CombinationErrorText.js';
 import CombinedStreets from './components/CombinedStreets.js';
 import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
@@ -467,6 +468,12 @@ const App = (): JSX.Element => {
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
                                 />
+                                <CombinationErrorText
+                                    source="osm"
+                                    id={osmStreetId}
+                                    version={ignoredVersion}
+                                    onError={setError}
+                                />
                                 <AddressCounts source="osm" id={osmStreetId} onError={setError} />
                                 <OsmStreetAttributes streetId={osmStreetId} onError={setError} />
                             </>
@@ -480,6 +487,12 @@ const App = (): JSX.Element => {
                                     isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
+                                    onError={setError}
+                                />
+                                <CombinationErrorText
+                                    source="rqrr"
+                                    id={segmentId}
+                                    version={ignoredVersion}
                                     onError={setError}
                                 />
                                 <AddressCounts source="rqrr" id={segmentId} onError={setError} />
@@ -617,6 +630,7 @@ const App = (): JSX.Element => {
                                 onLocate={locateStreet}
                                 onSectionsChange={setSplitSections}
                                 ignoredVersion={ignoredVersion}
+                                onCombinedChange={incrementIgnoredVersion}
                                 deselectVersion={deselectVersion}
                                 detailsElement={toCheckElement}
                                 onError={setError}
