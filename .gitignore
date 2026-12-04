@@ -122,6 +122,9 @@ backend/osm-data-cache
 
 backend/rScripts/tmp
 
+# Database backups of yarn backup:db
+/backups/
+
 # Reference documents kept locally, not distributed with the repository (ex: a standard to buy)
 references/not_distributed/
 

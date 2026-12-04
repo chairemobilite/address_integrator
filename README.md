@@ -431,6 +431,20 @@ yarn migrate:test
 - Migrations are numbered sequentially (YYYY_NNN_description.ts)
 - Foreign key relationships link data across schemas
 
+### Database Backup
+
+```bash
+yarn backup:db [output directory, default: backups]
+```
+
+[`backupDatabase.sh`](backend/src/db/backupDatabase.sh) writes `<DB_NAME>_<date>.zip`, holding one plain SQL `pg_dump` file: all the schemas, with their tables, data, migrations tables and the extensions they use, without owner nor privileges. The property registry, restored from its own source, is left out: its schemas, the remote one (`postgres_fdw`) and the view reading it.
+
+To restore it in a new database:
+
+1. Load the property registry: `yarn replace:propertyRegistry` (the view `pr_addresses` of the combined schema reads it).
+2. Run the SQL file: `unzip -p <backup>.zip | psql -d <database> -v ON_ERROR_STOP=1`.
+3. With `DB_PROPERTY_REGISTRY_REMOTE=true`: `yarn link:propertyRegistry`.
+
 ### Typical Workflow
 
 1. **Import Base Data**: Start with municipalities and official street names
