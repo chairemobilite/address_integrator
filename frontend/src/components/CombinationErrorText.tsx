@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 
@@ -10,20 +11,6 @@ type CombinationError =
     | 'not_in_osm'
     | 'not_in_rqrr_not_reported'
     | 'ignored_with_addresses';
-
-/** What to do for each error */
-const DESCRIPTIONS: Record<CombinationError, string> = {
-    same_name_elsewhere:
-        'Rue non combinée: le RQRR a ce nom à plusieurs endroits de la municipalité. Scinder la rue (liste « À vérifier ») avec un discriminant par partie.',
-    not_combined: 'Rue non combinée: à valider dans les listes de la validation des rues.',
-    errored: 'Rue combinée en erreur ou sans discriminant: à corriger dans la validation des rues.',
-    not_in_osm:
-        'Rue combinée sans rue OSM: l’ajouter dans OSM, avec official_name si elle a un discriminant.',
-    not_in_rqrr_not_reported:
-        'Rue combinée absente du RQRR: signaler au MTMD le tronçon manquant dans le RQRR.',
-    ignored_with_addresses:
-        'Rue ignorée avec des adresses (RQA, rôle foncier ou DGEQ): corriger son nom ou ne plus l’ignorer.',
-};
 
 type Props = {
     source: 'rqrr' | 'osm';
@@ -43,6 +30,7 @@ type Props = {
  * @param props.onError Called with the server error message
  */
 const CombinationErrorText = ({ source, id, version, onError }: Props): JSX.Element | null => {
+    const { t } = useTranslation();
     const [error, setError] = React.useState<CombinationError | null>(null);
 
     React.useEffect(() => {
@@ -57,7 +45,8 @@ const CombinationErrorText = ({ source, id, version, onError }: Props): JSX.Elem
         };
     }, [source, id, version, onError]);
 
-    return error && <p className="error">{DESCRIPTIONS[error]}</p>;
+    // What to do for each error
+    return error && <p className="error">{t(`combinationErrorText.${error}`)}</p>;
 };
 
 export default CombinationErrorText;

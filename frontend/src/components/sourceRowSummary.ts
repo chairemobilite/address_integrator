@@ -1,17 +1,22 @@
+import i18n from '../i18n.js';
 import type { SourceRow } from './MatchedAddressAttributes.js';
 
+/** Sources of the rows, in the order of the source groups */
+const SOURCE_ORDER: readonly SourceRow['source'][] = [
+    'combined',
+    'pr',
+    'pr_address',
+    'rqa',
+    'dgeq',
+    'osm',
+];
+
 /**
- * Abbreviation of the source of a row, shown next to its summary like the sources of the street names, in the
- * order of the source groups
+ * Abbreviation of the source of a row, shown next to its summary like the sources of the street names
+ * @param source Source of the row
  */
-const SOURCE_ABBREVIATIONS: Record<SourceRow['source'], string> = {
-    combined: 'Combinée',
-    pr: 'PR point',
-    pr_address: 'PR adresse',
-    rqa: 'RQA',
-    dgeq: 'DGEQ',
-    osm: 'OSM',
-};
+const sourceAbbreviation = (source: SourceRow['source']): string =>
+    i18n.t(`sourceRowSummary.abbreviations.${source}`);
 
 /**
  * Label of the source of a row, shown next to its summary: its abbreviation, the property registry rows of an address
@@ -22,8 +27,8 @@ const SOURCE_ABBREVIATIONS: Record<SourceRow['source'], string> = {
  */
 export const sourceRowLabel = (row: SourceRow, idProvinc: string | null | undefined): string =>
     !idProvinc && (row.source === 'pr' || row.source === 'pr_address')
-        ? `${SOURCE_ABBREVIATIONS[row.source]} du matricule RQA`
-        : SOURCE_ABBREVIATIONS[row.source];
+        ? i18n.t('sourceRowSummary.ofRqaMatricule', { source: sourceAbbreviation(row.source) })
+        : sourceAbbreviation(row.source);
 
 /** Columns of the unit (number and suffix), civic number, civic suffix and street name of the address rows */
 const ADDRESS_COLUMNS: Partial<
@@ -115,7 +120,9 @@ const prAddressSummary = (row: SourceRow, street: string): string => {
               );
     // An end without number nor letter, or equal to the start, is not a range
     const isRange = value('address_civic_number_end') || value('address_civic_letter_end');
-    return `${start}${isRange && end !== start ? ` à ${end}` : ''} ${street}`;
+    const addresses =
+        isRange && end !== start ? i18n.t('sourceRowSummary.range', { start, end }) : start;
+    return `${addresses} ${street}`;
 };
 
 /**
@@ -157,10 +164,8 @@ export const sourceRowSummary = (row: SourceRow, street: string): string => {
     return `${civic} ${(columns.street && value(columns.street)) || street}`;
 };
 
-const SOURCE_ORDER = Object.keys(SOURCE_ABBREVIATIONS);
-
 /**
- * Rows grouped by source (in the order of `SOURCE_ABBREVIATIONS`) with their summaries, in alphabetical order
+ * Rows grouped by source (in the order of `SOURCE_ORDER`) with their summaries, in alphabetical order
  * of the summaries in each source, the numbers in numeric order (2 before 10)
  * @param rows Rows of the sources of an address
  * @param street Combined street name (see `sourceRowSummary`)
@@ -178,7 +183,7 @@ export const sortedSourceRows = (
         );
 
 /**
- * Abbreviations of the sources having each unit of an address, in the order of `SOURCE_ABBREVIATIONS`
+ * Abbreviations of the sources having each unit of an address, in the order of `SOURCE_ORDER`
  * @param rows Rows of the sources of the address
  * @returns The abbreviations by unit, the address without unit under an empty unit
  */
@@ -187,7 +192,7 @@ export const sourcesByUnit = (rows: SourceRow[]): Map<string, string[]> => {
     for (const { row } of sortedSourceRows(rows, '')) {
         for (const unit of sourceRowUnits(row) ?? []) {
             const abbreviations = sources.get(unit) ?? [];
-            sources.set(unit, [...new Set([...abbreviations, SOURCE_ABBREVIATIONS[row.source]])]);
+            sources.set(unit, [...new Set([...abbreviations, sourceAbbreviation(row.source)])]);
         }
     }
     return sources;

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 import AttributesTable from './AttributesTable.js';
@@ -31,6 +32,7 @@ type Props = {
 
 /** Colored street names, always visible, above a collapsible table of all the attributes of an RQRR road segment */
 const RoadSegmentAttributes: React.FC<Props> = ({ segmentId, onStreetSelect, onError }) => {
+    const { t } = useTranslation();
     const [segment, setSegment] = React.useState<RoadSegment>();
 
     React.useEffect(() => {
@@ -57,26 +59,23 @@ const RoadSegmentAttributes: React.FC<Props> = ({ segmentId, onStreetSelect, onE
                             {is_place && (
                                 <p>
                                     <small>
-                                        Segment virtuel du RQRR : « {street.original} » est un lieu
-                                        (île, lac…), pas une rue. Les lieux OSM ne sont téléchargés
-                                        que par le bouton OSM des limites de la carte : le cliquer
-                                        pour vérifier que ce lieu est dans OSM.
+                                        {t('roadSegmentAttributes.place', {
+                                            name: street.original,
+                                        })}
                                     </small>
                                 </p>
                             )}
                             <ParsedStreetsTable
                                 streets={[street]}
                                 caption={
-                                    twoSides
-                                        ? `Côté ${side} (dans le sens de numérisation)`
-                                        : undefined
+                                    twoSides ? t(`roadSegmentAttributes.sides.${side}`) : undefined
                                 }
                                 municipalityCode={municipalityCode}
                             />
                             {other_discriminators.length > 0 && (
                                 <ParsedStreetsTable
                                     streets={other_discriminators.map((other) => other.street)}
-                                    caption="Même nom, autre discriminant ou aucun"
+                                    caption={t('roadSegmentAttributes.otherDiscriminators')}
                                     municipalityCode={municipalityCode}
                                     onSelect={(index) =>
                                         onStreetSelect(other_discriminators[index].location)
@@ -88,7 +87,7 @@ const RoadSegmentAttributes: React.FC<Props> = ({ segmentId, onStreetSelect, onE
                 }
             )}
             <AttributesTable
-                summary="Attributs du segment RQRR"
+                summary={t('roadSegmentAttributes.attributes')}
                 attributes={segment?.attributes ?? []}
             />
         </>

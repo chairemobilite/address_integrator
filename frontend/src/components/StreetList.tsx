@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import WaDetails from '@awesome.me/webawesome/dist/react/details/index.js';
 import WaSpinner from '@awesome.me/webawesome/dist/react/spinner/index.js';
 
@@ -44,14 +45,20 @@ const Count = ({ count, color }: { count: number; color: string }) =>
 
 // OSM has no address count until the entrances are imported with their street
 const addressCountsLabel = (counts: KeyAddressCounts) => (
-    <>
-        RQA <Count count={counts.rqa} color={ADDRESS_COLORS.rqa} /> · PR{' '}
-        <Count count={counts.pr_civic} color={ADDRESS_COLORS.pr} /> +{' '}
-        <Count count={counts.pr_no_civic} color={ADDRESS_COLORS.pr} /> sans no ={' '}
-        <strong>{counts.pr_civic + counts.pr_no_civic}</strong> · DGEQ{' '}
-        <Count count={counts.dgeq} color={ADDRESS_COLORS.dgeq} />
-        {counts.dgeq_all_sections ? ' (toutes les sections)' : ''} · OSM —
-    </>
+    <Trans
+        i18nKey={
+            counts.dgeq_all_sections
+                ? 'streetList.addressCountsAllSections'
+                : 'streetList.addressCounts'
+        }
+        components={{
+            rqa: <Count count={counts.rqa} color={ADDRESS_COLORS.rqa} />,
+            prCivic: <Count count={counts.pr_civic} color={ADDRESS_COLORS.pr} />,
+            prNoCivic: <Count count={counts.pr_no_civic} color={ADDRESS_COLORS.pr} />,
+            prTotal: <strong>{counts.pr_civic + counts.pr_no_civic}</strong>,
+            dgeq: <Count count={counts.dgeq} color={ADDRESS_COLORS.dgeq} />,
+        }}
+    />
 );
 
 const byName = (a: ListedStreet, b: ListedStreet) => a.name.localeCompare(b.name, 'fr');
@@ -106,6 +113,7 @@ const StreetList = ({
     onCountAll,
     isSelectable = (street) => !!street.rqrrName,
 }: StreetListProps): JSX.Element => {
+    const { t } = useTranslation();
     // While the addresses of the whole list are counted, on demand only (slow for a large city)
     const [counting, setCounting] = React.useState(false);
     const countAll = () => {
@@ -131,7 +139,7 @@ const StreetList = ({
                     disabled={counting}
                     onClick={countAll}
                 >
-                    {counting ? 'Compte en cours…' : 'Compter les adresses'}
+                    {counting ? t('streetList.counting') : t('streetList.countAddresses')}
                 </button>
             )}
             <ul className="search-results">
@@ -153,7 +161,7 @@ const StreetList = ({
                             {street.manual && (
                                 <span
                                     className="street-manual"
-                                    title="Modifiée ou confirmée manuellement"
+                                    title={t('streetList.manual')}
                                     onClick={(event) => {
                                         event.stopPropagation();
                                         onManualClick?.(street);

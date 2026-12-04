@@ -41,22 +41,22 @@ describe('revalidationText', () => {
         {
             description: 'postponed address',
             changedSources: null,
-            expected: 'Reportée, à revalider : la source a changé depuis',
+            expected: 'Reportée, à revalider: la source a changé depuis',
         },
         {
             description: 'ignored address, one source changed',
             changedSources: ['pr'],
-            expected: 'Ignorée, à revalider : rôle foncier modifié depuis',
+            expected: 'Ignorée, à revalider: rôle foncier modifié depuis',
         },
         {
             description: 'ignored address, several sources changed',
             changedSources: ['rqa', 'dgeq', 'osm'],
-            expected: 'Ignorée, à revalider : RQA, DGEQ, OSM modifié depuis',
+            expected: 'Ignorée, à revalider: RQA, DGEQ, OSM modifié depuis',
         },
         {
             description: 'ignored address, unknown source',
             changedSources: ['other'],
-            expected: 'Ignorée, à revalider : other modifié depuis',
+            expected: 'Ignorée, à revalider: other modifié depuis',
         },
     ])('$description', ({ changedSources, expected }) => {
         expect(revalidationText(changedSources)).toEqual(expected);

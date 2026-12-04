@@ -110,9 +110,3 @@ export type LinkedStreet = {
     name: string;
     target: string;
 };
-
-export const LINK_LABELS: Record<LinkedStreet['action'], string> = {
-    replace: 'Remplacée par',
-    add_alternate: 'Nom alternatif de',
-    edit: 'Corrigée en',
-};

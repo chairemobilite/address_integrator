@@ -1,5 +1,6 @@
 import React from 'react';
 import { Popup } from 'react-map-gl/maplibre';
+import { useTranslation } from 'react-i18next';
 
 /** Base URL of the OSM editor, opened with `#map=zoom/lat/lon` (same format as the Rust CLI links) */
 const OSM_EDITOR_URL: string | undefined = import.meta.env.EDIT_OSM_IN_ID_EDITOR_URL;
@@ -23,32 +24,33 @@ type Props = {
  * under the point is one of them. Must be a child of the react-map-gl `Map`.
  */
 const MapContextMenu: React.FC<Props> = ({ longitude, latitude, groupChanges, onClose }) => {
+    const { t } = useTranslation();
     const groupEntries =
         groupChanges === undefined
             ? []
             : 'onGroup' in groupChanges
               ? [
                     {
-                        label: 'Grouper les segments et les actions associées',
+                        label: t('mapContextMenu.group'),
                         change: groupChanges.onGroup,
                     },
                 ]
               : [
-                    { label: 'Retirer du groupe (et son action)', change: groupChanges.onRemove },
+                    { label: t('mapContextMenu.removeFromGroup'), change: groupChanges.onRemove },
                     {
-                        label: 'Supprimer le groupe de segments et les actions associées',
+                        label: t('mapContextMenu.deleteGroup'),
                         change: groupChanges.onDelete,
                     },
                 ];
     const links = [
         {
-            label: 'Ouvrir dans Google Street View',
+            label: t('mapContextMenu.streetView'),
             url: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latitude},${longitude}`,
         },
     ];
     if (OSM_EDITOR_URL) {
         links.push({
-            label: 'Ouvrir dans l’éditeur OSM',
+            label: t('mapContextMenu.osmEditor'),
             url: `${OSM_EDITOR_URL}#map=${OSM_EDITOR_ZOOM}/${latitude}/${longitude}`,
         });
     }

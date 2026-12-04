@@ -30,16 +30,537 @@
             "aerial": "Imagerie aérienne (Québec)"
         }
     },
+    "actionTypes": {
+        "osm_street_name": "OSM: corriger nom de rue",
+        "osm_geometry": "OSM: corriger géométrie",
+        "source_report": "RQRR/RQA/PR: signalement",
+        "osm_address_add": "OSM: ajout adresse",
+        "address_validation": "Validation/correction adresse dans l’interface"
+    },
+    "actionTimer": {
+        "stop": "Arrêter",
+        "start": "Démarrer",
+        "actionType": "Type d’action…",
+        "count": "Nombre"
+    },
     "municipalitySearch": {
         "label": "Municipalité",
         "placeholder": "Code ou nom"
     },
+    "sourceRowDates": {
+        "entered": "entrée {{year}}",
+        "built": "construit {{year}}",
+        "noBuildYear": "sans année de construction",
+        "created": "créée {{day}}",
+        "modified": "modifiée {{day}}",
+        "updated": "mise à jour {{day}}"
+    },
+    "streetLanguageSelect": {
+        "label": "Langue du nom:",
+        "languages": {
+            "fr": "Français",
+            "en": "Anglais"
+        }
+    },
+    "bilingualTerritories": {
+        "recognized": "Reconnu en vertu de l’<article>article 29.1</article> de la Charte de la langue française: {{names}}"
+    },
     "socket": {
         "noServer": "Le serveur (api-server) ne répond pas: requête annulée. Relancez-le, puis réessayez."
+    },
+    "combinationErrorText": {
+        "same_name_elsewhere": "Rue non combinée: le RQRR a ce nom à plusieurs endroits de la municipalité. Scinder la rue (liste « À vérifier ») avec un discriminant par partie.",
+        "not_combined": "Rue non combinée: à valider dans les listes de la validation des rues.",
+        "errored": "Rue combinée en erreur ou sans discriminant: à corriger dans la validation des rues.",
+        "not_in_osm": "Rue combinée sans rue OSM: l’ajouter dans OSM, avec official_name si elle a un discriminant.",
+        "not_in_rqrr_not_reported": "Rue combinée absente du RQRR: signaler au MTMD le tronçon manquant dans le RQRR.",
+        "ignored_with_addresses": "Rue ignorée avec des adresses (RQA, rôle foncier ou DGEQ): corriger son nom ou ne plus l’ignorer."
+    },
+    "toCheckReason": {
+        "severalParts": "Rue RQRR en plusieurs parties: confirmer ou scinder",
+        "withoutDiscriminator": "« {{name}} » sans discriminant dans {{sources}}: confirmer si c’est la même rue",
+        "withoutDiscriminatorInOsm": "« {{name}} » sans discriminant dans {{sources}} (voie OSM sans official_name ou nom usuel conservé): confirmer si c’est la même rue",
+        "missingSourcesNote": "Absente des sources suivantes: {{sources}}",
+        "missingRqrr": "Absente de {{sources}}: pas de tronçon RQRR à combiner",
+        "missingSources": "Absente de {{sources}}: confirmer si la rue existe, sinon signaler ses tronçons au MTMD"
+    },
+    "rangeCandidates": {
+        "legend": "Adresses à conserver (absentes du RQA, signalées au RQA)",
+        "sources": {
+            "dgeq": "DGEQ",
+            "osm": "OSM",
+            "borne_pr": "borne PR"
+        },
+        "warnings": {
+            "suffixe_unite": "Suffixes ou unités dans la plage: pas encore traités, à valider plus tard",
+            "trop_longue": "Plage trop longue: pas décomposée en numéros civiques"
+        }
+    },
+    "addressCounts": {
+        "addresses": "Adresses",
+        "notCombined": "Pas de rue combinée"
+    },
+    "unmatchedReasons": {
+        "reasons": {
+            "doubtful": "Section douteuse",
+            "not_simple": "Suffixe, unité ou plage",
+            "not_in_rqa": "Absente du RQA",
+            "rqa_of_other_unit": "Absente du RQA: son adresse RQA est celle d’une autre unité du rôle (matricule)",
+            "invalid_suffix": "Suffixe RQA à valider",
+            "range": "Plage PR: numéros absents du RQA",
+            "not_in_pr": "Absente du rôle foncier (RQA seulement)",
+            "pr_on_other_street": "Point PR plus près d’une autre rue (point RQA sur sa rue)",
+            "civic_out_of_sequence": "Numéro hors séquence sur sa rue (nom de rue PR douteux)",
+            "ignored": "Combinée automatiquement, ignorée à la main"
+        },
+        "autoIgnored": "Terrain vague (TEVA) sans adresse du rôle foncier ni d’OSM: ignorée automatiquement, sans être enregistrée",
+        "changedSources": {
+            "pr": "rôle foncier",
+            "rqa": "RQA",
+            "dgeq": "DGEQ",
+            "osm": "OSM"
+        },
+        "ignoredToRevalidate": "Ignorée, à revalider: {{sources}} modifié depuis",
+        "postponedToRevalidate": "Reportée, à revalider: la source a changé depuis"
+    },
+    "rqaCategories": {
+        "AGRI": "Agricole",
+        "COMM": "Commercial",
+        "EXMI": "Exploitation minière et services connexes",
+        "FORE": "Forestier",
+        "INLO": "Industrie lourde",
+        "INLE": "Industrie légère",
+        "INST": "Institutionnel",
+        "PARE": "Parc et récréation",
+        "PCPA": "Pêche, chasse, piégeage et activité connexe",
+        "REHE": "Restauration et hébergement",
+        "RESI": "Résidentiel",
+        "REIN": "Résidentiel institutionnel",
+        "SERV": "Service",
+        "TEVA": "Terrain vague",
+        "TRIN": "Transport et infrastructure",
+        "SACO": "Sans correspondance au rôle d’évaluation",
+        "VILL": "Villégiature"
+    },
+    "common": {
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "copy": "Copier",
+        "delete": "Supprimer",
+        "open": "Ouvrir"
+    },
+    "prReportsSqlDialog": {
+        "buttonTitle": "Requête UPDATE unique du rôle foncier corrigé de la Chaire Mobilité (pas celui du MAMH)",
+        "button": "SQL du rôle foncier Chaire Mobilité",
+        "label": "Mise à jour du rôle foncier Chaire Mobilité",
+        "copied": "Requête copiée.",
+        "download": "Télécharger (.sql)"
+    },
+    "qoReportDialog": {
+        "label": "Signaler à Odonymie Québec",
+        "missingDiscriminator": "« {{odonym}} » n’a pas le discriminant du RQRR: {{rqrrNames}}.",
+        "note": "Note"
+    },
+    "movableAddressMarker": {
+        "title": "Glisser sur la porte pour déplacer l'adresse"
+    },
+    "mapContextMenu": {
+        "group": "Grouper les segments et les actions associées",
+        "removeFromGroup": "Retirer du groupe (et son action)",
+        "deleteGroup": "Supprimer le groupe de segments et les actions associées",
+        "streetView": "Ouvrir dans Google Street View",
+        "osmEditor": "Ouvrir dans l’éditeur OSM"
+    },
+    "resetCombinedStreets": {
+        "resetting": "Réinitialisation…",
+        "deleted_one": "{{count}} rue combinée supprimée",
+        "deleted_other": "{{count}} rues combinées supprimées",
+        "button": "Réinitialiser les noms de rue et les changements",
+        "label": "Réinitialiser {{municipality}}?",
+        "confirm": "{{streets}} rues combinées, {{validations}} validations (CLI comprises) et {{addresses}} adresses combinées seront supprimées, ainsi que les scissions, discriminants ajoutés et liens d’adresses. Cette action est irréversible."
+    },
+    "roadSegmentAttributes": {
+        "place": "Segment virtuel du RQRR: « {{name}} » est un lieu (île, lac…), pas une rue. Les lieux OSM ne sont téléchargés que par le bouton OSM des limites de la carte: le cliquer pour vérifier que ce lieu est dans OSM.",
+        "sides": {
+            "gauche": "Côté gauche (dans le sens de numérisation)",
+            "droite": "Côté droit (dans le sens de numérisation)"
+        },
+        "otherDiscriminators": "Même nom, autre discriminant ou aucun",
+        "attributes": "Attributs du segment RQRR"
+    },
+    "streetCandidates": {
+        "title": "Rues proposées",
+        "similarity": "Similarité du spécifique / du nom complet",
+        "replace": "Remplacer par",
+        "addAlternate": "Nom alternatif"
+    },
+    "combinedStreets": {
+        "linkLabels": {
+            "replace": "Remplacée par",
+            "add_alternate": "Nom alternatif de",
+            "edit": "Corrigée en"
+        },
+        "progress": {
+            "starting": "Démarrage…",
+            "loading": "Chargement des rues de toutes les sources et des validations existantes…",
+            "saving_perfect_matches": "Enregistrement des rues présentes dans RQRR, le rôle foncier et OSM…",
+            "linking_sources": "Association des adresses et rues OSM et PR aux rues en sections…"
+        },
+        "qoReported": "Signalé à OQ.",
+        "cancelQoReport": "Annuler le signalement OQ",
+        "reportToQo": "Signaler à OQ",
+        "notFound": "Rue introuvable sur la carte: {{name}}",
+        "title": "Rues de {{municipality}}",
+        "complete": "Aucune rue à confirmer ou corriger",
+        "revalidate": "Revalider les rues",
+        "validate": "Valider les rues",
+        "validateHint": "Valider les rues pour voir en erreur sur la carte chaque rue RQRR ou OSM non combinée.",
+        "exportRqrrReports": "Exporter les signalements RQRR (GeoJSON)",
+        "exportQoReports": "Exporter les signalements OQ (GeoJSON)",
+        "added_one": "{{count}} rue ajoutée (RQRR, PR et OSM)",
+        "added_other": "{{count}} rues ajoutées (RQRR, PR et OSM)",
+        "groups": {
+            "confirmed": "Confirmées et/ou corrigées",
+            "toCorrect": "À confirmer ou corriger",
+            "reportedOrIgnored": "Signalées ou ignorées"
+        },
+        "lists": {
+            "combined": "Rues combinées",
+            "toCheck": "À vérifier: plusieurs parties ou discriminant ambigu",
+            "differences": "Différences RQRR / OSM (géométrie ou discriminant)",
+            "missing": "Absentes d’une source requise",
+            "reported": "Signalées au MTMD",
+            "ignored": "Rues ignorées",
+            "linked": "Rues remplacées ou corrigées"
+        },
+        "actions": {
+            "confirm": "Confirmer",
+            "undo": "Défaire",
+            "ignore": "Ignorer"
+        },
+        "browseSeveralParts": "Parcourir les rues en plusieurs parties ({{count}})",
+        "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire",
+        "qoOnly": "Seulement dans OQ: ignorée automatiquement, sans être enregistrée",
+        "rqrrNotFound": "Rue RQRR introuvable: {{name}}"
+    },
+    "parsedStreetsTable": {
+        "source": "Source",
+        "labels": {
+            "generic": "Générique",
+            "determinant": "Part.",
+            "specific": "Spécifique",
+            "number": "#",
+            "number_suffix": "Suffixe",
+            "orientation": "↗",
+            "discriminator": "Discriminant"
+        },
+        "titles": {
+            "generic": "Générique",
+            "determinant": "Particule (déterminant)",
+            "specific": "Spécifique",
+            "number": "Numéro",
+            "number_suffix": "Suffixe",
+            "orientation": "Orientation",
+            "discriminator": "Discriminant"
+        },
+        "normalized": "Normalisé",
+        "municipality": "Municipalité",
+        "open": "Ouvrir la rue dans la validation des rues",
+        "select": "Sélectionner sur la carte"
+    },
+    "addressPopup": {
+        "labels": {
+            "rqa": {
+                "numero": "Numéro",
+                "unite": "Unité",
+                "odonyme": "Odonyme",
+                "code_postal": "Code postal",
+                "identifiant_unique_adresse": "Identifiant"
+            },
+            "pr": {
+                "adresses": "Adresses",
+                "odonyme": "Odonyme",
+                "section": "Section liée",
+                "distance_m": "Distance (m)",
+                "liaison": "Liaison",
+                "id_provinc": "id_provinc"
+            },
+            "matched": {
+                "sources": "Sources",
+                "rue": "Rue",
+                "unites": "Unités",
+                "code_postal": "Code postal",
+                "distance_rqa_m": "Distance RQA–PR (m)",
+                "osm": "OSM"
+            },
+            "unmatched": {
+                "sources": "Sources",
+                "raison": "Non combinée"
+            },
+            "osm": {
+                "housenumber": "Numéro",
+                "unit": "Unité",
+                "street": "Rue",
+                "postcode": "Code postal",
+                "city": "Ville",
+                "osm_id": "OSM id"
+            }
+        },
+        "titles": {
+            "rqa": "Adresse RQA",
+            "pr": "Unité du rôle foncier",
+            "matched": "Adresse combinée",
+            "unmatched": "Adresse non combinée",
+            "osm": "Adresse OSM"
+        },
+        "propertyRegistry": "Rôle foncier",
+        "noDwellings": "(sans logements)",
+        "yes": "oui",
+        "no": "non"
+    },
+    "reportToMinistry": {
+        "kinds": {
+            "removed": "Tronçon inexistant",
+            "geometry": "Géométrie à corriger (en partie disparu ou mal placé)",
+            "missing": "Tronçon manquant dans le RQRR"
+        },
+        "buttons": {
+            "rqrr": "Signaler ce tronçon au MTMD",
+            "osm": "Signaler au MTMD: tronçon manquant dans le RQRR"
+        },
+        "reported": "Signalé au MTMD: {{kind}}",
+        "remove": "Retirer le signalement",
+        "note": "Note, ex. bout de rue érodé par le littoral",
+        "report": "Signaler"
     },
     "osmDownloadControl": {
         "all": "Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM des municipalités sélectionnées",
         "addresses": "Télécharger (ou retélécharger) les adresses OSM des municipalités sélectionnées, sans les rues ni les bâtiments",
         "bounds": "Télécharger (ou retélécharger) les rues, adresses, bâtiments et lieux (îles, lacs…) OSM visibles sur la carte (en temps réel)"
+    },
+    "municipalityReport": {
+        "markdown": "Exporter en Markdown",
+        "pdfTitle": "Ouvre l’impression du navigateur: choisir « Enregistrer au format PDF »",
+        "pdf": "Exporter en PDF",
+        "preparing": "Préparation du rapport de {{municipality}}…"
+    },
+    "streetList": {
+        "addressCounts": "RQA <rqa/> · PR <prCivic/> + <prNoCivic/> sans no = <prTotal/> · DGEQ <dgeq/> · OSM —",
+        "addressCountsAllSections": "RQA <rqa/> · PR <prCivic/> + <prNoCivic/> sans no = <prTotal/> · DGEQ <dgeq/> (toutes les sections) · OSM —",
+        "counting": "Compte en cours…",
+        "countAddresses": "Compter les adresses",
+        "manual": "Modifiée ou confirmée manuellement"
+    },
+    "sourceRowSummary": {
+        "abbreviations": {
+            "combined": "Combinée",
+            "pr": "PR point",
+            "pr_address": "PR adresse",
+            "rqa": "RQA",
+            "dgeq": "DGEQ",
+            "osm": "OSM"
+        },
+        "ofRqaMatricule": "{{source}} du matricule RQA",
+        "range": "{{start}} à {{end}}"
+    },
+    "osmAddressStatus": {
+        "cityTypo": "addr:city {{city}}: faute, {{corrected}}",
+        "cityInsteadOf": "addr:city {{city}} au lieu de {{expected}}",
+        "missingFlats": "manque addr:flats {{list}}",
+        "missingUnits_one": "manque {{count}} unité dans addr:flats",
+        "missingUnits_other": "manque {{count}} unités dans addr:flats",
+        "missingWithoutUnit": "manque l’adresse sans unité: addr:flats {{list}}",
+        "missingWithoutUnitLong": "manque l’adresse sans unité: « ; » au début de addr:flats",
+        "streetName": "addr:street « {{addrStreet}} » pour l’adresse, « {{street}} » pour la rue la plus proche",
+        "missingTags": "manque {{tags}}",
+        "streetNameToCorrect": "nom de rue à corriger: {{names}}",
+        "postcodeInsteadOf": "addr:postcode {{postcode}} au lieu de {{expected}}",
+        "duplicates": "Plusieurs points OSM avec cette adresse, sans entrée: à corriger ({{ids}})",
+        "streetToValidate": "Rue à valider avant l’adresse",
+        "missingOnEntrance": "Absente: à placer sur une entrée du bâtiment (iD)",
+        "missingAsNode": "Absente: à ajouter comme nœud",
+        "types": {
+            "entrance": "entrée",
+            "node": "nœud",
+            "way": "bâtiment",
+            "relation": "relation"
+        },
+        "accepted": "accepté, rôle foncier à corriger",
+        "forced": "accepté tel quel à la main",
+        "element": "{{type}} {{id}}, à {{distance}} m",
+        "streetNameInOsm": "Nom de rue à corriger dans OSM: {{names}} ({{element}})",
+        "otherSection": "Sur une autre section de la rue, à vérifier ({{element}})",
+        "toComplete": "À compléter ({{element}})",
+        "present": "Présente ({{element}})",
+        "tooFar": "Point OSM trop loin du point de l’adresse: à corriger ou confirmer ({{element}})"
+    },
+    "osmMismatchReasons": {
+        "placeMissing": "Lieu absent de OSM: aucun lieu « {{name}} » (île, lac…) à cet endroit",
+        "placeName": "Nom de lieu différent: RQRR « {{name}} », {{osm}} « {{otherName}} »",
+        "geometry": "Géométrie: {{meters}} m à plus de 20 m de « {{name}} » dans {{other}} (rue trop longue ou mal tracée dans une des sources)",
+        "missing": "Absente de {{other}} à cet endroit",
+        "andOfficialName": " et official_name={{name}}",
+        "fixOfficialName": ". Corriger official_name={{name}}, ou le retirer si name est déjà ce nom",
+        "fixName": ". Corriger name={{name}}{{officialName}}",
+        "fixNameOrKeep": ". Corriger name={{name}}{{officialName}}, ou garder le nom usuel avec official_name={{otherName}}",
+        "differentName": "Nom différent: {{own}} « {{name}} », {{other}} « {{otherName}} »",
+        "addOfficialName": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
+        "copyOfficialName": "Copier official_name"
+    },
+    "streetDifferenceActions": {
+        "choices": {
+            "ignore": "Ignorer la différence (acceptée)",
+            "removed": "Signaler au MTMD: tronçon inexistant",
+            "geometry": "Signaler au MTMD: géométrie à corriger (en partie disparu ou mal placé)",
+            "missing_discriminator": "Signaler au MTMD: discriminant manquant (à donner dans la note)",
+            "qo_discriminator": "Signaler au MTMD: discriminant différent dans Odonymie Québec",
+            "odonym": "Signaler au MTMD: odonyme non standard ou incorrect",
+            "other_street": "Signaler au MTMD: nom de rue incorrect (à donner dans la note)",
+            "missing": "Signaler au MTMD: tronçon manquant dans le RQRR",
+            "osm_fix": "À corriger dans OSM"
+        },
+        "keepOsm": "Conserver dans OSM, ignorer manquant dans le RQRR",
+        "selected": {
+            "rqrr_one": "{{count}} tronçon RQRR sélectionné:",
+            "rqrr_other": "{{count}} tronçons RQRR sélectionnés:",
+            "osm_one": "{{count}} voie OSM sélectionnée:",
+            "osm_other": "{{count}} voies OSM sélectionnées:"
+        },
+        "groupFirst": "choisir « Grouper » au clic droit sur l’un d’eux pour leur appliquer une action.",
+        "appliesToAll": "l’action s’applique à tous.",
+        "whatToDo": "Que faire de cette différence?",
+        "reportSegment": "Signaler ce tronçon?"
+    },
+    "addressDecisionMenu": {
+        "actions": {
+            "ignore": "Ignorer",
+            "postpone": "Reporter (à revalider plus tard: en construction, pas encore dans les données officielles)",
+            "unit": "Mettre dans l'unité",
+            "suffix": "Mettre dans le suffixe",
+            "accept_osm_but_update_pr": "Point OSM correct: point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)",
+            "keep": "Conserver et combiner (absente du RQA, signalée au RQA)",
+            "accept_rqa": "Point RQA correct: point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)",
+            "accept_rqa_street": "Combiner avec l’adresse du RQA au même numéro (nom de rue du rôle foncier à corriger)",
+            "accept_without_pr": "Accepter et combiner, en ignorant le rôle foncier",
+            "accept_out_of_sequence": "Numéro correct malgré ses voisins: combiner",
+            "report": "À signaler au RQA (exporté dans les signalements RQA)",
+            "report_mamh": "Erreur du rôle foncier à signaler au MAMH (exportée dans les signalements MAMH)",
+            "force_osm": "OSM correct tel quel: accepté malgré ses différences (à revalider si l’adresse OSM change)"
+        },
+        "allUnits": "Transposer la prochaine décision à toutes les unités de ce numéro civique",
+        "cancelDecision": "{{title}} (annuler la décision)",
+        "reason": "Raison (optionnelle)",
+        "reportReason": "Raison du signalement (optionnelle)",
+        "reasonOf": "Raison: {{action}}",
+        "saveReason": "Enregistrer la raison"
+    },
+    "splitStreet": {
+        "district": "découpage",
+        "suggestionTitle": "{{source}}: {{name}}, {{distance}} m",
+        "title": "Scinder {{name}}",
+        "discriminator": "Discriminant de la section",
+        "choose": "Choisir un discriminant…",
+        "near": "Près de la section",
+        "formerMunicipalities": "Anciennes municipalités",
+        "otherDiscriminators": "Autres discriminants de la municipalité",
+        "other": "Autre, spécifier…",
+        "placeholder": "Discriminant, ex. Havre-Aubert",
+        "nearSection": "À {{distance}} m de la section",
+        "sameStreet": ": confirmer si c’est la même rue",
+        "qoRecord": "Fiche Odonymie Québec: {{name}}",
+        "none": "aucune",
+        "split": "Scinder",
+        "oneStreet": "Une seule rue",
+        "skip": "Passer"
+    },
+    "addressValidation": {
+        "nodesCopied": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "title": "Adresses de {{municipality}} ({{code}})",
+        "complete": "Aucune adresse à valider dans la municipalité",
+        "nextTitle": "Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue",
+        "next": "Prochaine adresse à valider",
+        "nextInMunicipalityTitle": "Adresses non combinées et sans décision, ou à corriger dans OSM, dans toute la municipalité, peu importe la vue (long pour une grande municipalité)",
+        "nextInMunicipality": "Prochaine dans toute la municipalité",
+        "toValidate": "Adresses à valider dans la municipalité: {{count}}",
+        "exportRqaReports": "Exporter les signalements RQA (GeoJSON)",
+        "exportPrTitle": "Pour le rôle foncier corrigé de la Chaire Mobilité, pas celui du MAMH (points aux centroïdes des terrains)",
+        "exportPr": "Exporter le rôle foncier Chaire Mobilité à corriger",
+        "exportMamhReports": "Exporter les signalements MAMH (GeoJSON)",
+        "copyNodes": "Copier les adresses à ajouter dans OSM",
+        "copyNodesTitle": "Adresses absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD",
+        "loadMunicipalityTitle": "Toutes les adresses de la municipalité, quelle que soit la vue de la carte: long dans une grande municipalité",
+        "loadMunicipality": "Charger toutes les adresses de la municipalité à ajouter dans OSM",
+        "copyMunicipalityNodes": "Copier toutes les adresses à ajouter dans OSM (municipalité)",
+        "copyMunicipalityNodesTitle": "Adresses de toute la municipalité absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD",
+        "copyCorrections": "Copier les corrections d'adresses OSM",
+        "copyCorrectionsTitle": "Code postal, ville et unités manquants des adresses OSM à compléter, à coller dans iD sur les mêmes éléments",
+        "correctionsCopied": "{{count}} corrections copiées; plusieurs codes postaux: {{severalPostcodes}}",
+        "duplicatesInMunicipality": "Doublons OSM à corriger dans la municipalité ({{count}})",
+        "duplicatesInView": "Doublons OSM à corriger dans la vue ({{count}})",
+        "zoomIn": "Zoomer davantage pour voir les adresses.",
+        "lists": {
+            "unmatched": "Non combinées dans la vue ({{count}})",
+            "ignore": "Ignorées dans la vue ({{count}})",
+            "postpone": "Reportées dans la vue ({{count}})",
+            "report": "Signalées dans la vue ({{count}})"
+        }
+    },
+    "matchedAddressAttributes": {
+        "missingFlats": "addr:flats manquants dans OSM",
+        "osmMenu": "L’adresse OSM du {{label}} est-elle la bonne?",
+        "samePoint": "Au même point:",
+        "notCombined": "(non combinée)",
+        "sameBuilding": "Aussi l’adresse d’autres unités du rôle foncier dans le même bâtiment: {{units}}",
+        "combinedAddresses": "Adresses combinées ({{count}})",
+        "rqaPrDistance": "Distance RQA–PR: {{distance}} m",
+        "moved": "Point déplacé à la main sur la porte.",
+        "onRqaPoint": "Point du RQA, pas sur la porte.",
+        "dragMarker": "Glisser le marqueur de la carte pour placer l’adresse sur sa porte.",
+        "notReferenceRegistry": "Le rôle foncier lu n’est pas celui de référence: le point déplacé est enregistré ici seulement, à appliquer avec le SQL du rôle foncier Chaire Mobilité.",
+        "osmToCheck": "Adresse OSM à {{distance}} m du point RQA, non déplacé sur la porte: à vérifier",
+        "saveOsmPoint": "Point OSM correct: l’enregistrer comme point de l’adresse",
+        "rqaOtherLot": "Point RQA plus près d’une autre rue (point PR sur sa rue): à signaler au RQA",
+        "kept": "Conservée à la main: absente du RQA, signalée au RQA",
+        "keptTitle": "Adresse conservée",
+        "osmStatus": "OSM: {{status}}",
+        "openToMove": "Ouvrir cette adresse, pour déplacer son point",
+        "unitWithOwnPoint": "unité avec son propre point, non comparée à OSM et jamais copiée vers OSM",
+        "withoutPr": "Combinée sans le rôle foncier",
+        "combinedError": "Adresse combinée: une erreur?",
+        "prUnitsMissing": "Unités PR absentes du RQA: {{units}}",
+        "reportUnits": "Signaler les unités absentes au RQA?",
+        "rqaStreet": "Combinée avec l’adresse du RQA d’un autre nom de rue",
+        "outOfSequence": "Le numéro est-il le bon?",
+        "rqaPoint": "Le point RQA est-il le bon?",
+        "unmatched": "Non combinée: {{reason}}",
+        "suggestedStreet": "Rue probable: {{street}}",
+        "rqaCandidate": "Adresse du RQA au même numéro à {{distance}} m: {{address}}",
+        "prUnitRange": "Plage d'unités PR: {{units}}",
+        "missingInRqa": "(absentes du RQA: {{units}})",
+        "decisionReason": "(raison: {{reason}})",
+        "whatToDo": "Que faire de cette adresse?",
+        "original": "original:",
+        "rqaSuffix": "Suffixe RQA « {{suffix}} »: que faire?",
+        "rqaError": "Adresse RQA: une erreur?"
+    },
+    "replacedOsmText": {
+        "streets_one": "{{count}} rue",
+        "streets_other": "{{count}} rues",
+        "addresses_one": "{{count}} adresse",
+        "addresses_other": "{{count}} adresses",
+        "buildings_one": "{{count}} bâtiment",
+        "buildings_other": "{{count}} bâtiments"
+    },
+    "streetChoiceMenu": {
+        "noName": "(sans nom)"
+    },
+    "streetSearch": {
+        "label": "Rue",
+        "placeholder": "Nom complet ou partiel"
+    },
+    "osmStreetAttributes": {
+        "onOsm": "{{id}} sur openstreetmap.org",
+        "attributes": "Attributs de la rue OSM"
     }
 }

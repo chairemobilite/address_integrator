@@ -1,33 +1,17 @@
+import i18n from '../i18n.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
 
-/** Why a property registry address is not combined (see `Unmatched` in the api-server) */
-export const UNMATCHED_REASONS: Record<string, string> = {
-    doubtful: 'Section douteuse',
-    not_simple: 'Suffixe, unité ou plage',
-    not_in_rqa: 'Absente du RQA',
-    rqa_of_other_unit:
-        'Absente du RQA : son adresse RQA est celle d’une autre unité du rôle (matricule)',
-    invalid_suffix: 'Suffixe RQA à valider',
-    range: 'Plage PR : numéros absents du RQA',
-    not_in_pr: 'Absente du rôle foncier (RQA seulement)',
-    pr_on_other_street: 'Point PR plus près d’une autre rue (point RQA sur sa rue)',
-    civic_out_of_sequence: 'Numéro hors séquence sur sa rue (nom de rue PR douteux)',
-    ignored: 'Combinée automatiquement, ignorée à la main',
-};
+/**
+ * Why a property registry address is not combined
+ * @param reason Code of the reason (see `Unmatched` in the api-server)
+ * @returns Its text, the code itself when unknown
+ */
+export const unmatchedReasonText = (reason: string): string =>
+    i18n.t(`unmatchedReasons.reasons.${reason}`, { defaultValue: reason });
 
 /** Why a RQA address without property registry address is ignored without a saved decision (`ignoree_auto`, see
  * `is_ignored_automatically` in the api-server) */
-export const AUTO_IGNORED_REASON =
-    'Terrain vague (TEVA) sans adresse du rôle foncier ni d’OSM : ignorée automatiquement, sans être enregistrée';
-
-/** Names of the sources of an ignored address which can change (`SOURCES` of `matched_addresses/ignored.rs` in the
- * api-server) */
-const CHANGED_SOURCE_LABELS: Record<string, string> = {
-    pr: 'rôle foncier',
-    rqa: 'RQA',
-    dgeq: 'DGEQ',
-    osm: 'OSM',
-};
+export const autoIgnoredReasonText = (): string => i18n.t('unmatchedReasons.autoIgnored');
 
 /**
  * Why an address is to validate again (`a_revalider`): ignored, with the sources which changed since
@@ -37,10 +21,15 @@ const CHANGED_SOURCE_LABELS: Record<string, string> = {
  */
 export const revalidationText = (changedSources: string[] | null | undefined): string =>
     changedSources
-        ? `Ignorée, à revalider : ${changedSources
-              .map((source) => CHANGED_SOURCE_LABELS[source] ?? source)
-              .join(', ')} modifié depuis`
-        : 'Reportée, à revalider : la source a changé depuis';
+        ? i18n.t('unmatchedReasons.ignoredToRevalidate', {
+              // Names of the sources which can change (`SOURCES` of `matched_addresses/ignored.rs` in the api-server)
+              sources: changedSources
+                  .map((source) =>
+                      i18n.t(`unmatchedReasons.changedSources.${source}`, { defaultValue: source })
+                  )
+                  .join(', '),
+          })
+        : i18n.t('unmatchedReasons.postponedToRevalidate');
 
 /**
  * Decision taken by hand on an address not combined, which is then no longer to validate: its saved decision, else

@@ -1,5 +1,6 @@
 import React, { JSX } from 'react';
 import type { Feature, FeatureCollection, Point } from 'geojson';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
@@ -12,10 +13,10 @@ import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
 import { OSM_STATUSES_TO_CORRECT } from './osmAddressStatus.js';
 import {
-    AUTO_IGNORED_REASON,
-    UNMATCHED_REASONS,
+    autoIgnoredReasonText,
     revalidationText,
     unmatchedDecision,
+    unmatchedReasonText,
 } from './unmatchedReasons.js';
 import type { AddressAction } from './AddressDecisionMenu.js';
 
@@ -41,13 +42,8 @@ type Props = {
 type ToValidate = { count: number; first: Feature<Point> | null };
 
 /** Lists of the addresses not combined: without decision, then ignored, postponed and only reported (shown when not
- * empty) */
-const LISTS: { decision: AddressAction | null; title: string }[] = [
-    { decision: null, title: 'Non combinées' },
-    { decision: 'ignore', title: 'Ignorées' },
-    { decision: 'postpone', title: 'Reportées' },
-    { decision: 'report', title: 'Signalées' },
-];
+ * empty); their titles are the `addressValidation.lists` translations, `unmatched` for the one without decision */
+const LISTS: (AddressAction | null)[] = [null, 'ignore', 'postpone', 'report'];
 
 /** Point addresses of the municipality not combined with this decision taken by hand (see `unmatchedDecision`, none
  * when null), by street and civic number */
@@ -117,6 +113,7 @@ const AddressValidation = ({
     addressesVersion,
     onError,
 }: Props): JSX.Element => {
+    const { t } = useTranslation();
     // Number of addresses to validate in the whole municipality, with the version of the addresses it was asked
     // on: out of date after a decision
     const [checked, setChecked] = React.useState<{ version: number; count: number }>();
@@ -152,18 +149,19 @@ const AddressValidation = ({
         const { nodes, skipped } = osmNodesToAdd(toCopy);
         return {
             geojson: nodes,
-            message:
-                `${nodes.features.length} adresses copiées ; sans code postal : ${skipped.sans_code_postal}, ` +
-                `plusieurs codes postaux : ${skipped.plusieurs_codes_postaux}, ` +
-                `sur plusieurs points : ${skipped.plusieurs_points}, ` +
-                `liste de numéros de plus de 255 caractères, à ajouter à la main : ${skipped.liste_trop_longue}`,
+            message: t('addressValidation.nodesCopied', {
+                count: nodes.features.length,
+                noPostcode: skipped.sans_code_postal,
+                severalPostcodes: skipped.plusieurs_codes_postaux,
+                severalPoints: skipped.plusieurs_points,
+                listTooLong: skipped.liste_trop_longue,
+            }),
         };
     };
     const lists = React.useMemo(
         () =>
-            LISTS.map(({ decision, title }) => ({
+            LISTS.map((decision) => ({
                 decision,
-                title,
                 features: unmatchedAddresses(addresses, municipalityCode, decision),
             })),
         [addresses, municipalityCode]
@@ -258,14 +256,14 @@ const AddressValidation = ({
         );
         if (decided) {
             // Compact, as the streets of a `StreetList`: its reason below the address
-            const note = ignoree_auto ? AUTO_IGNORED_REASON : raison_decision;
+            const note = ignoree_auto ? autoIgnoredReasonText() : raison_decision;
             return (
                 <li key={key}>
                     {locate}
                     {/* A decided address is not on the map: opened in the side panel to change its decision or
                         its reports */}
                     <button type="button" className="street-action" onClick={() => onOpen(feature)}>
-                        Ouvrir
+                        {t('common.open')}
                     </button>
                     {/* Nothing is saved for an address ignored automatically: nothing to cancel */}
                     {!ignoree_auto && (
@@ -274,7 +272,7 @@ const AddressValidation = ({
                             className="street-action"
                             onClick={() => undo(feature)}
                         >
-                            Annuler
+                            {t('common.cancel')}
                         </button>
                     )}
                     {note && <small className="street-note">{note}</small>}
@@ -285,7 +283,7 @@ const AddressValidation = ({
             <li key={key}>
                 {locate}{' '}
                 <small>
-                    {UNMATCHED_REASONS[raison] ?? raison}
+                    {unmatchedReasonText(raison)}
                     {/* A postponed or ignored address whose source changed since is listed again, with the reason
                         of the decision */}
                     {a_revalider &&
@@ -298,11 +296,14 @@ const AddressValidation = ({
     return (
         <section className="address-validation">
             <h2>
-                Adresses de {municipalityName} ({municipalityCode})
+                {t('addressValidation.title', {
+                    municipality: municipalityName,
+                    code: municipalityCode,
+                })}
                 {toValidateCount === 0 && (
                     <span
                         className="combined-street-confirmed"
-                        title="Aucune adresse à valider dans la municipalité"
+                        title={t('addressValidation.complete')}
                     >
                         {' ✓'}
                     </span>
@@ -313,10 +314,10 @@ const AddressValidation = ({
                 size="s"
                 variant="brand"
                 disabled={!toValidateInView.length && !toValidate.length}
-                title="Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue"
+                title={t('addressValidation.nextTitle')}
                 onClick={openNext}
             >
-                Prochaine adresse à valider
+                {t('addressValidation.next')}
             </WaButton>
             {/* The same addresses in the whole municipality, whatever the view: all its addresses are matched, which
                 is long in a large one */}
@@ -324,13 +325,13 @@ const AddressValidation = ({
                 size="s"
                 appearance="outlined"
                 loading={checking}
-                title="Adresses non combinées et sans décision, ou à corriger dans OSM, dans toute la municipalité, peu importe la vue (long pour une grande municipalité)"
+                title={t('addressValidation.nextInMunicipalityTitle')}
                 onClick={checkMunicipality}
             >
-                Prochaine dans toute la municipalité
+                {t('addressValidation.nextInMunicipality')}
             </WaButton>
             {!!toValidateCount && (
-                <p>Adresses à valider dans la municipalité : {toValidateCount}</p>
+                <p>{t('addressValidation.toValidate', { count: toValidateCount })}</p>
             )}
             {/* Found automatically: the RQA numeric civic suffixes, which are units, and the invalid ones */}
             <WaButton
@@ -344,14 +345,14 @@ const AddressValidation = ({
                     ).catch((e: Error) => onError(e.message))
                 }
             >
-                Exporter les signalements RQA (GeoJSON)
+                {t('addressValidation.exportRqaReports')}
             </WaButton>
             {/* Points of the property registry units whose OSM address is accepted, for the corrected property
                 registry of the Chaire Mobilité, not the MAMH one whose points are at the centroid of the lot */}
             <WaButton
                 size="s"
                 appearance="outlined"
-                title="Pour le rôle foncier corrigé de la Chaire Mobilité, pas celui du MAMH (points aux centroïdes des terrains)"
+                title={t('addressValidation.exportPrTitle')}
                 onClick={() =>
                     downloadGeojson(
                         'addresses.prReportsGeojson',
@@ -360,7 +361,7 @@ const AddressValidation = ({
                     ).catch((e: Error) => onError(e.message))
                 }
             >
-                Exporter le rôle foncier Chaire Mobilité à corriger
+                {t('addressValidation.exportPr')}
             </WaButton>
             <PrReportsSqlDialog municipalityCode={municipalityCode} onError={onError} />
             {/* Errors of the property registry addresses reported by hand, for the MAMH which produces it */}
@@ -375,42 +376,45 @@ const AddressValidation = ({
                     ).catch((e: Error) => onError(e.message))
                 }
             >
-                Exporter les signalements MAMH (GeoJSON)
+                {t('addressValidation.exportMamhReports')}
             </WaButton>
             <CopyGeojsonButton
                 addresses={municipalityAddresses}
-                label="Copier les adresses à ajouter dans OSM"
-                title="Adresses absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD"
+                label={t('addressValidation.copyNodes')}
+                title={t('addressValidation.copyNodesTitle')}
                 build={nodesToCopy}
                 onError={onError}
             />
             <WaButton
                 size="s"
                 appearance="outlined"
-                title="Toutes les adresses de la municipalité, quelle que soit la vue de la carte : long dans une grande municipalité"
+                title={t('addressValidation.loadMunicipalityTitle')}
                 loading={loading}
                 onClick={loadMunicipality}
             >
-                Charger toutes les adresses de la municipalité à ajouter dans OSM
+                {t('addressValidation.loadMunicipality')}
             </WaButton>
             {loaded?.version === addressesVersion && (
                 <CopyGeojsonButton
                     addresses={loaded.addresses}
-                    label="Copier toutes les adresses à ajouter dans OSM (municipalité)"
-                    title="Adresses de toute la municipalité absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD"
+                    label={t('addressValidation.copyMunicipalityNodes')}
+                    title={t('addressValidation.copyMunicipalityNodesTitle')}
                     build={nodesToCopy}
                     onError={onError}
                 />
             )}
             <CopyGeojsonButton
                 addresses={municipalityAddresses}
-                label="Copier les corrections d'adresses OSM"
-                title="Code postal, ville et unités manquants des adresses OSM à compléter, à coller dans iD sur les mêmes éléments"
+                label={t('addressValidation.copyCorrections')}
+                title={t('addressValidation.copyCorrectionsTitle')}
                 build={(view) => {
                     const { corrections, skipped } = osmTagCorrections(view);
                     return {
                         geojson: corrections,
-                        message: `${corrections.features.length} corrections copiées ; plusieurs codes postaux : ${skipped}`,
+                        message: t('addressValidation.correctionsCopied', {
+                            count: corrections.features.length,
+                            severalPostcodes: skipped,
+                        }),
                     };
                 }}
                 onError={onError}
@@ -418,8 +422,12 @@ const AddressValidation = ({
             {osmDuplicates.length > 0 && (
                 <>
                     <h3>
-                        Doublons OSM à corriger dans{' '}
-                        {municipalityLoaded ? 'la municipalité' : 'la vue'} ({osmDuplicates.length})
+                        {t(
+                            municipalityLoaded
+                                ? 'addressValidation.duplicatesInMunicipality'
+                                : 'addressValidation.duplicatesInView',
+                            { count: osmDuplicates.length }
+                        )}
                     </h3>
                     <ul className="search-results decided-addresses">
                         {osmDuplicates.map((feature) => {
@@ -449,17 +457,19 @@ const AddressValidation = ({
                 </>
             )}
             {addresses === undefined ? (
-                <p>Zoomer davantage pour voir les adresses.</p>
+                <p>{t('addressValidation.zoomIn')}</p>
             ) : (
                 <>
                     {lists
                         .filter(
                             ({ decision, features }) => decision === null || features.length > 0
                         )
-                        .map(({ decision, title, features }) => (
-                            <React.Fragment key={title}>
+                        .map(({ decision, features }) => (
+                            <React.Fragment key={decision ?? 'unmatched'}>
                                 <h3>
-                                    {title} dans la vue ({features.length})
+                                    {t(`addressValidation.lists.${decision ?? 'unmatched'}`, {
+                                        count: features.length,
+                                    })}
                                 </h3>
                                 <ul
                                     className={

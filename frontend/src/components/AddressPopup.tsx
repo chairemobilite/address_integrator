@@ -1,7 +1,9 @@
 import React from 'react';
 import { Popup } from 'react-map-gl/maplibre';
+import { useTranslation } from 'react-i18next';
 
-import { UNMATCHED_REASONS } from './unmatchedReasons.js';
+import i18n from '../i18n.js';
+import { unmatchedReasonText } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 
 /** Clicked or hovered address point: its source and its GeoJSON properties */
@@ -13,67 +15,35 @@ export type ClickedAddress = {
     properties: Record<string, unknown>;
 };
 
-/** Labels of the properties shown, in this order (see the `get_street_addresses_geojson` functions) */
-const LABELS: Record<ClickedAddress['source'], Record<string, string>> = {
-    rqa: {
-        numero: 'Numéro',
-        unite: 'Unité',
-        odonyme: 'Odonyme',
-        code_postal: 'Code postal',
-        identifiant_unique_adresse: 'Identifiant',
-    },
-    pr: {
-        adresses: 'Adresses',
-        odonyme: 'Odonyme',
-        section: 'Section liée',
-        distance_m: 'Distance (m)',
-        liaison: 'Liaison',
-        id_provinc: 'id_provinc',
-    },
-    matched: {
-        sources: 'Sources',
-        rue: 'Rue',
-        unites: 'Unités',
-        code_postal: 'Code postal',
-        distance_rqa_m: 'Distance RQA–PR (m)',
-        osm: 'OSM',
-    },
-    unmatched: {
-        sources: 'Sources',
-        raison: 'Non combinée',
-    },
-    osm: {
-        housenumber: 'Numéro',
-        unit: 'Unité',
-        street: 'Rue',
-        postcode: 'Code postal',
-        city: 'Ville',
-        osm_id: 'OSM id',
-    },
-};
-
-const TITLES: Record<ClickedAddress['source'], string> = {
-    rqa: 'Adresse RQA',
-    pr: 'Unité du rôle foncier',
-    matched: 'Adresse combinée',
-    unmatched: 'Adresse non combinée',
-    osm: 'Adresse OSM',
+/**
+ * Properties shown, in this order (see the `get_street_addresses_geojson` functions), whose labels are the
+ * `addressPopup.labels` translations
+ */
+const PROPERTIES: Record<ClickedAddress['source'], string[]> = {
+    rqa: ['numero', 'unite', 'odonyme', 'code_postal', 'identifiant_unique_adresse'],
+    pr: ['adresses', 'odonyme', 'section', 'distance_m', 'liaison', 'id_provinc'],
+    matched: ['sources', 'rue', 'unites', 'code_postal', 'distance_rqa_m', 'osm'],
+    unmatched: ['sources', 'raison'],
+    osm: ['housenumber', 'unit', 'street', 'postcode', 'city', 'osm_id'],
 };
 
 /** Sources having the civic number on the street of an address combined or not */
 const addressSources = (properties: Record<string, unknown>, combined: boolean): string =>
     [
         // A RQA address without property registry address has no unit
-        properties.id_provinc ? 'Rôle foncier' : undefined,
+        properties.id_provinc ? i18n.t('addressPopup.propertyRegistry') : undefined,
         combined || properties.odonyme_rqa ? 'RQA' : undefined,
         properties.dgeq ? 'DGEQ' : undefined,
     ]
         .filter((source) => source !== undefined)
-        .join(', ') + (combined && !properties.logements ? ' (sans logements)' : '');
+        .join(', ') +
+    (combined && !properties.logements ? ` ${i18n.t('addressPopup.noDwellings')}` : '');
 
-/** Value of a property, `oui`/`non` for a boolean */
+/** Value of a property, yes or no for a boolean */
 const formatValue = (value: unknown): string =>
-    typeof value === 'boolean' ? (value ? 'oui' : 'non') : String(value);
+    typeof value === 'boolean'
+        ? i18n.t(value ? 'addressPopup.yes' : 'addressPopup.no')
+        : String(value);
 
 /**
  * Popup of the properties of a clicked RQA address or property registry unit, or of a hovered matched address,
@@ -88,6 +58,7 @@ const AddressPopup = ({
     address: ClickedAddress;
     onClose?: () => void;
 }): React.JSX.Element => {
+    const { t } = useTranslation();
     const matched: Record<string, unknown> = {
         ...address.properties,
         sources: addressSources(address.properties, true),
@@ -100,7 +71,7 @@ const AddressPopup = ({
               ? {
                     ...address.properties,
                     sources: addressSources(address.properties, false),
-                    raison: UNMATCHED_REASONS[String(address.properties.raison)],
+                    raison: unmatchedReasonText(String(address.properties.raison)),
                 }
               : address.properties;
     return (
@@ -117,15 +88,15 @@ const AddressPopup = ({
             <strong>
                 {address.source === 'matched' || address.source === 'unmatched'
                     ? `${properties.etiquette ?? properties.numero} ${properties.rue ?? properties.odonyme}`
-                    : TITLES[address.source]}
+                    : t(`addressPopup.titles.${address.source}`)}
             </strong>
             <table>
                 <tbody>
-                    {Object.entries(LABELS[address.source])
-                        .filter(([key]) => properties[key] != null && properties[key] !== '')
-                        .map(([key, label]) => (
+                    {PROPERTIES[address.source]
+                        .filter((key) => properties[key] != null && properties[key] !== '')
+                        .map((key) => (
                             <tr key={key}>
-                                <th>{label}</th>
+                                <th>{t(`addressPopup.labels.${address.source}.${key}`)}</th>
                                 <td>{formatValue(properties[key])}</td>
                             </tr>
                         ))}

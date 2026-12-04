@@ -1,5 +1,6 @@
 import React, { JSX } from 'react';
 import type { FeatureCollection, Point } from 'geojson';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDialog from '@awesome.me/webawesome/dist/react/dialog/index.js';
 
@@ -21,6 +22,7 @@ const PrReportsSqlDialog = ({
     municipalityCode: number;
     onError: (message: string) => void;
 }): JSX.Element => {
+    const { t } = useTranslation();
     // SQL update shown in the dialog, closed when undefined
     const [sql, setSql] = React.useState<string>();
     const [copied, setCopied] = React.useState(false);
@@ -41,21 +43,21 @@ const PrReportsSqlDialog = ({
             <WaButton
                 size="s"
                 appearance="outlined"
-                title="Requête UPDATE unique du rôle foncier corrigé de la Chaire Mobilité (pas celui du MAMH)"
+                title={t('prReportsSqlDialog.buttonTitle')}
                 onClick={open}
             >
-                SQL du rôle foncier Chaire Mobilité
+                {t('prReportsSqlDialog.button')}
             </WaButton>
             <WaDialog
                 className="sql-dialog"
-                label="Mise à jour du rôle foncier Chaire Mobilité"
+                label={t('prReportsSqlDialog.label')}
                 open={sql !== undefined}
                 onWaAfterHide={() => setSql(undefined)}
             >
                 <pre className="sql-update">{sql}</pre>
-                {copied && <p>Requête copiée.</p>}
+                {copied && <p>{t('prReportsSqlDialog.copied')}</p>}
                 <WaButton slot="footer" size="s" onClick={copy}>
-                    Copier
+                    {t('common.copy')}
                 </WaButton>
                 <WaButton
                     slot="footer"
@@ -68,7 +70,7 @@ const PrReportsSqlDialog = ({
                         )
                     }
                 >
-                    Télécharger (.sql)
+                    {t('prReportsSqlDialog.download')}
                 </WaButton>
                 <WaButton
                     slot="footer"
@@ -76,7 +78,7 @@ const PrReportsSqlDialog = ({
                     appearance="plain"
                     onClick={() => setSql(undefined)}
                 >
-                    Fermer
+                    {t('common.close')}
                 </WaButton>
             </WaDialog>
         </>

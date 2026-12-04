@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 import AttributesTable from './AttributesTable.js';
@@ -20,6 +21,7 @@ type Props = {
 
 /** Colored names of an OSM street, always visible, above a collapsible table of all its attributes */
 const OsmStreetAttributes: React.FC<Props> = ({ streetId, onError }) => {
+    const { t } = useTranslation();
     const [street, setStreet] = React.useState<OsmStreet>();
 
     React.useEffect(() => {
@@ -47,12 +49,12 @@ const OsmStreetAttributes: React.FC<Props> = ({ streetId, onError }) => {
                         target="_blank"
                         rel="noreferrer"
                     >
-                        {osmId} sur openstreetmap.org
+                        {t('osmStreetAttributes.onOsm', { id: osmId })}
                     </a>
                 </p>
             )}
             <AttributesTable
-                summary="Attributs de la rue OSM"
+                summary={t('osmStreetAttributes.attributes')}
                 attributes={street?.attributes ?? []}
             />
         </>

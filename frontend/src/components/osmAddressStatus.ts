@@ -1,6 +1,8 @@
 import { ADDRESS_COLORS } from './addressColors.js';
 import { MAX_TAG_LENGTH, tagValueLists, unitListElements } from './osmNodesToAdd.js';
 
+import i18n from '../i18n.js';
+
 /** OSM status of a combined address (see `get_matched_addresses_geojson` in matched_addresses/mod.rs) */
 export type OsmAddressStatus = {
     /**
@@ -107,13 +109,6 @@ export const PRESENT_FILL_OPACITY = 0.2;
 /** Outline width in pixels of the points already in OSM on the point, wider than the others to show the confirmation */
 export const PRESENT_STROKE_WIDTH = 3;
 
-/** OSM element types, as shown */
-const OSM_TYPES: Record<string, string> = {
-    node: 'nœud',
-    way: 'bâtiment',
-    relation: 'relation',
-};
-
 /**
  * Text of the `addr:city` of the OSM address when it is not an accepted name
  * @param ville `addr:city` of the combined address in OSM
@@ -130,8 +125,8 @@ const cityText = (
         return undefined;
     }
     return osm_ville_corrigee
-        ? `addr:city ${osm_ville} : faute, ${osm_ville_corrigee}`
-        : `addr:city ${osm_ville} au lieu de ${ville}`;
+        ? i18n.t('osmAddressStatus.cityTypo', { city: osm_ville, corrected: osm_ville_corrigee })
+        : i18n.t('osmAddressStatus.cityInsteadOf', { city: osm_ville, expected: ville });
 };
 
 /**
@@ -153,8 +148,8 @@ const missingUnitsText = ({
         return undefined;
     }
     return lists.length === 1
-        ? `manque addr:flats ${lists[0]}`
-        : `manque ${units.length} unités dans addr:flats`;
+        ? i18n.t('osmAddressStatus.missingFlats', { list: lists[0] })
+        : i18n.t('osmAddressStatus.missingUnits', { count: units.length });
 };
 
 /**
@@ -168,8 +163,8 @@ const missingAddressWithoutUnitText = (list: string | null | undefined): string 
         return undefined;
     }
     return list.length <= MAX_TAG_LENGTH
-        ? `manque l’adresse sans unité : addr:flats ${list}`
-        : 'manque l’adresse sans unité : « ; » au début de addr:flats';
+        ? i18n.t('osmAddressStatus.missingWithoutUnit', { list })
+        : i18n.t('osmAddressStatus.missingWithoutUnitLong');
 };
 
 /**
@@ -179,7 +174,7 @@ const missingAddressWithoutUnitText = (list: string | null | undefined): string 
  * @returns The text
  */
 const streetNameText = ({ addr_street, rue }: { addr_street: string; rue: string }): string =>
-    `addr:street « ${addr_street} » pour l’adresse, « ${rue} » pour la rue la plus proche`;
+    i18n.t('osmAddressStatus.streetName', { addrStreet: addr_street, street: rue });
 
 /**
  * Text of the differences of the address tags of the OSM address with the combined address
@@ -196,17 +191,26 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
         osm_ville_corrigee,
     } = status;
     return [
-        osm_tags_manquants?.length ? `manque ${osm_tags_manquants.join(', ')}` : undefined,
+        osm_tags_manquants?.length
+            ? i18n.t('osmAddressStatus.missingTags', { tags: osm_tags_manquants.join(', ') })
+            : undefined,
         missingUnitsText(status),
         missingAddressWithoutUnitText(status.osm_unites_avec_sans_unite),
         status.osm_nom_rue_different
-            ? `nom de rue à corriger : ${streetNameText(status.osm_nom_rue_different)}`
+            ? i18n.t('osmAddressStatus.streetNameToCorrect', {
+                  names: streetNameText(status.osm_nom_rue_different),
+              })
             : undefined,
-        osm_code_postal ? `addr:postcode ${osm_code_postal} au lieu de ${code_postal}` : undefined,
+        osm_code_postal
+            ? i18n.t('osmAddressStatus.postcodeInsteadOf', {
+                  postcode: osm_code_postal,
+                  expected: code_postal,
+              })
+            : undefined,
         cityText(ville, osm_ville, osm_ville_corrigee),
     ]
         .filter(Boolean)
-        .join(' ; ');
+        .join('; ');
 };
 
 /**
@@ -217,40 +221,50 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
 export const osmStatusText = (status: OsmAddressStatus): string | undefined => {
     const { osm, osm_id, osm_type, osm_entree, distance_osm_m, osm_doublons, ajout_osm } = status;
     if (osm === 'doublon_osm') {
-        return `Plusieurs points OSM avec cette adresse, sans entrée : à corriger (${osm_doublons?.join(', ')})`;
+        return i18n.t('osmAddressStatus.duplicates', { ids: osm_doublons?.join(', ') });
     }
     if (osm === 'rue_a_valider') {
-        return 'Rue à valider avant l’adresse';
+        return i18n.t('osmAddressStatus.streetToValidate');
     }
     if (osm === 'absente') {
         return ajout_osm === 'porte'
-            ? 'Absente : à placer sur une entrée du bâtiment (iD)'
-            : 'Absente : à ajouter comme nœud';
+            ? i18n.t('osmAddressStatus.missingOnEntrance')
+            : i18n.t('osmAddressStatus.missingAsNode');
     }
     if (osm === undefined) {
         return undefined;
     }
-    const type = osm_entree ? 'entrée' : (OSM_TYPES[osm_type ?? ''] ?? osm_type);
+    // OSM element type, as shown
+    const type = osm_entree
+        ? i18n.t('osmAddressStatus.types.entrance')
+        : i18n.t(`osmAddressStatus.types.${osm_type}`, { defaultValue: osm_type });
     const differences = tagDifferencesText(status);
     const accepted =
         status.osm_accepte && status.osm_accepte === osm_id
-            ? ' ; accepté, rôle foncier à corriger'
+            ? `; ${i18n.t('osmAddressStatus.accepted')}`
             : '';
-    const forced = status.osm_force ? ' ; accepté tel quel à la main' : '';
+    const forced = status.osm_force ? `; ${i18n.t('osmAddressStatus.forced')}` : '';
     const street = status.osm_nom_rue_different;
     // Its street is then the one with exactly its `addr:street`, farther: not really on another section
     if (street && osm === 'autre_section') {
-        return `Nom de rue à corriger dans OSM : ${streetNameText(street)} (${type} ${osm_id}, à ${distance_osm_m} m)`;
+        return i18n.t('osmAddressStatus.streetNameInOsm', {
+            names: streetNameText(street),
+            element: i18n.t('osmAddressStatus.element', {
+                type,
+                id: osm_id,
+                distance: distance_osm_m,
+            }),
+        });
     }
-    const element = `${type} ${osm_id}, à ${distance_osm_m} m${accepted}${forced}${differences ? ` ; ${differences}` : ''}`;
+    const element = `${i18n.t('osmAddressStatus.element', { type, id: osm_id, distance: distance_osm_m })}${accepted}${forced}${differences ? `; ${differences}` : ''}`;
     if (osm === 'autre_section') {
-        return `Sur une autre section de la rue, à vérifier (${element})`;
+        return i18n.t('osmAddressStatus.otherSection', { element });
     }
     if (osm === 'a_completer') {
-        return `À compléter (${element})`;
+        return i18n.t('osmAddressStatus.toComplete', { element });
     }
     // To correct: only its point differs, farther from the point of the address than the tolerance
     return osm === 'presente'
-        ? `Présente (${element})`
-        : `Point OSM trop loin du point de l’adresse : à corriger ou confirmer (${element})`;
+        ? i18n.t('osmAddressStatus.present', { element })
+        : i18n.t('osmAddressStatus.tooFar', { element });
 };

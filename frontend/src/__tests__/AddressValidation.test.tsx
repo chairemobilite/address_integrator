@@ -69,7 +69,7 @@ describe('AddressValidation: check of the whole municipality', () => {
         render(validation(0));
         fireEvent.click(screen.getByText(CHECK_BUTTON));
         const count = await screen.findByText(COUNT_LABEL);
-        expect(count.textContent).toEqual('Adresses à valider dans la municipalité : 2');
+        expect(count.textContent).toEqual('Adresses à valider dans la municipalité: 2');
         expect(screen.queryByTitle(CHECK_MARK_TITLE)).toBeNull();
         expect(onOpen.mock.calls).toEqual([[firstToValidate]]);
     });

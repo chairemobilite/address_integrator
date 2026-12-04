@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 import SearchBox from './SearchBox.js';
@@ -20,6 +21,7 @@ type Props = {
 
 /** Search box for the RQRR street names of the municipalities by full or partial name */
 const StreetSearch: React.FC<Props> = ({ municipalityCodes, onSelect }) => {
+    const { t } = useTranslation();
     // Stable dependency: the array itself is new at each render of the parent
     const codesKey = municipalityCodes.join(',');
     const search = React.useCallback(
@@ -29,8 +31,8 @@ const StreetSearch: React.FC<Props> = ({ municipalityCodes, onSelect }) => {
     );
     return (
         <SearchBox
-            label="Rue"
-            placeholder="Nom complet ou partiel"
+            label={t('streetSearch.label')}
+            placeholder={t('streetSearch.placeholder')}
             search={search}
             resultKey={(street) => `${street.name} ${street.municipality_code}`}
             renderResult={(street) => (

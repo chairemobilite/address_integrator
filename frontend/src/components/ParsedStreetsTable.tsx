@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaIcon from '@awesome.me/webawesome/dist/react/icon/index.js';
 
@@ -19,17 +20,18 @@ export type ParsedStreet = {
 type ComponentKey = Exclude<keyof ParsedStreet, 'original' | 'normalized'>;
 
 /**
- * Components in display order, with their short French label and their full name in its title. Same order and colors (see `.street-component-*`
- * in styles.css) as `display_street_components` in the CLI
+ * Components in display order: their short label and their full name in its title are the `parsedStreetsTable.labels`
+ * and `parsedStreetsTable.titles` translations. Same order and colors (see `.street-component-*` in styles.css) as
+ * `display_street_components` in the CLI
  */
-const COMPONENTS: { key: ComponentKey; label: string; title?: string }[] = [
-    { key: 'generic', label: 'Générique' },
-    { key: 'determinant', label: 'Part.', title: 'Particule (déterminant)' },
-    { key: 'specific', label: 'Spécifique' },
-    { key: 'number', label: '#', title: 'Numéro' },
-    { key: 'number_suffix', label: 'Suffixe' },
-    { key: 'orientation', label: '↗', title: 'Orientation' },
-    { key: 'discriminator', label: 'Discriminant' },
+const COMPONENTS: ComponentKey[] = [
+    'generic',
+    'determinant',
+    'specific',
+    'number',
+    'number_suffix',
+    'orientation',
+    'discriminator',
 ];
 
 type Props = {
@@ -57,66 +59,78 @@ const ParsedStreetsTable: React.FC<Props> = ({
     municipalityCode,
     onSelect,
     onOpen,
-}) => (
-    <div className="street-components">
-        <table>
-            {caption && <caption>{caption}</caption>}
-            <thead>
-                <tr>
-                    {sources && <th>Source</th>}
-                    {COMPONENTS.map(({ key, label, title }) => (
-                        <th key={key} className={`street-component-${key}`} title={title}>
-                            {label}
-                        </th>
-                    ))}
-                    <th>Normalisé</th>
-                    {municipalityCode !== undefined && <th>Municipalité</th>}
-                    {onSelect && <th />}
-                </tr>
-            </thead>
-            <tbody>
-                {streets.map((street, index) => (
-                    <tr key={`${sources?.[index]} ${street.original}`}>
-                        {sources && <td>{sources[index]}</td>}
-                        {COMPONENTS.map(({ key }) => (
-                            <td key={key} className={`street-component-${key}`}>
-                                {street[key]}
-                            </td>
+}) => {
+    const { t } = useTranslation();
+    return (
+        <div className="street-components">
+            <table>
+                {caption && <caption>{caption}</caption>}
+                <thead>
+                    <tr>
+                        {sources && <th>{t('parsedStreetsTable.source')}</th>}
+                        {COMPONENTS.map((key) => (
+                            <th
+                                key={key}
+                                className={`street-component-${key}`}
+                                title={t(`parsedStreetsTable.titles.${key}`)}
+                            >
+                                {t(`parsedStreetsTable.labels.${key}`)}
+                            </th>
                         ))}
-                        <td>
-                            {street.normalized}
-                            {onOpen && (
-                                <WaButton
-                                    size="s"
-                                    appearance="plain"
-                                    title="Ouvrir la rue dans la validation des rues"
-                                    onClick={() => onOpen(index)}
-                                >
-                                    <WaIcon
-                                        name="arrow-up-right-from-square"
-                                        label="Ouvrir la rue dans la validation des rues"
-                                    />
-                                </WaButton>
-                            )}
-                        </td>
-                        {municipalityCode !== undefined && <td>{municipalityCode}</td>}
-                        {onSelect && (
-                            <td>
-                                <WaButton
-                                    size="s"
-                                    appearance="plain"
-                                    title="Sélectionner sur la carte"
-                                    onClick={() => onSelect(index)}
-                                >
-                                    <WaIcon name="crosshairs" label="Sélectionner sur la carte" />
-                                </WaButton>
-                            </td>
+                        <th>{t('parsedStreetsTable.normalized')}</th>
+                        {municipalityCode !== undefined && (
+                            <th>{t('parsedStreetsTable.municipality')}</th>
                         )}
+                        {onSelect && <th />}
                     </tr>
-                ))}
-            </tbody>
-        </table>
-    </div>
-);
+                </thead>
+                <tbody>
+                    {streets.map((street, index) => (
+                        <tr key={`${sources?.[index]} ${street.original}`}>
+                            {sources && <td>{sources[index]}</td>}
+                            {COMPONENTS.map((key) => (
+                                <td key={key} className={`street-component-${key}`}>
+                                    {street[key]}
+                                </td>
+                            ))}
+                            <td>
+                                {street.normalized}
+                                {onOpen && (
+                                    <WaButton
+                                        size="s"
+                                        appearance="plain"
+                                        title={t('parsedStreetsTable.open')}
+                                        onClick={() => onOpen(index)}
+                                    >
+                                        <WaIcon
+                                            name="arrow-up-right-from-square"
+                                            label={t('parsedStreetsTable.open')}
+                                        />
+                                    </WaButton>
+                                )}
+                            </td>
+                            {municipalityCode !== undefined && <td>{municipalityCode}</td>}
+                            {onSelect && (
+                                <td>
+                                    <WaButton
+                                        size="s"
+                                        appearance="plain"
+                                        title={t('parsedStreetsTable.select')}
+                                        onClick={() => onSelect(index)}
+                                    >
+                                        <WaIcon
+                                            name="crosshairs"
+                                            label={t('parsedStreetsTable.select')}
+                                        />
+                                    </WaButton>
+                                </td>
+                            )}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+};
 
 export default ParsedStreetsTable;

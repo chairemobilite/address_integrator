@@ -1,5 +1,6 @@
 import React, { JSX } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request, socket } from '../socket.js';
@@ -21,7 +22,6 @@ import {
 } from './toCheckReason.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 import {
-    LINK_LABELS,
     listedCombined,
     listedSummary,
     type CombinedStreet,
@@ -86,6 +86,7 @@ const CombinedStreets = ({
     detailsElement,
     onError,
 }: CombinedStreetsProps): JSX.Element => {
+    const { t } = useTranslation();
     const [streets, setStreets] = React.useState<CombinedStreet[]>([]);
     // Progress message while the validation runs, undefined otherwise
     const [progress, setProgress] = React.useState<string>();
@@ -192,9 +193,11 @@ const CombinedStreets = ({
             .catch((e: Error) => onError(e.message));
     }, [municipalityCode]);
 
+    // Step of the validation sent by the api-server (see `start` in api/street_validation.rs)
+    const showProgress = (step: string) => setProgress(t(`combinedStreets.progress.${step}`));
     const validate = () => {
-        setProgress('Démarrage…');
-        socket.on('streetValidation.progress', setProgress);
+        setProgress(t('combinedStreets.progress.starting'));
+        socket.on('streetValidation.progress', showProgress);
         request<StartSummary>('streetValidation.start', municipalityCode)
             .then((result) => {
                 setSummary(result);
@@ -203,7 +206,7 @@ const CombinedStreets = ({
             })
             .catch((e: Error) => onError(e.message))
             .finally(() => {
-                socket.off('streetValidation.progress', setProgress);
+                socket.off('streetValidation.progress', showProgress);
                 setProgress(undefined);
             });
     };
@@ -257,7 +260,7 @@ const CombinedStreets = ({
             <section className="to-check-details">
                 <h3>{street.name}</h3>
                 <p>{reason}</p>
-                {reported && <p>Signalé à OQ.</p>}
+                {reported && <p>{t('combinedStreets.qoReported')}</p>}
                 {qoMissingDiscriminator(listed) && (
                     <WaButton
                         size="s"
@@ -268,7 +271,9 @@ const CombinedStreets = ({
                                 : setReportingQo(qoMissingDiscriminator(listed))
                         }
                     >
-                        {reported ? 'Annuler le signalement OQ' : 'Signaler à OQ'}
+                        {reported
+                            ? t('combinedStreets.cancelQoReport')
+                            : t('combinedStreets.reportToQo')}
                     </WaButton>
                 )}
             </section>
@@ -383,7 +388,9 @@ const CombinedStreets = ({
     const select = (street: ListedStreet) =>
         findRqrrStreet(municipalityCode, street)
             .then((found) =>
-                found ? onSelect(found) : onError(`Rue RQRR introuvable : ${street.rqrrName}`)
+                found
+                    ? onSelect(found)
+                    : onError(t('combinedStreets.rqrrNotFound', { name: street.rqrrName }))
             )
             .catch((e: Error) => onError(e.message));
 
@@ -406,7 +413,7 @@ const CombinedStreets = ({
             .then((location) =>
                 location
                     ? onLocate(location)
-                    : onError(`Rue introuvable sur la carte : ${street.name}`)
+                    : onError(t('combinedStreets.notFound', { name: street.name }))
             )
             .catch((e: Error) => onError(e.message));
     // A street of the lists to correct can be shown when in RQRR, OSM or the property registry
@@ -432,32 +439,29 @@ const CombinedStreets = ({
     return (
         <section className="combined-streets">
             <h2>
-                Rues de {municipalityName}
+                {t('combinedStreets.title', { municipality: municipalityName })}
                 {isComplete && (
                     <span
                         className="combined-street-confirmed"
-                        title="Aucune rue à confirmer ou corriger"
+                        title={t('combinedStreets.complete')}
                     >
                         {' ✓'}
                     </span>
                 )}
             </h2>
             <WaButton size="s" loading={progress !== undefined} onClick={validate}>
-                {summary ? 'Revalider les rues' : 'Valider les rues'}
+                {summary ? t('combinedStreets.revalidate') : t('combinedStreets.validate')}
             </WaButton>
             {!summary && (
                 <p>
-                    <small>
-                        Valider les rues pour voir en erreur sur la carte chaque rue RQRR ou OSM non
-                        combinée.
-                    </small>
+                    <small>{t('combinedStreets.validateHint')}</small>
                 </p>
             )}
             <WaButton size="s" appearance="outlined" onClick={exportReports}>
-                Exporter les signalements RQRR (GeoJSON)
+                {t('combinedStreets.exportRqrrReports')}
             </WaButton>
             <WaButton size="s" appearance="outlined" onClick={exportQoReports}>
-                Exporter les signalements OQ (GeoJSON)
+                {t('combinedStreets.exportQoReports')}
             </WaButton>
             <QoReportDialog
                 municipalityCode={municipalityCode}
@@ -482,8 +486,10 @@ const CombinedStreets = ({
                 onError={onError}
             />
             {progress && <p>{progress}</p>}
-            {summary && <p>{summary.saved_perfect_matches} rues ajoutées (RQRR, PR et OSM)</p>}
-            <h3 className="street-group">Confirmées et/ou corrigées</h3>
+            {summary && (
+                <p>{t('combinedStreets.added', { count: summary.saved_perfect_matches })}</p>
+            )}
+            <h3 className="street-group">{t('combinedStreets.groups.confirmed')}</h3>
             <StreetList
                 addressCounts={addressCounts}
                 onShow={(street) => {
@@ -491,29 +497,29 @@ const CombinedStreets = ({
                     setCheckingKey(street.key);
                 }}
                 onCountAll={loadAllAddressCounts}
-                title="Rues combinées"
+                title={t('combinedStreets.lists.combined')}
                 streets={combined
                     .filter((street) => street.confirmed || street.manual_actions.length > 0)
                     .map(listedCombined)}
                 onSelect={select}
                 onManualClick={(street) => setCheckingKey(street.key)}
             />
-            <h3 className="street-group">À confirmer ou corriger</h3>
+            <h3 className="street-group">{t('combinedStreets.groups.toCorrect')}</h3>
             {summary && (
                 <StreetList
                     addressCounts={addressCounts}
                     onShow={loadAddressCounts}
                     onCountAll={loadAllAddressCounts}
-                    title="À vérifier : plusieurs parties ou discriminant ambigu"
+                    title={t('combinedStreets.lists.toCheck')}
                     streets={summary.to_check.map(listedSummary)}
                     onSelect={(street) => {
                         setCheckingKey(street.key);
                         select(street);
                     }}
                     actions={[
-                        { label: 'Confirmer', onClick: confirm },
+                        { label: t('combinedStreets.actions.confirm'), onClick: confirm },
                         {
-                            label: 'Scinder',
+                            label: t('splitStreet.split'),
                             onClick: (street) => {
                                 setBrowsing(false);
                                 split(street);
@@ -532,7 +538,9 @@ const CombinedStreets = ({
                         split(listedSummary(inSeveralParts(summary)[0]));
                     }}
                 >
-                    Parcourir les rues en plusieurs parties ({inSeveralParts(summary).length})
+                    {t('combinedStreets.browseSeveralParts', {
+                        count: inSeveralParts(summary).length,
+                    })}
                 </WaButton>
             )}
             {summary &&
@@ -549,7 +557,7 @@ const CombinedStreets = ({
                         {toCheckDetails(
                             queued,
                             isReported(queued)
-                                ? 'Tronçons signalés au MTMD : rien d’autre à faire'
+                                ? t('combinedStreets.reportedNothingElse')
                                 : missingSourcesReason(queued)
                         )}
                         {!isReported(queued) && (
@@ -616,13 +624,13 @@ const CombinedStreets = ({
                 addressCounts={addressCounts}
                 onShow={loadAddressCounts}
                 onCountAll={loadAllAddressCounts}
-                title="Différences RQRR / OSM (géométrie ou discriminant)"
+                title={t('combinedStreets.lists.differences')}
                 streets={differences}
                 onSelect={selectDifference}
                 actions={
                     summary && [
                         {
-                            label: 'Défaire',
+                            label: t('combinedStreets.actions.undo'),
                             onClick: unsplit,
                             when: (street) => !!street.splitFrom,
                         },
@@ -637,7 +645,7 @@ const CombinedStreets = ({
                         setCheckingKey(street.key);
                     }}
                     onCountAll={loadAllAddressCounts}
-                    title="Absentes d’une source requise"
+                    title={t('combinedStreets.lists.missing')}
                     streets={missingFromSources}
                     onSelect={selectQueued}
                     isSelectable={isLocatable}
@@ -645,24 +653,24 @@ const CombinedStreets = ({
                     // confirmed
                     actions={[
                         {
-                            label: 'Confirmer',
+                            label: t('combinedStreets.actions.confirm'),
                             onClick: confirm,
                             when: (street) => !!street.rqrrName,
                         },
                         {
-                            label: 'Ignorer',
+                            label: t('combinedStreets.actions.ignore'),
                             onClick: ignore,
                             when: (street) => !street.rqrrName,
                         },
                     ]}
                 />
             )}
-            <h3 className="street-group">Signalées ou ignorées</h3>
+            <h3 className="street-group">{t('combinedStreets.groups.reportedOrIgnored')}</h3>
             <StreetList
                 addressCounts={addressCounts}
                 onShow={loadAddressCounts}
                 onCountAll={loadAllAddressCounts}
-                title="Signalées au MTMD"
+                title={t('combinedStreets.lists.reported')}
                 streets={[
                     ...[
                         ...(summary?.queue ?? []),
@@ -698,27 +706,27 @@ const CombinedStreets = ({
                     setCheckingKey(street.key);
                 }}
                 onCountAll={loadAllAddressCounts}
-                title="Rues ignorées"
+                title={t('combinedStreets.lists.ignored')}
                 streets={[
                     ...streets.filter((street) => street.is_ignored).map(listedCombined),
                     ...(summary?.queue ?? []).filter(isQoOnly).map((street) => ({
                         ...listedSummary(street),
-                        note: 'Seulement dans OQ : ignorée automatiquement, sans être enregistrée',
+                        note: t('combinedStreets.qoOnly'),
                     })),
                 ]}
                 onSelect={select}
             />
             <StreetList
-                title="Rues remplacées ou corrigées"
+                title={t('combinedStreets.lists.linked')}
                 streets={linkedStreets.map((street) => ({
                     key: street.normalized,
                     name: street.name,
                     sources: [],
                     rqrrName: null,
-                    note: `${LINK_LABELS[street.action]} ${street.target}`,
+                    note: `${t(`combinedStreets.linkLabels.${street.action}`)} ${street.target}`,
                 }))}
                 onSelect={select}
-                actions={summary && [{ label: 'Annuler', onClick: unlink }]}
+                actions={summary && [{ label: t('common.cancel'), onClick: unlink }]}
             />
         </section>
     );

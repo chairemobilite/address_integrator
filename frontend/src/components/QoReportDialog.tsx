@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDialog from '@awesome.me/webawesome/dist/react/dialog/index.js';
 import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
@@ -33,6 +34,7 @@ const QoReportDialog = ({
     onClose,
     onError,
 }: Props): JSX.Element => {
+    const { t } = useTranslation();
     const [note, setNote] = React.useState('');
 
     const save = () => {
@@ -58,29 +60,31 @@ const QoReportDialog = ({
 
     return (
         <WaDialog
-            label="Signaler à Odonymie Québec"
+            label={t('qoReportDialog.label')}
             open={reporting !== undefined}
             onWaAfterHide={onClose}
         >
             {reporting && (
                 <p>
-                    « {reporting.odonym} » n’a pas le discriminant du RQRR :{' '}
-                    {reporting.rqrrNames.join(', ')}.
+                    {t('qoReportDialog.missingDiscriminator', {
+                        odonym: reporting.odonym,
+                        rqrrNames: reporting.rqrrNames.join(', '),
+                    })}
                 </p>
             )}
             <WaTextarea
                 size="s"
                 rows={2}
                 resize="vertical"
-                placeholder="Note"
+                placeholder={t('qoReportDialog.note')}
                 value={note}
                 onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
             />
             <WaButton slot="footer" size="s" onClick={save}>
-                Enregistrer
+                {t('common.save')}
             </WaButton>
             <WaButton slot="footer" size="s" appearance="plain" onClick={onClose}>
-                Annuler
+                {t('common.cancel')}
             </WaButton>
         </WaDialog>
     );

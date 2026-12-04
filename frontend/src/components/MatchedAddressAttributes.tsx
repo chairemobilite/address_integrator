@@ -1,15 +1,21 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
+import i18n from '../i18n.js';
 import { request } from '../socket.js';
 import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
-import { AUTO_IGNORED_REASON, UNMATCHED_REASONS, revalidationText } from './unmatchedReasons.js';
+import {
+    autoIgnoredReasonText,
+    revalidationText,
+    unmatchedReasonText,
+} from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
 import { tagValueLists } from './osmNodesToAdd.js';
 import AttributesTable from './AttributesTable.js';
 import { sourceRowDescription } from './sourceRowDescription.js';
 import { sourceRowDates } from './sourceRowDates.js';
-import RangeCandidates, { RANGE_WARNINGS, type RangeCandidate } from './RangeCandidates.js';
+import RangeCandidates, { rangeWarningText, type RangeCandidate } from './RangeCandidates.js';
 import {
     rowValue,
     sourceRowLabel,
@@ -235,7 +241,10 @@ const missingOsmUnits = (address: MatchedAddress): React.JSX.Element | false => 
     const lists = tagValueLists(address.osm_unites_manquantes ?? []);
     return (
         lists.length > 1 && (
-            <ul className="osm-missing-units" aria-label="addr:flats manquants dans OSM">
+            <ul
+                className="osm-missing-units"
+                aria-label={i18n.t('matchedAddressAttributes.missingFlats')}
+            >
                 {lists.map((list) => (
                     <li key={list}>
                         <code>{list}</code>
@@ -350,6 +359,7 @@ const MatchedAddressAttributes = ({
     ) => void;
     onError: (message: string) => void;
 }): React.JSX.Element => {
+    const { t } = useTranslation();
     const street = sources?.street?.original ?? address.odonyme_section ?? address.odonyme;
     // A combined address with the other combined addresses on its point, side by side
     // The RQA address with the civic number, without unit: the one to accept when the point of the unit is wrong
@@ -396,7 +406,7 @@ const MatchedAddressAttributes = ({
                               odonyme: combinedAddress.odonyme_pr ?? combinedAddress.odonyme,
                           }
                 }
-                title={`L’adresse OSM du ${label(combinedAddress)} est-elle la bonne ?`}
+                title={t('matchedAddressAttributes.osmMenu', { label: label(combinedAddress) })}
                 actions={osmActions(combinedAddress)}
                 saved={savedDecision(
                     otherDecision ? null : combinedAddress.decision,
@@ -439,7 +449,7 @@ const MatchedAddressAttributes = ({
             </h3>
             {others.length > 0 && (
                 <p>
-                    Au même point :{' '}
+                    {t('matchedAddressAttributes.samePoint')}{' '}
                     {others.map((other) => (
                         <WaButton
                             key={`${other.etiquette}-${other.combinee}`}
@@ -448,21 +458,26 @@ const MatchedAddressAttributes = ({
                             onClick={() => onSelect(other)}
                         >
                             {other.etiquette ?? other.numero}
-                            {!other.combinee && ' (non combinée)'}
+                            {!other.combinee && ` ${t('matchedAddressAttributes.notCombined')}`}
                         </WaButton>
                     ))}
                 </p>
             )}
             {address.id_provinc_meme_batiment?.length && (
                 <p>
-                    Aussi l’adresse d’autres unités du rôle foncier dans le même bâtiment :{' '}
-                    {address.id_provinc_meme_batiment.join(', ')}
+                    {t('matchedAddressAttributes.sameBuilding', {
+                        units: address.id_provinc_meme_batiment.join(', '),
+                    })}
                 </p>
             )}
             {address.unites && (
                 <details open>
                     {/* The property registry address, without unit, is combined with the units */}
-                    <summary>Adresses combinées ({address.unites.split(', ').length + 1})</summary>
+                    <summary>
+                        {t('matchedAddressAttributes.combinedAddresses', {
+                            count: address.unites.split(', ').length + 1,
+                        })}
+                    </summary>
                     <ul>
                         {['', ...address.unites.split(', ')].map((unit) => (
                             <li key={unit}>
@@ -474,26 +489,27 @@ const MatchedAddressAttributes = ({
                     </ul>
                 </details>
             )}
-            {address.distance_rqa_m != null && <p>Distance RQA–PR : {address.distance_rqa_m} m</p>}
+            {address.distance_rqa_m != null && (
+                <p>
+                    {t('matchedAddressAttributes.rqaPrDistance', {
+                        distance: address.distance_rqa_m,
+                    })}
+                </p>
+            )}
             {address.deplacable && (
                 <p>
                     {address.deplacee
-                        ? 'Point déplacé à la main sur la porte.'
-                        : onRqaPoint && 'Point du RQA, pas sur la porte.'}{' '}
-                    Glisser le marqueur de la carte pour placer l’adresse sur sa porte.
+                        ? t('matchedAddressAttributes.moved')
+                        : onRqaPoint && t('matchedAddressAttributes.onRqaPoint')}{' '}
+                    {t('matchedAddressAttributes.dragMarker')}
                 </p>
             )}
             {address.deplacee && !onRqaPoint && (
-                <p className="warning">
-                    Le rôle foncier lu n’est pas celui de référence : le point déplacé est
-                    enregistré ici seulement, à appliquer avec le SQL du rôle foncier Chaire
-                    Mobilité.
-                </p>
+                <p className="warning">{t('matchedAddressAttributes.notReferenceRegistry')}</p>
             )}
             {address.osm_a_verifier && (
                 <p className="warning">
-                    Adresse OSM à {address.distance_osm_m} m du point RQA, non déplacé sur la porte
-                    : à vérifier
+                    {t('matchedAddressAttributes.osmToCheck', { distance: address.distance_osm_m })}
                 </p>
             )}
             {address.deplacable &&
@@ -515,17 +531,15 @@ const MatchedAddressAttributes = ({
                                 .catch((e: Error) => onError(e.message))
                         }
                     >
-                        Point OSM correct : l’enregistrer comme point de l’adresse
+                        {t('matchedAddressAttributes.saveOsmPoint')}
                     </WaButton>
                 )}
             {address.combinee && address.rqa_autre_terrain && (
-                <p className="warning">
-                    Point RQA plus près d’une autre rue (point PR sur sa rue) : à signaler au RQA
-                </p>
+                <p className="warning">{t('matchedAddressAttributes.rqaOtherLot')}</p>
             )}
             {address.combinee && address.decision === 'keep' && (
                 <>
-                    <p>Conservée à la main : absente du RQA, signalée au RQA</p>
+                    <p>{t('matchedAddressAttributes.kept')}</p>
                     <AddressDecisionMenu
                         address={{
                             source: 'pr',
@@ -533,7 +547,7 @@ const MatchedAddressAttributes = ({
                             numero: address.numero,
                             odonyme: address.odonyme_pr ?? address.odonyme,
                         }}
-                        title="Adresse conservée"
+                        title={t('matchedAddressAttributes.keptTitle')}
                         actions={['keep']}
                         saved={savedDecision(address.decision, true, address.raison_decision)}
                         onChange={(saved) =>
@@ -548,7 +562,7 @@ const MatchedAddressAttributes = ({
                 </>
             )}
             {address.combinee && combined.length === 1 && osmStatusText(address) && (
-                <p>OSM : {osmStatusText(address)}</p>
+                <p>{t('matchedAddressAttributes.osmStatus', { status: osmStatusText(address) })}</p>
             )}
             {address.combinee && combined.length === 1 && missingOsmUnits(address)}
             {/* Each combined address on the point has its own OSM status. The open one has the marker to move its
@@ -564,16 +578,16 @@ const MatchedAddressAttributes = ({
                                 <button
                                     type="button"
                                     className="street-action"
-                                    title="Ouvrir cette adresse, pour déplacer son point"
+                                    title={t('matchedAddressAttributes.openToMove')}
                                     onClick={() => onSelect(other)}
                                 >
                                     {label(other)}
                                 </button>
-                            )}{' '}
+                            )}
                             :{' '}
                             {osmStatusText(other) ??
                                 // A unit with its own point (see `RqaHorizontalUnits` in the api-server)
-                                'unité avec son propre point, non comparée à OSM et jamais copiée vers OSM'}
+                                t('matchedAddressAttributes.unitWithOwnPoint')}
                             {missingOsmUnits(other)}
                             {osmActions(other).length > 0 && osmMenu(other)}
                         </li>
@@ -586,7 +600,7 @@ const MatchedAddressAttributes = ({
                         source: 'rqa',
                         identifiant_unique_adresse: address.identifiant_unique_adresse,
                     }}
-                    title="Combinée sans le rôle foncier"
+                    title={t('matchedAddressAttributes.withoutPr')}
                     // Ignored instead (e.g. its building no longer exists), its reports are kept
                     actions={['accept_without_pr', 'ignore', 'report', 'report_mamh']}
                     saved={{
@@ -625,7 +639,7 @@ const MatchedAddressAttributes = ({
                         numero: address.numero,
                         odonyme: address.odonyme_pr ?? address.odonyme,
                     }}
-                    title="Adresse combinée : une erreur ?"
+                    title={t('matchedAddressAttributes.combinedError')}
                     actions={['ignore', 'report_mamh']}
                     saved={savedDecision(null, false, null, address.signalee_mamh, false, {
                         report_mamh: address.raison_signalement_mamh,
@@ -642,7 +656,11 @@ const MatchedAddressAttributes = ({
                 />
             )}
             {address.combinee && address.unites_manquantes_rqa && (
-                <p>Unités PR absentes du RQA : {address.unites_manquantes_rqa}</p>
+                <p>
+                    {t('matchedAddressAttributes.prUnitsMissing', {
+                        units: address.unites_manquantes_rqa,
+                    })}
+                </p>
             )}
             {address.combinee && address.unites_manquantes_rqa && (
                 <AddressDecisionMenu
@@ -652,7 +670,7 @@ const MatchedAddressAttributes = ({
                         numero: address.numero,
                         odonyme: address.odonyme_pr ?? address.odonyme,
                     }}
-                    title="Signaler les unités absentes au RQA ?"
+                    title={t('matchedAddressAttributes.reportUnits')}
                     actions={['report']}
                     saved={savedDecision(null, address.signalee, null, false, false, {
                         report: address.raison_signalement,
@@ -674,7 +692,7 @@ const MatchedAddressAttributes = ({
                         numero: address.numero,
                         odonyme: address.odonyme_pr ?? address.odonyme,
                     }}
-                    title="Combinée avec l’adresse du RQA d’un autre nom de rue"
+                    title={t('matchedAddressAttributes.rqaStreet')}
                     actions={['accept_rqa_street']}
                     saved={savedDecision(address.decision, false, address.raison_decision)}
                     acceptedRqaId={address.rqa_accepte}
@@ -698,7 +716,7 @@ const MatchedAddressAttributes = ({
                         numero: address.numero,
                         odonyme: address.odonyme_pr ?? address.odonyme,
                     }}
-                    title="Le numéro est-il le bon ?"
+                    title={t('matchedAddressAttributes.outOfSequence')}
                     actions={['accept_out_of_sequence']}
                     saved={savedDecision(address.decision, false, address.raison_decision)}
                     onChange={(saved) =>
@@ -718,7 +736,7 @@ const MatchedAddressAttributes = ({
                         numero: address.numero,
                         odonyme: address.odonyme_pr ?? address.odonyme,
                     }}
-                    title="Le point RQA est-il le bon ?"
+                    title={t('matchedAddressAttributes.rqaPoint')}
                     actions={['accept_rqa']}
                     saved={savedDecision(address.decision, false, address.raison_decision)}
                     acceptedRqaId={address.rqa_accepte}
@@ -735,34 +753,44 @@ const MatchedAddressAttributes = ({
             {!address.combinee && (
                 <>
                     <p>
-                        Non combinée : {UNMATCHED_REASONS[address.raison ?? ''] ?? address.raison}
+                        {t('matchedAddressAttributes.unmatched', {
+                            reason: unmatchedReasonText(address.raison ?? ''),
+                        })}
                     </p>
-                    {address.rue_suggeree && <p>Rue probable : {address.rue_suggeree}</p>}
-                    {address.rqa_candidat && (
+                    {address.rue_suggeree && (
                         <p>
-                            Adresse du RQA au même numéro à {address.distance_rqa_candidat_m} m :{' '}
-                            {address.numero} {address.rue_rqa_candidate}
+                            {t('matchedAddressAttributes.suggestedStreet', {
+                                street: address.rue_suggeree,
+                            })}
                         </p>
                     )}
-                    {address.ignoree_auto && <p>{AUTO_IGNORED_REASON}</p>}
+                    {address.rqa_candidat && (
+                        <p>
+                            {t('matchedAddressAttributes.rqaCandidate', {
+                                distance: address.distance_rqa_candidat_m,
+                                address: `${address.numero} ${address.rue_rqa_candidate}`,
+                            })}
+                        </p>
+                    )}
+                    {address.ignoree_auto && <p>{autoIgnoredReasonText()}</p>}
                     {address.unites_pr && (
                         <p>
-                            Plage d'unités PR : {address.unites_pr}
+                            {t('matchedAddressAttributes.prUnitRange', {
+                                units: address.unites_pr,
+                            })}
                             {address.unites_manquantes_rqa &&
-                                ` (absentes du RQA : ${address.unites_manquantes_rqa})`}
+                                ` ${t('matchedAddressAttributes.missingInRqa', { units: address.unites_manquantes_rqa })}`}
                         </p>
                     )}
                     {address.a_revalider && (
                         <p className="warning">
                             {revalidationText(address.sources_modifiees)}
-                            {address.raison_decision && ` (raison : ${address.raison_decision})`}
+                            {address.raison_decision &&
+                                ` ${t('matchedAddressAttributes.decisionReason', { reason: address.raison_decision })}`}
                         </p>
                     )}
                     {address.avertissement_plage && (
-                        <p className="warning">
-                            {RANGE_WARNINGS[address.avertissement_plage] ??
-                                address.avertissement_plage}
-                        </p>
+                        <p className="warning">{rangeWarningText(address.avertissement_plage)}</p>
                     )}
                     {address.raison === 'not_in_pr' && address.identifiant_unique_adresse ? (
                         <AddressDecisionMenu
@@ -770,7 +798,7 @@ const MatchedAddressAttributes = ({
                                 source: 'rqa',
                                 identifiant_unique_adresse: address.identifiant_unique_adresse,
                             }}
-                            title="Que faire de cette adresse ?"
+                            title={t('matchedAddressAttributes.whatToDo')}
                             actions={[
                                 'accept_without_pr',
                                 'ignore',
@@ -821,7 +849,7 @@ const MatchedAddressAttributes = ({
                                 // it was ignored, the addresses not being loaded again yet
                                 odonyme: address.odonyme_pr ?? address.odonyme,
                             }}
-                            title="Que faire de cette adresse ?"
+                            title={t('matchedAddressAttributes.whatToDo')}
                             actions={unmatchedActions(address)}
                             acceptedRqaId={address.rqa_candidat ?? rqaId}
                             saved={savedDecision(
@@ -858,7 +886,7 @@ const MatchedAddressAttributes = ({
             {sources?.street && (
                 <ParsedStreetsTable
                     streets={[sources.street]}
-                    sources={['Combinée']}
+                    sources={[t('sourceRowSummary.abbreviations.combined')]}
                     onOpen={() => onOpenStreet(address)}
                 />
             )}
@@ -886,7 +914,8 @@ const MatchedAddressAttributes = ({
                                     <>
                                         {' '}
                                         <em className="original-address">
-                                            original : {rowValue(row, 'numero_municipal')}{' '}
+                                            {t('matchedAddressAttributes.original')}{' '}
+                                            {rowValue(row, 'numero_municipal')}{' '}
                                             {rowValue(row, 'numero_municipal_suffixe')}{' '}
                                             {rowValue(row, 'odonyme_recompose_normal')}
                                         </em>
@@ -910,8 +939,10 @@ const MatchedAddressAttributes = ({
                             }}
                             title={
                                 rqaCorrection(row)
-                                    ? `Suffixe RQA « ${rowValue(row, 'numero_municipal_suffixe')} » : que faire ?`
-                                    : 'Adresse RQA : une erreur ?'
+                                    ? t('matchedAddressAttributes.rqaSuffix', {
+                                          suffix: rowValue(row, 'numero_municipal_suffixe'),
+                                      })
+                                    : t('matchedAddressAttributes.rqaError')
                             }
                             actions={
                                 rqaCorrection(row) === 'invalid'

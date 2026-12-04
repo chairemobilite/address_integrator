@@ -1,30 +1,6 @@
+import i18n from '../i18n.js';
 import { rowValue } from './sourceRowSummary.js';
 import type { SourceRow } from './MatchedAddressAttributes.js';
-
-/**
- * Descriptions of the categories of the RQA addresses (`categorie`), derived from the use code of the assessment roll
- * with the classification of the MAMH (Guide d'utilisation du RQA, MRNF, references/rqa/Guide_d_utilisation_RQA.pdf)
- */
-const RQA_CATEGORIES: Record<string, string> = {
-    AGRI: 'Agricole',
-    COMM: 'Commercial',
-    EXMI: 'Exploitation minière et services connexes',
-    FORE: 'Forestier',
-    INLO: 'Industrie lourde',
-    INLE: 'Industrie légère',
-    INST: 'Institutionnel',
-    PARE: 'Parc et récréation',
-    PCPA: 'Pêche, chasse, piégeage et activité connexe',
-    REHE: 'Restauration et hébergement',
-    RESI: 'Résidentiel',
-    REIN: 'Résidentiel institutionnel',
-    SERV: 'Service',
-    TEVA: 'Terrain vague',
-    TRIN: 'Transport et infrastructure',
-    // Without use code in the assessment roll, mostly without assessment unit
-    SACO: 'Sans correspondance au rôle d’évaluation',
-    VILL: 'Villégiature',
-};
 
 /**
  * Description of the use of a source row, with its code: the category of a RQA address (e.g. `Service (SERV)`), the
@@ -35,7 +11,14 @@ const RQA_CATEGORIES: Record<string, string> = {
 export const sourceRowDescription = (row: SourceRow): string => {
     const [code, description] =
         row.source === 'rqa'
-            ? [rowValue(row, 'categorie'), RQA_CATEGORIES[rowValue(row, 'categorie')]]
+            ? [
+                  rowValue(row, 'categorie'),
+                  // Descriptions of the categories of the RQA addresses, derived from the use code of the assessment
+                  // roll with the classification of the MAMH (Guide d'utilisation du RQA, MRNF,
+                  // references/rqa/Guide_d_utilisation_RQA.pdf); SACO: without use code in the assessment roll,
+                  // mostly without assessment unit
+                  i18n.t(`rqaCategories.${rowValue(row, 'categorie')}`, { defaultValue: '' }),
+              ]
             : row.source === 'pr'
               ? [rowValue(row, 'code_utilisation'), rowValue(row, 'code_utilisation_description')]
               : ['', ''];

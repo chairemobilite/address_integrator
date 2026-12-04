@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
@@ -38,6 +39,7 @@ const StreetCandidates = ({
     onLink,
     onError,
 }: StreetCandidatesProps): JSX.Element | null => {
+    const { t } = useTranslation();
     const [candidates, setCandidates] = React.useState<StreetCandidate[]>([]);
     // Candidate and link waiting for the server
     const [linking, setLinking] = React.useState<string>();
@@ -64,14 +66,14 @@ const StreetCandidates = ({
     }
     return (
         <div className="street-candidates">
-            <h4>Rues proposées</h4>
+            <h4>{t('streetCandidates.title')}</h4>
             <ul>
                 {candidates.slice(0, SHOWN_CANDIDATES).map((candidate) => (
                     <li key={candidate.normalized}>
                         <span>
                             {candidate.name} <small>{candidate.sources.join(' ')}</small>
                         </span>
-                        <small title="Similarité du spécifique / du nom complet">
+                        <small title={t('streetCandidates.similarity')}>
                             {candidate.core_similarity} % / {candidate.global_similarity} %
                         </small>
                         <WaButton
@@ -81,7 +83,7 @@ const StreetCandidates = ({
                             loading={linking === `replace ${candidate.normalized}`}
                             onClick={() => link('replace', candidate)}
                         >
-                            Remplacer par
+                            {t('streetCandidates.replace')}
                         </WaButton>
                         <WaButton
                             size="s"
@@ -90,7 +92,7 @@ const StreetCandidates = ({
                             loading={linking === `addAlternate ${candidate.normalized}`}
                             onClick={() => link('addAlternate', candidate)}
                         >
-                            Nom alternatif
+                            {t('streetCandidates.addAlternate')}
                         </WaButton>
                     </li>
                 ))}

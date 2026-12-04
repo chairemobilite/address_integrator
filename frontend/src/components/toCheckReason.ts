@@ -1,3 +1,5 @@
+import i18n from '../i18n.js';
+
 /** Street of the validation summary (see `StreetSummary` in rust/backend/src/cli/street_validation/session.rs) */
 type SummaryStreet = { normalized: string; name: string; sources: string[] };
 
@@ -28,12 +30,14 @@ export const streetWithoutDiscriminator = <T extends SummaryStreet>(
 export const toCheckReason = (street: SummaryStreet, others: SummaryStreet[]): string => {
     const withoutDiscriminator = streetWithoutDiscriminator(street, others);
     if (!withoutDiscriminator) {
-        return 'Rue RQRR en plusieurs parties : confirmer ou scinder';
+        return i18n.t('toCheckReason.severalParts');
     }
-    const osm = withoutDiscriminator.sources.includes('OSM')
-        ? ' (voie OSM sans official_name ou nom usuel conservé)'
-        : '';
-    return `« ${withoutDiscriminator.name} » sans discriminant dans ${withoutDiscriminator.sources.join(', ')}${osm} : confirmer si c’est la même rue`;
+    return i18n.t(
+        withoutDiscriminator.sources.includes('OSM')
+            ? 'toCheckReason.withoutDiscriminatorInOsm'
+            : 'toCheckReason.withoutDiscriminator',
+        { name: withoutDiscriminator.name, sources: withoutDiscriminator.sources.join(', ') }
+    );
 };
 
 /** Sources required to combine a street without the user (see `REQUIRED_SOURCES` in models.rs) */
@@ -53,7 +57,7 @@ const missingSources = (street: Pick<SummaryStreet, 'sources'>): string[] =>
  * @returns Text naming the sources
  */
 export const missingSourcesNote = (street: Pick<SummaryStreet, 'sources'>): string =>
-    `Absente des sources suivantes : ${missingSources(street).join(', ')}`;
+    i18n.t('toCheckReason.missingSourcesNote', { sources: missingSources(street).join(', ') });
 
 /**
  * Why a street is not combined: the required sources missing it, with what to do
@@ -62,7 +66,8 @@ export const missingSourcesNote = (street: Pick<SummaryStreet, 'sources'>): stri
  */
 export const missingSourcesReason = (street: SummaryStreet): string => {
     const missing = missingSources(street);
-    return missing.includes('RQRR')
-        ? `Absente de ${missing.join(', ')} : pas de tronçon RQRR à combiner`
-        : `Absente de ${missing.join(', ')} : confirmer si la rue existe, sinon signaler ses tronçons au MTMD`;
+    return i18n.t(
+        missing.includes('RQRR') ? 'toCheckReason.missingRqrr' : 'toCheckReason.missingSources',
+        { sources: missing.join(', ') }
+    );
 };

@@ -30,16 +30,537 @@
             "aerial": "Aerial imagery (Quebec)"
         }
     },
+    "actionTypes": {
+        "osm_street_name": "OSM: correct a street name",
+        "osm_geometry": "OSM: correct a geometry",
+        "source_report": "RQRR/RQA/PR: report",
+        "osm_address_add": "OSM: add an address",
+        "address_validation": "Validate or correct an address in the interface"
+    },
+    "actionTimer": {
+        "stop": "Stop",
+        "start": "Start",
+        "actionType": "Type of action…",
+        "count": "Count"
+    },
     "municipalitySearch": {
         "label": "Municipality",
         "placeholder": "Code or name"
     },
+    "sourceRowDates": {
+        "entered": "entered {{year}}",
+        "built": "built {{year}}",
+        "noBuildYear": "no year of construction",
+        "created": "created {{day}}",
+        "modified": "modified {{day}}",
+        "updated": "updated {{day}}"
+    },
+    "streetLanguageSelect": {
+        "label": "Language of the name:",
+        "languages": {
+            "fr": "French",
+            "en": "English"
+        }
+    },
+    "bilingualTerritories": {
+        "recognized": "Recognized under <article>section 29.1</article> of the Charter of the French language: {{names}}"
+    },
     "socket": {
         "noServer": "The server (api-server) does not respond: request canceled. Restart it, then try again."
+    },
+    "combinationErrorText": {
+        "same_name_elsewhere": "Street not combined: RQRR has this name at several places of the municipality. Split the street (“To check” list) with a discriminator for each part.",
+        "not_combined": "Street not combined: to validate in the lists of the street validation.",
+        "errored": "Combined street with an error or without discriminator: to correct in the street validation.",
+        "not_in_osm": "Combined street without OSM street: add it in OSM, with official_name if it has a discriminator.",
+        "not_in_rqrr_not_reported": "Combined street missing in RQRR: report the missing road segment of RQRR to the MTMD.",
+        "ignored_with_addresses": "Ignored street with addresses (RQA, property registry or DGEQ): correct its name or stop ignoring it."
+    },
+    "toCheckReason": {
+        "severalParts": "RQRR street in several parts: confirm or split",
+        "withoutDiscriminator": "“{{name}}” without discriminator in {{sources}}: confirm whether it is the same street",
+        "withoutDiscriminatorInOsm": "“{{name}}” without discriminator in {{sources}} (OSM way without official_name or with the usual name kept): confirm whether it is the same street",
+        "missingSourcesNote": "Missing in these sources: {{sources}}",
+        "missingRqrr": "Missing in {{sources}}: no RQRR road segment to combine",
+        "missingSources": "Missing in {{sources}}: confirm whether the street exists, otherwise report its road segments to the MTMD"
+    },
+    "rangeCandidates": {
+        "legend": "Addresses to keep (missing in RQA, reported to RQA)",
+        "sources": {
+            "dgeq": "DGEQ",
+            "osm": "OSM",
+            "borne_pr": "PR bound"
+        },
+        "warnings": {
+            "suffixe_unite": "Suffixes or units in the range: not handled yet, to validate later",
+            "trop_longue": "Range too long: not split into civic numbers"
+        }
+    },
+    "addressCounts": {
+        "addresses": "Addresses",
+        "notCombined": "No combined street"
+    },
+    "unmatchedReasons": {
+        "reasons": {
+            "doubtful": "Doubtful section",
+            "not_simple": "Suffix, unit or range",
+            "not_in_rqa": "Missing in RQA",
+            "rqa_of_other_unit": "Missing in RQA: its RQA address is that of another unit of the registry (matricule)",
+            "invalid_suffix": "RQA suffix to validate",
+            "range": "PR range: numbers missing in RQA",
+            "not_in_pr": "Missing in the property registry (RQA only)",
+            "pr_on_other_street": "PR point closer to another street (RQA point on its street)",
+            "civic_out_of_sequence": "Number out of sequence on its street (doubtful PR street name)",
+            "ignored": "Combined automatically, ignored by hand"
+        },
+        "autoIgnored": "Vacant lot (TEVA) without property registry or OSM address: ignored automatically, without being saved",
+        "changedSources": {
+            "pr": "property registry",
+            "rqa": "RQA",
+            "dgeq": "DGEQ",
+            "osm": "OSM"
+        },
+        "ignoredToRevalidate": "Ignored, to validate again: {{sources}} changed since",
+        "postponedToRevalidate": "Postponed, to validate again: the source changed since"
+    },
+    "rqaCategories": {
+        "AGRI": "Agricultural",
+        "COMM": "Commercial",
+        "EXMI": "Mining and related services",
+        "FORE": "Forestry",
+        "INLO": "Heavy industry",
+        "INLE": "Light industry",
+        "INST": "Institutional",
+        "PARE": "Park and recreation",
+        "PCPA": "Fishing, hunting, trapping and related activities",
+        "REHE": "Food services and accommodation",
+        "RESI": "Residential",
+        "REIN": "Institutional residential",
+        "SERV": "Service",
+        "TEVA": "Vacant lot",
+        "TRIN": "Transportation and infrastructure",
+        "SACO": "No match in the assessment roll",
+        "VILL": "Vacation"
+    },
+    "common": {
+        "save": "Save",
+        "cancel": "Cancel",
+        "close": "Close",
+        "copy": "Copy",
+        "delete": "Delete",
+        "open": "Open"
+    },
+    "prReportsSqlDialog": {
+        "buttonTitle": "Single UPDATE query of the property registry corrected by the Chaire Mobilité (not the MAMH one)",
+        "button": "SQL of the Chaire Mobilité property registry",
+        "label": "Update of the Chaire Mobilité property registry",
+        "copied": "Query copied.",
+        "download": "Download (.sql)"
+    },
+    "qoReportDialog": {
+        "label": "Report to Odonymie Québec",
+        "missingDiscriminator": "“{{odonym}}” lacks the RQRR discriminator: {{rqrrNames}}.",
+        "note": "Note"
+    },
+    "movableAddressMarker": {
+        "title": "Drag onto the door to move the address"
+    },
+    "mapContextMenu": {
+        "group": "Group the segments and their actions",
+        "removeFromGroup": "Remove from the group (with its action)",
+        "deleteGroup": "Delete the group of segments and their actions",
+        "streetView": "Open in Google Street View",
+        "osmEditor": "Open in the OSM editor"
+    },
+    "resetCombinedStreets": {
+        "resetting": "Resetting…",
+        "deleted_one": "{{count}} combined street deleted",
+        "deleted_other": "{{count}} combined streets deleted",
+        "button": "Reset the street names and the changes",
+        "label": "Reset {{municipality}}?",
+        "confirm": "{{streets}} combined streets, {{validations}} validations (CLI ones included) and {{addresses}} combined addresses will be deleted, with the splits, added discriminators and address links. This action cannot be undone."
+    },
+    "roadSegmentAttributes": {
+        "place": "Virtual RQRR segment: “{{name}}” is a place (island, lake…), not a street. The OSM places are only downloaded by the OSM button of the map bounds: click it to check that this place is in OSM.",
+        "sides": {
+            "gauche": "Left side (in the digitizing direction)",
+            "droite": "Right side (in the digitizing direction)"
+        },
+        "otherDiscriminators": "Same name, another discriminator or none",
+        "attributes": "Attributes of the RQRR segment"
+    },
+    "streetCandidates": {
+        "title": "Proposed streets",
+        "similarity": "Similarity of the specific / of the full name",
+        "replace": "Replace with",
+        "addAlternate": "Alternate name"
+    },
+    "combinedStreets": {
+        "linkLabels": {
+            "replace": "Replaced with",
+            "add_alternate": "Alternate name of",
+            "edit": "Corrected to"
+        },
+        "progress": {
+            "starting": "Starting…",
+            "loading": "Loading the streets of all the sources and the existing validations…",
+            "saving_perfect_matches": "Saving the streets present in RQRR, the property registry and OSM…",
+            "linking_sources": "Linking the OSM and PR addresses and streets to the streets in sections…"
+        },
+        "qoReported": "Reported to OQ.",
+        "cancelQoReport": "Cancel the OQ report",
+        "reportToQo": "Report to OQ",
+        "notFound": "Street not found on the map: {{name}}",
+        "title": "Streets of {{municipality}}",
+        "complete": "No street to confirm or correct",
+        "revalidate": "Validate the streets again",
+        "validate": "Validate the streets",
+        "validateHint": "Validate the streets to see as errors on the map each RQRR or OSM street not combined.",
+        "exportRqrrReports": "Export the RQRR reports (GeoJSON)",
+        "exportQoReports": "Export the OQ reports (GeoJSON)",
+        "added_one": "{{count}} street added (RQRR, PR and OSM)",
+        "added_other": "{{count}} streets added (RQRR, PR and OSM)",
+        "groups": {
+            "confirmed": "Confirmed and/or corrected",
+            "toCorrect": "To confirm or correct",
+            "reportedOrIgnored": "Reported or ignored"
+        },
+        "lists": {
+            "combined": "Combined streets",
+            "toCheck": "To check: several parts or ambiguous discriminator",
+            "differences": "RQRR / OSM differences (geometry or discriminator)",
+            "missing": "Missing in a required source",
+            "reported": "Reported to the MTMD",
+            "ignored": "Ignored streets",
+            "linked": "Replaced or corrected streets"
+        },
+        "actions": {
+            "confirm": "Confirm",
+            "undo": "Undo",
+            "ignore": "Ignore"
+        },
+        "browseSeveralParts": "Browse the streets in several parts ({{count}})",
+        "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do",
+        "qoOnly": "Only in OQ: ignored automatically, without being saved",
+        "rqrrNotFound": "RQRR street not found: {{name}}"
+    },
+    "parsedStreetsTable": {
+        "source": "Source",
+        "labels": {
+            "generic": "Generic",
+            "determinant": "Part.",
+            "specific": "Specific",
+            "number": "#",
+            "number_suffix": "Suffix",
+            "orientation": "↗",
+            "discriminator": "Discriminator"
+        },
+        "titles": {
+            "generic": "Generic",
+            "determinant": "Particle (determinant)",
+            "specific": "Specific",
+            "number": "Number",
+            "number_suffix": "Suffix",
+            "orientation": "Orientation",
+            "discriminator": "Discriminator"
+        },
+        "normalized": "Normalized",
+        "municipality": "Municipality",
+        "open": "Open the street in the street validation",
+        "select": "Select on the map"
+    },
+    "addressPopup": {
+        "labels": {
+            "rqa": {
+                "numero": "Number",
+                "unite": "Unit",
+                "odonyme": "Street",
+                "code_postal": "Postal code",
+                "identifiant_unique_adresse": "Identifier"
+            },
+            "pr": {
+                "adresses": "Addresses",
+                "odonyme": "Street",
+                "section": "Linked section",
+                "distance_m": "Distance (m)",
+                "liaison": "Link",
+                "id_provinc": "id_provinc"
+            },
+            "matched": {
+                "sources": "Sources",
+                "rue": "Street",
+                "unites": "Units",
+                "code_postal": "Postal code",
+                "distance_rqa_m": "RQA–PR distance (m)",
+                "osm": "OSM"
+            },
+            "unmatched": {
+                "sources": "Sources",
+                "raison": "Not combined"
+            },
+            "osm": {
+                "housenumber": "Number",
+                "unit": "Unit",
+                "street": "Street",
+                "postcode": "Postal code",
+                "city": "City",
+                "osm_id": "OSM id"
+            }
+        },
+        "titles": {
+            "rqa": "RQA address",
+            "pr": "Property registry unit",
+            "matched": "Combined address",
+            "unmatched": "Address not combined",
+            "osm": "OSM address"
+        },
+        "propertyRegistry": "Property registry",
+        "noDwellings": "(no dwellings)",
+        "yes": "yes",
+        "no": "no"
+    },
+    "reportToMinistry": {
+        "kinds": {
+            "removed": "Road segment does not exist",
+            "geometry": "Geometry to correct (partly gone or misplaced)",
+            "missing": "Road segment missing in RQRR"
+        },
+        "buttons": {
+            "rqrr": "Report this road segment to the MTMD",
+            "osm": "Report to the MTMD: road segment missing in RQRR"
+        },
+        "reported": "Reported to the MTMD: {{kind}}",
+        "remove": "Remove the report",
+        "note": "Note, e.g. end of street eroded by the shore",
+        "report": "Report"
     },
     "osmDownloadControl": {
         "all": "Download (or download again) the OSM streets, addresses and buildings of the selected municipalities",
         "addresses": "Download (or download again) the OSM addresses of the selected municipalities, without the streets and buildings",
         "bounds": "Download (or download again) the OSM streets, addresses, buildings and places (islands, lakes…) visible on the map (in real time)"
+    },
+    "municipalityReport": {
+        "markdown": "Export to Markdown",
+        "pdfTitle": "Opens the print dialog of the browser: choose “Save as PDF”",
+        "pdf": "Export to PDF",
+        "preparing": "Preparing the report of {{municipality}}…"
+    },
+    "streetList": {
+        "addressCounts": "RQA <rqa/> · PR <prCivic/> + <prNoCivic/> without no. = <prTotal/> · DGEQ <dgeq/> · OSM —",
+        "addressCountsAllSections": "RQA <rqa/> · PR <prCivic/> + <prNoCivic/> without no. = <prTotal/> · DGEQ <dgeq/> (all the sections) · OSM —",
+        "counting": "Counting…",
+        "countAddresses": "Count the addresses",
+        "manual": "Modified or confirmed by hand"
+    },
+    "sourceRowSummary": {
+        "abbreviations": {
+            "combined": "Combined",
+            "pr": "PR point",
+            "pr_address": "PR address",
+            "rqa": "RQA",
+            "dgeq": "DGEQ",
+            "osm": "OSM"
+        },
+        "ofRqaMatricule": "{{source}} of the RQA matricule",
+        "range": "{{start}} to {{end}}"
+    },
+    "osmAddressStatus": {
+        "cityTypo": "addr:city {{city}}: typo, {{corrected}}",
+        "cityInsteadOf": "addr:city {{city}} instead of {{expected}}",
+        "missingFlats": "missing addr:flats {{list}}",
+        "missingUnits_one": "{{count}} unit missing in addr:flats",
+        "missingUnits_other": "{{count}} units missing in addr:flats",
+        "missingWithoutUnit": "missing the address without unit: addr:flats {{list}}",
+        "missingWithoutUnitLong": "missing the address without unit: “;” at the start of addr:flats",
+        "streetName": "addr:street “{{addrStreet}}” for the address, “{{street}}” for the closest street",
+        "missingTags": "missing {{tags}}",
+        "streetNameToCorrect": "street name to correct: {{names}}",
+        "postcodeInsteadOf": "addr:postcode {{postcode}} instead of {{expected}}",
+        "duplicates": "Several OSM points with this address, without entrance: to correct ({{ids}})",
+        "streetToValidate": "Street to validate before the address",
+        "missingOnEntrance": "Missing: to place on an entrance of the building (iD)",
+        "missingAsNode": "Missing: to add as a node",
+        "types": {
+            "entrance": "entrance",
+            "node": "node",
+            "way": "building",
+            "relation": "relation"
+        },
+        "accepted": "accepted, property registry to correct",
+        "forced": "accepted as is by hand",
+        "element": "{{type}} {{id}}, {{distance}} m away",
+        "streetNameInOsm": "Street name to correct in OSM: {{names}} ({{element}})",
+        "otherSection": "On another section of the street, to check ({{element}})",
+        "toComplete": "To complete ({{element}})",
+        "present": "Present ({{element}})",
+        "tooFar": "OSM point too far from the point of the address: to correct or confirm ({{element}})"
+    },
+    "osmMismatchReasons": {
+        "placeMissing": "Place missing in OSM: no place “{{name}}” (island, lake…) here",
+        "placeName": "Different place name: RQRR “{{name}}”, {{osm}} “{{otherName}}”",
+        "geometry": "Geometry: {{meters}} m farther than 20 m from “{{name}}” in {{other}} (street too long or misdrawn in one of the sources)",
+        "missing": "Missing in {{other}} here",
+        "andOfficialName": " and official_name={{name}}",
+        "fixOfficialName": ". Correct official_name={{name}}, or remove it if name is already this name",
+        "fixName": ". Correct name={{name}}{{officialName}}",
+        "fixNameOrKeep": ". Correct name={{name}}{{officialName}}, or keep the usual name with official_name={{otherName}}",
+        "differentName": "Different name: {{own}} “{{name}}”, {{other}} “{{otherName}}”",
+        "addOfficialName": "Put “{{name}}” in the official_name tag in OSM to correct it.",
+        "copyOfficialName": "Copy official_name"
+    },
+    "streetDifferenceActions": {
+        "choices": {
+            "ignore": "Ignore the difference (accepted)",
+            "removed": "Report to the MTMD: road segment does not exist",
+            "geometry": "Report to the MTMD: geometry to correct (partly gone or misplaced)",
+            "missing_discriminator": "Report to the MTMD: missing discriminator (to give in the note)",
+            "qo_discriminator": "Report to the MTMD: different discriminator in Odonymie Québec",
+            "odonym": "Report to the MTMD: non-standard or wrong street name",
+            "other_street": "Report to the MTMD: wrong street name (to give in the note)",
+            "missing": "Report to the MTMD: road segment missing in RQRR",
+            "osm_fix": "To correct in OSM"
+        },
+        "keepOsm": "Keep in OSM, ignore missing in RQRR",
+        "selected": {
+            "rqrr_one": "{{count}} RQRR road segment selected:",
+            "rqrr_other": "{{count}} RQRR road segments selected:",
+            "osm_one": "{{count}} OSM way selected:",
+            "osm_other": "{{count}} OSM ways selected:"
+        },
+        "groupFirst": "choose “Group” in the right-click menu of one of them to apply an action to them.",
+        "appliesToAll": "the action applies to all of them.",
+        "whatToDo": "What to do with this difference?",
+        "reportSegment": "Report this road segment?"
+    },
+    "addressDecisionMenu": {
+        "actions": {
+            "ignore": "Ignore",
+            "postpone": "Postpone (to validate again later: under construction, not yet in the official data)",
+            "unit": "Put in the unit",
+            "suffix": "Put in the suffix",
+            "accept_osm_but_update_pr": "OSM point correct: point to correct in the Chaire Mobilité property registry (not the MAMH one)",
+            "keep": "Keep and combine (missing in RQA, reported to RQA)",
+            "accept_rqa": "RQA point correct: point to correct in the Chaire Mobilité property registry (not the MAMH one)",
+            "accept_rqa_street": "Combine with the RQA address at the same number (property registry street name to correct)",
+            "accept_without_pr": "Accept and combine, ignoring the property registry",
+            "accept_out_of_sequence": "Number correct despite its neighbours: combine",
+            "report": "To report to RQA (exported in the RQA reports)",
+            "report_mamh": "Property registry error to report to the MAMH (exported in the MAMH reports)",
+            "force_osm": "OSM correct as is: accepted despite its differences (to validate again if the OSM address changes)"
+        },
+        "allUnits": "Apply the next decision to all the units of this civic number",
+        "cancelDecision": "{{title}} (cancel the decision)",
+        "reason": "Reason (optional)",
+        "reportReason": "Reason of the report (optional)",
+        "reasonOf": "Reason: {{action}}",
+        "saveReason": "Save the reason"
+    },
+    "splitStreet": {
+        "district": "district",
+        "suggestionTitle": "{{source}}: {{name}}, {{distance}} m",
+        "title": "Split {{name}}",
+        "discriminator": "Discriminator of the section",
+        "choose": "Choose a discriminator…",
+        "near": "Near the section",
+        "formerMunicipalities": "Former municipalities",
+        "otherDiscriminators": "Other discriminators of the municipality",
+        "other": "Other, specify…",
+        "placeholder": "Discriminator, e.g. Havre-Aubert",
+        "nearSection": "{{distance}} m from the section",
+        "sameStreet": ": confirm whether it is the same street",
+        "qoRecord": "Odonymie Québec record: {{name}}",
+        "none": "none",
+        "split": "Split",
+        "oneStreet": "One street",
+        "skip": "Skip"
+    },
+    "addressValidation": {
+        "nodesCopied": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
+        "title": "Addresses of {{municipality}} ({{code}})",
+        "complete": "No address to validate in the municipality",
+        "nextTitle": "Next address not combined and without decision, or to correct in OSM, in the view",
+        "next": "Next address to validate",
+        "nextInMunicipalityTitle": "Addresses not combined and without decision, or to correct in OSM, in the whole municipality, whatever the view (long for a large municipality)",
+        "nextInMunicipality": "Next in the whole municipality",
+        "toValidate": "Addresses to validate in the municipality: {{count}}",
+        "exportRqaReports": "Export the RQA reports (GeoJSON)",
+        "exportPrTitle": "For the property registry corrected by the Chaire Mobilité, not the MAMH one (points at the centroids of the lots)",
+        "exportPr": "Export the Chaire Mobilité property registry to correct",
+        "exportMamhReports": "Export the MAMH reports (GeoJSON)",
+        "copyNodes": "Copy the addresses to add in OSM",
+        "copyNodesTitle": "Addresses missing in OSM without a nearby OSM entrance, to paste as nodes in iD",
+        "loadMunicipalityTitle": "All the addresses of the municipality, whatever the view of the map: long in a large municipality",
+        "loadMunicipality": "Load all the addresses of the municipality to add in OSM",
+        "copyMunicipalityNodes": "Copy all the addresses to add in OSM (municipality)",
+        "copyMunicipalityNodesTitle": "Addresses of the whole municipality missing in OSM without a nearby OSM entrance, to paste as nodes in iD",
+        "copyCorrections": "Copy the corrections of the OSM addresses",
+        "copyCorrectionsTitle": "Missing postal code, city and units of the OSM addresses to complete, to paste in iD on the same elements",
+        "correctionsCopied": "{{count}} corrections copied; several postal codes: {{severalPostcodes}}",
+        "duplicatesInMunicipality": "OSM duplicates to correct in the municipality ({{count}})",
+        "duplicatesInView": "OSM duplicates to correct in the view ({{count}})",
+        "zoomIn": "Zoom in to see the addresses.",
+        "lists": {
+            "unmatched": "Not combined in the view ({{count}})",
+            "ignore": "Ignored in the view ({{count}})",
+            "postpone": "Postponed in the view ({{count}})",
+            "report": "Reported in the view ({{count}})"
+        }
+    },
+    "matchedAddressAttributes": {
+        "missingFlats": "addr:flats missing in OSM",
+        "osmMenu": "Is the OSM address of {{label}} the right one?",
+        "samePoint": "On the same point:",
+        "notCombined": "(not combined)",
+        "sameBuilding": "Also the address of other property registry units in the same building: {{units}}",
+        "combinedAddresses": "Combined addresses ({{count}})",
+        "rqaPrDistance": "RQA–PR distance: {{distance}} m",
+        "moved": "Point moved by hand onto the door.",
+        "onRqaPoint": "RQA point, not on the door.",
+        "dragMarker": "Drag the marker of the map to place the address on its door.",
+        "notReferenceRegistry": "The property registry read is not the reference one: the moved point is saved here only, to apply with the SQL of the Chaire Mobilité property registry.",
+        "osmToCheck": "OSM address {{distance}} m from the RQA point, not moved onto the door: to check",
+        "saveOsmPoint": "OSM point correct: save it as the point of the address",
+        "rqaOtherLot": "RQA point closer to another street (PR point on its street): to report to RQA",
+        "kept": "Kept by hand: missing in RQA, reported to RQA",
+        "keptTitle": "Kept address",
+        "osmStatus": "OSM: {{status}}",
+        "openToMove": "Open this address, to move its point",
+        "unitWithOwnPoint": "unit with its own point, not compared with OSM and never copied to OSM",
+        "withoutPr": "Combined without the property registry",
+        "combinedError": "Combined address: an error?",
+        "prUnitsMissing": "PR units missing in RQA: {{units}}",
+        "reportUnits": "Report the missing units to RQA?",
+        "rqaStreet": "Combined with the RQA address of another street name",
+        "outOfSequence": "Is the number right?",
+        "rqaPoint": "Is the RQA point right?",
+        "unmatched": "Not combined: {{reason}}",
+        "suggestedStreet": "Probable street: {{street}}",
+        "rqaCandidate": "RQA address at the same number {{distance}} m away: {{address}}",
+        "prUnitRange": "PR unit range: {{units}}",
+        "missingInRqa": "(missing in RQA: {{units}})",
+        "decisionReason": "(reason: {{reason}})",
+        "whatToDo": "What to do with this address?",
+        "original": "original:",
+        "rqaSuffix": "RQA suffix “{{suffix}}”: what to do?",
+        "rqaError": "RQA address: an error?"
+    },
+    "replacedOsmText": {
+        "streets_one": "{{count}} street",
+        "streets_other": "{{count}} streets",
+        "addresses_one": "{{count}} address",
+        "addresses_other": "{{count}} addresses",
+        "buildings_one": "{{count}} building",
+        "buildings_other": "{{count}} buildings"
+    },
+    "streetChoiceMenu": {
+        "noName": "(no name)"
+    },
+    "streetSearch": {
+        "label": "Street",
+        "placeholder": "Full or partial name"
+    },
+    "osmStreetAttributes": {
+        "onOsm": "{{id}} on openstreetmap.org",
+        "attributes": "Attributes of the OSM street"
     }
 }

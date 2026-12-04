@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 
@@ -33,6 +34,7 @@ type AddressCountsProps = {
  * @param props.onError Called with the server error message
  */
 const AddressCounts = ({ source, id, onError }: AddressCountsProps): JSX.Element | null => {
+    const { t } = useTranslation();
     const [counts, setCounts] = React.useState<Counts[]>([]);
 
     React.useEffect(() => {
@@ -55,7 +57,7 @@ const AddressCounts = ({ source, id, onError }: AddressCountsProps): JSX.Element
             <table>
                 <thead>
                     <tr>
-                        <th>Adresses</th>
+                        <th>{t('addressCounts.addresses')}</th>
                         {SOURCES.map(([label]) => (
                             <th key={label}>{label}</th>
                         ))}
@@ -64,7 +66,9 @@ const AddressCounts = ({ source, id, onError }: AddressCountsProps): JSX.Element
                 <tbody>
                     {counts.map((street) => (
                         <tr key={street.name}>
-                            <td title={street.combined ? undefined : 'Pas de rue combinée'}>
+                            <td
+                                title={street.combined ? undefined : t('addressCounts.notCombined')}
+                            >
                                 {street.name}
                             </td>
                             {SOURCES.map(([label, key]) => (

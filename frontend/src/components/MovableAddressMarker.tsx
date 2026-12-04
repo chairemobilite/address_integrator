@@ -1,5 +1,6 @@
 import React from 'react';
 import { Marker } from 'react-map-gl/maplibre';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 
@@ -39,6 +40,7 @@ const MovableAddressMarker = ({
     onPressedChange: (pressed: boolean) => void;
     onError: (message: string) => void;
 }): React.JSX.Element => {
+    const { t } = useTranslation();
     // Incremented to put the marker back on the point of the address after a move fails
     const [reset, setReset] = React.useState(0);
     const move = (lon: number, lat: number) => {
@@ -77,7 +79,7 @@ const MovableAddressMarker = ({
         >
             <div
                 className="movable-address"
-                title="Glisser sur la porte pour déplacer l'adresse"
+                title={t('movableAddressMarker.title')}
                 onPointerDown={() => onPressedChange(true)}
                 onPointerUp={() => onPressedChange(false)}
             />

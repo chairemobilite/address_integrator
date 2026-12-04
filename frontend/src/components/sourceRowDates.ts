@@ -1,3 +1,4 @@
+import i18n from '../i18n.js';
 import { rowValue } from './sourceRowSummary.js';
 import type { SourceRow } from './MatchedAddressAttributes.js';
 
@@ -15,17 +16,23 @@ export const sourceRowDates = (row: SourceRow): string => {
     const value = (column: string) => rowValue(row, column);
     const dates: Partial<Record<SourceRow['source'], string[]>> = {
         pr: [
-            value('date_entree') && `entrée ${value('date_entree')}`,
+            value('date_entree') &&
+                i18n.t('sourceRowDates.entered', { year: value('date_entree') }),
             // A unit without building (e.g. a vacant lot) has no year of construction
             value('building_start_date')
-                ? `construit ${value('building_start_date')}`
-                : 'sans année de construction',
+                ? i18n.t('sourceRowDates.built', { year: value('building_start_date') })
+                : i18n.t('sourceRowDates.noBuildYear'),
         ],
         rqa: [
-            value('date_creation') && `créée ${day(value('date_creation'))}`,
-            value('date_modification') && `modifiée ${day(value('date_modification'))}`,
+            value('date_creation') &&
+                i18n.t('sourceRowDates.created', { day: day(value('date_creation')) }),
+            value('date_modification') &&
+                i18n.t('sourceRowDates.modified', { day: day(value('date_modification')) }),
         ],
-        dgeq: [value('last_update') && `mise à jour ${day(value('last_update'))}`],
+        dgeq: [
+            value('last_update') &&
+                i18n.t('sourceRowDates.updated', { day: day(value('last_update')) }),
+        ],
     };
     return (dates[row.source] ?? []).filter(Boolean).join(' · ');
 };

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
 
@@ -24,25 +25,19 @@ type Choice = 'ignore' | Report['kind'];
 /** Saved choice with its note */
 type Decision = { choice: Choice; note: string | null };
 
-/** Label of ignoring an OSM street whose name differs: kept as is, not reported to the ministry */
-const KEEP_OSM_LABEL = 'Conserver dans OSM, ignorer manquant dans le RQRR';
-
-/** Labels of the choices of each source, and of the saved state */
-const CHOICES: Record<'rqrr' | 'osm', Partial<Record<Choice, string>>> = {
-    rqrr: {
-        ignore: 'Ignorer la différence (acceptée)',
-        removed: 'Signaler au MTMD : tronçon inexistant',
-        geometry: 'Signaler au MTMD : géométrie à corriger (en partie disparu ou mal placé)',
-        missing_discriminator: 'Signaler au MTMD : discriminant manquant (à donner dans la note)',
-        qo_discriminator: 'Signaler au MTMD : discriminant différent dans Odonymie Québec',
-        odonym: 'Signaler au MTMD : odonyme non standard ou incorrect',
-        other_street: 'Signaler au MTMD : nom de rue incorrect (à donner dans la note)',
-    },
-    osm: {
-        ignore: 'Ignorer la différence (acceptée)',
-        missing: 'Signaler au MTMD : tronçon manquant dans le RQRR',
-        osm_fix: 'À corriger dans OSM',
-    },
+/** Choices of each source; their labels, also those of the saved state, are the `streetDifferenceActions.choices`
+ * translations */
+const CHOICES: Record<'rqrr' | 'osm', Choice[]> = {
+    rqrr: [
+        'ignore',
+        'removed',
+        'geometry',
+        'missing_discriminator',
+        'qo_discriminator',
+        'odonym',
+        'other_street',
+    ],
+    osm: ['ignore', 'missing', 'osm_fix'],
 };
 
 type Props = {
@@ -66,7 +61,7 @@ type Props = {
     hasDifference: boolean;
     /**
      * Whether the street differs from the other source by its geometry, to offer to ignore it. When
-     * false, an OSM street can still be kept as is (`KEEP_OSM_LABEL`), e.g. a usual name missing from
+     * false, an OSM street can still be kept as is (`streetDifferenceActions.keepOsm`), e.g. a usual name missing from
      * the RQRR.
      */
     hasGeometryDifference: boolean;
@@ -106,6 +101,7 @@ const StreetDifferenceActions = ({
     onChange,
     onError,
 }: Props): React.JSX.Element | null => {
+    const { t } = useTranslation();
     // Saved decisions, at most a ignored difference and a report, undefined while loading
     const [saved, setSaved] = React.useState<Decision[]>();
     const [choice, setChoice] = React.useState<Choice | ''>('');
@@ -160,10 +156,13 @@ const StreetDifferenceActions = ({
     };
 
     // Label of each choice, without ignoring a RQRR segment differing only by its name
-    const labels: Partial<Record<Choice, string>> = { ...CHOICES[source] };
+    const labels: Partial<Record<Choice, string>> = Object.fromEntries(
+        CHOICES[source].map((key) => [key, t(`streetDifferenceActions.choices.${key}`)])
+    );
     if (!hasGeometryDifference) {
         if (source === 'osm') {
-            labels.ignore = KEEP_OSM_LABEL;
+            // Ignoring an OSM street whose name differs: kept as is, not reported to the ministry
+            labels.ignore = t('streetDifferenceActions.keepOsm');
         } else {
             delete labels.ignore;
         }
@@ -189,16 +188,18 @@ const StreetDifferenceActions = ({
         <div className="street-difference-actions">
             {groupIds.length > 0 && (
                 <p>
-                    {groupIds.length + 1}{' '}
-                    {source === 'rqrr' ? 'tronçons RQRR sélectionnés' : 'voies OSM sélectionnées'}:{' '}
+                    {t(`streetDifferenceActions.selected.${source}`, {
+                        count: groupIds.length + 1,
+                    })}{' '}
                     {disabled
-                        ? 'choisir « Grouper » au clic droit sur l’un d’eux pour leur appliquer une action.'
-                        : 'l’action s’applique à tous.'}
+                        ? t('streetDifferenceActions.groupFirst')
+                        : t('streetDifferenceActions.appliesToAll')}
                 </p>
             )}
             {saved.map((decision) => (
                 <p key={decision.choice}>
-                    {labels[decision.choice] ?? CHOICES[source][decision.choice]}
+                    {labels[decision.choice] ??
+                        t(`streetDifferenceActions.choices.${decision.choice}`)}
                     {decision.note && ` (${decision.note})`}.{' '}
                     <WaButton
                         size="s"
@@ -206,7 +207,7 @@ const StreetDifferenceActions = ({
                         disabled={disabled}
                         onClick={() => save(decision, true)}
                     >
-                        Annuler
+                        {t('common.cancel')}
                     </WaButton>
                 </p>
             ))}
@@ -219,8 +220,8 @@ const StreetDifferenceActions = ({
                     >
                         <option value="">
                             {hasDifference || source === 'osm'
-                                ? 'Que faire de cette différence ?'
-                                : 'Signaler ce tronçon ?'}
+                                ? t('streetDifferenceActions.whatToDo')
+                                : t('streetDifferenceActions.reportSegment')}
                         </option>
                         {choices.map(([key, label]) => (
                             <option key={key} value={key}>
@@ -236,7 +237,7 @@ const StreetDifferenceActions = ({
                                     size="s"
                                     rows={2}
                                     resize="vertical"
-                                    placeholder="Note, ex. bout de rue érodé par le littoral"
+                                    placeholder={t('reportToMinistry.note')}
                                     value={note}
                                     onInput={(e) =>
                                         setNote((e.target as HTMLTextAreaElement).value)
@@ -247,7 +248,7 @@ const StreetDifferenceActions = ({
                                 size="s"
                                 onClick={() => save({ choice, note: note.trim() || null })}
                             >
-                                Enregistrer
+                                {t('common.save')}
                             </WaButton>
                         </>
                     )}

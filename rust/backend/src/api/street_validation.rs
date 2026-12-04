@@ -165,7 +165,8 @@ pub struct ActionRequest {
 /// Register the street validation socket events on a connected socket. Every event except
 /// `streetValidation.start`, `streetValidation.summary` and the `combinedStreets.*` events applies to the
 /// municipality of the last start or summary. `streetValidation.start` saves the perfect matches, and emits
-/// `streetValidation.progress` (message) while a municipality is loading.
+/// `streetValidation.progress` (code of the step: `loading`, `saving_perfect_matches`, `linking_sources`, translated by
+/// the UI) while a municipality is loading.
 pub fn register(socket: &SocketRef) {
     socket.on(
         "combinedStreets.list",
@@ -242,8 +243,8 @@ pub fn register(socket: &SocketRef) {
         "streetValidation.start",
         async move |socket: SocketRef, Payload(code): Payload<i32>, ack: AckSender| {
             abort_other_municipality(&tasks, code);
-            let progress = move |message: &str| {
-                socket.emit("streetValidation.progress", message).ok();
+            let progress = move |step: &str| {
+                socket.emit("streetValidation.progress", step).ok();
             };
             let task = tokio::spawn(start(shared.clone(), code, progress));
             track(&tasks, code, task.abort_handle());
@@ -321,11 +322,11 @@ pub fn register(socket: &SocketRef) {
 }
 
 async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Result<StartSummary> {
-    progress("Chargement des rues de toutes les sources et des validations existantes…");
+    progress("loading");
     let mut session = ValidationSession::load(code).await?;
-    progress("Enregistrement des rues présentes dans RQRR, le rôle foncier et OSM…");
+    progress("saving_perfect_matches");
     let saved_perfect_matches = session.save_perfect_matches().await?;
-    progress("Association des adresses et rues OSM et PR aux rues en sections…");
+    progress("linking_sources");
     link_sources(code).await?;
     fill_street_languages(code).await?;
     refresh_completeness(code).await?;

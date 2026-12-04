@@ -1,5 +1,7 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 
+import i18n from '../i18n.js';
 import { request } from '../socket.js';
 
 /** Civic number of a property registry range missing in the RQA, to keep by hand (see `RangeSummary` in
@@ -12,14 +14,13 @@ export type RangeCandidate = {
     conservee: boolean;
 };
 
-/** Labels of the sources of a candidate */
-const SOURCES: Record<string, string> = { dgeq: 'DGEQ', osm: 'OSM', borne_pr: 'borne PR' };
-
-/** Warnings of a property registry range not handled (`avertissement_plage`) */
-export const RANGE_WARNINGS: Record<string, string> = {
-    suffixe_unite: 'Suffixes ou unités dans la plage : pas encore traités, à valider plus tard',
-    trop_longue: 'Plage trop longue : pas décomposée en numéros civiques',
-};
+/**
+ * Warning of a property registry range not handled
+ * @param warning Code of the warning (`avertissement_plage`)
+ * @returns Its text, the code itself when unknown
+ */
+export const rangeWarningText = (warning: string): string =>
+    i18n.t(`rangeCandidates.warnings.${warning}`, { defaultValue: warning });
 
 /**
  * Checkboxes of the civic numbers of a property registry range missing in the RQA: a checked one is kept as a
@@ -43,6 +44,7 @@ const RangeCandidates = ({
     onChange: () => void;
     onError: (message: string) => void;
 }): JSX.Element => {
+    const { t } = useTranslation();
     const toggle = (numero: number, keep: boolean) => {
         const address = { source: 'pr', id_provinc: idProvinc, numero, odonyme: street };
         request(
@@ -54,7 +56,7 @@ const RangeCandidates = ({
     };
     return (
         <fieldset>
-            <legend>Adresses à conserver (absentes du RQA, signalées au RQA)</legend>
+            <legend>{t('rangeCandidates.legend')}</legend>
             {candidates.map(({ numero, sources, conservee }) => (
                 <label key={numero} className="range-candidate">
                     <input
@@ -63,7 +65,13 @@ const RangeCandidates = ({
                         onChange={(e) => toggle(numero, e.target.checked)}
                     />{' '}
                     {numero}{' '}
-                    <small>{sources.map((source) => SOURCES[source] ?? source).join(', ')}</small>
+                    <small>
+                        {sources
+                            .map((source) =>
+                                t(`rangeCandidates.sources.${source}`, { defaultValue: source })
+                            )
+                            .join(', ')}
+                    </small>
                 </label>
             ))}
         </fieldset>

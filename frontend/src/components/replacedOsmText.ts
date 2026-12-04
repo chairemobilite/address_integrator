@@ -1,3 +1,4 @@
+import i18n from '../i18n.js';
 import type { ReplacedOsm } from './OsmDownloadControl.js';
 
 /**
@@ -11,9 +12,9 @@ export const replacedOsmText = ({
     buildings,
 }: ReplacedOsm): string => {
     const counts = [
-        streets !== undefined && `${streets} rues`,
-        `${addresses} adresses`,
-        buildings !== undefined && `${buildings} bâtiments`,
+        streets !== undefined && i18n.t('replacedOsmText.streets', { count: streets }),
+        i18n.t('replacedOsmText.addresses', { count: addresses }),
+        buildings !== undefined && i18n.t('replacedOsmText.buildings', { count: buildings }),
     ].filter((count) => count !== false);
     return `${counts.join(', ')} (${municipalityCode})`;
 };

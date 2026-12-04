@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
@@ -73,7 +74,7 @@ const Table = ({ table }: { table: ReportTable }): React.JSX.Element => (
 
 /**
  * Report of the validation of the streets and addresses of a municipality (`reports.municipality` of the
- * api-server), shown in place of the map: its counts and lists, with buttons to export it in Markdown, to print it
+ * api-server), shown in place of the map: its counts and lists, in French whatever the language of the interface, with buttons to export it in Markdown, to print it
  * (the print dialog of the browser saves it as a PDF, the rest of the page being hidden when printing) and to
  * close it.
  * @param props.municipalityCode Municipality of the report
@@ -87,6 +88,7 @@ const MunicipalityReport = ({
     onClose,
     onError,
 }: Props): React.JSX.Element => {
+    const { t } = useTranslation();
     const [report, setReport] = React.useState<Report>();
     React.useEffect(() => {
         setReport(undefined);
@@ -110,19 +112,19 @@ const MunicipalityReport = ({
                         )
                     }
                 >
-                    Exporter en Markdown
+                    {t('municipalityReport.markdown')}
                 </WaButton>
                 <WaButton
                     size="s"
                     appearance="outlined"
                     disabled={!report}
-                    title="Ouvre l’impression du navigateur : choisir « Enregistrer au format PDF »"
+                    title={t('municipalityReport.pdfTitle')}
                     onClick={() => window.print()}
                 >
-                    Exporter en PDF
+                    {t('municipalityReport.pdf')}
                 </WaButton>
                 <WaButton size="s" onClick={onClose}>
-                    Fermer
+                    {t('common.close')}
                 </WaButton>
             </header>
             {report ? (
@@ -139,7 +141,7 @@ const MunicipalityReport = ({
                     ))}
                 </>
             ) : (
-                <p>Préparation du rapport de {municipalityName}…</p>
+                <p>{t('municipalityReport.preparing', { municipality: municipalityName })}</p>
             )}
         </article>
     );

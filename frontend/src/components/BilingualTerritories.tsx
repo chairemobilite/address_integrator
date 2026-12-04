@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { Trans } from 'react-i18next';
 import { request } from '../socket.js';
 
 /** Commission de toponymie list of the territories recognized under article 29.1 of the Charte de la langue française */
@@ -42,11 +43,13 @@ const BilingualTerritories = ({
     }
     return (
         <p className="bilingual-territories">
-            Reconnu en vertu de l'
-            <a href={ARTICLE_29_1_URL} target="_blank" rel="noreferrer">
-                article 29.1
-            </a>{' '}
-            de la Charte de la langue française&nbsp;: {names.join(', ')}
+            <Trans
+                i18nKey="bilingualTerritories.recognized"
+                values={{ names: names.join(', ') }}
+                components={{
+                    article: <a href={ARTICLE_29_1_URL} target="_blank" rel="noreferrer" />,
+                }}
+            />
         </p>
     );
 };

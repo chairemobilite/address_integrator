@@ -1,4 +1,5 @@
 import React, { JSX, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
@@ -17,6 +18,7 @@ const DEFAULT_ITEM_COUNT = 1;
  * @param props.onError Called with the message of a failed request
  */
 const ActionTimer = ({ onError }: { onError: (message: string) => void }): JSX.Element => {
+    const { t } = useTranslation();
     // Duration of the previous runs, and start of the current run (`Date.now()`), null when stopped: the time
     // shown does not drift with the intervals, which a background tab slows down
     const [previousMs, setPreviousMs] = useState(0);
@@ -66,20 +68,20 @@ const ActionTimer = ({ onError }: { onError: (message: string) => void }): JSX.E
         <div className="action-timer">
             <strong>{formatDuration(seconds)}</strong>{' '}
             <WaButton size="s" variant={running ? 'danger' : 'brand'} onClick={toggle}>
-                {running ? 'Arrêter' : 'Démarrer'}
+                {running ? t('actionTimer.stop') : t('actionTimer.start')}
             </WaButton>
             {!running && seconds > 0 && (
                 <p>
                     <select value={action} onChange={(e) => setAction(e.target.value)}>
-                        <option value="">Type d’action…</option>
-                        {ACTION_TYPES.map(({ value, label }) => (
+                        <option value="">{t('actionTimer.actionType')}</option>
+                        {ACTION_TYPES.map((value) => (
                             <option key={value} value={value}>
-                                {label}
+                                {t(`actionTypes.${value}`)}
                             </option>
                         ))}
                     </select>{' '}
                     <label>
-                        Nombre{' '}
+                        {t('actionTimer.count')}{' '}
                         <input
                             type="number"
                             min={1}
@@ -96,10 +98,10 @@ const ActionTimer = ({ onError }: { onError: (message: string) => void }): JSX.E
                         }
                         onClick={save}
                     >
-                        Enregistrer
+                        {t('common.save')}
                     </WaButton>{' '}
                     <WaButton size="s" appearance="outlined" disabled={saving} onClick={reset}>
-                        Annuler
+                        {t('common.cancel')}
                     </WaButton>
                 </p>
             )}

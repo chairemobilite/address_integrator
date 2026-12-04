@@ -1,10 +1,11 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { request } from '../socket.js';
 import type { StreetLanguage } from './combinedStreetModels.js';
 
-/** Labels of the street languages */
-const LANGUAGES: Record<StreetLanguage, string> = { fr: 'Français', en: 'Anglais' };
+/** Street languages, whose labels are the `streetLanguageSelect.languages` translations */
+const LANGUAGES: readonly StreetLanguage[] = ['fr', 'en'];
 
 /**
  * Language of a combined street name, editable: the order of its parts when the name is rebuilt (French: generic,
@@ -24,25 +25,28 @@ const StreetLanguageSelect = ({
     language: StreetLanguage | null;
     onChange: () => void;
     onError: (message: string) => void;
-}): JSX.Element => (
-    <label>
-        Langue du nom :{' '}
-        <select
-            value={language ?? ''}
-            onChange={(e) =>
-                request('combinedStreets.setLanguage', { id, language: e.target.value })
-                    .then(onChange)
-                    .catch((error: Error) => onError(error.message))
-            }
-        >
-            {language === null && <option value="">—</option>}
-            {Object.entries(LANGUAGES).map(([value, label]) => (
-                <option key={value} value={value}>
-                    {label}
-                </option>
-            ))}
-        </select>
-    </label>
-);
+}): JSX.Element => {
+    const { t } = useTranslation();
+    return (
+        <label>
+            {t('streetLanguageSelect.label')}{' '}
+            <select
+                value={language ?? ''}
+                onChange={(e) =>
+                    request('combinedStreets.setLanguage', { id, language: e.target.value })
+                        .then(onChange)
+                        .catch((error: Error) => onError(error.message))
+                }
+            >
+                {language === null && <option value="">—</option>}
+                {LANGUAGES.map((value) => (
+                    <option key={value} value={value}>
+                        {t(`streetLanguageSelect.languages.${value}`)}
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+};
 
 export default StreetLanguageSelect;

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaTextarea from '@awesome.me/webawesome/dist/react/textarea/index.js';
 
@@ -24,28 +25,6 @@ export type AddressAction =
 export type DecidedAddress =
     | { source: 'pr'; id_provinc: string; numero: number; odonyme: string }
     | { source: 'rqa'; identifiant_unique_adresse: string };
-
-/** Labels of the decisions */
-const ADDRESS_ACTIONS: Record<AddressAction, string> = {
-    ignore: 'Ignorer',
-    postpone:
-        'Reporter (à revalider plus tard : en construction, pas encore dans les données officielles)',
-    unit: "Mettre dans l'unité",
-    suffix: 'Mettre dans le suffixe',
-    accept_osm_but_update_pr:
-        'Point OSM correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
-    keep: 'Conserver et combiner (absente du RQA, signalée au RQA)',
-    accept_rqa:
-        'Point RQA correct : point à corriger dans le rôle foncier de la Chaire Mobilité (pas celui du MAMH)',
-    accept_rqa_street:
-        'Combiner avec l’adresse du RQA au même numéro (nom de rue du rôle foncier à corriger)',
-    accept_without_pr: 'Accepter et combiner, en ignorant le rôle foncier',
-    accept_out_of_sequence: 'Numéro correct malgré ses voisins : combiner',
-    report: 'À signaler au RQA (exporté dans les signalements RQA)',
-    report_mamh: 'Erreur du rôle foncier à signaler au MAMH (exportée dans les signalements MAMH)',
-    force_osm:
-        'OSM correct tel quel : accepté malgré ses différences (à revalider si l’adresse OSM change)',
-};
 
 /** Decision saved on a source address: its action with its reason, whether it is reported to the RQA or the MAMH
  * with the reason of each report, and whether its OSM address is accepted as it is */
@@ -76,7 +55,8 @@ const REPORT_REASONS = { report: 'report_reason', report_mamh: 'report_mamh_reas
 type Report = keyof typeof REPORT_REASONS;
 
 /** Most frequent reasons of a report, suggested while typing: the address is no longer there (e.g. its building
- * was demolished), or never was */
+ * was demolished), or never was. In French, as the reports to the RQA and the MAMH, whatever the language of the
+ * interface. */
 const SUGGESTED_REPORT_REASONS = ["N'existe plus", "N'existe pas"];
 
 /**
@@ -162,6 +142,9 @@ const AddressDecisionMenu = ({
     onChange,
     onError,
 }: Props): React.JSX.Element => {
+    const { t } = useTranslation();
+    // Labels of the decisions
+    const actionLabel = (action: AddressAction) => t(`addressDecisionMenu.actions.${action}`);
     const suggestionsId = React.useId();
     // The id of the accepted address goes with its decision only
     const acceptedId = (decided: AddressAction | null) => ({
@@ -275,7 +258,7 @@ const AddressDecisionMenu = ({
                         checked={allUnits}
                         onChange={(e) => setAllUnits(e.target.checked)}
                     />{' '}
-                    Transposer la prochaine décision à toutes les unités de ce numéro civique
+                    {t('addressDecisionMenu.allUnits')}
                 </label>
             )}
             {menuActions.length > 0 ? (
@@ -283,10 +266,12 @@ const AddressDecisionMenu = ({
                     value={selected}
                     onChange={(e) => select(e.target.value as AddressAction | '')}
                 >
-                    <option value="">{selected ? `${title} (annuler la décision)` : title}</option>
+                    <option value="">
+                        {selected ? t('addressDecisionMenu.cancelDecision', { title }) : title}
+                    </option>
                     {menuActions.map((key) => (
                         <option key={key} value={key}>
-                            {ADDRESS_ACTIONS[key]}
+                            {actionLabel(key)}
                         </option>
                     ))}
                 </select>
@@ -299,7 +284,7 @@ const AddressDecisionMenu = ({
                         size="s"
                         rows={2}
                         resize="vertical"
-                        placeholder="Raison (optionnelle)"
+                        placeholder={t('addressDecisionMenu.reason')}
                         value={note}
                         onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
                     />
@@ -319,7 +304,7 @@ const AddressDecisionMenu = ({
                                 )
                             }
                         >
-                            Enregistrer la raison
+                            {t('addressDecisionMenu.saveReason')}
                         </WaButton>
                     )}
                 </>
@@ -337,7 +322,7 @@ const AddressDecisionMenu = ({
                                 disabled={flag === 'report' && saved?.action === 'keep'}
                                 onChange={(e) => check(flag, e.target.checked)}
                             />{' '}
-                            {ADDRESS_ACTIONS[flag]}
+                            {actionLabel(flag)}
                         </label>
                         {flag !== 'force_osm' && saved?.[flag] && (
                             <>
@@ -345,8 +330,10 @@ const AddressDecisionMenu = ({
                                     type="text"
                                     className="address-report-reason"
                                     list={suggestionsId}
-                                    placeholder="Raison du signalement (optionnelle)"
-                                    aria-label={`Raison : ${ADDRESS_ACTIONS[flag]}`}
+                                    placeholder={t('addressDecisionMenu.reportReason')}
+                                    aria-label={t('addressDecisionMenu.reasonOf', {
+                                        action: actionLabel(flag),
+                                    })}
                                     value={reportNotes[flag]}
                                     onChange={(e) =>
                                         setReportNotes({ ...reportNotes, [flag]: e.target.value })
@@ -372,7 +359,7 @@ const AddressDecisionMenu = ({
                                             )
                                         }
                                     >
-                                        Enregistrer la raison
+                                        {t('addressDecisionMenu.saveReason')}
                                     </WaButton>
                                 )}
                             </>

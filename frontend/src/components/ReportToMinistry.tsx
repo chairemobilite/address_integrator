@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaInput from '@awesome.me/webawesome/dist/react/input/index.js';
 
@@ -7,19 +8,11 @@ import { request } from '../socket.js';
 /** Correction to report (`Report` in rust/backend/src/db/rqrr/reported_differences.rs) */
 type Report = { kind: 'removed' | 'geometry' | 'missing'; note: string | null };
 
-/** Labels of the kinds of correction of each source, the first one by default */
-const KINDS: Record<'rqrr' | 'osm', Partial<Record<Report['kind'], string>>> = {
-    rqrr: {
-        removed: 'Tronçon inexistant',
-        geometry: 'Géométrie à corriger (en partie disparu ou mal placé)',
-    },
-    osm: { missing: 'Tronçon manquant dans le RQRR' },
-};
-
-/** Text of the button opening the form, by source */
-const REPORT_BUTTON = {
-    rqrr: 'Signaler ce tronçon au MTMD',
-    osm: 'Signaler au MTMD : tronçon manquant dans le RQRR',
+/** Kinds of correction of each source, the first one by default; their labels are the `reportToMinistry.kinds`
+ * translations */
+const KINDS: Record<'rqrr' | 'osm', Report['kind'][]> = {
+    rqrr: ['removed', 'geometry'],
+    osm: ['missing'],
 };
 
 type Props = {
@@ -42,6 +35,7 @@ type Props = {
  * @param props.onError Called with the server error message
  */
 const ReportToMinistry = ({ source, id, onChange, onError }: Props): React.JSX.Element | null => {
+    const { t } = useTranslation();
     // Saved report, null when none, undefined while loading
     const [report, setReport] = React.useState<Report | null>();
     // Report being entered, undefined when the form is closed
@@ -72,10 +66,12 @@ const ReportToMinistry = ({ source, id, onChange, onError }: Props): React.JSX.E
     if (report) {
         return (
             <p>
-                Signalé au MTMD : {KINDS[source][report.kind]}
+                {t('reportToMinistry.reported', {
+                    kind: t(`reportToMinistry.kinds.${report.kind}`),
+                })}
                 {report.note && ` (${report.note})`}.{' '}
                 <WaButton size="s" appearance="outlined" onClick={() => save(null)}>
-                    Retirer le signalement
+                    {t('reportToMinistry.remove')}
                 </WaButton>
             </p>
         );
@@ -88,11 +84,9 @@ const ReportToMinistry = ({ source, id, onChange, onError }: Props): React.JSX.E
             <WaButton
                 size="s"
                 appearance="outlined"
-                onClick={() =>
-                    setDraft({ kind: Object.keys(KINDS[source])[0] as Report['kind'], note: null })
-                }
+                onClick={() => setDraft({ kind: KINDS[source][0], note: null })}
             >
-                {REPORT_BUTTON[source]}
+                {t(`reportToMinistry.buttons.${source}`)}
             </WaButton>
         );
     }
@@ -102,25 +96,25 @@ const ReportToMinistry = ({ source, id, onChange, onError }: Props): React.JSX.E
                 value={draft.kind}
                 onChange={(e) => setDraft({ ...draft, kind: e.target.value as Report['kind'] })}
             >
-                {Object.entries(KINDS[source]).map(([kind, label]) => (
+                {KINDS[source].map((kind) => (
                     <option key={kind} value={kind}>
-                        {label}
+                        {t(`reportToMinistry.kinds.${kind}`)}
                     </option>
                 ))}
             </select>
             <WaInput
                 size="s"
-                placeholder="Note, ex. bout de rue érodé par le littoral"
+                placeholder={t('reportToMinistry.note')}
                 value={draft.note ?? ''}
                 onInput={(e) =>
                     setDraft({ ...draft, note: (e.target as HTMLInputElement).value || null })
                 }
             />
             <WaButton size="s" onClick={() => save({ ...draft, note: draft.note?.trim() || null })}>
-                Signaler
+                {t('reportToMinistry.report')}
             </WaButton>
             <WaButton size="s" appearance="plain" onClick={() => setDraft(undefined)}>
-                Annuler
+                {t('common.cancel')}
             </WaButton>
         </div>
     );

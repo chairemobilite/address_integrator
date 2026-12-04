@@ -1,4 +1,5 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaDialog from '@awesome.me/webawesome/dist/react/dialog/index.js';
 
@@ -33,6 +34,7 @@ const ResetCombinedStreets = ({
     onReset,
     onError,
 }: Props): JSX.Element => {
+    const { t } = useTranslation();
     // What the reset would delete while its confirmation dialog is open, and the reset result
     const [resetCounts, setResetCounts] = React.useState<ResetCounts>();
     const [resetMessage, setResetMessage] = React.useState<string>();
@@ -43,10 +45,10 @@ const ResetCombinedStreets = ({
             .catch((e: Error) => onError(e.message));
     const reset = () => {
         setResetCounts(undefined);
-        setResetMessage('Réinitialisation…');
+        setResetMessage(t('resetCombinedStreets.resetting'));
         request<number>('combinedStreets.reset', municipalityCode)
             .then((deleted) => {
-                setResetMessage(`${deleted} rues combinées supprimées`);
+                setResetMessage(t('resetCombinedStreets.deleted', { count: deleted }));
                 return onReset();
             })
             .catch((e: Error) => {
@@ -58,24 +60,17 @@ const ResetCombinedStreets = ({
     return (
         <>
             <WaButton size="s" variant="danger" disabled={disabled} onClick={askReset}>
-                Réinitialiser les noms de rue et les changements
+                {t('resetCombinedStreets.button')}
             </WaButton>
             {resetMessage && <p>{resetMessage}</p>}
             <WaDialog
-                label={`Réinitialiser ${municipalityName} ?`}
+                label={t('resetCombinedStreets.label', { municipality: municipalityName })}
                 open={resetCounts !== undefined}
                 onWaAfterHide={() => setResetCounts(undefined)}
             >
-                {resetCounts && (
-                    <p>
-                        {resetCounts.streets} rues combinées, {resetCounts.validations} validations
-                        (CLI comprises) et {resetCounts.addresses} adresses combinées seront
-                        supprimées, ainsi que les scissions, discriminants ajoutés et liens
-                        d’adresses. Cette action est irréversible.
-                    </p>
-                )}
+                {resetCounts && <p>{t('resetCombinedStreets.confirm', resetCounts)}</p>}
                 <WaButton slot="footer" size="s" variant="danger" onClick={reset}>
-                    Supprimer
+                    {t('common.delete')}
                 </WaButton>
                 <WaButton
                     slot="footer"
@@ -83,7 +78,7 @@ const ResetCombinedStreets = ({
                     appearance="plain"
                     onClick={() => setResetCounts(undefined)}
                 >
-                    Annuler
+                    {t('common.cancel')}
                 </WaButton>
             </WaDialog>
         </>

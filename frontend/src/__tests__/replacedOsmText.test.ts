@@ -7,7 +7,7 @@ describe('replacedOsmText', () => {
         {
             description: 'streets, addresses and buildings',
             replaced: { municipalityCode: 1042, streets: 12, addresses: 345, buildings: 0 },
-            expected: '12 rues, 345 adresses, 0 bâtiments (1042)',
+            expected: '12 rues, 345 adresses, 0 bâtiment (1042)',
         },
         {
             description: 'addresses only',

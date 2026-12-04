@@ -2,6 +2,7 @@ import React from 'react';
 import { Popup } from 'react-map-gl/maplibre';
 import type { MapGeoJSONFeature } from 'maplibre-gl';
 
+import i18n from '../i18n.js';
 import { OSM_CLICK_LAYER } from './OsmStreets.js';
 
 /** Street under a click: an OSM street or an RQRR road segment */
@@ -15,7 +16,7 @@ export type StreetChoice = { source: 'osm' | 'rqrr'; id: number; name: string };
 const sidesName = (left: unknown, right: unknown): string =>
     [...new Set([left, right].filter((name) => typeof name === 'string' && name !== ''))].join(
         ' / '
-    ) || '(sans nom)';
+    ) || i18n.t('streetChoiceMenu.noName');
 
 /**
  * Streets under a click, once each, in the order of the features (OSM streets first, drawn on top)

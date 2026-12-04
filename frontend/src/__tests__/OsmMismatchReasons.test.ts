@@ -16,7 +16,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
             },
             expected:
-                'Nom différent : OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) »',
+                'Nom différent: OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) »',
         },
         {
             source: 'osm' as const,
@@ -26,7 +26,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
             },
             expected:
-                'Nom différent : OSM « Rue De Lorimier », RQRR « Rue de Lorimier ». Corriger name=Rue de Lorimier',
+                'Nom différent: OSM « Rue De Lorimier », RQRR « Rue de Lorimier ». Corriger name=Rue de Lorimier',
         },
         {
             source: 'rqrr' as const,
@@ -35,7 +35,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Avenue Prince Albert',
                 outside_meters: null,
             },
-            expected: 'Nom différent : RQRR « Avenue Prince-Albert », OSM « Avenue Prince Albert »',
+            expected: 'Nom différent: RQRR « Avenue Prince-Albert », OSM « Avenue Prince Albert »',
         },
         {
             source: 'rqrr' as const,
@@ -58,7 +58,7 @@ describe('describeOsmMismatch', () => {
                 other_street: null,
             },
             expected:
-                'Géométrie : 42 m à plus de 20 m de « Chemin du Quai » dans RQRR (rue trop longue ou mal tracée dans une des sources)',
+                'Géométrie: 42 m à plus de 20 m de « Chemin du Quai » dans RQRR (rue trop longue ou mal tracée dans une des sources)',
         },
         {
             source: 'osm' as const,
@@ -68,7 +68,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: 407,
             },
             expected:
-                'Nom différent : OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
+                'Nom différent: OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
         },
         {
             source: 'rqrr' as const,
@@ -79,7 +79,7 @@ describe('describeOsmMismatch', () => {
                 other_is_official_name: true,
             },
             expected:
-                'Nom différent : RQRR « Rue les Érables », OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) »',
+                'Nom différent: RQRR « Rue les Érables », OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) »',
         },
         {
             source: 'osm' as const,
@@ -90,7 +90,7 @@ describe('describeOsmMismatch', () => {
                 is_official_name: true,
             },
             expected:
-                'Nom différent : OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) », RQRR « Rue les Érables ». Corriger official_name=Rue les Érables, ou le retirer si name est déjà ce nom',
+                'Nom différent: OSM official_name « Boulevard Sainte-Rose (Laval-Ouest) », RQRR « Rue les Érables ». Corriger official_name=Rue les Érables, ou le retirer si name est déjà ce nom',
         },
         {
             source: 'rqrr' as const,
@@ -100,7 +100,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 is_place: true,
             },
-            expected: 'Lieu absent de OSM : aucun lieu « Île Morton » (île, lac…) à cet endroit',
+            expected: 'Lieu absent de OSM: aucun lieu « Île Morton » (île, lac…) à cet endroit',
         },
         {
             source: 'rqrr' as const,
@@ -110,7 +110,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 is_place: true,
             },
-            expected: 'Nom de lieu différent : RQRR « Île Morton », OSM « Île Rathé »',
+            expected: 'Nom de lieu différent: RQRR « Île Morton », OSM « Île Rathé »',
         },
     ])('$source $reason.name', ({ source, reason, expected }) => {
         expect(

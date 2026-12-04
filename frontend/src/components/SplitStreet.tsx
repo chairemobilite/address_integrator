@@ -1,8 +1,10 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import WaInput from '@awesome.me/webawesome/dist/react/input/index.js';
 import type { FeatureCollection, MultiLineString } from 'geojson';
 
+import i18n from '../i18n.js';
 import { request } from '../socket.js';
 
 /** Discriminator near a section (rust/backend/src/db/rqrr/section_discriminators.rs) */
@@ -46,8 +48,13 @@ type UniqueSuggestion = {
 export const uniqueSuggestions = (suggestions: DiscriminatorSuggestion[]): UniqueSuggestion[] => {
     const byDiscriminator = new Map<string, UniqueSuggestion>();
     for (const { discriminator, source, streetName, distanceM } of suggestions) {
-        const sourceLabel = source === 'district' ? 'découpage' : source.toUpperCase();
-        const line = `${sourceLabel} : ${streetName}, ${Math.round(distanceM)} m`;
+        const sourceLabel =
+            source === 'district' ? i18n.t('splitStreet.district') : source.toUpperCase();
+        const line = i18n.t('splitStreet.suggestionTitle', {
+            source: sourceLabel,
+            name: streetName,
+            distance: Math.round(distanceM),
+        });
         const found = byDiscriminator.get(discriminator);
         if (found) {
             found.title += `\n${line}`;
@@ -255,6 +262,7 @@ const SplitStreet = ({
     onCancel,
     onError,
 }: SplitStreetProps): JSX.Element => {
+    const { t } = useTranslation();
     const [sections, setSections] = React.useState<StreetSection[]>([]);
     const [discriminators, setDiscriminators] = React.useState<string[]>([]);
     // Action waiting for the server, whose button shows a spinner while the others are disabled
@@ -335,7 +343,7 @@ const SplitStreet = ({
 
     return (
         <div className="split-street">
-            <h3>Scinder {rqrrName}</h3>
+            <h3>{t('splitStreet.title', { name: rqrrName })}</h3>
             {sections.map((section, index) => (
                 <div key={section.segmentIds[0]} className="split-section">
                     <span
@@ -344,12 +352,12 @@ const SplitStreet = ({
                     />
                     <div className="split-section-discriminator">
                         <select
-                            title="Discriminant de la section"
+                            title={t('splitStreet.discriminator')}
                             value={customs[index] ? OTHER : discriminators[index]}
                             onChange={(e) => choose(index, e.target.value)}
                         >
-                            <option value="">Choisir un discriminant…</option>
-                            <optgroup label="Près de la section">
+                            <option value="">{t('splitStreet.choose')}</option>
+                            <optgroup label={t('splitStreet.near')}>
                                 {uniqueSuggestions(section.discriminators).map((suggestion) => (
                                     <option
                                         key={suggestion.discriminator}
@@ -361,14 +369,14 @@ const SplitStreet = ({
                                     </option>
                                 ))}
                             </optgroup>
-                            <optgroup label="Anciennes municipalités">
+                            <optgroup label={t('splitStreet.formerMunicipalities')}>
                                 {formerMunicipalities.map((former) => (
                                     <option key={former} value={former}>
                                         {former} (Toponymie Québec)
                                     </option>
                                 ))}
                             </optgroup>
-                            <optgroup label="Autres discriminants de la municipalité">
+                            <optgroup label={t('splitStreet.otherDiscriminators')}>
                                 {qoOnlyDiscriminators(qoDiscriminators, formerMunicipalities).map(
                                     (qo) => (
                                         <option key={qo} value={qo}>
@@ -377,12 +385,12 @@ const SplitStreet = ({
                                     )
                                 )}
                             </optgroup>
-                            <option value={OTHER}>Autre, spécifier…</option>
+                            <option value={OTHER}>{t('splitStreet.other')}</option>
                         </select>
                         {customs[index] && (
                             <WaInput
                                 size="s"
-                                placeholder="Discriminant, ex. Havre-Aubert"
+                                placeholder={t('splitStreet.placeholder')}
                                 value={discriminators[index]}
                                 onInput={(e) =>
                                     setDiscriminator(index, (e.target as HTMLInputElement).value)
@@ -394,7 +402,9 @@ const SplitStreet = ({
                                 other !== index &&
                                 distanceM <= SAME_STREET_MAX_GAP_METERS && (
                                     <small key={other} className="split-section-near">
-                                        À {Math.round(distanceM)} m de la section
+                                        {t('splitStreet.nearSection', {
+                                            distance: Math.round(distanceM),
+                                        })}
                                         <span
                                             className="split-section-color"
                                             style={{
@@ -402,13 +412,16 @@ const SplitStreet = ({
                                                     SECTION_COLORS[other % SECTION_COLORS.length],
                                             }}
                                         />
-                                        : confirmer si c’est la même rue
+                                        {t('splitStreet.sameStreet')}
                                     </small>
                                 )
                         )}
                         <small>
-                            Fiche Odonymie Québec :{' '}
-                            {qoNames.find(([key]) => key === qoChoice(index))?.[1] ?? 'aucune'}
+                            {t('splitStreet.qoRecord', {
+                                name:
+                                    qoNames.find(([key]) => key === qoChoice(index))?.[1] ??
+                                    t('splitStreet.none'),
+                            })}
                         </small>
                     </div>
                 </div>
@@ -423,7 +436,7 @@ const SplitStreet = ({
                 }
                 onClick={split}
             >
-                Scinder
+                {t('splitStreet.split')}
             </WaButton>
             <WaButton
                 size="s"
@@ -432,7 +445,7 @@ const SplitStreet = ({
                 disabled={saving !== undefined}
                 onClick={() => save('keep', onKeep)}
             >
-                Une seule rue
+                {t('splitStreet.oneStreet')}
             </WaButton>
             {onSkip && (
                 <WaButton
@@ -442,11 +455,11 @@ const SplitStreet = ({
                     disabled={saving !== undefined}
                     onClick={() => save('skip', onSkip)}
                 >
-                    Passer
+                    {t('splitStreet.skip')}
                 </WaButton>
             )}
             <WaButton size="s" appearance="plain" onClick={onCancel}>
-                Annuler
+                {t('common.cancel')}
             </WaButton>
         </div>
     );

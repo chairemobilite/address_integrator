@@ -1,6 +1,8 @@
 import React, { JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
+import i18n from '../i18n.js';
 import { request } from '../socket.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
 import StreetDifferenceActions from './StreetDifferenceActions.js';
@@ -40,30 +42,52 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
     const official = (isOfficialName: boolean) => (isOfficialName ? ' official_name' : '');
     if (reason.is_place) {
         return reason.other_name === null
-            ? `Lieu absent de OSM : aucun lieu « ${reason.name} » (île, lac…) à cet endroit`
-            : `Nom de lieu différent : RQRR « ${reason.name} », OSM${official(reason.other_is_official_name)} « ${reason.other_name} »`;
+            ? i18n.t('osmMismatchReasons.placeMissing', { name: reason.name })
+            : i18n.t('osmMismatchReasons.placeName', {
+                  name: reason.name,
+                  osm: `OSM${official(reason.other_is_official_name)}`,
+                  otherName: reason.other_name,
+              });
     }
     // A different name here comes first: the streets with the same name may be elsewhere in the municipality
     if (reason.other_name === null || reason.other_name === reason.name) {
         return reason.outside_meters !== null
-            ? `Géométrie : ${Math.round(reason.outside_meters)} m à plus de 20 m de « ${reason.name} » dans ${other} (rue trop longue ou mal tracée dans une des sources)`
-            : `Absente de ${other} à cet endroit`;
+            ? i18n.t('osmMismatchReasons.geometry', {
+                  meters: Math.round(reason.outside_meters),
+                  name: reason.name,
+                  other,
+              })
+            : i18n.t('osmMismatchReasons.missing', { other });
     }
     const withoutDiscriminator = reason.other_name.replace(/ \([^)]*\)$/, '');
     const officialName =
-        withoutDiscriminator !== reason.other_name ? ` et official_name=${reason.other_name}` : '';
+        withoutDiscriminator !== reason.other_name
+            ? i18n.t('osmMismatchReasons.andOfficialName', { name: reason.other_name })
+            : '';
     const fix =
         source !== 'osm'
             ? ''
             : reason.is_official_name
-              ? `. Corriger official_name=${reason.other_name}, ou le retirer si name est déjà ce nom`
+              ? i18n.t('osmMismatchReasons.fixOfficialName', { name: reason.other_name })
               : withoutDiscriminator === reason.name
                 ? ''
                 : // Same letters: only the spelling (e.g. the case of the determinant) is to correct
                   withoutDiscriminator.toLowerCase() === reason.name.toLowerCase()
-                  ? `. Corriger name=${withoutDiscriminator}${officialName}`
-                  : `. Corriger name=${withoutDiscriminator}${officialName}, ou garder le nom usuel avec official_name=${reason.other_name}`;
-    return `Nom différent : ${own}${official(reason.is_official_name)} « ${reason.name} », ${other}${official(reason.other_is_official_name)} « ${reason.other_name} »${fix}`;
+                  ? i18n.t('osmMismatchReasons.fixName', {
+                        name: withoutDiscriminator,
+                        officialName,
+                    })
+                  : i18n.t('osmMismatchReasons.fixNameOrKeep', {
+                        name: withoutDiscriminator,
+                        officialName,
+                        otherName: reason.other_name,
+                    });
+    return `${i18n.t('osmMismatchReasons.differentName', {
+        own: `${own}${official(reason.is_official_name)}`,
+        name: reason.name,
+        other: `${other}${official(reason.other_is_official_name)}`,
+        otherName: reason.other_name,
+    })}${fix}`;
 };
 
 /**
@@ -81,7 +105,7 @@ export const missingDiscriminatorFix = (
     const [rqrrName, osmName] =
         source === 'rqrr' ? [reason.name, reason.other_name] : [reason.other_name, reason.name];
     return rqrrName !== osmName && rqrrName.replace(/ \([^)]*\)$/, '') === osmName
-        ? `Inscrire « ${rqrrName} » dans le tag official_name dans OSM pour corriger.`
+        ? i18n.t('osmMismatchReasons.addOfficialName', { name: rqrrName })
         : null;
 };
 
@@ -133,6 +157,7 @@ const OsmMismatchReasons = ({
     onIgnoredChange,
     onError,
 }: Props): JSX.Element | null => {
+    const { t } = useTranslation();
     const [reasons, setReasons] = React.useState<OsmMismatchReason[]>([]);
     // Incremented after the difference is ignored or no longer ignored, to compare again
     const [ignoredVersion, setIgnoredVersion] = React.useState(0);
@@ -201,7 +226,7 @@ const OsmMismatchReasons = ({
                                         .catch((error: Error) => onError(error.message))
                                 }
                             >
-                                Copier official_name
+                                {t('osmMismatchReasons.copyOfficialName')}
                             </WaButton>
                         )}
                         {missingDiscriminatorFix(reason, source) && (
