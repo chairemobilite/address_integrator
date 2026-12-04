@@ -8,8 +8,12 @@ import { request } from '../socket.js';
 /** Discriminator near a section (rust/backend/src/db/rqrr/section_discriminators.rs) */
 type DiscriminatorSuggestion = {
     discriminator: string;
-    source: 'rqrr' | 'rqa';
-    /** Street name, with its discriminator, of the nearest road segment or address point with it */
+    /** `district` for a district or arrondissement crossed by the section */
+    source: 'rqrr' | 'rqa' | 'district';
+    /**
+     * Street name, with its discriminator, of the nearest road segment or address point with it; kind of the
+     * district (ex: `former_municipality`, `arrondissement`)
+     */
     streetName: string;
     distanceM: number;
 };
@@ -42,7 +46,7 @@ type UniqueSuggestion = {
 export const uniqueSuggestions = (suggestions: DiscriminatorSuggestion[]): UniqueSuggestion[] => {
     const byDiscriminator = new Map<string, UniqueSuggestion>();
     for (const { discriminator, source, streetName, distanceM } of suggestions) {
-        const sourceLabel = source.toUpperCase();
+        const sourceLabel = source === 'district' ? 'découpage' : source.toUpperCase();
         const line = `${sourceLabel} : ${streetName}, ${Math.round(distanceM)} m`;
         const found = byDiscriminator.get(discriminator);
         if (found) {

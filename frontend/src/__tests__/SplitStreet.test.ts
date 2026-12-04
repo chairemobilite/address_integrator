@@ -77,6 +77,26 @@ describe('uniqueSuggestions', () => {
                 },
             ],
         },
+        {
+            name: 'district crossed by the section',
+            suggestions: [
+                {
+                    discriminator: 'Havre-Aubert',
+                    source: 'district' as const,
+                    streetName: 'former_municipality',
+                    distanceM: 0,
+                },
+                rqrr,
+            ],
+            expected: [
+                {
+                    discriminator: 'Havre-Aubert',
+                    sources: ['découpage', 'RQRR'],
+                    distanceM: 0,
+                    title: 'découpage : former_municipality, 0 m\nRQRR : Chemin des Buttes (Havre-Aubert), 125 m',
+                },
+            ],
+        },
     ])('$name', ({ suggestions, expected }) => {
         expect(uniqueSuggestions(suggestions)).toEqual(expected);
     });
