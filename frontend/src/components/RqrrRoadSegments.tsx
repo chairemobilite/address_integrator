@@ -7,6 +7,7 @@ import { request } from '../socket.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
+import { flaggedFeatures } from '../map/flaggedFeatures.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { highlightedSegments } from './highlightedSegments.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
@@ -76,18 +77,18 @@ const RqrrRoadSegments: React.FC<Props> = ({
     }, [map]);
     const beforeId = map?.getLayer(OSM_STREETS_SHADOW_LAYER) ? OSM_STREETS_SHADOW_LAYER : undefined;
 
-    const filter: FilterSpecification = React.useMemo(
-        () => (visibleIds ? ['in', ['id'], ['literal', visibleIds]] : true),
-        [visibleIds]
+    const data = React.useMemo(
+        () =>
+            visibleIds
+                ? flaggedFeatures(segments ?? EMPTY_FEATURE_COLLECTION, visibleIds, 'visible')
+                : (segments ?? EMPTY_FEATURE_COLLECTION),
+        [segments, visibleIds]
     );
+    const filter: FilterSpecification = visibleIds ? ['boolean', ['get', 'visible'], false] : true;
 
     return (
         <>
-            <Source
-                id="rqrr-road-segments"
-                type="geojson"
-                data={segments ?? EMPTY_FEATURE_COLLECTION}
-            >
+            <Source id="rqrr-road-segments" type="geojson" data={data}>
                 <Layer
                     id="rqrr-road-segments-shadow"
                     beforeId={beforeId}

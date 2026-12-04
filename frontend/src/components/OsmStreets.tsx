@@ -7,6 +7,7 @@ import { request } from '../socket.js';
 import { EMPTY_FEATURE_COLLECTION } from '../map/emptyFeatureCollection.js';
 import { widthByZoom } from '../map/widthByZoom.js';
 import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
+import { flaggedFeatures } from '../map/flaggedFeatures.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
 import { osmHighlightedStreets } from './osmHighlightedStreets.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
@@ -17,6 +18,10 @@ const OSM_STREETS_LAYER = 'osm-streets-line';
 export const OSM_CLICK_LAYER = 'osm-streets-casing';
 /** Lowest layer of the OSM streets, under which the RQRR road segments are drawn */
 export const OSM_STREETS_SHADOW_LAYER = 'osm-streets-shadow';
+
+/** Whether the street differs from RQRR (see `flaggedFeatures`) */
+const IS_DIFFERING: ExpressionSpecification = ['boolean', ['get', 'differing'], false];
+const COLOR: ExpressionSpecification = ['case', IS_DIFFERING, '#e53935', '#ffa726'];
 
 type Props = {
     municipalityCodes: number[];
@@ -72,21 +77,17 @@ const OsmStreets: React.FC<Props> = ({
         [streets, selectedId, groupIds]
     );
 
-    const isDiffering: ExpressionSpecification = React.useMemo(
-        () => ['in', ['id'], ['literal', differingIds ?? []]],
-        [differingIds]
-    );
-    const color: ExpressionSpecification = React.useMemo(
-        () => ['case', isDiffering, '#e53935', '#ffa726'],
-        [isDiffering]
+    const data = React.useMemo(
+        () => flaggedFeatures(streets ?? EMPTY_FEATURE_COLLECTION, differingIds ?? [], 'differing'),
+        [streets, differingIds]
     );
 
     // All the streets until the differing ones are known
-    const filter = differingOnly && differingIds ? isDiffering : true;
+    const filter = differingOnly && differingIds ? IS_DIFFERING : true;
 
     return (
         <>
-            <Source id="osm-streets" type="geojson" data={streets ?? EMPTY_FEATURE_COLLECTION}>
+            <Source id="osm-streets" type="geojson" data={data}>
                 <Layer
                     id={OSM_STREETS_SHADOW_LAYER}
                     type="line"
@@ -105,7 +106,7 @@ const OsmStreets: React.FC<Props> = ({
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-color': color, 'line-width': widthByZoom(0.75, 2) }}
+                    paint={{ 'line-color': COLOR, 'line-width': widthByZoom(0.75, 2) }}
                 />
                 <Layer
                     id={OSM_CLICK_LAYER}
