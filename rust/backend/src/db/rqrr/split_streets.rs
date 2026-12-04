@@ -22,6 +22,8 @@ pub struct StreetSection {
     pub segment_ids: Vec<String>,
     /// Geometry of the section, as a GeoJSON MultiLineString
     pub geometry: String,
+    /// Distance, in meters, from the section to each section of the street, in the sections order (0 to itself)
+    pub distances_m: Vec<f64>,
 }
 
 /// SQL of the parts of the RQRR street names of the municipality `$1`: rows (id, name, geog, part),
@@ -73,10 +75,16 @@ pub async fn get_street_sections(
 ) -> Result<Vec<StreetSection>> {
     let query = format!(
         r#"
-        SELECT array_agg(DISTINCT id ORDER BY id) AS segment_ids,
-            ST_AsGeoJSON(ST_Multi(ST_Union(geog::geometry)), 7) AS geometry
-        FROM ({}) AS parts WHERE name = $3
-        GROUP BY part ORDER BY MIN(ST_XMin(geog::geometry))
+        WITH sections AS (
+            SELECT array_agg(DISTINCT id ORDER BY id) AS segment_ids,
+                ST_Multi(ST_Union(geog::geometry)) AS geom, MIN(ST_XMin(geog::geometry)) AS west
+            FROM ({}) AS parts WHERE name = $3
+            GROUP BY part
+        )
+        SELECT s.segment_ids, ST_AsGeoJSON(s.geom, 7) AS geometry,
+            ARRAY(SELECT ST_Distance(s.geom::geography, o.geom::geography) FROM sections o ORDER BY o.west)
+                AS distances_m
+        FROM sections s ORDER BY s.west
         "#,
         parts_sql()
     );
@@ -91,6 +99,7 @@ pub async fn get_street_sections(
         .map(|row| StreetSection {
             segment_ids: row.get("segment_ids"),
             geometry: row.get("geometry"),
+            distances_m: row.get("distances_m"),
         })
         .collect())
 }

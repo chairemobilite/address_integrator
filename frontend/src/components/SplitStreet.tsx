@@ -21,6 +21,8 @@ type StreetSection = {
     geometry: MultiLineString;
     /** Discriminators near the section, nearest first */
     discriminators: DiscriminatorSuggestion[];
+    /** Distance, in meters, to each section of the street, in the sections order (0 to itself) */
+    distancesM: number[];
 };
 
 type UniqueSuggestion = {
@@ -128,13 +130,75 @@ export const sectionsCollection = (sections: StreetSection[]): FeatureCollection
 });
 
 /**
- * Whether the discriminators can be saved: all entered, all distinct (ignoring case and spaces)
+ * Whether the discriminators can be saved: all entered, at least two distinct (ignoring case and spaces).
+ * Sections with the same discriminator are one combined street (see `mergedSections`).
  * @param discriminators Discriminator of each section
- * @returns True when every section has its own discriminator
+ * @returns True when the street is split in at least two combined streets
  */
 export const areDiscriminatorsValid = (discriminators: string[]): boolean => {
     const normalized = discriminators.map((d) => d.trim().toLowerCase());
-    return normalized.every((d) => d !== '') && new Set(normalized).size === normalized.length;
+    return normalized.every((d) => d !== '') && new Set(normalized).size > 1;
+};
+
+/**
+ * Up to this distance, in meters, two sections are proposed as parts of the same street, interrupted e.g. by
+ * a park or a highway, which the user confirms. Chosen by us: the homonyms of the former municipalities of
+ * Laval are farther apart.
+ */
+export const SAME_STREET_MAX_GAP_METERS = 1000;
+
+/**
+ * Discriminator proposed for each section: the sections closer than `SAME_STREET_MAX_GAP_METERS`, or with
+ * the same nearest discriminator, form a group, whose discriminator is the nearest of its sections
+ * @param sections Sections of the street
+ * @returns The discriminator of each section, empty for a group without any discriminator near it
+ */
+export const proposedDiscriminators = (sections: StreetSection[]): string[] => {
+    const groups = sections.map((_, index) => index);
+    const groupOf = (index: number): number =>
+        groups[index] === index ? index : groupOf(groups[index]);
+    sections.forEach((section, i) =>
+        sections.forEach((other, j) => {
+            const sameNearest =
+                section.discriminators.length > 0 &&
+                section.discriminators[0].discriminator === other.discriminators[0]?.discriminator;
+            if (section.distancesM[j] <= SAME_STREET_MAX_GAP_METERS || sameNearest) {
+                groups[groupOf(j)] = groupOf(i);
+            }
+        })
+    );
+    return sections.map((_, index) => {
+        const nearest = sections
+            .filter((_, other) => groupOf(other) === groupOf(index))
+            .flatMap((section) => section.discriminators.slice(0, 1))
+            .sort((a, b) => a.distanceM - b.distanceM)[0];
+        return nearest?.discriminator ?? '';
+    });
+};
+
+/**
+ * Sections of the split action: the sections with the same discriminator (ignoring case and spaces) are
+ * merged, with the spelling of the first one
+ * @param sections Segment ids of each section
+ * @param discriminators Discriminator of each section
+ * @returns One section per discriminator, in the order of their first section
+ */
+export const mergedSections = (
+    sections: { segmentIds: string[] }[],
+    discriminators: string[]
+): { discriminator: string; segmentIds: string[] }[] => {
+    const merged = new Map<string, { discriminator: string; segmentIds: string[] }>();
+    sections.forEach((section, index) => {
+        const discriminator = discriminators[index].trim();
+        const key = discriminator.toLowerCase();
+        const found = merged.get(key);
+        if (found) {
+            found.segmentIds.push(...section.segmentIds);
+        } else {
+            merged.set(key, { discriminator, segmentIds: [...section.segmentIds] });
+        }
+    });
+    return [...merged.values()];
 };
 
 type SplitStreetProps = {
@@ -152,7 +216,9 @@ type SplitStreetProps = {
 
 /**
  * Form to split a RQRR street in several parts (more than 100 m apart) into one combined street per
- * section, asking a discriminator for each section, e.g. « Havre-Aubert ». The RQRR and RQA
+ * discriminator, asking a discriminator for each section, e.g. « Havre-Aubert ». The sections with the same
+ * discriminator are one combined street. The discriminators are prefilled (see `proposedDiscriminators`), and
+ * each section tells the sections near it, to confirm that they are the same street. The RQRR and RQA
  * discriminators near each section are suggested, nearest first, then the former municipalities of
  * Toponymie Québec and the Odonymie Québec discriminators spelled differently (no geometry), each
  * with its source in parentheses. All are in one select, whose « Autre, spécifier… » shows a field to
@@ -218,9 +284,17 @@ const SplitStreet = ({
     React.useEffect(() => {
         request<StreetSection[]>('rqrr.streetSections', { municipalityCode, name: rqrrName })
             .then((found) => {
+                const proposed = proposedDiscriminators(found);
                 setSections(found);
-                setDiscriminators(found.map(() => ''));
-                setCustoms(found.map(() => false));
+                setDiscriminators(proposed);
+                // A discriminator proposed from another section of its group may not be near this one
+                setCustoms(
+                    found.map(
+                        (section, index) =>
+                            proposed[index] !== '' &&
+                            !section.discriminators.some((d) => d.discriminator === proposed[index])
+                    )
+                );
                 onSectionsChange(sectionsCollection(found));
             })
             .catch((e: Error) => onError(e.message));
@@ -232,10 +306,9 @@ const SplitStreet = ({
         request('streetValidation.action', {
             normalized,
             action: 'split',
-            sections: sections.map((section, index) => ({
-                discriminator: discriminators[index].trim(),
-                segmentIds: section.segmentIds,
-                qoNormalized: qoChoice(index) ?? null,
+            sections: mergedSections(sections, discriminators).map((section) => ({
+                ...section,
+                qoNormalized: matchingQoName(qoNames, section.discriminator) ?? null,
             })),
         })
             .then(onSplit)
@@ -298,6 +371,23 @@ const SplitStreet = ({
                                     setDiscriminator(index, (e.target as HTMLInputElement).value)
                                 }
                             />
+                        )}
+                        {section.distancesM.map(
+                            (distanceM, other) =>
+                                other !== index &&
+                                distanceM <= SAME_STREET_MAX_GAP_METERS && (
+                                    <small key={other} className="split-section-near">
+                                        À {Math.round(distanceM)} m de la section
+                                        <span
+                                            className="split-section-color"
+                                            style={{
+                                                background:
+                                                    SECTION_COLORS[other % SECTION_COLORS.length],
+                                            }}
+                                        />
+                                        : confirmer si c’est la même rue
+                                    </small>
+                                )
                         )}
                         <small>
                             Fiche Odonymie Québec :{' '}

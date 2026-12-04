@@ -257,12 +257,14 @@ async fn mismatched_streets(street: NamedStreet) -> anyhow::Result<Vec<Mismatche
         .collect())
 }
 
-/// Sections of a RQRR street, with their geometry as GeoJSON and the discriminators to suggest
+/// Sections of a RQRR street, with their geometry as GeoJSON, the discriminators to suggest and their
+/// distances to each other
 async fn street_sections(street: NamedStreet) -> anyhow::Result<Vec<serde_json::Value>> {
     let mut sections = Vec::new();
     for StreetSection {
         segment_ids,
         geometry,
+        distances_m,
     } in get_street_sections(street.municipality_code, &street.name).await?
     {
         let discriminators =
@@ -271,6 +273,7 @@ async fn street_sections(street: NamedStreet) -> anyhow::Result<Vec<serde_json::
             "segmentIds": segment_ids,
             "geometry": serde_json::from_str::<serde_json::Value>(&geometry)?,
             "discriminators": discriminators,
+            "distancesM": distances_m,
         }));
     }
     Ok(sections)

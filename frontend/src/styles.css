@@ -349,6 +349,13 @@ body,
     height: 0.4rem;
 }
 
+/* Section near another one, whose color is shown inline */
+.split-section-near {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
 /* Note below a street of a list, on its own line */
 .search-results .street-note {
     display: block;

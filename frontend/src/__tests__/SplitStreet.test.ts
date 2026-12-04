@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import {
     areDiscriminatorsValid,
     matchingQoName,
+    mergedSections,
+    proposedDiscriminators,
     sectionsCollection,
     SECTION_COLORS,
     qoOnlyDiscriminators,
@@ -15,7 +17,8 @@ describe('areDiscriminatorsValid', () => {
         { discriminators: ['Havre-Aubert', ''], expected: false },
         { discriminators: ['Havre-Aubert', '  '], expected: false },
         { discriminators: ['Havre-Aubert', ' havre-aubert '], expected: false },
-        { discriminators: [], expected: true },
+        { discriminators: ['Havre-Aubert', 'Fatima', ' havre-aubert '], expected: true },
+        { discriminators: [], expected: false },
     ])('$discriminators', ({ discriminators, expected }) => {
         expect(areDiscriminatorsValid(discriminators)).toBe(expected);
     });
@@ -28,6 +31,7 @@ describe('sectionsCollection', () => {
             segmentIds: [String(i)],
             geometry,
             discriminators: [],
+            distancesM: [],
         }));
         const colors = sectionsCollection(sections).features.map((f) => f.properties?.color);
         expect(colors).toEqual([...SECTION_COLORS, SECTION_COLORS[0]]);
@@ -130,5 +134,70 @@ describe('matchingQoName', () => {
         { name: 'no name', names: [], d: 'Fatima', expected: undefined },
     ])('$name', ({ names, d, expected }) => {
         expect(matchingQoName(names, d)).toBe(expected);
+    });
+});
+
+describe('proposedDiscriminators', () => {
+    const geometry = { type: 'MultiLineString' as const, coordinates: [] };
+    const near = (discriminator: string, distanceM: number) => ({
+        discriminator,
+        source: 'rqrr' as const,
+        streetName: `37e Avenue (${discriminator})`,
+        distanceM,
+    });
+    test.each([
+        {
+            description: 'far sections with their own nearest discriminator',
+            sections: [
+                { discriminators: [near('Fabreville', 10)], distancesM: [0, 5000] },
+                { discriminators: [near('Laval-Ouest', 20)], distancesM: [5000, 0] },
+            ],
+            expected: ['Fabreville', 'Laval-Ouest'],
+        },
+        {
+            description: 'far sections with the same nearest discriminator',
+            sections: [
+                { discriminators: [near('Chomedey', 10)], distancesM: [0, 5000] },
+                {
+                    discriminators: [near('Chomedey', 50), near('Vimont', 60)],
+                    distancesM: [5000, 0],
+                },
+            ],
+            expected: ['Chomedey', 'Chomedey'],
+        },
+        {
+            description: 'close sections take the nearest discriminator of the two',
+            sections: [
+                { discriminators: [near('Chomedey', 300)], distancesM: [0, 400] },
+                { discriminators: [near('Vimont', 30)], distancesM: [400, 0] },
+                { discriminators: [near('Auteuil', 5)], distancesM: [3000, 3000, 0] },
+            ],
+            expected: ['Vimont', 'Vimont', 'Auteuil'],
+        },
+        {
+            description: 'no discriminator near a far section',
+            sections: [
+                { discriminators: [near('Fabreville', 10)], distancesM: [0, 5000] },
+                { discriminators: [], distancesM: [5000, 0] },
+            ],
+            expected: ['Fabreville', ''],
+        },
+    ])('$description', ({ sections, expected }) => {
+        const withGeometry = sections.map((section, index) => ({
+            ...section,
+            segmentIds: [String(index)],
+            geometry,
+        }));
+        expect(proposedDiscriminators(withGeometry)).toEqual(expected);
+    });
+});
+
+describe('mergedSections', () => {
+    test('sections with the same discriminator, ignoring case and spaces, are merged', () => {
+        const sections = [{ segmentIds: ['1'] }, { segmentIds: ['2', '3'] }, { segmentIds: ['4'] }];
+        expect(mergedSections(sections, [' Fabreville', 'Laval-Ouest', 'fabreville '])).toEqual([
+            { discriminator: 'Fabreville', segmentIds: ['1', '4'] },
+            { discriminator: 'Laval-Ouest', segmentIds: ['2', '3'] },
+        ]);
     });
 });
