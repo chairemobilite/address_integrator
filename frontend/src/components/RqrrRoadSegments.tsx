@@ -15,6 +15,8 @@ import { OSM_STREETS_SHADOW_LAYER } from './OsmStreets.js';
 
 /** Invisible layer wider than the lines, used to click on the segments */
 export const RQRR_CLICK_LAYER = 'rqrr-road-segments-casing';
+/** Lowest layer of the RQRR road segments, under which the districts are drawn */
+export const RQRR_SHADOW_LAYER = 'rqrr-road-segments-shadow';
 
 type Props = {
     municipalityCodes: number[];
@@ -90,7 +92,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
         <>
             <Source id="rqrr-road-segments" type="geojson" data={data}>
                 <Layer
-                    id="rqrr-road-segments-shadow"
+                    id={RQRR_SHADOW_LAYER}
                     beforeId={beforeId}
                     type="line"
                     filter={filter}

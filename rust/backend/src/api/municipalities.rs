@@ -3,7 +3,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{MapView, Payload, Status};
 use crate::db::quebec_municipalities::queries::{
-    get_bilingual_territory_names, get_municipalities_in_bounds_geojson,
+    get_bilingual_territory_names, get_districts_geojson, get_municipalities_in_bounds_geojson,
     get_municipality_boundary_geojson, get_municipality_by_code, search_municipalities,
     Municipality,
 };
@@ -34,6 +34,12 @@ pub fn register(socket: &SocketRef) {
         },
     );
     socket.on(
+        "municipalities.districts",
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
+            ack.send(&Status::from(districts(&codes).await)).ok();
+        },
+    );
+    socket.on(
         "municipalities.inBounds",
         async |Payload(view): Payload<MapView>, ack: AckSender| {
             ack.send(&Status::from(in_bounds(view).await)).ok();
@@ -56,6 +62,12 @@ async fn boundary(code: i32) -> anyhow::Result<Option<serde_json::Value>> {
         .await?
         .map(|geojson| serde_json::from_str(&geojson).context("Invalid boundary GeoJSON"))
         .transpose()
+}
+
+/// Districts and arrondissements of the municipalities as a GeoJSON FeatureCollection (see `get_districts_geojson`)
+async fn districts(codes: &[i32]) -> anyhow::Result<serde_json::Value> {
+    let geojson = get_districts_geojson(codes).await?;
+    serde_json::from_str(&geojson).context("Invalid districts GeoJSON")
 }
 
 /// Municipalities intersecting the map view as a GeoJSON FeatureCollection, simplified to about half a

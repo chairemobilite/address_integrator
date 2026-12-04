@@ -16,6 +16,8 @@ env_names! {
         "DB_QUEBEC_MUNICIPALITIES_TABLE_ARRONDISSEMENTS",
         "quebec_arrondissements"
     );
+    /// Get the districts table name from environment variables
+    get_districts_table = ("DB_QUEBEC_MUNICIPALITIES_TABLE_DISTRICTS", "districts");
 }
 
 /// Get the full table name, with schema prefix, of the bilingual territories (article 29.1 of the Charte de la
@@ -43,4 +45,9 @@ pub fn get_full_mrcs_table() -> String {
 /// Get the full boroughs table name with schema prefix
 pub fn get_full_boroughs_table() -> String {
     qualified_table(get_schema(), get_boroughs_table())
+}
+
+/// Get the full districts table name with schema prefix
+pub fn get_full_districts_table() -> String {
+    qualified_table(get_schema(), get_districts_table())
 }

@@ -13,6 +13,7 @@ import type { FeatureCollection, Geometry, Position } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import BaseMapControl from './BaseMapControl.js';
+import Districts from './Districts.js';
 import EndpointGapMarkers from './EndpointGapMarkers.js';
 import MovableAddressMarker, { type MovableAddress } from './MovableAddressMarker.js';
 import ErrorsOnlyControl from './ErrorsOnlyControl.js';
@@ -500,6 +501,13 @@ const MunicipalityMap: React.FC<Props> = ({
                     </Source>
                 </>
             )}
+            {/* Over the layer dimming the map while splitting a street: the districts help to choose the discriminators */}
+            <Districts
+                municipalityCodes={municipalityCodes}
+                onTop={splitSections !== undefined}
+                dark={getDisplayedBaseMap(baseMap, zoom).dark === true}
+                onError={onError}
+            />
             <AddressPoints
                 id="pr-named-addresses"
                 color={ADDRESS_COLORS.pr}

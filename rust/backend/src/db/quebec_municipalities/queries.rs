@@ -2,7 +2,8 @@ use anyhow::Result;
 use sqlx::Row;
 
 use super::connection::{
-    get_full_bilingual_territories_table, get_full_boroughs_table, get_full_municipalities_table,
+    get_full_bilingual_territories_table, get_full_boroughs_table, get_full_districts_table,
+    get_full_municipalities_table,
 };
 use crate::db::get_shared_pool;
 
@@ -159,6 +160,47 @@ pub async fn get_municipalities_in_bounds_geojson(
         .bind(east)
         .bind(north)
         .bind(tolerance)
+        .fetch_one(&pool)
+        .await?;
+    Ok(row.get("geojson"))
+}
+
+/// SQL query of the districts (ex: former municipalities of Laval) and arrondissements of all the municipalities,
+/// to use as a subquery, with the columns `municipality_code` (`code_int` of the municipality), `kind`
+/// (`arrondissement` for the arrondissements), `name` and `geog`
+pub fn districts_query() -> String {
+    format!(
+        r#"
+        SELECT municipality_code, kind, name, geog FROM {districts}
+        UNION ALL
+        SELECT m.code_int, 'arrondissement', a.name, a.geog
+        FROM {boroughs} a JOIN {municipalities} m ON m.code = a.municipality_code
+        WHERE a.geog IS NOT NULL
+        "#,
+        districts = get_full_districts_table(),
+        boroughs = get_full_boroughs_table(),
+        municipalities = get_full_municipalities_table(),
+    )
+}
+
+/// Get the districts and arrondissements of the municipalities (see `districts_query`) as a GeoJSON
+/// FeatureCollection (WGS84), with their `kind` and `name` as properties
+pub async fn get_districts_geojson(municipality_codes: &[i32]) -> Result<String> {
+    let pool = get_shared_pool().await;
+    let query = format!(
+        r#"
+        SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
+            'type', 'Feature',
+            'properties', json_build_object('kind', kind, 'name', name),
+            'geometry', ST_AsGeoJSON(geog::geometry, 6)::json
+        )), '[]'))::text AS geojson
+        FROM ({}) AS districts
+        WHERE municipality_code IN (SELECT unnest($1::int[]))
+        "#,
+        districts_query()
+    );
+    let row = sqlx::query(&query)
+        .bind(municipality_codes)
         .fetch_one(&pool)
         .await?;
     Ok(row.get("geojson"))

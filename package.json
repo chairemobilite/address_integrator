@@ -37,6 +37,7 @@
         "setup:quebecMunicipalities": "yarn workspace backend node dist/db/quebecMunicipalities/setup.js",
         "setup:quebecMunicipalities:test": "TEST_MODE=true yarn run setup:quebecMunicipalities",
         "import:quebecMunicipalities:boundaries": "bash backend/src/db/quebecMunicipalities/importBoundaries.sh",
+        "import:quebecMunicipalities:districts": "bash backend/src/db/quebecMunicipalities/importDistricts.sh",
         "report:combined:orphanSourceLinks": "bash backend/src/db/combined/reportOrphanSourceLinks.sh",
         "import:rqrr": "bash backend/src/db/rqrr/importRqrr.sh",
         "import:quebecOdonyms": "bash backend/src/db/quebecOdonyms/importOdonyms.sh",

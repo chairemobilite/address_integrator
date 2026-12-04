@@ -40,6 +40,22 @@ Without argument, the latest GPKG is downloaded. The script ([`importBoundaries.
 
 3. Checks boundaries: municipalities dissolved by MRC are compared with the MRC boundary. Differences above 100 m² point to municipal boundaries to fix.
 
+## Districts
+
+The `districts` table holds districts of a municipality that are not administrative territories, often used as street discriminators. They are shown on the validation map with their name. Each set is imported from a polygon file of the municipality ([`importDistricts.sh`](importDistricts.sh)), which replaces the districts of this municipality and kind:
+
+```bash
+yarn import:quebecMunicipalities:districts <municipality_code> <kind> <name_property> <file or URL>
+```
+
+| Municipality | Kind                  | Name property | Source                                                                                                                               |
+| ------------ | --------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Laval        | `former_municipality` | `NOM`         | [Limites des anciennes municipalités](https://www.donneesquebec.ca/recherche/dataset/limites-des-anciennes-municipalites), CC-BY 4.0 |
+
+```bash
+yarn import:quebecMunicipalities:districts 65005 former_municipality NOM https://www.donneesquebec.ca/recherche/dataset/c06e074e-2ade-4cfa-a1cf-fcbc700cf1a8/resource/b02a7969-52de-435d-841f-ec7f47f48732/download/limiteanciennemunicipalite.geojson
+```
+
 ## Data Citation
 
 > MINISTÈRE DES RESSOURCES NATURELLES ET DES FORÊTS. Découpages administratifs, [Jeu de données], dans Données Québec, 2018, mis à jour le [date]. [https://www.donneesquebec.ca/recherche/dataset/decoupages-administratifs], (consulté le [date]).
