@@ -11,6 +11,8 @@ export type BaseMapLayer = {
     style: string | StyleSpecification;
     minZoom?: number;
     maxZoom?: number;
+    /** Whether the basemap is dark: the layers dimming it are black instead of white */
+    dark?: boolean;
 };
 
 const stadiaStyle = (name: string) => `https://tiles.stadiamaps.com/styles/${name}.json`;
@@ -51,6 +53,7 @@ export const BASE_MAP_LAYERS: BaseMapLayer[] = [
         shortname: 'stadia_alidade_smooth_dark',
         name: 'Stadia Alidade Smooth Dark',
         style: stadiaStyle('alidade_smooth_dark'),
+        dark: true,
     },
     { shortname: 'stadia_outdoors', name: 'Stadia Outdoors', style: stadiaStyle('outdoors') },
     {

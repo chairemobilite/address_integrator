@@ -57,6 +57,10 @@ const isValidationAddress = (source: ClickedAddress['source'] | undefined): bool
 /** Zoom of a located street or address (maximum zoom of fitted bounds), where the buildings and the civic numbers
  * of the neighbouring lots are readable */
 const FOCUS_ZOOM = 17;
+
+/** Opacity of the layer dimming the map under the sections of the street being split; chosen by us, so that the
+ * streets and addresses stay readable but pale */
+const SPLIT_DIM_OPACITY = 0.75;
 /** Zoom of the next address to validate, chosen to read its building and its door on the aerial imagery */
 const NEXT_ADDRESS_ZOOM = 17.5;
 /** localStorage key of the shortname of the selected basemap, selected again when the page opens */
@@ -67,14 +71,16 @@ const URL_VIEW = parseUrlView(window.location.pathname);
 const INITIAL_VIEW = URL_VIEW ?? { longitude: -71.5, latitude: 47.5, zoom: 5 };
 
 /**
- * Bounds of all the positions of (Multi)Polygons
- * @param geometries Municipality boundaries
+ * Bounds of all the positions of (Multi)Polygons and (Multi)LineStrings
+ * @param geometries Municipality boundaries or street lines
  */
 const getBounds = (geometries: Geometry[]): LngLatBounds => {
     const bounds = new LngLatBounds();
     geometries.forEach((geometry) => {
         let positions: Position[] = [];
-        if (geometry.type === 'Polygon') {
+        if (geometry.type === 'LineString') {
+            positions = geometry.coordinates;
+        } else if (geometry.type === 'Polygon' || geometry.type === 'MultiLineString') {
             positions = geometry.coordinates.flat();
         } else if (geometry.type === 'MultiPolygon') {
             positions = geometry.coordinates.flat(2);
@@ -265,8 +271,18 @@ const MunicipalityMap: React.FC<Props> = ({
         }
     }, [boundaries.length]);
 
+    // The sections of the street being split are shown whole, over the extent of the selected street
     React.useEffect(() => {
-        if (focusBounds) {
+        if (splitSections && splitSections.features.length > 0) {
+            mapRef.current?.fitBounds(
+                getBounds(splitSections.features.map((feature) => feature.geometry)),
+                { padding: 40, animate: false }
+            );
+        }
+    }, [splitSections]);
+
+    React.useEffect(() => {
+        if (focusBounds && !splitSections) {
             mapRef.current?.fitBounds(focusBounds, {
                 padding: 40,
                 maxZoom: FOCUS_ZOOM,
@@ -463,13 +479,26 @@ const MunicipalityMap: React.FC<Props> = ({
                 onError={onError}
             />
             {splitSections && (
-                <Source id="split-sections" type="geojson" data={splitSections}>
+                <>
+                    {/* Everything under the sections is dimmed, so that their colors stand out */}
                     <Layer
-                        id="split-sections-line"
-                        type="line"
-                        paint={{ 'line-color': ['get', 'color'], 'line-width': 6 }}
+                        id="split-sections-dim"
+                        type="background"
+                        paint={{
+                            'background-color': getDisplayedBaseMap(baseMap, zoom).dark
+                                ? '#000'
+                                : '#fff',
+                            'background-opacity': SPLIT_DIM_OPACITY,
+                        }}
                     />
-                </Source>
+                    <Source id="split-sections" type="geojson" data={splitSections}>
+                        <Layer
+                            id="split-sections-line"
+                            type="line"
+                            paint={{ 'line-color': ['get', 'color'], 'line-width': 6 }}
+                        />
+                    </Source>
+                </>
             )}
             <AddressPoints
                 id="pr-named-addresses"
