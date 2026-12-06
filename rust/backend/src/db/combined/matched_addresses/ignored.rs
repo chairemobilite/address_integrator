@@ -351,15 +351,19 @@ fn is_same_ignored_street(name: &str, other_name: &str, code: i32) -> bool {
 /// `is_same_ignored_street`)
 ///
 /// Returns the reason of one of them, if any.
-async fn delete_ignored(code: i32, name: &str, civic: i32) -> Result<Option<String>> {
-    let pool = get_shared_pool().await;
+async fn delete_ignored(
+    connection: &mut sqlx::PgConnection,
+    code: i32,
+    name: &str,
+    civic: i32,
+) -> Result<Option<String>> {
     let table = get_full_combined_ignored_addresses_table();
     let rows: Vec<(String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT street_name, reason FROM {table} WHERE municipality_code = $1 AND civic_number = $2"
     ))
     .bind(code)
     .bind(civic)
-    .fetch_all(&pool)
+    .fetch_all(&mut *connection)
     .await?;
     let mut previous_reason = None;
     for (saved_name, reason) in rows {
@@ -372,7 +376,7 @@ async fn delete_ignored(code: i32, name: &str, civic: i32) -> Result<Option<Stri
         .bind(code)
         .bind(&saved_name)
         .bind(civic)
-        .execute(&pool)
+        .execute(&mut *connection)
         .await?;
         previous_reason = previous_reason.or(reason);
     }
@@ -394,7 +398,9 @@ pub(in crate::db::combined) async fn ignore_address(
         .await?
         .pop()
         .unwrap_or_default();
-    let previous_reason = delete_ignored(code, &name, civic).await?;
+    // In one transaction: a failure must not leave the address without its previous ignored row
+    let mut transaction = get_shared_pool().await.begin().await?;
+    let previous_reason = delete_ignored(&mut transaction, code, &name, civic).await?;
     sqlx::query(&format!(
         "INSERT INTO {} (municipality_code, street_name, civic_number, reason, source_versions) \
          VALUES ($1, $2, $3, COALESCE(NULLIF(TRIM($4), ''), $5), $6::jsonb)",
@@ -406,15 +412,19 @@ pub(in crate::db::combined) async fn ignore_address(
     .bind(reason)
     .bind(previous_reason)
     .bind(serde_json::to_string(&versions)?)
-    .execute(&get_shared_pool().await)
+    .execute(&mut *transaction)
     .await?;
+    transaction.commit().await?;
     clear_address_action(address).await
 }
 
 /// No longer ignore the civic number of a source address on its street; nothing for an unknown address
 pub(in crate::db::combined) async fn unignore_address(address: &DecidedAddress) -> Result<()> {
     if let Some((code, name, civic)) = ignored_key(address).await? {
-        delete_ignored(code, &name, civic).await?;
+        // In one transaction: the address may be saved with several of its names
+        let mut transaction = get_shared_pool().await.begin().await?;
+        delete_ignored(&mut transaction, code, &name, civic).await?;
+        transaction.commit().await?;
     }
     Ok(())
 }

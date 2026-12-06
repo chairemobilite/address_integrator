@@ -294,7 +294,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.5 Appariement des adresses
 
-- `ignore_address` (`ignored.rs`) supprime puis insère sans transaction.
 - Une adresse ignorée dont une source a changé, et qui serait combinée, sort comme combinée, sans
   `a_revalider` ni sa raison (`mod.rs`), contrairement à la méthodologie.
 - `seen` garde une seule ligne du rôle foncier par numéro civique, dans un ordre non défini: les unités
