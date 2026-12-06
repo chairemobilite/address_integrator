@@ -305,6 +305,8 @@ const MunicipalityMap: React.FC<Props> = ({
         <Map
             ref={mapRef}
             initialViewState={INITIAL_VIEW}
+            // The zoom is otherwise known by the parent only once the map is zoomed
+            onLoad={() => mapRef.current && onZoomChange(mapRef.current.getZoom())}
             // MapLibre reads its locale when the map is created: its controls change language on the next page load.
             // Its default texts are in English.
             locale={i18n.language === 'fr' ? MAPLIBRE_LOCALE : undefined}

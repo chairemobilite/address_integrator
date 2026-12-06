@@ -275,8 +275,6 @@ Les constats corrigés depuis sont retirés de cette section.
   réussie.
 - Un clic sans majuscule sur un point non validable désélectionne le tronçon RQRR, mais pas une rue
   OSM (`onMatchedAddressClick(undefined)`).
-- « Sélectionner sur la carte » est désactivé après un rechargement à un zoom élevé (`zoom` commence à
-  0 dans `App`).
 - Un téléchargement OSM ne rafraîchit ni `OsmStreetAttributes`, ni `AddressCounts`, ni
   `CombinedStreets`, ni un rapport ouvert.
 
