@@ -299,9 +299,7 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.5 Appariement des adresses
 
-- `delete_ignored` (`ignored.rs`) supprime les adresses ignorées de même clé sans discriminant: ignorer
-  le 106 d'une section supprime l'ignoré du 106 d'une autre. `ignore_address` supprime puis insère
-  sans transaction.
+- `ignore_address` (`ignored.rs`) supprime puis insère sans transaction.
 - Une adresse ignorée dont une source a changé, et qui serait combinée, sort comme combinée, sans
   `a_revalider` ni sa raison (`mod.rs`), contrairement à la méthodologie.
 - Les décisions RQA sont lues par des sous-requêtes scalaires sur `source_id` seul (`rqa.rs`), alors

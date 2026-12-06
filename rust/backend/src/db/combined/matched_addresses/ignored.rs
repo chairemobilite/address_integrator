@@ -336,8 +336,19 @@ async fn ignored_key(address: &DecidedAddress) -> Result<Option<(i32, String, i3
     }
 }
 
-/// Delete the ignored addresses of a civic number on a street, saved with any of its names: with the same street
-/// key, or the same one without discriminator
+/// Whether two street names of an ignored address are the same street: they have the same street key, or the
+/// same one without discriminator when one of them has no discriminator. The property registry has no
+/// discriminator: its name is the street on any of its sections. Two names with different discriminators are two
+/// sections of a street, each with its own civic numbers.
+fn is_same_ignored_street(name: &str, other_name: &str, code: i32) -> bool {
+    let (base, other_base) = (base_name(name), base_name(other_name));
+    street_key(name, code) == street_key(other_name, code)
+        || ((base == name || other_base == other_name)
+            && street_key(base, code) == street_key(other_base, code))
+}
+
+/// Delete the ignored addresses of a civic number on a street, saved with any of its names (see
+/// `is_same_ignored_street`)
 ///
 /// Returns the reason of one of them, if any.
 async fn delete_ignored(code: i32, name: &str, civic: i32) -> Result<Option<String>> {
@@ -350,14 +361,9 @@ async fn delete_ignored(code: i32, name: &str, civic: i32) -> Result<Option<Stri
     .bind(civic)
     .fetch_all(&pool)
     .await?;
-    let keys = |name: &str| [street_key(name, code), street_key(base_name(name), code)];
-    let street_keys = keys(name);
     let mut previous_reason = None;
     for (saved_name, reason) in rows {
-        if !keys(&saved_name)
-            .iter()
-            .any(|key| street_keys.contains(key))
-        {
+        if !is_same_ignored_street(name, &saved_name, code) {
             continue;
         }
         sqlx::query(&format!(
@@ -422,6 +428,63 @@ mod tests {
             .iter()
             .map(|(source, version)| (source.to_string(), version.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn test_is_same_ignored_street() {
+        // (description, name, other name, expected)
+        let cases = [
+            ("same name", "Route 199", "Route 199", true),
+            (
+                "same name written differently",
+                "Chemin de l'Église",
+                "chemin de l'eglise",
+                true,
+            ),
+            (
+                "same section",
+                "Route 199 (Fatima)",
+                "Route 199 (Fatima)",
+                true,
+            ),
+            (
+                "two sections of a street",
+                "Route 199 (Fatima)",
+                "Route 199 (Havre-Aubert)",
+                false,
+            ),
+            (
+                "section and name without discriminator",
+                "Route 199 (Fatima)",
+                "Route 199",
+                true,
+            ),
+            (
+                "name without discriminator and section",
+                "Route 199",
+                "Route 199 (Havre-Aubert)",
+                true,
+            ),
+            ("other street", "Route 199", "Chemin des Caps", false),
+            (
+                "other street with the same discriminator",
+                "Route 199 (Fatima)",
+                "Chemin des Caps (Fatima)",
+                false,
+            ),
+        ];
+        for (description, name, other_name, expected) in cases {
+            assert_eq!(
+                is_same_ignored_street(name, other_name, 1023),
+                expected,
+                "{description}"
+            );
+            assert_eq!(
+                is_same_ignored_street(other_name, name, 1023),
+                expected,
+                "{description}, reversed"
+            );
+        }
     }
 
     #[test]
