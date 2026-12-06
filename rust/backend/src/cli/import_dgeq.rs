@@ -1,5 +1,5 @@
 use crate::cli::import_common::{format_time, test_database_connection, truncate_tables};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use colored::Colorize;
 use futures::future::LocalBoxFuture;
 use sqlx::{Pool, Postgres};
@@ -10,8 +10,9 @@ use std::time::Instant;
 
 use crate::db::dgeq::connection::{
     get_addresses_table, get_administrative_regions_table, get_element_code_values_table,
-    get_element_codes_table, get_mrcs_table, get_municipalities_table, get_odonym_components_table,
-    get_odonyms_table, get_postal_codes_table, get_schema,
+    get_element_codes_table, get_full_dgeq_street_names_view, get_mrcs_table,
+    get_municipalities_table, get_odonym_components_table, get_odonyms_table,
+    get_postal_codes_table, get_schema,
 };
 use crate::db::get_shared_pool;
 
@@ -141,6 +142,15 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
             )
             .await?,
         );
+    }
+    if let Some(pool) = db_pool.as_ref().filter(|_| !options.dry_run) {
+        // The street validation reads the DGEQ street names from this view
+        let view = get_full_dgeq_street_names_view();
+        println!("Refreshing {view}...");
+        sqlx::query(&format!("REFRESH MATERIALIZED VIEW {view}"))
+            .execute(pool)
+            .await
+            .context("Failed to refresh DGEQ street names view")?;
     }
     let elapsed_seconds = start_time.elapsed().as_secs_f64();
     let total_processed: usize = counts.iter().map(|(processed, _)| processed).sum();

@@ -15,7 +15,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::db::get_shared_pool;
-use crate::db::stat_can_oda::connection::{get_addresses_table, get_schema};
+use crate::db::stat_can_oda::connection::{
+    get_addresses_table, get_full_oda_street_names_view, get_schema,
+};
 use crate::mappers::stat_can_oda_mapper::csv_to_db;
 
 pub struct ImportStatCanOdaOptions {
@@ -103,6 +105,16 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         db_pool, // Clone the pool reference to pass ownership
     )
     .await?;
+
+    if !dry_run && !skip_db {
+        // The street validation reads the ODA street names from this view
+        let view = get_full_oda_street_names_view();
+        println!("Refreshing {view}...");
+        sqlx::query(&format!("REFRESH MATERIALIZED VIEW {view}"))
+            .execute(&get_shared_pool().await)
+            .await
+            .context("Failed to refresh ODA street names view")?;
+    }
 
     // Display summary
     let elapsed_seconds = start_time.elapsed().as_secs_f64();
