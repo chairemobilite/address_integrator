@@ -225,16 +225,10 @@ n'a été lancée sur la base: les fréquences réelles restent à mesurer.
 
 Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint passent.
 
+Les constats corrigés depuis sont retirés de cette section.
+
 ### 8.1 Validation des rues (interface)
 
-- Plusieurs municipalités sélectionnées: le serveur garde une session par socket
-  (`api/street_validation.rs`), l'interface affiche un `CombinedStreets` par municipalité (`App.tsx`)
-  et `streetValidation.action`, `.street`, `.qoNames` et `.qoDiscriminators` n'envoient pas de code de
-  municipalité. Une action du panneau de A s'applique à la session de B (« Unknown street », ou une
-  écriture dans B pour un nom présent dans les deux), puis le sommaire de B remplace celui de A.
-- Scission impossible à annuler: le bouton d'annulation n'est que dans la liste des différences
-  (`CombinedStreets.tsx`), qui exclut les rues ayant une action manuelle, et une section en a toujours
-  une (« User split in sections… », `get_manual_actions`).
 - `apply_action` accepte toute action dans tout état: une rue peut être confirmée dans la liste
   pendant que son formulaire de scission est ouvert, puis scindée, et ses tronçons appartiennent alors
   aux deux.
@@ -246,27 +240,15 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
   reste dans la liste jusqu'à une nouvelle validation.
 - `refresh_completeness` tourne trois fois par action (dans `apply_action`, puis deux chargements de
   la liste par `updateSummary`), sans transaction, et peut tourner en parallèle avec lui-même.
-- `QoReportDialog`: la note d'un signalement annulé est proposée, puis enregistrée, pour l'odonyme
-  suivant.
 - `StreetList` garde un seul identifiant en attente, et les boutons d'enregistrement de
   `StreetDifferenceActions` et de `QoReportDialog` ne sont jamais désactivés.
 - Un groupe de rues est enregistré par une requête par rue (`Promise.all`): un échec partiel laisse le
   groupe à moitié enregistré.
-- La réinitialisation n'appelle pas `onCombinedChange`: la carte garde l'état précédent.
 - À vérifier: une section nommée comme une rue combinée existante la prend (`split`, upsert par nom
   normalisé); une rue déjà remplacée reste proposée comme cible d'un lien (`to_match_with`).
 
 ### 8.2 Validation des adresses (interface)
 
-- `isSameAddress` (`samePointAddresses.ts`) compare `id_provinc`, `numero`, `etiquette` et `combinee`:
-  deux adresses RQA sans unité du rôle foncier, de même numéro sur deux rues, sont la même. Après un
-  rechargement de la vue, l'adresse ouverte reçoit les propriétés de l'autre, et la décision suivante
-  peut porter sur elle. À ajouter aux clés: `identifiant_unique_adresse` et `odonyme`.
-- `AddressDecisionMenu.select('')` choisit `undoDecision` (ligne supprimée) ou `undoAction` selon les
-  drapeaux connus de ce menu: un signalement fait dans un autre menu de l'adresse est perdu. Toujours
-  appeler `addresses.undoAction` corrige et simplifie.
-- `MatchedAddressAttributes` n'a pas de `key`: « toutes les unités » et une raison non enregistrée
-  restent d'une adresse à la suivante.
 - Une seule colonne `action`: `accept_osm_but_update_pr` remplace `accept_out_of_sequence`,
   `accept_rqa` ou `accept_rqa_street`, et l'adresse n'est plus combinée au rechargement.
 - Annuler `keep` laisse le signalement que `keep` avait ajouté: l'adresse n'est plus à valider, et
@@ -276,8 +258,6 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
 - La raison d'une décision n'est jamais effacée (`COALESCE(EXCLUDED.reason, t.reason)`,
   `clear_address_action`): une ancienne raison suit une nouvelle action et sort dans les exports. La
   raison de `force_osm` partage la même colonne.
-- Déplacer le point d'une adresse RQA ignorée l'affiche combinée, mais elle reste ignorée
-  (`move_rqa_address` n'appelle pas `unignore_address`).
 - « Suivante » rouvre des adresses déjà décidées une fois la liste parcourue, et « Suivante dans la
   municipalité » reste sur une adresse combinée à corriger dans OSM, qui ne peut pas être décidée.
 - Une adresse ignorée et signalée est exportée avec `decision: null`, sans sa raison.
@@ -291,10 +271,6 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
 
 ### 8.3 Carte et coquille de l'interface
 
-- `request()` (`socket.ts`) rejette quand le serveur est injoignable, mais socket.io garde le paquet
-  et l'envoie à la reconnexion: l'action refusée s'exécute, et deux fois si l'utilisateur a recommencé.
-  Le point « requêtes sans délai d'expiration » de la section 6.1 est en partie dépassé: la promesse
-  est rejetée à la déconnexion.
 - La vue de l'URL est perdue au rechargement avec deux municipalités sauvegardées ou plus
   (`keepUrlView` ne couvre que le premier contour, `MunicipalityMap.tsx`).
 - Le contour d'une municipalité retirée revient quand sa réponse arrive après le retrait (`App.tsx`).
@@ -308,15 +284,10 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
   0 dans `App`).
 - Un téléchargement OSM ne rafraîchit ni `OsmStreetAttributes`, ni `AddressCounts`, ni
   `CombinedStreets`, ni un rapport ouvert.
-- `MunicipalitiesInView`: `lastRequest` est incrémenté après le test du zoom, donc une réponse tardive
-  redessine les municipalités sous le zoom minimal.
 - `nodesCopied` et `correctionsCopied` n'ont pas de forme au singulier.
-- `JSON.parse` des municipalités sauvegardées sans garde: une valeur corrompue empêche le chargement.
 
 ### 8.4 API
 
-- Un chargement de session en arrière-plan qui échoue n'est que journalisé (`saved_summary`): les
-  actions suivantes répondent « No street validation started », sans la cause.
 - `osm.replace` et `osm.replaceAddresses`: un échec à la municipalité k perd le résultat des
   précédentes, déjà remplacées en base, et la carte n'est pas rafraîchie.
 - `addresses.matched` n'annule pas le calcul précédent: chaque déplacement de la carte en lance un
@@ -328,9 +299,6 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
 
 ### 8.5 Appariement des adresses
 
-- `pr_keys` (`matched_addresses/pr.rs`) lit les liens du rôle foncier par nom de rue, sans filtre de
-  municipalité: une rue scindée dans A peut rendre douteuses les adresses de même nom dans B. La
-  recherche du lien est aussi linéaire pour chaque adresse.
 - `delete_ignored` (`ignored.rs`) supprime les adresses ignorées de même clé sans discriminant: ignorer
   le 106 d'une section supprime l'ignoré du 106 d'une autre. `ignore_address` supprime puis insère
   sans transaction.
@@ -358,12 +326,9 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
 
 ### 8.6 Couche `db`
 
-- `fetch_overpass` ne lit pas le champ `remark`: une réponse HTTP 200 après un dépassement de délai ou
-  de mémoire vide la municipalité (rues, adresses, bâtiments) et enregistre une liste vide ou
-  partielle.
-- Téléchargement OSM dans la vue: les lieux, les bâtiments et les adresses sont supprimés par
-  `ST_Intersects` avec la vue, alors que l'API OSM ne retourne que les éléments ayant un nœud dans la
-  vue. Un grand polygone est supprimé sans être retéléchargé. Les rues le font correctement.
+- Téléchargement OSM dans la vue: une adresse portée par un way est enregistrée comme un point,
+  sans ses nœuds. Elle est supprimée quand ce point est dans la vue, alors que l'API OSM ne retourne
+  le way que s'il a un nœud dans la vue (vue plus petite que le bâtiment).
 - `compute_links` (`source_links.rs`) ne supprime jamais un lien automatique devenu douteux, et aucun
   code n'écrit `method = 'manual'`.
 - `CombinedStreets::load` (`combination_errors.rs`) appelle `get_address_counts_by_key` pour chaque
@@ -411,10 +376,6 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
 
 ### 8.8 Migrations, scripts et configuration
 
-- En `TEST_MODE`, `get_env_value` retombe sur `DB_NAME` quand `TEST_DB_NAME` manque
-  (`shared/src/config/mod.rs`), ce que `knexConfig.ts` ne fait pas: sans `TEST_DB_NAME`, les tests
-  d'intégration écrivent dans la base de production.
-- Les vues matérialisées des noms de rue du DGEQ et d'ODA ne sont rafraîchies par aucun import.
 - Les scripts `psql` (`importRqrr.sh`, `importBoundaries.sh`, `importDistricts.sh`, ceux du rôle
   foncier) ignorent `TEST_MODE` et utilisent toujours `DB_NAME`.
 - `remote.sh` passe le mot de passe distant sur la ligne de commande de `psql`, comme `import_rqa`
@@ -467,8 +428,6 @@ Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint
 - `quebecMunicipalities/README.md` annonce une suppression en cascade, alors que les clés sont en
   `RESTRICT`.
 - `import_osm_README.md`: `--yes` manque, et `--truncate` est décrit sans `--municipality-code`.
-- `canada_post_integration_test.rs` n'a pas `skip_if_no_integration_tests!`: `yarn test` appelle l'API
-  de Postes Canada.
 - `skip_if_no_integration_tests!` retourne sans rien faire: les tests désactivés sont comptés `ok`,
   pas `ignored`.
 - `test_parse_street_name` passe tous les cas du YAML dans une boucle: le premier échec cache les
