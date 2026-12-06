@@ -432,6 +432,15 @@ const CombinedStreets = ({
             .map(listedCombined),
         ...(summary?.osm_mismatched ?? []).map(listedSummary),
     ];
+    // Undo of the split of a street, on each of its sections: these have a manual action (the split), so
+    // they are in the list of the combined streets, and in the differences only once this action is removed
+    const undoSplitActions = summary && [
+        {
+            label: t('combinedStreets.actions.undo'),
+            onClick: unsplit,
+            when: (street: ListedStreet) => !!street.splitFrom,
+        },
+    ];
     // Streets missing from a required source, to confirm
     const missingFromSources = (summary?.queue ?? [])
         .filter((street) => !isReported(street) && !isQoOnly(street))
@@ -510,6 +519,7 @@ const CombinedStreets = ({
                     .map(listedCombined)}
                 onSelect={select}
                 onManualClick={(street) => setCheckingKey(street.key)}
+                actions={undoSplitActions}
             />
             <h3 className="street-group">{t('combinedStreets.groups.toCorrect')}</h3>
             {summary && (
@@ -635,15 +645,7 @@ const CombinedStreets = ({
                 title={t('combinedStreets.lists.differences')}
                 streets={differences}
                 onSelect={selectDifference}
-                actions={
-                    summary && [
-                        {
-                            label: t('combinedStreets.actions.undo'),
-                            onClick: unsplit,
-                            when: (street) => !!street.splitFrom,
-                        },
-                    ]
-                }
+                actions={undoSplitActions}
             />
             {summary && (
                 <StreetList
