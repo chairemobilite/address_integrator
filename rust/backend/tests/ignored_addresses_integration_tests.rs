@@ -268,5 +268,15 @@ async fn test_ignored_address_to_validate_again() {
         "cancelled"
     );
 
+    // Ignored at the same time, as on several units of its civic number: ignored once, without error
+    let rqa_address = address();
+    let ignore = || decide_address(&rqa_address, AddressAction::Ignore, None, None, None);
+    let (first, second, third) = tokio::join!(ignore(), ignore(), ignore());
+    for result in [first, second, third] {
+        result.unwrap();
+    }
+    assert_eq!(feature().await["decision"], "ignore");
+    delete_address_decision(&address()).await.unwrap();
+
     cleanup(&pool).await;
 }

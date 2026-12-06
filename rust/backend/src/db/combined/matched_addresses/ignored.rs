@@ -398,12 +398,16 @@ pub(in crate::db::combined) async fn ignore_address(
         .await?
         .pop()
         .unwrap_or_default();
-    // In one transaction: a failure must not leave the address without its previous ignored row
+    // In one transaction: a failure must not leave the address without its previous ignored row. The address can
+    // be ignored at the same time on another of its source addresses (e.g. all the units of a civic number), which
+    // inserts the same row: the last one updates it.
     let mut transaction = get_shared_pool().await.begin().await?;
     let previous_reason = delete_ignored(&mut transaction, code, &name, civic).await?;
     sqlx::query(&format!(
-        "INSERT INTO {} (municipality_code, street_name, civic_number, reason, source_versions) \
-         VALUES ($1, $2, $3, COALESCE(NULLIF(TRIM($4), ''), $5), $6::jsonb)",
+        "INSERT INTO {} AS t (municipality_code, street_name, civic_number, reason, source_versions) \
+         VALUES ($1, $2, $3, COALESCE(NULLIF(TRIM($4), ''), $5), $6::jsonb) \
+         ON CONFLICT (municipality_code, street_name, civic_number) DO UPDATE \
+         SET reason = COALESCE(EXCLUDED.reason, t.reason), source_versions = EXCLUDED.source_versions",
         get_full_combined_ignored_addresses_table()
     ))
     .bind(code)
