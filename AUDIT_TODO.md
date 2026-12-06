@@ -414,8 +414,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - `import_osm_README.md`: `--yes` manque, et `--truncate` est décrit sans `--municipality-code`.
 - `skip_if_no_integration_tests!` retourne sans rien faire: les tests désactivés sont comptés `ok`,
   pas `ignored`.
-- `test_parse_street_name` passe tous les cas du YAML dans une boucle: le premier échec cache les
-  autres.
 
 ### 8.12 Non couvert
 

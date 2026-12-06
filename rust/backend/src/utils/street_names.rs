@@ -514,6 +514,8 @@ mod tests {
         let test_cases: TestCases =
             serde_saphyr::from_reader(reader).expect("Failed to parse YAML test cases");
 
+        // Every failing case is reported: stopping at the first one would hide the others
+        let mut failures = Vec::new();
         for test_case in test_cases.test_cases {
             // Convert TestCase to ParsedStreet
             let expected = ParsedStreet {
@@ -537,8 +539,14 @@ mod tests {
 
             // Parse the street name and compare with expected result
             let result = parse_street(&test_case.original, test_case.municipality_code).unwrap();
-            assert_eq!(result, expected, "Failed for input: {}", test_case.original);
+            if result != expected {
+                failures.push(format!(
+                    "Failed for input: {}\n  left: {result:?}\n right: {expected:?}",
+                    test_case.original
+                ));
+            }
         }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]
