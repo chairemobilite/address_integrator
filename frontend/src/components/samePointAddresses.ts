@@ -2,9 +2,17 @@ import type { Feature, FeatureCollection } from 'geojson';
 
 import { worstOsmStatus } from './osmAddressStatus.js';
 
-/** Properties identifying an address of the address validation on the map: its unit, civic number, label and
- * whether it is combined */
-const ADDRESS_KEYS = ['id_provinc', 'numero', 'etiquette', 'combinee'];
+/** Properties identifying an address of the address validation on the map: its unit, its RQA address (the only
+ * one of a RQA address without property registry address, which has no unit), civic number, label, street name
+ * and whether it is combined */
+const ADDRESS_KEYS = [
+    'id_provinc',
+    'identifiant_unique_adresse',
+    'numero',
+    'etiquette',
+    'odonyme',
+    'combinee',
+];
 
 /**
  * Whether a map feature is the given address of the address validation (see `ADDRESS_KEYS`). A property without

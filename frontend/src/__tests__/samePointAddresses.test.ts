@@ -25,22 +25,47 @@ describe('isSameAddress', () => {
     /** RQA address without property registry address in the map view: without unit */
     const rqaAddress: Feature = {
         ...address(246, false),
-        properties: { id_provinc: null, numero: 246, etiquette: '2-246', combinee: false },
+        properties: {
+            id_provinc: null,
+            identifiant_unique_adresse: 'a1',
+            numero: 246,
+            etiquette: '2-246',
+            odonyme: 'Chemin des Caps',
+            combinee: false,
+        },
+    };
+    /** The same address clicked on the map: without the properties without value */
+    const clickedRqaAddress = {
+        identifiant_unique_adresse: 'a1',
+        numero: 246,
+        etiquette: '2-246',
+        odonyme: 'Chemin des Caps',
+        combinee: false,
     };
     test.each([
         {
             description: 'same properties',
-            clicked: { id_provinc: null, numero: 246, etiquette: '2-246', combinee: false },
+            clicked: { ...clickedRqaAddress, id_provinc: null },
             expected: true,
         },
         {
             description: 'property without value missing when clicked on the map',
-            clicked: { numero: 246, etiquette: '2-246', combinee: false },
+            clicked: clickedRqaAddress,
             expected: true,
         },
         {
             description: 'other label',
-            clicked: { numero: 246, etiquette: '3-246', combinee: false },
+            clicked: { ...clickedRqaAddress, etiquette: '3-246' },
+            expected: false,
+        },
+        {
+            description: 'same civic number and label on another street',
+            clicked: { ...clickedRqaAddress, odonyme: 'Chemin de la Pointe-Basse' },
+            expected: false,
+        },
+        {
+            description: 'other RQA address with the same civic number, label and street',
+            clicked: { ...clickedRqaAddress, identifiant_unique_adresse: 'a2' },
             expected: false,
         },
     ])('$description', ({ clicked, expected }) => {
