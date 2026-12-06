@@ -211,3 +211,278 @@ Gardés volontairement: les types exportés du frontend que seul leur fichier no
 
 - Pas relu: les CLI d'import, la validation des rues en terminal, les migrations Knex.
 - Performances non remesurées.
+
+---
+
+## 8. Revue complète de décembre 2026
+
+Méthode: lecture par zone (API et contrat des événements, actions de la validation des rues, actions de
+la validation des adresses, carte et coquille de l'interface, appariement des adresses, reste de la
+couche `db`, CLI et `shared`, migrations, scripts et docs), puis relecture du code derrière chaque
+constat. Sans mention, un constat est confirmé par lecture du code seulement; « reproduit » veut dire
+exécuté; « à vérifier » veut dire non relu une seconde fois, ou dépendant des données. Aucune requête
+n'a été lancée sur la base: les fréquences réelles restent à mesurer.
+
+Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint passent.
+
+### 8.1 Validation des rues (interface)
+
+- Plusieurs municipalités sélectionnées: le serveur garde une session par socket
+  (`api/street_validation.rs`), l'interface affiche un `CombinedStreets` par municipalité (`App.tsx`)
+  et `streetValidation.action`, `.street`, `.qoNames` et `.qoDiscriminators` n'envoient pas de code de
+  municipalité. Une action du panneau de A s'applique à la session de B (« Unknown street », ou une
+  écriture dans B pour un nom présent dans les deux), puis le sommaire de B remplace celui de A.
+- Scission impossible à annuler: le bouton d'annulation n'est que dans la liste des différences
+  (`CombinedStreets.tsx`), qui exclut les rues ayant une action manuelle, et une section en a toujours
+  une (« User split in sections… », `get_manual_actions`).
+- `apply_action` accepte toute action dans tout état: une rue peut être confirmée dans la liste
+  pendant que son formulaire de scission est ouvert, puis scindée, et ses tronçons appartiennent alors
+  aux deux.
+- Une rue incomplète ayant une différence ignorée ou signalée (une action manuelle) quitte la liste des
+  différences: la municipalité peut s'afficher comme complète sans l'être.
+- Confirmer et ignorer n'ont pas d'annulation dans l'interface (`remove_ignore_status` existe pour le
+  terminal seulement).
+- `summary.osm_mismatched` n'est lu qu'au chargement de la session: une différence ignorée ou signalée
+  reste dans la liste jusqu'à une nouvelle validation.
+- `refresh_completeness` tourne trois fois par action (dans `apply_action`, puis deux chargements de
+  la liste par `updateSummary`), sans transaction, et peut tourner en parallèle avec lui-même.
+- `QoReportDialog`: la note d'un signalement annulé est proposée, puis enregistrée, pour l'odonyme
+  suivant.
+- `StreetList` garde un seul identifiant en attente, et les boutons d'enregistrement de
+  `StreetDifferenceActions` et de `QoReportDialog` ne sont jamais désactivés.
+- Un groupe de rues est enregistré par une requête par rue (`Promise.all`): un échec partiel laisse le
+  groupe à moitié enregistré.
+- La réinitialisation n'appelle pas `onCombinedChange`: la carte garde l'état précédent.
+- À vérifier: une section nommée comme une rue combinée existante la prend (`split`, upsert par nom
+  normalisé); une rue déjà remplacée reste proposée comme cible d'un lien (`to_match_with`).
+
+### 8.2 Validation des adresses (interface)
+
+- `isSameAddress` (`samePointAddresses.ts`) compare `id_provinc`, `numero`, `etiquette` et `combinee`:
+  deux adresses RQA sans unité du rôle foncier, de même numéro sur deux rues, sont la même. Après un
+  rechargement de la vue, l'adresse ouverte reçoit les propriétés de l'autre, et la décision suivante
+  peut porter sur elle. À ajouter aux clés: `identifiant_unique_adresse` et `odonyme`.
+- `AddressDecisionMenu.select('')` choisit `undoDecision` (ligne supprimée) ou `undoAction` selon les
+  drapeaux connus de ce menu: un signalement fait dans un autre menu de l'adresse est perdu. Toujours
+  appeler `addresses.undoAction` corrige et simplifie.
+- `MatchedAddressAttributes` n'a pas de `key`: « toutes les unités » et une raison non enregistrée
+  restent d'une adresse à la suivante.
+- Une seule colonne `action`: `accept_osm_but_update_pr` remplace `accept_out_of_sequence`,
+  `accept_rqa` ou `accept_rqa_street`, et l'adresse n'est plus combinée au rechargement.
+- Annuler `keep` laisse le signalement que `keep` avait ajouté: l'adresse n'est plus à valider, et
+  `RangeCandidates` annule la même décision avec `undoDecision`.
+- « Toutes les unités » avec « ignorer » envoie N `ignore_address` en parallèle sur la même clé, chacun
+  sans transaction, alors qu'une adresse ignorée couvre déjà le numéro civique.
+- La raison d'une décision n'est jamais effacée (`COALESCE(EXCLUDED.reason, t.reason)`,
+  `clear_address_action`): une ancienne raison suit une nouvelle action et sort dans les exports. La
+  raison de `force_osm` partage la même colonne.
+- Déplacer le point d'une adresse RQA ignorée l'affiche combinée, mais elle reste ignorée
+  (`move_rqa_address` n'appelle pas `unignore_address`).
+- « Suivante » rouvre des adresses déjà décidées une fois la liste parcourue, et « Suivante dans la
+  municipalité » reste sur une adresse combinée à corriger dans OSM, qui ne peut pas être décidée.
+- Une adresse ignorée et signalée est exportée avec `decision: null`, sans sa raison.
+- `addr:flats` n'est pas comparé à `MAX_TAG_LENGTH` (`osmNodesToAdd.ts`): plus de 255 caractères vers
+  70 unités.
+- `rqaId` (`MatchedAddressAttributes.tsx`) est la première ligne RQA du numéro civique, sans filtre
+  sur l'unité ni le suffixe, dans un ordre non défini.
+- Toute décision sur une unité annule l'ignoré de tout le numéro civique (`decide_address`).
+- À vérifier: `onDecision` applique sa réponse à l'adresse ouverte à l'arrivée de l'accusé, pas à celle
+  de la décision.
+
+### 8.3 Carte et coquille de l'interface
+
+- `request()` (`socket.ts`) rejette quand le serveur est injoignable, mais socket.io garde le paquet
+  et l'envoie à la reconnexion: l'action refusée s'exécute, et deux fois si l'utilisateur a recommencé.
+  Le point « requêtes sans délai d'expiration » de la section 6.1 est en partie dépassé: la promesse
+  est rejetée à la déconnexion.
+- La vue de l'URL est perdue au rechargement avec deux municipalités sauvegardées ou plus
+  (`keepUrlView` ne couvre que le premier contour, `MunicipalityMap.tsx`).
+- Le contour d'une municipalité retirée revient quand sa réponse arrive après le retrait (`App.tsx`).
+- Rien n'est réinitialisé au retrait d'une municipalité: rue ou adresse sélectionnée, sections,
+  rapport ouvert, date du téléchargement OSM.
+- `error` n'est effacé que par trois actions: l'erreur d'un téléchargement OSM reste après la reprise
+  réussie.
+- Un clic sans majuscule sur un point non validable désélectionne le tronçon RQRR, mais pas une rue
+  OSM (`onMatchedAddressClick(undefined)`).
+- « Sélectionner sur la carte » est désactivé après un rechargement à un zoom élevé (`zoom` commence à
+  0 dans `App`).
+- Un téléchargement OSM ne rafraîchit ni `OsmStreetAttributes`, ni `AddressCounts`, ni
+  `CombinedStreets`, ni un rapport ouvert.
+- `MunicipalitiesInView`: `lastRequest` est incrémenté après le test du zoom, donc une réponse tardive
+  redessine les municipalités sous le zoom minimal.
+- `nodesCopied` et `correctionsCopied` n'ont pas de forme au singulier.
+- `JSON.parse` des municipalités sauvegardées sans garde: une valeur corrompue empêche le chargement.
+
+### 8.4 API
+
+- Un chargement de session en arrière-plan qui échoue n'est que journalisé (`saved_summary`): les
+  actions suivantes répondent « No street validation started », sans la cause.
+- `osm.replace` et `osm.replaceAddresses`: un échec à la municipalité k perd le résultat des
+  précédentes, déjà remplacées en base, et la carte n'est pas rafraîchie.
+- `addresses.matched` n'annule pas le calcul précédent: chaque déplacement de la carte en lance un
+  nouveau pendant que les autres finissent (la section 5.3 donne leur durée). Le `RunningTask` de la
+  validation des rues peut servir.
+- `combinedStreets.reset` n'annule pas un `start` en cours, qui réenregistre ensuite ses résultats.
+- À vérifier: `track` remplace la poignée d'annulation d'une tâche de la même municipalité, donc un
+  `start` peut finir après le choix d'une autre municipalité et remplacer sa session.
+
+### 8.5 Appariement des adresses
+
+- `pr_keys` (`matched_addresses/pr.rs`) lit les liens du rôle foncier par nom de rue, sans filtre de
+  municipalité: une rue scindée dans A peut rendre douteuses les adresses de même nom dans B. La
+  recherche du lien est aussi linéaire pour chaque adresse.
+- `delete_ignored` (`ignored.rs`) supprime les adresses ignorées de même clé sans discriminant: ignorer
+  le 106 d'une section supprime l'ignoré du 106 d'une autre. `ignore_address` supprime puis insère
+  sans transaction.
+- Une adresse ignorée dont une source a changé, et qui serait combinée, sort comme combinée, sans
+  `a_revalider` ni sa raison (`mod.rs`), contrairement à la méthodologie.
+- Les décisions RQA sont lues par des sous-requêtes scalaires sur `source_id` seul (`rqa.rs`), alors
+  que la clé de la table inclut le numéro civique et le nom de rue: deux lignes pour un identifiant
+  font échouer `addresses.matched` pour la municipalité.
+- `seen` garde une seule ligne du rôle foncier par numéro civique, dans un ordre non défini: les unités
+  lettrées des autres lignes sont perdues (`mod.rs`, `missing_rqa_units.rs`). À vérifier en base.
+- Les adresses RQA avec suffixe et les unités horizontales sont émises une fois par unité du rôle
+  foncier combinée au numéro civique, sans dédoublonnage.
+- `get_missing_units_features` ignore les sections retournées par `pr_keys`: l'export peut placer une
+  unité manquante sur une autre section que la carte.
+- Les décisions sont indexées par (unité, numéro, rue): une décision sur 226A vaut pour 226B à 226D.
+- `CivicRange::civics()` avance de 2: une plage de parité mixte perd sa fin (10 dans « 7 à 10 »), sans
+  avertissement.
+- `kept_addresses_features` (`db/rqa/reports.rs`) exporte toute décision `keep` signalée sans revérifier
+  que le RQA n'a toujours pas l'adresse.
+- Performances: les empreintes de toutes les adresses ignorées sont recalculées à chaque requête de la
+  carte, et `get_pr_names_by_key` tourne jusqu'à trois fois par municipalité.
+- À vérifier: deux graphies RQA de même clé (`names_by_key`); `units_of_other_unit` avec deux unités
+  lettrées au même numéro; `MIN_NEIGHBOURS` compte des lignes plutôt que des numéros civiques; un
+  `addr:housenumber` de 10 chiffres ou plus fait échouer `get_related_addresses`.
+
+### 8.6 Couche `db`
+
+- `fetch_overpass` ne lit pas le champ `remark`: une réponse HTTP 200 après un dépassement de délai ou
+  de mémoire vide la municipalité (rues, adresses, bâtiments) et enregistre une liste vide ou
+  partielle.
+- Téléchargement OSM dans la vue: les lieux, les bâtiments et les adresses sont supprimés par
+  `ST_Intersects` avec la vue, alors que l'API OSM ne retourne que les éléments ayant un nœud dans la
+  vue. Un grand polygone est supprimé sans être retéléchargé. Les rues le font correctement.
+- `compute_links` (`source_links.rs`) ne supprime jamais un lien automatique devenu douteux, et aucun
+  code n'écrit `method = 'manual'`.
+- `CombinedStreets::load` (`combination_errors.rs`) appelle `get_address_counts_by_key` pour chaque
+  rue ignorée.
+- `fetch_place_relations` télécharge chaque relation de lieu de la vue, sans limite ni reprise.
+- `= ANY($n)` sur de grands tableaux, contre la convention d'`AGENTS.md`: `streets_crud.rs`,
+  `rqrr/osm_mismatches.rs`, `openstreetmap/streets_import.rs`, `matched_addresses/mod.rs`.
+- Un tronçon de frontière ignoré ou signalé est enregistré sous la municipalité de gauche: celle de
+  droite ne le voit pas.
+- `COALESCE(official_name, name)` dans certains fichiers, `COALESCE(NULLIF(official_name, ''), name)`
+  dans d'autres.
+- À vérifier: `is_excluded_sql` donne NULL pour un `classification_routiere` NULL, donc le tronçon
+  disparaît des requêtes en `NOT`; `upsert_combined` remplace les booléens d'état.
+- Dans du code qui ne servait qu'aux validateurs en terminal, retirés depuis (`ignoreAll` reste accepté par
+  `streetValidation.action`, sans appelant dans l'interface):
+    - `upsert_street_ignored_globally` met `municipality_code` à NULL pour ce nom dans toute la
+      province;
+    - `cleanup_obsolete_osm_validations` ne teste pas `is_in_rqrr` et supprime des rues présentes au
+      RQRR;
+    - `save_validated_addresses` continue sur une transaction en échec, puis annonce des adresses
+      enregistrées qui ne le sont pas;
+    - le cache de Postes Canada garde les échecs 30 jours, et son `INSERT` sans `ON CONFLICT` échoue
+      une fois l'entrée expirée.
+
+### 8.7 Noms de rue, CLI et imports
+
+- Reproduit avec `parse-street`:
+    - « Rue du Nord »: spécifique `du`, orientation `Nord`; de même « Chemin du 10e »;
+    - « Rue St.-Jean » devient « Rue Saint--Jean »;
+    - « Boulevard Dagenais O (Fabreville) » garde `o` dans sa clé normalisée;
+    - « Rue E » est corrigé en « Rue Est ».
+- `data_fetcher.rs`, utilisé par la session de l'interface: l'erreur de lecture d'une source est
+  affichée et la source est retirée, donc toutes les rues deviennent « absentes d'une source requise »;
+  deux noms d'une source de même clé s'écrasent.
+- Imports qui vident avant de valider: `import_rqa` (`TRUNCATE … CASCADE` avant `ogr2ogr`),
+  `import_quebec_odonyms`, `import_dgeq`, `import_osm`. `import_quebec_toponyms` est le modèle à suivre.
+- `import_stat_can_oda`: une coordonnée illisible devient 0, donc un point à (0, 0), et un champ vide
+  devient `''` plutôt que NULL.
+- `import_dgeq`: `DISABLE TRIGGER ALL` à chaque lot désactive aussi les clés étrangères.
+- `overpass_queries.rs`: `[timeout:90]` fixe, donc `--timeout` ne change que le délai du client HTTP.
+- `normalize_latin_text` fait une soixantaine de `replace` par appel, sur le chemin lent de la section
+  5.3.
+- À vérifier: `format_postal_code` découpe par octets; `survey_address_matcher` indexe les
+  municipalités par nom seul.
+
+### 8.8 Migrations, scripts et configuration
+
+- En `TEST_MODE`, `get_env_value` retombe sur `DB_NAME` quand `TEST_DB_NAME` manque
+  (`shared/src/config/mod.rs`), ce que `knexConfig.ts` ne fait pas: sans `TEST_DB_NAME`, les tests
+  d'intégration écrivent dans la base de production.
+- Les vues matérialisées des noms de rue du DGEQ et d'ODA ne sont rafraîchies par aucun import.
+- Les scripts `psql` (`importRqrr.sh`, `importBoundaries.sh`, `importDistricts.sh`, ceux du rôle
+  foncier) ignorent `TEST_MODE` et utilisent toujours `DB_NAME`.
+- `remote.sh` passe le mot de passe distant sur la ligne de commande de `psql`, comme `import_rqa`
+  dans l'argument `PG:`.
+- La procédure de restauration du README lance `replace:propertyRegistry` avant que la table des
+  municipalités existe.
+- Le `down` de `2025_004` (rôle foncier) supprime des tables que son `up` n'a pas créées.
+- Index en double créés par les migrations: `increments().unique().primary()`, et `unique()` avec
+  `index()` sur la même colonne.
+- `yarn migrate` ne compile pas: une nouvelle migration `.ts` n'est pas appliquée avant
+  `yarn compile`.
+- `backend/package.json`: `build` désigne un `tsconfig.build.json` absent; `knex-postgis`, `ts-node` et
+  `ts-node-dev` ne sont pas importés.
+- `API_PORT` manque dans `.env.example`, et le proxy de Vite ne lit pas `.env`.
+
+### 8.9 Code mort
+
+- Interface: `ReportToMinistry.tsx`; les neuf `frontend/src/images/poi_*.png`; `setAnimationEnabled`,
+  `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`; `@vitest/coverage-v8`.
+- Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`),
+  `streetValidation.search`; les variantes `Future`, `Edit`, `IgnoreAll`, `IgnoreBoundary`, `Error` et
+  `MissingDiscriminator` de `StreetAction`, et `viaSearch`, toujours `false`. `TODO.md` prévoit
+  d'ajouter `edit`, `future`, `error` et `ignoreAll` à l'interface.
+- `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
+  rien.
+- Rust: les 11 constantes `ACTION_*` et `DATA_SOURCE_ABBREVIATIONS` (`street_validation/models.rs`),
+  `utils/data_aggregation.rs` (vide), `CANADA_POST_STREET_GENERIC_EXPANSIONS`,
+  `RetrieveAddressResponse`, `format_municipality_code`, et dans `db/dgeq/queries.rs`
+  `search_municipalities` et `get_municipality_by_code`.
+- Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et
+  `dgeq_addresses_formatted`.
+
+### 8.10 Simplifications
+
+- `ack.send(&Status::from(…)).ok()` est répété 69 fois dans `api/`, et la lecture d'un GeoJSON
+  (`serde_json::from_str(…).context(…)`) une dizaine de fois.
+- `parse_street` retourne un `Result` sans chemin d'erreur: chaque appelant porte une gestion inutile.
+- Six blocs `request('streetValidation.action', …)` presque identiques dans `CombinedStreets.tsx`.
+- Trois fonctions « supprimer la ligne s'il ne reste rien, sinon la modifier » dans
+  `address_decisions.rs`, et trois `remove_*_status` dans `street_status_queries.rs`.
+- La même clé `decisions.get(…)` est reconstruite sept fois dans `matched_features`.
+- Tests d'intégration: `refresh_street_names` est copié dans 13 fichiers et `cleanup` défini dans 27.
+
+### 8.11 Docs et tests
+
+- `README.md`: `yarn migrate:status` et `yarn migrate:rollback` n'existent pas; le binaire est
+  `import-statcan-oda`; `--` manque dans l'exemple de `street-validator` (aussi dans
+  `project-rule.mdc` et `street_validator_README.md`); « Foreign key relationships » est contredit par
+  `2026_014_dropSourceForeignKeys`.
+- `quebecMunicipalities/README.md` annonce une suppression en cascade, alors que les clés sont en
+  `RESTRICT`.
+- `import_osm_README.md`: `--yes` manque, et `--truncate` est décrit sans `--municipality-code`.
+- `canada_post_integration_test.rs` n'a pas `skip_if_no_integration_tests!`: `yarn test` appelle l'API
+  de Postes Canada.
+- `skip_if_no_integration_tests!` retourne sans rien faire: les tests désactivés sont comptés `ok`,
+  pas `ignored`.
+- `test_parse_street_name` passe tous les cas du YAML dans une boucle: le premier échec cache les
+  autres.
+
+### 8.12 Non couvert
+
+- Aucune requête sur la base: les constats « à vérifier » et toutes les fréquences.
+- Rien n'a été essayé dans le navigateur: les scénarios de l'interface sont déduits du code.
+- Pas relus: les menus des validateurs en terminal (`cli/street_validation/actions`, `input`,
+  `export`), la plupart de `shared/src/types`, les corps des tests, la comparaison colonne par colonne
+  des tables des sources avec leurs structs Rust.
+- Validateurs en terminal retirés (question de la section 7.2). Restent sans appelant, à garder ou à
+  retirer: le client de Postes Canada et son cache (`utils/canada_post`,
+  `cli/address_validation/canada_post_formatting.rs`, `canada_post_cache_queries.rs`), l'enregistrement
+  des adresses combinées (`combined_addresses_queries.rs`, `address_queries.rs`, les types de
+  `shared/src/types/address_validation.rs`), `osm_sync_queries.rs`, et la dépendance `crossterm`.
