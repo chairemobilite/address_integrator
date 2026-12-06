@@ -487,6 +487,7 @@ const CombinedStreets = ({
                     setSummary(undefined);
                     setSplitting(undefined);
                     setBrowsing(false);
+                    onCombinedChange();
                     return load();
                 }}
                 onError={onError}
