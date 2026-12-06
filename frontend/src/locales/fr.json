@@ -475,8 +475,8 @@
         "skip": "Passer"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
         "title": "Adresses de {{municipality}} ({{code}})",
         "complete": "Aucune adresse à valider dans la municipalité",
         "nextTitle": "Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue",

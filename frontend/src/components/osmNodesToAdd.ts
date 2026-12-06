@@ -52,7 +52,7 @@ export const COPY_POSTCODES = false;
 
 /** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous, it is on
  * several points (property registry units with the same address farther than `MAX_SAME_POINT_M`), or the list of
- * the civic numbers of its point is longer than `MAX_TAG_LENGTH` (see `nodesOfPoint`) */
+ * its units, or of the civic numbers of its point (see `nodesOfPoint`), is longer than `MAX_TAG_LENGTH` */
 export type SkippedReason =
     | 'sans_code_postal'
     | 'plusieurs_codes_postaux'
@@ -179,6 +179,10 @@ export const osmNodesToAdd = (
                 properties.unites.split(', '),
                 properties.sans_unite === true
             ).join(';');
+            if (tags['addr:flats'].length > MAX_TAG_LENGTH) {
+                skipped.liste_trop_longue++;
+                continue;
+            }
         }
         if (withPostcode) {
             tags['addr:postcode'] = postalCodes[0];

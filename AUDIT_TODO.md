@@ -256,8 +256,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - « Suivante » rouvre des adresses déjà décidées une fois la liste parcourue, et « Suivante dans la
   municipalité » reste sur une adresse combinée à corriger dans OSM, qui ne peut pas être décidée.
 - Une adresse ignorée et signalée est exportée avec `decision: null`, sans sa raison.
-- `addr:flats` n'est pas comparé à `MAX_TAG_LENGTH` (`osmNodesToAdd.ts`): plus de 255 caractères vers
-  70 unités.
 - `rqaId` (`MatchedAddressAttributes.tsx`) est la première ligne RQA du numéro civique, sans filtre
   sur l'unité ni le suffixe, dans un ordre non défini.
 - Toute décision sur une unité annule l'ignoré de tout le numéro civique (`decide_address`).

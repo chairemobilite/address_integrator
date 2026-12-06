@@ -198,6 +198,21 @@ describe('osmNodesToAdd', () => {
         }
     );
 
+    // Units of 3 digits: 64 make an `addr:flats` of 255 characters with their semicolons, the longest one in an OSM
+    // tag; with one more, the address is not copied
+    test.each([
+        { count: 64, nodeCount: 1, skipped: 0 },
+        { count: 65, nodeCount: 0, skipped: 1 },
+    ])('list of $count units', ({ count, nodeCount, skipped: skippedCount }) => {
+        const unites = Array.from({ length: count }, (_, index) => 100 + index).join(', ');
+        const { nodes, skipped } = osmNodesToAdd(
+            { type: 'FeatureCollection', features: [address({ unites })] },
+            true
+        );
+        expect(nodes.features).toHaveLength(nodeCount);
+        expect(skipped).toEqual({ ...NONE_SKIPPED, liste_trop_longue: skippedCount });
+    });
+
     // Without the postal codes, they neither are copied nor leave addresses out
     test.each<[string, GeoJsonProperties]>([
         ['one postal code', {}],

@@ -475,8 +475,8 @@
         "skip": "Skip"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
         "title": "Addresses of {{municipality}} ({{code}})",
         "complete": "No address to validate in the municipality",
         "nextTitle": "Next address not combined and without decision, or to correct in OSM, in the view",
