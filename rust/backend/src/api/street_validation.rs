@@ -1,9 +1,9 @@
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use serde::{Deserialize, Serialize};
 use shared::types::CombinedStreet;
 use socketioxide::extract::{AckSender, SocketRef};
 use std::sync::Arc;
-use tokio::sync::Mutex;
+use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 use tokio::task::AbortHandle;
 
 use super::{Payload, SelectedStreet, Status};
@@ -155,16 +155,33 @@ pub struct StreetLanguage {
     language: String,
 }
 
+/// Street of a municipality, for the events reading its validation session
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionStreet {
+    municipality_code: i32,
+    normalized: String,
+}
+
+/// Street search in the validation session of a municipality
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSearch {
+    municipality_code: i32,
+    query: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ActionRequest {
+    #[serde(rename = "municipalityCode")]
+    municipality_code: i32,
     normalized: String,
     #[serde(flatten)]
     action: StreetAction,
 }
 
-/// Register the street validation socket events on a connected socket. Every event except
-/// `streetValidation.start`, `streetValidation.summary` and the `combinedStreets.*` events applies to the
-/// municipality of the last start or summary. `streetValidation.start` saves the perfect matches, and emits
+/// Register the street validation socket events on a connected socket. The events reading or changing
+/// the validation session give their municipality (see `lock_session`). `streetValidation.start` saves the perfect matches, and emits
 /// `streetValidation.progress` (code of the step: `loading`, `saving_perfect_matches`, `linking_sources`, translated by
 /// the UI) while a municipality is loading.
 pub fn register(socket: &SocketRef) {
@@ -270,8 +287,11 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.street",
-        async move |Payload(normalized): Payload<String>, ack: AckSender| {
-            let result = with_session(&shared, |s| s.street(&normalized)).await;
+        async move |Payload(street): Payload<SessionStreet>, ack: AckSender| {
+            let result = with_session(&shared, street.municipality_code, |s| {
+                s.street(&street.normalized)
+            })
+            .await;
             ack.send(&Status::from(result)).ok();
         },
     );
@@ -279,8 +299,11 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.search",
-        async move |Payload(query): Payload<String>, ack: AckSender| {
-            let result = with_session(&shared, |s| Ok(s.search(&query))).await;
+        async move |Payload(search): Payload<SessionSearch>, ack: AckSender| {
+            let result = with_session(&shared, search.municipality_code, |s| {
+                Ok(s.search(&search.query))
+            })
+            .await;
             ack.send(&Status::from(result)).ok();
         },
     );
@@ -288,8 +311,11 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.qoNames",
-        async move |Payload(normalized): Payload<String>, ack: AckSender| {
-            let result = with_session(&shared, |s| Ok(s.qo_names(&normalized))).await;
+        async move |Payload(street): Payload<SessionStreet>, ack: AckSender| {
+            let result = with_session(&shared, street.municipality_code, |s| {
+                Ok(s.qo_names(&street.normalized))
+            })
+            .await;
             ack.send(&Status::from(result)).ok();
         },
     );
@@ -305,8 +331,8 @@ pub fn register(socket: &SocketRef) {
     let shared = session.clone();
     socket.on(
         "streetValidation.qoDiscriminators",
-        async move |ack: AckSender| {
-            let result = with_session(&shared, |s| Ok(s.qo_discriminators())).await;
+        async move |Payload(code): Payload<i32>, ack: AckSender| {
+            let result = with_session(&shared, code, |s| Ok(s.qo_discriminators())).await;
             ack.send(&Status::from(result)).ok();
         },
     );
@@ -409,24 +435,38 @@ async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
         .collect())
 }
 
+/// Lock the validation session of the municipality `code`. Several municipalities can be selected in the
+/// UI, each with its panel, but the socket holds one session: when it is the one of another municipality,
+/// or when its load failed, the session of `code` is loaded and replaces it, so that no event reads or
+/// changes the streets of another municipality. Fails when the validation of `code` was never started.
+async fn lock_session(
+    shared: &SharedSession,
+    code: i32,
+) -> Result<MappedMutexGuard<'_, ValidationSession>> {
+    let mut guard = shared.lock().await;
+    if !guard.as_ref().is_some_and(|s| s.municipality_code == code) {
+        ensure!(
+            get_validation_summary(code).await?.is_some(),
+            "No street validation started"
+        );
+        *guard = Some(ValidationSession::load(code).await?);
+    }
+    MutexGuard::try_map(guard, Option::as_mut).map_err(|_| anyhow!("No street validation started"))
+}
+
 async fn with_session<T>(
     shared: &SharedSession,
+    code: i32,
     f: impl FnOnce(&ValidationSession) -> Result<T>,
 ) -> Result<T> {
-    let guard = shared.lock().await;
-    f(guard
-        .as_ref()
-        .ok_or_else(|| anyhow!("No street validation started"))?)
+    f(&*lock_session(shared, code).await?)
 }
 
 /// Save the action, then return the updated summary (the street leaves the queue)
 async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<SessionSummary> {
-    let mut guard = shared.lock().await;
-    let session = guard
-        .as_mut()
-        .ok_or_else(|| anyhow!("No street validation started"))?;
+    let code = request.municipality_code;
+    let mut session = lock_session(shared, code).await?;
     let normalized = request.normalized.as_str();
-    let code = session.municipality_code;
     let name = session.street(normalized)?.street.name;
     let data = session.data();
     // An unsplit or unlinked street is to check again, so it stays in the lists
@@ -518,6 +558,26 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_action_request_deserialization() {
+        let request: ActionRequest = serde_json::from_value(serde_json::json!({
+            "municipalityCode": 1023,
+            "normalized": "chemin des caps",
+            "action": "replace",
+            "target": "chemin du cap",
+            "similarity": [90, 80],
+            "viaSearch": false,
+        }))
+        .unwrap();
+        assert_eq!(request.municipality_code, 1023);
+        assert_eq!(request.normalized, "chemin des caps");
+        assert!(matches!(
+            request.action,
+            StreetAction::Replace { target, similarity: Some((90, 80)), via_search: false }
+                if target == "chemin du cap"
+        ));
+    }
 
     #[tokio::test]
     async fn test_abort_other_municipality() {

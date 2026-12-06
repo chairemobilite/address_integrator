@@ -290,6 +290,7 @@ const CombinedStreets = ({
     // The user confirms that the street is legit: it is kept and combined
     const confirm = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
             normalized: street.key,
             action: 'keep',
         })
@@ -299,6 +300,7 @@ const CombinedStreets = ({
     // The street is ignored in the municipality, e.g. an old name or an island without street
     const ignore = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
             normalized: street.key,
             action: 'ignoreMunicipality',
         })
@@ -312,6 +314,7 @@ const CombinedStreets = ({
         candidate: StreetCandidate
     ) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
             normalized: street.normalized,
             action: kind,
             target: candidate.normalized,
@@ -324,6 +327,7 @@ const CombinedStreets = ({
     // The replacement, alternate name or correction of the street is undone, the street is to check again
     const unlink = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
             normalized: street.key,
             action: 'unlink',
         })
@@ -333,6 +337,7 @@ const CombinedStreets = ({
     // The sections of the split street are deleted, the street is to check (and split) again
     const unsplit = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
             normalized: street.splitFrom,
             action: 'unsplit',
         })
@@ -376,6 +381,7 @@ const CombinedStreets = ({
         const passed = action === 'postpone' ? [...passedKeys, splitting.key] : passedKeys;
         setPassedKeys(passed);
         return request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
             normalized: splitting.key,
             action,
         })
@@ -562,6 +568,7 @@ const CombinedStreets = ({
                         )}
                         {!isReported(queued) && (
                             <StreetCandidates
+                                municipalityCode={municipalityCode}
                                 normalized={queued.normalized}
                                 onLink={(kind, candidate) =>
                                     linkToCandidate(queued, kind, candidate)

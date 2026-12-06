@@ -20,6 +20,8 @@ export type CandidateLink = 'replace' | 'addAlternate';
 const SHOWN_CANDIDATES = 10;
 
 type StreetCandidatesProps = {
+    /** Code of the municipality of the street */
+    municipalityCode: number;
     /** Normalized name of the street to match */
     normalized: string;
     /** Called with the link and the chosen candidate, the street being combined with it */
@@ -30,11 +32,13 @@ type StreetCandidatesProps = {
 /**
  * Streets proposed to combine with the street, as in the validation CLI: its name is replaced by the
  * candidate name, or added as an alternate name of the candidate
+ * @param props.municipalityCode Code of the municipality of the street
  * @param props.normalized Normalized name of the street to match
  * @param props.onLink Called with the link and the chosen candidate
  * @param props.onError Called with the server error message
  */
 const StreetCandidates = ({
+    municipalityCode,
     normalized,
     onLink,
     onError,
@@ -48,13 +52,16 @@ const StreetCandidates = ({
         setCandidates([]);
         // Ignore responses of streets replaced by a newer one
         let current = true;
-        request<{ candidates: StreetCandidate[] }>('streetValidation.street', normalized)
+        request<{ candidates: StreetCandidate[] }>('streetValidation.street', {
+            municipalityCode,
+            normalized,
+        })
             .then((street) => current && setCandidates(street.candidates))
             .catch((e: Error) => onError(e.message));
         return () => {
             current = false;
         };
-    }, [normalized]);
+    }, [municipalityCode, normalized]);
 
     const link = (kind: CandidateLink, candidate: StreetCandidate) => {
         setLinking(`${kind} ${candidate.normalized}`);

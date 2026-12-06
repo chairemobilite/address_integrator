@@ -281,13 +281,13 @@ const SplitStreet = ({
     const [customs, setCustoms] = React.useState<boolean[]>([]);
 
     React.useEffect(() => {
-        request<[string, string][]>('streetValidation.qoNames', normalized)
+        request<[string, string][]>('streetValidation.qoNames', { municipalityCode, normalized })
             .then(setQoNames)
             .catch((e: Error) => onError(e.message));
-    }, [normalized]);
+    }, [municipalityCode, normalized]);
 
     React.useEffect(() => {
-        request<string[]>('streetValidation.qoDiscriminators', null)
+        request<string[]>('streetValidation.qoDiscriminators', municipalityCode)
             .then(setQoDiscriminators)
             .catch((e: Error) => onError(e.message));
         request<string[]>('streetValidation.formerMunicipalities', municipalityCode)
@@ -329,6 +329,7 @@ const SplitStreet = ({
     const split = () => {
         setSaving('split');
         request('streetValidation.action', {
+            municipalityCode,
             normalized,
             action: 'split',
             sections: mergedSections(sections, discriminators).map((section) => ({
