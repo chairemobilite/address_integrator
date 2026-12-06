@@ -10,35 +10,6 @@ use crate::db::rqrr::queries::StreetNameLocation;
 use crate::db::stat_can_oda::queries::StatCanOdaStreet;
 use shared::types::parsed_street::ParsedStreet;
 
-// Constants for menu options
-pub const STREET_VARIANT_MENU_ITEMS: &[&str] = &[
-    "(k)   keep as is as a separate street name",
-    "(r/#) replace by another street name (# or search replacement name)",
-    "(a)   add as alternate name (search main name)",
-    "(d)   add as missing discriminator",
-    "(i)   ignore for all municipalities",
-    "(b)   ignore (street touches boundary but not in municipality)",
-    "(m)   ignore only for this municipality",
-    "(v)   add to the investigate/validate later list",
-    "(e)   edit name",
-    "(f)   proposed or under construction (recheck in the future)",
-    "(x)   error - needs correction at data source level",
-    "(c)   edit a custom street",
-];
-
-// Define action constants that match the menu options
-pub const ACTION_KEEP: &str = "keep";
-pub const ACTION_REPLACE: &str = "replace";
-pub const ACTION_ADD_ALTERNATE: &str = "add_alternate";
-pub const ACTION_SEARCH: &str = "search";
-pub const ACTION_IGNORE_ALL: &str = "ignore_all";
-pub const ACTION_IGNORE_MUNICIPALITY: &str = "ignore_municipality";
-pub const ACTION_IGNORE_BOUNDARY: &str = "ignore_boundary";
-pub const ACTION_VALIDATE_LATER: &str = "validate_later";
-pub const ACTION_EDIT: &str = "edit";
-pub const ACTION_FUTURE: &str = "future";
-pub const ACTION_ERROR: &str = "error";
-
 // Data source name mappings
 pub struct DataSourceNames {
     pub lowercase: &'static str,    // struct field names
@@ -83,15 +54,6 @@ pub const DATA_SOURCES: &[DataSourceNames] = &[
         abbreviation: "RQRR",
     },
 ];
-
-// Helper functions to convert between naming conventions
-
-pub fn get_abbreviation_from_normal(normal: &str) -> Option<&'static str> {
-    DATA_SOURCES
-        .iter()
-        .find(|ds| ds.normal == normal)
-        .map(|ds| ds.abbreviation)
-}
 
 /// Sources in which a street must have the same normalized name to be added to the combined streets
 /// automatically (perfect match); the other sources are only recorded when they have it
@@ -170,74 +132,4 @@ pub fn sort_by_specific(
     });
 
     sorted_streets
-}
-
-/// Display the menu with current status items underlined
-/// This function shows the validation menu with current street status highlighted
-pub fn display_menu_with_current_status(
-    normalized: &str,
-    existing_combined_group: &crate::cli::street_validation::combine_data_manager::CombinedStreetGroup,
-    show_keep_current_status: bool,
-) {
-    use colored::*;
-    use std::collections::HashSet;
-
-    // Collect current status information
-    let mut current_actions = HashSet::new();
-
-    // Check for validation actions
-    if let Some(validations) =
-        existing_combined_group.get_validations_simplified_for_old_normalized(normalized)
-    {
-        for validation in validations {
-            current_actions.insert(validation.action.as_str());
-        }
-    }
-
-    // Check for ignored status
-    let mut ignore_type = None;
-    if existing_combined_group.is_ignored(normalized) {
-        if let Some(street) = existing_combined_group.get_combined_street(normalized) {
-            ignore_type = Some(match (&street.municipality_code, &street.ignored_reason) {
-                (None, _) => "all", // Global ignore -> maps to "i"
-                (Some(_), Some(reason)) if reason.contains("boundary") => "boundary", // -> maps to "b"
-                (Some(_), _) => "municipality", // Municipality-specific ignore -> maps to "m"
-            });
-        }
-    }
-
-    // Check for errored status
-    let is_errored = existing_combined_group.is_errored(normalized);
-
-    // Check for missing discriminator
-    let has_missing_discriminator = existing_combined_group.has_missing_discriminator(normalized);
-
-    // Show the "don't change current status" option first if applicable
-    if show_keep_current_status {
-        println!("  {}", "(h)   don't change the current status".green());
-    }
-
-    // Display menu items, underlining current actions
-    for &item in STREET_VARIANT_MENU_ITEMS.iter() {
-        let should_underline = match item {
-            s if s.contains("(k)") && current_actions.contains("keep") => true,
-            s if s.contains("(r/#)") && current_actions.contains("replace") => true,
-            s if s.contains("(a)") && current_actions.contains("add_alternate") => true,
-            s if s.contains("(d)") && has_missing_discriminator => true,
-            s if s.contains("(i)") && ignore_type == Some("all") => true,
-            s if s.contains("(b)") && ignore_type == Some("boundary") => true,
-            s if s.contains("(m)") && ignore_type == Some("municipality") => true,
-            s if s.contains("(v)") && current_actions.contains("validate_later") => true,
-            s if s.contains("(e)") && current_actions.contains("edit") => true,
-            s if s.contains("(f)") && current_actions.contains("future") => true,
-            s if s.contains("(x)") && is_errored => true,
-            _ => false,
-        };
-
-        if should_underline {
-            println!("  {}", item.underline());
-        } else {
-            println!("  {}", item);
-        }
-    }
 }

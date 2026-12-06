@@ -1,6 +1,5 @@
 pub mod cli {
     pub mod address_validation;
-    pub mod address_validator;
     pub mod dgeq;
     pub mod import_common;
     pub mod import_dgeq;
@@ -14,7 +13,6 @@ pub mod cli {
     pub mod parse_street;
     pub mod qo_renamed_streets;
     pub mod street_validation;
-    pub mod street_validator;
     pub mod survey_address_matcher;
 }
 

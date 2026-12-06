@@ -331,39 +331,6 @@ pub async fn delete_automatic_combined(
     Ok(result.rows_affected())
 }
 
-/// Get combined streets with "keep" validation action for a specific municipality
-pub async fn get_combined_streets_with_keep_action(
-    municipality_code: i32,
-) -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool().await;
-    let streets_table = get_full_combined_streets_table();
-    let validations_table = get_full_combined_street_validations_table();
-
-    let query = format!(
-        r#"
-        SELECT DISTINCT {}
-        FROM {} s
-        LEFT JOIN {} v ON s.id = v.combined_street_id
-        WHERE s.municipality_code = $1
-            AND (v.action = 'keep' OR (s.is_missing_discriminator IS TRUE AND v.action IS NULL))
-            AND s.is_ignored IS FALSE
-            AND s.is_errored IS FALSE
-            /* AND s.is_missing_discriminator IS FALSE */ /* For now we accept with missing discriminators since DGEQ will include the correct postal municipality name */
-        ORDER BY s.specific_normalized, s.normalized
-        "#,
-        combined_street_columns("s."),
-        streets_table,
-        validations_table
-    );
-
-    let streets = sqlx::query_as::<_, CombinedStreet>(&query)
-        .bind(municipality_code)
-        .fetch_all(&pool)
-        .await?;
-
-    Ok(streets)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

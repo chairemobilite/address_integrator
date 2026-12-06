@@ -2,8 +2,9 @@ use anyhow::Result;
 use colored::Colorize;
 use std::io::{self, Write};
 
-use crate::cli::street_validation::utils::street_display::display_street_components;
+use crate::utils::colors::CustomColors;
 use crate::utils::street_names::parse_street;
+use shared::types::parsed_street::ParsedStreet;
 
 /// Main CLI function for parsing street names
 ///
@@ -143,4 +144,75 @@ pub async fn run_parse_street_cli(
         println!("\n{}", "---".dimmed());
         println!();
     }
+}
+
+/// Display street components with colored separators
+fn display_street_components(parsed_street: &ParsedStreet) {
+    // Name with normalized
+    println!();
+
+    // Parts not normalized
+
+    // Generic (street type)
+    if let Some(gen) = &parsed_street.generic {
+        print!("{}", gen.cyan());
+    } else {
+        print!("{}", "gen".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Determinant
+    if let Some(det) = &parsed_street.determinant {
+        print!("{}", det.magenta());
+    } else {
+        print!("{}", "det".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Specific (main part)
+    if let Some(spec) = &parsed_street.specific {
+        print!("{}", spec.green());
+    } else {
+        print!("{}", "spec".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Number
+    if let Some(num) = &parsed_street.number {
+        print!("{}", num.to_string().yellow());
+    } else {
+        print!("{}", "#".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Number suffix
+    if let Some(suffix) = &parsed_street.number_suffix {
+        print!("{}", suffix.red().italic());
+    } else {
+        print!("{}", "# suff".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Orientation
+    if let Some(orient) = &parsed_street.orientation {
+        print!("{}", orient.blue());
+    } else {
+        print!("{}", "orient".dimmed().italic());
+    }
+
+    print!(" {} ", "|".dimmed());
+
+    // Discriminator
+    if let Some(disc) = &parsed_street.discriminator {
+        print!("{}", disc.orange());
+    } else {
+        print!("{}", "disc".dimmed().italic());
+    }
+
+    println!();
 }

@@ -346,27 +346,6 @@ The core of the address normalization system is the advanced street name parsing
 
 Each component is normalized for consistent comparison and matching across data sources.
 
-### Street Name Validation
-
-After importing data sources, you can validate and consolidate street names using the interactive CLI tool:
-
-```bash
-# From the rust/backend directory
-cd rust/backend
-cargo run --bin street-validator
-```
-
-This tool provides:
-
-- Interactive municipality selection
-- Multi-source street name comparison
-- Smart similarity detection with component-level analysis
-- Various validation actions (keep, replace, add alternate, edit, ignore, etc.)
-- Support for proposed/under-construction streets
-- Comprehensive audit trails with validation history
-
-For detailed usage instructions, see the [Street Name Validation CLI README](rust/backend/src/cli/street_validator_README.md).
-
 ### Validation Web Interface
 
 The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it. The server listens on `127.0.0.1` and refuses the requests of web pages not served from this computer (`Origin` other than `localhost` or a loopback address).
@@ -390,14 +369,12 @@ The selected street shows its RQA address points (dark purple) and the points of
 
 | Tool                        | Purpose                                                       | Example Usage                                                        |
 | --------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `street-validator`          | Interactive street name validation across sources             | `cargo run --bin street-validator --municipality-code 66023`         |
 | `parse-street`              | Parse individual street names into components                 | `cargo run --bin parse-street -- --street "Rue de la Montagne Nord"` |
 | `import-quebec-odonyms`     | Import official street names                                  | `cargo run --bin import-quebec-odonyms`                              |
 | `import-stat-can-oda`       | Import Statistics Canada addresses                            | `cargo run --bin import-stat-can-oda`                                |
 | `import-dgeq`               | Import electoral addresses                                    | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                | Import OpenStreetMap data                                     | `cargo run --bin import-osm`                                         |
 | `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
-| `address-validator`         | Match unique addresses after streets are kept                 | `cargo run --bin address-validator -- --municipality-code 1023`      |
 | `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
 | `osm-unit-lists-change`     | osmChange adding the address without unit to OSM unit lists   | `cargo run --bin osm-unit-lists-change -- --municipality-code 1023`  |
 

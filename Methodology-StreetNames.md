@@ -92,21 +92,21 @@ Each street name component undergoes normalization:
 
 ## Street Validation System
 
-The system includes an interactive CLI tool for validating and consolidating street names across multiple data sources:
+The validation interface (web UI) validates and consolidates street names across multiple data sources:
 
 ### Validation Actions
 
 Users can choose from the following actions when resolving street name discrepancies:
 
-- **(k) Keep**: Keep the street name as is as a separate entry
-- **(r/#) Replace**: Replace with a similar name found in other sources (can select by number)
-- **(a) Add Alternate**: Add as an alternate name to an existing street
-- **(i) Ignore All**: Ignore this street name for all municipalities
-- **(b) Ignore Boundary**: Ignore because street touches boundary but is not in municipality
-- **(m) Ignore Municipality**: Ignore only for this specific municipality
-- **(v) Validate Later**: Add to investigate/validate later list
-- **(e) Edit**: Manually edit/correct the street name
-- **(f) Future**: Mark as proposed or under construction (recheck in the future)
+- **Confirm**: Keep the street name as is as a separate entry
+- **Replace**: Replace with a similar name found in other sources
+- **Add alternate**: Add as an alternate name to an existing street
+- **Ignore**: Ignore the street name in this municipality only
+- **Split**: Give a discriminator to each part of a street in several parts of the municipality (see
+  Segments and sections)
+- **Postpone**: Leave a street in several parts to check later
+
+A replacement, an alternate name and a split can be undone: the street is then to check again.
 
 ### Combined Street Records
 
@@ -392,7 +392,7 @@ replayed after each source import.
 | Normalized key, parsing, abbreviation expansion      | Done (`street_names.rs`, `config/street_names.rs`) |
 | `œ` kept in the corrected name, `oe` when normalized | Done (Odonymie Québec, then `ligate_oe`)           |
 | Typographic apostrophe `’` replaced by `'`           | Done                                               |
-| Validation actions (keep, replace, alternate…)       | CLI done, web UI: perfect matches and list done    |
+| Validation actions (keep, replace, alternate…)       | Done in the web UI; missing ones in `TODO.md`      |
 | RQRR import and segment inspection in the UI         | Done                                               |
 | OSM streets download from the UI                     | In progress (geometry to add again)                |
 | RQRR in `combined_streets` (`is_in_rqrr`, name)      | Done                                               |

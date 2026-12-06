@@ -1,4 +1,3 @@
-use colored::*;
 use std::collections::{HashMap, HashSet};
 use strsim;
 
@@ -555,42 +554,6 @@ pub fn calculate_potential_matches(
         .collect()
 }
 
-/// Whether a street sorts before `start_letter` (option `--start-at` of the validators): the first
-/// letter of its specific part, or of its normalized name when it has no specific part
-///
-/// * `specific_normalized` - Normalized specific part of the street
-/// * `normalized` - Normalized name of the street
-/// * `start_letter` - First letter of the streets to validate
-pub fn starts_before(
-    specific_normalized: Option<&str>,
-    normalized: &str,
-    start_letter: char,
-) -> bool {
-    let name = specific_normalized.unwrap_or(normalized);
-    // A name without letter sorts at the end
-    name.chars().next().unwrap_or('z') < start_letter
-}
-
-/// Check the `--start-at` option of the validators, a lowercase ASCII letter, and print it
-///
-/// * `start_at` - First letter of the streets to validate, if any
-pub fn check_start_letter(start_at: Option<char>) -> anyhow::Result<()> {
-    let Some(start_letter) = start_at else {
-        return Ok(());
-    };
-    if !start_letter.is_ascii_lowercase() {
-        anyhow::bail!(
-            "The --start-at option requires a lowercase ASCII letter (a-z), got: '{}'",
-            start_letter
-        );
-    }
-    println!(
-        "Starting validation at streets beginning with '{}'",
-        start_letter.to_string().yellow()
-    );
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1084,43 +1047,6 @@ mod tests {
                 with_missing_sources.contains("rue saint jean"),
                 !is_perfect_match,
                 "{sources:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_starts_before() {
-        // (specific part, normalized name, start letter, expected)
-        let cases = [
-            (Some("alfred"), "rue alfred", 'b', true),
-            (Some("bernard"), "rue bernard", 'b', false),
-            (None, "chemin", 'd', true),
-            (None, "rue", 'd', false),
-            // No letter: sorted at the end
-            (None, "", 'y', false),
-        ];
-        for (specific, normalized, start_letter, expected) in cases {
-            assert_eq!(
-                starts_before(specific, normalized, start_letter),
-                expected,
-                "{specific:?} {normalized} {start_letter}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_check_start_letter() {
-        let cases = [
-            (None, true),
-            (Some('a'), true),
-            (Some('A'), false),
-            (Some('é'), false),
-        ];
-        for (start_at, expected) in cases {
-            assert_eq!(
-                check_start_letter(start_at).is_ok(),
-                expected,
-                "{start_at:?}"
             );
         }
     }

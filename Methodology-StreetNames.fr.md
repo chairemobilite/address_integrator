@@ -96,21 +96,22 @@ Chaque composante de l'odonyme est normalisée :
 
 ## Système de validation des rues
 
-Le système comprend un outil CLI interactif pour valider et consolider les odonymes de plusieurs sources :
+L'interface de validation (web) sert à valider et consolider les odonymes de plusieurs sources:
 
 ### Actions de validation
 
-L'utilisateur peut choisir parmi les actions suivantes pour résoudre les divergences d'odonymes :
+L'utilisateur peut choisir parmi les actions suivantes pour résoudre les divergences d'odonymes:
 
-- **(k) Keep** : conserver le nom tel quel, comme entrée distincte
-- **(r/#) Replace** : remplacer par un nom semblable trouvé dans d'autres sources (sélection possible par numéro)
-- **(a) Add Alternate** : ajouter comme nom alternatif d'une rue existante
-- **(i) Ignore All** : ignorer cet odonyme pour toutes les municipalités
-- **(b) Ignore Boundary** : ignorer, car la rue touche la limite sans être dans la municipalité
-- **(m) Ignore Municipality** : ignorer seulement pour cette municipalité
-- **(v) Validate Later** : ajouter à la liste des cas à examiner/valider plus tard
-- **(e) Edit** : modifier/corriger manuellement l'odonyme
-- **(f) Future** : marquer comme projetée ou en construction (à revérifier plus tard)
+- **Confirmer**: conserver le nom tel quel, comme entrée distincte
+- **Remplacer**: remplacer par un nom semblable trouvé dans d'autres sources
+- **Ajouter un alternatif**: ajouter comme nom alternatif d'une rue existante
+- **Ignorer**: ignorer l'odonyme dans cette municipalité seulement
+- **Scinder**: donner un discriminant à chaque partie d'une rue en plusieurs parties dans la municipalité
+  (voir Segments et sections)
+- **Reporter**: laisser une rue en plusieurs parties à vérifier plus tard
+
+Un remplacement, un nom alternatif et une scission peuvent être annulés: la rue est alors à vérifier de
+nouveau.
 
 ### Enregistrements des rues combinées
 
@@ -417,7 +418,7 @@ jointure, afin que la validation puisse être rejouée après chaque import de s
 | Clé normalisée, parsing, expansion des abréviations       | Fait (`street_names.rs`, `config/street_names.rs`)        |
 | `œ` conservé dans le nom corrigé, `oe` une fois normalisé | Fait (Odonymie Québec, puis `ligate_oe`)                  |
 | Apostrophe typographique `’` remplacée par `'`            | Fait                                                      |
-| Actions de validation (conserver, remplacer, alternatif…) | CLI fait; web : correspondances parfaites et liste faites |
+| Actions de validation (conserver, remplacer, alternatif…) | Fait dans l'interface web; manquantes dans `TODO.md`      |
 | Import RQRR et inspection des segments dans l'interface   | Fait                                                      |
 | Téléchargement des rues OSM depuis l'interface            | En cours (géométrie à rajouter)                           |
 | RQRR dans `combined_streets` (`is_in_rqrr`, nom)          | Fait                                                      |

@@ -75,14 +75,6 @@ name = "import-rqa"
 path = "src/bin/import_rqa.rs"
 
 [[bin]]
-name = "street-validator"
-path = "src/bin/street_validator.rs"
-
-[[bin]]
-name = "address-validator"
-path = "src/bin/address_validator.rs"
-
-[[bin]]
 name = "parse-street"
 path = "src/bin/parse_street.rs"
 

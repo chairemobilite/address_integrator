@@ -202,31 +202,6 @@ Each data source provides standardized address views (e.g., `*_addresses_view`) 
 
 ## CLI Tools & Validation
 
-### Street Name Validation CLI
-**Location**: `rust/backend/src/cli/street_validator.rs`
-**Documentation**: `rust/backend/src/cli/street_validator_README.md`
-
-```bash
-# Interactive validation with municipality selection
-cargo run --bin street-validator
-
-# Specific municipality (skips selection)
-cargo run --bin street-validator --municipality-code 66023
-
-# Show all streets including perfect matches
-cargo run --bin street-validator --stop-at-all-streets
-```
-
-**Validation Actions**:
-- **(k) Keep** - Maintain as separate entry
-- **(r/#) Replace** - Replace with similar name from other sources
-- **(a) Add Alternate** - Add as alternate to existing street
-- **(i) Ignore All** - Ignore globally across municipalities
-- **(m) Ignore Municipality** - Ignore for specific municipality only
-- **(v) Validate Later** - Mark for future review
-- **(e) Edit** - Manual correction of street name
-- **(f) Future** - Proposed/under construction streets
-
 ### Street Parser CLI
 **Location**: `rust/backend/src/cli/parse_street.rs`
 **Documentation**: `rust/backend/src/cli/parse_street_README.md`

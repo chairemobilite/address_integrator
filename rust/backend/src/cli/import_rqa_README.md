@@ -37,4 +37,4 @@ Without `--truncate`, rows are upserted on `identifiant_unique_adresse`.
 
 ## After import
 
-The materialized view `rqa_street_names_by_municipality_code` is refreshed automatically. `street-validator` reads street names from that view.
+The materialized view `rqa_street_names_by_municipality_code` is refreshed automatically. The street validation reads street names from that view.
