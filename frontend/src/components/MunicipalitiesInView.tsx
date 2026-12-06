@@ -34,13 +34,14 @@ const MunicipalitiesInView: React.FC<Props> = ({ selectable, onClick, onError })
         // Ignore responses of views replaced by a newer one
         let lastRequest = 0;
         const load = () => {
+            // Also below the minimum zoom: the response of a previous view is then ignored
+            const requestId = ++lastRequest;
             const zoom = map.getZoom();
             if (zoom < MIN_MUNICIPALITIES_ZOOM) {
                 setMunicipalities(undefined);
                 return;
             }
             const bounds = map.getBounds();
-            const requestId = ++lastRequest;
             request<FeatureCollection>('municipalities.inBounds', {
                 bounds: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
                 zoom,
