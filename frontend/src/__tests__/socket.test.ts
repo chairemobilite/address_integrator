@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-/** Fake Socket.IO socket: its listeners, and the acknowledgement of the event emitted, settled by each test */
+/** Fake Socket.IO socket: its listeners, the events it keeps for the next connection when not connected, and the
+ * acknowledgement of the event emitted, settled by each test */
 const fake = vi.hoisted(() => {
     const listeners = new Map<string, Set<() => void>>();
     return {
         listeners,
+        connected: true,
+        sendBuffer: [] as { data: unknown[] }[],
         ack: {} as { resolve: (status: unknown) => void; reject: (error: Error) => void },
         trigger: (event: string) =>
             [...(listeners.get(event) ?? [])].forEach((listener) => listener()),
@@ -17,10 +20,15 @@ vi.mock('socket.io-client', () => ({
             fake.listeners.set(event, (fake.listeners.get(event) ?? new Set()).add(listener));
         },
         off: (event: string, listener: () => void) => fake.listeners.get(event)?.delete(listener),
-        emitWithAck: () =>
-            new Promise((resolve, reject) => {
+        sendBuffer: fake.sendBuffer,
+        emitWithAck: (event: string, arg: unknown) => {
+            if (!fake.connected) {
+                fake.sendBuffer.push({ data: [event, arg] });
+            }
+            return new Promise((resolve, reject) => {
                 fake.ack = { resolve, reject };
-            }),
+            });
+        },
     }),
 }));
 
@@ -31,7 +39,11 @@ const listenerCount = () =>
     [...fake.listeners.values()].reduce((count, set) => count + set.size, 0);
 
 describe('request', () => {
-    beforeEach(() => fake.listeners.clear());
+    beforeEach(() => {
+        fake.listeners.clear();
+        fake.connected = true;
+        fake.sendBuffer.length = 0;
+    });
 
     test('result of the acknowledgement', async () => {
         const result = request<number[]>('municipalities.search', '1023');
@@ -50,5 +62,16 @@ describe('request', () => {
         const result = request('addresses.matched', {});
         fake.trigger(event);
         await expect(result).rejects.toThrow('api-server');
+    });
+
+    test('event kept for the next connection: dropped when its request is rejected', async () => {
+        fake.connected = false;
+        const other = { data: ['municipalities.search', '1023'] };
+        fake.sendBuffer.push(other);
+        const result = request('addresses.decide', { action: 'ignore' });
+        expect(fake.sendBuffer).toHaveLength(2);
+        fake.trigger('connect_error');
+        await expect(result).rejects.toThrow('api-server');
+        expect(fake.sendBuffer).toEqual([other]);
     });
 });
