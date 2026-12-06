@@ -86,9 +86,17 @@ fn get_env_path() -> PathBuf {
     }
 }
 
+/// Variables read only from their `TEST_<key>` in test mode: with the regular key, the tests would write
+/// in the production database
+const TEST_ONLY_KEYS: [&str; 1] = ["DB_NAME"];
+
 /// Gets a value from environment variables with a default fallback
 /// Initializes config if not already done
 /// Automatically handles test mode: if TEST_MODE=true, tries TEST_<key> first, then <key>, then default
+///
+/// # Panics
+///
+/// In test mode, when `TEST_<key>` is missing for a key of `TEST_ONLY_KEYS`
 pub fn get_env_value(key: &str, default: &str) -> String {
     // Initialize config if not already done
     init();
@@ -105,6 +113,10 @@ pub fn get_env_value(key: &str, default: &str) -> String {
         match env::var(&test_key) {
             Ok(value) => value,
             Err(_) => {
+                assert!(
+                    !TEST_ONLY_KEYS.contains(&key),
+                    "TEST_MODE is true but {test_key} is not set: {key} is not used instead"
+                );
                 // Fall back to regular key
                 match env::var(key) {
                     Ok(value) => value,
@@ -171,6 +183,45 @@ mod tests {
             Some(val) => env::set_var("TEST_CONFIG_KEY", val),
             None => env::remove_var("TEST_CONFIG_KEY"),
         }
+    }
+
+    #[test]
+    fn test_get_env_value_in_test_mode() {
+        let _env = lock_env();
+        const KEYS: [&str; 5] = [
+            "TEST_MODE",
+            "DB_NAME",
+            "TEST_DB_NAME",
+            "TEST_CONFIG_KEY",
+            "TEST_TEST_CONFIG_KEY",
+        ];
+        let originals = KEYS.map(|key| env::var(key).ok());
+        env::set_var("TEST_MODE", "true");
+        env::set_var("DB_NAME", "production");
+        env::set_var("TEST_CONFIG_KEY", "regular");
+        env::remove_var("TEST_TEST_CONFIG_KEY");
+
+        env::set_var("TEST_DB_NAME", "tests");
+        let test_db_name = get_env_value("DB_NAME", "default");
+        env::remove_var("TEST_DB_NAME");
+        let without_test_db_name = std::panic::catch_unwind(|| get_env_value("DB_NAME", "default"));
+        let other_key = get_env_value("TEST_CONFIG_KEY", "default");
+
+        for (key, original) in KEYS.iter().zip(originals) {
+            match original {
+                Some(value) => env::set_var(key, value),
+                None => env::remove_var(key),
+            }
+        }
+        assert_eq!(test_db_name, "tests");
+        assert!(
+            without_test_db_name.is_err(),
+            "DB_NAME must not be read in test mode"
+        );
+        assert_eq!(
+            other_key, "regular",
+            "other keys fall back to their regular key"
+        );
     }
 
     #[test]
