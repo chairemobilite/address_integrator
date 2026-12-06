@@ -318,8 +318,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - `CombinedStreets::load` (`combination_errors.rs`) appelle `get_address_counts_by_key` pour chaque
   rue ignorée.
 - `fetch_place_relations` télécharge chaque relation de lieu de la vue, sans limite ni reprise.
-- `= ANY($n)` sur de grands tableaux, contre la convention d'`AGENTS.md`: `streets_crud.rs`,
-  `rqrr/osm_mismatches.rs`, `openstreetmap/streets_import.rs`, `matched_addresses/mod.rs`.
 - Un tronçon de frontière ignoré ou signalé est enregistré sous la municipalité de gauche: celle de
   droite ne le voit pas.
 - `COALESCE(official_name, name)` dans certains fichiers, `COALESCE(NULLIF(official_name, ''), name)`

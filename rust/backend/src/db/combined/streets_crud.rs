@@ -309,7 +309,7 @@ pub async fn delete_automatic_combined(
         r#"
         WITH deleted AS (
             DELETE FROM {validations}
-            WHERE municipality_code = $1 AND old_normalized = ANY($2) AND action_details = $3
+            WHERE municipality_code = $1 AND old_normalized IN (SELECT unnest($2::text[])) AND action_details = $3
             RETURNING combined_street_id
         )
         DELETE FROM {streets} s

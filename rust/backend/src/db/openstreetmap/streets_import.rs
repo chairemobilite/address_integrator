@@ -245,7 +245,7 @@ async fn insert_localized_tags(
         return Ok(());
     }
     let rows = sqlx::query(&format!(
-        r#"SELECT id, osm_id FROM "{}"."{}" WHERE osm_id = ANY($1)"#,
+        r#"SELECT id, osm_id FROM "{}"."{}" WHERE osm_id IN (SELECT unnest($1::text[]))"#,
         schema,
         get_streets_table()
     ))
@@ -342,7 +342,7 @@ pub async fn replace_osm_streets_in_bounds(
     let osm_ids: Vec<&str> = streets.iter().map(|s| s.record.osm_id.as_str()).collect();
     sqlx::query(&format!(
         r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1
-           AND (osm_id = ANY($6) OR EXISTS (
+           AND (osm_id IN (SELECT unnest($6::text[])) OR EXISTS (
                SELECT 1 FROM ST_DumpPoints(geog::geometry) AS node
                WHERE node.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
            ))"#,

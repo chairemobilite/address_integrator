@@ -1641,7 +1641,7 @@ pub(in crate::db::combined) async fn combined_names(
     let names: Vec<&String> = rqa_names.iter().collect();
     let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(&format!(
         "SELECT {name}, corrected, is_complete FROM {} c \
-         WHERE municipality_code = $1 AND {name} = ANY($2)",
+         WHERE municipality_code = $1 AND {name} IN (SELECT unnest($2::text[]))",
         get_full_combined_streets_table(),
         name = section_name_sql("c", "rqa_name")
     ))

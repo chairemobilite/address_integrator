@@ -249,7 +249,7 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
     let rqrr_side = |side: &str| {
         format!(
             "SELECT 'rqrr' AS source, id, {} AS name, geog FROM {} \
-             WHERE id = ANY($1) AND municipality_code_{side} = $3 AND NOT {}",
+             WHERE id IN (SELECT unnest($1::int[])) AND municipality_code_{side} = $3 AND NOT {}",
             osm_compared_name_sql(side),
             get_full_road_segments_table(),
             is_excluded_sql(side)
@@ -259,7 +259,7 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
         "SELECT source, id, name, ST_XMin(g) AS west, ST_YMin(g) AS south, ST_XMax(g) AS east, \
          ST_YMax(g) AS north \
          FROM (SELECT DISTINCT source, id, name, geog::geometry AS g FROM ({} UNION ALL {} \
-         UNION ALL SELECT 'osm', id, COALESCE(official_name, name), geog FROM {} WHERE id = ANY($2)) AS s) AS s",
+         UNION ALL SELECT 'osm', id, COALESCE(official_name, name), geog FROM {} WHERE id IN (SELECT unnest($2::int[]))) AS s) AS s",
         rqrr_side("gauche"),
         rqrr_side("droite"),
         get_full_streets_table()
