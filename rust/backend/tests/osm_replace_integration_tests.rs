@@ -161,6 +161,18 @@ fn building(element_id: i64, (lon, lat): (f64, f64), entrance_count: i32) -> Osm
     }
 }
 
+/// Building crossing the west half of the municipality from west to east, without a node in it
+fn wide_building(element_id: i64) -> OsmBuilding {
+    OsmBuilding {
+        element_id,
+        building: "industrial".to_string(),
+        entrance_count: 0,
+        wkt: "POLYGON((-73.61 45.54, -73.54 45.54, -73.54 45.56, -73.61 45.56, -73.61 45.54))"
+            .to_string(),
+        center: WEST,
+    }
+}
+
 /// Stored `(osm_id, entrance_count)` of the buildings test municipality
 async fn stored_buildings(pool: &Pool<Postgres>) -> Vec<(String, i32)> {
     sqlx::query_as(&format!(
@@ -176,7 +188,7 @@ async fn stored_buildings(pool: &Pool<Postgres>) -> Vec<(String, i32)> {
 /// Delete the test buildings
 async fn delete_buildings(pool: &Pool<Postgres>) {
     sqlx::query(&format!(
-        "DELETE FROM {} WHERE municipality_code = $1 OR element_id IN (990000000011, 990000000012, 990000000013)",
+        "DELETE FROM {} WHERE municipality_code = $1 OR element_id IN (990000000011, 990000000012, 990000000013, 990000000014)",
         get_full_buildings_table()
     ))
     .bind(BUILDINGS_MUNICIPALITY)
@@ -192,7 +204,7 @@ async fn test_store_buildings() {
     delete_buildings(&pool).await;
     reset_municipality(&pool, BUILDINGS_MUNICIPALITY, true).await;
 
-    let (first, second, third) = (990000000011, 990000000012, 990000000013);
+    let (first, second, third, wide) = (990000000011, 990000000012, 990000000013, 990000000014);
     let row = |id: i64, entrances: i32| (format!("way/{id}"), entrances);
     // (buildings, bounds, buildings stored, expected buildings of the municipality), in sequence
     let cases = [
@@ -202,20 +214,27 @@ async fn test_store_buildings() {
                 building(first, WEST, 0),
                 building(second, EAST, 1),
                 building(third, OUTSIDE, 0),
+                wide_building(wide),
             ],
             None,
-            2,
-            vec![row(first, 0), row(second, 1)],
+            3,
+            vec![row(first, 0), row(second, 1), row(wide, 0)],
         ),
-        // The west half: the building of the east half is kept
+        // The west half: the building of the east half and the one without a node in the west half, which
+        // the OSM API does not return, are kept
         (
             vec![building(first, WEST, 2)],
             Some(WEST_HALF),
             1,
-            vec![row(first, 2), row(second, 1)],
+            vec![row(first, 2), row(second, 1), row(wide, 0)],
         ),
         // The west half without buildings: the one of the west half is deleted
-        (Vec::new(), Some(WEST_HALF), 0, vec![row(second, 1)]),
+        (
+            Vec::new(),
+            Some(WEST_HALF),
+            0,
+            vec![row(second, 1), row(wide, 0)],
+        ),
         // The whole municipality without buildings
         (Vec::new(), None, 0, Vec::new()),
     ];

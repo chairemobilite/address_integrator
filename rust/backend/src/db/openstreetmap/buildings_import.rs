@@ -125,8 +125,10 @@ pub async fn replace_osm_buildings(municipality_code: i32) -> Result<usize> {
     Ok(stored)
 }
 
-/// Replace the OSM buildings of a municipality, all of them or those within the bounds, by the
-/// buildings whose center is within the municipality
+/// Replace the OSM buildings of a municipality, all of them or those with a node within the bounds, by the
+/// buildings whose center is within the municipality. The OSM API returns the ways with a node within the
+/// bounds only (see `osm_api`): a stored building crossing the bounds between two of its nodes is not
+/// downloaded, and is kept.
 ///
 /// * `transaction` - Transaction of the replacement
 /// * `municipality_code` - Municipality of the buildings
@@ -151,9 +153,12 @@ pub async fn store_buildings(
 
     let table = get_full_buildings_table();
     let [west, south, east, north] = bounds.map_or([None; 4], |b| b.map(Some));
+    // The bounding boxes are compared first, with the spatial index, before the nodes of each building
     sqlx::query(&format!(
-        "DELETE FROM {table} WHERE municipality_code = $1 AND ($2::float8 IS NULL \
-         OR ST_Intersects(geog, ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography))"
+        "DELETE FROM {table} WHERE municipality_code = $1 AND ($2::float8 IS NULL OR ( \
+             geog && ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography AND EXISTS ( \
+             SELECT 1 FROM ST_DumpPoints(geog::geometry) AS node \
+             WHERE node.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326))))"
     ))
     .bind(municipality_code)
     .bind(west)

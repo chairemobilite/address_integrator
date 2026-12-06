@@ -118,7 +118,9 @@ fn place(element: &Value) -> Option<OsmPlace> {
     })
 }
 
-/// Replace the OSM places intersecting the bounds by the downloaded ones
+/// Replace the OSM places with a node within the bounds by the downloaded ones. The OSM API returns the
+/// elements with a node within the bounds only (see `osm_api`): a stored place crossing the bounds between
+/// two of its nodes, e.g. a lake larger than the map view, is not downloaded, and is kept.
 ///
 /// * `transaction` - Transaction of the replacement
 /// * `places` - Downloaded places
@@ -132,8 +134,11 @@ pub async fn store_places(
 ) -> Result<usize> {
     let table = get_full_places_table();
     let [west, south, east, north] = bounds;
+    // The bounding boxes are compared first, with the spatial index, before the nodes of each place
     sqlx::query(&format!(
-        "DELETE FROM {table} WHERE ST_Intersects(geog, ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography)"
+        "DELETE FROM {table} WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography AND EXISTS ( \
+             SELECT 1 FROM ST_DumpPoints(geog::geometry) AS node \
+             WHERE node.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326))"
     ))
     .bind(west)
     .bind(south)
