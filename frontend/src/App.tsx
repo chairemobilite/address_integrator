@@ -589,6 +589,7 @@ const App = (): JSX.Element => {
                         splitSections={splitSections}
                         namedPrAddresses={namedPrAddresses}
                         onOsmDownloaded={(replaced) => {
+                            setError(undefined);
                             setOsmDownloaded(replaced);
                             incrementAddressesVersion();
                         }}
