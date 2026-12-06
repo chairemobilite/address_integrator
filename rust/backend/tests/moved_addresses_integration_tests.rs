@@ -145,6 +145,57 @@ async fn test_move_rqa_address() {
     .unwrap();
     assert!(decision(&pool).await.2, "changed in the RQA");
 
+    // The RQA changes the civic number, then the street name, of the address, each followed by a new decision,
+    // which replaces the one saved with the previous civic number or street name.
+    // (description, column changed with its value, moved or decided, expected action)
+    let cases = [
+        (
+            "civic number changed, moved",
+            "numero_municipal = 14",
+            true,
+            None,
+        ),
+        (
+            "street name changed, postponed",
+            "odonyme_recompose_normal = 'Chemin du Nouveau Test'",
+            false,
+            Some("postpone"),
+        ),
+    ];
+    for (description, change, moved, action) in cases {
+        sqlx::query(&format!(
+            "UPDATE {} SET {change} WHERE identifiant_unique_adresse = $1",
+            get_full_rqa_table()
+        ))
+        .bind(RQA_ID)
+        .execute(&pool)
+        .await
+        .unwrap();
+        if moved {
+            move_rqa_address(RQA_ID, (-61.5004, 47.5004), false)
+                .await
+                .unwrap();
+        } else {
+            decide_address(&address(), AddressAction::Postpone, None, None, None)
+                .await
+                .unwrap();
+        }
+        let decision_count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {} WHERE source = 'rqa' AND source_id = $1",
+            get_full_combined_address_decisions_table()
+        ))
+        .bind(RQA_ID)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(decision_count, 1, "{description}");
+        assert_eq!(
+            decision(&pool).await.0,
+            action.map(String::from),
+            "{description}"
+        );
+    }
+
     cleanup(&pool).await;
 }
 

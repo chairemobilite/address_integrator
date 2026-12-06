@@ -219,6 +219,9 @@ pub async fn decide_address(
         }
     };
     let (source, id, civic, name) = address.key();
+    if let DecidedAddress::Rqa { .. } = address {
+        delete_outdated_rqa_decisions(id).await?;
+    }
     // The OSM address accepted as it is goes in its own columns, with its version: none when it is not in OSM,
     // the decision is then not saved
     let saved = sqlx::query(&format!(
@@ -275,6 +278,27 @@ pub async fn decide_address(
     ) {
         unignore_address(address).await?;
     }
+    Ok(())
+}
+
+/// Delete the decisions on a RQA address saved with a civic number or a street name it no longer has: a decision
+/// is saved with those of its address, which the RQA can change in a new version without changing its id. A new
+/// decision would then be a second one on this id, which the address validation reads as the only one (see
+/// `matched_addresses::rqa`).
+///
+/// * `id` - `identifiant_unique_adresse` of the RQA address
+async fn delete_outdated_rqa_decisions(id: &str) -> Result<()> {
+    sqlx::query(&format!(
+        "DELETE FROM {} d USING {} a WHERE d.source = 'rqa' AND d.source_id = $1 \
+         AND a.identifiant_unique_adresse = $1 AND a.date_fin IS NULL \
+         AND (d.civic_number, d.source_street_name) \
+             IS DISTINCT FROM (a.numero_municipal, a.odonyme_recompose_normal)",
+        get_full_combined_address_decisions_table(),
+        get_full_rqa_table()
+    ))
+    .bind(id)
+    .execute(&get_shared_pool().await)
+    .await?;
     Ok(())
 }
 
@@ -351,6 +375,7 @@ pub async fn move_pr_address(
 ///   `AddressAction::AcceptWithoutPr`): a RQA address without property registry address is accepted by its move
 pub async fn move_rqa_address(id: &str, (lon, lat): (f64, f64), accept: bool) -> Result<()> {
     ensure_point((lon, lat))?;
+    delete_outdated_rqa_decisions(id).await?;
     let saved = sqlx::query(&format!(
         "INSERT INTO {table} AS t (source, source_id, civic_number, source_street_name, municipality_code, \
          action, moved_geog, source_version) \

@@ -302,9 +302,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - `ignore_address` (`ignored.rs`) supprime puis insère sans transaction.
 - Une adresse ignorée dont une source a changé, et qui serait combinée, sort comme combinée, sans
   `a_revalider` ni sa raison (`mod.rs`), contrairement à la méthodologie.
-- Les décisions RQA sont lues par des sous-requêtes scalaires sur `source_id` seul (`rqa.rs`), alors
-  que la clé de la table inclut le numéro civique et le nom de rue: deux lignes pour un identifiant
-  font échouer `addresses.matched` pour la municipalité.
 - `seen` garde une seule ligne du rôle foncier par numéro civique, dans un ordre non défini: les unités
   lettrées des autres lignes sont perdues (`mod.rs`, `missing_rqa_units.rs`). À vérifier en base.
 - Les adresses RQA avec suffixe et les unités horizontales sont émises une fois par unité du rôle
