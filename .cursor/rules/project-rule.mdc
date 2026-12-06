@@ -218,7 +218,7 @@ cargo run --bin parse-street
 - `yarn import:quebecMunicipalities:boundaries` - Municipal reference data and boundaries (Données Québec GPKG, see `backend/src/db/quebecMunicipalities/README.md`)
 - `import-quebec-odonyms` - Official street names
 - `import-quebec-toponyms` - Toponymie Québec desofficialized toponyms (`yarn import:quebecToponyms`)
-- `import-stat-can-oda` - Statistics Canada addresses
+- `import-statcan-oda` - Statistics Canada addresses
 - `import-dgeq` - Electoral addresses
 - `import-osm` - OpenStreetMap data
 - `import-rqa` - Référentiel québécois des adresses (GPKG)

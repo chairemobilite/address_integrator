@@ -371,7 +371,7 @@ The selected street shows its RQA address points (dark purple) and the points of
 | --------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `parse-street`              | Parse individual street names into components                 | `cargo run --bin parse-street -- --street "Rue de la Montagne Nord"` |
 | `import-quebec-odonyms`     | Import official street names                                  | `cargo run --bin import-quebec-odonyms`                              |
-| `import-stat-can-oda`       | Import Statistics Canada addresses                            | `cargo run --bin import-stat-can-oda`                                |
+| `import-statcan-oda`        | Import Statistics Canada addresses                            | `cargo run --bin import-statcan-oda`                                 |
 | `import-dgeq`               | Import electoral addresses                                    | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                | Import OpenStreetMap data                                     | `cargo run --bin import-osm`                                         |
 | `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
@@ -388,11 +388,8 @@ The project uses a TypeScript-based migration system:
 # Run all migrations
 yarn migrate
 
-# Check migration status
-yarn migrate:status
-
-# Rollback last migration
-yarn migrate:rollback
+# Rollback the last migrations of one source (here the combined schema)
+yarn migrate:combined:rollback
 ```
 
 To run tests, you also must run
@@ -406,7 +403,7 @@ yarn migrate:test
 
 - Each data source has its own schema and migration directory
 - Migrations are numbered sequentially (YYYY_NNN_description.ts)
-- Foreign key relationships link data across schemas
+- The combined tables keep the identifiers of the source rows without foreign keys: the source tables are replaced at each import
 
 ### Database Backup
 

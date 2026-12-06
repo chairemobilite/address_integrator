@@ -35,7 +35,7 @@ Without argument, the latest GPKG is downloaded. The script ([`importBoundaries.
 | `arrondissements`             | `arron_s`  | `code` (ex: `REA01`)                                     |
 
     - Names, MRC links and boundaries are updated, and new territories are added. A territory spanning several rows in a layer is merged into one multipolygon (holes are kept).
-    - Territories absent from the GPKG (ex: merged municipalities) are deleted, **cascading to their combined streets**.
+    - Territories absent from the GPKG (ex: merged municipalities) are deleted. The deletion is refused while combined streets still reference them (foreign keys `ON DELETE RESTRICT`).
     - Each arrondissement is linked to the municipality containing it.
 
 3. Checks boundaries: municipalities dissolved by MRC are compared with the MRC boundary. Differences above 100 m² point to municipal boundaries to fix.

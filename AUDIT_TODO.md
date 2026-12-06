@@ -398,13 +398,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.11 Docs et tests
 
-- `README.md`: `yarn migrate:status` et `yarn migrate:rollback` n'existent pas; le binaire est
-  `import-statcan-oda`; `--` manque dans l'exemple de `street-validator` (aussi dans
-  `project-rule.mdc` et `street_validator_README.md`); « Foreign key relationships » est contredit par
-  `2026_014_dropSourceForeignKeys`.
-- `quebecMunicipalities/README.md` annonce une suppression en cascade, alors que les clés sont en
-  `RESTRICT`.
-- `import_osm_README.md`: `--yes` manque, et `--truncate` est décrit sans `--municipality-code`.
 - `skip_if_no_integration_tests!` retourne sans rien faire: les tests désactivés sont comptés `ok`,
   pas `ignored`.
 

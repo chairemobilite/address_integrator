@@ -39,7 +39,8 @@ Or directly after installation:
 - The streets, addresses and buildings are each deleted only when imported: `--addresses` alone keeps the streets
 - `--batch-size <number>`: Number of records to insert in a batch (default: 1000)
 - `--dry-run`: Run without inserting data into the database
-- `--truncate`: Truncate the tables before inserting data
+- `--truncate`: With `--municipality-code`, delete the existing data of the municipality without asking; otherwise truncate the tables before inserting data
+- `--yes`, `-y`: Confirm the deletion of the existing data of the municipality without prompting (required when not run in a terminal)
 - `--skip-db`: Skip all database operations (useful for testing API requests)
 - `--output-file <path>`: Output file for downloaded OSM data (optional)
 - `--timeout <seconds>`: Timeout in seconds for Overpass API requests (default: 120)
