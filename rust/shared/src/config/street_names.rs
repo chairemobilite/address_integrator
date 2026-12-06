@@ -5,21 +5,22 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use std::collections::HashMap;
 
-// Pre-compile regexes for saint/sainte abbreviations (also inside discriminators, ex: "(Ste-Geneviève)")
+// Pre-compile regexes for saint/sainte abbreviations (also inside discriminators, ex: "(Ste-Geneviève)"): followed
+// by a dash, or by a period with or without spaces or a dash after it (ex: "St.-Jean")
 static SAINT_REGEXES: Lazy<[Regex; 12]> = Lazy::new(|| {
     [
         Regex::new(r"(^|\s|-|\()St-").unwrap(),
         Regex::new(r"(^|\s|-|\()Ste-").unwrap(),
-        Regex::new(r"(^|\s|-|\()St\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-|\()Ste\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()St\.[\s-]*").unwrap(),
+        Regex::new(r"(^|\s|-|\()Ste\.[\s-]*").unwrap(),
         Regex::new(r"(^|\s|-|\()ST-").unwrap(),
         Regex::new(r"(^|\s|-|\()STE-").unwrap(),
-        Regex::new(r"(^|\s|-|\()ST\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-|\()STE\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()ST\.[\s-]*").unwrap(),
+        Regex::new(r"(^|\s|-|\()STE\.[\s-]*").unwrap(),
         Regex::new(r"(^|\s|-|\()st-").unwrap(),
         Regex::new(r"(^|\s|-|\()ste-").unwrap(),
-        Regex::new(r"(^|\s|-|\()st\.\s*").unwrap(),
-        Regex::new(r"(^|\s|-|\()ste\.\s*").unwrap(),
+        Regex::new(r"(^|\s|-|\()st\.[\s-]*").unwrap(),
+        Regex::new(r"(^|\s|-|\()ste\.[\s-]*").unwrap(),
     ]
 });
 
@@ -592,6 +593,9 @@ mod tests {
         // Test with period
         assert_eq!(unabbreviate_saint("St.Jean"), "Saint-Jean");
         assert_eq!(unabbreviate_saint("Ste.Marie"), "Sainte-Marie");
+        assert_eq!(unabbreviate_saint("Rue St.-Jean"), "Rue Saint-Jean");
+        assert_eq!(unabbreviate_saint("Rue STE. -Marie"), "Rue Sainte-Marie");
+        assert_eq!(unabbreviate_saint("rue st.-jean"), "rue saint-jean");
         assert_eq!(unabbreviate_saint(" St.Jean"), " Saint-Jean");
         assert_eq!(unabbreviate_saint(" Ste.Marie"), " Sainte-Marie");
         assert_eq!(unabbreviate_saint("Gilles-St.Jean"), "Gilles-Saint-Jean");

@@ -901,3 +901,88 @@ test_cases:
     discriminator_normalized: null
     number: null
     number_suffix: null
+
+  - original: "Rue St.-Jean"
+    municipality_code: 1
+    corrected: "Rue Saint-Jean"
+    normalized: "rue saint-jean"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Saint-Jean"
+    specific_normalized: "saint-jean"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Boulevard Dagenais O (Fabreville)"
+    municipality_code: 1
+    corrected: "Boulevard Dagenais Ouest (Fabreville)"
+    normalized: "boulevard dagenais ouest (fabreville)"
+    generic: "Boulevard"
+    generic_normalized: "boulevard"
+    specific: "Dagenais"
+    specific_normalized: "dagenais"
+    determinant: null
+    determinant_normalized: null
+    orientation: "Ouest"
+    orientation_normalized: "ouest"
+    discriminator: "Fabreville"
+    discriminator_normalized: "fabreville"
+    number: null
+    number_suffix: null
+
+  - original: "Rue du Nord"
+    municipality_code: 1
+    corrected: "Rue du Nord"
+    normalized: "rue du nord"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "Nord"
+    specific_normalized: "nord"
+    determinant: "du"
+    determinant_normalized: "du"
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "Chemin du 10e"
+    municipality_code: 1
+    corrected: "Chemin du 10e"
+    normalized: "chemin du 10e"
+    generic: "Chemin"
+    generic_normalized: "chemin"
+    specific: null
+    specific_normalized: null
+    determinant: "du"
+    determinant_normalized: "du"
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: 10
+    number_suffix: "e"
+
+  - original: "Rue E"
+    municipality_code: 1
+    corrected: "Rue E"
+    normalized: "rue e"
+    generic: "Rue"
+    generic_normalized: "rue"
+    specific: "E"
+    specific_normalized: "e"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null

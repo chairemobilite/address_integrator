@@ -123,9 +123,39 @@ fn resolve_abbreviated_orientation(abbreviation: &str, context: LanguageContext)
         .map(|orientation| orientation.to_string())
 }
 
+/// Whether the words of a street name before its last word (normalized) name the street: more than a generic and a
+/// determinant. Its last word is then its orientation when it is one; otherwise it is its specific (Rue du Nord,
+/// Rue Est, Rue E).
+fn has_specific(normalized_words: &[String]) -> bool {
+    let after_generic = match normalized_words.split_first() {
+        Some((first, rest))
+            if STREET_GENERICS_PREFIXES_BY_NORMALIZED.contains_key(first.as_str()) =>
+        {
+            rest
+        }
+        _ => normalized_words,
+    };
+    let rest = after_generic.join(" ");
+    !rest.is_empty()
+        && !STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL
+            .values()
+            .any(|determinant| *determinant == rest)
+}
+
 /// Standardizes orientations with context-aware abbreviation expansion
-/// This function handles both full orientation words and abbreviations
+/// This function handles both full orientation words and abbreviations: the last word of the name, before its
+/// discriminator in parentheses when it ends with one. An abbreviation is expanded only when the name has a specific
+/// before it (see `has_specific`).
 fn standardize_orientation_with_context(name: &str) -> String {
+    if let Some((main, discriminator)) = name
+        .strip_suffix(')')
+        .and_then(|name| name.rsplit_once(" ("))
+    {
+        return format!(
+            "{} ({discriminator})",
+            standardize_orientation_with_context(main)
+        );
+    }
     let words: Vec<String> = name.split_whitespace().map(|s| s.to_string()).collect();
     let normalized_words: Vec<String> = words
         .iter()
@@ -146,6 +176,7 @@ fn standardize_orientation_with_context(name: &str) -> String {
 
             // Try to resolve abbreviated orientation
             if let Some(resolved_orientation) = resolve_abbreviated_orientation(last_word, context)
+                .filter(|_| has_specific(&normalized_words[..normalized_words.len() - 1]))
             {
                 // Replace the last word with the resolved orientation
                 let mut corrected_words = words;
@@ -293,8 +324,12 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         .collect();
 
     // 1. Extract orientation from the end (with context-aware detection): a full word of the
-    // standard map, or an abbreviation resolved in the language of the name
-    if let Some(last_word_normalized) = normalized_words.last() {
+    // standard map, or an abbreviation resolved in the language of the name, when the name has a
+    // specific before it
+    if let Some(last_word_normalized) = normalized_words
+        .last()
+        .filter(|_| has_specific(&normalized_words[..normalized_words.len() - 1]))
+    {
         let resolved = REPLACE_ORIENTATIONS_MAP
             .get(last_word_normalized.as_str())
             .map(|full| full.to_string())
@@ -386,6 +421,17 @@ pub fn parse_street(original_name: &str, municipality_code: i32) -> Result<Parse
         determinant = Some(det.to_string());
         determinant_normalized = Some(det_normalized);
         break;
+    }
+
+    // A determinant alone, before the number at the end of the name (Chemin du 10e)
+    if number.is_some() {
+        if let Some((det, det_normalized)) =
+            STREET_DETERMINANTS_NORMALIZED_BY_ORIGINAL.get_key_value(remaining_text.as_str())
+        {
+            determinant = Some(det.to_string());
+            determinant_normalized = Some(det_normalized.to_string());
+            remaining_text.clear();
+        }
     }
 
     // 5. Extract specific

@@ -345,11 +345,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.7 Noms de rue, CLI et imports
 
-- Reproduit avec `parse-street`:
-    - « Rue du Nord »: spécifique `du`, orientation `Nord`; de même « Chemin du 10e »;
-    - « Rue St.-Jean » devient « Rue Saint--Jean »;
-    - « Boulevard Dagenais O (Fabreville) » garde `o` dans sa clé normalisée;
-    - « Rue E » est corrigé en « Rue Est ».
 - `data_fetcher.rs`, utilisé par la session de l'interface: l'erreur de lecture d'une source est
   affichée et la source est retirée, donc toutes les rues deviennent « absentes d'une source requise »;
   deux noms d'une source de même clé s'écrasent.
