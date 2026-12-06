@@ -615,7 +615,8 @@ async fn single_civic_units(code: i32, ranges: &[Option<CivicRange>]) -> Result<
 
 /// Street keys of each property registry address: the key of its linked section on a street in sections,
 /// none when it is on a street in sections without a link (doubtful), else the keys of its street name; and
-/// the keys of its street name in every case
+/// the keys of its street name in every case. Only the links to the combined streets of the municipality are
+/// read: a street of the same name in sections in another municipality does not make its addresses doubtful.
 pub(in crate::db::combined) async fn pr_keys(
     code: i32,
     addresses: &[PrAddress],
@@ -624,15 +625,22 @@ pub(in crate::db::combined) async fn pr_keys(
     // `IN (SELECT unnest(...))` rather than `= ANY(...)`, see `rqa_addresses`
     let links: Vec<(String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT l.source_id, l.source_street_name, {name} FROM {} l \
-         LEFT JOIN {} c ON c.id = l.combined_street_id \
-         WHERE l.source = 'pr' AND l.source_street_name IN (SELECT unnest($1::varchar[]))",
+         JOIN {} c ON c.id = l.combined_street_id \
+         WHERE l.source = 'pr' AND c.municipality_code = $2 \
+         AND l.source_street_name IN (SELECT unnest($1::varchar[]))",
         get_full_combined_street_source_links_table(),
         get_full_combined_streets_table(),
         name = section_name_sql("c", "rqrr_name")
     ))
     .bind(&names)
+    .bind(code)
     .fetch_all(&get_shared_pool().await)
     .await?;
+    let linked_names: HashSet<&str> = links.iter().map(|(_, name, _)| name.as_str()).collect();
+    let sections: HashMap<(&str, &str), &Option<String>> = links
+        .iter()
+        .map(|(id, name, section)| ((id.as_str(), name.as_str()), section))
+        .collect();
     let keys_by_name = keys_by_pr_name(code).await?;
     Ok(addresses
         .iter()
@@ -641,17 +649,11 @@ pub(in crate::db::combined) async fn pr_keys(
                 .get(&address.street_name)
                 .cloned()
                 .unwrap_or_default();
-            let section = links
-                .iter()
-                .find(|(id, name, _)| *id == address.id_provinc && *name == address.street_name);
+            let section =
+                sections.get(&(address.id_provinc.as_str(), address.street_name.as_str()));
             let keys = match section {
-                Some((_, _, section)) => section.iter().map(|n| street_key(n, code)).collect(),
-                None if links
-                    .iter()
-                    .any(|(_, name, _)| *name == address.street_name) =>
-                {
-                    vec![]
-                }
+                Some(section) => section.iter().map(|n| street_key(n, code)).collect(),
+                None if linked_names.contains(address.street_name.as_str()) => vec![],
                 None => name_keys.clone(),
             };
             (keys, name_keys)
