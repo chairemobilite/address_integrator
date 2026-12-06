@@ -5,9 +5,12 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test moved_addresses_integration_tests
 
 use backend::db::combined::address_decisions::{
-    delete_address_decision, move_pr_address, move_rqa_address, DecidedAddress, PrAddressKey,
+    decide_address, delete_address_decision, move_pr_address, move_rqa_address, AddressAction,
+    DecidedAddress, PrAddressKey,
 };
-use backend::db::combined::connection::get_full_combined_address_decisions_table;
+use backend::db::combined::connection::{
+    get_full_combined_address_decisions_table, get_full_combined_ignored_addresses_table,
+};
 use backend::db::combined::decision_versions::revalidate_sql;
 use backend::db::property_registry::connection::get_full_property_registry_table;
 use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
@@ -49,6 +52,18 @@ async fn decision(pool: &Pool<Postgres>) -> (Option<String>, Option<String>, boo
     .unwrap()
 }
 
+/// Whether the civic number of the test RQA address is ignored on its street
+async fn is_ignored(pool: &Pool<Postgres>) -> bool {
+    sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 FROM {} WHERE municipality_code = $1 AND civic_number = 12)",
+        get_full_combined_ignored_addresses_table()
+    ))
+    .bind(MUNICIPALITY_CODE)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 async fn test_move_rqa_address() {
     skip_if_no_integration_tests!();
@@ -75,25 +90,39 @@ async fn test_move_rqa_address() {
         );
     }
 
-    // (description, moved point, accept, expected action and point), in sequence: a move without accepting keeps
-    // the action
+    decide_address(&address(), AddressAction::Ignore, None, None, None)
+        .await
+        .unwrap();
+    assert!(is_ignored(&pool).await, "ignored before its move");
+
+    // (description, moved point, accept, expected action and point, still ignored), in sequence: a move without
+    // accepting keeps the action, and an accepted address is no longer ignored
     let cases = [
-        ("moved without accepting", (-61.5001, 47.5001), false, None),
+        (
+            "moved without accepting",
+            (-61.5001, 47.5001),
+            false,
+            None,
+            true,
+        ),
         (
             "moved and accepted",
             (-61.5002, 47.5002),
             true,
             Some("accept_without_pr"),
+            false,
         ),
         (
             "moved again without accepting",
             (-61.5003, 47.5003),
             false,
             Some("accept_without_pr"),
+            false,
         ),
     ];
-    for (description, (lon, lat), accept, action) in cases {
+    for (description, (lon, lat), accept, action, ignored) in cases {
         move_rqa_address(RQA_ID, (lon, lat), accept).await.unwrap();
+        assert_eq!(is_ignored(&pool).await, ignored, "{description}");
         assert_eq!(
             decision(&pool).await,
             (

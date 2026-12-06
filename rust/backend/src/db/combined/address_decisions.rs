@@ -342,7 +342,8 @@ pub async fn move_pr_address(
 /// points of the RQA are not on the doors, unlike those of the property registry units. The address is combined on
 /// this point until it is in OSM (see `matched_addresses`), and its node to add in OSM is on it. The version of the
 /// RQA address is saved with the point (see `decision_versions`): the address is to validate again once the RQA
-/// changes it. The other action and the reports of the address are kept.
+/// changes it. The other action and the reports of the address are kept. An accepted address is no longer
+/// ignored (see `unignore_address`), as with any other action.
 ///
 /// * `id` - `identifiant_unique_adresse` of the RQA address
 /// * `(lon, lat)` - Moved point, in WGS84 degrees
@@ -370,6 +371,12 @@ pub async fn move_rqa_address(id: &str, (lon, lat): (f64, f64), accept: bool) ->
     .execute(&get_shared_pool().await)
     .await?;
     ensure!(saved.rows_affected() == 1, "Address not found");
+    if accept {
+        unignore_address(&DecidedAddress::Rqa {
+            identifiant_unique_adresse: id.to_string(),
+        })
+        .await?;
+    }
     Ok(())
 }
 
