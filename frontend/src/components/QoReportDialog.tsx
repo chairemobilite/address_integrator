@@ -36,6 +36,8 @@ const QoReportDialog = ({
 }: Props): JSX.Element => {
     const { t } = useTranslation();
     const [note, setNote] = React.useState('');
+    // The note typed for an odonym is not kept for the next one when its report is cancelled
+    React.useEffect(() => setNote(''), [reporting?.odonym]);
 
     const save = () => {
         if (!reporting) {
