@@ -359,8 +359,16 @@ const App = (): JSX.Element => {
     };
 
     React.useEffect(() => {
-        const saved: Municipality[] = JSON.parse(localStorage.getItem(MUNICIPALITIES_KEY) ?? '[]');
-        saved.forEach(addMunicipality);
+        // A saved value which is not a list (e.g. edited by hand) is dropped: the page would not load
+        let saved: unknown;
+        try {
+            saved = JSON.parse(localStorage.getItem(MUNICIPALITIES_KEY) ?? '[]');
+        } catch {
+            saved = undefined;
+        }
+        if (Array.isArray(saved)) {
+            (saved as Municipality[]).forEach(addMunicipality);
+        }
     }, []);
 
     // After the restore above, which reads the saved municipalities before this first save
