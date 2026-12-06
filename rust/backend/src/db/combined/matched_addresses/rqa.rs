@@ -59,6 +59,8 @@ pub(in crate::db::combined) struct RqaSuffix {
     pub(in crate::db::combined) moved: Option<(f64, f64)>,
     /// OSM address accepted as it is by hand for it (see `AddressAction::ForceOsm`)
     pub(in crate::db::combined) forced_osm: Option<ForcedOsm>,
+    /// Reason of the OSM address accepted as it is
+    pub(in crate::db::combined) forced_osm_reason: Option<String>,
 }
 
 /// RQA addresses whose civic suffix makes a distinct address, sorted by suffix, by street key and civic number
@@ -275,6 +277,8 @@ pub(in crate::db::combined) async fn rqa_addresses(
              AND d.source_id = a.identifiant_unique_adresse) AS forced_osm_id, \
          (SELECT d.forced_osm_version FROM {decisions} d WHERE d.source = 'rqa' \
              AND d.source_id = a.identifiant_unique_adresse) AS forced_osm_version, \
+         (SELECT d.forced_osm_reason FROM {decisions} d WHERE d.source = 'rqa' \
+             AND d.source_id = a.identifiant_unique_adresse) AS forced_osm_reason, \
          COALESCE({invalid}, false) AND {decision} NOT IN ('unit', 'suffix') AS to_validate, \
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
@@ -427,6 +431,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
                 .get::<Option<String>, _>("forced_osm_id")
                 .zip(r.get::<Option<String>, _>("forced_osm_version"))
                 .map(|(osm_id, version)| ForcedOsm { osm_id, version }),
+            forced_osm_reason: r.get("forced_osm_reason"),
         });
     }
     suffixes

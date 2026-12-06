@@ -1,13 +1,13 @@
 mod common;
 
-// force_osm decision on a property registry address: its OSM address accepted as it is, with its version, kept with
-// the other action of the address. The test unit, OSM address and decision are deleted before and after.
+// force_osm decision on a property registry address: its OSM address accepted as it is, with its version and its own
+// reason, kept with the other action of the address. The test unit, OSM address and decision are deleted before and after.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test forced_osm_addresses_integration_tests
 
 use backend::db::combined::address_decisions::{
-    decide_address, delete_address_decision, get_pr_address_decisions, unforce_osm_address,
-    AddressAction, DecidedAddress, PrAddressKey, SavedDecision,
+    decide_address, delete_address_decision, get_pr_address_decisions, undo_address_action,
+    unforce_osm_address, AddressAction, DecidedAddress, PrAddressKey, SavedDecision,
 };
 use backend::db::openstreetmap::connection::get_full_addresses_table;
 use backend::db::property_registry::connection::get_full_property_registry_table;
@@ -135,6 +135,77 @@ async fn test_forced_osm_address() {
         .await
         .unwrap();
     assert!(saved().await.is_none());
+
+    // The reason of an action is replaced with it, kept when the action is saved again without one, and removed
+    // with it; the one of the OSM address accepted as it is is its own
+    let cases = [
+        // (description, action (none: the action is cancelled), reason, expected reason, expected reason of
+        // the OSM address accepted as it is)
+        (
+            "postponed with a reason",
+            Some(AddressAction::Postpone),
+            Some("chantier"),
+            Some("chantier"),
+            None,
+        ),
+        (
+            "OSM address accepted with a reason",
+            Some(AddressAction::ForceOsm),
+            Some("ville vérifiée"),
+            Some("chantier"),
+            Some("ville vérifiée"),
+        ),
+        (
+            "postponed again without reason",
+            Some(AddressAction::Postpone),
+            None,
+            Some("chantier"),
+            Some("ville vérifiée"),
+        ),
+        (
+            "kept without reason",
+            Some(AddressAction::Keep),
+            None,
+            None,
+            Some("ville vérifiée"),
+        ),
+        (
+            "kept with a reason",
+            Some(AddressAction::Keep),
+            Some("visitée"),
+            Some("visitée"),
+            Some("ville vérifiée"),
+        ),
+        ("action cancelled", None, None, None, Some("ville vérifiée")),
+    ];
+    for (description, action, reason, expected_reason, expected_forced_reason) in cases {
+        match action {
+            Some(action) => {
+                let osm_id = (action == AddressAction::ForceOsm).then_some(OSM_ID);
+                decide_address(&DecidedAddress::Pr(key()), action, reason, osm_id, None)
+                    .await
+                    .unwrap()
+            }
+            None => undo_address_action(&DecidedAddress::Pr(key()))
+                .await
+                .unwrap(),
+        }
+        let decision = saved().await.unwrap();
+        assert_eq!(
+            (
+                decision.reason.as_deref(),
+                decision.forced_osm_reason.as_deref()
+            ),
+            (expected_reason, expected_forced_reason),
+            "{description}"
+        );
+    }
+    // No longer accepted as it is: its reason is removed with it
+    decide(AddressAction::Postpone, None).await.unwrap();
+    unforce_osm_address(&DecidedAddress::Pr(key()))
+        .await
+        .unwrap();
+    assert_eq!(saved().await.unwrap().forced_osm_reason, None);
 
     cleanup(&pool).await;
 }

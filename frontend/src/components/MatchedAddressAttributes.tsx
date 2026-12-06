@@ -65,6 +65,8 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Reason of its report to the RQA (`signalee`) and to the MAMH (`signalee_mamh`) */
     raison_signalement?: string | null;
     raison_signalement_mamh?: string | null;
+    /** Reason of its OSM address accepted as it is (`osm_force`) */
+    raison_osm_force?: string | null;
     /** Civic suffix of a combined address with one, a distinct address (1062A) with its own RQA address */
     suffixe?: string;
     /** Address whose point can be moved by hand on its door (see `MovableAddressMarker`) */
@@ -351,6 +353,7 @@ const MatchedAddressAttributes = ({
                 | 'raison_decision'
                 | 'raison_signalement'
                 | 'raison_signalement_mamh'
+                | 'raison_osm_force'
                 | 'osm'
                 | 'osm_force'
                 | 'osm_a_verifier'
@@ -413,7 +416,8 @@ const MatchedAddressAttributes = ({
                     false,
                     combinedAddress.raison_decision,
                     false,
-                    !!combinedAddress.osm_force
+                    !!combinedAddress.osm_force,
+                    { force_osm: combinedAddress.raison_osm_force }
                 )}
                 acceptedOsmId={combinedAddress.osm_accepte ?? combinedAddress.osm_id}
                 onChange={(saved) => {
@@ -426,6 +430,7 @@ const MatchedAddressAttributes = ({
                         raison_decision:
                             saved?.reason ??
                             (otherDecision ? combinedAddress.raison_decision : null),
+                        raison_osm_force: saved?.force_osm_reason ?? null,
                         // Accepted as it is: in OSM, its status without it kept to offer the menu again
                         ...(forced !== !!combinedAddress.osm_force && {
                             osm: forced ? 'presente' : (combinedAddress.osm_force ?? undefined),
@@ -611,6 +616,7 @@ const MatchedAddressAttributes = ({
                         reason: address.raison_decision ?? null,
                         report_reason: address.raison_signalement ?? null,
                         report_mamh_reason: address.raison_signalement_mamh ?? null,
+                        force_osm_reason: null,
                     }}
                     // No longer accepted (ignored instead, or its decision cancelled): not combined, found again
                     // as such once the addresses are loaded

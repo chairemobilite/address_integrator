@@ -496,7 +496,7 @@ fn match_address(
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
 /// editor), otherwise `noeud` (added as a node). An OSM address accepted as it is by hand, unchanged in OSM
 /// since (see `AddressAction::ForceOsm`), is `presente` whatever its differences, with in `osm_force` the status it
-/// would have otherwise. A plain property registry civic number range is expanded in its
+/// would have otherwise and in `raison_osm_force` its optional reason. A plain property registry civic number range is expanded in its
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
@@ -1334,6 +1334,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_signalement_mamh"] = json!(decision
                 .and_then(|d| d.report_mamh_reason.as_ref())
                 .or(rqa_decision.and_then(|rqa| rqa.report_mamh_reason.as_ref())));
+            feature["properties"]["raison_osm_force"] =
+                json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             feature["properties"]["suffixe"] = json!(suffix);
             feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                 .map(|_| &units_missing_in_osm)
@@ -1377,6 +1379,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 own_point,
                 moved,
                 forced_osm,
+                forced_osm_reason,
             } in rqa_suffixes
                 .get(&(key.clone(), address.civic))
                 .filter(|_| suffix.is_none())
@@ -1439,6 +1442,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "ville": osm_cities.first(),
                         "villes": cities,
                         "identifiant_unique_adresse": id,
+                        "raison_osm_force": forced_osm_reason,
                         // Moved by hand, it has its own point, apart from the one of the unit
                         "deplacable": true,
                         "deplacee": moved.is_some(),

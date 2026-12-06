@@ -255,9 +255,6 @@ Les constats corrigés depuis sont retirés de cette section.
   `RangeCandidates` annule la même décision avec `undoDecision`.
 - « Toutes les unités » avec « ignorer » envoie N `ignore_address` en parallèle sur la même clé, chacun
   sans transaction, alors qu'une adresse ignorée couvre déjà le numéro civique.
-- La raison d'une décision n'est jamais effacée (`COALESCE(EXCLUDED.reason, t.reason)`,
-  `clear_address_action`): une ancienne raison suit une nouvelle action et sort dans les exports. La
-  raison de `force_osm` partage la même colonne.
 - « Suivante » rouvre des adresses déjà décidées une fois la liste parcourue, et « Suivante dans la
   municipalité » reste sur une adresse combinée à corriger dans OSM, qui ne peut pas être décidée.
 - Une adresse ignorée et signalée est exportée avec `decision: null`, sans sa raison.

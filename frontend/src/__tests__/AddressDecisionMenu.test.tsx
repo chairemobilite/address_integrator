@@ -41,6 +41,7 @@ const decision = (values: Partial<SavedDecision>): SavedDecision => ({
     reason: null,
     report_reason: null,
     report_mamh_reason: null,
+    force_osm_reason: null,
     ...values,
 });
 
@@ -126,13 +127,13 @@ describe('AddressDecisionMenu with a saved action', () => {
         expect(onChange).toHaveBeenCalledWith(undefined);
     });
 
-    test('another action replaces it, its reason kept', async () => {
+    test('another action replaces it, without its reason', async () => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ignore' } });
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
         expect(vi.mocked(request).mock.calls).toEqual([
-            ['addresses.decide', { ...rqaAddress('6'), action: 'ignore', reason: 'chantier' }],
+            ['addresses.decide', { ...rqaAddress('6'), action: 'ignore', reason: '' }],
         ]);
-        expect(onChange).toHaveBeenCalledWith({ ...postponed, action: 'ignore' });
+        expect(onChange).toHaveBeenCalledWith({ ...postponed, action: 'ignore', reason: null });
     });
 
     test('a checked report is added to it, without reason', async () => {
