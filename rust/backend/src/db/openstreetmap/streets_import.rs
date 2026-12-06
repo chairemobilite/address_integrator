@@ -96,11 +96,34 @@ pub async fn fetch_overpass(client: &Client, query: &str) -> Result<String> {
                 error_body
             ));
         }
-        return response
+        let text = response
             .text()
             .await
-            .context("Failed to read Overpass API response");
+            .context("Failed to read Overpass API response")?;
+        if let Some(error) = overpass_runtime_error(&text) {
+            anyhow::bail!("Overpass API request failed: {error}");
+        }
+        return Ok(text);
     }
+}
+
+/// Error of an Overpass query stopped while running (e.g. timed out or out of memory): Overpass still
+/// replies with the HTTP status 200, the error in the `remark` of a JSON response whose elements are
+/// missing or incomplete. Such a response must not replace the data of a municipality.
+///
+/// * `response_text` - Body of the Overpass response
+///
+/// Returns the remark when it is a runtime error, `None` otherwise or when the response is not JSON
+fn overpass_runtime_error(response_text: &str) -> Option<String> {
+    /// Only the remark is read: the elements are skipped without being kept in memory
+    #[derive(serde::Deserialize)]
+    struct Remark {
+        remark: Option<String>,
+    }
+    serde_json::from_str::<Remark>(response_text)
+        .ok()?
+        .remark
+        .filter(|remark| remark.starts_with("runtime error"))
 }
 
 /// Attempts of an Overpass request, the first included
@@ -632,6 +655,49 @@ mod tests {
         ];
         for (geometry, expected) in cases {
             assert_eq!(line_wkt(&geometry).as_deref(), expected, "{}", geometry);
+        }
+    }
+
+    #[test]
+    fn test_overpass_runtime_error() {
+        const TIMED_OUT: &str =
+            "runtime error: Query timed out in \"query\" at line 3 after 91 seconds.";
+        // (description, response, expected error)
+        let cases = [
+            (
+                "complete response",
+                json!({"elements": [{"id": 1}]}).to_string(),
+                None,
+            ),
+            (
+                "timed out with partial elements",
+                json!({"elements": [{"id": 1}], "remark": TIMED_OUT}).to_string(),
+                Some(TIMED_OUT),
+            ),
+            (
+                "timed out without elements",
+                json!({"elements": [], "remark": TIMED_OUT}).to_string(),
+                Some(TIMED_OUT),
+            ),
+            (
+                "remark which is not an error",
+                json!({"elements": [], "remark": "some note"}).to_string(),
+                None,
+            ),
+            (
+                "remark of another type",
+                json!({"elements": [], "remark": 3}).to_string(),
+                None,
+            ),
+            ("not JSON", "<html>".to_string(), None),
+            ("empty", String::new(), None),
+        ];
+        for (description, response, expected) in cases {
+            assert_eq!(
+                overpass_runtime_error(&response).as_deref(),
+                expected,
+                "{description}"
+            );
         }
     }
 
