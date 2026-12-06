@@ -6,7 +6,8 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_reports_integration_tests
 
 use backend::db::combined::address_decisions::{
-    decide_address, delete_address_decision, AddressAction, DecidedAddress, PrAddressKey,
+    decide_address, delete_address_decision, get_pr_address_decisions, unaccept_osm_address,
+    undo_address_action, AddressAction, DecidedAddress, PrAddressKey, SavedDecision,
 };
 use backend::db::combined::pr_reports::get_pr_reports_geojson;
 use backend::db::openstreetmap::connection::get_full_addresses_table;
@@ -32,6 +33,14 @@ fn address() -> DecidedAddress {
         numero: 50,
         odonyme: "CHEMIN PRINCIPAL".to_string(),
     })
+}
+
+/// The saved decision on the test address
+async fn saved() -> Option<SavedDecision> {
+    get_pr_address_decisions(MUNICIPALITY_CODE)
+        .await
+        .unwrap()
+        .remove(&(ID_PROVINC.to_string(), 50, "CHEMIN PRINCIPAL".to_string()))
 }
 
 /// Delete the test decision, unit and OSM address
@@ -72,7 +81,8 @@ async fn test_pr_reports() {
     accept_rqa_reports(&pool).await;
 }
 
-/// The accept_osm_but_update_pr decision is reported until the unit is on the OSM point
+/// The accept_osm_but_update_pr decision is kept with the action of the address, and reported until the unit is on
+/// the OSM point
 async fn accept_osm_reports(pool: &Pool<Postgres>) {
     cleanup(pool).await;
     sqlx::query(&format!(
@@ -111,6 +121,15 @@ async fn accept_osm_reports(pool: &Pool<Postgres>) {
     }
     decide_address(
         &address(),
+        AddressAction::AcceptOutOfSequence,
+        Some("Numéro vérifié"),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    decide_address(
+        &address(),
         AddressAction::AcceptOsmButUpdatePr,
         Some("Porte OSM"),
         Some(OSM_ID),
@@ -118,6 +137,23 @@ async fn accept_osm_reports(pool: &Pool<Postgres>) {
     )
     .await
     .unwrap();
+    // Expected action, reason, accepted OSM id and its reason
+    let accepted_with_action = (
+        Some(AddressAction::AcceptOutOfSequence),
+        Some("Numéro vérifié"),
+        Some(OSM_ID),
+        Some("Porte OSM"),
+    );
+    let decision = saved().await.unwrap();
+    assert_eq!(
+        (
+            decision.action,
+            decision.reason.as_deref(),
+            decision.accepted_osm_id.as_deref(),
+            decision.accepted_osm_reason.as_deref()
+        ),
+        accepted_with_action
+    );
 
     // (point of the unit, expected reported distance): reported until the unit is on the OSM point
     let cases = [(FAR_POINT, Some(7.8)), (NEAR_POINT, None)];
@@ -145,6 +181,16 @@ async fn accept_osm_reports(pool: &Pool<Postgres>) {
             );
         }
     }
+
+    // Each one is cancelled alone, the decision deleted once nothing is left
+    undo_address_action(&address()).await.unwrap();
+    let decision = saved().await.unwrap();
+    assert_eq!(
+        (decision.action, decision.accepted_osm_id.as_deref()),
+        (None, Some(OSM_ID))
+    );
+    unaccept_osm_address(&address()).await.unwrap();
+    assert!(saved().await.is_none());
 
     cleanup(pool).await;
 }

@@ -33,7 +33,7 @@ const UNMATCHED_REASONS: [(&str, &str); 10] = [
 ];
 
 /// Labels of the decisions taken by hand on an address (see `AddressAction`)
-const DECISIONS: [(&str, &str); 10] = [
+const DECISIONS: [(&str, &str); 9] = [
     (
         "ignore",
         "Ignorée (n’existe pas, n’existe plus ou autre raison)",
@@ -44,10 +44,6 @@ const DECISIONS: [(&str, &str); 10] = [
     ),
     ("unit", "Suffixe RQA mis dans l’unité"),
     ("suffix", "Suffixe RQA mis dans le suffixe civique"),
-    (
-        "accept_osm_but_update_pr",
-        "Point OSM accepté (point du rôle foncier à corriger)",
-    ),
     ("keep", "Conservée et combinée (absente du RQA)"),
     (
         "accept_rqa",
@@ -259,6 +255,13 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
         (
             "Point déplacé à la main".to_string(),
             count(&combined, "deplacee"),
+        ),
+        (
+            "Point OSM accepté à la main (point du rôle foncier à corriger)".to_string(),
+            combined
+                .iter()
+                .filter(|f| !f["properties"]["osm_accepte"].is_null())
+                .count(),
         ),
         (
             "Adresse OSM acceptée telle quelle à la main".to_string(),
@@ -515,6 +518,10 @@ mod tests {
                     ],
                     &["Dans la DGEQ", "0"],
                     &["Point déplacé à la main", "1"],
+                    &[
+                        "Point OSM accepté à la main (point du rôle foncier à corriger)",
+                        "0",
+                    ],
                     &["Adresse OSM acceptée telle quelle à la main", "0"],
                 ]),
             ),

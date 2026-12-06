@@ -4,7 +4,11 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import i18n from '../i18n.js';
 import { request } from '../socket.js';
-import AddressDecisionMenu, { type AddressAction, savedDecision } from './AddressDecisionMenu.js';
+import AddressDecisionMenu, {
+    type AddressAction,
+    NO_DECISION,
+    savedDecision,
+} from './AddressDecisionMenu.js';
 import {
     autoIgnoredReasonText,
     revalidationText,
@@ -65,7 +69,9 @@ export type MatchedAddress = OsmAddressStatus & {
     /** Reason of its report to the RQA (`signalee`) and to the MAMH (`signalee_mamh`) */
     raison_signalement?: string | null;
     raison_signalement_mamh?: string | null;
-    /** Reason of its OSM address accepted as it is (`osm_force`) */
+    /** Reason of the accepted point of its OSM address (`osm_accepte`) and of its OSM address accepted as it is
+     * (`osm_force`) */
+    raison_osm_accepte?: string | null;
     raison_osm_force?: string | null;
     /** Civic suffix of a combined address with one, a distinct address (1062A) with its own RQA address */
     suffixe?: string;
@@ -272,7 +278,8 @@ const DIFFERENT_OSM_STATUSES: OsmAddressStatus['osm'][] = [
 ];
 
 /**
- * Decisions on the OSM address of a combined address, offered or saved. Farther than the tolerance of its point, it
+ * Decisions on the OSM address of a combined address, offered or saved, each one kept with the action of the
+ * address. Farther than the tolerance of its point, it
  * can be accepted (see `AddressAction::AcceptOsmButUpdatePr`): it can be the right point, the property registry
  * point being then wrong. Whatever its difference with the combined address (see `DIFFERENT_OSM_STATUSES`), or when
  * it is to check, far from the RQA point of the address (`osm_a_verifier`), it can be accepted as it is (see
@@ -290,7 +297,7 @@ const osmActions = (address: MatchedAddress): AddressAction[] => {
     const updatePr =
         !address.identifiant_unique_adresse &&
         address.decision !== 'keep' &&
-        (status === 'a_corriger' || address.decision === 'accept_osm_but_update_pr');
+        (status === 'a_corriger' || !!address.osm_accepte);
     // In OSM and to check, or checked: accepted as it is by hand
     const toCheck = address.osm_a_verifier || address.osm_force === 'presente';
     return [
@@ -354,6 +361,8 @@ const MatchedAddressAttributes = ({
                 | 'raison_signalement'
                 | 'raison_signalement_mamh'
                 | 'raison_osm_force'
+                | 'raison_osm_accepte'
+                | 'osm_accepte'
                 | 'osm'
                 | 'osm_force'
                 | 'osm_a_verifier'
@@ -385,14 +394,12 @@ const MatchedAddressAttributes = ({
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
     // Menu of the decisions on the OSM address of a combined address of the point: the clicked one gets the saved
-    // decision back, the others are loaded again. Its other decision, taken in another menu, is not the one of
-    // this menu: it is kept. The decision of an address with a civic suffix of the RQA is on its RQA address, the
+    // decision back, the others are loaded again. The action of the address, taken in another menu, is kept. The
+    // decision of an address with a civic suffix of the RQA is on its RQA address, the
     // property registry address being the one of its civic number.
     const osmMenu = (combinedAddress: MatchedAddress) => {
-        const otherDecision =
-            combinedAddress.decision === 'accept_osm_but_update_pr'
-                ? null
-                : (combinedAddress.decision ?? null);
+        const accepted = !!combinedAddress.osm_accepte;
+        const forced = !!combinedAddress.osm_force;
         return (
             <AddressDecisionMenu
                 address={
@@ -411,32 +418,36 @@ const MatchedAddressAttributes = ({
                 }
                 title={t('matchedAddressAttributes.osmMenu', { label: label(combinedAddress) })}
                 actions={osmActions(combinedAddress)}
-                saved={savedDecision(
-                    otherDecision ? null : combinedAddress.decision,
-                    false,
-                    combinedAddress.raison_decision,
-                    false,
-                    !!combinedAddress.osm_force,
-                    { force_osm: combinedAddress.raison_osm_force }
-                )}
+                saved={
+                    accepted || forced
+                        ? {
+                              ...NO_DECISION,
+                              accept_osm_but_update_pr: accepted,
+                              accept_osm_but_update_pr_reason:
+                                  combinedAddress.raison_osm_accepte ?? null,
+                              force_osm: forced,
+                              force_osm_reason: combinedAddress.raison_osm_force ?? null,
+                          }
+                        : undefined
+                }
                 acceptedOsmId={combinedAddress.osm_accepte ?? combinedAddress.osm_id}
                 onChange={(saved) => {
                     if (combinedAddress !== address) {
                         return onDecision();
                     }
-                    const forced = !!saved?.force_osm;
+                    const nowForced = !!saved?.force_osm;
                     onDecision({
-                        decision: saved?.action ?? otherDecision,
-                        raison_decision:
-                            saved?.reason ??
-                            (otherDecision ? combinedAddress.raison_decision : null),
+                        osm_accepte: saved?.accept_osm_but_update_pr
+                            ? (combinedAddress.osm_accepte ?? combinedAddress.osm_id)
+                            : null,
+                        raison_osm_accepte: saved?.accept_osm_but_update_pr_reason ?? null,
                         raison_osm_force: saved?.force_osm_reason ?? null,
                         // Accepted as it is: in OSM, its status without it kept to offer the menu again
-                        ...(forced !== !!combinedAddress.osm_force && {
-                            osm: forced ? 'presente' : (combinedAddress.osm_force ?? undefined),
-                            osm_force: forced ? combinedAddress.osm : null,
+                        ...(nowForced !== forced && {
+                            osm: nowForced ? 'presente' : (combinedAddress.osm_force ?? undefined),
+                            osm_force: nowForced ? combinedAddress.osm : null,
                             // In OSM and far from its RQA point: checked once accepted, to check again otherwise
-                            osm_a_verifier: !forced && combinedAddress.osm_force === 'presente',
+                            osm_a_verifier: !nowForced && combinedAddress.osm_force === 'presente',
                         }),
                     });
                 }}
@@ -609,14 +620,13 @@ const MatchedAddressAttributes = ({
                     // Ignored instead (e.g. its building no longer exists), its reports are kept
                     actions={['accept_without_pr', 'ignore', 'report', 'report_mamh']}
                     saved={{
+                        ...NO_DECISION,
                         action: 'accept_without_pr',
                         report: !!address.signalee,
                         report_mamh: !!address.signalee_mamh,
-                        force_osm: false,
                         reason: address.raison_decision ?? null,
                         report_reason: address.raison_signalement ?? null,
                         report_mamh_reason: address.raison_signalement_mamh ?? null,
-                        force_osm_reason: null,
                     }}
                     // No longer accepted (ignored instead, or its decision cancelled): not combined, found again
                     // as such once the addresses are loaded
@@ -647,7 +657,7 @@ const MatchedAddressAttributes = ({
                     }}
                     title={t('matchedAddressAttributes.combinedError')}
                     actions={['ignore', 'report_mamh']}
-                    saved={savedDecision(null, false, null, address.signalee_mamh, false, {
+                    saved={savedDecision(null, false, null, address.signalee_mamh, {
                         report_mamh: address.raison_signalement_mamh,
                     })}
                     // Ignored: not combined, found again as such once the addresses are loaded
@@ -678,7 +688,7 @@ const MatchedAddressAttributes = ({
                     }}
                     title={t('matchedAddressAttributes.reportUnits')}
                     actions={['report']}
-                    saved={savedDecision(null, address.signalee, null, false, false, {
+                    saved={savedDecision(null, address.signalee, null, false, {
                         report: address.raison_signalement,
                     })}
                     onChange={(saved) =>
@@ -822,7 +832,6 @@ const MatchedAddressAttributes = ({
                                 address.signalee,
                                 address.raison_decision,
                                 address.signalee_mamh,
-                                false,
                                 reportReasons(address)
                             )}
                             onChange={(saved) =>
@@ -863,7 +872,6 @@ const MatchedAddressAttributes = ({
                                 address.signalee,
                                 address.raison_decision,
                                 address.signalee_mamh,
-                                false,
                                 reportReasons(address)
                             )}
                             onChange={(saved) =>
@@ -959,7 +967,6 @@ const MatchedAddressAttributes = ({
                                 rowValue(row, 'decision'),
                                 rowValue(row, 'signalee'),
                                 rowValue(row, 'raison_decision'),
-                                false,
                                 false,
                                 { report: rowValue(row, 'raison_signalement') }
                             )}

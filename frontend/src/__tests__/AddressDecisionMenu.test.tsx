@@ -5,6 +5,7 @@ import { screen } from '@testing-library/dom';
 
 import AddressDecisionMenu, {
     type DecidedAddress,
+    NO_DECISION,
     type SavedDecision,
 } from '../components/AddressDecisionMenu.js';
 import { request } from '../socket.js';
@@ -33,17 +34,7 @@ const postponement = (id: string) => [
 ];
 
 /** Saved decision with these values, without action, report nor reason otherwise */
-const decision = (values: Partial<SavedDecision>): SavedDecision => ({
-    action: null,
-    report: false,
-    report_mamh: false,
-    force_osm: false,
-    reason: null,
-    report_reason: null,
-    report_mamh_reason: null,
-    force_osm_reason: null,
-    ...values,
-});
+const decision = (values: Partial<SavedDecision>): SavedDecision => ({ ...NO_DECISION, ...values });
 
 const RQA_REPORT = 'À signaler au RQA (exporté dans les signalements RQA)';
 
@@ -262,20 +253,21 @@ describe('AddressDecisionMenu with a RQA address to accept', () => {
 });
 
 describe('AddressDecisionMenu of an OSM address', () => {
+    /** Decisions of the menu, in the order of their checkboxes */
+    const FLAGS = ['accept_osm_but_update_pr', 'force_osm'] as const;
     const prAddress: DecidedAddress = {
         source: 'pr',
         id_provinc: '0102',
         numero: 10,
         odonyme: 'Allée Cummings',
     };
-    const forced = decision({ force_osm: true });
     const onChange = vi.fn();
     const renderMenu = (saved?: SavedDecision) =>
         render(
             <AddressDecisionMenu
                 address={prAddress}
                 title="L’adresse OSM du 10 est-elle la bonne ?"
-                actions={['force_osm']}
+                actions={[...FLAGS]}
                 saved={saved}
                 acceptedOsmId="node/1"
                 onChange={onChange}
@@ -288,26 +280,46 @@ describe('AddressDecisionMenu of an OSM address', () => {
     });
     afterEach(cleanup);
 
-    test('force_osm is a checkbox under the title, saved with the id of the OSM address', async () => {
-        renderMenu();
-        expect(screen.queryByRole('combobox')).toBeNull();
-        expect(screen.getByText('L’adresse OSM du 10 est-elle la bonne ?')).toBeTruthy();
-        fireEvent.click(screen.getByRole('checkbox'));
-        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(request).mock.calls).toEqual([
-            [
-                'addresses.decide',
-                { ...prAddress, accepted_osm_id: 'node/1', action: 'force_osm', reason: '' },
-            ],
-        ]);
-        expect(onChange).toHaveBeenCalledWith(forced);
-    });
+    // The decisions accepting the OSM address, each one with the request cancelling it
+    const osmDecisions = [
+        { flag: 'accept_osm_but_update_pr' as const, undoRequest: 'addresses.unacceptOsm' },
+        { flag: 'force_osm' as const, undoRequest: 'addresses.unforceOsm' },
+    ];
 
-    test('force_osm alone is cancelled apart, without the other decision of the address', async () => {
-        renderMenu(forced);
-        fireEvent.click(screen.getByRole('checkbox'));
+    test.each(osmDecisions)(
+        '$flag is a checkbox under the title, saved with the id of the OSM address',
+        async ({ flag }) => {
+            renderMenu();
+            expect(screen.queryByRole('combobox')).toBeNull();
+            expect(screen.getByText('L’adresse OSM du 10 est-elle la bonne ?')).toBeTruthy();
+            fireEvent.click(screen.getAllByRole('checkbox')[FLAGS.indexOf(flag)]);
+            await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+            expect(vi.mocked(request).mock.calls).toEqual([
+                [
+                    'addresses.decide',
+                    { ...prAddress, accepted_osm_id: 'node/1', action: flag, reason: '' },
+                ],
+            ]);
+            expect(onChange).toHaveBeenCalledWith(decision({ [flag]: true }));
+        }
+    );
+
+    test.each(osmDecisions)(
+        '$flag is cancelled apart, the action of the address kept',
+        async ({ flag, undoRequest }) => {
+            const accepted = decision({ action: 'accept_out_of_sequence', [flag]: true });
+            renderMenu(accepted);
+            fireEvent.click(screen.getAllByRole('checkbox')[FLAGS.indexOf(flag)]);
+            await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+            expect(vi.mocked(request).mock.calls).toEqual([[undoRequest, prAddress]]);
+            expect(onChange).toHaveBeenCalledWith({ ...accepted, [flag]: false });
+        }
+    );
+
+    test.each(osmDecisions)('$flag alone is cancelled without decision left', async ({ flag }) => {
+        renderMenu(decision({ [flag]: true }));
+        fireEvent.click(screen.getAllByRole('checkbox')[FLAGS.indexOf(flag)]);
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(request).mock.calls).toEqual([['addresses.unforceOsm', prAddress]]);
         expect(onChange).toHaveBeenCalledWith(undefined);
     });
 });

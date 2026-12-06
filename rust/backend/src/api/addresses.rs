@@ -4,8 +4,8 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{MapView, Payload, Status};
 use crate::db::combined::address_decisions::{
     decide_address, delete_address_decision, move_pr_address, move_rqa_address,
-    undo_address_action, undo_address_report, unforce_osm_address, AddressAction, DecidedAddress,
-    PrAddressKey,
+    unaccept_osm_address, undo_address_action, undo_address_report, unforce_osm_address,
+    AddressAction, DecidedAddress, PrAddressKey,
 };
 use crate::db::combined::doubtful_addresses::{get_doubtful_addresses, get_related_addresses};
 use crate::db::combined::mamh_reports::get_mamh_reports_geojson;
@@ -170,6 +170,13 @@ pub fn register(socket: &SocketRef) {
         async |Payload(undone): Payload<UndoneReport>, ack: AckSender| {
             let result = undo_address_report(&undone.address, undone.report).await;
             ack.send(&Status::from(result)).ok();
+        },
+    );
+    socket.on(
+        "addresses.unacceptOsm",
+        async |Payload(address): Payload<DecidedAddress>, ack: AckSender| {
+            ack.send(&Status::from(unaccept_osm_address(&address).await))
+                .ok();
         },
     );
     socket.on(

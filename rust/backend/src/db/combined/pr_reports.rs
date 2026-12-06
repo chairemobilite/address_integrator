@@ -24,7 +24,7 @@ const REPORTS_NAME: &str = "Signalements du rôle foncier corrigé de la Chaire 
 /// named for the Chaire Mobilité: each feature is the moved point, or the point of the accepted OSM or RQA address, with the
 /// `id_provinc`, civic number and street name of the property registry address, the OSM id or the RQA id
 /// (`rqa_id`), the current point of the unit (`pr_lon`, `pr_lat`), the distance in metres and the reason of the
-/// decision. The accepted addresses no longer in the OSM or current RQA addresses are left out.
+/// accepted OSM point when the feature is on it, of the action of the decision otherwise. The accepted addresses no longer in the OSM or current RQA addresses are left out.
 ///
 /// * `municipality_code` - Municipality of the property registry units
 pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
@@ -43,7 +43,9 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
                     'pr_lon', ST_X(p.geog::geometry),
                     'pr_lat', ST_Y(p.geog::geometry),
                     'distance_m', round(ST_Distance(p.geog, t.geog)::numeric, 1),
-                    'raison_decision', d.reason
+                    'raison_decision',
+                        CASE WHEN d.moved_geog IS NULL AND o.geog IS NOT NULL THEN d.accepted_osm_reason
+                            ELSE d.reason END
                 ),
                 'geometry', ST_AsGeoJSON(t.geog::geometry, 7)::json
             ) ORDER BY d.source_street_name, d.civic_number), '[]'))::text
@@ -55,9 +57,10 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
         -- The point moved by hand, else the one of the accepted address, and the distance from it within which
         -- the unit is on it
         CROSS JOIN LATERAL (SELECT COALESCE(d.moved_geog, o.geog, r.geog) AS geog,
-            CASE WHEN d.moved_geog IS NOT NULL THEN 0 WHEN d.action = 'accept_osm_but_update_pr' THEN $2 ELSE $4 END
+            CASE WHEN d.moved_geog IS NOT NULL THEN 0 WHEN o.geog IS NOT NULL THEN $2 ELSE $4 END
                 AS tolerance) t
-        WHERE d.source = 'pr' AND (d.action IN ('accept_osm_but_update_pr', 'accept_rqa') OR d.moved_geog IS NOT NULL)
+        WHERE d.source = 'pr'
+            AND (d.accepted_osm_id IS NOT NULL OR d.action = 'accept_rqa' OR d.moved_geog IS NOT NULL)
             AND d.municipality_code = $1
             AND t.geog IS NOT NULL AND NOT ST_DWithin(p.geog, t.geog, t.tolerance)
         "#,

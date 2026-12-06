@@ -249,8 +249,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.2 Validation des adresses (interface)
 
-- Une seule colonne `action`: `accept_osm_but_update_pr` remplace `accept_out_of_sequence`,
-  `accept_rqa` ou `accept_rqa_street`, et l'adresse n'est plus combinée au rechargement.
 - Annuler `keep` laisse le signalement que `keep` avait ajouté: l'adresse n'est plus à valider, et
   `RangeCandidates` annule la même décision avec `undoDecision`.
 - « Toutes les unités » avec « ignorer » envoie N `ignore_address` en parallèle sur la même clé, chacun

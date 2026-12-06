@@ -27,11 +27,13 @@ export type DecidedAddress =
     | { source: 'rqa'; identifiant_unique_adresse: string };
 
 /** Decision saved on a source address: its action with its reason, whether it is reported to the RQA or the MAMH
- * with the reason of each report, and whether its OSM address is accepted as it is, with its reason */
+ * with the reason of each report, and whether the point of its OSM address or its OSM address as it is is accepted,
+ * each one with its reason */
 export type SavedDecision = {
     action: AddressAction | null;
     report: boolean;
     report_mamh: boolean;
+    accept_osm_but_update_pr: boolean;
     force_osm: boolean;
     /** Reason of the action */
     reason: string | null;
@@ -39,13 +41,30 @@ export type SavedDecision = {
     report_reason: string | null;
     /** Reason of the report to the MAMH */
     report_mamh_reason: string | null;
+    /** Reason of the accepted point of the OSM address */
+    accept_osm_but_update_pr_reason: string | null;
     /** Reason of the OSM address accepted as it is */
     force_osm_reason: string | null;
 };
 
-/** Decisions kept with the action of a decision (the reports, and the OSM address accepted as it is), each one
- * also the key of its flag in `SavedDecision`: checked apart from the action, and cancelled alone */
-const FLAGS = ['report', 'report_mamh', 'force_osm'] as const;
+/** Saved decision without action, report nor accepted OSM address */
+export const NO_DECISION: SavedDecision = {
+    action: null,
+    report: false,
+    report_mamh: false,
+    accept_osm_but_update_pr: false,
+    force_osm: false,
+    reason: null,
+    report_reason: null,
+    report_mamh_reason: null,
+    accept_osm_but_update_pr_reason: null,
+    force_osm_reason: null,
+};
+
+/** Decisions kept with the action of a decision (the reports, the accepted point of the OSM address and the OSM
+ * address accepted as it is), each one also the key of its flag in `SavedDecision`: checked apart from the action,
+ * and cancelled alone */
+const FLAGS = ['report', 'report_mamh', 'accept_osm_but_update_pr', 'force_osm'] as const;
 
 /** Decision kept with the action of a decision (see `FLAGS`) */
 type Flag = (typeof FLAGS)[number];
@@ -55,6 +74,22 @@ const REPORT_REASONS = { report: 'report_reason', report_mamh: 'report_mamh_reas
 
 /** Report with its own reason (see `REPORT_REASONS`) */
 type Report = keyof typeof REPORT_REASONS;
+
+/** Key in `SavedDecision` of the reason of each decision accepting the OSM address, in the order of their reason
+ * under the menu */
+const OSM_REASONS = {
+    accept_osm_but_update_pr: 'accept_osm_but_update_pr_reason',
+    force_osm: 'force_osm_reason',
+} as const;
+
+/** Decision accepting the OSM address (see `OSM_REASONS`) */
+type OsmDecision = keyof typeof OSM_REASONS;
+
+/** Request cancelling each decision accepting the OSM address */
+const OSM_UNDO_REQUESTS = {
+    accept_osm_but_update_pr: 'addresses.unacceptOsm',
+    force_osm: 'addresses.unforceOsm',
+} as const;
 
 /** Most frequent reasons of a report, suggested while typing: the address is no longer there (e.g. its building
  * was demolished), or never was. In French, as the reports to the RQA and the MAMH, whatever the language of the
@@ -67,9 +102,7 @@ const SUGGESTED_REPORT_REASONS = ["N'existe plus", "N'existe pas"];
  * @param report Whether the address is reported (`'true'` in the attributes of a source row)
  * @param reason Reason of the action, empty or null when none
  * @param reportMamh Whether the property registry address is reported to the MAMH
- * @param forceOsm Whether the OSM address of the address is accepted as it is
- * @param flagReasons Reason of the report to the RQA (`report`), to the MAMH (`report_mamh`) and of the OSM address
- * accepted as it is (`force_osm`), none by default
+ * @param reportReasons Reason of the report to the RQA (`report`) and to the MAMH (`report_mamh`), none by default
  * @returns The saved decision, undefined when there is none
  */
 export const savedDecision = (
@@ -77,20 +110,18 @@ export const savedDecision = (
     report: boolean | string | undefined,
     reason: string | null | undefined,
     reportMamh = false,
-    forceOsm = false,
-    flagReasons: { [flag in Flag]?: string | null } = {}
+    reportReasons: { [report in Report]?: string | null } = {}
 ): SavedDecision | undefined => {
     const reported = report === true || report === 'true';
-    return action || reported || reportMamh || forceOsm
+    return action || reported || reportMamh
         ? {
+              ...NO_DECISION,
               action: (action || null) as AddressAction | null,
               report: reported,
               report_mamh: reportMamh,
-              force_osm: forceOsm,
               reason: reason || null,
-              report_reason: flagReasons.report || null,
-              report_mamh_reason: flagReasons.report_mamh || null,
-              force_osm_reason: flagReasons.force_osm || null,
+              report_reason: reportReasons.report || null,
+              report_mamh_reason: reportReasons.report_mamh || null,
           }
         : undefined;
 };
@@ -99,8 +130,8 @@ type Props = {
     address: DecidedAddress;
     /** Title of the menu, e.g. « Que faire de cette adresse ? » */
     title: string;
-    /** Decisions offered, in this order: the actions in the menu, the reports and the OSM address accepted as it is
-     * as checkboxes */
+    /** Decisions offered, in this order: the actions in the menu, the reports and the decisions accepting the OSM
+     * address as checkboxes */
     actions: AddressAction[];
     /** Saved decision, none when undefined */
     saved?: SavedDecision;
@@ -120,10 +151,10 @@ type Props = {
  * Decision on a source address not combined automatically, saved as soon as it is selected (see
  * `address_decisions`). The actions, which replace each other, are in a menu: the saved one is selected, and the
  * first choice, without action, cancels it (the address is to validate again). The reports (to the RQA, to the MAMH)
- * and the OSM address accepted as it is are kept with the action (see `FLAGS`): each one is a checkbox under the
- * menu, checked and unchecked alone. A report kept with the `keep` action, which reports the address to the RQA,
- * cannot be unchecked. The optional reason of the action is edited under the menu (the one of the OSM address
- * accepted as it is when no action of the menu is saved), the one of each report under its checkbox (with the most
+ * and the decisions accepting the OSM address (its point, or as it is) are kept with the action (see `FLAGS`): each
+ * one is a checkbox under the menu, checked and unchecked alone. A report kept with the `keep` action, which reports the address to the RQA,
+ * cannot be unchecked. The optional reason of the action is edited under the menu (the one of the first decision
+ * accepting the OSM address when no action of the menu is saved), the one of each report under its checkbox (with the most
  * frequent ones suggested), and saved with its button. The reason of an action is not kept for the action replacing
  * it.
  * @param props.address Source address
@@ -167,10 +198,12 @@ const AddressDecisionMenu = ({
     const flags = actions.filter(isFlag);
     // The saved action when it is one of this menu: the one of another menu of the address is not shown here
     const selected = saved?.action && menuActions.includes(saved.action) ? saved.action : '';
-    // The action whose reason is edited under the menu: the selected one, else the OSM address accepted as it is
+    const isOsmDecision = (key: AddressAction | ''): key is OsmDecision => key in OSM_REASONS;
+    // The decision whose reason is edited under the menu: the selected action, else the first saved decision
+    // accepting the OSM address
     const noteAction =
-        selected || (saved?.force_osm && flags.includes('force_osm') ? 'force_osm' : '');
-    const noteKey = noteAction === 'force_osm' ? 'force_osm_reason' : 'reason';
+        selected || (flags.filter(isOsmDecision).find((flag) => saved?.[flag]) ?? '');
+    const noteKey = isOsmDecision(noteAction) ? OSM_REASONS[noteAction] : 'reason';
     const savedNote = saved?.[noteKey] ?? '';
     // Reasons being edited: of the action or the OSM address accepted as it is, and of each report
     const [note, setNote] = React.useState(savedNote);
@@ -191,18 +224,7 @@ const AddressDecisionMenu = ({
     const [allUnits, setAllUnits] = React.useState(false);
     // The decision once changed, none when it has neither an action nor a flag left
     const changed = (change: Partial<SavedDecision>): SavedDecision | undefined => {
-        const decision: SavedDecision = {
-            action: null,
-            report: false,
-            report_mamh: false,
-            force_osm: false,
-            reason: null,
-            report_reason: null,
-            report_mamh_reason: null,
-            force_osm_reason: null,
-            ...saved,
-            ...change,
-        };
+        const decision: SavedDecision = { ...NO_DECISION, ...saved, ...change };
         return decision.action || FLAGS.some((flag) => decision[flag]) ? decision : undefined;
     };
     // `otherData`: data of the same change on other addresses
@@ -247,11 +269,11 @@ const AddressDecisionMenu = ({
                 (allUnits ? otherUnits : []).map((unit) => ({ ...unit, action: flag, reason: '' }))
             );
         }
-        return flag === 'force_osm'
+        return isOsmDecision(flag)
             ? change(
-                  'addresses.unforceOsm',
+                  OSM_UNDO_REQUESTS[flag],
                   address,
-                  changed({ force_osm: false, force_osm_reason: null })
+                  changed({ [flag]: false, [OSM_REASONS[flag]]: null })
               )
             : change(
                   'addresses.undoReport',
@@ -320,8 +342,7 @@ const AddressDecisionMenu = ({
                 </>
             )}
             {flags.map((flag) => {
-                const reasonKey = flag === 'force_osm' ? undefined : REPORT_REASONS[flag];
-                const savedReason = (reasonKey && saved?.[reasonKey]) ?? '';
+                const savedReason = (!isOsmDecision(flag) && saved?.[REPORT_REASONS[flag]]) || '';
                 return (
                     <React.Fragment key={flag}>
                         <label>
@@ -334,7 +355,7 @@ const AddressDecisionMenu = ({
                             />{' '}
                             {actionLabel(flag)}
                         </label>
-                        {flag !== 'force_osm' && saved?.[flag] && (
+                        {!isOsmDecision(flag) && saved?.[flag] && (
                             <>
                                 <input
                                     type="text"

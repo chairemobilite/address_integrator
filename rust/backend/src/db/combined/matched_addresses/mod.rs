@@ -485,7 +485,7 @@ fn match_address(
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
 /// `presente` within `MAX_OSM_DISTANCE_M` (at any distance for a civic number of an expanded range with one of
 /// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
-/// `AddressAction::AcceptOsmButUpdatePr`, with the decision and its reason, the decision key being `id_provinc`, `numero` and the
+/// `AddressAction::AcceptOsmButUpdatePr`, with its reason `raison_osm_accepte`, the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the names accepted: `ville`, then the Canada
@@ -1334,6 +1334,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_signalement_mamh"] = json!(decision
                 .and_then(|d| d.report_mamh_reason.as_ref())
                 .or(rqa_decision.and_then(|rqa| rqa.report_mamh_reason.as_ref())));
+            feature["properties"]["raison_osm_accepte"] =
+                json!(decision.and_then(|d| d.accepted_osm_reason.as_ref()));
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             feature["properties"]["suffixe"] = json!(suffix);
