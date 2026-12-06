@@ -119,12 +119,10 @@ describe('AddressDecisionMenu with a saved action', () => {
         expect(report.checked).toBe(false);
     });
 
-    test('cancels the whole decision with the empty choice, without report', async () => {
+    test('cancels the action with the empty choice, without report', async () => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
         await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(request).mock.calls).toEqual([
-            ['addresses.undoDecision', rqaAddress('6')],
-        ]);
+        expect(vi.mocked(request).mock.calls).toEqual([['addresses.undoAction', rqaAddress('6')]]);
         expect(onChange).toHaveBeenCalledWith(undefined);
     });
 

@@ -209,13 +209,9 @@ const AddressDecisionMenu = ({
     const selected = saved?.action && menuActions.includes(saved.action) ? saved.action : '';
     const select = (action: AddressAction | '') => {
         if (action === '') {
-            // Cancelled alone when a report or an OSM address accepted as it is is kept with it
-            const kept = FLAGS.some((flag) => saved?.[flag]);
-            return change(
-                kept ? 'addresses.undoAction' : 'addresses.undoDecision',
-                address,
-                changed({ action: null, reason: null })
-            );
+            // The action is cancelled alone: a report or an OSM address accepted as it is, known or not by this
+            // menu (the saved decision of another menu of the address), is kept
+            return change('addresses.undoAction', address, changed({ action: null, reason: null }));
         }
         const reason = saved?.reason ?? '';
         // A RQA address accepted without property registry address is combined with all the units of its civic
