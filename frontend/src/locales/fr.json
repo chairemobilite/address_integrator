@@ -475,7 +475,8 @@
         "skip": "Passer"
     },
     "addressValidation": {
-        "nodesCopied": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
         "title": "Adresses de {{municipality}} ({{code}})",
         "complete": "Aucune adresse à valider dans la municipalité",
         "nextTitle": "Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue",
@@ -495,7 +496,8 @@
         "copyMunicipalityNodesTitle": "Adresses de toute la municipalité absentes d'OSM sans entrée OSM proche, à coller comme nœuds dans iD",
         "copyCorrections": "Copier les corrections d'adresses OSM",
         "copyCorrectionsTitle": "Code postal, ville et unités manquants des adresses OSM à compléter, à coller dans iD sur les mêmes éléments",
-        "correctionsCopied": "{{count}} corrections copiées; plusieurs codes postaux: {{severalPostcodes}}",
+        "correctionsCopied_one": "{{count}} correction copiée; plusieurs codes postaux: {{severalPostcodes}}",
+        "correctionsCopied_other": "{{count}} corrections copiées; plusieurs codes postaux: {{severalPostcodes}}",
         "duplicatesInMunicipality": "Doublons OSM à corriger dans la municipalité ({{count}})",
         "duplicatesInView": "Doublons OSM à corriger dans la vue ({{count}})",
         "zoomIn": "Zoomer davantage pour voir les adresses.",

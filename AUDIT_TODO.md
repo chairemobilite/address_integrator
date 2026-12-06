@@ -279,7 +279,6 @@ Les constats corrigés depuis sont retirés de cette section.
   0 dans `App`).
 - Un téléchargement OSM ne rafraîchit ni `OsmStreetAttributes`, ni `AddressCounts`, ni
   `CombinedStreets`, ni un rapport ouvert.
-- `nodesCopied` et `correctionsCopied` n'ont pas de forme au singulier.
 
 ### 8.4 API
 

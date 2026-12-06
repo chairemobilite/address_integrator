@@ -475,7 +475,8 @@
         "skip": "Skip"
     },
     "addressValidation": {
-        "nodesCopied": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
         "title": "Addresses of {{municipality}} ({{code}})",
         "complete": "No address to validate in the municipality",
         "nextTitle": "Next address not combined and without decision, or to correct in OSM, in the view",
@@ -495,7 +496,8 @@
         "copyMunicipalityNodesTitle": "Addresses of the whole municipality missing in OSM without a nearby OSM entrance, to paste as nodes in iD",
         "copyCorrections": "Copy the corrections of the OSM addresses",
         "copyCorrectionsTitle": "Missing postal code, city and units of the OSM addresses to complete, to paste in iD on the same elements",
-        "correctionsCopied": "{{count}} corrections copied; several postal codes: {{severalPostcodes}}",
+        "correctionsCopied_one": "{{count}} correction copied; several postal codes: {{severalPostcodes}}",
+        "correctionsCopied_other": "{{count}} corrections copied; several postal codes: {{severalPostcodes}}",
         "duplicatesInMunicipality": "OSM duplicates to correct in the municipality ({{count}})",
         "duplicatesInView": "OSM duplicates to correct in the view ({{count}})",
         "zoomIn": "Zoom in to see the addresses.",
