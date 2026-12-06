@@ -83,7 +83,7 @@ const App = (): JSX.Element => {
         setError
     );
     // After the addresses in view are loaded again (e.g. after a decision), the clicked address gets its new
-    // properties (e.g. its OSM status), found by its unit, civic number, label and whether it is combined
+    // properties (e.g. its OSM status), found by the properties identifying it (see `isSameAddress`)
     React.useEffect(
         () =>
             setMatchedAddress((address) => {
@@ -511,6 +511,15 @@ const App = (): JSX.Element => {
                 )}
                 {mode === 'addresses' && matchedAddress && (
                     <MatchedAddressAttributes
+                        // What is being entered for an address (a reason not saved, « all the units ») is not
+                        // kept for the next one
+                        key={[
+                            matchedAddress.id_provinc,
+                            matchedAddress.identifiant_unique_adresse,
+                            matchedAddress.numero,
+                            matchedAddress.etiquette,
+                            matchedAddress.odonyme,
+                        ].join('|')}
                         address={matchedAddress}
                         samePoint={samePoint}
                         onSelect={selectMatchedAddress}
