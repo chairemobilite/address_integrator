@@ -366,7 +366,7 @@ Les constats corrigés depuis sont retirés de cette section.
   `yarn compile`.
 - `backend/package.json`: `build` désigne un `tsconfig.build.json` absent; `knex-postgis`, `ts-node` et
   `ts-node-dev` ne sont pas importés.
-- `API_PORT` manque dans `.env.example`, et le proxy de Vite ne lit pas `.env`.
+- `PORT` de `.env.example` n'est lu par aucun code.
 
 ### 8.9 Code mort
 

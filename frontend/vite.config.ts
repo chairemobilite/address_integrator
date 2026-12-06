@@ -1,8 +1,10 @@
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-// Port of the Rust Socket.IO server (rust/backend/src/bin/api_server.rs), set by `--api-port` (see dev.js)
-const apiPort = process.env.API_PORT ?? '3001';
+// Port of the Rust Socket.IO server (rust/backend/src/bin/api_server.rs): the one set by `--api-port` (see dev.js),
+// else the API_PORT of the root .env, which the server reads too
+const apiPort = process.env.API_PORT ?? loadEnv('', '..', 'API_PORT').API_PORT ?? '3001';
 
 export default defineConfig({
     plugins: [react()],
