@@ -1,7 +1,7 @@
 mod common;
 
 use backend::db::quebec_municipalities::queries::{
-    get_municipality_by_code, get_municipality_by_id, search_municipalities, Municipality,
+    get_municipality_by_code, get_municipality_by_id, search_municipalities,
 };
 use backend::utils::municipality::{is_municipality_code, parse_municipality_code};
 use sqlx::{Pool, Postgres};
@@ -406,16 +406,4 @@ async fn test_zero_padded_code_consistency() {
 
     // Close the pool
     pool.close().await;
-}
-
-#[tokio::test]
-async fn test_municipality_display_name() {
-    // Test the display name functionality
-    let municipality = Municipality {
-        id: 1,
-        code_int: Some(1234),
-        name: "Test Municipality".to_string(),
-    };
-
-    assert_eq!(municipality.display_name(), "Test Municipality (1234)");
 }

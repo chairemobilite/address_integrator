@@ -15,12 +15,6 @@ pub struct Municipality {
     pub name: String,
 }
 
-impl Municipality {
-    pub fn display_name(&self) -> String {
-        format!("{} ({})", self.name, self.code_int.unwrap_or(0))
-    }
-}
-
 /// Search municipalities by name with fuzzy matching
 /// Returns up to `limit` municipalities that match the search term
 /// Requires at least 2 characters in the search term
@@ -253,16 +247,6 @@ pub async fn get_all_municipalities(pool: &sqlx::PgPool) -> Result<Vec<Municipal
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_municipality_display_name() {
-        let municipality = Municipality {
-            id: 1,
-            code_int: Some(66023),
-            name: "Montréal".to_string(),
-        };
-        assert_eq!(municipality.display_name(), "Montréal (66023)");
-    }
 
     #[tokio::test]
     async fn test_search_municipalities_empty_term() {
