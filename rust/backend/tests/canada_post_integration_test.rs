@@ -10,8 +10,10 @@ use shared::config;
 async fn test_canada_post_find_known_address() -> Result<()> {
     // Skip test if no API key is available
     let api_key = config::get_env_value("CANADA_POST_API_KEY", "");
-    if api_key.is_empty() {
-        println!("Skipping Canada Post test - no API key provided");
+    if api_key.is_empty() || !runs_integration_tests() {
+        println!(
+            "Skipping Canada Post test - no API key provided, or RUN_INTEGRATION_TESTS is not true"
+        );
         return Ok(());
     }
 
@@ -69,7 +71,7 @@ async fn test_canada_post_find_known_address() -> Result<()> {
 async fn test_canada_post_validate_address_string() -> Result<()> {
     // Skip test if no API key is available
     let api_key = config::get_env_value("CANADA_POST_API_KEY", "");
-    if api_key.is_empty() {
+    if api_key.is_empty() || !runs_integration_tests() {
         println!("Skipping Canada Post validation test - no API key provided");
         return Ok(());
     }
@@ -110,7 +112,7 @@ async fn test_canada_post_validate_address_string() -> Result<()> {
 async fn test_canada_post_quebec_address() -> Result<()> {
     // Skip test if no API key is available
     let api_key = config::get_env_value("CANADA_POST_API_KEY", "");
-    if api_key.is_empty() {
+    if api_key.is_empty() || !runs_integration_tests() {
         println!("Skipping Canada Post Quebec test - no API key provided");
         return Ok(());
     }
@@ -146,7 +148,7 @@ async fn test_canada_post_quebec_address() -> Result<()> {
 async fn test_canada_post_with_formatted_address() -> Result<()> {
     // Skip test if no API key is available
     let api_key = config::get_env_value("CANADA_POST_API_KEY", "");
-    if api_key.is_empty() {
+    if api_key.is_empty() || !runs_integration_tests() {
         println!("Skipping Canada Post formatted address test - no API key provided");
         return Ok(());
     }
@@ -209,7 +211,7 @@ async fn test_canada_post_with_formatted_address() -> Result<()> {
 async fn test_debug_canada_post_api_calls() -> Result<()> {
     // Skip test if no API key is available
     let api_key = config::get_env_value("CANADA_POST_API_KEY", "");
-    if api_key.is_empty() {
+    if api_key.is_empty() || !runs_integration_tests() {
         println!("Skipping Canada Post debug test - no API key provided");
         return Ok(());
     }
@@ -268,4 +270,10 @@ async fn test_debug_canada_post_api_calls() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Whether the integration tests are asked for (`RUN_INTEGRATION_TESTS=true`): each request to the Canada
+/// Post API is paid, so these tests do not run with the unit tests
+fn runs_integration_tests() -> bool {
+    std::env::var("RUN_INTEGRATION_TESTS").is_ok_and(|value| value == "true")
 }
