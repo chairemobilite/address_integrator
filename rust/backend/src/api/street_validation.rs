@@ -14,7 +14,7 @@ use crate::cli::street_validation::combine_data_manager::{
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::{get_address_counts, get_address_counts_by_key};
-use crate::db::combined::combination_errors::{get_combination_errors, CombinationError};
+use crate::db::combined::combination_errors::{get_street_combinations, CombinationError};
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
 use crate::db::combined::manual_actions::get_manual_actions;
@@ -363,7 +363,7 @@ async fn saved_summary(
     Ok(summary)
 }
 
-/// Combination error of the selected RQRR road segment or OSM street (see `get_combination_errors`), `None`
+/// Combination error of the selected RQRR road segment or OSM street (see `get_street_combinations`), `None`
 /// when its street is combined without error or when the street names of its municipalities are not validated
 async fn combination_error(street: SelectedStreet) -> Result<Option<CombinationError>> {
     let mut codes: Vec<i32> = selected_street_names(street.source, street.id)
@@ -374,8 +374,9 @@ async fn combination_error(street: SelectedStreet) -> Result<Option<CombinationE
     codes.sort_unstable();
     codes.dedup();
     for code in codes {
-        let found = get_combination_errors(code)
+        let found = get_street_combinations(code)
             .await?
+            .errors
             .into_iter()
             .find(|error| error.source == street.source && error.id == street.id);
         if let Some(found) = found {

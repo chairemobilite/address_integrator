@@ -6,7 +6,7 @@
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::Row;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::db::combined::address_counts::get_address_counts_by_key;
 use crate::db::combined::connection::{
@@ -50,6 +50,15 @@ pub struct StreetCombinationError {
     pub source: StreetSource,
     pub id: i32,
     pub error: CombinationError,
+}
+
+/// RQRR road segments and OSM streets of a municipality by the state of their combined street
+#[derive(Debug, Default)]
+pub struct StreetCombinations {
+    /// Those whose street is not combined, or combined with an error
+    pub errors: Vec<StreetCombinationError>,
+    /// Those whose street is combined without error and not ignored, by source and id
+    pub combined: Vec<(StreetSource, i32)>,
 }
 
 /// What a combined street tells of the RQRR road segments and OSM streets of its name
@@ -190,11 +199,11 @@ impl CombinedStreets {
 /// RQRR road segments with a side in the municipality, except the excluded sides (see `is_excluded_sql`), the
 /// virtual sides naming a place (see `is_place_name`) and the segments reported as no longer existing or as
 /// having the name of another street (see `reported_differences`), and OSM streets of the municipality whose street
-/// is not combined or is combined with an error (see `CombinationError`). None until the street names of
-/// the municipality are validated.
-pub async fn get_combination_errors(municipality_code: i32) -> Result<Vec<StreetCombinationError>> {
+/// is not combined or is combined with an error (see `CombinationError`), and those whose street is
+/// combined without error. None until the street names of the municipality are validated.
+pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCombinations> {
     if get_validation_summary(municipality_code).await?.is_none() {
-        return Ok(Vec::new());
+        return Ok(StreetCombinations::default());
     }
     let combined = CombinedStreets::load(municipality_code).await?;
     let split_keys = get_split_street_keys(municipality_code).await?;
@@ -228,6 +237,8 @@ pub async fn get_combination_errors(municipality_code: i32) -> Result<Vec<Street
     .fetch_all(&pool)
     .await?;
     let mut with_error = HashSet::new();
+    // A road segment is combined when none of its sides has an error
+    let mut combined_segment_ids = BTreeSet::new();
     for row in sides {
         let id: i32 = row.get("id");
         let Some(name) = row.get::<Option<String>, _>("name") else {
@@ -247,13 +258,20 @@ pub async fn get_combination_errors(municipality_code: i32) -> Result<Vec<Street
         let is_split = split_keys.contains(&name_key);
         if let Some(error) = combination_error(status, is_split, StreetSource::Rqrr, false) {
             with_error.insert(id);
+            combined_segment_ids.remove(&id);
             errors.push(StreetCombinationError {
                 source: StreetSource::Rqrr,
                 id,
                 error,
             });
+        } else if status.is_some_and(|status| !status.is_ignored) {
+            combined_segment_ids.insert(id);
         }
     }
+    let mut combined_ids: Vec<(StreetSource, i32)> = combined_segment_ids
+        .into_iter()
+        .map(|id| (StreetSource::Rqrr, id))
+        .collect();
 
     let osm_streets = sqlx::query(&format!(
         "SELECT id, osm_id, name, official_name, id IN ({} AND r.kind = 'missing') AS is_reported_missing \
@@ -289,9 +307,14 @@ pub async fn get_combination_errors(municipality_code: i32) -> Result<Vec<Street
                 id: row.get("id"),
                 error,
             });
+        } else if status.is_some_and(|status| !status.is_ignored) {
+            combined_ids.push((StreetSource::Osm, row.get("id")));
         }
     }
-    Ok(errors)
+    Ok(StreetCombinations {
+        errors,
+        combined: combined_ids,
+    })
 }
 
 #[cfg(test)]

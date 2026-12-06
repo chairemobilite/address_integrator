@@ -18,6 +18,9 @@ export const RQRR_CLICK_LAYER = 'rqrr-road-segments-casing';
 /** Lowest layer of the RQRR road segments, under which the districts are drawn */
 export const RQRR_SHADOW_LAYER = 'rqrr-road-segments-shadow';
 
+/** Light green of the segments of a combined street, lighter than the one of the OSM streets over them */
+const COMBINED_COLOR = '#a5d6a7';
+
 type Props = {
     municipalityCodes: number[];
     /** Id of the highlighted segment */
@@ -26,12 +29,14 @@ type Props = {
     groupIds: number[];
     /** Ids of the segments shown, e.g. those differing from OSM, all when undefined */
     visibleIds?: number[];
+    /** Ids of the segments not differing from OSM whose street is combined, drawn in green */
+    combinedIds?: number[];
     onError: (message: string) => void;
 };
 
 /**
  * Road segments of the RQRR (Référentiel québécois du réseau routier) in the selected municipalities: light
- * blue lines with a small drop shadow, wider than the OSM streets drawn over them. The selected segment and the related ones (see
+ * blue lines with a small drop shadow, light green when their street is combined, wider than the OSM streets drawn over them. The selected segment and the related ones (see
  * `highlightedSegments`) are highlighted with arrows moving in their traffic direction.
  * Must be a child of the react-map-gl `Map`.
  */
@@ -40,6 +45,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
     selectedId,
     groupIds,
     visibleIds,
+    combinedIds,
     onError,
 }) => {
     const [segments, setSegments] = React.useState<FeatureCollection>();
@@ -79,13 +85,14 @@ const RqrrRoadSegments: React.FC<Props> = ({
     }, [map]);
     const beforeId = map?.getLayer(OSM_STREETS_SHADOW_LAYER) ? OSM_STREETS_SHADOW_LAYER : undefined;
 
-    const data = React.useMemo(
-        () =>
-            visibleIds
-                ? flaggedFeatures(segments ?? EMPTY_FEATURE_COLLECTION, visibleIds, 'visible')
-                : (segments ?? EMPTY_FEATURE_COLLECTION),
-        [segments, visibleIds]
-    );
+    const data = React.useMemo(() => {
+        const combined = flaggedFeatures(
+            segments ?? EMPTY_FEATURE_COLLECTION,
+            combinedIds ?? [],
+            'combined'
+        );
+        return visibleIds ? flaggedFeatures(combined, visibleIds, 'visible') : combined;
+    }, [segments, visibleIds, combinedIds]);
     const filter: FilterSpecification = visibleIds ? ['boolean', ['get', 'visible'], false] : true;
 
     return (
@@ -119,7 +126,15 @@ const RqrrRoadSegments: React.FC<Props> = ({
                     type="line"
                     filter={filter}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                    paint={{ 'line-color': '#8ec9ff', 'line-width': widthByZoom(2.5, 10) }}
+                    paint={{
+                        'line-color': [
+                            'case',
+                            ['boolean', ['get', 'combined'], false],
+                            COMBINED_COLOR,
+                            '#8ec9ff',
+                        ],
+                        'line-width': widthByZoom(2.5, 10),
+                    }}
                 />
             </Source>
             <AnimatedArrowPaths

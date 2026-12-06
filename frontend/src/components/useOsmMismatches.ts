@@ -6,15 +6,19 @@ import { request } from '../socket.js';
 export type OsmMismatches = {
     rqrrIds: number[];
     osmIds: number[];
+    /** RQRR road segments not differing, whose street is combined and not ignored */
+    combinedRqrrIds: number[];
+    /** OSM streets not differing, whose street is combined and not ignored */
+    combinedOsmIds: number[];
 };
 
 /**
  * RQRR road segments and OSM streets of the municipalities differing from the other source (see
- * `get_osm_mismatches`), undefined while loading or without municipality
+ * `get_osm_mismatches`), and those of a combined street, undefined while loading or without municipality
  * @param municipalityCodes Codes of the selected municipalities
  * @param version Changed after each OSM streets download, to compare them again
  * @param onError Called with the error message when the request fails
- * @returns The differing ids
+ * @returns The differing ids and the combined ones
  */
 export const useOsmMismatches = (
     municipalityCodes: number[],
