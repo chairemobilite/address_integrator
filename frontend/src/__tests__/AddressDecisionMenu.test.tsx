@@ -217,6 +217,50 @@ describe('AddressDecisionMenu with saved reports', () => {
         expect(report.checked).toBe(true);
         expect(report.disabled).toBe(true);
     });
+
+    test.each([
+        {
+            description: 'cancelled',
+            selected: '',
+            expectedRequest: ['addresses.undoAction', rqaAddress('6')],
+            expectedAction: null,
+        },
+        {
+            description: 'replaced by another one',
+            selected: 'postpone',
+            expectedRequest: postponement('6'),
+            expectedAction: 'postpone',
+        },
+    ])(
+        'a kept address whose action is $description is no longer reported to the RQA',
+        async ({ selected, expectedRequest, expectedAction }) => {
+            const kept = decision({
+                action: 'keep',
+                report: true,
+                report_reason: 'Dans la DGEQ',
+                report_mamh: true,
+            });
+            render(
+                <AddressDecisionMenu
+                    address={rqaAddress('6')}
+                    title="Que faire de cette adresse ?"
+                    actions={['keep', 'postpone', 'report', 'report_mamh']}
+                    saved={kept}
+                    onChange={onChange}
+                    onError={vi.fn()}
+                />
+            );
+            fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: selected } });
+            await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+            expect(vi.mocked(request).mock.calls).toEqual([expectedRequest]);
+            expect(onChange).toHaveBeenCalledWith({
+                ...kept,
+                action: expectedAction,
+                report: false,
+                report_reason: null,
+            });
+        }
+    );
 });
 
 describe('AddressDecisionMenu with a RQA address to accept', () => {

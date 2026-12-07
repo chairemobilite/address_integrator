@@ -153,7 +153,7 @@ type Props = {
  * first choice, without action, cancels it (the address is to validate again). The reports (to the RQA, to the MAMH)
  * and the decisions accepting the OSM address (its point, or as it is) are kept with the action (see `FLAGS`): each
  * one is a checkbox under the menu, checked and unchecked alone. A report kept with the `keep` action, which reports the address to the RQA,
- * cannot be unchecked. The optional reason of the action is edited under the menu (the one of the first decision
+ * cannot be unchecked: it is removed with the action. The optional reason of the action is edited under the menu (the one of the first decision
  * accepting the OSM address when no action of the menu is saved), the one of each report under its checkbox (with the most
  * frequent ones suggested), and saved with its button. The reason of an action is not kept for the action replacing
  * it.
@@ -241,11 +241,17 @@ const AddressDecisionMenu = ({
             })
             .catch((e: Error) => onError(e.message));
 
+    // The report to the RQA of a kept address is removed with the kept action, cancelled or replaced
+    const unreported = saved?.action === 'keep' && { report: false, report_reason: null };
     const select = (action: AddressAction | '') => {
         if (action === '') {
             // The action is cancelled alone: a report or an OSM address accepted as it is, known or not by this
             // menu (the saved decision of another menu of the address), is kept
-            return change('addresses.undoAction', address, changed({ action: null, reason: null }));
+            return change(
+                'addresses.undoAction',
+                address,
+                changed({ action: null, reason: null, ...unreported })
+            );
         }
         // The reason of the previous action is not the one of this action
         const reason = '';
@@ -256,7 +262,12 @@ const AddressDecisionMenu = ({
             'addresses.decide',
             { ...address, ...acceptedId(action), action, reason },
             // A kept address is reported to the RQA
-            changed({ action, reason: null, ...(action === 'keep' && { report: true }) }),
+            changed({
+                action,
+                reason: null,
+                ...unreported,
+                ...(action === 'keep' && { report: true }),
+            }),
             units.map((unit) => ({ ...unit, action, reason }))
         );
     };

@@ -5,8 +5,8 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test kept_addresses_integration_tests
 
 use backend::db::combined::address_decisions::{
-    decide_address, delete_address_decision, get_pr_address_decisions, AddressAction,
-    DecidedAddress, PrAddressKey,
+    decide_address, delete_address_decision, get_pr_address_decisions, undo_address_action,
+    AddressAction, DecidedAddress, PrAddressKey,
 };
 use backend::db::property_registry::connection::get_full_property_registry_table;
 use backend::db::rqa::reports::get_reports_geojson;
@@ -77,6 +77,42 @@ async fn test_keep_reported() {
         features[0]["geometry"]["coordinates"],
         serde_json::json!([-61.5, 47.5])
     );
+
+    // An address no longer kept is no longer reported: its action cancelled, or replaced by another one
+    for replacing in [
+        None,
+        Some(AddressAction::Postpone),
+        Some(AddressAction::Ignore),
+    ] {
+        for action in [AddressAction::Keep, AddressAction::Report] {
+            decide_address(&address(), action, Some("Dans la DGEQ"), None, None)
+                .await
+                .unwrap();
+        }
+        match replacing {
+            Some(action) => decide_address(&address(), action, None, None, None)
+                .await
+                .unwrap(),
+            None => undo_address_action(&address()).await.unwrap(),
+        }
+        let decisions = get_pr_address_decisions(MUNICIPALITY_CODE).await.unwrap();
+        let reported: Vec<_> = decisions
+            .values()
+            .map(|decision| (decision.report, decision.report_reason.as_deref()))
+            .collect();
+        // Only the postponed address still has a decision
+        let expected = match replacing {
+            Some(AddressAction::Postpone) => vec![(false, None)],
+            _ => vec![],
+        };
+        assert_eq!(reported, expected, "{replacing:?}");
+        let reports = get_reports_geojson(MUNICIPALITY_CODE).await.unwrap();
+        assert_eq!(
+            reports["features"].as_array().unwrap().len(),
+            0,
+            "{replacing:?}"
+        );
+    }
 
     cleanup(&pool).await;
 }

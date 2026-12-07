@@ -157,7 +157,7 @@ impl DecidedAddress {
 /// (the reason of an action saved again without one is kept); a report (to the RQA or the MAMH), the accepted point
 /// of an OSM address (see `AddressAction::AcceptOsmButUpdatePr`) or an OSM address accepted as it is (with its
 /// version, see `AddressAction::ForceOsm`) is added to the previous action, and a kept address is reported to the
-/// RQA. The reason given with one of them is its own, kept apart from the one of the action. The version of the source address is
+/// RQA, until another action replaces the kept one. The reason given with one of them is its own, kept apart from the one of the action. The version of the source address is
 /// saved with the action (see `decision_versions`). A property registry address can only be ignored, postponed,
 /// reported (to the RQA or the MAMH), kept, accepted out of sequence or have its OSM or RQA address accepted.
 /// An ignored address is saved apart, for every source (see `ignore_address`); any other action than a report or
@@ -260,12 +260,15 @@ pub async fn decide_address(
                 ELSE EXCLUDED.accepted_rqa_id END,
             source_version = CASE WHEN EXCLUDED.action IS NULL THEN t.source_version
                 ELSE EXCLUDED.source_version END,
-            report = t.report OR EXCLUDED.report, report_mamh = t.report_mamh OR EXCLUDED.report_mamh,
+            report = CASE WHEN t.action = 'keep' AND EXCLUDED.action <> 'keep' THEN EXCLUDED.report
+                ELSE t.report OR EXCLUDED.report END,
+            report_mamh = t.report_mamh OR EXCLUDED.report_mamh,
             reason = CASE WHEN EXCLUDED.action IS NULL THEN t.reason
                 WHEN EXCLUDED.action IS DISTINCT FROM t.action THEN EXCLUDED.reason
                 ELSE COALESCE(EXCLUDED.reason, t.reason) END,
             forced_osm_reason = COALESCE(EXCLUDED.forced_osm_reason, t.forced_osm_reason),
-            report_reason = COALESCE(EXCLUDED.report_reason, t.report_reason),
+            report_reason = CASE WHEN t.action = 'keep' AND EXCLUDED.action <> 'keep' THEN EXCLUDED.report_reason
+                ELSE COALESCE(EXCLUDED.report_reason, t.report_reason) END,
             report_mamh_reason = COALESCE(EXCLUDED.report_mamh_reason, t.report_mamh_reason),
             forced_osm_id = COALESCE(EXCLUDED.forced_osm_id, t.forced_osm_id),
             forced_osm_version = CASE WHEN EXCLUDED.forced_osm_id IS NULL THEN t.forced_osm_version
@@ -446,11 +449,16 @@ pub async fn delete_address_decision(address: &DecidedAddress) -> Result<()> {
 
 /// Remove the action of the decision on a source address, with its reason, replaced by another one saved apart
 /// (see `ignore_address`): its reports, its moved point and its accepted OSM address (its point, or as it is) are
-/// kept, a decision without them is deleted
+/// kept, a decision without them is deleted. The report to the RQA of a kept address (see `AddressAction::Keep`)
+/// is removed with its reason: the address is reported because it is kept.
 pub(in crate::db::combined) async fn clear_address_action(address: &DecidedAddress) -> Result<()> {
     let (source, id, civic, name) = address.key();
     let table = get_full_combined_address_decisions_table();
     for sql in [
+        format!(
+            "UPDATE {table} SET report = false, report_reason = NULL \
+             WHERE {DECIDED_ADDRESS_SQL} AND action = 'keep'"
+        ),
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
              AND NOT report AND NOT report_mamh AND moved_geog IS NULL AND forced_osm_id IS NULL \
@@ -529,7 +537,7 @@ pub async fn unaccept_osm_address(address: &DecidedAddress) -> Result<()> {
 }
 
 /// Cancel the action of the decision on a source address, ignored or not: its reports, its moved point and its
-/// accepted OSM address are kept (see `clear_address_action`)
+/// accepted OSM address are kept, except the report to the RQA of a kept address (see `clear_address_action`)
 pub async fn undo_address_action(address: &DecidedAddress) -> Result<()> {
     clear_address_action(address).await?;
     unignore_address(address).await
