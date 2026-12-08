@@ -5,7 +5,8 @@
 //! - **Spelling**: same matching key (see `pr_match_key`), when only one street matches: the hyphens
 //!   replaced by spaces (e.g. `Chemin de LA-GRAVEL-POINT` for `Chemin de la Gravel Point`) and the
 //!   number of a numbered street before its generic (e.g. `AVENUE 13e` for `13e Avenue`, never for
-//!   `13e Rue`).
+//!   `13e Rue`), a number without suffix after a generic being compared the same way (`Rang 2` for
+//!   `2e Rang`).
 //! - **Nearby similar name**: among the RQRR and OSM streets within `NEARBY_DISTANCE_METERS` of its
 //!   units, only one has the same generic and a specific similar to at least
 //!   `MIN_SPECIFIC_SIMILARITY` percent, without hyphens and determinants (e.g. `Chemin PATTON` for
@@ -40,11 +41,19 @@ fn without_hyphens(normalized: &str) -> String {
 /// Key comparing a property registry name with the other sources, e.g. `13 avenue nord` for
 /// `AVENUE 13e NORD` and `13e Avenue Nord`: the number, generic, orientation and discriminator of a
 /// numbered street without specific, whatever their order, otherwise the normalized name without
-/// hyphens. The normalized names are unchanged.
+/// hyphens. A specific of digits only after a generic is the number of a numbered street too (`Rang 2`
+/// for `2e Rang`). The normalized names are unchanged.
 pub(crate) fn pr_match_key(street: &ParsedStreet) -> String {
-    match (street.number, &street.specific_normalized) {
-        (Some(number), None) => [
-            Some(number.to_string()),
+    let number = match (street.number, &street.specific_normalized) {
+        (Some(number), None) => Some(number.to_string()),
+        (None, Some(specific)) if street.generic_normalized.is_some() => {
+            Some(specific.clone()).filter(|specific| specific.chars().all(|c| c.is_ascii_digit()))
+        }
+        _ => None,
+    };
+    match number {
+        Some(number) => [
+            Some(number),
             street.generic_normalized.clone(),
             street.orientation_normalized.clone(),
             street.discriminator_normalized.clone(),
@@ -220,7 +229,7 @@ mod tests {
             &'a [&'a str],
             &'a [(&'a str, &'a str)],
         );
-        let cases: [Case; 10] = [
+        let cases: [Case; 14] = [
             (
                 "hyphens instead of spaces",
                 &["Chemin de la Gravel Point"],
@@ -266,6 +275,30 @@ mod tests {
                 &[("avenue 13e", "13e avenue"), ("rue 13e", "13e rue")],
             ),
             ("other number", &["14e Avenue"], &["AVENUE 13e"], &[]),
+            (
+                "number without suffix after the generic",
+                &["2e Rang"],
+                &["Rang 2"],
+                &[("rang 2", "2e rang")],
+            ),
+            (
+                "number without suffix, kept when in another source",
+                &["2e Rang", "Rang 2"],
+                &["Rang 2"],
+                &[],
+            ),
+            (
+                "first with the suffix of the other numbers, after the generic",
+                &["1re Rue"],
+                &["Rue 1E"],
+                &[("rue 1e", "1re rue")],
+            ),
+            (
+                "first with the suffix of the other numbers, before the generic",
+                &["1re Rue"],
+                &["1E RUE"],
+                &[("1e rue", "1re rue")],
+            ),
         ];
         let by_name = |names: &[&str]| -> HashMap<String, ParsedStreet> {
             names

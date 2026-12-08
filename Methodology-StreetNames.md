@@ -299,8 +299,8 @@ for the street of the other sources that it matches, when only one street matche
 
 - same homogenized name once the hyphens are replaced by spaces (e.g. `Chemin de LA-GRAVEL-POINT` for
   `Chemin de la Gravel Point`), and the number of a numbered street put before its generic (e.g.
-  `AVENUE 13e` for `13e Avenue`, never for `13e Rue`; a number without suffix such as `Avenue 17` is a
-  specific, as `Route 132`). Both orders of the same name in the Rôle foncier count for the same street;
+  `AVENUE 13e` for `13e Avenue`, never for `13e Rue`). A number without suffix after a generic stays a
+  specific in its name, as `Route 132`, but is compared the same way (`Rang 2` for `2e Rang`). Both orders of the same name in the Rôle foncier count for the same street;
 - otherwise, a RQRR or OSM street within 100 m of its units, with the same generic and a specific at
   least 80 % similar, without hyphens and determinants (e.g. `Chemin PATTON` for `Chemin des Patton`).
 
