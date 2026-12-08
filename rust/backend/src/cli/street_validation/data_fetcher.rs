@@ -35,6 +35,11 @@ async fn fetch_osm_streets_and_places(municipality_code: i32) -> anyhow::Result<
 }
 
 /// Fetches all street names from all available data sources for a given municipality
+///
+/// # Errors
+///
+/// When a source cannot be read: without its streets, every street of the other sources would be seen as
+/// absent from it
 pub async fn fetch_all_streets_from_sources(
     municipality_code: i32,
 ) -> Result<(AllStreetsByDataSource, AllParsedStreetsByDataSource)> {
@@ -55,7 +60,7 @@ pub async fn fetch_all_streets_from_sources(
 
     add_source_streets(
         "Quebec Odonyms",
-        fetch_odonym_streets(municipality_code).await,
+        fetch_odonym_streets(municipality_code).await?,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.quebec_odonyms,
@@ -63,7 +68,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "OpenStreetMap",
-        fetch_osm_streets_and_places(municipality_code).await,
+        fetch_osm_streets_and_places(municipality_code).await?,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.openstreetmap,
@@ -71,7 +76,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "Statistics Canada ODA",
-        fetch_stat_can_oda_streets(municipality_code, false).await,
+        fetch_stat_can_oda_streets(municipality_code, false).await?,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.stat_can_oda,
@@ -79,7 +84,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "DGEQ",
-        fetch_dgeq_streets(municipality_code).await,
+        fetch_dgeq_streets(municipality_code).await?,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.dgeq,
@@ -87,7 +92,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "RQA",
-        fetch_rqa_streets(municipality_code, false, None).await,
+        fetch_rqa_streets(municipality_code, false, None).await?,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.rqa,
@@ -95,7 +100,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "RQRR",
-        fetch_rqrr_streets(municipality_code).await,
+        fetch_rqrr_streets(municipality_code).await?,
         |location| &location.name,
         municipality_code,
         &mut all_streets.rqrr,
@@ -103,7 +108,7 @@ pub async fn fetch_all_streets_from_sources(
     );
     add_source_streets(
         "Property Registry",
-        fetch_property_registry_streets(municipality_code, false, None).await,
+        fetch_property_registry_streets(municipality_code, false, None).await?,
         |street| &street.street_name,
         municipality_code,
         &mut all_streets.property_registry,
@@ -123,30 +128,23 @@ pub async fn fetch_all_streets_from_sources(
 }
 
 /// Parse the streets fetched from a source into `streets` and, when the source has streets, into
-/// `all_parsed_streets_by_data_source` under `source_name`, both keyed by normalized name. Fetch and
-/// parse errors are printed, the streets with an empty normalized name are skipped.
+/// `all_parsed_streets_by_data_source` under `source_name`, both keyed by normalized name. Parse
+/// errors are printed, the streets with an empty normalized name are skipped.
 ///
 /// * `source_name` - Name of the source, key of `all_parsed_streets_by_data_source`
-/// * `fetched` - Streets of the source, or the fetch error
+/// * `source_streets` - Streets of the source
 /// * `name` - Street name of a street of the source
 /// * `municipality_code` - Municipality of the streets, for the parsing
 /// * `streets` - Streets of the source by normalized name
 /// * `all_parsed_streets_by_data_source` - Parsed streets by source, then by normalized name
-fn add_source_streets<T, E: std::fmt::Display>(
+fn add_source_streets<T>(
     source_name: &str,
-    fetched: Result<Vec<T>, E>,
+    source_streets: Vec<T>,
     name: fn(&T) -> &String,
     municipality_code: i32,
     streets: &mut HashMap<String, T>,
     all_parsed_streets_by_data_source: &mut AllParsedStreetsByDataSource,
 ) {
-    let source_streets = match fetched {
-        Ok(source_streets) => source_streets,
-        Err(e) => {
-            eprintln!("Error fetching {}: {}", source_name, e);
-            return;
-        }
-    };
     if source_streets.is_empty() {
         return;
     }

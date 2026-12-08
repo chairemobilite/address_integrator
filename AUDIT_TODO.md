@@ -317,9 +317,10 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 
 ### 4.7 Noms de rue, CLI et imports
 
-- `data_fetcher.rs`, utilisé par la session de l'interface: l'erreur de lecture d'une source est
-  affichée et la source est retirée, donc toutes les rues deviennent « absentes d'une source requise »;
-  deux noms d'une source de même clé s'écrasent.
+- `data_fetcher.rs`, utilisé par la session de l'interface: deux noms d'une source de même clé s'écrasent.
+  Mesuré le 2026-12-08 sur 1023, 1042, 98020, 10043, 54048 et 43027: 10 clés, dans le DGEQ et le rôle
+  foncier seulement, toutes deux graphies de la même rue (« chemin de la Vernière » et « chemin de La
+  Vernière », « rue Saint-Jacques » et « rue St-Jacques »).
 - Imports qui vident avant de valider: `import_rqa` (`TRUNCATE … CASCADE` avant `ogr2ogr`),
   `import_quebec_odonyms`, `import_dgeq`, `import_osm`. `import_quebec_toponyms` est le modèle à suivre.
 - `import_stat_can_oda`: une coordonnée illisible devient 0, donc un point à (0, 0), et un champ vide
