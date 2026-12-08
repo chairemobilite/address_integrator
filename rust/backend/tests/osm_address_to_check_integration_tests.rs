@@ -144,8 +144,8 @@ async fn test_osm_address_to_check_accepted_by_hand() {
             get_full_pr_addresses_table()
         ),
         format!(
-            "INSERT INTO {} (osm_id, element_type, element_id, housenumber, street, city, municipality_code, geog) \
-             VALUES ('{OSM_ID}', 'node', 987780001, '7A', '{STREET}', 'Test Municipality {MUNICIPALITY_CODE}', {MUNICIPALITY_CODE}, \
+            "INSERT INTO {} (osm_id, element_type, element_id, housenumber, street, postcode, city, municipality_code, geog) \
+             VALUES ('{OSM_ID}', 'node', 987780001, '7A', '{STREET}', 'G4T 1A1', 'Test Municipality {MUNICIPALITY_CODE}', {MUNICIPALITY_CODE}, \
              ST_Point({}, {}, 4326)::geography)",
             get_full_osm_addresses_table(),
             OSM_POINT.0,

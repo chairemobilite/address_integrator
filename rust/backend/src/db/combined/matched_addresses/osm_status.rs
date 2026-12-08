@@ -227,7 +227,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance: false,
             unit: None,
-            postcode: None,
+            postcode: Some("G4T 1A1".to_string()),
             city: Some("Fatima".to_string()),
             lon: POINT.0,
             lat: POINT.1 + metres / METRES_PER_DEGREE,

@@ -36,9 +36,10 @@ pub(super) const UNMOVED_OSM_WARNING_DISTANCE_M: f64 = 50.0;
 /// (e.g. a route through several former municipalities), not this address on the wrong section
 pub(super) const MAX_OTHER_SECTION_DISTANCE_M: f64 = 200.0;
 /// Whether the `addr:postcode` of the OSM addresses is checked (missing, or another postal code than the RQA ones).
-/// TODO: check it once Canada Post confirms that the RQA postal codes can go in OSM (see also `COPY_POSTCODES` in
-/// the frontend `osmNodesToAdd.ts`).
-pub(super) const CHECK_POSTCODES: bool = false;
+/// The RQA postal codes can go in OSM: the MRNF acquired them from Canada Post with the right to redistribute
+/// them, which Canada Post confirmed on the OSM forum, for Quebec only (see also `COPY_POSTCODES` in the frontend
+/// `osmNodesToAdd.ts`).
+pub(super) const CHECK_POSTCODES: bool = true;
 /// Largest edit distance between an `addr:city` and an accepted city name, compared without case, accents,
 /// spaces and punctuation, for a typo of this name (e.g. `Cap-aux-Meiles`); farther, it is another city
 const MAX_CITY_TYPO_DISTANCE: usize = 2;

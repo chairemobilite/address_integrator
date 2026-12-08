@@ -46,9 +46,9 @@ export const unitListElements = (units: string[], withoutUnit: boolean): string[
 const NODE_SPACING_M = 1;
 
 /** Whether the copies for iD include `addr:postcode`; without it, the postal codes neither are copied nor leave
- * addresses out. TODO: copy them once Canada Post confirms that the RQA postal codes can go in OSM (see also
- * `CHECK_POSTCODES` in matched_addresses/osm.rs). */
-export const COPY_POSTCODES = false;
+ * addresses out. The RQA postal codes can go in OSM, for Quebec only (see `CHECK_POSTCODES` in
+ * matched_addresses/osm.rs). */
+export const COPY_POSTCODES = true;
 
 /** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous, it is on
  * several points (property registry units with the same address farther than `MAX_SAME_POINT_M`), or the list of
