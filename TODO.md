@@ -78,6 +78,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Flag civic number 0 (367 RQA addresses)
 - [ ] Add by hand a unit to an existing civic number, or a new address, as an « Ajoutée » source keyed like the others so a later RQA, DGEQ or property registry import finds it
 - [ ] Combine the RQA units of a property registry unit range (38, letters 1 to 3, still not combined)
+- [ ] Validate again a kept address (`keep`) which is no longer shown as kept on the map: combined with a RQA address since, or without feature of its own (a unit at the point and address of another one). It stays reported to the RQA as missing and is not listed among the addresses to validate (`kept_addresses_features`, `is_to_validate`)
 - [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses/pr.rs` if longer unit ranges exist
 - [ ] Accept an address without street: several houses on islands have the name of the island instead of a street (e.g. L'Île-d'Anticosti, 98020). Handle them apart from the combined streets, with a combined place (`addr:place` in OSM) instead of a combined street, so that the address is compared with OSM and exported without a complete street
 

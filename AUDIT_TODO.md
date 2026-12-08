@@ -221,7 +221,8 @@ la validation des adresses, carte et coquille de l'interface, appariement des ad
 couche `db`, CLI et `shared`, migrations, scripts et docs), puis relecture du code derrière chaque
 constat. Sans mention, un constat est confirmé par lecture du code seulement; « reproduit » veut dire
 exécuté; « à vérifier » veut dire non relu une seconde fois, ou dépendant des données. Aucune requête
-n'a été lancée sur la base: les fréquences réelles restent à mesurer.
+n'a été lancée sur la base, sauf pour la section 8.5: les fréquences réelles des autres sections restent
+à mesurer.
 
 Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint passent.
 
@@ -289,24 +290,37 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.5 Appariement des adresses
 
+Fréquences mesurées le 2026-12-08, sur les trois municipalités validées (1023, 1042, 98020) et, pour les
+constats sur le rôle foncier, sur trois villes sans décision (10043, 54048, 43027): 93 610 adresses du rôle
+foncier et 7 975 entités de la carte. Un seul constat avait des cas.
+
+- `kept_addresses_features` (`db/rqa/reports.rs`) exporte toute décision `keep` signalée comme
+  `adresse_manquante`, par une jointure aux unités du rôle foncier seulement, sans relire l'appariement. Une
+  adresse gardée l'est parce que le RQA n'a pas son numéro civique, ou l'a pour une autre unité
+  (`Unmatched::RqaOfOtherUnit`): une adresse RQA au même numéro ne suffit donc pas à dire que la décision est
+  périmée. Deux cas sur 16 décisions, retirés de la base: une adresse depuis combinée à une adresse RQA, et
+  une unité au même point et à la même adresse qu'une autre, donc sans entité sur la carte. Aucun des deux
+  n'entrait dans la liste des adresses à valider (`is_to_validate`).
 - Une adresse ignorée dont une source a changé, et qui serait combinée, sort comme combinée, sans
-  `a_revalider` ni sa raison (`mod.rs`), contrairement à la méthodologie.
+  `a_revalider` ni sa raison (`mod.rs`), contrairement à la méthodologie. Aucun cas: aucune adresse ignorée
+  n'a de source modifiée, à mesurer de nouveau après l'import d'une source.
 - `seen` garde une seule ligne du rôle foncier par numéro civique, dans un ordre non défini: les unités
-  lettrées des autres lignes sont perdues (`mod.rs`, `missing_rqa_units.rs`). À vérifier en base.
+  lettrées des autres lignes seraient perdues (`mod.rs`, `missing_rqa_units.rs`). Aucune unité perdue: six
+  clés en double dans 54048, avec les mêmes unités.
 - Les adresses RQA avec suffixe et les unités horizontales sont émises une fois par unité du rôle
-  foncier combinée au numéro civique, sans dédoublonnage.
+  foncier combinée au numéro civique, sans dédoublonnage. Aucune entité identique sur la carte.
 - `get_missing_units_features` ignore les sections retournées par `pr_keys`: l'export peut placer une
-  unité manquante sur une autre section que la carte.
+  unité manquante sur une autre section que la carte. Deux unités exportées, aucune sur une rue en sections.
 - Les décisions sont indexées par (unité, numéro, rue): une décision sur 226A vaut pour 226B à 226D.
+  24 clés ont plusieurs suffixes (8 dans les municipalités validées), aucune n'a de décision.
 - `CivicRange::civics()` avance de 2: une plage de parité mixte perd sa fin (10 dans « 7 à 10 »), sans
-  avertissement.
-- `kept_addresses_features` (`db/rqa/reports.rs`) exporte toute décision `keep` signalée sans revérifier
-  que le RQA n'a toujours pas l'adresse.
+  avertissement. 12 plages de parité mixte sur 9 880, dont aucune n'est développée en numéros civiques.
 - Performances: les empreintes de toutes les adresses ignorées sont recalculées à chaque requête de la
   carte, et `get_pr_names_by_key` tourne jusqu'à trois fois par municipalité.
 - À vérifier: deux graphies RQA de même clé (`names_by_key`); `units_of_other_unit` avec deux unités
   lettrées au même numéro; `MIN_NEIGHBOURS` compte des lignes plutôt que des numéros civiques; un
-  `addr:housenumber` de 10 chiffres ou plus fait échouer `get_related_addresses`.
+  `addr:housenumber` de 10 chiffres ou plus fait échouer `get_related_addresses` (aucun parmi les 56 395
+  adresses OSM importées).
 
 ### 8.6 Couche `db`
 
@@ -403,7 +417,8 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 8.12 Non couvert
 
-- Aucune requête sur la base: les constats « à vérifier » et toutes les fréquences.
+- Aucune requête sur la base, sauf pour la section 8.5: les constats « à vérifier » et les fréquences des
+  autres sections.
 - Rien n'a été essayé dans le navigateur: les scénarios de l'interface sont déduits du code.
 - Pas relus: les menus des validateurs en terminal (`cli/street_validation/actions`, `input`,
   `export`), la plupart de `shared/src/types`, les corps des tests, la comparaison colonne par colonne
