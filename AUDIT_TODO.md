@@ -1,32 +1,10 @@
-# Audit complet du repo — juillet 2026
+# Audits du repo
 
-Mise à jour novembre 2026 : points vérifiés contre le code ; les points faits ou obsolètes sont retirés.
-
-Audit réalisé sur l'ensemble du repo (`rust/`, `backend/`, `frontend/`, migrations, docs) suite à
-la décision de retirer **Adresses Québec (AQ / GéoBâti)** au profit du nouveau
-**[Référentiel québécois des adresses (RQA)](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses)**
-(MRNF, mise à jour mensuelle, CSV/GPKG, licence CC-BY 4.0, service web prévu été 2026).
-
-Méthode: `cargo check` + `cargo clippy --workspace --all-targets`, `yarn lint:check`, lecture
-intégrale de `import_osm.rs` (3009 lignes) et des CLIs d'import, inventaire grep exhaustif des
-références AQ, revue de `combined/queries.rs`, des migrations TS, du frontend et des docs.
+Constats ouverts des audits du code, par audit: les constats corrigés ou périmés sont retirés. Les mesures
+sans tâche sont dans [`STATS_2026.md`](STATS_2026.md).
 
 **Convention de travail (voir règles Chaire Mobilité)**: chaque section ci-dessous devrait être une
 PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire dans une seule PR.
-
----
-
-## 4. Plan de migration Adresses Québec (AQ) → RQA
-
-### 4.3 Opportunité: chevauchement avec Property Registry (rôle foncier)
-
-Le RQA introduit `code_utilisation` et `matricule_unite_evaluation`, qui recoupent directement les
-données déjà importées depuis le **rôle foncier** (`property_registry`, qui a son propre
-`code_utilisation` et matricule/`id_provinc`). À évaluer: est-ce que RQA peut _remplacer_ certains
-usages actuels du matching avec `property_registry_matcher.rs`, ou juste enrichir/valider en
-croisé?
-
-Résultats de l'étude du lien entre le matricule du RQA et le rôle foncier: [`STATS_2026.md`](STATS_2026.md).
 
 ---
 
@@ -41,9 +19,6 @@ présents à plusieurs endroits. Un commit par point, pour pouvoir en refuser un
 
 Pour vérifier de nouveau: chercher chaque `pub fn` nommée nulle part ailleurs que dans sa
 définition, puis `cargo clippy` pour les fonctions privées devenues mortes en cascade.
-
-TODO gardé volontairement: les coordonnées d'OSM et du rôle foncier pour les liens de recherche
-quand le RQA n'en a pas (`display_street`, `street_validation/utils/display.rs`).
 
 À retirer ou à lire: les liens des adresses OSM aux sections des rues scindées (`LinkSource::Osm`,
 `source_links.rs`) sont enregistrés par `link_sources`, mais lus nulle part. Ils désignent en plus
@@ -384,7 +359,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
 - Rust: les 11 constantes `ACTION_*` et `DATA_SOURCE_ABBREVIATIONS` (`street_validation/models.rs`),
-  `utils/data_aggregation.rs` (vide), `CANADA_POST_STREET_GENERIC_EXPANSIONS`,
+  `CANADA_POST_STREET_GENERIC_EXPANSIONS`,
   `RetrieveAddressResponse`, `format_municipality_code`, et dans `db/dgeq/queries.rs`
   `search_municipalities` et `get_municipality_by_code`.
 - Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et

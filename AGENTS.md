@@ -12,7 +12,7 @@ rules are in [`.cursor/rules/project-rule.mdc`](.cursor/rules/project-rule.mdc);
 | `rust/backend/src/api`            | Socket.IO handlers of the web UI (`router()` in `api/mod.rs`), one file per namespace  |
 | `rust/backend/src/db`             | sqlx queries, one folder per source; `combined/` holds the cross-source logic          |
 | `rust/backend/src/cli`, `src/bin` | Import tools, street validation of the UI, `parse-street`, `api-server`                |
-| `rust/backend/src/utils`          | `parse_street`, municipality codes, Canada Post client, property registry matcher      |
+| `rust/backend/src/utils`          | `parse_street`, municipality codes, Canada Post client                                 |
 | `rust/backend/src/mappers`        | CSV and DB conversions (Quebec odonyms, ODA)                                           |
 | `rust/backend/tests`              | Integration tests (database)                                                           |
 | `backend/src/db/<source>`         | Knex migrations (`migrations/YYYY_NNN_*.ts`), `knexfile.ts`, setup and import scripts  |
@@ -63,7 +63,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 
 ## Cleanup candidates
 
-[`AUDIT_TODO.md`](AUDIT_TODO.md) sections 5 to 7 list the open cleanups (dead code, duplicates, indexes,
+[`AUDIT_TODO.md`](AUDIT_TODO.md) sections 5 to 8 list the open cleanups (dead code, duplicates, indexes,
 slow queries, long functions). [`STATS_2026.md`](STATS_2026.md) keeps the measures without a task, e.g. the
 study of the RQA matricule to property registry link. `cargo clippy --workspace --all-targets --all-features` has no
 warning: keep it that way.
