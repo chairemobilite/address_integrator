@@ -10,6 +10,7 @@ use crate::db::combined::connection::{
     get_full_combined_streets_table, get_full_dgeq_addresses_view,
 };
 use crate::db::combined::source_links::{get_doubtful_links, LinkSource};
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
@@ -147,8 +148,9 @@ pub async fn get_related_addresses(
                  {suffix} AS civic_suffix, \
                  NULLIF(CONCAT_WS(' ', type_unite, {unit}), '') AS unit, code_postal AS postal_code, \
                  odonyme_recompose_normal AS street_name, {distance} AS distance_m \
-                 FROM {table} a WHERE municipality_code = $1 AND date_fin IS NULL \
+                 FROM {table} a WHERE municipality_code = $1 AND NOT {ended} \
                  AND numero_municipal IN {civic_numbers}",
+                ended = is_ended_sql("date_fin"),
                 suffix = shown_suffix_sql("a"),
                 unit = unit_sql("a"),
                 distance = distance("a.geog"),

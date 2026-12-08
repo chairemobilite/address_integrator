@@ -7,6 +7,7 @@ use serde_json::Value;
 use sqlx::Row;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
@@ -55,13 +56,14 @@ pub async fn get_mamh_reports_geojson(municipality_code: i32) -> Result<Value> {
                 d.source_id, d.civic_number, d.source_street_name, d.municipality_code, d.action, d.reason,
                 d.report_mamh_reason, COALESCE(d.moved_geog, r.geog)
             FROM {decisions} d
-            LEFT JOIN {rqa} r ON r.identifiant_unique_adresse = d.source_id AND r.date_fin IS NULL
+            LEFT JOIN {rqa} r ON r.identifiant_unique_adresse = d.source_id AND NOT {ended}
             WHERE d.source = 'rqa' AND d.report_mamh AND d.municipality_code = $1
         ) s
         "#,
         decisions = get_full_combined_address_decisions_table(),
         units = get_full_property_registry_table(),
         rqa = get_full_rqa_table(),
+        ended = is_ended_sql("r.date_fin"),
     ))
     .bind(municipality_code)
     .bind(REPORTS_NAME)

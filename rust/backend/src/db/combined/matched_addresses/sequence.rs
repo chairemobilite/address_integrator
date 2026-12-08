@@ -6,6 +6,7 @@
 //! having this civic number around it (the suggested street).
 
 use super::*;
+use crate::db::end_dates::is_ended_sql;
 
 /// Radius, in metres, of the RQA addresses around the point of a unit compared to its civic number: a few lots on
 /// each side in a city, where the civic numbers follow each other, while the RQA point of the address itself is within
@@ -80,7 +81,8 @@ pub(super) async fn rqa_neighbours(
         "SELECT p.index, {name}, a.numero_municipal \
          FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, index) \
          JOIN {table} a ON ST_DWithin(a.geog, ST_Point(p.lon, p.lat, 4326)::geography, $4) {section} \
-         WHERE a.municipality_code = $1 AND a.date_fin IS NULL AND a.odonyme_recompose_normal IS NOT NULL",
+         WHERE a.municipality_code = $1 AND NOT {ended} AND a.odonyme_recompose_normal IS NOT NULL",
+        ended = is_ended_sql("a.date_fin"),
         name = rqa_section_name_sql("a"),
         table = get_full_rqa_table(),
         section = rqa_section_join_sql("a", "$1")

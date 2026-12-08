@@ -1,6 +1,7 @@
 //! Property registry addresses of the map, with their street keys
 
 use super::*;
+use crate::db::end_dates::is_ended_sql;
 
 /// Civic letter of the last civic number of a civic number range
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,9 +339,10 @@ pub(in crate::db::combined) async fn pr_addresses(
                          WHERE p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography \
                          AND a.address_civic_number_start IS NOT NULL AND a.code_int IS NOT NULL \
                          UNION SELECT municipality_code, numero_municipal FROM {} \
-                         WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography AND date_fin IS NULL \
+                         WHERE geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography AND NOT {} \
                          AND municipality_code IS NOT NULL AND numero_municipal IS NOT NULL",
-                        get_full_rqa_table()
+                        get_full_rqa_table(),
+                        is_ended_sql("date_fin")
                     )),
                     |query, value| query.bind(value),
                 )

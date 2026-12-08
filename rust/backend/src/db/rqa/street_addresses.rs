@@ -6,6 +6,7 @@ use sqlx::Row;
 use std::collections::HashSet;
 
 use crate::db::combined::connection::get_full_combined_streets_table;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::rqa::connection::get_full_addresses_table;
 use crate::db::rqa::corrected_units::{civic_with_suffix_sql, unit_sql};
@@ -33,8 +34,9 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
         let rqa_names = sqlx::query(&format!(
             "SELECT DISTINCT odonyme_recompose_normal, \
              COALESCE(REPLACE(odonyme_recompose_normal, ' (' || discriminant_odonyme || ')', ''), \
-             odonyme_recompose_normal) FROM {} WHERE municipality_code = $1 AND date_fin IS NULL",
-            get_full_addresses_table()
+             odonyme_recompose_normal) FROM {} WHERE municipality_code = $1 AND NOT {}",
+            get_full_addresses_table(),
+            is_ended_sql("date_fin")
         ))
         .bind(code)
         .fetch_all(&pool)
@@ -82,13 +84,14 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
         FROM {rqa} a
         JOIN unnest($1::int[], $2::text[], $3::text[]) AS s(code, name, section)
             ON a.municipality_code = s.code AND a.odonyme_recompose_normal = s.name
-        WHERE a.date_fin IS NULL AND a.geog IS NOT NULL AND (s.section IS NULL OR EXISTS (
+        WHERE NOT {ended} AND a.geog IS NOT NULL AND (s.section IS NULL OR EXISTS (
             SELECT 1 FROM {combined} c
             WHERE c.municipality_code = s.code AND COALESCE(c.corrected, c.rqrr_name) = s.section
                 AND a.identifiant_reseau_routier = ANY(c.rqrr_segment_ids)
         ))
         "#,
         rqa = get_full_addresses_table(),
+        ended = is_ended_sql("a.date_fin"),
         civic = civic_with_suffix_sql("a"),
         unit = unit_sql("a"),
         combined = get_full_combined_streets_table()

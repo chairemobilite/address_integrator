@@ -13,6 +13,7 @@
 //!
 //! * OSM address: a fingerprint of the rows of its OSM element (see `osm_version_sql`)
 
+use crate::db::end_dates::is_ended_sql;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
@@ -24,8 +25,9 @@ use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 fn rqa_version_sql(id: &str) -> String {
     format!(
         "(SELECT COALESCE(extract(epoch FROM r.date_modification)::bigint, 0)::text FROM {} r \
-         WHERE r.identifiant_unique_adresse = {id} AND r.date_fin IS NULL)",
-        get_full_rqa_table()
+         WHERE r.identifiant_unique_adresse = {id} AND NOT {})",
+        get_full_rqa_table(),
+        is_ended_sql("r.date_fin")
     )
 }
 

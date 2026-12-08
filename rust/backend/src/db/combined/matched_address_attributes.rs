@@ -22,6 +22,7 @@ use crate::db::combined::split_streets::{
     rqa_section_join_sql, rqa_section_name_sql, section_name_sql,
 };
 use crate::db::dgeq::connection::get_full_addresses_table as get_full_dgeq_addresses_table;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::{
@@ -113,8 +114,9 @@ pub async fn get_matched_address_attributes(
     // Matricules of the current RQA addresses with the civic number on the street
     let rqa_matricules = format!(
         "SELECT r.matricule_unite_evaluation FROM {table} r {section} WHERE {name} = $4 \
-         AND r.municipality_code = $3 AND r.numero_municipal = $2 AND r.date_fin IS NULL",
+         AND r.municipality_code = $3 AND r.numero_municipal = $2 AND NOT {ended}",
         table = get_full_rqa_table(),
+        ended = is_ended_sql("r.date_fin"),
         section = rqa_section_join_sql("r", "$3"),
         name = rqa_section_name_sql("r"),
     );
@@ -189,7 +191,7 @@ pub async fn get_matched_address_attributes(
                      d.report_reason AS raison_signalement FROM {table} r \
                      LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse \
                      {section} WHERE {name} = $4) t \
-                     WHERE municipality_code = $3 AND numero_municipal = $2 AND date_fin IS NULL \
+                     WHERE municipality_code = $3 AND numero_municipal = $2 AND NOT {ended} \
                      AND NOT EXISTS (SELECT 1 FROM {pr_addresses} o WHERE o.code_int = $3 \
                          AND o.id_provinc <> $1 \
                          AND right(o.id_provinc, {MATRICULE_LENGTH}) = t.matricule_unite_evaluation \
@@ -201,6 +203,7 @@ pub async fn get_matched_address_attributes(
                     unit = unit_sql("r"),
                     suffix = shown_suffix_sql("r"),
                     invalid = invalid_suffix_sql("r"),
+                    ended = is_ended_sql("date_fin"),
                     table = get_full_rqa_table(),
                     decisions = get_full_combined_address_decisions_table(),
                     revalidate = revalidate_sql("d"),

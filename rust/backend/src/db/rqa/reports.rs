@@ -10,6 +10,7 @@ use sqlx::Row;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::missing_rqa_units::get_missing_units_features;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
 use crate::db::rqa::connection::get_full_addresses_table;
@@ -48,10 +49,11 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
         ) ORDER BY odonyme_recompose_normal, numero_municipal, numero_municipal_suffixe), '[]'))::text
         FROM {rqa} a
         JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse AND d.report
-        WHERE a.municipality_code = $1 AND date_fin IS NULL AND numero_municipal_suffixe IS NOT NULL
+        WHERE a.municipality_code = $1 AND NOT {ended} AND numero_municipal_suffixe IS NOT NULL
             AND ({shown} IS NULL OR {invalid})
         "#,
         rqa = get_full_addresses_table(),
+        ended = is_ended_sql("date_fin"),
         decisions = get_full_combined_address_decisions_table(),
         unit = unit_sql("a"),
         suffix = civic_suffix_sql("a"),
@@ -97,10 +99,11 @@ async fn reported_addresses_features(municipality_code: i32) -> Result<Vec<Value
         ) ORDER BY odonyme_recompose_normal, numero_municipal, numero_municipal_suffixe, numero_unite), '[]')::text
         FROM {rqa} a
         JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse AND d.report
-        WHERE a.municipality_code = $1 AND date_fin IS NULL
+        WHERE a.municipality_code = $1 AND NOT {ended}
             AND NOT COALESCE(numero_municipal_suffixe IS NOT NULL AND ({shown} IS NULL OR {invalid}), false)
         "#,
         rqa = get_full_addresses_table(),
+        ended = is_ended_sql("date_fin"),
         decisions = get_full_combined_address_decisions_table(),
         shown = shown_suffix_sql("a"),
         invalid = invalid_suffix_sql("a")

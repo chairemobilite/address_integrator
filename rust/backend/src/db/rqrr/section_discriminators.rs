@@ -55,7 +55,7 @@ pub async fn get_section_discriminators(
             {left} UNION ALL {right}
             UNION ALL
             SELECT 'rqa', discriminant_odonyme, odonyme_recompose_normal, geog FROM {rqa}
-            WHERE municipality_code = $1 AND date_fin IS NULL AND discriminant_odonyme <> ''
+            WHERE municipality_code = $1 AND NOT {ended} AND discriminant_odonyme <> ''
             UNION ALL
             SELECT 'district', name, kind, geog FROM ({districts}) AS districts WHERE municipality_code = $1
         )
@@ -70,6 +70,7 @@ pub async fn get_section_discriminators(
         left = rqrr_side("gauche"),
         right = rqrr_side("droite"),
         rqa = get_full_rqa_table(),
+        ended = is_ended_sql("date_fin"),
         districts = districts_query()
     );
     let rows = sqlx::query(&query)

@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::decision_versions::{osm_version_sql, revalidate_sql, source_version_sql};
 use crate::db::combined::matched_addresses::{ignore_address, unignore_address};
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::get_full_property_registry_table;
@@ -220,8 +221,9 @@ pub async fn decide_address(
         DecidedAddress::Rqa { .. } => {
             format!(
                 "SELECT numero_municipal, odonyme_recompose_normal, municipality_code FROM {} \
-             WHERE identifiant_unique_adresse = $2 AND date_fin IS NULL",
-                get_full_rqa_table()
+             WHERE identifiant_unique_adresse = $2 AND NOT {}",
+                get_full_rqa_table(),
+                is_ended_sql("date_fin")
             )
         }
     };
@@ -311,11 +313,12 @@ pub async fn decide_address(
 async fn delete_outdated_rqa_decisions(id: &str) -> Result<()> {
     sqlx::query(&format!(
         "DELETE FROM {} d USING {} a WHERE d.source = 'rqa' AND d.source_id = $1 \
-         AND a.identifiant_unique_adresse = $1 AND a.date_fin IS NULL \
+         AND a.identifiant_unique_adresse = $1 AND NOT {} \
          AND (d.civic_number, d.source_street_name) \
              IS DISTINCT FROM (a.numero_municipal, a.odonyme_recompose_normal)",
         get_full_combined_address_decisions_table(),
-        get_full_rqa_table()
+        get_full_rqa_table(),
+        is_ended_sql("a.date_fin")
     ))
     .bind(id)
     .execute(&get_shared_pool().await)
@@ -402,12 +405,13 @@ pub async fn move_rqa_address(id: &str, (lon, lat): (f64, f64), accept: bool) ->
          action, moved_geog, source_version) \
          SELECT 'rqa', $1, numero_municipal, odonyme_recompose_normal, municipality_code, $4, \
          ST_Point($2, $3, 4326)::geography, {version} FROM {rqa} \
-         WHERE identifiant_unique_adresse = $1 AND date_fin IS NULL \
+         WHERE identifiant_unique_adresse = $1 AND NOT {ended} \
          ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE \
          SET action = COALESCE(EXCLUDED.action, t.action), moved_geog = EXCLUDED.moved_geog, \
          source_version = EXCLUDED.source_version",
         table = get_full_combined_address_decisions_table(),
         rqa = get_full_rqa_table(),
+        ended = is_ended_sql("date_fin"),
         version = source_version_sql("'rqa'", "$1::text"),
     ))
     .bind(id)

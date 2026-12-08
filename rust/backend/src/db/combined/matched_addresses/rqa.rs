@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::db::combined::address_decisions::ForcedOsm;
+use crate::db::end_dates::is_ended_sql;
 use shared::utils::format_postal_code_with_space;
 
 /// (longitude, latitude) of a RQA address, by street key and civic number: the point of the address without unit, else
@@ -283,7 +284,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
          type_unite = 'Étalement Horizontal' AS horizontal, \
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
          matricule_unite_evaluation AS matricule, NULLIF(code_postal, '') AS postal_code \
-         FROM {table} a {section} WHERE municipality_code = $1 AND date_fin IS NULL \
+         FROM {table} a {section} WHERE municipality_code = $1 AND NOT {ended} \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
          ORDER BY {suffix} IS NOT NULL, {unit} IS NOT NULL, identifiant_unique_adresse",
         name = rqa_section_name_sql("a"),
@@ -292,6 +293,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         suffix = civic_suffix_sql("a"),
         invalid = invalid_suffix_sql("a"),
         decision = decision_sql("a"),
+        ended = is_ended_sql("date_fin"),
         table = get_full_rqa_table(),
         decisions = crate::db::combined::connection::get_full_combined_address_decisions_table(),
         revalidate = crate::db::combined::decision_versions::revalidate_sql("d"),
@@ -540,8 +542,9 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
          a.categorie AS category, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat \
          FROM {table} a \
          LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = a.identifiant_unique_adresse \
-         {section} WHERE a.municipality_code = $1 AND a.date_fin IS NULL {in_bounds} \
+         {section} WHERE a.municipality_code = $1 AND NOT {ended} {in_bounds} \
          AND a.numero_municipal IS NOT NULL AND a.odonyme_recompose_normal IS NOT NULL",
+        ended = is_ended_sql("a.date_fin"),
         name = rqa_section_name_sql("a"),
         section = rqa_section_join_sql("a", "$1"),
         unit = unit_sql("a"),
@@ -603,8 +606,9 @@ pub(super) async fn accepted_rqa_street_keys(
     }
     let rows = sqlx::query(&format!(
         "SELECT a.identifiant_unique_adresse, {name} FROM {table} a {section} \
-         WHERE a.municipality_code = $1 AND a.date_fin IS NULL \
+         WHERE a.municipality_code = $1 AND NOT {ended} \
          AND a.identifiant_unique_adresse IN (SELECT unnest($2::text[]))",
+        ended = is_ended_sql("a.date_fin"),
         name = rqa_section_name_sql("a"),
         section = rqa_section_join_sql("a", "$1"),
         table = get_full_rqa_table(),
@@ -658,9 +662,10 @@ pub(super) async fn set_rqa_candidates(features: &mut [Value]) -> Result<()> {
                  ST_Distance(a.geog, ST_Point(m.lon, m.lat, 4326)::geography) AS distance \
              FROM {table} a {section} \
              WHERE a.municipality_code = m.code::int AND a.numero_municipal = m.civic::int \
-             AND a.date_fin IS NULL AND a.odonyme_recompose_normal IS NOT NULL \
+             AND NOT {ended} AND a.odonyme_recompose_normal IS NOT NULL \
              AND ST_DWithin(a.geog, ST_Point(m.lon, m.lat, 4326)::geography, $5) \
              ORDER BY distance LIMIT 1) r",
+        ended = is_ended_sql("a.date_fin"),
         name = rqa_section_name_sql("a"),
         section = rqa_section_join_sql("a", "m.code::int"),
         table = get_full_rqa_table(),

@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::db::combined::address_decisions::{clear_address_action, DecidedAddress};
 use crate::db::combined::connection::get_full_combined_ignored_addresses_table;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::property_registry::connection::get_full_property_registry_table;
 
 /// Sources with a fingerprint of the addresses of an ignored address: property registry, RQA, DGEQ and OSM
@@ -171,8 +172,9 @@ async fn source_versions(code: i32, addresses: &[(String, i32)]) -> Result<Vec<S
     let mut rqa = RowVersions::new();
     let rqa_rows: Vec<(String, i32, String)> = sqlx::query_as(&format!(
         "SELECT {name}, a.numero_municipal, {RQA_ROW_VERSION_SQL} FROM {table} a {section} \
-         WHERE a.municipality_code = $1 AND a.date_fin IS NULL \
+         WHERE a.municipality_code = $1 AND NOT {ended} \
          AND a.numero_municipal IN (SELECT unnest($2::int[])) AND a.odonyme_recompose_normal IS NOT NULL",
+        ended = is_ended_sql("a.date_fin"),
         name = rqa_section_name_sql("a"),
         section = rqa_section_join_sql("a", "$1"),
         table = get_full_rqa_table(),

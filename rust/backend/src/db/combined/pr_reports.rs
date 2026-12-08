@@ -8,6 +8,7 @@ use sqlx::Row;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::matched_addresses::{MAX_OSM_DISTANCE_M, MIN_WRONG_LOT_DISTANCE_M};
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::get_full_property_registry_table;
@@ -53,7 +54,7 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
         JOIN {units} p ON p.id_provinc = d.source_id
         LEFT JOIN LATERAL (SELECT geog FROM {osm} WHERE osm_id = d.accepted_osm_id LIMIT 1) o ON true
         LEFT JOIN LATERAL (SELECT geog FROM {rqa} WHERE identifiant_unique_adresse = d.accepted_rqa_id
-            AND date_fin IS NULL LIMIT 1) r ON true
+            AND NOT {ended} LIMIT 1) r ON true
         -- The point moved by hand, else the one of the accepted address, and the distance from it within which
         -- the unit is on it
         CROSS JOIN LATERAL (SELECT COALESCE(d.moved_geog, o.geog, r.geog) AS geog,
@@ -68,6 +69,7 @@ pub async fn get_pr_reports_geojson(municipality_code: i32) -> Result<Value> {
         units = get_full_property_registry_table(),
         osm = get_full_osm_addresses_table(),
         rqa = get_full_rqa_table(),
+        ended = is_ended_sql("date_fin"),
     ))
     .bind(municipality_code)
     .bind(MAX_OSM_DISTANCE_M)
