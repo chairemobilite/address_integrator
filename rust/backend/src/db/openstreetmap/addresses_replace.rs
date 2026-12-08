@@ -9,7 +9,9 @@ use crate::cli::osm::addresses_import::{
     address_elements, element_records, insert_addresses_batch, keep_in_municipality,
 };
 use crate::db::get_shared_pool;
-use crate::db::openstreetmap::connection::{get_addresses_table, get_schema};
+use crate::db::openstreetmap::connection::{
+    get_addresses_table, get_full_buildings_table, get_schema,
+};
 use crate::db::openstreetmap::municipality_polygon::{
     build_addresses_query_by_polygons, municipality_outer_rings,
 };
@@ -42,6 +44,7 @@ pub async fn replace_osm_addresses(municipality_code: i32) -> Result<usize> {
 /// Replace the OSM addresses of a municipality, all of them or those within the bounds, by the
 /// addresses of an Overpass `out center` response within the municipality. The stored records of the
 /// downloaded elements are replaced too, wherever they are (e.g. moved from another municipality).
+/// Within bounds, the address of a stored building without a node within them is kept (see `store_buildings`).
 ///
 /// * `transaction` - Transaction of the replacement
 /// * `municipality_code` - Municipality of the addresses
@@ -77,11 +80,18 @@ pub async fn store_addresses(
 
     let [west, south, east, north] = bounds.map_or([None; 4], |b| b.map(Some));
     let (schema, table) = (get_schema(), get_addresses_table());
+    // The address of a stored building without a node within the bounds is kept, though its point is within
+    // them: the OSM API returns a way only with one of its nodes within the bounds (see `store_buildings`)
     sqlx::query(&format!(
-        r#"DELETE FROM "{schema}"."{table}"
-           WHERE (municipality_code = $1 AND ($2::float8 IS NULL
-                  OR ST_Intersects(geog, ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography)))
-              OR osm_id IN (SELECT unnest($6::text[]))"#
+        r#"DELETE FROM "{schema}"."{table}" a
+           WHERE (municipality_code = $1 AND ($2::float8 IS NULL OR (
+                  ST_Intersects(geog, ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM {buildings} b WHERE b.osm_id = a.osm_id AND NOT EXISTS (
+                          SELECT 1 FROM ST_DumpPoints(b.geog::geometry) AS node
+                          WHERE node.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326))))))
+              OR osm_id IN (SELECT unnest($6::text[]))"#,
+        buildings = get_full_buildings_table()
     ))
     .bind(municipality_code)
     .bind(west)

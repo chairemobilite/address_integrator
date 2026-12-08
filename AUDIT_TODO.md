@@ -290,9 +290,6 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 
 ### 4.6 Couche `db`
 
-- Téléchargement OSM dans la vue: une adresse portée par un way est enregistrée comme un point,
-  sans ses nœuds. Elle est supprimée quand ce point est dans la vue, alors que l'API OSM ne retourne
-  le way que s'il a un nœud dans la vue (vue plus petite que le bâtiment).
 - `compute_links` (`source_links.rs`) ne supprime jamais un lien automatique devenu douteux, et aucun
   code n'écrit `method = 'manual'`.
 - `CombinedStreets::load` (`combination_errors.rs`) appelle `get_address_counts_by_key` pour chaque

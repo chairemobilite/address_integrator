@@ -253,6 +253,70 @@ async fn test_store_buildings() {
     reset_municipality(&pool, BUILDINGS_MUNICIPALITY, false).await;
 }
 
+/// Municipality of the test of the address of a building without a node in the bounds
+const BUILDING_ADDRESS_MUNICIPALITY: i32 = 98785;
+
+#[tokio::test]
+async fn test_store_addresses_of_a_building_without_node_in_the_bounds() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let wide = 990000000015;
+    let osm_id = format!("way/{wide}");
+    let delete = async || {
+        for table in [get_full_addresses_table(), get_full_buildings_table()] {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE municipality_code = $1 OR osm_id = $2"
+            ))
+            .bind(BUILDING_ADDRESS_MUNICIPALITY)
+            .bind(&osm_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    delete().await;
+    reset_municipality(&pool, BUILDING_ADDRESS_MUNICIPALITY, true).await;
+
+    // (elements, bounds), in sequence: the whole municipality, then the west half, where the OSM API does not
+    // return the building, none of its nodes being in it
+    let downloads = [
+        (vec![element(&osm_id, "5", WEST)], None),
+        (Vec::new(), Some(WEST_HALF)),
+    ];
+    let mut transaction = pool.begin().await.unwrap();
+    store_buildings(
+        &mut transaction,
+        BUILDING_ADDRESS_MUNICIPALITY,
+        &[wide_building(wide)],
+        None,
+    )
+    .await
+    .unwrap();
+    for (elements, bounds) in downloads {
+        store_addresses(
+            &mut transaction,
+            BUILDING_ADDRESS_MUNICIPALITY,
+            &json!({ "elements": elements }),
+            bounds,
+        )
+        .await
+        .unwrap();
+    }
+    transaction.commit().await.unwrap();
+    let stored: Vec<(String, String)> = sqlx::query_as(&format!(
+        "SELECT osm_id, housenumber FROM {} WHERE municipality_code = $1",
+        get_full_addresses_table()
+    ))
+    .bind(BUILDING_ADDRESS_MUNICIPALITY)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, vec![(osm_id.clone(), "5".to_string())]);
+
+    delete().await;
+    reset_municipality(&pool, BUILDING_ADDRESS_MUNICIPALITY, false).await;
+}
+
 /// Municipality of the streets test
 const STREETS_MUNICIPALITY: i32 = 98777;
 /// Bounds of the download of the streets test: a strip of the municipality, from west to east
