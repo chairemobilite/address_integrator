@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use super::connection::get_full_road_segments_table;
 use super::ignored_differences::ignored_ids_sql;
 use super::osm_mismatch_reason::StreetSource;
-use super::queries::{is_excluded_sql, name_without_discriminator_sql};
+use super::queries::{is_ended_sql, is_excluded_sql, name_without_discriminator_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 use crate::utils::street_names::{normalize_street_name, parse_street};
@@ -150,9 +150,10 @@ pub async fn get_endpoint_gaps(municipality_code: i32, street: &str) -> Result<V
 
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT {} AS name, geog FROM {} WHERE municipality_code_{side} = $1",
+            "SELECT {} AS name, geog FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
             name_without_discriminator_sql(side),
-            get_full_road_segments_table()
+            get_full_road_segments_table(),
+            is_ended_sql("date_fin")
         )
     };
     let query = format!(

@@ -22,6 +22,7 @@ use crate::db::property_registry::connection::{
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
 use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
+use crate::db::rqrr::queries::is_ended_sql;
 
 /// Beyond this distance, in meters, a feature is not linked automatically to the nearest street
 pub const MAX_AUTO_DISTANCE_METERS: f64 = 200.0;
@@ -265,8 +266,9 @@ async fn address_distances(
         r#"
         WITH segments AS (
             SELECT n.id, r.geog FROM unnest($2::int[], $3::text[]) AS n(id, name)
-            JOIN {rqrr} r ON (r.municipality_code_gauche = $1 AND r.odonyme_recompose_normal_gauche = n.name)
-                OR (r.municipality_code_droite = $1 AND r.odonyme_recompose_normal_droite = n.name)
+            JOIN {rqrr} r ON NOT {ended}
+                AND ((r.municipality_code_gauche = $1 AND r.odonyme_recompose_normal_gauche = n.name)
+                OR (r.municipality_code_droite = $1 AND r.odonyme_recompose_normal_droite = n.name))
             UNION ALL
             SELECT s.id, r.geog FROM unnest($4::int[], $5::text[]) AS s(id, segment_id)
             JOIN {rqrr} r ON r.identifiant_unique_reseau_routier = s.segment_id
@@ -280,6 +282,7 @@ async fn address_distances(
         GROUP BY f.source_id, f.street_name
         "#,
         rqrr = get_full_rqrr_table(),
+        ended = is_ended_sql("r.date_fin"),
         features = source.features_sql()
     );
     let rows = sqlx::query(&query)

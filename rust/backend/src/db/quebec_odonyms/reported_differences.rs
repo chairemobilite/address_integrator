@@ -10,6 +10,7 @@ use super::connection::get_schema;
 use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
+use crate::db::rqrr::queries::is_ended_sql;
 
 /// Reported differences table
 fn get_full_reported_table() -> String {
@@ -94,9 +95,9 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
         ), features AS (
             SELECT n.odonym, n.rqrr_name, n.municipality_code, n.kind, n.note, n.created_at, n.reported_at,
                 ST_Collect(s.geog::geometry) AS geom
-            FROM names n JOIN {rqrr} s ON (s.municipality_code_gauche = $1
+            FROM names n JOIN {rqrr} s ON NOT {ended} AND ((s.municipality_code_gauche = $1
                 AND s.odonyme_recompose_normal_gauche = n.rqrr_name)
-                OR (s.municipality_code_droite = $1 AND s.odonyme_recompose_normal_droite = n.rqrr_name)
+                OR (s.municipality_code_droite = $1 AND s.odonyme_recompose_normal_droite = n.rqrr_name))
             GROUP BY 1, 2, 3, 4, 5, 6, 7
         )
         SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
@@ -115,7 +116,8 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
         FROM features
         "#,
         reported = get_full_reported_table(),
-        rqrr = get_full_rqrr_table()
+        rqrr = get_full_rqrr_table(),
+        ended = is_ended_sql("s.date_fin")
     ))
     .bind(municipality_code)
     .fetch_one(&get_shared_pool().await)

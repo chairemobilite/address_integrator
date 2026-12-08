@@ -7,6 +7,7 @@ use serde::Serialize;
 use sqlx::Row;
 
 use super::connection::get_full_road_segments_table;
+use super::queries::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::queries::districts_query;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
@@ -40,8 +41,9 @@ pub async fn get_section_discriminators(
         format!(
             "SELECT 'rqrr' AS source, discriminant_odonyme_{side} AS discriminator, \
              odonyme_recompose_normal_{side} AS street_name, geog FROM {} \
-             WHERE municipality_code_{side} = $1 AND discriminant_odonyme_{side} <> ''",
-            get_full_road_segments_table()
+             WHERE municipality_code_{side} = $1 AND NOT {} AND discriminant_odonyme_{side} <> ''",
+            get_full_road_segments_table(),
+            is_ended_sql("date_fin")
         )
     };
     let query = format!(

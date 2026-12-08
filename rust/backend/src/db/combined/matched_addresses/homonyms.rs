@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::db::rqrr::connection::get_full_road_segments_table;
-use crate::db::rqrr::queries::get_street_names;
+use crate::db::rqrr::queries::{get_street_names, is_ended_sql};
 
 /// Whether a street key has a discriminator, in parentheses at its end
 fn has_discriminator(key: &str) -> bool {
@@ -62,8 +62,10 @@ pub(super) async fn farther_homonym_keys(
     let side = |side: &str| {
         format!(
             "SELECT odonyme_recompose_normal_{side} AS name, geog FROM {} \
-             WHERE municipality_code_{side} = $1 AND odonyme_recompose_normal_{side} IN (SELECT name FROM pair)",
-            get_full_road_segments_table()
+             WHERE municipality_code_{side} = $1 AND NOT {} \
+             AND odonyme_recompose_normal_{side} IN (SELECT name FROM pair)",
+            get_full_road_segments_table(),
+            is_ended_sql("date_fin")
         )
     };
     let distances: Vec<Option<f64>> = sqlx::query_scalar(&format!(

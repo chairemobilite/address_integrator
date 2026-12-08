@@ -137,6 +137,42 @@ async fn test_get_osm_mismatches_without_report() {
     }
 }
 
+/// A RQRR road segment whose end date (`date_fin`) is past is no longer in the RQRR: it is not compared, and the
+/// OSM street of its name along it differs. A segment ending later is compared until then.
+#[tokio::test]
+async fn test_get_osm_mismatches_of_an_ended_segment() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let cases = [
+        ("past end date", "now() - interval '1 day'", true),
+        ("future end date", "now() + interval '1 day'", false),
+    ];
+    for (description, date_fin_sql, is_ended) in cases {
+        delete_data(&pool).await;
+        let (rqrr_id, osm_id) = insert_data(&pool, RQRR_NAME, RQRR_NAME).await;
+        sqlx::query(&format!(
+            "UPDATE {} SET date_fin = {date_fin_sql} WHERE id = $1",
+            get_full_road_segments_table()
+        ))
+        .bind(rqrr_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+        delete_data(&pool).await;
+        let expected = if is_ended {
+            (vec![], vec![osm_id])
+        } else {
+            (vec![], vec![])
+        };
+        assert_eq!(
+            (mismatches.rqrr_ids, mismatches.osm_ids),
+            expected,
+            "{description}"
+        );
+    }
+}
+
 /// RQRR road segment shorter than the tolerance of the comparison (about 8 m): every OSM street within the
 /// tolerance covers it entirely
 const SHORT_LINE: &str = "LINESTRING(-73.58 45.58, -73.5799 45.58)";

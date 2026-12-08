@@ -162,14 +162,24 @@ pub async fn get_place_names_in_osm(municipality_code: i32) -> Result<Vec<String
         .collect())
 }
 
+/// SQL condition true when a road segment has ended: its end date is past. The RQRR keeps its ended
+/// segments, often along the segment replacing them. An end date later than now, not seen in the RQRR,
+/// keeps the segment until then.
+/// * `column` - End date column of the segment, e.g. `date_fin` or `r.date_fin`
+pub(crate) fn is_ended_sql(column: &str) -> String {
+    format!("({column} IS NOT NULL AND {column} <= now())")
+}
+
 /// SQL condition true when a side is excluded from the map and the analyses: its odonym is a
-/// placeholder for an unnamed road, or the segment is not a street (ferry link)
+/// placeholder for an unnamed road, the segment is not a street (ferry link), or the segment has ended
+/// (see `is_ended_sql`)
 /// * `side` - "gauche" or "droite"
 pub(crate) fn is_excluded_sql(side: &str) -> String {
     format!(
-        "(LOWER(odonyme_recompose_normal_{side}) IN ({}) OR classification_routiere IN ({}))",
+        "(LOWER(odonyme_recompose_normal_{side}) IN ({}) OR classification_routiere IN ({}) OR {})",
         sql_list(&RQRR_UNNAMED_ODONYMS),
-        sql_list(&RQRR_EXCLUDED_CLASSIFICATIONS)
+        sql_list(&RQRR_EXCLUDED_CLASSIFICATIONS),
+        is_ended_sql("date_fin")
     )
 }
 
