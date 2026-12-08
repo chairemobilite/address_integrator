@@ -7,10 +7,10 @@ use shared::config;
 use sqlx::Row;
 
 use super::connection::get_schema;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
-use crate::db::rqrr::queries::is_ended_sql;
 
 /// Reported differences table
 fn get_full_reported_table() -> String {

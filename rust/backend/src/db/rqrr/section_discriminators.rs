@@ -7,7 +7,7 @@ use serde::Serialize;
 use sqlx::Row;
 
 use super::connection::get_full_road_segments_table;
-use super::queries::is_ended_sql;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::queries::districts_query;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;

@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use super::connection::get_full_road_segments_table;
 use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
 use crate::db::combined::connection::get_full_combined_streets_table;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_places_table;
 use crate::utils::street_names::parse_street;
@@ -160,14 +161,6 @@ pub async fn get_place_names_in_osm(municipality_code: i32) -> Result<Vec<String
         .into_iter()
         .filter_map(|(name, in_osm)| in_osm.then_some(name))
         .collect())
-}
-
-/// SQL condition true when a road segment has ended: its end date is past. The RQRR keeps its ended
-/// segments, often along the segment replacing them. An end date later than now, not seen in the RQRR,
-/// keeps the segment until then.
-/// * `column` - End date column of the segment, e.g. `date_fin` or `r.date_fin`
-pub(crate) fn is_ended_sql(column: &str) -> String {
-    format!("({column} IS NOT NULL AND {column} <= now())")
 }
 
 /// SQL condition true when a side is excluded from the map and the analyses: its odonym is a

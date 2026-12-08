@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use crate::db::combined::connection::{
     get_full_combined_street_source_links_table, get_full_combined_streets_table,
 };
+use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
     get_full_addresses_table as get_full_osm_addresses_table,
@@ -22,7 +23,6 @@ use crate::db::property_registry::connection::{
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
 use crate::db::rqrr::connection::get_full_road_segments_table as get_full_rqrr_table;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
-use crate::db::rqrr::queries::is_ended_sql;
 
 /// Beyond this distance, in meters, a feature is not linked automatically to the nearest street
 pub const MAX_AUTO_DISTANCE_METERS: f64 = 200.0;

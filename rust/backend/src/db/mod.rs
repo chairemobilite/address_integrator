@@ -7,6 +7,7 @@ use tokio::sync::OnceCell;
 // Declared first: the macros are used by the connection modules declared after
 #[macro_use]
 mod env_names;
+mod end_dates;
 
 pub mod stat_can_oda {
     pub mod connection;

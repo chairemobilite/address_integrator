@@ -5,8 +5,9 @@
 //! points, so that a house far from its road in the country stays on it.
 
 use super::*;
+use crate::db::end_dates::is_ended_sql;
 use crate::db::rqrr::connection::get_full_road_segments_table;
-use crate::db::rqrr::queries::{get_street_names, is_ended_sql};
+use crate::db::rqrr::queries::get_street_names;
 
 /// Whether a street key has a discriminator, in parentheses at its end
 fn has_discriminator(key: &str) -> bool {
