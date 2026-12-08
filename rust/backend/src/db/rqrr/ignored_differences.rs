@@ -5,10 +5,12 @@
 
 use anyhow::Result;
 use shared::config;
+use std::collections::HashMap;
 
 use super::connection::{get_full_road_segments_table, get_schema};
+use super::osm_endpoint_gaps::street_key;
 use super::osm_mismatch_reason::StreetSource;
-use super::reported_differences::reported_ids_sql;
+use super::reported_differences::{reported_ids_sql, side_names_sql};
 use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
@@ -67,6 +69,46 @@ pub async fn is_ignored(source: StreetSource, id: i32) -> Result<bool> {
     .bind(id)
     .fetch_one(&pool)
     .await?)
+}
+
+/// Matching keys (see `street_key`) of the streets of the municipality whose RQRR road segments, or OSM
+/// streets, all have their difference with the other source ignored (see `ignored_only_ids_sql`): the
+/// absence of the street from the other source is accepted, until the geometry of one of them changes or
+/// another one has its name. The excluded RQRR sides (see `is_excluded_sql`) and the unnamed OSM streets
+/// are not streets of the municipality.
+pub async fn get_accepted_street_keys(
+    source: StreetSource,
+    municipality_code: i32,
+) -> Result<Vec<String>> {
+    let names = match source {
+        StreetSource::Rqrr => format!(
+            "({} UNION ALL {}) AS sides",
+            side_names_sql("gauche"),
+            side_names_sql("droite")
+        ),
+        StreetSource::Osm => format!(
+            "(SELECT id, name FROM {} WHERE municipality_code = $1) AS streets",
+            get_full_streets_table()
+        ),
+    };
+    let rows: Vec<(String, bool)> = sqlx::query_as(&format!(
+        "SELECT name, bool_and(id IN ({})) FROM {names} WHERE name IS NOT NULL GROUP BY name",
+        ignored_only_ids_sql(source)
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    // Names written differently in a source can have the same key
+    let mut is_accepted_by_key: HashMap<String, bool> = HashMap::new();
+    for (name, is_accepted) in rows {
+        *is_accepted_by_key
+            .entry(street_key(&name, municipality_code))
+            .or_insert(true) &= is_accepted;
+    }
+    Ok(is_accepted_by_key
+        .into_iter()
+        .filter_map(|(key, is_accepted)| is_accepted.then_some(key))
+        .collect())
 }
 
 /// Ignore, or stop ignoring, the difference of the RQRR road segment or OSM street with the other source

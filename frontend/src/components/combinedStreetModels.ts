@@ -38,7 +38,7 @@ export type CombinedStreet = {
     is_in_qo: boolean;
     is_in_dgeq: boolean;
     is_ignored: boolean;
-    /** Complete: in RQRR and OSM, without RQRR/OSM difference (`is_complete`) */
+    /** Complete, see `is_complete` of the backend */
     confirmed: boolean;
     /** Normalized name of the split street, for a section with a discriminator to propose to the RQRR */
     split_from: string | null;

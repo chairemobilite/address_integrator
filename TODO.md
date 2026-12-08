@@ -41,7 +41,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 ## Street validation UI
 
-- [ ] Accept as complete a combined street which is only in the RQRR (not in OSM): its addresses are not compared with OSM for now (see `is_complete`)
 - [ ] Add the validation actions still missing in the UI, already accepted by `streetValidation.action`: `edit` (field for the corrected name), `future`, `error` (with its reason) and `ignoreAll`
 - [ ] To decide: add a button for the `ignoreBoundary` (street touching the boundary without being in the municipality) and `missingDiscriminator` actions, accepted by `streetValidation.action` too, or remove them from the API
 - [ ] To decide: free search of the street to replace with or to add an alternate name to, the UI only proposing the computed candidates (`streetValidation.search` has no caller in the UI, `viaSearch` is always false)

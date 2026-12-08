@@ -122,7 +122,7 @@ const STREET_NAME_KINDS_SQL: &str = "('missing_discriminator', 'qo_discriminator
 /// Query of the id and name (see `compared_name_sql`) of the RQRR road segments with a side in the
 /// municipality `$1`, except the excluded sides (see `is_excluded_sql`)
 /// * `side` - "gauche" or "droite"
-fn side_names_sql(side: &str) -> String {
+pub(super) fn side_names_sql(side: &str) -> String {
     format!(
         "SELECT id, {} AS name FROM {} WHERE municipality_code_{side} = $1 AND NOT {}",
         compared_name_sql(side),

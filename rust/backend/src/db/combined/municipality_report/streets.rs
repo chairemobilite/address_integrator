@@ -12,7 +12,7 @@ use crate::db::rqrr::reported_differences::InterventionCounts;
 /// Combined street of the report, with what the street validation lists with it
 pub(super) struct ReportedStreet {
     pub(super) street: CombinedStreet,
-    /// In RQRR and OSM, without difference between RQRR and OSM (see `is_complete`)
+    /// Complete, see `is_complete`
     pub(super) complete: bool,
     /// Normalized name of the split street, for a section with a discriminator added by hand
     pub(super) split_from: Option<String>,
@@ -86,7 +86,7 @@ pub(super) fn streets_section(
     let summary = vec![
         ("Rues combinées".to_string(), combined.len()),
         (
-            "Complètes (RQRR et OSM, sans différence RQRR / OSM)".to_string(),
+            "Complètes (RQRR et OSM ou absence acceptée, sans différence RQRR / OSM)".to_string(),
             count(&|s| s.complete),
         ),
         ("Incomplètes".to_string(), count(&|s| !s.complete)),
@@ -336,7 +336,10 @@ mod tests {
                 "Rues",
                 expected(&[
                     &["Rues combinées", "2"],
-                    &["Complètes (RQRR et OSM, sans différence RQRR / OSM)", "1"],
+                    &[
+                        "Complètes (RQRR et OSM ou absence acceptée, sans différence RQRR / OSM)",
+                        "1",
+                    ],
                     &["Incomplètes", "1"],
                     &["Avec discriminant", "1"],
                     &["Sections d’une rue scindée à la main", "1"],

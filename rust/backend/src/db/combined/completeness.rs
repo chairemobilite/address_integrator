@@ -10,7 +10,9 @@ use crate::db::combined::connection::{
 };
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table as get_full_osm_streets_table;
+use crate::db::rqrr::ignored_differences::get_accepted_street_keys;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
+use crate::db::rqrr::osm_mismatch_reason::StreetSource;
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
 
 /// Source presence and status of a combined street
@@ -22,13 +24,23 @@ pub struct Completeness {
     pub is_errored: bool,
     /// A RQRR road segment or an OSM street of this name differs from the other source
     pub osm_mismatched: bool,
+    /// Its absence from the RQRR is accepted: the differences of all its OSM streets with the RQRR are (see
+    /// `get_accepted_street_keys`)
+    pub is_rqrr_absence_accepted: bool,
+    /// Its absence from OSM is accepted: the differences of all its RQRR road segments with OSM are (see
+    /// `get_accepted_street_keys`)
+    pub is_osm_absence_accepted: bool,
 }
 
-/// Whether the combined street is complete: in RQRR and OpenStreetMap, not ignored nor errored, without
-/// difference between RQRR and OSM. The property registry is not required: it names few of the streets of
-/// some municipalities.
+/// Whether the combined street is complete: in RQRR and OpenStreetMap, or in one of them with its absence
+/// from the other accepted, not ignored nor errored, without difference between RQRR and OSM. The property
+/// registry is not required: it names few of the streets of some municipalities.
 pub fn is_complete(c: Completeness) -> bool {
-    c.is_in_rqrr && c.is_in_osm && !c.is_ignored && !c.is_errored && !c.osm_mismatched
+    (c.is_in_rqrr || c.is_rqrr_absence_accepted)
+        && (c.is_in_osm || c.is_osm_absence_accepted)
+        && !c.is_ignored
+        && !c.is_errored
+        && !c.osm_mismatched
 }
 
 /// Ids of the sections of the municipality whose linked OSM streets all have the section name, with
@@ -98,8 +110,9 @@ pub async fn get_complete_ids(municipality_code: i32) -> Result<HashSet<i32>> {
 /// Compute `is_complete` of the combined streets of the municipality. A section with a discriminator
 /// to propose to the RQRR is compared with its name with the discriminator (see `compared_name_sql`):
 /// its sources are only those linked to the section (see `ValidationData::split`): PR once a feature is
-/// linked to it, OSM once all its linked OSM streets have this name in `official_name`. `completed_at` is set
-/// when a street becomes complete and cleared when it is no longer complete.
+/// linked to it, OSM once all its linked OSM streets have this name in `official_name`. A street without
+/// RQRR name is compared with its normalized name, the key of its OSM streets. `completed_at` is set when a
+/// street becomes complete and cleared when it is no longer complete.
 /// Returns the number of complete streets
 pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
     let pool = get_shared_pool().await;
@@ -107,8 +120,12 @@ pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
     let mismatched: HashSet<String> = get_osm_mismatched_keys(municipality_code).await?;
     let with_osm_official_names = with_osm_official_names(municipality_code).await?;
     let with_pr_features = with_pr_features(municipality_code).await?;
+    let accepted_osm_only: HashSet<String> =
+        HashSet::from_iter(get_accepted_street_keys(StreetSource::Osm, municipality_code).await?);
+    let accepted_rqrr_only: HashSet<String> =
+        HashSet::from_iter(get_accepted_street_keys(StreetSource::Rqrr, municipality_code).await?);
     let rows = sqlx::query(&format!(
-        "SELECT id, corrected, rqrr_name, is_in_rqrr, is_in_pr, is_in_osm, is_ignored, is_errored, \
+        "SELECT id, normalized, corrected, rqrr_name, is_in_rqrr, is_in_pr, is_in_osm, is_ignored, is_errored, \
          proposed_rqrr_discriminator \
          FROM {table} WHERE municipality_code = $1"
     ))
@@ -126,6 +143,7 @@ pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
             row.get("rqrr_name")
         };
         let compared_key = compared_name.map(|name| street_key(&name, municipality_code));
+        let normalized: String = row.get("normalized");
         let (is_in_osm, is_in_pr) = if proposed {
             (
                 with_osm_official_names.contains(&id),
@@ -142,7 +160,12 @@ pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
             is_in_osm,
             is_ignored: row.get("is_ignored"),
             is_errored: row.get("is_errored"),
-            osm_mismatched: compared_key.is_some_and(|key| mismatched.contains(&key)),
+            osm_mismatched: compared_key
+                .as_ref()
+                .is_some_and(|key| mismatched.contains(key)),
+            is_rqrr_absence_accepted: accepted_osm_only.contains(&normalized),
+            is_osm_absence_accepted: compared_key
+                .is_some_and(|key| accepted_rqrr_only.contains(&key)),
         }));
     }
     sqlx::query(&format!(
@@ -203,6 +226,43 @@ mod tests {
                 "errored",
                 Completeness {
                     is_errored: true,
+                    ..all
+                },
+                false,
+            ),
+            (
+                "not in RQRR, absence accepted",
+                Completeness {
+                    is_in_rqrr: false,
+                    is_rqrr_absence_accepted: true,
+                    ..all
+                },
+                true,
+            ),
+            (
+                "not in OSM, absence accepted",
+                Completeness {
+                    is_in_osm: false,
+                    is_osm_absence_accepted: true,
+                    ..all
+                },
+                true,
+            ),
+            (
+                "not in RQRR, absence from OSM accepted",
+                Completeness {
+                    is_in_rqrr: false,
+                    is_osm_absence_accepted: true,
+                    ..all
+                },
+                false,
+            ),
+            (
+                "not in RQRR, absence accepted, ignored",
+                Completeness {
+                    is_in_rqrr: false,
+                    is_rqrr_absence_accepted: true,
+                    is_ignored: true,
                     ..all
                 },
                 false,

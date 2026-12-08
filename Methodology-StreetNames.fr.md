@@ -208,6 +208,12 @@ RQRR prend la graphie du nom corrigé de sa rue combinée quand ils ne diffèren
 `Rue des Œillets` d'Odonymie Québec pour le `Rue des Oeillets` du RQRR) : un `name` OSM avec `oe` diffère
 alors.
 
+**Rues complètes.** Une rue combinée est complète quand elle est dans le RQRR et dans OSM sans différence
+entre les deux, et qu'elle n'est ni ignorée ni en erreur. Une rue dans une seule des deux est complète une
+fois son absence de l'autre acceptée: les différences de toutes ses voies OSM, ou de tous ses segments
+RQRR, sont ignorées. Elle est à valider de nouveau quand la géométrie de l'un d'eux change, ou quand un
+autre segment ou une autre voie prend son nom. Seules les adresses d'une rue complète sont comparées à OSM.
+
 **Corrections d'Odonymie Québec signalées à la Commission de toponymie.** Un odonyme d'Odonymie Québec
 sans le discriminant des rues RQRR de ce nom (ex. `Chemin de Gros-Cap` pour
 `Chemin de Gros-Cap (Cap-aux-Meules)`) rend ces rues à vérifier. Il est signalé avec une note depuis la
