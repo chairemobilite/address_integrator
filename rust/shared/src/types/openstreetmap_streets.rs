@@ -2,9 +2,9 @@
 //!
 //! Street records intentionally have no geometry field: OpenStreetMap remains the source of
 //! truth and can be re-fetched live via Overpass whenever spatial data is needed. Nothing in the
-//! street name validation pipeline consumes street geometry, so it is not persisted (see
-//! AUDIT_TODO.md section 1.1 for the rationale). OSM *addresses*, on the other hand, keep their
-//! `geog: Option<Point>` field in `openstreetmap_addresses.rs`.
+//! street name validation pipeline consumes street geometry, so it is not persisted. OSM
+//! *addresses*, on the other hand, keep their `geog: Option<Point>` field in
+//! `openstreetmap_addresses.rs`.
 
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
