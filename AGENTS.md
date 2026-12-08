@@ -63,7 +63,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 
 ## Cleanup candidates
 
-[`AUDIT_TODO.md`](AUDIT_TODO.md) sections 5 to 8 list the open cleanups (dead code, duplicates, indexes,
+[`AUDIT_TODO.md`](AUDIT_TODO.md) sections 1 to 4 list the open cleanups (dead code, duplicates, indexes,
 slow queries, long functions). [`STATS_2026.md`](STATS_2026.md) keeps the measures without a task, e.g. the
 study of the RQA matricule to property registry link. `cargo clippy --workspace --all-targets --all-features` has no
 warning: keep it that way.

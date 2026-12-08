@@ -8,14 +8,14 @@ PR distincte et petite, avec des commits séparés par étape. Ne pas tout faire
 
 ---
 
-## 5. Audit de novembre 2026
+## 1. Audit de novembre 2026
 
 Méthode: fonctions publiques jamais nommées hors de leur définition (grep sur `rust/`), requêtes
 dans des boucles, index en double et index jamais lus (`pg_indexes`, `pg_stat_user_indexes`),
 exportations du frontend, fichiers de plus de 600 lignes, blocs de 8 lignes identiques (normalisées)
 présents à plusieurs endroits. Un commit par point, pour pouvoir en refuser un à la revue.
 
-### 5.1 Code mort
+### 1.1 Code mort
 
 Pour vérifier de nouveau: chercher chaque `pub fn` nommée nulle part ailleurs que dans sa
 définition, puis `cargo clippy` pour les fonctions privées devenues mortes en cascade.
@@ -24,13 +24,13 @@ définition, puis `cargo clippy` pour les fonctions privées devenues mortes en 
 `source_links.rs`) sont enregistrés par `link_sources`, mais lus nulle part. Ils désignent en plus
 l'adresse par son id dans la table des adresses OSM, que chaque téléchargement OSM remplace.
 
-### 5.2 Doublons gardés volontairement
+### 1.2 Doublons gardés volontairement
 
 `combine_data_manager::clear_all_street_statuses` est la couche CLI (message affiché) de la requête du
 même nom, comme les autres `save_*`; les deux `get_full_reported_table` désignent des tables
 distinctes (`quebec_odonyms` et `rqrr`).
 
-### 5.3 Performances
+### 1.3 Performances
 
 - Carte (`get_matched_addresses_geojson`), vue de Montréal au zoom 12 (21 territoires, 671 130
   points): 54 s en build de débogage (`cargo run --bin api-server`), 26,5 s en `--release`. Pistes
@@ -45,9 +45,9 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ---
 
-## 6. Audit global de novembre 2026
+## 2. Audit global de novembre 2026
 
-### 6.1 Important
+### 2.1 Important
 
 - Pas de CI et `Cargo.lock` ignoré: clippy, tests et format reposent sur la discipline, et les
   binaires ne sont pas reproductibles.
@@ -66,7 +66,7 @@ distinctes (`quebec_odonyms` et `rqrr`).
     - deux tests relisent une variable qu'ils viennent d'écrire, un troisième n'a aucune assertion
       et exige une base dans les tests « unitaires ».
 
-### 6.2 Hygiène
+### 2.2 Hygiène
 
 - Dépendances apparemment inutilisées (par grep, `cargo machete` n'est pas installé): `hex`, `wkb`,
   `geo-postgis`, `console`, `tower-http`, `testcontainers`, `tokio-test` dans backend, `uuid` dans
@@ -91,7 +91,7 @@ distinctes (`quebec_odonyms` et `rqrr`).
 - Migrations modifiées après leur commit de création: `2026_009` (OSM) et `2026_017` (combined).
 - `yarn format:check` échoue localement à cause de `.claude/launch.json`, non suivi.
 
-### 6.3 Ce qui est sain
+### 2.3 Ce qui est sain
 
 - Clippy sans avertissement, `cargo fmt`, `tsc`, ESLint et Prettier propres.
 - Les tests unitaires Rust (backend et shared) et les 212 tests Vitest passent.
@@ -102,26 +102,26 @@ distinctes (`quebec_odonyms` et `rqrr`).
   `Option` garanties.
 - Les réponses périmées de la carte sont ignorées.
 
-### 6.4 Non couvert
+### 2.4 Non couvert
 
 - Suite d'intégration complète non lancée.
 - Pas d'audit de vulnérabilités des dépendances (`cargo audit` absent, `yarn npm audit` non lancé).
 - Lecture intégrale de la couche API, du remplacement OSM, des décisions d'adresses, de la
   configuration et du pool. Le reste (CLI d'import, mappers, analyse des noms de rue, la plupart des
   composants React) est échantillonné.
-- Performances non remesurées: la section 5.3 reste la référence.
+- Performances non remesurées: la section 1.3 reste la référence.
 
 ---
 
-## 7. Audit de maintenabilité de novembre 2026
+## 3. Audit de maintenabilité de novembre 2026
 
-Méthode, en plus de celle de la section 5: fonctions publiques et types partagés nommés seulement
+Méthode, en plus de celle de la section 1: fonctions publiques et types partagés nommés seulement
 dans des tests, fonctions de plus de 60 lignes des plus gros fichiers avec leur niveau
 d'imbrication, et pour chaque changement de l'appariement, comparaison des réponses de
 l'`api-server` avant et après (toutes les adresses de municipalités validées, leur rapport et
 leurs adresses à valider).
 
-### 7.1 Appariement des adresses
+### 3.1 Appariement des adresses
 
 - `matched_features` (`db/combined/matched_addresses/mod.rs`) fait 964 lignes, avec 11 niveaux
   d'imbrication et 17 `await`: une seule boucle par municipalité, qui prépare ses index puis
@@ -138,7 +138,7 @@ leurs adresses à valider).
   (`osm_unites_manquantes`) sans que son statut passe à `a_completer`, contrairement à une adresse
   sans suffixe (`units_missing` dans les deux appels de `compare_with_osm`).
 
-### 7.2 Code sans appelant en production
+### 3.2 Code sans appelant en production
 
 - Fonctions appelées seulement par des tests d'intégration: `validate_address_string`,
   `process_addresses_file`, `fetch_osm_streets_by_municipality_code`, `get_municipality_by_id` et
@@ -149,12 +149,12 @@ leurs adresses à valider).
 - À vérifier: les validateurs en terminal (`street-validator`, `address-validator`) servent-ils
   encore depuis l'interface web? Sinon, leurs menus et leur affichage (`cli/street_validation`,
   `cli/address_validation`) sont le plus gros retrait possible, une fois déplacé ce que l'API en
-  importe (section 6.1).
+  importe (section 2.1).
 
 Gardés volontairement: les types exportés du frontend que seul leur fichier nomme (`UrlView`,
 `BaseMapLayer`, etc.) sont dans la signature de fonctions exportées.
 
-### 7.3 Tests
+### 3.3 Tests
 
 - Suite d'intégration: `ignored_addresses_integration_tests` et
   `osm_street_links_integration_tests` sont restés bloqués une fois chacun, sans activité ni
@@ -163,34 +163,34 @@ Gardés volontairement: les types exportés du frontend que seul leur fichier no
 - L'ordre des noms de `postal_city_names` n'a pas de test: sur la base de test, PostgreSQL trie
   les lignes sans `ORDER BY`.
 
-### 7.4 Frontend
+### 3.4 Frontend
 
 - `MatchedAddressAttributes` et `CombinedStreets` sont chacun un seul composant de plusieurs
   centaines de lignes, le second avec une dizaine d'états et autant de requêtes.
 - `App.tsx` porte une vingtaine de `useState`.
 
-### 7.5 Non couvert
+### 3.5 Non couvert
 
 - Pas relu: les CLI d'import, la validation des rues en terminal, les migrations Knex.
 - Performances non remesurées.
 
 ---
 
-## 8. Revue complète de décembre 2026
+## 4. Revue complète de décembre 2026
 
 Méthode: lecture par zone (API et contrat des événements, actions de la validation des rues, actions de
 la validation des adresses, carte et coquille de l'interface, appariement des adresses, reste de la
 couche `db`, CLI et `shared`, migrations, scripts et docs), puis relecture du code derrière chaque
 constat. Sans mention, un constat est confirmé par lecture du code seulement; « reproduit » veut dire
 exécuté; « à vérifier » veut dire non relu une seconde fois, ou dépendant des données. Aucune requête
-n'a été lancée sur la base, sauf pour la section 8.5: les fréquences réelles des autres sections restent
+n'a été lancée sur la base, sauf pour la section 4.5: les fréquences réelles des autres sections restent
 à mesurer.
 
 Clippy, `cargo fmt`, les tests unitaires Rust, les tests Vitest, `tsc` et ESLint passent.
 
 Les constats corrigés depuis sont retirés de cette section.
 
-### 8.1 Validation des rues (interface)
+### 4.1 Validation des rues (interface)
 
 - `apply_action` accepte toute action dans tout état: une rue peut être confirmée dans la liste
   pendant que son formulaire de scission est ouvert, puis scindée, et ses tronçons appartiennent alors
@@ -210,7 +210,7 @@ Les constats corrigés depuis sont retirés de cette section.
 - À vérifier: une section nommée comme une rue combinée existante la prend (`split`, upsert par nom
   normalisé); une rue déjà remplacée reste proposée comme cible d'un lien (`to_match_with`).
 
-### 8.2 Validation des adresses (interface)
+### 4.2 Validation des adresses (interface)
 
 - `RangeCandidates` annule `keep` avec `undoDecision`, qui supprime toute la décision (signalement au
   MAMH, point déplacé), alors que le menu n'annule que l'action et son signalement au RQA.
@@ -225,7 +225,7 @@ Les constats corrigés depuis sont retirés de cette section.
 - À vérifier: `onDecision` applique sa réponse à l'adresse ouverte à l'arrivée de l'accusé, pas à celle
   de la décision.
 
-### 8.3 Carte et coquille de l'interface
+### 4.3 Carte et coquille de l'interface
 
 - La vue de l'URL est perdue au rechargement avec deux municipalités sauvegardées ou plus
   (`keepUrlView` ne couvre que le premier contour, `MunicipalityMap.tsx`).
@@ -239,18 +239,18 @@ Les constats corrigés depuis sont retirés de cette section.
 - Un téléchargement OSM ne rafraîchit ni `OsmStreetAttributes`, ni `AddressCounts`, ni
   `CombinedStreets`, ni un rapport ouvert.
 
-### 8.4 API
+### 4.4 API
 
 - `osm.replace` et `osm.replaceAddresses`: un échec à la municipalité k perd le résultat des
   précédentes, déjà remplacées en base, et la carte n'est pas rafraîchie.
 - `addresses.matched` n'annule pas le calcul précédent: chaque déplacement de la carte en lance un
-  nouveau pendant que les autres finissent (la section 5.3 donne leur durée). Le `RunningTask` de la
+  nouveau pendant que les autres finissent (la section 1.3 donne leur durée). Le `RunningTask` de la
   validation des rues peut servir.
 - `combinedStreets.reset` n'annule pas un `start` en cours, qui réenregistre ensuite ses résultats.
 - À vérifier: `track` remplace la poignée d'annulation d'une tâche de la même municipalité, donc un
   `start` peut finir après le choix d'une autre municipalité et remplacer sa session.
 
-### 8.5 Appariement des adresses
+### 4.5 Appariement des adresses
 
 Fréquences mesurées le 2026-12-08, sur les trois municipalités validées (1023, 1042, 98020) et, pour les
 constats sur le rôle foncier, sur trois villes sans décision (10043, 54048, 43027): 93 610 adresses du rôle
@@ -288,7 +288,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - Un `addr:housenumber` de 10 chiffres ou plus fait échouer `get_related_addresses`. Aucun parmi les
   56 395 adresses OSM importées.
 
-### 8.6 Couche `db`
+### 4.6 Couche `db`
 
 - Téléchargement OSM dans la vue: une adresse portée par un way est enregistrée comme un point,
   sans ses nœuds. Elle est supprimée quand ce point est dans la vue, alors que l'API OSM ne retourne
@@ -315,7 +315,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
     - le cache de Postes Canada garde les échecs 30 jours, et son `INSERT` sans `ON CONFLICT` échoue
       une fois l'entrée expirée.
 
-### 8.7 Noms de rue, CLI et imports
+### 4.7 Noms de rue, CLI et imports
 
 - `data_fetcher.rs`, utilisé par la session de l'interface: l'erreur de lecture d'une source est
   affichée et la source est retirée, donc toutes les rues deviennent « absentes d'une source requise »;
@@ -327,11 +327,11 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - `import_dgeq`: `DISABLE TRIGGER ALL` à chaque lot désactive aussi les clés étrangères.
 - `overpass_queries.rs`: `[timeout:90]` fixe, donc `--timeout` ne change que le délai du client HTTP.
 - `normalize_latin_text` fait une soixantaine de `replace` par appel, sur le chemin lent de la section
-  5.3.
+  1.3.
 - À vérifier: `format_postal_code` découpe par octets; `survey_address_matcher` indexe les
   municipalités par nom seul.
 
-### 8.8 Migrations, scripts et configuration
+### 4.8 Migrations, scripts et configuration
 
 - Les scripts `psql` (`importRqrr.sh`, `importBoundaries.sh`, `importDistricts.sh`, ceux du rôle
   foncier) ignorent `TEST_MODE` et utilisent toujours `DB_NAME`.
@@ -348,7 +348,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   `ts-node-dev` ne sont pas importés.
 - `PORT` de `.env.example` n'est lu par aucun code.
 
-### 8.9 Code mort
+### 4.9 Code mort
 
 - Interface: `ReportToMinistry.tsx`; les neuf `frontend/src/images/poi_*.png`; `setAnimationEnabled`,
   `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`; `@vitest/coverage-v8`.
@@ -365,7 +365,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et
   `dgeq_addresses_formatted`.
 
-### 8.10 Simplifications
+### 4.10 Simplifications
 
 - `ack.send(&Status::from(…)).ok()` est répété 69 fois dans `api/`, et la lecture d'un GeoJSON
   (`serde_json::from_str(…).context(…)`) une dizaine de fois.
@@ -376,20 +376,20 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - La même clé `decisions.get(…)` est reconstruite sept fois dans `matched_features`.
 - Tests d'intégration: `refresh_street_names` est copié dans 13 fichiers et `cleanup` défini dans 27.
 
-### 8.11 Docs et tests
+### 4.11 Docs et tests
 
 - `skip_if_no_integration_tests!` retourne sans rien faire: les tests désactivés sont comptés `ok`,
   pas `ignored`.
 
-### 8.12 Non couvert
+### 4.12 Non couvert
 
-- Aucune requête sur la base, sauf pour la section 8.5: les constats « à vérifier » et les fréquences des
+- Aucune requête sur la base, sauf pour la section 4.5: les constats « à vérifier » et les fréquences des
   autres sections.
 - Rien n'a été essayé dans le navigateur: les scénarios de l'interface sont déduits du code.
 - Pas relus: les menus des validateurs en terminal (`cli/street_validation/actions`, `input`,
   `export`), la plupart de `shared/src/types`, les corps des tests, la comparaison colonne par colonne
   des tables des sources avec leurs structs Rust.
-- Validateurs en terminal retirés (question de la section 7.2). Restent sans appelant, à garder ou à
+- Validateurs en terminal retirés (question de la section 3.2). Restent sans appelant, à garder ou à
   retirer: le client de Postes Canada et son cache (`utils/canada_post`,
   `cli/address_validation/canada_post_formatting.rs`, `canada_post_cache_queries.rs`), l'enregistrement
   des adresses combinées (`combined_addresses_queries.rs`, `address_queries.rs`, les types de
