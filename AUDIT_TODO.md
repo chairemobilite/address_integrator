@@ -292,7 +292,7 @@ Les constats corrigés depuis sont retirés de cette section.
 
 Fréquences mesurées le 2026-12-08, sur les trois municipalités validées (1023, 1042, 98020) et, pour les
 constats sur le rôle foncier, sur trois villes sans décision (10043, 54048, 43027): 93 610 adresses du rôle
-foncier et 7 975 entités de la carte. Un seul constat avait des cas.
+foncier et 7 975 entités de la carte. Deux constats avaient des cas.
 
 - `kept_addresses_features` (`db/rqa/reports.rs`) exporte toute décision `keep` signalée comme
   `adresse_manquante`, par une jointure aux unités du rôle foncier seulement, sans relire l'appariement. Une
@@ -317,10 +317,20 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   avertissement. 12 plages de parité mixte sur 9 880, dont aucune n'est développée en numéros civiques.
 - Performances: les empreintes de toutes les adresses ignorées sont recalculées à chaque requête de la
   carte, et `get_pr_names_by_key` tourne jusqu'à trois fois par municipalité.
-- À vérifier: deux graphies RQA de même clé (`names_by_key`); `units_of_other_unit` avec deux unités
-  lettrées au même numéro; `MIN_NEIGHBOURS` compte des lignes plutôt que des numéros civiques; un
-  `addr:housenumber` de 10 chiffres ou plus fait échouer `get_related_addresses` (aucun parmi les 56 395
-  adresses OSM importées).
+- Plusieurs unités du rôle foncier avec une unité lettrée au même numéro civique (329-1 à 329-4, une unité
+  d'évaluation chacune) reçoivent toutes les unités RQA du numéro (`own_units`, `mod.rs`): chaque point porte
+  « 1, 2, 3, 4 » plutôt que sa propre unité. Quatre adresses sur les 66 numéros civiques avec unités
+  lettrées: deux avec des points distincts (329 Chemin du Gros-Cap dans 1023, 172 Terrasse Édouard-Doucet
+  dans 10043), une avec ses unités au même point, une non combinée. À décider: une unité par point, ou
+  toutes les unités sur chacun.
+- Deux graphies RQA de même clé: `names_by_key` n'en garderait qu'une, dans un ordre non défini. Aucun cas
+  sur 3 335 noms de rue RQA.
+- `MIN_NEIGHBOURS` compte des lignes du RQA plutôt que des numéros civiques: un immeuble à plusieurs unités
+  suffirait à dire la rue connue. Aucun effet: sur 803 adresses comparées à leurs voisines, 75 ont des
+  lignes répétées, 8 sont hors séquence, et aucune ne change avec des numéros civiques distincts. Mesuré avec
+  les clés de `pr_keys`, sans les retraits d'homonymes de `matched_features`.
+- Un `addr:housenumber` de 10 chiffres ou plus fait échouer `get_related_addresses`. Aucun parmi les
+  56 395 adresses OSM importées.
 
 ### 8.6 Couche `db`
 
