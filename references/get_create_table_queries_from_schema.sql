@@ -1,1 +1,1 @@
-pg_dump -p DB_PORT -t 'SCHEMA.TABLE_NAME' --schema-only DB_NAME > ~/Desktop/OUTPUT_FILE.sql
+pg_dump -p DB_PORT -t 'SCHEMA.TABLE_NAME' --schema-only DB_NAME > OUTPUT_FILE.sql
