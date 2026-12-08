@@ -1181,9 +1181,15 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let osm_units = missing.iter().filter(|unit| {
                 found.is_some_and(|found| found.iter().any(|osm| osm.unit.as_ref() == Some(*unit)))
             });
+            // Another unit also has units in its civic letters at its civic number (329-1 and 329-2, two houses on
+            // their own lots): each one has its own units among the RQA units of the civic number
+            let shares_rqa_units = units_with_letter_units
+                .get(&(&key, address.civic))
+                .is_some_and(|units| units.iter().any(|unit| **unit != address.id_provinc));
             let mut units: Vec<String> = own_units
                 .into_iter()
                 .flatten()
+                .filter(|unit| !shares_rqa_units || address.letter_units.contains(unit))
                 .chain(osm_units)
                 .cloned()
                 .collect();
