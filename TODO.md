@@ -1,20 +1,21 @@
 # TODO
 
-## Create migrations for RQA and property registry (needed for foreign keys and testing)
+## Imports, tests and street names
 
-- [ ] Add integration tests for all tables/import clis (see stat_can_oda integration tests)
+- [ ] Add an integration test for `import-quebec-toponyms`, the only import CLI without one (see stat_can_oda integration tests)
 - [ ] fix rust tests to be able to remove --tests -- --test-threads=1 from command line (make them parallelizable)
-- [ ] use a crate to convert automatically from geo types/geojson to wkt/postgis (postgis?, geo_postgis? wkt?)
+- [ ] Convert the geo types to PostGIS with `geo-postgis`, a dependency of the backend not used yet, instead of the WKT written by hand in the OSM imports (`addresses_import.rs`, `streets_import.rs`, `buildings_import.rs`, `places_import.rs`, `municipality_polygon.rs`), or remove the dependency
 - [x] Some street names in property registry has latin accents, others not (latin characters are correctly dealt with already). Street name is usually in uppercase and the generic with numbers can be reversed (Avenue 3e instead or 3e Avenue). We need to be able to deal with these issues
-- [ ] Property registry numbered street without suffix (`Avenue 17` for `17e Avenue`): parsed as a specific, so not matched; treat it as a number?
+- [ ] Property registry numbered street without suffix (`Avenue 17` for `17e Avenue`): parsed as a specific, so not matched; treat it as a number? A reversed one with its suffix (`AVENUE 3E`) is parsed as a number but normalized `avenue 3e`, not `3e avenue`: check that it is matched
 - [ ] Deal with street names that are different left and right on municipal boundaries (RQA is address-centric; reassess with points rather than left/right route sides)
-- [ ] Remove created_at and updated_at from types and queries
+- [ ] Remove created_at and updated_at from the types and mappers still having them (Quebec odonyms, StatCan ODA)
 - [ ] Use the alt_names array in combined streets table and deal with osm alt names (separately or they must match, trigger warning/error if they do not?)
 - [x] test edit action/validation/combined
 - [x] add tests to the actions and db queries associated with them
-- [ ] when a street has the same normalized but distinct discriminators, we should be able to fix and associate addresses and road segments to the correct discriminator. Example: we have "Rue des Lauriers" in a municipality, which has coverage from DGEQ, OSM, PR, but the RQA has 3 separate entities: "Rue des Lauriers (Saint-Jean)", "Rue des Lauriers (Saint-Alfred)" and "Rue des Lauriers (Maturin)". It means that the same street name appear at three distinct boroughs or parts of the same municipality. However, some/most sources do not distinguish the discriminator. First, we should check if any address (civic number) is duplicated on distinct segments. If they are, we need to be able to correct/fix them and associate the correct discriminator. But no matter if there are duplicates or not in the addresses (civic number), we should have a way to associate the correct segment with the correct discriminator, and this means a geographic interface or a third party tool like QGIS.
-- [ ] addresses: deal with errors in osm data (like civic numbers not starting with integers, municipalities not found in quebec municipalities or postal city names, etc.)
-- [ ] addresses: deal with ranges of civic numbers and suffixes in property registry
+- [ ] Streets in sections (same name, distinct discriminators): move a RQRR road segment by hand from one section to another, and split two sections less than `SPLIT_STREET_DISTANCE_METERS` apart. The sections of the UI (`SplitStreet.tsx`) come from the automatic grouping only: parts can be merged by giving them the same discriminator, nothing else. The rest is done: the sources without discriminator are spread on each RQRR street and their addresses linked to the nearest one, the street is split on the map with suggested discriminators (`rqrr_segment_ids`)
+- [ ] Streets in sections: list the civic numbers present on more than one section of a street. The same civic number on another section is now another address, on the nearest section (`homonyms.rs`), and the units not linked to a section are listed with their candidate sections (`doubtful_addresses.rs`), but nothing lists the duplicates to check them
+- [ ] addresses: list the errors in the OSM data (civic numbers not starting with integers, municipalities not found in quebec municipalities or postal city names, etc.). For now the import only counts the addresses left out as incomplete, and the address validation shows the OSM addresses to check against a combined address
+- [x] addresses: deal with ranges of civic numbers and suffixes in property registry
 
 ## Analyze and validate RQRR segments with a different street name on each side (same municipality)
 
@@ -49,7 +50,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] To verify: after an OSM download, the UI only runs `refresh_completeness`; the terminal validator ran `update_osm_names_in_combined_streets` and `cleanup_obsolete_osm_validations` (`db/combined/osm_sync_queries.rs`, kept without caller). Check what happens to a combined street renamed in OSM, then call or remove these queries (the cleanup deletes streets still in the RQRR: it does not read `is_in_rqrr`)
 - [ ] To decide: Canada Post AddressComplete validation of the addresses, with its 30-day cache (`utils/canada_post`, `canada_post_cache_queries.rs`), kept without caller since the terminal address validator was removed
 - [ ] To decide: the `combined_addresses` table is no longer filled (its writer, `combined_addresses_queries.rs`, is kept without caller), but `survey-address-matcher` still reads it: fill it from the UI matching, or make the matcher read the matched addresses
-- [ ] Address errors section: list the doubtful source links (returned by `link_sources`, shown on no section of a street in sections, e.g. 371 Route 199 in 1023, 204 m from Route 199 (Fatima)) and link them by hand (`method = manual`); a RQA address with the same civic number near the unit could suggest the section
+- [ ] Link by hand (`method = manual`) the doubtful source links, listed as « Section douteuse » in the address validation (e.g. 371 Route 199 in 1023, 204 m from Route 199 (Fatima)): the manual links are read (`source_links`) but nothing writes them; a RQA address with the same civic number near the unit could suggest the section
 
 ## Methodology
 
@@ -63,7 +64,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 ## Toponymie Québec
 
-- [ ] Import the official toponyms (Données Québec CSV, about 26 MB) for the villages, hamlets and localities with their coordinates, to suggest them near the sections of a street to split
+- [ ] Import the official toponyms (Données Québec CSV, about 26 MB) for the villages, hamlets and localities with their coordinates, to suggest them near the sections of a street to split. Only the desofficialized toponyms are imported (`import-quebec-toponyms`), for the names of the former municipalities
 
 ## Desofficialized names (Odonymie Québec)
 
@@ -79,6 +80,27 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Combine the RQA units of a property registry unit range (38, letters 1 to 3, still not combined)
 - [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses/pr.rs` if longer unit ranges exist
 - [ ] Accept an address without street: several houses on islands have the name of the island instead of a street (e.g. L'Île-d'Anticosti, 98020). Handle them apart from the combined streets, with a combined place (`addr:place` in OSM) instead of a combined street, so that the address is compared with OSM and exported without a complete street
+
+## Addresses found in the DGEQ only
+
+Civic numbers of the DGEQ on a street, absent from the RQA and from the property registry on that street. Not
+used by the methodology for now: no address enters OSM from the DGEQ alone.
+
+- [ ] Check by hand the 31 civic numbers of Les Îles-de-la-Madeleine (1023) found on 2026-11-25, none in OSM
+      (e.g. 4 on Chemin de la Pointe-Basse, 3 on Chemin des Caps); none in Grosse-Île (1042) nor
+      L'Île-d'Anticosti (98020). Compared by normalized street name without discriminator, a property
+      registry range covering its civic numbers
+- [ ] `dgeq_addresses` view: it joins a combined street by its single `dgeq_odonym_no_sequence`, but the DGEQ has
+      several odonyms of the same name in a merged municipality (8 `route 199` in 1023), and the sections of a
+      split street all have the same one. The addresses of the other DGEQ odonyms have no corrected nor
+      normalized street name (1 447 of the 8 200 rows of 1023, on 21 street names). The address validation reads
+      `dgeq_odonym_street_name` and is not affected; `fetch_dgeq_addresses` (`address_queries.rs`, CLI) filters
+      on the normalized name and misses them
+- [ ] Decide what to do with such an address: list it in the address validation as a candidate to check on
+      imagery, report it to the RQA as missing, or ignore it
+- [ ] Add the count of these addresses to the report of a municipality, which only counts the combined addresses in the DGEQ
+- [ ] Correct `Methodology-StreetNames` (both languages): it says the DGEQ is used for some missing streets added
+      by hand, but no combined street of the completed municipalities comes from the DGEQ alone
 
 ## `addr:city` of the addresses added to OSM
 
@@ -96,3 +118,12 @@ from the DGEQ postal codes anymore.
       (`osm_cities`). None among the combined streets of the completed municipalities. Decide which
       discriminators are a valid `addr:city` (a list, or a check against the place names) and use the name of
       the municipality for the others
+
+## Units of the addresses added to OSM (proposed on the forum, 2026-11-26)
+
+- [ ] Write the units of `addr:flats` as ranges where their numbers follow each other (`101-103;105-109`), a
+      missing number splitting the range; the tool reads the ranges but writes explicit lists
+      (`unitListElements`, `tagValueLists` in `osmNodesToAdd.ts`)
+- [ ] Put the units on the entrance serving them when a building has several, instead of one list
+- [ ] Compare `building:flats` of the OSM building with the number of dwellings of the property registry, and
+      with the units of `addr:flats`
