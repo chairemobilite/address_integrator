@@ -29,6 +29,9 @@ const tags = {
     'addr:city': 'Grosse-Île',
 };
 
+/** Options of `osmNodesToAdd` copying the postal codes and the units */
+const WITH_ALL = { withPostcode: true, withUnits: true };
+
 /** No address left out */
 const NONE_SKIPPED = {
     sans_code_postal: 0,
@@ -77,7 +80,7 @@ describe('osmNodesToAdd', () => {
     ])('%s', (_, properties, expectedTags, skippedReason) => {
         const { nodes, skipped } = osmNodesToAdd(
             { type: 'FeatureCollection', features: [address(properties)] },
-            true
+            WITH_ALL
         );
         expect(nodes.features.map((node) => node.properties)).toEqual(
             expectedTags ? [expectedTags] : []
@@ -85,6 +88,17 @@ describe('osmNodesToAdd', () => {
         expect(skipped).toEqual(
             skippedReason ? { ...NONE_SKIPPED, [skippedReason]: 1 } : NONE_SKIPPED
         );
+    });
+
+    test('units: no addr:flats without withUnits', () => {
+        const { nodes } = osmNodesToAdd(
+            {
+                type: 'FeatureCollection',
+                features: [address({ unites: '1, 2', sans_unite: true })],
+            },
+            { withPostcode: true }
+        );
+        expect(nodes.features.map((node) => node.properties)).toEqual([tags]);
     });
 
     // Two property registry units with the same address (e.g. the units of a lot): one node on the same point
@@ -98,7 +112,7 @@ describe('osmNodesToAdd', () => {
                 type: 'FeatureCollection',
                 features: [address({}), address({ id_provinc: 'other' }, otherCoordinates)],
             },
-            true
+            WITH_ALL
         );
         expect(nodes.features).toHaveLength(nodeCount);
         expect(skipped).toEqual(
@@ -124,7 +138,7 @@ describe('osmNodesToAdd', () => {
                 type: 'FeatureCollection',
                 features: [address({}), ...others.map((properties) => address(properties))],
             },
-            true
+            WITH_ALL
         );
         expect(nodes.features.map((node) => node.properties?.['addr:housenumber'])).toEqual([
             housenumbers,
@@ -158,7 +172,7 @@ describe('osmNodesToAdd', () => {
         const point = [-61.5, 47.6];
         const { nodes, skipped } = osmNodesToAdd(
             { type: 'FeatureCollection', features: [address(other), address(first)] },
-            true
+            WITH_ALL
         );
         expect(nodes.features).toHaveLength(2);
         nodes.features.forEach((node, index) => {
@@ -191,7 +205,7 @@ describe('osmNodesToAdd', () => {
                         address({ numero: 1000 + index })
                     ),
                 },
-                true
+                WITH_ALL
             );
             expect(nodes.features).toHaveLength(nodeCount);
             expect(skipped).toEqual({ ...NONE_SKIPPED, liste_trop_longue: skippedCount });
@@ -207,7 +221,7 @@ describe('osmNodesToAdd', () => {
         const unites = Array.from({ length: count }, (_, index) => 100 + index).join(', ');
         const { nodes, skipped } = osmNodesToAdd(
             { type: 'FeatureCollection', features: [address({ unites })] },
-            true
+            WITH_ALL
         );
         expect(nodes.features).toHaveLength(nodeCount);
         expect(skipped).toEqual({ ...NONE_SKIPPED, liste_trop_longue: skippedCount });
@@ -221,7 +235,7 @@ describe('osmNodesToAdd', () => {
     ])('without the postal codes, %s', (_, properties) => {
         const { nodes, skipped } = osmNodesToAdd(
             { type: 'FeatureCollection', features: [address(properties)] },
-            false
+            { withPostcode: false }
         );
         expect(nodes.features.map((node) => node.properties)).toEqual([
             { ...tags, 'addr:postcode': undefined },

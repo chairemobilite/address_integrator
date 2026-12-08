@@ -121,6 +121,8 @@ from the DGEQ postal codes anymore.
 
 ## Units of the addresses added to OSM (proposed on the forum, 2026-11-26)
 
+- [ ] Add the units to OSM again once their tag is chosen on the OSM wiki page of the Quebec validation (open
+      question): `CHECK_UNITS` (matched_addresses/osm.rs) and `COPY_UNITS` (`osmNodesToAdd.ts`)
 - [ ] Write the units of `addr:flats` as ranges where their numbers follow each other (`101-103;105-109`), a
       missing number splitting the range; the tool reads the ranges but writes explicit lists
       (`unitListElements`, `tagValueLists` in `osmNodesToAdd.ts`)

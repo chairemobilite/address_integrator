@@ -82,6 +82,7 @@ struct Case {
 }
 
 #[tokio::test]
+#[ignore = "the units are not compared with OSM for now (`CHECK_UNITS` in matched_addresses/osm.rs)"]
 async fn test_address_without_unit_in_osm() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;

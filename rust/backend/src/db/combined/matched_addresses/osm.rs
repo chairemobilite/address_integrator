@@ -40,6 +40,11 @@ pub(super) const MAX_OTHER_SECTION_DISTANCE_M: f64 = 200.0;
 /// them, which Canada Post confirmed on the OSM forum, for Quebec only (see also `COPY_POSTCODES` in the frontend
 /// `osmNodesToAdd.ts`).
 pub(super) const CHECK_POSTCODES: bool = true;
+/// Whether the units of the combined addresses are compared with the `addr:flats` of the OSM addresses (missing
+/// units, or address without unit missing from the list): the units are not added to OSM for now, the tag to use
+/// being an open question of the OSM wiki page of the Quebec validation (see also `COPY_UNITS` in the frontend
+/// `osmNodesToAdd.ts`). The `addr:flats` already in OSM are still read, to match the OSM addresses.
+pub(super) const CHECK_UNITS: bool = false;
 /// Largest edit distance between an `addr:city` and an accepted city name, compared without case, accents,
 /// spaces and punctuation, for a typo of this name (e.g. `Cap-aux-Meiles`); farther, it is another city
 const MAX_CITY_TYPO_DISTANCE: usize = 2;

@@ -49,7 +49,7 @@ use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
     accepted_cities, closest_street_names, in_buildings_with_entrance, missing_osm_units,
     osm_addresses, osm_cities, osm_match, unit_list_with_address_without_unit, with_distance,
-    OsmDistance, OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
+    OsmDistance, OsmIndex, CHECK_UNITS, MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
 pub(in crate::db::combined) use osm_status::OsmStatus;
@@ -1197,8 +1197,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let units = (!units.is_empty()).then_some(units);
             let units = units.as_ref();
             // Its units on its point which no OSM address of its civic number has: to complete in OSM
-            let units_missing_in_osm =
-                missing_osm_units(units.map(Vec::as_slice).unwrap_or_default(), found);
+            let units_missing_in_osm = if CHECK_UNITS {
+                missing_osm_units(units.map(Vec::as_slice).unwrap_or_default(), found)
+            } else {
+                Vec::new()
+            };
             // With units, the address without unit is an address too when the RQA has it, unless it is the one of
             // another unit of the property registry (a house, besides the building with the units)
             let without_unit = units.is_some()
@@ -1208,7 +1211,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     || !pr_without_letter_units.contains(&(&key, address.civic)));
             // None of the OSM addresses of its civic number is without unit: to complete in OSM, on a node of its
             // own or as the empty first element of a list of units (`;1;2`)
-            let without_unit_missing_in_osm = without_unit
+            let without_unit_missing_in_osm = CHECK_UNITS
+                && without_unit
                 && found.is_some_and(|found| found.iter().all(|osm| osm.unit.is_some()));
             // The DGEQ has the units of a building as distinct addresses
             let in_dgeq = in_dgeq
@@ -1463,7 +1467,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 // has are to complete in OSM
                 feature["properties"]["unites"] =
                     json!((!units.is_empty()).then(|| units.join(", ")));
-                let units_missing_in_osm = missing_osm_units(units, found);
+                let units_missing_in_osm = if CHECK_UNITS {
+                    missing_osm_units(units, found)
+                } else {
+                    Vec::new()
+                };
                 feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                     .map(|_| &units_missing_in_osm)
                     .filter(|units| !units.is_empty()));
