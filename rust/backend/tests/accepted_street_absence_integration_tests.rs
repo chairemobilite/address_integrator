@@ -8,9 +8,12 @@ use backend::db::combined::completeness::refresh_completeness;
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
-use backend::db::rqrr::connection::get_full_road_segments_table;
+use backend::db::rqrr::connection::{get_full_road_segments_table, get_schema};
 use backend::db::rqrr::ignored_differences::set_ignored;
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
+use backend::db::rqrr::reported_differences::{
+    get_reported_missing_osm_keys, get_reported_rqrr_names, set_report, Report,
+};
 use backend::utils::street_names::parse_street;
 use sqlx::{Pool, Postgres};
 
@@ -25,7 +28,9 @@ struct Piece {
     line: &'static str,
     /// Whether its difference with the other source is accepted
     is_accepted: bool,
-    /// Line replacing `line` once the difference is accepted, as a new version of the source would
+    /// (kind, age in days) of its report
+    report: Option<(&'static str, i32)>,
+    /// Line replacing `line` once the difference is accepted or reported, as a new version of the source would
     changed_line: Option<&'static str>,
 }
 
@@ -38,7 +43,7 @@ struct Street {
     expected_complete: bool,
 }
 
-const STREETS: [Street; 5] = [
+const STREETS: [Street; 10] = [
     Street {
         description: "OSM street with all its differences accepted",
         source: StreetSource::Osm,
@@ -48,12 +53,14 @@ const STREETS: [Street; 5] = [
                 id: "way/990009878601",
                 line: "LINESTRING(-73.58 45.58, -73.57 45.58)",
                 is_accepted: true,
+                report: None,
                 changed_line: None,
             },
             Piece {
                 id: "way/990009878602",
                 line: "LINESTRING(-73.57 45.58, -73.56 45.58)",
                 is_accepted: true,
+                report: None,
                 changed_line: None,
             },
         ],
@@ -68,12 +75,14 @@ const STREETS: [Street; 5] = [
                 id: "way/990009878603",
                 line: "LINESTRING(-73.58 45.56, -73.57 45.56)",
                 is_accepted: true,
+                report: None,
                 changed_line: None,
             },
             Piece {
                 id: "way/990009878604",
                 line: "LINESTRING(-73.57 45.56, -73.56 45.56)",
                 is_accepted: false,
+                report: None,
                 changed_line: None,
             },
         ],
@@ -87,6 +96,7 @@ const STREETS: [Street; 5] = [
             id: "way/990009878605",
             line: "LINESTRING(-73.58 45.54, -73.57 45.54)",
             is_accepted: true,
+            report: None,
             changed_line: Some("LINESTRING(-73.58 45.54, -73.56 45.54)"),
         }],
         expected_complete: false,
@@ -99,6 +109,7 @@ const STREETS: [Street; 5] = [
             id: "test-98786-accepted",
             line: "LINESTRING(-73.58 45.52, -73.57 45.52)",
             is_accepted: true,
+            report: None,
             changed_line: None,
         }],
         expected_complete: true,
@@ -111,6 +122,81 @@ const STREETS: [Street; 5] = [
             id: "test-98786-not-accepted",
             line: "LINESTRING(-73.58 45.50, -73.57 45.50)",
             is_accepted: false,
+            report: None,
+            changed_line: None,
+        }],
+        expected_complete: false,
+    },
+    Street {
+        description: "OSM street reported as missing and accepted",
+        source: StreetSource::Osm,
+        name: "Chemin Signalé",
+        pieces: &[
+            Piece {
+                id: "way/990009878606",
+                line: "LINESTRING(-73.58 45.48, -73.57 45.48)",
+                is_accepted: false,
+                report: Some(("missing", 364)),
+                changed_line: None,
+            },
+            Piece {
+                id: "way/990009878607",
+                line: "LINESTRING(-73.57 45.48, -73.56 45.48)",
+                is_accepted: true,
+                report: None,
+                changed_line: None,
+            },
+        ],
+        expected_complete: true,
+    },
+    Street {
+        description: "OSM street reported as missing more than a year ago",
+        source: StreetSource::Osm,
+        name: "Chemin Signalé l'An Dernier",
+        pieces: &[Piece {
+            id: "way/990009878608",
+            line: "LINESTRING(-73.58 45.46, -73.57 45.46)",
+            is_accepted: false,
+            report: Some(("missing", 366)),
+            changed_line: None,
+        }],
+        expected_complete: false,
+    },
+    Street {
+        description: "OSM street to correct in OSM",
+        source: StreetSource::Osm,
+        name: "Chemin à Corriger",
+        pieces: &[Piece {
+            id: "way/990009878609",
+            line: "LINESTRING(-73.58 45.44, -73.57 45.44)",
+            is_accepted: false,
+            report: Some(("osm_fix", 0)),
+            changed_line: None,
+        }],
+        expected_complete: false,
+    },
+    Street {
+        description: "RQRR street reported as removed",
+        source: StreetSource::Rqrr,
+        name: "Rue Retirée",
+        pieces: &[Piece {
+            id: "test-98786-removed",
+            line: "LINESTRING(-73.58 45.42, -73.57 45.42)",
+            is_accepted: false,
+            report: Some(("removed", 364)),
+            changed_line: None,
+        }],
+        expected_complete: true,
+    },
+    Street {
+        description: "RQRR street reported as removed more than a year ago",
+        source: StreetSource::Rqrr,
+        name: "Rue Retirée l'An Dernier",
+        pieces: &[Piece {
+            id: "test-98786-removed-last-year",
+            line: "LINESTRING(-73.58 45.40, -73.57 45.40)",
+            is_accepted: false,
+            report: Some(("removed", 366)),
             changed_line: None,
         }],
         expected_complete: false,
@@ -129,8 +215,8 @@ fn source_table(source: StreetSource) -> (String, &'static str, &'static str) {
     }
 }
 
-/// Delete the test municipality with its combined streets, accepted differences, OSM streets and RQRR road
-/// segments
+/// Delete the test municipality with its combined streets, accepted differences, reports, OSM streets and
+/// RQRR road segments
 async fn delete_data(pool: &Pool<Postgres>) {
     for source in [StreetSource::Rqrr, StreetSource::Osm] {
         let (table, municipality_column, _) = source_table(source);
@@ -143,6 +229,7 @@ async fn delete_data(pool: &Pool<Postgres>) {
         .unwrap();
         for id in ids {
             set_ignored(source, id, false).await.unwrap();
+            set_report(source, id, None).await.unwrap();
         }
         sqlx::query(&format!(
             "DELETE FROM {table} WHERE {municipality_column} = $1"
@@ -231,6 +318,23 @@ async fn test_completeness_of_streets_in_one_source() {
             if piece.is_accepted {
                 set_ignored(street.source, id, true).await.unwrap();
             }
+            if let Some((kind, age_days)) = piece.report {
+                let report = Report {
+                    kind: kind.to_string(),
+                    note: None,
+                };
+                set_report(street.source, id, Some(report)).await.unwrap();
+                sqlx::query(&format!(
+                    "UPDATE {}.reported_differences SET created_at = NOW() - make_interval(days => $1) \
+                     WHERE source_id = $2",
+                    get_schema()
+                ))
+                .bind(age_days)
+                .bind(piece.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
             if let Some(changed_line) = piece.changed_line {
                 let (table, _, _) = source_table(street.source);
                 sqlx::query(&format!(
@@ -254,9 +358,13 @@ async fn test_completeness_of_streets_in_one_source() {
     .fetch_all(&pool)
     .await
     .unwrap();
+    let reported_rqrr_names = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
+    let reported_missing_osm_keys = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
 
     delete_data(&pool).await;
     pool.close().await;
+    assert_eq!(reported_rqrr_names, ["Rue Retirée"]);
+    assert_eq!(reported_missing_osm_keys, ["chemin signale"]);
     for street in &STREETS {
         assert_eq!(
             complete.contains(&street.name.to_string()),

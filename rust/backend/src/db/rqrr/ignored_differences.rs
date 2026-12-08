@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use super::connection::{get_full_road_segments_table, get_schema};
 use super::osm_endpoint_gaps::street_key;
 use super::osm_mismatch_reason::StreetSource;
-use super::reported_differences::{reported_ids_sql, side_names_sql};
+use super::reported_differences::{recently_reported_ids_sql, reported_ids_sql, side_names_sql};
 use crate::db::env_names::qualified_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
@@ -72,10 +72,11 @@ pub async fn is_ignored(source: StreetSource, id: i32) -> Result<bool> {
 }
 
 /// Matching keys (see `street_key`) of the streets of the municipality whose RQRR road segments, or OSM
-/// streets, all have their difference with the other source ignored (see `ignored_only_ids_sql`): the
-/// absence of the street from the other source is accepted, until the geometry of one of them changes or
-/// another one has its name. The excluded RQRR sides (see `is_excluded_sql`) and the unnamed OSM streets
-/// are not streets of the municipality.
+/// streets, all have their difference with the other source ignored (see `ignored_only_ids_sql`) or
+/// reported to the ministry (see `recently_reported_ids_sql`): the absence of the street from the other
+/// source is accepted, until the geometry of one of them changes, another one has its name or its report
+/// is too old. An OSM street to correct in OSM (`osm_fix`) is not accepted. The excluded RQRR sides (see
+/// `is_excluded_sql`) and the unnamed OSM streets are not streets of the municipality.
 pub async fn get_accepted_street_keys(
     source: StreetSource,
     municipality_code: i32,
@@ -92,8 +93,10 @@ pub async fn get_accepted_street_keys(
         ),
     };
     let rows: Vec<(String, bool)> = sqlx::query_as(&format!(
-        "SELECT name, bool_and(id IN ({})) FROM {names} WHERE name IS NOT NULL GROUP BY name",
-        ignored_only_ids_sql(source)
+        "SELECT name, bool_and(id IN ({} UNION {} AND r.kind <> 'osm_fix')) FROM {names} \
+         WHERE name IS NOT NULL GROUP BY name",
+        ignored_only_ids_sql(source),
+        recently_reported_ids_sql(source)
     ))
     .bind(municipality_code)
     .fetch_all(&get_shared_pool().await)

@@ -211,8 +211,11 @@ alors.
 **Rues complètes.** Une rue combinée est complète quand elle est dans le RQRR et dans OSM sans différence
 entre les deux, et qu'elle n'est ni ignorée ni en erreur. Une rue dans une seule des deux est complète une
 fois son absence de l'autre acceptée: les différences de toutes ses voies OSM, ou de tous ses segments
-RQRR, sont ignorées. Elle est à valider de nouveau quand la géométrie de l'un d'eux change, ou quand un
-autre segment ou une autre voie prend son nom. Seules les adresses d'une rue complète sont comparées à OSM.
+RQRR, sont ignorées ou signalées au ministère (une voie OSM à corriger dans OSM ne l'est pas). Elle est à
+valider de nouveau quand la géométrie de l'un d'eux change, ou quand un autre segment ou une autre voie
+prend son nom. Un signalement compte pendant un an: la source peut avoir été corrigée depuis, la rue est
+alors à valider de nouveau et n'est plus cochée comme signalée dans les listes, jusqu'à un nouveau
+signalement. Seules les adresses d'une rue complète sont comparées à OSM.
 
 **Corrections d'Odonymie Québec signalées à la Commission de toponymie.** Un odonyme d'Odonymie Québec
 sans le discriminant des rues RQRR de ce nom (ex. `Chemin de Gros-Cap` pour

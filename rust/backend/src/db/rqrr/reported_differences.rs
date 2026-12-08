@@ -48,6 +48,20 @@ pub(crate) fn reported_ids_sql(source: StreetSource) -> String {
     )
 }
 
+/// Time during which nothing else is to do for a reported street: after it, the street is to validate again,
+/// its source may have been corrected since. Chosen by us: the RQRR is published every few months, and a
+/// correction sent to the ministry is not in the next version.
+const REPORT_VALIDITY_SQL: &str = "INTERVAL '1 year'";
+
+/// Subquery of the ids of the RQRR road segments or OSM streets reported for less than
+/// `REPORT_VALIDITY_SQL` (see `reported_ids_sql`)
+pub(super) fn recently_reported_ids_sql(source: StreetSource) -> String {
+    format!(
+        "{} AND r.created_at > NOW() - {REPORT_VALIDITY_SQL}",
+        reported_ids_sql(source)
+    )
+}
+
 /// Subquery of the ids of the RQRR road segments reported for having the name of another street (see
 /// `reported_ids_sql`): the OSM street along them has the right name
 pub(crate) fn other_street_ids_sql() -> String {
@@ -132,15 +146,15 @@ pub(super) fn side_names_sql(side: &str) -> String {
 }
 
 /// Names (see `compared_name_sql`) of the RQRR streets of the municipality whose road segments are all
-/// reported (see `reported_ids_sql`), e.g. a street that no longer exists, or with a segment reported for
-/// its name (`STREET_NAME_KINDS_SQL`): nothing else to do for them
+/// reported (see `recently_reported_ids_sql`), e.g. a street that no longer exists, or with a segment
+/// reported for its name (`STREET_NAME_KINDS_SQL`): nothing else to do for them
 pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<String>> {
     let rows = sqlx::query(&format!(
         "SELECT name FROM ({} UNION ALL {}) AS sides GROUP BY name \
          HAVING bool_and(id IN ({reported})) OR bool_or(id IN ({reported} AND r.kind IN {STREET_NAME_KINDS_SQL}))",
         side_names_sql("gauche"),
         side_names_sql("droite"),
-        reported = reported_ids_sql(StreetSource::Rqrr)
+        reported = recently_reported_ids_sql(StreetSource::Rqrr)
     ))
     .bind(municipality_code)
     .fetch_all(&get_shared_pool().await)
@@ -173,14 +187,14 @@ pub async fn get_reported_street_keys(municipality_code: i32) -> Result<Vec<Stri
 }
 
 /// Normalized names (see `parse_street`) of the OSM streets of the municipality reported as missing from
-/// the RQRR (see `reported_ids_sql`), the others of the same name being ignored (see `ignored_ids_sql`):
-/// nothing else to do for them when they are not in the RQRR
+/// the RQRR (see `recently_reported_ids_sql`), the others of the same name being ignored (see
+/// `ignored_ids_sql`): nothing else to do for them when they are not in the RQRR
 pub async fn get_reported_missing_osm_keys(municipality_code: i32) -> Result<Vec<String>> {
     let rows = sqlx::query(&format!(
         "SELECT name, bool_and(id IN ({})) AND bool_or(id IN ({} AND r.kind = 'missing')) FROM {} \
          WHERE municipality_code = $1 AND name IS NOT NULL GROUP BY name",
         ignored_ids_sql(StreetSource::Osm),
-        reported_ids_sql(StreetSource::Osm),
+        recently_reported_ids_sql(StreetSource::Osm),
         get_full_streets_table()
     ))
     .bind(municipality_code)

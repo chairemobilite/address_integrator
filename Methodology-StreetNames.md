@@ -202,8 +202,11 @@ Québec for the RQRR `Rue des Oeillets`): an OSM `name` with `oe` then differs.
 **Complete streets.** A combined street is complete when it is in the RQRR and in OSM without difference
 between them, and is neither ignored nor in error. A street in only one of the two is complete once its
 absence from the other is accepted: the differences of all its OSM streets, or of all its RQRR segments,
-are ignored. It is to validate again when the geometry of one of them changes, or when another segment
-or street gets its name. Only the addresses of a complete street are compared with OSM.
+are ignored or reported to the ministry (an OSM street to correct in OSM is not). It is to validate again
+when the geometry of one of them changes, or when another segment or street gets its name. A report
+counts for one year: the source may have been corrected since, so the street is then to validate again
+and is no longer checked as reported in the lists, until it is reported again. Only the addresses of a
+complete street are compared with OSM.
 
 **Odonymie Québec corrections reported to the Commission de toponymie.** An Odonymie Québec odonym
 without the discriminator of the RQRR streets of this name (e.g. `Chemin de Gros-Cap` for
