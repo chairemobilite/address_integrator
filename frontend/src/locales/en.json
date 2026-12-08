@@ -212,7 +212,7 @@
         "reportToQo": "Report to OQ",
         "notFound": "Street not found on the map: {{name}}",
         "title": "Streets of {{municipality}}",
-        "complete": "No street to confirm or correct",
+        "complete": "No street to confirm, to correct or incomplete",
         "revalidate": "Validate the streets again",
         "validate": "Validate the streets",
         "validateHint": "Validate the streets to see as errors on the map each RQRR or OSM street not combined.",

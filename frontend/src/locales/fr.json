@@ -212,7 +212,7 @@
         "reportToQo": "Signaler à OQ",
         "notFound": "Rue introuvable sur la carte: {{name}}",
         "title": "Rues de {{municipality}}",
-        "complete": "Aucune rue à confirmer ou corriger",
+        "complete": "Aucune rue à confirmer, à corriger ou incomplète",
         "revalidate": "Revalider les rues",
         "validate": "Valider les rues",
         "validateHint": "Valider les rues pour voir en erreur sur la carte chaque rue RQRR ou OSM non combinée.",

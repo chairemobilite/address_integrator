@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
-import { combinedStreetSources, type CombinedStreet } from '../components/combinedStreetModels.js';
+import {
+    combinedStreetSources,
+    hasIncompleteStreet,
+    type CombinedStreet,
+} from '../components/combinedStreetModels.js';
 
 const street = (flags: Partial<CombinedStreet>): CombinedStreet => ({
     id: 1,
@@ -39,5 +43,28 @@ describe('combinedStreetSources', () => {
         },
     ])('$expected', ({ flags, expected }) => {
         expect(combinedStreetSources(street(flags))).toEqual(expected);
+    });
+});
+
+describe('hasIncompleteStreet', () => {
+    test.each([
+        { description: 'no street', streets: [], expected: false },
+        { description: 'complete street', streets: [{ confirmed: true }], expected: false },
+        { description: 'incomplete street', streets: [{ confirmed: false }], expected: true },
+        {
+            description: 'incomplete street with a manual action',
+            streets: [
+                { confirmed: true },
+                { confirmed: false, manual_actions: ['Confirmée manuellement'] },
+            ],
+            expected: true,
+        },
+        {
+            description: 'ignored incomplete street',
+            streets: [{ confirmed: false, is_ignored: true }],
+            expected: false,
+        },
+    ])('$description', ({ streets, expected }) => {
+        expect(hasIncompleteStreet(streets.map(street))).toBe(expected);
     });
 });

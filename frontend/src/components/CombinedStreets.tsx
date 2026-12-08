@@ -22,6 +22,7 @@ import {
 } from './toCheckReason.js';
 import type { StreetNameLocation } from './StreetSearch.js';
 import {
+    hasIncompleteStreet,
     listedCombined,
     listedSummary,
     type CombinedStreet,
@@ -445,12 +446,14 @@ const CombinedStreets = ({
     const missingFromSources = (summary?.queue ?? [])
         .filter((street) => !isReported(street) && !isQoOnly(street))
         .map((street) => ({ ...listedSummary(street), note: missingSourcesNote(street) }));
-    // Once the streets are validated, none is left in the lists to confirm or correct
+    // Once the streets are validated, none is left in the lists to confirm or correct, and none is incomplete:
+    // a street with an action of the user is in none of these lists
     const isComplete =
         !!summary &&
         summary.to_check.length === 0 &&
         differences.length === 0 &&
-        missingFromSources.length === 0;
+        missingFromSources.length === 0 &&
+        !hasIncompleteStreet(streets);
     return (
         <section className="combined-streets">
             <h2>

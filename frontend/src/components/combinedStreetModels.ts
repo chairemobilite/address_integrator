@@ -84,6 +84,15 @@ const SOURCE_FLAGS: [string, keyof CombinedStreet][] = [
 export const combinedStreetSources = (street: CombinedStreet): string[] =>
     SOURCE_FLAGS.filter(([, flag]) => street[flag]).map(([abbreviation]) => abbreviation);
 
+/**
+ * Whether a combined street of the municipality is neither complete nor ignored, with or without an action
+ * of the user: its addresses are not compared with OSM
+ * @param streets Combined streets of the municipality
+ * @returns `true` when at least one is incomplete
+ */
+export const hasIncompleteStreet = (streets: CombinedStreet[]): boolean =>
+    streets.some((street) => !street.is_ignored && !street.confirmed);
+
 export const listedCombined = (street: CombinedStreet): ListedStreet => ({
     key: street.normalized,
     // The corrected name has the discriminators added by hand, which the RQRR name has not

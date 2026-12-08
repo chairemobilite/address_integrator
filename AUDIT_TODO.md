@@ -195,12 +195,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - `apply_action` accepte toute action dans tout état: une rue peut être confirmée dans la liste
   pendant que son formulaire de scission est ouvert, puis scindée, et ses tronçons appartiennent alors
   aux deux.
-- Le crochet d'une municipalité (`isComplete`, `CombinedStreets.tsx`) dit que les listes à confirmer ou à
-  corriger sont vides, pas que ses rues sont complètes: une rue combinée incomplète ayant une action manuelle
-  n'est dans aucune liste. Mesuré le 2026-12-08: aucune dans 1023 et 1042, 5 dans 98020 (4 rues d'OSM absentes
-  du RQRR, 1 rue du RQRR absente d'OSM), toutes confirmées ou remplacées à la main. Leurs adresses ne sont pas
-  comparées à OSM. À décider: afficher le nombre de rues incomplètes à côté du crochet, ou ne l'afficher que
-  sans rue incomplète.
 - Confirmer et ignorer n'ont pas d'annulation dans l'interface (`remove_ignore_status` existe pour le
   terminal seulement).
 - `summary.osm_mismatched` n'est lu qu'au chargement de la session: une différence ignorée ou signalée
