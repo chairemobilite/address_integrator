@@ -205,7 +205,8 @@
             "starting": "Démarrage…",
             "loading": "Chargement des rues de toutes les sources et des validations existantes…",
             "saving_perfect_matches": "Enregistrement des rues présentes dans RQRR, le rôle foncier et OSM…",
-            "linking_sources": "Association des adresses et rues OSM et PR aux rues en sections…"
+            "linking_sources": "Association des adresses et rues OSM et PR aux rues en sections…",
+            "combining_after_osm_download": "Enregistrement des rues à combiner depuis le téléchargement d'OSM…"
         },
         "qoReported": "Signalé à OQ.",
         "cancelQoReport": "Annuler le signalement OQ",

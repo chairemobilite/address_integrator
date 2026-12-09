@@ -671,6 +671,7 @@ const App = (): JSX.Element => {
                                 onLocate={locateStreet}
                                 onSectionsChange={setSplitSections}
                                 ignoredVersion={ignoredVersion}
+                                osmDownloaded={osmDownloaded}
                                 onCombinedChange={incrementIgnoredVersion}
                                 deselectVersion={deselectVersion}
                                 detailsElement={toCheckElement}

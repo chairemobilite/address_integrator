@@ -6,7 +6,7 @@
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::Row;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::db::combined::connection::{
     get_full_combined_street_source_links_table, get_full_combined_streets_table,
@@ -163,6 +163,16 @@ async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<S
                 .any(|s| s.segment_ids.is_some() || s.rqrr_name.contains(" ("))
     });
     Ok(by_key)
+}
+
+/// Ids of the combined streets in sections of the municipality (see `sections_by_key`)
+pub async fn get_section_ids(municipality_code: i32) -> Result<HashSet<i32>> {
+    Ok(sections_by_key(municipality_code)
+        .await?
+        .into_values()
+        .flatten()
+        .map(|section| section.id)
+        .collect())
 }
 
 /// Link the addresses and streets of all sources on the streets in sections of the municipality to the nearest

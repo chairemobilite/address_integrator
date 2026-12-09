@@ -1,17 +1,18 @@
 mod common;
 
-// Links of the OSM streets to the sections of a split street (see `source_links`). The test has its own
+// Links of the OSM streets to the sections of a split street (see `source_links`). Each test has its own
 // municipality, deleted with its data before and after. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_street_links_integration_tests
 
 use backend::db::combined::completeness::refresh_completeness;
 use backend::db::combined::connection::get_full_combined_streets_table;
-use backend::db::combined::source_links::link_sources;
+use backend::db::combined::source_links::{get_section_ids, link_sources};
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::utils::street_names::parse_street;
 use sqlx::{Pool, Postgres};
+use std::collections::HashSet;
 
 const MUNICIPALITY: i32 = 98761;
 /// Name without discriminator of the split street, in the RQRR and as OSM `name`
@@ -31,6 +32,9 @@ const SECTIONS: [(&str, &str, &str, &str); 2] = [
         "LINESTRING(-73.58 45.52, -73.57 45.52)",
     ),
 ];
+
+/// Municipality of `test_get_section_ids`
+const SECTION_IDS_MUNICIPALITY: i32 = 98787;
 
 /// Delete the test municipality with its combined streets (and, by the cascading foreign key, their links),
 /// OSM streets and RQRR road segments
@@ -158,4 +162,87 @@ async fn test_sections_stay_in_osm_after_a_download() {
     pool.close().await;
     assert_eq!(linked, vec![true, true], "linked");
     assert_eq!(downloaded_again, vec![true, true], "downloaded again");
+}
+
+/// Insert a combined street of `SECTION_IDS_MUNICIPALITY` and return its id
+async fn insert_combined_street(
+    pool: &Pool<Postgres>,
+    name: &str,
+    rqrr_name: &str,
+    segment_ids: Option<Vec<&str>>,
+) -> i32 {
+    sqlx::query_scalar(&format!(
+        "INSERT INTO {} (municipality_code, normalized, corrected, rqrr_name, is_in_rqrr, rqrr_segment_ids) \
+         VALUES ($1, $2, $3, $4, true, $5) RETURNING id",
+        get_full_combined_streets_table()
+    ))
+    .bind(SECTION_IDS_MUNICIPALITY)
+    .bind(
+        parse_street(name, SECTION_IDS_MUNICIPALITY)
+            .unwrap()
+            .normalized,
+    )
+    .bind(name)
+    .bind(rqrr_name)
+    .bind(segment_ids)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn test_get_section_ids() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let delete_streets = format!(
+        "DELETE FROM {} WHERE municipality_code = $1",
+        get_full_combined_streets_table()
+    );
+    let delete_municipality = format!(
+        "DELETE FROM {} WHERE code_int = $1",
+        get_full_municipalities_table()
+    );
+    for query in [&delete_streets, &delete_municipality] {
+        sqlx::query(query)
+            .bind(SECTION_IDS_MUNICIPALITY)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    common::ensure_test_municipality_exists(&pool, SECTION_IDS_MUNICIPALITY)
+        .await
+        .unwrap();
+    let without_sections = get_section_ids(SECTION_IDS_MUNICIPALITY).await.unwrap();
+    // Two sections of the same RQRR street, then a street with one combined street
+    let north = insert_combined_street(
+        &pool,
+        "Rue Principale (Nord)",
+        STREET,
+        Some(vec!["test-98787-nord"]),
+    )
+    .await;
+    let south = insert_combined_street(
+        &pool,
+        "Rue Principale (Sud)",
+        STREET,
+        Some(vec!["test-98787-sud"]),
+    )
+    .await;
+    insert_combined_street(&pool, "Rue des Érables", "Rue des Érables", None).await;
+    let with_sections = get_section_ids(SECTION_IDS_MUNICIPALITY).await.unwrap();
+
+    for query in [&delete_streets, &delete_municipality] {
+        sqlx::query(query)
+            .bind(SECTION_IDS_MUNICIPALITY)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    pool.close().await;
+    assert_eq!(without_sections, HashSet::new(), "without sections");
+    assert_eq!(
+        with_sections,
+        HashSet::from([north, south]),
+        "with sections"
+    );
 }

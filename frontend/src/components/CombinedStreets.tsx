@@ -12,6 +12,7 @@ import StreetLanguageSelect from './StreetLanguageSelect.js';
 import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetList.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
+import type { ReplacedOsm } from './OsmDownloadControl.js';
 import ResetCombinedStreets from './ResetCombinedStreets.js';
 import { findDifference, findRqrrStreet, locateStreet } from './streetMapLocation.js';
 import {
@@ -47,6 +48,8 @@ type CombinedStreetsProps = {
     onSectionsChange: (sections: FeatureCollection | undefined) => void;
     /** Incremented after a street is reported or its difference ignored, to load the reports again */
     ignoredVersion: number;
+    /** Last OSM download, after which the streets of the municipality that can now be combined are saved */
+    osmDownloaded: ReplacedOsm[] | undefined;
     /** Called after the validation or an action on a street, which change the combined streets */
     onCombinedChange: () => void;
     /** Incremented when the street is deselected on the map, which empties the details of the left panel */
@@ -69,6 +72,7 @@ type CombinedStreetsProps = {
  * @param props.onLocate Called with the OSM streets and property registry points of a street without RQRR
  * @param props.onSectionsChange Called with the sections of the street being split
  * @param props.ignoredVersion Incremented after a report or an ignored difference
+ * @param props.osmDownloaded Last OSM download
  * @param props.onCombinedChange Called after the validation or an action on a street
  * @param props.deselectVersion Incremented when the street is deselected on the map
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
@@ -82,6 +86,7 @@ const CombinedStreets = ({
     onLocate,
     onSectionsChange,
     ignoredVersion,
+    osmDownloaded,
     onCombinedChange,
     deselectVersion,
     detailsElement,
@@ -211,6 +216,31 @@ const CombinedStreets = ({
                 setProgress(undefined);
             });
     };
+
+    // A street waits for its RQRR / OSM difference to be fixed before being combined: once the OSM streets
+    // of the municipality are downloaded, those that can be combined are saved without a new validation
+    React.useEffect(() => {
+        const streetsDownloaded = osmDownloaded?.some(
+            (replaced) =>
+                replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
+        );
+        if (!streetsDownloaded) {
+            return;
+        }
+        setProgress(t('combinedStreets.progress.combining_after_osm_download'));
+        request<StartSummary | null>('streetValidation.refresh', municipalityCode)
+            .then((result) => {
+                // `null` when the street names of the municipality were never validated
+                if (!result) {
+                    return;
+                }
+                setSummary(result);
+                onCombinedChange();
+                return load();
+            })
+            .catch((e: Error) => onError(e.message))
+            .finally(() => setProgress(undefined));
+    }, [osmDownloaded, municipalityCode]);
 
     // Download the RQRR road segments reported to the ministry, to send them
     const exportReports = () =>

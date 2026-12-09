@@ -19,7 +19,7 @@ use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
 use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
-use crate::db::combined::source_links::link_sources;
+use crate::db::combined::source_links::{get_section_ids, link_sources};
 use crate::db::combined::split_streets::{delete_split, get_split_streets};
 use crate::db::combined::street_languages::{fill_street_languages, set_street_language};
 use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
@@ -274,6 +274,14 @@ pub fn register(socket: &SocketRef) {
         },
     );
 
+    let shared = session.clone();
+    socket.on(
+        "streetValidation.refresh",
+        async move |Payload(code): Payload<i32>, ack: AckSender| {
+            ack.send(&Status::from(refresh(&shared, code).await)).ok();
+        },
+    );
+
     // Summary saved by the last start or action, `null` when none, so that the UI does not start again
     let (shared, tasks) = (session.clone(), running);
     socket.on(
@@ -363,6 +371,34 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     save_validation_summary(code, &summary).await?;
     *shared.lock().await = Some(session);
     Ok(summary)
+}
+
+/// Combine the streets of a validated municipality that can be combined since its OSM streets changed, e.g. a
+/// street whose RQRR / OSM difference was fixed in OSM (see `process_perfect_matches`), without the user
+/// starting the validation again. Returns the summary of the sources read again, `None` when the street names
+/// of the municipality were never validated. The session is held meanwhile: the other events wait for it.
+/// The sources are linked to the sections again only when the streets in sections changed: unlike `start`,
+/// this follows each OSM download, and linking takes minutes in a large municipality.
+async fn refresh(shared: &SharedSession, code: i32) -> Result<Option<StartSummary>> {
+    let mut guard = shared.lock().await;
+    if get_validation_summary(code).await?.is_none() {
+        return Ok(None);
+    }
+    let section_ids = get_section_ids(code).await?;
+    let mut session = ValidationSession::load(code).await?;
+    let saved_perfect_matches = session.save_perfect_matches().await?;
+    if get_section_ids(code).await? != section_ids {
+        link_sources(code).await?;
+    }
+    fill_street_languages(code).await?;
+    refresh_completeness(code).await?;
+    let summary = StartSummary {
+        summary: session.summary(),
+        saved_perfect_matches,
+    };
+    save_validation_summary(code, &summary).await?;
+    *guard = Some(session);
+    Ok(Some(summary))
 }
 
 /// Saved summary of the municipality. When there is one, the session of the municipality is loaded again
