@@ -16,10 +16,10 @@ const UNMATCHED_REASONS: [(&str, &str); 10] = [
     ("not_in_rqa", "Absente du RQA"),
     (
         "rqa_of_other_unit",
-        "Absente du RQA : son adresse RQA est celle d’une autre unité du rôle (matricule)",
+        "Absente du RQA: son adresse RQA est celle d’une autre unité du rôle (matricule)",
     ),
     ("invalid_suffix", "Suffixe RQA à valider"),
-    ("range", "Plage du rôle foncier : numéros absents du RQA"),
+    ("range", "Plage du rôle foncier: numéros absents du RQA"),
     ("not_in_pr", "Absente du rôle foncier (RQA seulement)"),
     (
         "pr_on_other_street",
@@ -69,7 +69,7 @@ const OSM_STATUSES: [(OsmStatus, &str); 7] = [
     (OsmStatus::ToComplete, "À compléter dans OSM"),
     (
         OsmStatus::ToCorrect,
-        "Point OSM trop loin : à corriger ou confirmer",
+        "Point OSM trop loin: à corriger ou confirmer",
     ),
     (
         OsmStatus::OtherSection,

@@ -23,7 +23,7 @@ const AUTOMATIC_DETAILS_PREFIX: &str = "Perfect match";
 fn describe_validation(action: &str, details: &str) -> String {
     match (action, details.strip_prefix("User split in sections: ")) {
         (_, Some(sections)) => format!(
-            "Scindée : {}",
+            "Scindée: {}",
             sections
                 .replace(
                     "discriminator to propose to the RQRR",
@@ -32,7 +32,7 @@ fn describe_validation(action: &str, details: &str) -> String {
                 .replace(" and Odonymie Québec", " et à Odonymie Québec")
         ),
         ("keep", None) => "Confirmée manuellement".to_string(),
-        _ => format!("{action} : {details}"),
+        _ => format!("{action}: {details}"),
     }
 }
 
@@ -50,10 +50,10 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
             UNION ALL
             SELECT 'osm', osm_id, ARRAY[name, NULLIF(official_name, '')] FROM {osm} WHERE municipality_code = $1
         ), changes AS (
-            SELECT source, source_id, 'Différence avec l’autre source ignorée' || COALESCE(' : ' || reason, '') AS text
+            SELECT source, source_id, 'Différence avec l’autre source ignorée' || COALESCE(': ' || reason, '') AS text
             FROM {ignored} WHERE municipality_code = $1
             UNION ALL
-            SELECT source, source_id, 'Signalé au MTMD : ' || CASE kind::text
+            SELECT source, source_id, 'Signalé au MTMD: ' || CASE kind::text
                 WHEN 'removed' THEN 'tronçon inexistant'
                 WHEN 'geometry' THEN 'géométrie à corriger'
                 WHEN 'missing_discriminator' THEN 'discriminant manquant'
@@ -113,13 +113,13 @@ mod tests {
                 "keep",
                 "User split in sections: Chemin Massé -> Chemin Massé (Havre-Aubert) (discriminator to \
                  propose to the RQRR and Odonymie Québec)",
-                "Scindée : Chemin Massé -> Chemin Massé (Havre-Aubert) (discriminant à proposer au RQRR et \
+                "Scindée: Chemin Massé -> Chemin Massé (Havre-Aubert) (discriminant à proposer au RQRR et \
                  à Odonymie Québec)",
             ),
             (
                 "future",
                 "Under construction",
-                "future : Under construction",
+                "future: Under construction",
             ),
         ];
         for (action, details, expected) in cases {

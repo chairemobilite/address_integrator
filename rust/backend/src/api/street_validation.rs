@@ -38,7 +38,7 @@ type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
 type RunningTask = Arc<std::sync::Mutex<Option<(i32, AbortHandle)>>>;
 
 /// Error of a validation start aborted by a request for another municipality
-const ABORTED_MESSAGE: &str = "Validation annulée : une autre municipalité a été choisie";
+const ABORTED_MESSAGE: &str = "Validation annulée: une autre municipalité a été choisie";
 
 /// Abort the task running for another municipality than `code`; the writes done before stay (they are
 /// redone by the next validation)
