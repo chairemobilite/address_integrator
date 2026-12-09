@@ -485,6 +485,7 @@ const App = (): JSX.Element => {
                                     osmStreetsVersion={osmDownloaded}
                                     ignoredVersion={ignoredVersion}
                                     onSelect={selectDifference}
+                                    onIgnored={incrementIgnoredVersion}
                                     onError={setError}
                                 />
                                 <CombinationErrorText
@@ -514,6 +515,7 @@ const App = (): JSX.Element => {
                                     osmStreetsVersion={osmDownloaded}
                                     ignoredVersion={ignoredVersion}
                                     onSelect={selectDifference}
+                                    onIgnored={incrementIgnoredVersion}
                                     onError={setError}
                                 />
                                 <CombinationErrorText

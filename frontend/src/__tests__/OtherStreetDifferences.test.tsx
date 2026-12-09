@@ -8,6 +8,8 @@ import { request } from '../socket.js';
 
 vi.mock('../socket.js', () => ({ request: vi.fn() }));
 
+const IGNORE_BUTTON = 'Ignorer';
+
 /** OSM street of `Chemin du Bord-de-l'Eau` lying on a RQRR segment of another street */
 const OSM_DIFFERENCE = {
     source: 'osm' as const,
@@ -40,6 +42,7 @@ describe('OtherStreetDifferences', () => {
                 osmStreetsVersion={0}
                 ignoredVersion={0}
                 onSelect={onSelect}
+                onIgnored={vi.fn()}
                 onError={vi.fn()}
             />
         );
@@ -57,6 +60,56 @@ describe('OtherStreetDifferences', () => {
         });
     });
 
+    test('ignores the difference whose button is clicked', async () => {
+        vi.mocked(request).mockImplementation(async (event: string) =>
+            event === 'rqrr.streetDifferences' ? [OSM_DIFFERENCE] : null
+        );
+        const onIgnored = vi.fn();
+        render(
+            <OtherStreetDifferences
+                source="rqrr"
+                id={195601}
+                osmStreetsVersion={0}
+                ignoredVersion={0}
+                onSelect={vi.fn()}
+                onIgnored={onIgnored}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.click(await screen.findByRole('button', { name: IGNORE_BUTTON }));
+        await waitFor(() => expect(onIgnored).toHaveBeenCalledTimes(1));
+        expect(request).toHaveBeenCalledWith('rqrr.setDifferenceIgnored', {
+            source: OSM_DIFFERENCE.source,
+            id: OSM_DIFFERENCE.id,
+            ignored: true,
+        });
+    });
+
+    test('does not offer to ignore an OSM name missing the RQRR discriminator', async () => {
+        const [reason] = OSM_DIFFERENCE.reasons;
+        vi.mocked(request).mockResolvedValue([
+            {
+                ...OSM_DIFFERENCE,
+                reasons: [
+                    { ...reason, name: 'Rue Principale', other_name: 'Rue Principale (Nord)' },
+                ],
+            },
+        ]);
+        render(
+            <OtherStreetDifferences
+                source="rqrr"
+                id={195601}
+                osmStreetsVersion={0}
+                ignoredVersion={0}
+                onSelect={vi.fn()}
+                onIgnored={vi.fn()}
+                onError={vi.fn()}
+            />
+        );
+        await screen.findByRole('button', { name: 'OSM' });
+        expect(screen.queryByRole('button', { name: IGNORE_BUTTON })).toBeNull();
+    });
+
     test('shows nothing when no other one differs', async () => {
         vi.mocked(request).mockResolvedValue([]);
         const { container } = render(
@@ -66,6 +119,7 @@ describe('OtherStreetDifferences', () => {
                 osmStreetsVersion={0}
                 ignoredVersion={0}
                 onSelect={vi.fn()}
+                onIgnored={vi.fn()}
                 onError={vi.fn()}
             />
         );
