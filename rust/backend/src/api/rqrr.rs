@@ -14,7 +14,7 @@ use crate::db::rqrr::osm_mismatch_reason::{
 };
 use crate::db::rqrr::osm_mismatches::{
     get_osm_mismatched_streets, get_osm_mismatches, is_along_other_street_segments,
-    MismatchedStreet, OsmMismatches,
+    is_near_decided_street, MismatchedStreet, OsmMismatches,
 };
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
@@ -189,7 +189,8 @@ async fn difference_group(street: SelectedStreet) -> anyhow::Result<Vec<i32>> {
 }
 
 /// Differences of the selected street with the other source, none when they are ignored, for a RQRR road
-/// segment reported for having the name of another street, or for an OSM street along such segments
+/// segment reported for having the name of another street, for an OSM street along such segments, or near an
+/// ignored or reported road segment or street of the same street (see `is_near_decided_street`)
 async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchReason>> {
     let names_other_street = match street.source {
         StreetSource::Osm => is_along_other_street_segments(street.id).await?,
@@ -209,7 +210,10 @@ async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchR
             .and_then(|other| other.strip_prefix(reason.name.as_str()))
             .is_some_and(|rest| rest.starts_with(" ("))
     });
-    if !misses_discriminator && is_ignored(street.source, street.id).await? {
+    if !misses_discriminator
+        && (is_ignored(street.source, street.id).await?
+            || is_near_decided_street(street.source, street.id).await?)
+    {
         return Ok(Vec::new());
     }
     Ok(reasons)

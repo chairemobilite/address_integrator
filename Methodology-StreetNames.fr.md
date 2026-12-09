@@ -182,7 +182,10 @@ géométrie OSM donnant le segment à ajouter), sont signalés depuis la carte, 
 différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une voie signalé n'est plus
 comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouvel import. Une voie OSM entièrement
 dans la tolérance des segments du RQRR signalés pour porter le nom d'une autre rue ne diffère pas non plus:
-son nom est le bon. Les signalements
+son nom est le bon. Un segment ou une voie à moins de 100 m d'un segment ou d'une voie de la même rue ignoré
+ou signalé, dans l'une ou l'autre source, ne diffère pas non plus: une décision couvre les morceaux de la
+même différence, ex. les voies OSM d'une intersection reconfigurée une fois ses segments RQRR signalés pour
+leur géométrie (une voie OSM sans son discriminant diffère toujours). Les signalements
 d'une municipalité sont exportés en GeoJSON, avec l'`identifiant_unique_reseau_routier` du RQRR ou
 l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Les signalements de même source, type,
 note et nom de rue dont les géométries se touchent forment une seule correction, ex. les segments d'un

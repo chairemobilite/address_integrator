@@ -6,7 +6,10 @@
 //! segments and streets (see `ignored_differences`) never differ, except the OSM streets near a RQRR
 //! road segment of the same name with a discriminator: a missing `official_name` cannot be ignored. Nor
 //! does an OSM street lying entirely within the tolerance of the RQRR road segments reported for having
-//! the name of another street (`other_street` report): the error is in the RQRR. A RQRR side naming a
+//! the name of another street (`other_street` report): the error is in the RQRR. Nor does a road segment
+//! or a street within `DECIDED_NEIGHBOUR_METERS` of an ignored or reported one of the same street, in either
+//! source: e.g. the OSM streets of a reconfigured intersection, once its RQRR road segments are reported for
+//! their geometry. A RQRR side naming a
 //! place (see `is_place_name`) is compared with the OSM places instead: it matches when an OSM place of
 //! the same name lies within the tolerance, e.g. the island containing it.
 
@@ -16,13 +19,18 @@ use sqlx::Row;
 use std::collections::{BTreeSet, HashSet};
 
 use super::connection::get_full_road_segments_table;
-use super::ignored_differences::ignored_ids_sql;
+use super::ignored_differences::{ignored_ids_sql, source_table};
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
-use super::osm_mismatch_reason::StreetSource;
+use super::osm_mismatch_reason::{selected_street_names, StreetSource};
 use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
 use super::reported_differences::other_street_ids_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
+
+/// Distance, in meters, within which a RQRR road segment or an OSM street no longer differs once another one of
+/// the same street is ignored or reported: the decision covers the pieces of the same difference around it.
+/// Chosen by us: the reconfigured intersections seen in Laval are smaller.
+const DECIDED_NEIGHBOUR_METERS: f64 = 100.0;
 
 /// Ids of the RQRR road segments and of the OSM streets of a municipality differing from the other source
 #[derive(Debug, Default, Serialize)]
@@ -47,6 +55,11 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             SELECT source, key, ST_Buffer(ST_Union(geom), $5) AS area, array_agg(DISTINCT name) AS names
             FROM lines WHERE key IS NOT NULL
             GROUP BY source, key
+        ), decided AS MATERIALIZED (
+            -- Few lines: found once, not for each line compared with them
+            SELECT key, geom FROM lines
+            WHERE key IS NOT NULL AND ((source = 'rqrr' AND id IN ({ignored_rqrr}))
+                OR (source = 'osm' AND id IN ({ignored_osm})))
         )
         SELECT DISTINCT l.source, l.id FROM lines l
         -- Two NOT EXISTS, each for its kind of line, so that each one stays an anti-join
@@ -59,10 +72,11 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             WHERE l.is_place AND l.name IN (p.name, p.official_name)
                 AND ST_DWithin(p.geog, ST_Transform(l.geom, 4326)::geography, $5)
         ) AND NOT (l.source = 'rqrr' AND l.id IN ({ignored_rqrr}))
-            AND NOT (l.source = 'osm' AND l.id IN ({ignored_osm}) AND NOT EXISTS (
-                SELECT 1 FROM lines r
-                WHERE r.source = 'rqrr' AND r.key LIKE l.key || ' (%' AND ST_DWithin(r.geom, l.geom, $5)
-            ))
+            AND NOT (l.source = 'osm' AND l.id IN ({ignored_osm}) AND NOT {misses_discriminator})
+            AND NOT (EXISTS (
+                SELECT 1 FROM decided
+                WHERE decided.key = l.key AND ST_DWithin(decided.geom, l.geom, {DECIDED_NEIGHBOUR_METERS})
+            ) AND NOT (l.source = 'osm' AND {misses_discriminator}))
             -- Without such a segment in the municipality, the union is NULL: false, not NULL, for the street to differ
             AND NOT (l.source = 'osm' AND COALESCE(ST_Covers((
                 SELECT ST_Buffer(ST_Union(renamed.geom), $5) FROM lines renamed
@@ -71,6 +85,9 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         ORDER BY l.source, l.id
         "#,
         cte = lines.cte,
+        // An OSM street near a RQRR road segment of the same name with a discriminator misses its `official_name`
+        misses_discriminator = "EXISTS (SELECT 1 FROM lines r WHERE r.source = 'rqrr' \
+            AND r.key LIKE l.key || ' (%' AND ST_DWithin(r.geom, l.geom, $5))",
         ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
         ignored_osm = ignored_ids_sql(StreetSource::Osm),
         other_street_rqrr = other_street_ids_sql(),
@@ -107,6 +124,45 @@ pub async fn is_along_other_street_segments(osm_street_id: i32) -> Result<bool> 
     .await?
     .flatten();
     Ok(covered.unwrap_or(false))
+}
+
+/// Whether the RQRR road segment or OSM street is within `DECIDED_NEIGHBOUR_METERS` of an ignored or reported
+/// one of the same street (the same key, see `street_key`) and municipality, in either source: it does not
+/// differ from the other source (see `get_osm_mismatches`)
+pub async fn is_near_decided_street(source: StreetSource, id: i32) -> Result<bool> {
+    let (_, table, _) = source_table(source);
+    let rqrr_side = |side: &str| {
+        format!(
+            "SELECT {} AS name, s.municipality_code_{side} AS code FROM {} s, selected \
+             WHERE s.id IN ({}) AND NOT {} AND ST_DWithin(s.geog, selected.geog, $2)",
+            osm_compared_name_sql(side),
+            get_full_road_segments_table(),
+            ignored_ids_sql(StreetSource::Rqrr),
+            is_excluded_sql(side)
+        )
+    };
+    let decided: Vec<(Option<String>, Option<i32>)> = sqlx::query_as(&format!(
+        "WITH selected AS (SELECT geog FROM {table} WHERE id = $1) \
+         {} UNION {} UNION \
+         SELECT COALESCE(s.official_name, s.name), s.municipality_code FROM {} s, selected \
+         WHERE s.id IN ({}) AND ST_DWithin(s.geog, selected.geog, $2)",
+        rqrr_side("gauche"),
+        rqrr_side("droite"),
+        get_full_streets_table(),
+        ignored_ids_sql(StreetSource::Osm)
+    ))
+    .bind(id)
+    .bind(DECIDED_NEIGHBOUR_METERS)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    let decided_keys: HashSet<(i32, String)> = decided
+        .into_iter()
+        .filter_map(|(name, code)| Some((code?, street_key(&name?, code?))))
+        .collect();
+    Ok(selected_street_names(source, id)
+        .await?
+        .into_iter()
+        .any(|(name, code)| decided_keys.contains(&(code, street_key(&name, code)))))
 }
 
 /// Keys (see `street_key`) of the RQRR streets of the municipality with a discriminator having an OSM

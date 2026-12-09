@@ -175,7 +175,10 @@ than its own (e.g. `Rue les Érables` on a segment of `Chemin de l'Île-Roussin`
 difference with OSM, a report is an error of the RQRR. A reported segment or street is no longer
 compared with the other source, until its geometry changes in a new import. An OSM street lying entirely
 within the tolerance of the RQRR segments reported for having the name of another street does not differ
-either: its name is the right one. The reports of a
+either: its name is the right one. Nor does a segment or a street within 100 m of an ignored or reported one of
+the same street, in either source: one decision covers the pieces of the same difference, e.g. the OSM
+streets of a reconfigured intersection once its RQRR segments are reported for their geometry (an OSM
+street missing its discriminator still differs). The reports of a
 municipality are exported as GeoJSON, with the RQRR `identifiant_unique_reseau_routier` or the OSM
 `osm_id`, the odonyms, the kind of correction and the note. The reports of the same source, kind, note
 and street name whose geometries touch are one correction, e.g. the segments of a road cut at each

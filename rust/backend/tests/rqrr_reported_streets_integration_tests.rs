@@ -9,7 +9,9 @@ use backend::db::quebec_municipalities::connection::get_full_municipalities_tabl
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::ignored_differences::{get_ignored_group_ids, set_ignored};
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
-use backend::db::rqrr::osm_mismatches::{get_osm_mismatches, is_along_other_street_segments};
+use backend::db::rqrr::osm_mismatches::{
+    get_osm_mismatches, is_along_other_street_segments, is_near_decided_street,
+};
 use backend::db::rqrr::reported_differences::{
     get_intervention_counts, get_report_group_ids, get_reported_missing_osm_keys,
     get_reported_rqrr_names, get_reported_street_keys, get_reports_geojson, set_report,
@@ -81,7 +83,7 @@ const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 9] = [
     ),
 ];
 /// (OSM id, name, line, kind of its report) of each OSM street
-const OSM_STREETS: [(&str, &str, &str, Option<&str>); 8] = [
+const OSM_STREETS: [(&str, &str, &str, Option<&str>); 10] = [
     (
         "way/990000000021",
         "Chemin Absent du RQRR",
@@ -130,6 +132,20 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 8] = [
         "LINESTRING(-73.58 45.40, -73.57 45.40)",
         None,
     ),
+    // About 55 m north of the RQRR road segment of its street reported for its geometry
+    (
+        OSM_STREET_NEAR_REPORTED_SEGMENT,
+        "Rue Signalée en Partie",
+        "LINESTRING(-73.58 45.5805, -73.57 45.5805)",
+        None,
+    ),
+    // About 550 m north of it
+    (
+        OSM_STREET_FAR_FROM_REPORTED_SEGMENT,
+        "Rue Signalée en Partie",
+        "LINESTRING(-73.58 45.585, -73.57 45.585)",
+        None,
+    ),
 ];
 /// OSM id of the OSM street whose difference with the RQRR is ignored
 const IGNORED_OSM_STREET: &str = "way/990000000027";
@@ -137,6 +153,10 @@ const IGNORED_OSM_STREET: &str = "way/990000000027";
 const MISSING_AND_IGNORED_OSM_STREET: &str = "way/990000000026";
 /// OSM id of the OSM street along the RQRR road segment reported for having the name of another street
 const OSM_STREET_OF_OTHER_STREET_SEGMENT: &str = "way/990000000028";
+/// OSM id of the OSM street off the RQRR road segments of its street, near the one reported for its geometry
+const OSM_STREET_NEAR_REPORTED_SEGMENT: &str = "way/990000000029";
+/// OSM id of the OSM street off the RQRR road segments of its street, far from the reported one
+const OSM_STREET_FAR_FROM_REPORTED_SEGMENT: &str = "way/990000000030";
 /// OSM id of an OSM street without RQRR road segment nor report
 const UNREPORTED_OSM_STREET: &str = "way/990000000023";
 
@@ -270,9 +290,12 @@ async fn test_reported_streets_of_a_municipality() {
     let reports: serde_json::Value =
         serde_json::from_str(&get_reports_geojson(MUNICIPALITY).await.unwrap()).unwrap();
     let mut along_other_street_segments = HashMap::new();
+    let mut near_decided_streets = HashMap::new();
     for (&osm_id, &id) in &ids_by_osm_id {
         let is_along = is_along_other_street_segments(id).await.unwrap();
         along_other_street_segments.insert(osm_id, is_along);
+        let is_near = is_near_decided_street(StreetSource::Osm, id).await.unwrap();
+        near_decided_streets.insert(osm_id, is_near);
     }
 
     delete_data(&pool).await;
@@ -343,16 +366,23 @@ async fn test_reported_streets_of_a_municipality() {
         let expected: Vec<i32> = expected.iter().map(|id| ids_by_osm_id[id]).collect();
         assert_eq!(ignored_groups[osm_id], expected, "{osm_id}");
     }
-    // (OSM street, whether it differs from the RQRR)
-    for (osm_id, expected) in [
-        (UNREPORTED_OSM_STREET, true),
-        (OSM_STREET_OF_OTHER_STREET_SEGMENT, false),
+    // (OSM street, whether it differs from the RQRR, whether it is along segments with the name of another
+    // street, whether it is near a reported segment of its street)
+    for (osm_id, expected, expected_along, expected_near) in [
+        (UNREPORTED_OSM_STREET, true, false, false),
+        (OSM_STREET_OF_OTHER_STREET_SEGMENT, false, true, false),
+        (OSM_STREET_NEAR_REPORTED_SEGMENT, false, false, true),
+        (OSM_STREET_FAR_FROM_REPORTED_SEGMENT, true, false, false),
     ] {
+        assert_eq!(near_decided_streets[osm_id], expected_near, "{osm_id}");
         assert_eq!(
             differing_osm_ids.contains(&ids_by_osm_id[osm_id]),
             expected,
             "{osm_id}"
         );
-        assert_eq!(along_other_street_segments[osm_id], !expected, "{osm_id}");
+        assert_eq!(
+            along_other_street_segments[osm_id], expected_along,
+            "{osm_id}"
+        );
     }
 }
