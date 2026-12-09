@@ -181,10 +181,6 @@ const OsmMismatchReasons = ({
             groupIds={groupIds}
             isGrouped={isGrouped}
             hasDifference={reasons.length > 0}
-            // Same name or no named street nearby: only the geometry differs
-            hasGeometryDifference={reasons.some(
-                (reason) => reason.other_name === null || reason.other_name === reason.name
-            )}
             missesDiscriminator={reasons.some(
                 (reason) => missingDiscriminatorFix(reason, source) !== null
             )}

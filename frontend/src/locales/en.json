@@ -425,7 +425,6 @@
             "missing": "Report to the MTMD: road segment missing in RQRR",
             "osm_fix": "To correct in OSM"
         },
-        "keepOsm": "Keep in OSM, ignore missing in RQRR",
         "selected": {
             "rqrr_one": "{{count}} RQRR road segment selected:",
             "rqrr_other": "{{count}} RQRR road segments selected:",

@@ -59,12 +59,6 @@ type Props = {
      * to add the other kind.
      */
     hasDifference: boolean;
-    /**
-     * Whether the street differs from the other source by its geometry, to offer to ignore it. When
-     * false, an OSM street can still be kept as is (`streetDifferenceActions.keepOsm`), e.g. a usual name missing from
-     * the RQRR.
-     */
-    hasGeometryDifference: boolean;
     /** Called after the difference is ignored or reported, or no longer, to compare again */
     /** Whether the OSM name lacks the RQRR discriminator, which is to correct in OSM and cannot be ignored */
     missesDiscriminator: boolean;
@@ -85,7 +79,6 @@ type Props = {
  * @param props.groupIds Ids of the streets selected with this one
  * @param props.isGrouped Whether the selected streets are a group, which get the same decisions
  * @param props.hasDifference Whether the street differs from the other source
- * @param props.hasGeometryDifference Whether the street differs from the other source by its geometry
  * @param props.missesDiscriminator Whether the OSM name lacks the RQRR discriminator
  * @param props.onChange Called after the change
  * @param props.onError Called with the server error message
@@ -96,7 +89,6 @@ const StreetDifferenceActions = ({
     groupIds,
     isGrouped,
     hasDifference,
-    hasGeometryDifference,
     missesDiscriminator,
     onChange,
     onError,
@@ -155,19 +147,13 @@ const StreetDifferenceActions = ({
             .catch((e: Error) => onError(e.message));
     };
 
-    // Label of each choice, without ignoring a RQRR segment differing only by its name
+    // Label of each choice. Any difference can be ignored, by its geometry or by the name of the street of the
+    // other source it lies along (e.g. a highway and its ramps not split at the same place in RQRR and OSM),
+    // except a missing discriminator
     const labels: Partial<Record<Choice, string>> = Object.fromEntries(
         CHOICES[source].map((key) => [key, t(`streetDifferenceActions.choices.${key}`)])
     );
-    if (!hasGeometryDifference) {
-        if (source === 'osm') {
-            // Ignoring an OSM street whose name differs: kept as is, not reported to the ministry
-            labels.ignore = t('streetDifferenceActions.keepOsm');
-        } else {
-            delete labels.ignore;
-        }
-    }
-    if (missesDiscriminator) {
+    if (!hasDifference || missesDiscriminator) {
         delete labels.ignore;
     }
 

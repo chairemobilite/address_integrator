@@ -425,7 +425,6 @@
             "missing": "Signaler au MTMD: tronçon manquant dans le RQRR",
             "osm_fix": "À corriger dans OSM"
         },
-        "keepOsm": "Conserver dans OSM, ignorer manquant dans le RQRR",
         "selected": {
             "rqrr_one": "{{count}} tronçon RQRR sélectionné:",
             "rqrr_other": "{{count}} tronçons RQRR sélectionnés:",

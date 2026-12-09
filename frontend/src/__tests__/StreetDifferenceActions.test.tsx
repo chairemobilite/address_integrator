@@ -11,38 +11,63 @@ vi.mock('@awesome.me/webawesome/dist/react/textarea/index.js', () => ({ default:
 // Neither ignored nor reported
 vi.mock('../socket.js', () => ({ request: vi.fn(() => Promise.resolve(null)) }));
 
-describe('StreetDifferenceActions without difference', () => {
+const RQRR_REPORTS = [
+    'removed',
+    'geometry',
+    'missing_discriminator',
+    'qo_discriminator',
+    'odonym',
+    'other_street',
+];
+
+describe('StreetDifferenceActions choices', () => {
     afterEach(cleanup);
 
     test.each([
         {
-            description: 'RQRR segment: the reports are offered',
+            description: 'RQRR segment without difference: the reports are offered',
             source: 'rqrr' as const,
-            expectedChoices: [
-                '',
-                'removed',
-                'geometry',
-                'missing_discriminator',
-                'qo_discriminator',
-                'odonym',
-                'other_street',
-            ],
+            hasDifference: false,
+            missesDiscriminator: false,
+            expectedChoices: ['', ...RQRR_REPORTS],
         },
         {
-            description: 'OSM street: nothing is offered',
+            description: 'OSM street without difference: nothing is offered',
             source: 'osm' as const,
+            hasDifference: false,
+            missesDiscriminator: false,
             expectedChoices: [],
         },
-    ])('$description', async ({ source, expectedChoices }) => {
+        {
+            description: 'RQRR segment with a difference: it can be ignored',
+            source: 'rqrr' as const,
+            hasDifference: true,
+            missesDiscriminator: false,
+            expectedChoices: ['', 'ignore', ...RQRR_REPORTS],
+        },
+        {
+            description: 'OSM street with a difference: it can be ignored',
+            source: 'osm' as const,
+            hasDifference: true,
+            missesDiscriminator: false,
+            expectedChoices: ['', 'ignore', 'missing', 'osm_fix'],
+        },
+        {
+            description: 'OSM street missing the RQRR discriminator: it cannot be ignored',
+            source: 'osm' as const,
+            hasDifference: true,
+            missesDiscriminator: true,
+            expectedChoices: ['', 'missing', 'osm_fix'],
+        },
+    ])('$description', async ({ source, hasDifference, missesDiscriminator, expectedChoices }) => {
         const { container } = render(
             <StreetDifferenceActions
                 source={source}
                 id={1}
                 groupIds={[]}
                 isGrouped={false}
-                hasDifference={false}
-                hasGeometryDifference={false}
-                missesDiscriminator={false}
+                hasDifference={hasDifference}
+                missesDiscriminator={missesDiscriminator}
                 onChange={vi.fn()}
                 onError={vi.fn()}
             />
