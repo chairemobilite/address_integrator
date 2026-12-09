@@ -408,6 +408,10 @@
         "addOfficialName": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
         "copyOfficialName": "Copier official_name"
     },
+    "otherStreetDifferences": {
+        "title_one": "Rue non combinée tant que cette autre différence RQRR / OSM de la rue n’est pas corrigée dans OSM, acceptée ou signalée (cliquer pour la sélectionner):",
+        "title_other": "Rue non combinée tant que ces {{count}} autres différences RQRR / OSM de la rue ne sont pas corrigées dans OSM, acceptées ou signalées (cliquer pour les sélectionner):"
+    },
     "streetDifferenceActions": {
         "choices": {
             "ignore": "Ignorer la différence (acceptée)",

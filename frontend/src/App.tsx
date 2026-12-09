@@ -23,6 +23,7 @@ import MunicipalityReport from './components/MunicipalityReport.js';
 import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
+import OtherStreetDifferences from './components/OtherStreetDifferences.js';
 import { toggledGroupIds } from './components/streetGroup.js';
 import { applyGroupDecisions, type GroupStreet } from './components/streetGroupDecisions.js';
 import OsmStreetAttributes from './components/OsmStreetAttributes.js';
@@ -478,6 +479,14 @@ const App = (): JSX.Element => {
                                     onIgnoredChange={incrementIgnoredVersion}
                                     onError={setError}
                                 />
+                                <OtherStreetDifferences
+                                    source="osm"
+                                    id={osmStreetId}
+                                    osmStreetsVersion={osmDownloaded}
+                                    ignoredVersion={ignoredVersion}
+                                    onSelect={selectDifference}
+                                    onError={setError}
+                                />
                                 <CombinationErrorText
                                     source="osm"
                                     id={osmStreetId}
@@ -497,6 +506,14 @@ const App = (): JSX.Element => {
                                     isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
                                     onIgnoredChange={incrementIgnoredVersion}
+                                    onError={setError}
+                                />
+                                <OtherStreetDifferences
+                                    source="rqrr"
+                                    id={segmentId}
+                                    osmStreetsVersion={osmDownloaded}
+                                    ignoredVersion={ignoredVersion}
+                                    onSelect={selectDifference}
                                     onError={setError}
                                 />
                                 <CombinationErrorText

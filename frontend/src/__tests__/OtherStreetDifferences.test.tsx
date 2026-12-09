@@ -1,0 +1,75 @@
+import React from 'react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/dom';
+
+import OtherStreetDifferences from '../components/OtherStreetDifferences.js';
+import { request } from '../socket.js';
+
+vi.mock('../socket.js', () => ({ request: vi.fn() }));
+
+/** OSM street of `Chemin du Bord-de-l'Eau` lying on a RQRR segment of another street */
+const OSM_DIFFERENCE = {
+    source: 'osm' as const,
+    id: 610251,
+    bounds: [-73.7791, 45.5208, -73.7788, 45.5209] as [number, number, number, number],
+    reasons: [
+        {
+            name: "Chemin du Bord-de-l'Eau",
+            other_name: 'Rue des Alismas',
+            is_official_name: false,
+            other_is_official_name: false,
+            is_place: false,
+            outside_meters: 17,
+            street: null,
+            other_street: null,
+        },
+    ],
+};
+
+describe('OtherStreetDifferences', () => {
+    afterEach(cleanup);
+
+    test('lists the other differences of the street and selects the clicked one', async () => {
+        vi.mocked(request).mockResolvedValue([OSM_DIFFERENCE]);
+        const onSelect = vi.fn();
+        render(
+            <OtherStreetDifferences
+                source="rqrr"
+                id={195601}
+                osmStreetsVersion={0}
+                ignoredVersion={0}
+                onSelect={onSelect}
+                onError={vi.fn()}
+            />
+        );
+        const button = await screen.findByRole('button', { name: 'OSM' });
+        expect(request).toHaveBeenCalledWith('rqrr.streetDifferences', {
+            source: 'rqrr',
+            id: 195601,
+        });
+        expect(screen.getByRole('listitem').textContent).toContain('« Rue des Alismas »');
+        fireEvent.click(button);
+        expect(onSelect).toHaveBeenCalledWith({
+            source: OSM_DIFFERENCE.source,
+            id: OSM_DIFFERENCE.id,
+            bounds: OSM_DIFFERENCE.bounds,
+        });
+    });
+
+    test('shows nothing when no other one differs', async () => {
+        vi.mocked(request).mockResolvedValue([]);
+        const { container } = render(
+            <OtherStreetDifferences
+                source="osm"
+                id={1}
+                osmStreetsVersion={0}
+                ignoredVersion={0}
+                onSelect={vi.fn()}
+                onError={vi.fn()}
+            />
+        );
+        await waitFor(() => expect(request).toHaveBeenCalled());
+        expect(container.innerHTML).toEqual('');
+    });
+});

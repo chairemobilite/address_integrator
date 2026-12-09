@@ -76,6 +76,13 @@ pub fn register(socket: &SocketRef) {
         },
     );
     socket.on(
+        "rqrr.streetDifferences",
+        async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
+            ack.send(&Status::from(street_differences(street).await))
+                .ok();
+        },
+    );
+    socket.on(
         "rqrr.osmMismatch",
         async |Payload(street): Payload<SelectedStreet>, ack: AckSender| {
             ack.send(&Status::from(osm_mismatch(street).await)).ok();
@@ -287,6 +294,43 @@ async fn mismatched_streets(street: NamedStreet) -> anyhow::Result<Vec<Mismatche
         .into_iter()
         .filter(|found| found.key == key)
         .collect())
+}
+
+/// RQRR road segment or OSM street differing from the other source, with its differences
+#[derive(Serialize)]
+struct StreetDifference {
+    #[serde(flatten)]
+    street: MismatchedStreet,
+    reasons: Vec<OsmMismatchReason>,
+}
+
+/// Other RQRR road segments and OSM streets of the street of the selected one (the same name key, see
+/// `street_key`) differing from the other source, with their differences: one of them keeps the whole street
+/// in the differences list, wherever the street is selected
+async fn street_differences(selected: SelectedStreet) -> anyhow::Result<Vec<StreetDifference>> {
+    let mut keys = BTreeSet::new();
+    for (name, code) in selected_street_names(selected.source, selected.id).await? {
+        keys.insert((code, street_key(&name, code)));
+    }
+    let mut differences = Vec::new();
+    for code in keys.iter().map(|(code, _)| *code).collect::<BTreeSet<_>>() {
+        for street in get_osm_mismatched_streets(code).await? {
+            let source = match street.source.as_str() {
+                "rqrr" => StreetSource::Rqrr,
+                _ => StreetSource::Osm,
+            };
+            if !keys.contains(&(code, street.key.clone()))
+                || (source == selected.source && street.id == selected.id)
+            {
+                continue;
+            }
+            differences.push(StreetDifference {
+                reasons: get_osm_mismatch_reasons(source, street.id).await?,
+                street,
+            });
+        }
+    }
+    Ok(differences)
 }
 
 /// Sections of a RQRR street, with their geometry as GeoJSON, the discriminators to suggest and their
