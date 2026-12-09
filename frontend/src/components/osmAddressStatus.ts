@@ -46,12 +46,16 @@ export type OsmAddressStatus = {
     osm_unites_avec_sans_unite?: string | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
-    /** `addr:city` of the combined address in OSM: the discriminator of its street, otherwise the name of its
-     * municipality (see `osm_cities` in matched_addresses/osm.rs) */
+    /** `addr:city` of the combined address in OSM: the discriminator of its street, otherwise its single Canada Post
+     * name, otherwise the name of its municipality (see `osm_cities` in matched_addresses/osm.rs) */
     ville?: string | null;
     /** City names of the combined address: the municipality name, then the Canada Post names of its postal codes.
-     * The Canada Post names are accepted in `addr:city` too, the municipality name only when it is `ville` */
+     * The Canada Post names are accepted in `addr:city` too, the municipality name when its street has no
+     * discriminator */
     villes?: string[];
+    /** Its Canada Post names, when the discriminator of its street (`ville`) is not one of them: its `addr:city` is
+     * to choose by hand (see `is_city_to_choose` in matched_addresses/osm.rs) */
+    ville_a_choisir?: string[] | null;
     /** `addr:city` of the OSM address, when it is neither `ville` nor a Canada Post name of `villes` */
     osm_ville?: string | null;
     /** Accepted name of which `osm_ville` is a typo, none for another city */

@@ -36,6 +36,7 @@ const WITH_ALL = { withPostcode: true, withUnits: true };
 const NONE_SKIPPED = {
     sans_code_postal: 0,
     plusieurs_codes_postaux: 0,
+    ville_a_choisir: 0,
     plusieurs_points: 0,
     liste_trop_longue: 0,
 };
@@ -71,6 +72,12 @@ describe('osmNodesToAdd', () => {
         ['already in OSM', { osm: 'presente', ajout_osm: null }, undefined, undefined],
         ['not combined', { combinee: false }, undefined, undefined],
         ['without postal code', { code_postal: null }, undefined, 'sans_code_postal'],
+        [
+            'addr:city to choose by hand',
+            { ville: 'Havre-aux-Maisons', ville_a_choisir: ['Pointe-aux-Loups'] },
+            undefined,
+            'ville_a_choisir',
+        ],
         [
             'several postal codes',
             { code_postal: 'G4T 6A6, G4T 6A7' },

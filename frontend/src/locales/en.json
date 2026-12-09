@@ -475,8 +475,8 @@
         "skip": "Skip"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
         "title": "Addresses of {{municipality}} ({{code}})",
         "complete": "No address to validate in the municipality",
         "nextTitle": "Next address not combined and without decision, or to correct in OSM, in the view",
@@ -526,6 +526,7 @@
         "kept": "Kept by hand: missing in RQA, reported to RQA",
         "keptTitle": "Kept address",
         "osmStatus": "OSM: {{status}}",
+        "cityToChoose": "addr:city to choose: the discriminator of the street, {{discriminator}}, is not a Canada Post municipality name of the postal code ({{postalNames}}). Add one of them by hand in OSM, or correct the discriminator or the postal code",
         "openToMove": "Open this address, to move its point",
         "unitWithOwnPoint": "unit with its own point, not compared with OSM and never copied to OSM",
         "withoutPr": "Combined without the property registry",

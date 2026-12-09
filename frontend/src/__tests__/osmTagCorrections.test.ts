@@ -34,6 +34,17 @@ describe('osmTagCorrections', () => {
             0,
         ],
         [
+            'missing city to choose by hand',
+            {
+                osm_tags_manquants: ['addr:postcode', 'addr:city'],
+                ville: 'Havre-aux-Maisons',
+                ville_a_choisir: ['Pointe-aux-Loups'],
+            },
+            true,
+            { osm_id: 'node/1', 'addr:postcode': 'G4T 6A6' },
+            0,
+        ],
+        [
             'missing postal code, several RQA postal codes',
             { osm_tags_manquants: ['addr:postcode'], code_postal: 'G4T 6A6, G4T 6A7' },
             true,

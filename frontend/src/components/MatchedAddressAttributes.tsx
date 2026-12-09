@@ -577,6 +577,14 @@ const MatchedAddressAttributes = ({
                     />
                 </>
             )}
+            {address.combinee && address.ville_a_choisir?.length ? (
+                <p className="error">
+                    {t('matchedAddressAttributes.cityToChoose', {
+                        discriminator: address.ville,
+                        postalNames: address.ville_a_choisir.join(', '),
+                    })}
+                </p>
+            ) : null}
             {address.combinee && combined.length === 1 && osmStatusText(address) && (
                 <p>{t('matchedAddressAttributes.osmStatus', { status: osmStatusText(address) })}</p>
             )}

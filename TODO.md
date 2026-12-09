@@ -104,14 +104,14 @@ used by the methodology for now: no address enters OSM from the DGEQ alone.
 
 ## `addr:city` of the addresses added to OSM
 
-Rule of the methodologies since 2026-11-25: the discriminator of the street when it has one (RQRR, RQA,
-Odonymie Québec or chosen by hand), otherwise the official name of the municipality. No name written to OSM comes
-from the DGEQ postal codes anymore.
+Rule of the methodologies since 2026-12-08: the discriminator of the street when it has one (RQRR, RQA,
+Odonymie Québec or chosen by hand), otherwise the single Canada Post municipality name of its RQA postal code
+(DGEQ postal codes), otherwise the official name of the municipality. A discriminator which is not a Canada Post
+name of the address is shown as an error, its `addr:city` to choose by hand (`is_city_to_choose`).
 
-- [ ] The Canada Post municipality names of the DGEQ postal codes are still accepted in the `addr:city` of an
-      OSM address (`postal_city_names`), as the addresses added to OSM before have them (Grosse-Île, Les
-      Îles-de-la-Madeleine, L'Île-d'Anticosti). Remove this tolerance once these addresses have the `addr:city`
-      of the rule in OSM (an automated edit, to document and discuss first)
+- [ ] Postal codes with several Canada Post municipality names in the DGEQ: 180 of the 220 128 postal codes,
+      for 201 560 RQA addresses (2026-12-08). Study them, then choose the `addr:city` of these addresses (the
+      official name of the municipality for now, `osm_cities`)
 - [ ] Discriminators that are not a locality: the RQRR has 97 distinct discriminators (2026-11-25), some of them
       a direction, a kilometre marker, a number or another street (`Nord`, `km 200`, `23`, `C-901`, `Secteur`,
       `Rang Saint-Esprit`, `Canton Lejeune`, `Lac Farrington`, `cuisine`), which would be written as `addr:city`

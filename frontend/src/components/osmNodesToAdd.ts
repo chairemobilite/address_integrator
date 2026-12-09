@@ -55,12 +55,14 @@ export const COPY_POSTCODES = true;
  * matched_addresses/osm.rs). */
 export const COPY_UNITS = false;
 
-/** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous, it is on
+/** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous (its
+ * `addr:city` to choose by hand, see `ville_a_choisir`), it is on
  * several points (property registry units with the same address farther than `MAX_SAME_POINT_M`), or the list of
  * its units, or of the civic numbers of its point (see `nodesOfPoint`), is longer than `MAX_TAG_LENGTH` */
 export type SkippedReason =
     | 'sans_code_postal'
     | 'plusieurs_codes_postaux'
+    | 'ville_a_choisir'
     | 'plusieurs_points'
     | 'liste_trop_longue';
 
@@ -139,7 +141,8 @@ const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooL
  * Combined addresses of the map view to add in OSM as nodes, as GeoJSON points with their OSM tags: those not in
  * OSM and not in a building having an entrance (`ajout_osm` = `noeud`; an address in such a building goes on an
  * entrance in iD), on a complete combined street. With the postal codes, an address without a single RQA postal
- * code is left out, the whole address being required in OSM. An address of several property registry units (e.g. the units of a lot)
+ * code is left out, the whole address being required in OSM, as is an address whose `addr:city` is to choose by
+ * hand. An address of several property registry units (e.g. the units of a lot)
  * is added once when they are on the same point, and left out otherwise. With the units, they go in `addr:flats`,
  * separated by semicolons (see `unitListElements`). Distinct civic numbers on the same point go on a single node when their other tags are the same,
  * else on nodes side by side (see `nodesOfPoint`).
@@ -155,6 +158,7 @@ export const osmNodesToAdd = (
     const skipped: Record<SkippedReason, number> = {
         sans_code_postal: 0,
         plusieurs_codes_postaux: 0,
+        ville_a_choisir: 0,
         plusieurs_points: 0,
         liste_trop_longue: 0,
     };
@@ -173,6 +177,10 @@ export const osmNodesToAdd = (
         const postalCodes: string[] = properties.code_postal?.split(', ') ?? [];
         if (withPostcode && postalCodes.length !== 1) {
             skipped[postalCodes.length ? 'plusieurs_codes_postaux' : 'sans_code_postal']++;
+            continue;
+        }
+        if (properties.ville_a_choisir?.length) {
+            skipped.ville_a_choisir++;
             continue;
         }
         const tags: Record<string, string> = {

@@ -47,9 +47,10 @@ use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street}
 pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
-    accepted_cities, closest_street_names, in_buildings_with_entrance, missing_osm_units,
-    osm_addresses, osm_cities, osm_match, unit_list_with_address_without_unit, with_distance,
-    OsmDistance, OsmIndex, CHECK_UNITS, MAX_UNMOVED_OSM_DISTANCE_M,
+    accepted_cities, address_postal_names, closest_street_names, in_buildings_with_entrance,
+    is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match,
+    unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex, CHECK_UNITS,
+    MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
 pub(in crate::db::combined) use osm_status::OsmStatus;
@@ -489,7 +490,8 @@ fn match_address(
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the names accepted: `ville`, then the Canada
-/// Post names of `villes`, see `osm_cities`) or units which no OSM address of its civic number has (`osm_unites_manquantes`, see
+/// Post names of `villes`, see `osm_cities`; `ville_a_choisir`, its Canada Post names, when the discriminator of
+/// its street is not one of them, see `is_city_to_choose`) or units which no OSM address of its civic number has (`osm_unites_manquantes`, see
 /// `missing_osm_units`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
@@ -1265,9 +1267,19 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .get(&(key.clone(), address.civic))
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            let cities = accepted_cities(&municipality_name, codes, &postal_names);
+            let address_postal_names = address_postal_names(codes, &postal_names);
+            let cities = accepted_cities(&municipality_name, &address_postal_names);
             let street = rqa_name.and_then(|name| corrected.get(*name));
-            let osm_cities = osm_cities(street.map(String::as_str), &cities);
+            let osm_cities = osm_cities(
+                street.map(String::as_str),
+                &municipality_name,
+                &address_postal_names,
+            );
+            // Its Canada Post names, when the discriminator of its street is not one of them: `addr:city` to choose
+            // by hand
+            let city_to_choose =
+                is_city_to_choose(street.map(String::as_str), &address_postal_names)
+                    .then_some(&address_postal_names);
             let osm_status = compare_with_osm(&OsmComparison {
                 point,
                 street_complete,
@@ -1349,6 +1361,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             feature["properties"]["suffixe"] = json!(suffix);
+            feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
             feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                 .map(|_| &units_missing_in_osm)
                 .filter(|units| !units.is_empty()));
@@ -1467,6 +1480,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 // has are to complete in OSM
                 feature["properties"]["unites"] =
                     json!((!units.is_empty()).then(|| units.join(", ")));
+                feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
                 let units_missing_in_osm = if CHECK_UNITS {
                     missing_osm_units(units, found)
                 } else {

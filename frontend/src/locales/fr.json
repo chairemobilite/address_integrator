@@ -475,8 +475,8 @@
         "skip": "Passer"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
         "title": "Adresses de {{municipality}} ({{code}})",
         "complete": "Aucune adresse à valider dans la municipalité",
         "nextTitle": "Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue",
@@ -526,6 +526,7 @@
         "kept": "Conservée à la main: absente du RQA, signalée au RQA",
         "keptTitle": "Adresse conservée",
         "osmStatus": "OSM: {{status}}",
+        "cityToChoose": "addr:city à choisir: le discriminant de la rue, {{discriminator}}, n’est pas un nom de municipalité postale du code postal ({{postalNames}}). Ajouter l’un d’eux à la main dans OSM, ou corriger le discriminant ou le code postal",
         "openToMove": "Ouvrir cette adresse, pour déplacer son point",
         "unitWithOwnPoint": "unité avec son propre point, non comparée à OSM et jamais copiée vers OSM",
         "withoutPr": "Combinée sans le rôle foncier",

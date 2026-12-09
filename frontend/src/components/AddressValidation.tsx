@@ -153,6 +153,7 @@ const AddressValidation = ({
                 count: nodes.features.length,
                 noPostcode: skipped.sans_code_postal,
                 severalPostcodes: skipped.plusieurs_codes_postaux,
+                cityToChoose: skipped.ville_a_choisir,
                 severalPoints: skipped.plusieurs_points,
                 listTooLong: skipped.liste_trop_longue,
             }),
