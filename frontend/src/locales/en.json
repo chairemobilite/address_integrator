@@ -206,7 +206,7 @@
             "loading": "Loading the streets of all the sources and the existing validations…",
             "saving_perfect_matches": "Saving the streets present in RQRR, the property registry and OSM…",
             "linking_sources": "Linking the OSM and PR addresses and streets to the streets in sections…",
-            "combining_after_osm_download": "Saving the streets to combine since the OSM download…"
+            "combining": "Saving the streets that can now be combined…"
         },
         "qoReported": "Reported to OQ.",
         "cancelQoReport": "Cancel the OQ report",

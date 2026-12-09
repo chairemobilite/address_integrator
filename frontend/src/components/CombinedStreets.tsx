@@ -50,6 +50,8 @@ type CombinedStreetsProps = {
     ignoredVersion: number;
     /** Last OSM download, after which the streets of the municipality that can now be combined are saved */
     osmDownloaded: ReplacedOsm[] | undefined;
+    /** Incremented after a RQRR / OSM difference is ignored or reported, or no longer, as `osmDownloaded` */
+    decisionVersion: number;
     /** Called after the validation or an action on a street, which change the combined streets */
     onCombinedChange: () => void;
     /** Incremented when the street is deselected on the map, which empties the details of the left panel */
@@ -73,6 +75,7 @@ type CombinedStreetsProps = {
  * @param props.onSectionsChange Called with the sections of the street being split
  * @param props.ignoredVersion Incremented after a report or an ignored difference
  * @param props.osmDownloaded Last OSM download
+ * @param props.decisionVersion Incremented after a RQRR / OSM difference is ignored or reported, or no longer
  * @param props.onCombinedChange Called after the validation or an action on a street
  * @param props.deselectVersion Incremented when the street is deselected on the map
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
@@ -87,6 +90,7 @@ const CombinedStreets = ({
     onSectionsChange,
     ignoredVersion,
     osmDownloaded,
+    decisionVersion,
     onCombinedChange,
     deselectVersion,
     detailsElement,
@@ -217,17 +221,18 @@ const CombinedStreets = ({
             });
     };
 
-    // A street waits for its RQRR / OSM difference to be fixed before being combined: once the OSM streets
-    // of the municipality are downloaded, those that can be combined are saved without a new validation
-    React.useEffect(() => {
-        const streetsDownloaded = osmDownloaded?.some(
-            (replaced) =>
-                replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
-        );
-        if (!streetsDownloaded) {
+    // A street waits for its RQRR / OSM differences to be corrected in OSM, ignored or reported before being
+    // combined: after an OSM streets download or such a decision, the streets of the municipality that can be
+    // combined are saved without a new validation. This takes time in a large municipality: what happens
+    // meanwhile is followed by a single other run, started when this one ends.
+    const combining = React.useRef({ running: false, again: false });
+    const combineAgain = React.useCallback(() => {
+        if (combining.current.running) {
+            combining.current.again = true;
             return;
         }
-        setProgress(t('combinedStreets.progress.combining_after_osm_download'));
+        combining.current = { running: true, again: false };
+        setProgress(t('combinedStreets.progress.combining'));
         request<StartSummary | null>('streetValidation.refresh', municipalityCode)
             .then((result) => {
                 // `null` when the street names of the municipality were never validated
@@ -239,8 +244,29 @@ const CombinedStreets = ({
                 return load();
             })
             .catch((e: Error) => onError(e.message))
-            .finally(() => setProgress(undefined));
+            .finally(() => {
+                setProgress(undefined);
+                const { again } = combining.current;
+                combining.current = { running: false, again: false };
+                if (again) {
+                    combineAgain();
+                }
+            });
+    }, [municipalityCode, load]);
+    React.useEffect(() => {
+        const streetsDownloaded = osmDownloaded?.some(
+            (replaced) =>
+                replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
+        );
+        if (streetsDownloaded) {
+            combineAgain();
+        }
     }, [osmDownloaded, municipalityCode]);
+    React.useEffect(() => {
+        if (decisionVersion > 0) {
+            combineAgain();
+        }
+    }, [decisionVersion]);
 
     // Download the RQRR road segments reported to the ministry, to send them
     const exportReports = () =>

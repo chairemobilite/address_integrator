@@ -373,12 +373,12 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     Ok(summary)
 }
 
-/// Combine the streets of a validated municipality that can be combined since its OSM streets changed, e.g. a
-/// street whose RQRR / OSM difference was fixed in OSM (see `process_perfect_matches`), without the user
-/// starting the validation again. Returns the summary of the sources read again, `None` when the street names
+/// Combine the streets of a validated municipality that can be combined since its OSM streets changed or a
+/// RQRR / OSM difference was ignored or reported, e.g. a street whose difference was fixed in OSM (see
+/// `process_perfect_matches`), without the user starting the validation again. Returns the summary of the sources read again, `None` when the street names
 /// of the municipality were never validated. The session is held meanwhile: the other events wait for it.
 /// The sources are linked to the sections again only when the streets in sections changed: unlike `start`,
-/// this follows each OSM download, and linking takes minutes in a large municipality.
+/// this follows each OSM download and each decision, and linking takes minutes in a large municipality.
 async fn refresh(shared: &SharedSession, code: i32) -> Result<Option<StartSummary>> {
     let mut guard = shared.lock().await;
     if get_validation_summary(code).await?.is_none() {

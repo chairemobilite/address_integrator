@@ -36,7 +36,11 @@ const answer = (refreshed: object | null) =>
         return event === REFRESH_EVENT ? refreshed : [];
     });
 
-const renderPanel = (osmDownloaded: ReplacedOsm[] | undefined, onCombinedChange = vi.fn()) => (
+const renderPanel = (
+    osmDownloaded: ReplacedOsm[] | undefined,
+    onCombinedChange = vi.fn(),
+    decisionVersion = 0
+) => (
     <CombinedStreets
         municipalityCode={MUNICIPALITY_CODE}
         municipalityName="Laval"
@@ -46,6 +50,7 @@ const renderPanel = (osmDownloaded: ReplacedOsm[] | undefined, onCombinedChange 
         onSectionsChange={vi.fn()}
         ignoredVersion={0}
         osmDownloaded={osmDownloaded}
+        decisionVersion={decisionVersion}
         onCombinedChange={onCombinedChange}
         deselectVersion={0}
         detailsElement={null}
@@ -114,5 +119,47 @@ describe('CombinedStreets after an OSM download', () => {
         await waitFor(() => expect(refreshCalls()).toHaveLength(1));
         await screen.findByText(NONE_ADDED);
         expect(onCombinedChange).not.toHaveBeenCalled();
+    });
+
+    test('combines the streets after a difference is ignored or reported', async () => {
+        answer({ ...SUMMARY, saved_perfect_matches: 2 });
+        const onCombinedChange = vi.fn();
+        const { rerender } = render(renderPanel(undefined, onCombinedChange));
+        await screen.findByText(NONE_ADDED);
+        expect(refreshCalls()).toEqual([]);
+
+        rerender(renderPanel(undefined, onCombinedChange, 1));
+
+        await screen.findByText(TWO_ADDED);
+        expect(onCombinedChange).toHaveBeenCalledTimes(1);
+        expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
+    });
+
+    test('combines once more for the decisions made while it was combining', async () => {
+        // Each refresh waits for the test to end it
+        const endRefresh: (() => void)[] = [];
+        vi.mocked(request).mockImplementation((event: string) => {
+            if (event === REFRESH_EVENT) {
+                return new Promise((resolve) =>
+                    endRefresh.push(() => resolve({ ...SUMMARY, saved_perfect_matches: 2 }))
+                );
+            }
+            return Promise.resolve(
+                event === 'streetValidation.summary' ? { ...SUMMARY, saved_perfect_matches: 0 } : []
+            );
+        });
+        const { rerender } = render(renderPanel(undefined));
+        await screen.findByText(NONE_ADDED);
+
+        for (const decisionVersion of [1, 2, 3]) {
+            rerender(renderPanel(undefined, vi.fn(), decisionVersion));
+        }
+        await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+        endRefresh[0]();
+        await waitFor(() => expect(refreshCalls()).toHaveLength(2));
+        endRefresh[1]();
+
+        await screen.findByText(TWO_ADDED);
+        expect(refreshCalls()).toHaveLength(2);
     });
 });

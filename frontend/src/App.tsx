@@ -129,6 +129,13 @@ const App = (): JSX.Element => {
     // Incremented after the difference of a street with the other source is ignored or no longer ignored
     const [ignoredVersion, setIgnoredVersion] = React.useState(0);
     const incrementIgnoredVersion = React.useCallback(() => setIgnoredVersion((v) => v + 1), []);
+    // Incremented after a RQRR / OSM difference is ignored or reported, or no longer: the streets it kept
+    // from being combined are then combined (see `CombinedStreets`), which loads the comparisons again
+    const [decisionVersion, setDecisionVersion] = React.useState(0);
+    const recordDecision = React.useCallback(() => {
+        setDecisionVersion((v) => v + 1);
+        incrementIgnoredVersion();
+    }, [incrementIgnoredVersion]);
     // Incremented when the street is deselected on the map, to empty the details of the left panel
     const [deselectVersion, setDeselectVersion] = React.useState(0);
     const [zoom, setZoom] = React.useState(0);
@@ -202,7 +209,7 @@ const App = (): JSX.Element => {
         }
         setIsGrouped(true);
         applyGroupDecisions(selectedStreet, groupIds, false)
-            .then((changed) => changed && incrementIgnoredVersion())
+            .then((changed) => changed && recordDecision())
             .catch((e: Error) => {
                 setIsGrouped(false);
                 setError(e.message);
@@ -218,7 +225,7 @@ const App = (): JSX.Element => {
         applyGroupDecisions(selectedStreet, [selectedStreet.id, ...groupIds], true)
             .then(() => {
                 deselect();
-                incrementIgnoredVersion();
+                recordDecision();
             })
             .catch((e: Error) => setError(e.message));
     };
@@ -239,7 +246,7 @@ const App = (): JSX.Element => {
                 } else {
                     selectOsmStreet(groupIds[0]);
                 }
-                incrementIgnoredVersion();
+                recordDecision();
             })
             .catch((e: Error) => setError(e.message));
     };
@@ -476,7 +483,7 @@ const App = (): JSX.Element => {
                                     groupIds={groupIds}
                                     isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
-                                    onIgnoredChange={incrementIgnoredVersion}
+                                    onIgnoredChange={recordDecision}
                                     onError={setError}
                                 />
                                 <OtherStreetDifferences
@@ -485,7 +492,7 @@ const App = (): JSX.Element => {
                                     osmStreetsVersion={osmDownloaded}
                                     ignoredVersion={ignoredVersion}
                                     onSelect={selectDifference}
-                                    onIgnored={incrementIgnoredVersion}
+                                    onIgnored={recordDecision}
                                     onError={setError}
                                 />
                                 <CombinationErrorText
@@ -506,7 +513,7 @@ const App = (): JSX.Element => {
                                     groupIds={groupIds}
                                     isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
-                                    onIgnoredChange={incrementIgnoredVersion}
+                                    onIgnoredChange={recordDecision}
                                     onError={setError}
                                 />
                                 <OtherStreetDifferences
@@ -515,7 +522,7 @@ const App = (): JSX.Element => {
                                     osmStreetsVersion={osmDownloaded}
                                     ignoredVersion={ignoredVersion}
                                     onSelect={selectDifference}
-                                    onIgnored={incrementIgnoredVersion}
+                                    onIgnored={recordDecision}
                                     onError={setError}
                                 />
                                 <CombinationErrorText
@@ -674,6 +681,7 @@ const App = (): JSX.Element => {
                                 onSectionsChange={setSplitSections}
                                 ignoredVersion={ignoredVersion}
                                 osmDownloaded={osmDownloaded}
+                                decisionVersion={decisionVersion}
                                 onCombinedChange={incrementIgnoredVersion}
                                 deselectVersion={deselectVersion}
                                 detailsElement={toCheckElement}
