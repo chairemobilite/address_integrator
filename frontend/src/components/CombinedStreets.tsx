@@ -34,6 +34,9 @@ import {
     type StreetSummary,
 } from './combinedStreetModels.js';
 
+/** Changes of a municipality after which its streets were combined again (see `followedChanges`) */
+export type FollowedChanges = Pick<CombinedStreetsProps, 'osmDownloaded' | 'decisionVersion'>;
+
 type CombinedStreetsProps = {
     municipalityCode: number;
     municipalityName: string;
@@ -52,6 +55,10 @@ type CombinedStreetsProps = {
     osmDownloaded: ReplacedOsm[] | undefined;
     /** Incremented after a RQRR / OSM difference is ignored or reported, or no longer, as `osmDownloaded` */
     decisionVersion: number;
+    /** OSM download and decision version already followed by a combination, by municipality code. Kept by the
+     * parent and updated here: this panel is removed in the addresses mode, and what was followed is not
+     * combined again when it comes back. */
+    followedChanges: Map<number, FollowedChanges>;
     /** Called after the validation or an action on a street, which change the combined streets */
     onCombinedChange: () => void;
     /** Incremented when the street is deselected on the map, which empties the details of the left panel */
@@ -76,6 +83,7 @@ type CombinedStreetsProps = {
  * @param props.ignoredVersion Incremented after a report or an ignored difference
  * @param props.osmDownloaded Last OSM download
  * @param props.decisionVersion Incremented after a RQRR / OSM difference is ignored or reported, or no longer
+ * @param props.followedChanges Changes already followed by a combination, by municipality code
  * @param props.onCombinedChange Called after the validation or an action on a street
  * @param props.deselectVersion Incremented when the street is deselected on the map
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
@@ -91,6 +99,7 @@ const CombinedStreets = ({
     ignoredVersion,
     osmDownloaded,
     decisionVersion,
+    followedChanges,
     onCombinedChange,
     deselectVersion,
     detailsElement,
@@ -254,19 +263,20 @@ const CombinedStreets = ({
             });
     }, [municipalityCode, load]);
     React.useEffect(() => {
-        const streetsDownloaded = osmDownloaded?.some(
-            (replaced) =>
-                replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
-        );
-        if (streetsDownloaded) {
+        const followed = followedChanges.get(municipalityCode);
+        const streetsDownloaded =
+            osmDownloaded !== followed?.osmDownloaded &&
+            osmDownloaded?.some(
+                (replaced) =>
+                    replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
+            );
+        // The decisions made before the municipality was selected were on the streets of other ones
+        const decided = followed !== undefined && decisionVersion !== followed.decisionVersion;
+        followedChanges.set(municipalityCode, { osmDownloaded, decisionVersion });
+        if (streetsDownloaded || decided) {
             combineAgain();
         }
-    }, [osmDownloaded, municipalityCode]);
-    React.useEffect(() => {
-        if (decisionVersion > 0) {
-            combineAgain();
-        }
-    }, [decisionVersion]);
+    }, [osmDownloaded, decisionVersion, municipalityCode]);
 
     // Download the RQRR road segments reported to the ministry, to send them
     const exportReports = () =>

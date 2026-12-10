@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { screen } from '@testing-library/dom';
 
-import CombinedStreets from '../components/CombinedStreets.js';
+import CombinedStreets, { type FollowedChanges } from '../components/CombinedStreets.js';
 import type { ReplacedOsm } from '../components/OsmDownloadControl.js';
 import { request } from '../socket.js';
 
@@ -36,6 +36,9 @@ const answer = (refreshed: object | null) =>
         return event === REFRESH_EVENT ? refreshed : [];
     });
 
+/** As kept by the parent of the panel, emptied after each test */
+const followedChanges = new Map<number, FollowedChanges>();
+
 const renderPanel = (
     osmDownloaded: ReplacedOsm[] | undefined,
     onCombinedChange = vi.fn(),
@@ -51,6 +54,7 @@ const renderPanel = (
         ignoredVersion={0}
         osmDownloaded={osmDownloaded}
         decisionVersion={decisionVersion}
+        followedChanges={followedChanges}
         onCombinedChange={onCombinedChange}
         deselectVersion={0}
         detailsElement={null}
@@ -65,6 +69,7 @@ describe('CombinedStreets after an OSM download', () => {
     afterEach(() => {
         cleanup();
         vi.clearAllMocks();
+        followedChanges.clear();
     });
 
     test('combines the streets of the municipality whose OSM streets were downloaded', async () => {
@@ -133,6 +138,31 @@ describe('CombinedStreets after an OSM download', () => {
         await screen.findByText(TWO_ADDED);
         expect(onCombinedChange).toHaveBeenCalledTimes(1);
         expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
+    });
+
+    test('combines once for a download and a decision made while the panel was removed', async () => {
+        answer({ ...SUMMARY, saved_perfect_matches: 2 });
+        const downloaded = [{ municipalityCode: MUNICIPALITY_CODE, streets: 12, addresses: 3 }];
+        const first = render(renderPanel(undefined));
+        await screen.findByText(NONE_ADDED);
+        first.unmount();
+
+        const second = render(renderPanel(downloaded, vi.fn(), 1));
+        await screen.findByText(TWO_ADDED);
+        expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
+        second.unmount();
+
+        render(renderPanel(downloaded, vi.fn(), 1));
+        await screen.findByText(NONE_ADDED);
+        expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
+    });
+
+    test('does not combine for the decisions made before the municipality was selected', async () => {
+        answer({ ...SUMMARY, saved_perfect_matches: 2 });
+        render(renderPanel(undefined, vi.fn(), 3));
+
+        await screen.findByText(NONE_ADDED);
+        expect(refreshCalls()).toEqual([]);
     });
 
     test('combines once more for the decisions made while it was combining', async () => {

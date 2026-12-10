@@ -15,7 +15,7 @@ import MatchedAddressAttributes, {
 } from './components/MatchedAddressAttributes.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
 import CombinationErrorText from './components/CombinationErrorText.js';
-import CombinedStreets from './components/CombinedStreets.js';
+import CombinedStreets, { type FollowedChanges } from './components/CombinedStreets.js';
 import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
@@ -133,6 +133,8 @@ const App = (): JSX.Element => {
     // Incremented after a RQRR / OSM difference is ignored or reported, or no longer: the streets it kept
     // from being combined are then combined (see `CombinedStreets`), which loads the comparisons again
     const [decisionVersion, setDecisionVersion] = React.useState(0);
+    // OSM download and decisions after which the streets of each municipality were combined again
+    const [followedChanges] = React.useState(() => new Map<number, FollowedChanges>());
     const recordDecision = React.useCallback(() => {
         setDecisionVersion((v) => v + 1);
         incrementIgnoredVersion();
@@ -693,6 +695,7 @@ const App = (): JSX.Element => {
                                 ignoredVersion={ignoredVersion}
                                 osmDownloaded={osmDownloaded}
                                 decisionVersion={decisionVersion}
+                                followedChanges={followedChanges}
                                 onCombinedChange={incrementIgnoredVersion}
                                 deselectVersion={deselectVersion}
                                 detailsElement={toCheckElement}
