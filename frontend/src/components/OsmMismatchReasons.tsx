@@ -5,7 +5,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 import i18n from '../i18n.js';
 import { request } from '../socket.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
-import StreetDifferenceActions from './StreetDifferenceActions.js';
+import StreetDifferenceActions, { type DecisionChange } from './StreetDifferenceActions.js';
 
 /** Difference of a street with the other source (see `OsmMismatchReason` in rust/backend/src/db/rqrr/osm_mismatch_reason.rs) */
 export type OsmMismatchReason = {
@@ -139,8 +139,8 @@ type Props = {
     isGrouped: boolean;
     /** Changes after each OSM streets download, to compare again */
     osmStreetsVersion: unknown;
-    /** Called after the difference of the street is ignored or no longer ignored */
-    onIgnoredChange: () => void;
+    /** Called after the difference of the street is ignored or reported (`saved`), or no longer */
+    onIgnoredChange: (change: DecisionChange) => void;
     onError: (message: string) => void;
 };
 
@@ -151,7 +151,7 @@ type Props = {
  * @param props.groupIds Ids of the streets selected with the selected one
  * @param props.isGrouped Whether the selected streets are a group
  * @param props.osmStreetsVersion Changes after each OSM streets download
- * @param props.onIgnoredChange Called after the difference of the street is ignored or no longer ignored
+ * @param props.onIgnoredChange Called after the difference of the street is ignored or reported, or no longer
  * @param props.onError Called with the server error message
  */
 const OsmMismatchReasons = ({
@@ -190,9 +190,9 @@ const OsmMismatchReasons = ({
             missesDiscriminator={reasons.some(
                 (reason) => missingDiscriminatorFix(reason, source) !== null
             )}
-            onChange={() => {
+            onChange={(change) => {
                 setIgnoredVersion((version) => version + 1);
-                onIgnoredChange();
+                onIgnoredChange(change);
             }}
             onError={onError}
         />

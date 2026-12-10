@@ -10,19 +10,32 @@ type Props = {
     streets: StreetDifference[] | undefined;
     /** Selected RQRR road segment or OSM street, if any */
     selected: Pick<StreetDifference, 'source' | 'id'> | undefined;
+    /** Incremented after the difference of the selected street is ignored or reported: the next street to
+     * correct is then selected, when the option is on and the selected street was to correct */
+    decidedVersion: number;
     /** Called with the next street to correct, to select it and show it on the map */
     onSelect: (street: StreetDifference) => void;
 };
 
+/** `localStorage` key of the option going to the next street after a decision, on unless `false` */
+const ADVANCE_KEY = 'nextStreetAfterDecision';
+
 /**
  * Button going to the next street to correct after the selected one, from south to north, with their number:
  * the RQRR road segments and OSM streets differing from the other source, and the streets not combined or
- * combined with an error (see `to_correct` of `StreetStates` in rust/backend/src/api/rqrr.rs)
+ * combined with an error (see `to_correct` of `StreetStates` in rust/backend/src/api/rqrr.rs). With its option,
+ * kept in the browser, the next street is also selected after each decision on the selected one.
  * @param props.streets Streets to correct in the selected municipalities
  * @param props.selected Selected RQRR road segment or OSM street
+ * @param props.decidedVersion Incremented after a decision on the selected street
  * @param props.onSelect Called with the next street to correct
  */
-const NextStreetToCorrect = ({ streets, selected, onSelect }: Props): JSX.Element => {
+const NextStreetToCorrect = ({
+    streets,
+    selected,
+    decidedVersion,
+    onSelect,
+}: Props): JSX.Element => {
     const { t } = useTranslation();
     const sorted = React.useMemo(() => southToNorth(streets ?? []), [streets]);
     // Last street given: it leaves the list once decided, and the next one is then looked for from there
@@ -34,6 +47,23 @@ const NextStreetToCorrect = ({ streets, selected, onSelect }: Props): JSX.Elemen
             onSelect(next);
         }
     };
+    const [advances, setAdvances] = React.useState(
+        () => localStorage.getItem(ADVANCE_KEY) !== 'false'
+    );
+    React.useEffect(() => localStorage.setItem(ADVANCE_KEY, String(advances)), [advances]);
+    const followedVersion = React.useRef(decidedVersion);
+    React.useEffect(() => {
+        if (decidedVersion === followedVersion.current) {
+            return;
+        }
+        followedVersion.current = decidedVersion;
+        const isToCorrect = sorted.some(
+            (street) => street.source === selected?.source && street.id === selected.id
+        );
+        if (advances && isToCorrect) {
+            openNext();
+        }
+    }, [decidedVersion]);
     return (
         <>
             <WaButton
@@ -49,6 +79,14 @@ const NextStreetToCorrect = ({ streets, selected, onSelect }: Props): JSX.Elemen
             {streets !== undefined && (
                 <p>{t('nextStreetToCorrect.count', { count: streets.length })}</p>
             )}
+            <label>
+                <input
+                    type="checkbox"
+                    checked={advances}
+                    onChange={(e) => setAdvances(e.target.checked)}
+                />{' '}
+                {t('nextStreetToCorrect.advance')}
+            </label>
         </>
     );
 };

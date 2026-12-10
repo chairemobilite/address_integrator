@@ -23,6 +23,7 @@ import MunicipalityReport from './components/MunicipalityReport.js';
 import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
 import NextStreetToCorrect from './components/NextStreetToCorrect.js';
+import type { DecisionChange } from './components/StreetDifferenceActions.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import OtherStreetDifferences from './components/OtherStreetDifferences.js';
 import { toggledGroupIds } from './components/streetGroup.js';
@@ -139,6 +140,18 @@ const App = (): JSX.Element => {
         setDecisionVersion((v) => v + 1);
         incrementIgnoredVersion();
     }, [incrementIgnoredVersion]);
+    // Incremented after the difference of the selected street is ignored or reported in its menu, after which
+    // the next street to correct can be selected (see `NextStreetToCorrect`)
+    const [decidedVersion, setDecidedVersion] = React.useState(0);
+    const recordMenuDecision = React.useCallback(
+        (change: DecisionChange) => {
+            recordDecision();
+            if (change === 'saved') {
+                setDecidedVersion((v) => v + 1);
+            }
+        },
+        [recordDecision]
+    );
     // Incremented when the street is deselected on the map, to empty the details of the left panel
     const [deselectVersion, setDeselectVersion] = React.useState(0);
     const [zoom, setZoom] = React.useState(0);
@@ -488,7 +501,7 @@ const App = (): JSX.Element => {
                                     groupIds={groupIds}
                                     isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
-                                    onIgnoredChange={recordDecision}
+                                    onIgnoredChange={recordMenuDecision}
                                     onError={setError}
                                 />
                                 <OtherStreetDifferences
@@ -518,7 +531,7 @@ const App = (): JSX.Element => {
                                     groupIds={groupIds}
                                     isGrouped={isGrouped}
                                     osmStreetsVersion={osmDownloaded}
-                                    onIgnoredChange={recordDecision}
+                                    onIgnoredChange={recordMenuDecision}
                                     onError={setError}
                                 />
                                 <OtherStreetDifferences
@@ -679,6 +692,7 @@ const App = (): JSX.Element => {
                         <NextStreetToCorrect
                             streets={streetsToCorrect}
                             selected={selectedStreet}
+                            decidedVersion={decidedVersion}
                             onSelect={selectDifference}
                         />
                     )}
