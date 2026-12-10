@@ -36,9 +36,11 @@ pub enum CombinationError {
     NotCombined,
     /// Combined as errored or missing a discriminator
     Errored,
-    /// RQRR road segment of a combined street without OSM street
+    /// RQRR road segment of a combined street without OSM street, whose absence from OSM is not accepted (see
+    /// `Completeness`)
     NotInOsm,
-    /// OSM street of a combined street without RQRR road segment, not reported as missing from the RQRR
+    /// OSM street of a combined street without RQRR road segment, not reported as missing from the RQRR and
+    /// whose absence from the RQRR is not accepted
     NotInRqrrNotReported,
     /// Combined as ignored, but with addresses in the RQA, the property registry or DGEQ
     IgnoredWithAddresses,
@@ -121,6 +123,9 @@ struct CombinedStatus {
     is_errored: bool,
     is_in_rqrr: bool,
     is_in_osm: bool,
+    /// Complete (see `is_complete` of `completeness`): in the RQRR and OSM, or its absence from one of them is
+    /// accepted
+    is_complete: bool,
     /// Ignored with addresses (see `CombinationError::IgnoredWithAddresses`)
     has_addresses: bool,
 }
@@ -154,6 +159,9 @@ fn combination_error(
     if status.is_errored {
         return Some(CombinationError::Errored);
     }
+    if status.is_complete {
+        return None;
+    }
     match source {
         StreetSource::Rqrr => (!status.is_in_osm).then_some(CombinationError::NotInOsm),
         StreetSource::Osm => (!status.is_in_rqrr && !is_reported_missing)
@@ -179,7 +187,7 @@ impl CombinedStreets {
         let rows = sqlx::query(&format!(
             "SELECT c.id, c.normalized, c.rqrr_name, c.osm_name, c.is_ignored, \
              c.is_errored OR c.is_missing_discriminator AS is_errored, c.is_in_rqrr, c.is_in_osm, c.is_in_pr, \
-             c.is_in_dgeq, c.rqrr_segment_ids, \
+             c.is_in_dgeq, c.is_complete, c.rqrr_segment_ids, \
              ARRAY(SELECT v.old_normalized FROM {validations} v \
                    WHERE v.combined_street_id = c.id AND v.old_normalized IS NOT NULL) AS replaced \
              FROM {streets} c WHERE c.municipality_code = $1 OR (c.municipality_code IS NULL AND c.is_ignored)",
@@ -213,6 +221,7 @@ impl CombinedStreets {
                 is_errored: row.get("is_errored"),
                 is_in_rqrr: row.get("is_in_rqrr"),
                 is_in_osm: row.get("is_in_osm"),
+                is_complete: row.get("is_complete"),
                 has_addresses,
             };
             by_id.insert(row.get::<i32, _>("id"), status);
@@ -432,6 +441,7 @@ mod tests {
         is_errored: false,
         is_in_rqrr: true,
         is_in_osm: true,
+        is_complete: false,
         has_addresses: false,
     };
 
@@ -631,6 +641,32 @@ mod tests {
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: Some(CombinationError::NotInOsm),
+            },
+            Case {
+                description: "RQRR segment of a street not in OSM, its absence accepted",
+                status: Some(CombinedStatus {
+                    is_in_osm: false,
+                    is_complete: true,
+                    ..COMBINED
+                }),
+                is_split: false,
+                waits_for_differences: false,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: None,
+            },
+            Case {
+                description: "OSM street of a street not in RQRR, its absence accepted",
+                status: Some(CombinedStatus {
+                    is_in_rqrr: false,
+                    is_complete: true,
+                    ..COMBINED
+                }),
+                is_split: false,
+                waits_for_differences: false,
+                source: StreetSource::Osm,
+                is_reported_missing: false,
+                expected: None,
             },
             Case {
                 description: "OSM street of a street not in RQRR, not reported",
