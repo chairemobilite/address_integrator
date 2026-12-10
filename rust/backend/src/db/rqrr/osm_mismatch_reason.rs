@@ -147,6 +147,25 @@ pub async fn get_osm_mismatch_reasons(
     source: StreetSource,
     id: i32,
 ) -> Result<Vec<OsmMismatchReason>> {
+    let place_names = place_side_names(source, id).await?;
+    let mut reasons = place_reasons(id, &place_names).await?;
+    reasons.extend(
+        get_street_mismatch_reasons(source, &[id])
+            .await?
+            .into_iter()
+            .filter(|(_, code, reason)| !place_names.contains(&(reason.name.clone(), *code)))
+            .map(|(_, _, reason)| reason),
+    );
+    Ok(reasons)
+}
+
+/// Differences of the RQRR road segments or of the OSM streets with the streets of the other source, as in
+/// `get_osm_mismatch_reasons`, without comparing the place names with the OSM places: for each one, the id of
+/// its road segment or street and the municipality code of its name
+pub async fn get_street_mismatch_reasons(
+    source: StreetSource,
+    ids: &[i32],
+) -> Result<Vec<(i32, i32, OsmMismatchReason)>> {
     let rqrr_side = |side: &str| {
         format!(
             "SELECT 'rqrr' AS source, id, {} AS name, false AS official, \
@@ -170,9 +189,9 @@ pub async fn get_osm_mismatch_reasons(
             ) AS l
             WHERE code = ANY($4) AND geog IS NOT NULL
         ), selected AS (
-            SELECT DISTINCT ON (name, code) * FROM lines WHERE source = $1 AND id = $2
+            SELECT DISTINCT ON (id, name, code) * FROM lines WHERE source = $1 AND id = ANY($2)
         )
-        SELECT s.name, s.code, s.official AS is_official_name, other.name AS other_name,
+        SELECT s.id, s.name, s.code, s.official AS is_official_name, other.name AS other_name,
             COALESCE(other.official, false) AS other_is_official_name, same_name.outside_meters
         FROM selected s
         LEFT JOIN LATERAL (
@@ -197,54 +216,45 @@ pub async fn get_osm_mismatch_reasons(
     let pool = get_shared_pool().await;
     let codes: Vec<i32> = sqlx::query_scalar(&format!(
         "SELECT code FROM ({} UNION ALL {} UNION ALL SELECT 'osm', id, name, false, municipality_code, geog FROM {}) AS l \
-         WHERE source = $1 AND id = $2 AND code IS NOT NULL",
+         WHERE source = $1 AND id = ANY($2) AND code IS NOT NULL",
         rqrr_side("gauche"),
         rqrr_side("droite"),
         get_full_streets_table()
     ))
     .bind(selected_source)
-    .bind(id)
+    .bind(ids)
     .fetch_all(&pool)
     .await?;
     let rows = sqlx::query(&query)
         .bind(selected_source)
-        .bind(id)
+        .bind(ids)
         .bind(ENDPOINT_GAP_TOLERANCE_METERS)
         .bind(&codes)
         .fetch_all(&pool)
         .await?;
-    let place_names = place_side_names(source, id).await?;
-    let mut reasons = place_reasons(id, &place_names).await?;
-    reasons.extend(
-        rows.iter()
-            .filter(|row| !place_names.contains(&(row.get("name"), row.get("code"))))
-            .map(|row| {
-                let code: i32 = row.get("code");
-                let name: String = row.get("name");
-                let other_name: Option<String> = row.get("other_name");
-                let outside_meters: Option<f64> = row.get("outside_meters");
-                OsmMismatchReason {
-                    kind: mismatch_kind(
-                        source,
-                        &name,
-                        other_name.as_deref(),
-                        false,
-                        outside_meters,
-                    ),
-                    street: parse_street(&name, code).ok(),
-                    other_street: other_name
-                        .as_deref()
-                        .and_then(|other| parse_street(other, code).ok()),
-                    name,
-                    other_name,
-                    is_official_name: row.get("is_official_name"),
-                    other_is_official_name: row.get("other_is_official_name"),
-                    is_place: false,
-                    outside_meters,
-                }
-            }),
-    );
-    Ok(reasons)
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let code: i32 = row.get("code");
+            let name: String = row.get("name");
+            let other_name: Option<String> = row.get("other_name");
+            let outside_meters: Option<f64> = row.get("outside_meters");
+            let reason = OsmMismatchReason {
+                kind: mismatch_kind(source, &name, other_name.as_deref(), false, outside_meters),
+                street: parse_street(&name, code).ok(),
+                other_street: other_name
+                    .as_deref()
+                    .and_then(|other| parse_street(other, code).ok()),
+                name,
+                other_name,
+                is_official_name: row.get("is_official_name"),
+                other_is_official_name: row.get("other_is_official_name"),
+                is_place: false,
+                outside_meters,
+            };
+            (row.get("id"), code, reason)
+        })
+        .collect())
 }
 
 /// Names, with their municipality code, of the sides of a virtual RQRR road segment naming a place (see
