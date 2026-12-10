@@ -25,9 +25,12 @@ type Props = {
 const NextStreetToCorrect = ({ streets, selected, onSelect }: Props): JSX.Element => {
     const { t } = useTranslation();
     const sorted = React.useMemo(() => southToNorth(streets ?? []), [streets]);
+    // Last street given: it leaves the list once decided, and the next one is then looked for from there
+    const lastStop = React.useRef<StreetDifference>(undefined);
     const openNext = () => {
-        const next = nextStreetToCorrect(sorted, selected);
+        const next = nextStreetToCorrect(sorted, selected, lastStop.current);
         if (next) {
+            lastStop.current = next;
             onSelect(next);
         }
     };

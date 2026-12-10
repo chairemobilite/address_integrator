@@ -9,20 +9,29 @@ export const southToNorth = (streets: StreetDifference[]): StreetDifference[] =>
     [...streets].sort((a, b) => a.bounds[1] - b.bounds[1]);
 
 /**
- * Next street to correct after the selected one, the first one when none is selected or the selected one is not
- * in the list, and back to the first one after the last
- * @param streets Streets to correct, in the order to follow
+ * Street to correct after the selected one, back to the first one after the last one. When the selected one is
+ * not to correct, e.g. the last stop once its difference is decided, the first one from the latitude of the
+ * last stop, to carry on from there; the first one of the list without last stop.
+ * @param streets Streets to correct, from south to north (see `southToNorth`)
  * @param selected Selected RQRR road segment or OSM street, if any
+ * @param lastStop Last street this gave, if any
  * @returns The next street, none when the list is empty
  */
 export const nextStreetToCorrect = (
     streets: StreetDifference[],
-    selected: Pick<StreetDifference, 'source' | 'id'> | undefined
+    selected: Pick<StreetDifference, 'source' | 'id'> | undefined,
+    lastStop?: StreetDifference
 ): StreetDifference | undefined => {
     const index = selected
         ? streets.findIndex(
               (street) => street.source === selected.source && street.id === selected.id
           )
         : -1;
-    return streets[(index + 1) % streets.length];
+    if (index >= 0) {
+        return streets[(index + 1) % streets.length];
+    }
+    const fromLastStop = lastStop
+        ? streets.find((street) => street.bounds[1] >= lastStop.bounds[1])
+        : undefined;
+    return fromLastStop ?? streets[0];
 };

@@ -12,6 +12,8 @@ const street = (source: 'rqrr' | 'osm', id: number, south: number): StreetDiffer
 const SOUTH = street('osm', 3, 45.1);
 const MIDDLE = street('rqrr', 3, 45.2);
 const NORTH = street('rqrr', 7, 45.3);
+/** Street between `MIDDLE` and `NORTH` that left the list, its difference being decided */
+const DECIDED = street('osm', 99, 45.25);
 /** As sent by the server: differences then streets with an error, in no order */
 const STREETS = [NORTH, SOUTH, MIDDLE];
 
@@ -47,8 +49,32 @@ describe('nextStreetToCorrect', () => {
             selected: { source: 'osm' as const, id: 99 },
             expected: SOUTH,
         },
-    ])('$description', ({ selected, expected }) => {
-        expect(nextStreetToCorrect(sorted, selected)).toEqual(expected);
+        {
+            description: 'last stop decided, still selected: the first one north of it',
+            selected: { source: DECIDED.source, id: DECIDED.id },
+            lastStop: DECIDED,
+            expected: NORTH,
+        },
+        {
+            description: 'last stop decided, nothing selected: the first one north of it',
+            selected: undefined,
+            lastStop: DECIDED,
+            expected: NORTH,
+        },
+        {
+            description: 'last stop decided, the northernmost: back to the first one',
+            selected: undefined,
+            lastStop: street('osm', 98, 45.9),
+            expected: SOUTH,
+        },
+        {
+            description: 'selected street to correct, another last stop: after the selected one',
+            selected: { source: SOUTH.source, id: SOUTH.id },
+            lastStop: DECIDED,
+            expected: MIDDLE,
+        },
+    ])('$description', ({ selected, lastStop, expected }) => {
+        expect(nextStreetToCorrect(sorted, selected, lastStop)).toEqual(expected);
     });
 
     test('nothing to correct: none', () => {
