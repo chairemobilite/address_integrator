@@ -177,9 +177,16 @@ const StreetDifferenceActions = ({
     // The note is typed right after its kind of report is chosen
     const noteElement = React.useRef<React.ComponentRef<typeof WaTextarea>>(null);
     React.useEffect(() => {
-        if (choice !== '') {
-            noteElement.current?.focus();
+        const element = noteElement.current;
+        if (choice === '' || !element) {
+            return;
         }
+        // The field of the Web Awesome element is rendered after it: focusing it before throws
+        Promise.resolve(element.updateComplete).then(() => {
+            if (element.isConnected) {
+                element.focus();
+            }
+        });
     }, [choice]);
 
     const ignoresByKey = canIgnore && !disabled;

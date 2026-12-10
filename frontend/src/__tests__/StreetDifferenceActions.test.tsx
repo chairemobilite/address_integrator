@@ -167,7 +167,7 @@ describe('StreetDifferenceActions decisions', () => {
         const onChange = await renderMenu();
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'geometry' } });
         const note = screen.getByRole('textbox');
-        expect(document.activeElement).toBe(note);
+        await waitFor(() => expect(document.activeElement).toBe(note));
         fireEvent.input(note, { target: { value: ' trop long ' } });
         fireEvent.keyDown(note, { key: 'Enter', ctrlKey: true });
 
