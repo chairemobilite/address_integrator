@@ -126,6 +126,52 @@ describe('OtherStreetDifferences', () => {
         expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull();
     });
 
+    test('ignores all the differences that can be at once', async () => {
+        const [reason] = OSM_DIFFERENCE.reasons;
+        const second = { ...OSM_DIFFERENCE, id: 610252 };
+        // To correct in OSM: not ignored with the others
+        const missingDiscriminator = {
+            ...OSM_DIFFERENCE,
+            id: 610253,
+            reasons: [
+                {
+                    ...reason,
+                    kind: 'osm_missing_discriminator' as const,
+                    name: 'Rue Principale',
+                    other_name: 'Rue Principale (Nord)',
+                },
+            ],
+        };
+        vi.mocked(request).mockImplementation(async (event: string) =>
+            event === 'rqrr.streetDifferences'
+                ? [OSM_DIFFERENCE, missingDiscriminator, second]
+                : null
+        );
+        const onIgnored = vi.fn();
+        render(
+            <OtherStreetDifferences
+                source="rqrr"
+                id={195601}
+                osmStreetsVersion={0}
+                ignoredVersion={0}
+                onSelect={vi.fn()}
+                onIgnored={onIgnored}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'Ignorer ces 2 différences' }));
+
+        await waitFor(() => expect(onIgnored).toHaveBeenCalledTimes(1));
+        const ignoredIds = vi
+            .mocked(request)
+            .mock.calls.filter(([event]) => event === 'rqrr.setDifferenceIgnored')
+            .map(([, change]) => change);
+        expect(ignoredIds).toEqual([
+            { source: 'osm', id: OSM_DIFFERENCE.id, ignored: true },
+            { source: 'osm', id: second.id, ignored: true },
+        ]);
+    });
+
     test('does not offer to ignore an OSM name missing the RQRR discriminator', async () => {
         const [reason] = OSM_DIFFERENCE.reasons;
         vi.mocked(request).mockResolvedValue([
