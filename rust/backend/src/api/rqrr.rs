@@ -244,7 +244,9 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
     for &code in codes {
         // A road segment comes once per name of its sides
         let mut differing = HashSet::new();
+        let mut differing_keys = HashSet::new();
         for street in get_osm_mismatched_streets(code).await? {
+            differing_keys.insert(street.key);
             let source = if street.source == "rqrr" {
                 StreetSource::Rqrr
             } else {
@@ -263,7 +265,7 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
                 bounds: street.bounds,
             });
         }
-        let combinations = get_street_combinations(code).await?;
+        let combinations = get_street_combinations(code, Some(&differing_keys)).await?;
         states
             .to_correct
             .extend(get_streets_with_error(&combinations.errors));

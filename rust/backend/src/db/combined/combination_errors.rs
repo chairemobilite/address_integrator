@@ -262,12 +262,19 @@ fn bounds(row: &sqlx::postgres::PgRow) -> [f64; 4] {
 /// Street keys (see `street_key`) of the last validation of the municipality that are in all the required
 /// sources but not combined until their RQRR / OSM differences are corrected, ignored or reported (the
 /// `osm_mismatched` streets of its summary, see `ValidationSession::summary`)
-fn get_keys_waiting_for_differences(summary: &serde_json::Value) -> HashSet<&str> {
+/// * `differing_keys` - Keys of the streets with a difference now (see `get_osm_mismatched_keys`), when known:
+///   a street of the summary without any is no longer waiting. It stays in the summary when its last
+///   difference was decided and the combination that follows failed or did not run.
+fn get_keys_waiting_for_differences<'a>(
+    summary: &'a serde_json::Value,
+    differing_keys: Option<&HashSet<String>>,
+) -> HashSet<&'a str> {
     summary["osm_mismatched"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|street| street["normalized"].as_str())
+        .filter(|key| differing_keys.is_none_or(|keys| keys.contains(*key)))
         .collect()
 }
 
@@ -278,11 +285,16 @@ fn get_keys_waiting_for_differences(summary: &serde_json::Value) -> HashSet<&str
 /// combined without error. None until the street names of the municipality are validated. Those of a street
 /// waiting for its RQRR / OSM differences are in neither list: the ones that differ are to correct (see
 /// `get_osm_mismatches`), not the whole street.
-pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCombinations> {
+/// * `differing_keys` - Keys of the streets of the municipality with a difference now, when the caller has
+///   them (see `get_keys_waiting_for_differences`); comparing the sources takes seconds in a large municipality
+pub async fn get_street_combinations(
+    municipality_code: i32,
+    differing_keys: Option<&HashSet<String>>,
+) -> Result<StreetCombinations> {
     let Some(summary) = get_validation_summary(municipality_code).await? else {
         return Ok(StreetCombinations::default());
     };
-    let waiting_keys = get_keys_waiting_for_differences(&summary);
+    let waiting_keys = get_keys_waiting_for_differences(&summary, differing_keys);
     let combined = CombinedStreets::load(municipality_code).await?;
     let split_keys = get_split_street_keys(municipality_code).await?;
     let pool = get_shared_pool().await;
@@ -460,6 +472,33 @@ mod tests {
             ]
         );
         assert_eq!(get_streets_with_error(&[]), vec![]);
+    }
+
+    #[test]
+    fn test_get_keys_waiting_for_differences() {
+        let summary = serde_json::json!({
+            "osm_mismatched": [{ "normalized": "rue a" }, { "normalized": "rue b" }],
+            "to_check": [{ "normalized": "rue c" }],
+        });
+        let differing: HashSet<String> = ["rue b", "rue c"].map(String::from).into();
+        // (description, keys differing now, expected)
+        let cases = [
+            ("differences not known", None, vec!["rue a", "rue b"]),
+            (
+                "one street without difference left",
+                Some(&differing),
+                vec!["rue b"],
+            ),
+        ];
+        for (description, differing_keys, expected) in cases {
+            let mut keys: Vec<&str> = get_keys_waiting_for_differences(&summary, differing_keys)
+                .into_iter()
+                .collect();
+            keys.sort_unstable();
+            assert_eq!(keys, expected, "{description}");
+        }
+        let never_validated = serde_json::json!({});
+        assert!(get_keys_waiting_for_differences(&never_validated, None).is_empty());
     }
 
     #[test]

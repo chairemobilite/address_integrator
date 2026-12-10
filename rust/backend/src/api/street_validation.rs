@@ -459,7 +459,8 @@ async fn combination_error(street: SelectedStreet) -> Result<Option<CombinationE
     codes.sort_unstable();
     codes.dedup();
     for code in codes {
-        let found = get_street_combinations(code)
+        // Without the streets differing now: comparing the sources for each selected street is too long
+        let found = get_street_combinations(code, None)
             .await?
             .errors
             .into_iter()
