@@ -9,7 +9,7 @@ use backend::db::openstreetmap::connection::{get_full_places_table, get_full_str
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, StreetSource};
-use backend::db::rqrr::osm_mismatches::get_osm_mismatches;
+use backend::db::rqrr::osm_mismatches::{get_osm_mismatched_streets, get_osm_mismatches};
 use backend::db::rqrr::queries::{get_place_names_in_osm, get_place_normalizeds};
 use backend::utils::street_names::parse_street;
 use sqlx::{Pool, Postgres};
@@ -407,12 +407,25 @@ async fn test_osm_mismatches_of_a_discriminator_before_the_orientation() {
         .await
         .unwrap();
         let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+        let streets = get_osm_mismatched_streets(MUNICIPALITY).await.unwrap();
         let reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
             .await
             .unwrap();
         delete_data(&pool).await;
         let expected_ids = if differs { vec![rqrr_id] } else { vec![] };
         assert_eq!(mismatches.rqrr_ids, expected_ids, "{description}");
+        // The OSM street without `official_name` misses the discriminator of the RQRR street
+        let key_of = |source: &str| {
+            let street = streets.iter().find(|street| street.source == source);
+            street.map(|street| street.key.clone())
+        };
+        let discriminated_keys: Vec<_> = streets
+            .iter()
+            .filter_map(|street| street.discriminated_key.clone())
+            .collect();
+        let expected_keys: Vec<String> = key_of("rqrr").into_iter().collect();
+        assert_eq!(discriminated_keys, expected_keys, "{description}");
+        assert_eq!(key_of("osm").is_some(), differs, "{description}");
         let names: Vec<_> = reasons.iter().map(|reason| reason.name.as_str()).collect();
         let expected_names = if differs {
             vec![NAME_WITH_DISCRIMINATOR_LAST]

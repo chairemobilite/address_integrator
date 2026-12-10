@@ -23,7 +23,8 @@ const ADVANCE_KEY = 'nextStreetAfterDecision';
 /**
  * Button going to the next street to correct after the selected one, from south to north, with their number:
  * the RQRR road segments and OSM streets differing from the other source, and the streets not combined or
- * combined with an error (see `to_correct` of `StreetStates` in rust/backend/src/api/rqrr.rs). With its option,
+ * combined with an error (see `to_correct` of `StreetStates` in rust/backend/src/api/rqrr.rs). A street whose
+ * OSM streets miss the discriminator of the RQRR is one stop, given once: it is to correct in OSM. With its option,
  * kept in the browser, the next street is also selected after each decision on the selected one.
  * @param props.streets Streets to correct in the selected municipalities
  * @param props.selected Selected RQRR road segment or OSM street
@@ -38,12 +39,20 @@ const NextStreetToCorrect = ({
 }: Props): JSX.Element => {
     const { t } = useTranslation();
     const sorted = React.useMemo(() => southToNorth(streets ?? []), [streets]);
+    // Streets missing an OSM `official_name` already given (`source-id`): no decision takes them off the list,
+    // so they are set aside, until the page is loaded again, not to stop at them at each round
+    const [seen, setSeen] = React.useState<string[]>([]);
+    const stopKey = (street: StreetDifference) => `${street.source}-${street.id}`;
+    const remaining = sorted.filter((street) => !seen.includes(stopKey(street)));
     // Last street given: it leaves the list once decided, and the next one is then looked for from there
     const lastStop = React.useRef<StreetDifference>(undefined);
     const openNext = () => {
-        const next = nextStreetToCorrect(sorted, selected, lastStop.current);
+        const next = nextStreetToCorrect(remaining, selected, lastStop.current);
         if (next) {
             lastStop.current = next;
+            if (next.missesOfficialName) {
+                setSeen((current) => [...current, stopKey(next)]);
+            }
             onSelect(next);
         }
     };
@@ -70,7 +79,7 @@ const NextStreetToCorrect = ({
                 size="s"
                 variant="brand"
                 loading={streets === undefined}
-                disabled={sorted.length === 0}
+                disabled={remaining.length === 0}
                 title={t('nextStreetToCorrect.title')}
                 onClick={openNext}
             >
@@ -78,6 +87,14 @@ const NextStreetToCorrect = ({
             </WaButton>
             {streets !== undefined && (
                 <p>{t('nextStreetToCorrect.count', { count: streets.length })}</p>
+            )}
+            {sorted.length > remaining.length && (
+                <p>
+                    {t('nextStreetToCorrect.seen', { count: sorted.length - remaining.length })}{' '}
+                    <button type="button" onClick={() => setSeen([])}>
+                        {t('nextStreetToCorrect.seeAgain')}
+                    </button>
+                </p>
             )}
             <label>
                 <input

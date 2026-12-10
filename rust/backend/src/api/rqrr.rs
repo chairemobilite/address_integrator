@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::combined::combination_errors::{
-    get_street_combinations, get_streets_with_error, get_unique_streets, StreetToCorrect,
+    get_differences_to_correct, get_street_combinations, get_streets_with_error,
+    get_unique_streets, StreetToCorrect,
 };
 use crate::db::rqrr::ignored_differences::{get_ignored_group_ids, is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
@@ -253,28 +254,18 @@ struct StreetStates {
 async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
     let mut states = StreetStates::default();
     for &code in codes {
-        // A road segment comes once per name of its sides
-        let mut differing = HashSet::new();
+        let differences = get_osm_mismatched_streets(code).await?;
+        states
+            .to_correct
+            .extend(get_differences_to_correct(&differences));
         let mut differing_keys = HashSet::new();
-        for street in get_osm_mismatched_streets(code).await? {
+        for street in differences {
             differing_keys.insert(street.key);
-            let source = if street.source == "rqrr" {
-                StreetSource::Rqrr
+            if street.source == "rqrr" {
+                states.mismatches.rqrr_ids.push(street.id);
             } else {
-                StreetSource::Osm
-            };
-            if !differing.insert((source, street.id)) {
-                continue;
+                states.mismatches.osm_ids.push(street.id);
             }
-            match source {
-                StreetSource::Rqrr => states.mismatches.rqrr_ids.push(street.id),
-                StreetSource::Osm => states.mismatches.osm_ids.push(street.id),
-            }
-            states.to_correct.push(StreetToCorrect {
-                source,
-                id: street.id,
-                bounds: street.bounds,
-            });
         }
         let combinations = get_street_combinations(code, Some(&differing_keys)).await?;
         states

@@ -16,7 +16,7 @@
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::Row;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::connection::get_full_road_segments_table;
 use super::ignored_differences::{ignored_ids_sql, source_table};
@@ -40,6 +40,10 @@ pub struct OsmMismatches {
     pub rqrr_ids: Vec<i32>,
     /// OSM streets of the municipality that differ from RQRR
     pub osm_ids: Vec<i32>,
+    /// Key (see `street_key`) of the RQRR street whose discriminator the OSM street misses, by OSM street: the
+    /// one with a discriminator nearest in the order of the keys, when several are near it
+    #[serde(skip)]
+    pub discriminated_key_by_osm_id: HashMap<i32, String>,
 }
 
 /// RQRR road segments and OSM streets of the municipality differing from the other source.
@@ -61,7 +65,8 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             WHERE key IS NOT NULL AND ((source = 'rqrr' AND id IN ({ignored_rqrr}))
                 OR (source = 'osm' AND id IN ({ignored_osm})))
         )
-        SELECT DISTINCT l.source, l.id FROM lines l
+        SELECT DISTINCT l.source, l.id, CASE WHEN l.source = 'osm' THEN ({discriminated_key}) END AS discriminated_key
+        FROM lines l
         -- Two NOT EXISTS, each for its kind of line, so that each one stays an anti-join
         WHERE NOT EXISTS (
             SELECT 1 FROM corridors c
@@ -88,6 +93,8 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         // An OSM street near a RQRR road segment of the same name with a discriminator misses its `official_name`
         misses_discriminator = "EXISTS (SELECT 1 FROM lines r WHERE r.source = 'rqrr' \
             AND r.key LIKE l.key || ' (%' AND ST_DWithin(r.geom, l.geom, $5))",
+        discriminated_key = "SELECT MIN(r.key) FROM lines r WHERE r.source = 'rqrr' \
+            AND r.key LIKE l.key || ' (%' AND ST_DWithin(r.geom, l.geom, $5)",
         ignored_rqrr = ignored_ids_sql(StreetSource::Rqrr),
         ignored_osm = ignored_ids_sql(StreetSource::Osm),
         other_street_rqrr = other_street_ids_sql(),
@@ -99,7 +106,12 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
         let id: i32 = row.get("id");
         match row.get::<&str, _>("source") {
             "rqrr" => mismatches.rqrr_ids.push(id),
-            _ => mismatches.osm_ids.push(id),
+            _ => {
+                mismatches.osm_ids.push(id);
+                if let Some(key) = row.get::<Option<String>, _>("discriminated_key") {
+                    mismatches.discriminated_key_by_osm_id.insert(id, key);
+                }
+            }
         }
     }
     Ok(mismatches)
@@ -300,6 +312,10 @@ pub struct MismatchedStreet {
     /// Matching key of its name (see `street_key`)
     #[serde(skip)]
     pub key: String,
+    /// For an OSM street missing the discriminator of a RQRR street near it (its `official_name` is to add in
+    /// OSM), the key of this RQRR street
+    #[serde(skip)]
+    pub discriminated_key: Option<String>,
     /// Extent: `[west, south, east, north]` in WGS84
     pub bounds: [f64; 4],
 }
@@ -335,9 +351,14 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
     Ok(rows
         .iter()
         .filter_map(|row| {
+            let source: String = row.get("source");
+            let id: i32 = row.get("id");
             Some(MismatchedStreet {
-                source: row.get("source"),
-                id: row.get("id"),
+                discriminated_key: (source == "osm")
+                    .then(|| mismatches.discriminated_key_by_osm_id.get(&id).cloned())
+                    .flatten(),
+                source,
+                id,
                 key: street_key(&row.get::<Option<String>, _>("name")?, municipality_code),
                 bounds: [
                     row.get("west"),

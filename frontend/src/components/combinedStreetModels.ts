@@ -11,7 +11,11 @@ export type MismatchedStreet = {
 };
 
 /** RQRR road segment or OSM street to select, and extent to fit on the map */
-export type StreetDifference = MismatchedStreet;
+export type StreetDifference = MismatchedStreet & {
+    /** For a street to correct (`StreetToCorrect` in rust/backend/src/db/combined/combination_errors.rs): whether
+     * it stands for all the OSM streets of a street missing the discriminator of the RQRR, to correct in OSM */
+    missesOfficialName?: boolean;
+};
 
 /** OSM street (`NamedOsmStreet` in rust/backend/src/db/openstreetmap/named_streets.rs) */
 export type NamedOsmStreet = Omit<MismatchedStreet, 'source'>;

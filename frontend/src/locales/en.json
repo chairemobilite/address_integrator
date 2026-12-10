@@ -415,7 +415,10 @@
         "title": "From south to north: RQRR road segments and OSM streets differing from the other source, then streets not combined or combined with an error",
         "count_one": "{{count}} to correct",
         "count_other": "{{count}} to correct",
-        "advance": "Go to the next one after a decision"
+        "advance": "Go to the next one after a decision",
+        "seen_one": "{{count}} of them already seen, to correct in OSM (official_name).",
+        "seen_other": "{{count}} of them already seen, to correct in OSM (official_name).",
+        "seeAgain": "See them again"
     },
     "otherStreetDifferences": {
         "title_one": "Street not combined until this other RQRR / OSM difference of the street is corrected in OSM, accepted or reported (click to select it):",

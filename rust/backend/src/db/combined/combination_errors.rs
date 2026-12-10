@@ -19,6 +19,7 @@ use crate::db::openstreetmap::connection::get_full_streets_table as get_full_osm
 use crate::db::rqrr::connection::get_full_road_segments_table;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::StreetSource;
+use crate::db::rqrr::osm_mismatches::MismatchedStreet;
 use crate::db::rqrr::queries::{is_excluded_sql, is_place_name, is_virtual_sql};
 use crate::db::rqrr::reported_differences::{
     other_street_ids_sql, removed_ids_sql, reported_ids_sql,
@@ -60,11 +61,71 @@ pub struct StreetCombinationError {
 
 /// Street to correct on the map: a RQRR road segment or an OSM street to select, and the extent to show
 #[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StreetToCorrect {
     pub source: StreetSource,
     pub id: i32,
     /// Extent: `[west, south, east, north]` in WGS84
     pub bounds: [f64; 4],
+    /// Whether it is a street whose OSM streets miss the discriminator of the RQRR (see
+    /// `get_differences_to_correct`): to correct in OSM, no decision can be made on it
+    pub misses_official_name: bool,
+}
+
+/// RQRR road segments and OSM streets differing from the other source, as streets to correct: each one once,
+/// except those of a street whose OSM streets miss the discriminator of the RQRR (their `official_name` is to
+/// add in OSM, which cannot be ignored). These make one stop per RQRR street with the discriminator, located by
+/// the first of its OSM streets and by the extent of all of them: its RQRR road segments, which differ for the
+/// same reason, are left out.
+pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<StreetToCorrect> {
+    let discriminated_keys: HashSet<&str> = differences
+        .iter()
+        .filter_map(|difference| difference.discriminated_key.as_deref())
+        .collect();
+    let mut streets: Vec<StreetToCorrect> = Vec::new();
+    let mut index_by_discriminated_key: HashMap<&str, usize> = HashMap::new();
+    let mut listed = HashSet::new();
+    for difference in differences {
+        let source = if difference.source == "rqrr" {
+            StreetSource::Rqrr
+        } else {
+            StreetSource::Osm
+        };
+        // A road segment comes once per name of its sides
+        if !listed.insert((source, difference.id)) {
+            continue;
+        }
+        if source == StreetSource::Rqrr && discriminated_keys.contains(difference.key.as_str()) {
+            continue;
+        }
+        let stop = difference
+            .discriminated_key
+            .as_deref()
+            .and_then(|key| index_by_discriminated_key.get(key));
+        if let Some(&index) = stop {
+            extend_bounds(&mut streets[index].bounds, &difference.bounds);
+            continue;
+        }
+        if let Some(key) = difference.discriminated_key.as_deref() {
+            index_by_discriminated_key.insert(key, streets.len());
+        }
+        streets.push(StreetToCorrect {
+            source,
+            id: difference.id,
+            bounds: difference.bounds,
+            misses_official_name: difference.discriminated_key.is_some(),
+        });
+    }
+    streets
+}
+
+/// Extend the extent `bounds` (`[west, south, east, north]`) to contain `other`
+fn extend_bounds(bounds: &mut [f64; 4], other: &[f64; 4]) {
+    let [west, south, east, north] = bounds;
+    *west = west.min(other[0]);
+    *south = south.min(other[1]);
+    *east = east.max(other[2]);
+    *north = north.max(other[3]);
 }
 
 /// Streets with a combination error, once each: the error is the one of the whole street, whose road segments
@@ -75,19 +136,14 @@ pub fn get_streets_with_error(errors: &[StreetCombinationError]) -> Vec<StreetTo
     let mut index_by_key: HashMap<&str, usize> = HashMap::new();
     for error in errors {
         match index_by_key.get(error.key.as_str()) {
-            Some(&index) => {
-                let [west, south, east, north] = &mut streets[index].bounds;
-                *west = west.min(error.bounds[0]);
-                *south = south.min(error.bounds[1]);
-                *east = east.max(error.bounds[2]);
-                *north = north.max(error.bounds[3]);
-            }
+            Some(&index) => extend_bounds(&mut streets[index].bounds, &error.bounds),
             None => {
                 index_by_key.insert(&error.key, streets.len());
                 streets.push(StreetToCorrect {
                     source: error.source,
                     id: error.id,
                     bounds: error.bounds,
+                    misses_official_name: false,
                 });
             }
         }
@@ -446,6 +502,47 @@ mod tests {
     };
 
     #[test]
+    fn test_get_differences_to_correct() {
+        let difference = |source: &str, id, key: &str, discriminated_key: Option<&str>, bounds| {
+            MismatchedStreet {
+                source: source.to_string(),
+                id,
+                key: key.to_string(),
+                discriminated_key: discriminated_key.map(str::to_string),
+                bounds,
+            }
+        };
+        let north = Some("rue a (nord)");
+        let differences = [
+            // Road segment of the street whose OSM streets miss the discriminator: left out
+            difference("rqrr", 1, "rue a (nord)", None, [-73.5, 45.5, -73.4, 45.6]),
+            // Road segment with a name on each side: once
+            difference("rqrr", 2, "rue b", None, [-73.9, 45.1, -73.8, 45.2]),
+            difference("rqrr", 2, "rue c", None, [-73.9, 45.1, -73.8, 45.2]),
+            // OSM streets missing the same discriminator: one stop
+            difference("osm", 3, "rue a", north, [-73.5, 45.5, -73.45, 45.55]),
+            difference("osm", 4, "rue a", north, [-73.45, 45.55, -73.3, 45.7]),
+            // OSM street of the same name elsewhere, differing for another reason
+            difference("osm", 5, "rue a", None, [-73.2, 45.8, -73.1, 45.9]),
+        ];
+        let street = |source, id, bounds, misses_official_name| StreetToCorrect {
+            source,
+            id,
+            bounds,
+            misses_official_name,
+        };
+        assert_eq!(
+            get_differences_to_correct(&differences),
+            vec![
+                street(StreetSource::Rqrr, 2, [-73.9, 45.1, -73.8, 45.2], false),
+                street(StreetSource::Osm, 3, [-73.5, 45.5, -73.3, 45.7], true),
+                street(StreetSource::Osm, 5, [-73.2, 45.8, -73.1, 45.9], false),
+            ]
+        );
+        assert_eq!(get_differences_to_correct(&[]), vec![]);
+    }
+
+    #[test]
     fn test_get_streets_with_error() {
         let error = |source, id, key: &str, bounds| StreetCombinationError {
             source,
@@ -468,16 +565,19 @@ mod tests {
                     source: StreetSource::Rqrr,
                     id: 1,
                     bounds: [-73.6, 45.4, -73.3, 45.7],
+                    misses_official_name: false,
                 },
                 StreetToCorrect {
                     source: StreetSource::Rqrr,
                     id: 2,
                     bounds: [-73.9, 45.1, -73.8, 45.2],
+                    misses_official_name: false,
                 },
                 StreetToCorrect {
                     source: StreetSource::Osm,
                     id: 5,
                     bounds: [-73.2, 45.8, -73.1, 45.9],
+                    misses_official_name: false,
                 },
             ]
         );
@@ -517,6 +617,7 @@ mod tests {
             source,
             id,
             bounds: [-73.6, south, -73.5, 45.9],
+            misses_official_name: false,
         };
         assert_eq!(
             get_unique_streets(vec![
