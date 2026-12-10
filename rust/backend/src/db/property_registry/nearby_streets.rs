@@ -32,44 +32,55 @@ pub async fn get_nearby_street_names(
              AND ST_DWithin(ST_Transform(p.geog::geometry, 32198), ST_Transform({geog}::geometry, 32198), $3)"
         )
     };
+    // Name of a side of a nearby road segment, when the side is in the municipality and compared
     let rqrr_side = |side: &str| {
         format!(
-            "SELECT {} AS name FROM {} \
-             WHERE municipality_code_{side} = $1 AND NOT {} AND {}",
+            "SELECT {} AS name WHERE municipality_code_{side} = $1 AND NOT {}",
             compared_name_sql(side),
-            get_full_road_segments_table(),
             is_excluded_sql(side),
-            is_near("geog")
         )
     };
     // The units of the municipality are read in one query: with the property registry of another server
     // (postgres_fdw), the municipality is sent to the remote server, while a join on the unnested ids of the
     // street names asks the remote server for each unit. The units of a street name are in its municipality.
+    // The nearby road segments and OSM streets are searched once per distinct point of a name, many units
+    // being at the same point, and by the geography index alone: `OFFSET 0` keeps the planner from combining it
+    // with the index of the municipality, read whole for each point. Their names, with subqueries for a
+    // RQRR side, are then computed once per nearby segment instead of once per unit near it.
     let rows = sqlx::query(&format!(
         r#"
         WITH names AS MATERIALIZED (
-            SELECT v.street_name, u.id_provinc FROM {} v
+            SELECT v.street_name, u.id_provinc FROM {pr_names} v
             CROSS JOIN LATERAL unnest(v.id_provincs) AS u(id_provinc)
             WHERE v.municipality_code = $1 AND v.street_name = ANY($2)
         ), units AS MATERIALIZED (
-            SELECT id_provinc, geog FROM {} WHERE code_int = $1 AND geog IS NOT NULL
+            SELECT id_provinc, geog FROM {units} WHERE code_int = $1 AND geog IS NOT NULL
+        ), points AS MATERIALIZED (
+            SELECT DISTINCT n.street_name, p.geog FROM names n JOIN units p ON p.id_provinc = n.id_provinc
+        ), near_segments AS (
+            SELECT DISTINCT p.street_name, s.id AS segment_id FROM points p
+            CROSS JOIN LATERAL (SELECT id FROM {segments} WHERE {is_near} OFFSET 0) AS s
+        ), near_streets AS (
+            SELECT DISTINCT p.street_name, s.id AS osm_street_id FROM points p
+            CROSS JOIN LATERAL (SELECT id FROM {streets} WHERE {is_near} OFFSET 0) AS s
         )
         SELECT DISTINCT n.street_name, l.name
-        FROM names n
-        JOIN units p ON p.id_provinc = n.id_provinc
-        CROSS JOIN LATERAL (
-            {} UNION ALL {}
-            UNION ALL
-            SELECT COALESCE(NULLIF(official_name, ''), name) FROM {}
-            WHERE municipality_code = $1 AND name IS NOT NULL AND {}
-        ) AS l
+        FROM near_segments n
+        JOIN {segments} ON id = n.segment_id
+        CROSS JOIN LATERAL ({left} UNION ALL {right}) AS l
+        UNION
+        SELECT n.street_name, COALESCE(NULLIF(official_name, ''), name)
+        FROM near_streets n
+        JOIN {streets} ON id = n.osm_street_id
+        WHERE municipality_code = $1 AND name IS NOT NULL
         "#,
-        get_full_pr_street_names_view(),
-        get_full_property_registry_table(),
-        rqrr_side("gauche"),
-        rqrr_side("droite"),
-        get_full_streets_table(),
-        is_near("geog"),
+        pr_names = get_full_pr_street_names_view(),
+        units = get_full_property_registry_table(),
+        segments = get_full_road_segments_table(),
+        streets = get_full_streets_table(),
+        is_near = is_near("geog"),
+        left = rqrr_side("gauche"),
+        right = rqrr_side("droite"),
     ))
     .bind(municipality_code)
     .bind(pr_names)
