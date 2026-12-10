@@ -8,6 +8,10 @@ use backend::cli::street_validation::models::{
 use backend::cli::street_validation::street_processing::{
     find_original_name, process_perfect_matches,
 };
+use backend::db::combined::connection::{
+    get_full_combined_street_validations_table, get_full_combined_streets_table,
+};
+use backend::db::combined::streets_crud::get_combined_streets_by_municipality;
 use backend::db::dgeq::queries::DgeqStreet;
 use backend::db::openstreetmap::queries::OsmStreet;
 use backend::db::property_registry::queries::PropertyRegistryStreet;
@@ -53,8 +57,11 @@ async fn test_process_perfect_matches() {
 
     let pool = common::create_test_pool().await;
 
-    // Test municipality code
-    let municipality_code = 66023; // Example: Montreal
+    // Municipality of this test only: its streets are saved, then deleted
+    let municipality_code = 98788;
+    common::ensure_test_municipality_exists(&pool, municipality_code)
+        .await
+        .unwrap();
 
     // Create a sample set of street names
     let streets = vec![
@@ -227,18 +234,17 @@ async fn test_process_perfect_matches() {
         let mut parsed_streets = HashMap::new();
 
         // Parse the test streets
-        for street_name in &["rue sainte-catherine", "boulevard rene-levesque"] {
+        for (street_name, name) in [
+            ("rue sainte-catherine", "Rue Sainte-Catherine"),
+            ("boulevard rene-levesque", "Boulevard René-Lévesque"),
+        ] {
+            // The property registry names are in uppercase
             let original_name = match source_name {
-                "Property Registry" => "RUE SAINTE-CATHERINE",
-                "OpenStreetMap" => "Rue Sainte-Catherine",
-                "Quebec Odonyms" => "Rue Sainte-Catherine",
-                "DGEQ" => "Rue Sainte-Catherine",
-                "RQA" => "Rue Sainte-Catherine",
-                "Statistics Canada ODA" => "Rue Sainte-Catherine",
-                _ => "Rue Sainte-Catherine",
+                "Property Registry" => name.to_uppercase(),
+                _ => name.to_string(),
             };
 
-            if let Ok(parsed) = parse_street(original_name, municipality_code) {
+            if let Ok(parsed) = parse_street(&original_name, municipality_code) {
                 parsed_streets.insert(street_name.to_string(), parsed);
             }
         }
@@ -262,10 +268,30 @@ async fn test_process_perfect_matches() {
     )
     .await;
 
+    let saved = get_combined_streets_by_municipality(municipality_code)
+        .await
+        .unwrap();
+    for table in [
+        get_full_combined_street_validations_table(),
+        get_full_combined_streets_table(),
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE municipality_code = $1"))
+            .bind(municipality_code)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
     // Close the pool when done
     pool.close().await;
 
-    assert!(result.is_ok(), "Failed to process perfect matches");
+    assert_eq!(result.unwrap(), 2);
+    let mut saved_names: Vec<&str> = saved.iter().map(|s| s.normalized.as_str()).collect();
+    saved_names.sort_unstable();
+    assert_eq!(
+        saved_names,
+        ["boulevard rene-levesque", "rue sainte-catherine"]
+    );
 }
 
 #[test]
