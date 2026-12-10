@@ -541,6 +541,8 @@ const CombinedStreets = ({
         summary.to_check.length === 0 &&
         differences.length === 0 &&
         missingFromSources.length === 0 &&
+        // A reported RQRR street is combined only once confirmed in the list of the reported streets
+        !summary.queue.some((street) => !!street.rqrr_name && isReported(street)) &&
         !hasIncompleteStreet(streets);
     // The municipality is complete only once the whole validation confirmed it: the streets combined again
     // after an OSM download or a decision skip steps of the validation, and an action changes the streets

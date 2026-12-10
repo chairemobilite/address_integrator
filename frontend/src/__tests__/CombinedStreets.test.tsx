@@ -270,6 +270,8 @@ describe('CombinedStreets after an OSM download', () => {
         render(renderPanel(undefined));
 
         fireEvent.click(await screen.findByRole('button', { name: 'Confirmer' }));
+        // Not complete while the reported street is not combined
+        expect(screen.queryByTitle('Aucune rue à confirmer, à corriger ou incomplète')).toBeNull();
 
         await waitFor(() =>
             expect(request).toHaveBeenCalledWith('streetValidation.action', {
