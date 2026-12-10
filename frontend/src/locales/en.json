@@ -147,6 +147,7 @@
         "cancel": "Cancel",
         "close": "Close",
         "copy": "Copy",
+        "edit": "Edit",
         "delete": "Delete",
         "open": "Open"
     },
@@ -442,8 +443,8 @@
         },
         "groupFirst": "choose “Group” in the right-click menu of one of them to apply an action to them.",
         "appliesToAll": "the action applies to all of them.",
-        "whatToDo": "What to do with this difference?",
-        "reportSegment": "Report this road segment?"
+        "ignore": "Ignore the difference ({{key}})",
+        "report": "Report…"
     },
     "addressDecisionMenu": {
         "actions": {

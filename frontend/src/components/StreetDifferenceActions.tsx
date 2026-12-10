@@ -25,6 +25,12 @@ type Choice = 'ignore' | Report['kind'];
 /** Saved choice with its note */
 type Decision = { choice: Choice; note: string | null };
 
+/** What happened to a decision */
+export type DecisionChange = 'saved' | 'cancelled';
+
+/** Key ignoring the difference of the selected street, outside of a text field */
+const IGNORE_KEY = 'i';
+
 /** Choices of each source; their labels, also those of the saved state, are the `streetDifferenceActions.choices`
  * translations */
 const CHOICES: Record<'rqrr' | 'osm', Choice[]> = {
@@ -59,10 +65,11 @@ type Props = {
      * to add the other kind.
      */
     hasDifference: boolean;
-    /** Called after the difference is ignored or reported, or no longer, to compare again */
     /** Whether the OSM name lacks the RQRR discriminator, which is to correct in OSM and cannot be ignored */
     missesDiscriminator: boolean;
-    onChange: () => void;
+    /** Called after the difference is ignored or reported (`saved`), or no longer (`cancelled`), to compare
+     * again */
+    onChange: (change: DecisionChange) => void;
     onError: (message: string) => void;
 };
 
@@ -72,8 +79,10 @@ type Props = {
  * service track, or report a correction with a note (see `reported_differences`): to the ministry, a RQRR
  * segment that no longer exists (e.g. eroded by the shore) or whose geometry is wrong, or an OSM street
  * missing from the RQRR; or an OSM street to correct in OSM, to share the edits between people or over
- * time. A difference can be both ignored and reported, e.g. a geometry difference accepted and a
- * discriminator to correct; each saved decision is shown with a button to cancel it.
+ * time. Ignoring is a button, also done by the `IGNORE_KEY` key; the reports are in a list, with a note saved
+ * by its button or by Ctrl+Enter (Cmd+Enter) in the note. A difference can be both ignored and reported, e.g.
+ * a geometry difference accepted and a discriminator to correct; each saved decision is shown with a button to
+ * cancel it, and a report with a button to change its kind or its note.
  * @param props.source Source of the street
  * @param props.id Id of the RQRR road segment or of the OSM street
  * @param props.groupIds Ids of the streets selected with this one
@@ -142,7 +151,7 @@ const StreetDifferenceActions = ({
                 ]);
                 setChoice('');
                 setNote('');
-                onChange();
+                onChange(cancel ? 'cancelled' : 'saved');
             })
             .catch((e: Error) => onError(e.message));
     };
@@ -157,19 +166,57 @@ const StreetDifferenceActions = ({
         delete labels.ignore;
     }
 
+    // Several selected streets get an action only once grouped
+    const disabled = groupIds.length > 0 && !isGrouped;
+    const canIgnore =
+        labels.ignore !== undefined &&
+        saved !== undefined &&
+        !saved.some((decision) => decision.choice === 'ignore');
+    const saveReport = () => choice !== '' && save({ choice, note: note.trim() || null });
+
+    // The note is typed right after its kind of report is chosen
+    const noteElement = React.useRef<React.ComponentRef<typeof WaTextarea>>(null);
+    React.useEffect(() => {
+        if (choice !== '') {
+            noteElement.current?.focus();
+        }
+    }, [choice]);
+
+    const ignoresByKey = canIgnore && !disabled;
+    React.useEffect(() => {
+        if (!ignoresByKey) {
+            return;
+        }
+        const ignoreByKey = (event: KeyboardEvent) => {
+            const isTyping =
+                event.target instanceof HTMLElement &&
+                event.target.closest('input, textarea, select, wa-textarea, wa-input') !== null;
+            if (
+                event.key.toLowerCase() === IGNORE_KEY &&
+                !isTyping &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.altKey
+            ) {
+                save({ choice: 'ignore', note: null });
+            }
+        };
+        document.addEventListener('keydown', ignoreByKey);
+        return () => document.removeEventListener('keydown', ignoreByKey);
+    }, [ignoresByKey, source, id, groupIds]);
+
     if (saved === undefined) {
         return null;
     }
-    // Only the kind of decision not saved yet can be added: ignoring the difference or a report
-    const hasIgnore = saved.some((decision) => decision.choice === 'ignore');
-    const hasReport = saved.some((decision) => decision.choice !== 'ignore');
-    const choices = Object.entries(labels).filter(
+    // Only the kind of decision not saved yet can be added: ignoring the difference or a report; the saved
+    // report can be replaced by choosing a kind again
+    const report = saved.find((decision) => decision.choice !== 'ignore');
+    const reportChoices = Object.entries(labels).filter(
         ([key]) =>
+            key !== 'ignore' &&
             (hasDifference || saved.length > 0 || source === 'rqrr') &&
-            (key === 'ignore' ? !hasIgnore : !hasReport)
+            (report === undefined || choice !== '')
     );
-    // Several selected streets get an action only once grouped
-    const disabled = groupIds.length > 0 && !isGrouped;
     return (
         <div className="street-difference-actions">
             {groupIds.length > 0 && (
@@ -187,6 +234,19 @@ const StreetDifferenceActions = ({
                     {labels[decision.choice] ??
                         t(`streetDifferenceActions.choices.${decision.choice}`)}
                     {decision.note && ` (${decision.note})`}.{' '}
+                    {decision.choice !== 'ignore' && choice === '' && (
+                        <WaButton
+                            size="s"
+                            appearance="outlined"
+                            disabled={disabled}
+                            onClick={() => {
+                                setChoice(decision.choice);
+                                setNote(decision.note ?? '');
+                            }}
+                        >
+                            {t('common.edit')}
+                        </WaButton>
+                    )}{' '}
                     <WaButton
                         size="s"
                         appearance="outlined"
@@ -197,19 +257,25 @@ const StreetDifferenceActions = ({
                     </WaButton>
                 </p>
             ))}
-            {choices.length > 0 && (
+            {canIgnore && (
+                <WaButton
+                    size="s"
+                    variant="brand"
+                    disabled={disabled}
+                    onClick={() => save({ choice: 'ignore', note: null })}
+                >
+                    {t('streetDifferenceActions.ignore', { key: IGNORE_KEY.toUpperCase() })}
+                </WaButton>
+            )}
+            {reportChoices.length > 0 && (
                 <>
                     <select
                         value={choice}
                         disabled={disabled}
                         onChange={(e) => setChoice(e.target.value as Choice | '')}
                     >
-                        <option value="">
-                            {hasDifference || source === 'osm'
-                                ? t('streetDifferenceActions.whatToDo')
-                                : t('streetDifferenceActions.reportSegment')}
-                        </option>
-                        {choices.map(([key, label]) => (
+                        <option value="">{t('streetDifferenceActions.report')}</option>
+                        {reportChoices.map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
                             </option>
@@ -217,23 +283,22 @@ const StreetDifferenceActions = ({
                     </select>
                     {choice !== '' && !disabled && (
                         <>
-                            {choice !== 'ignore' && (
-                                <WaTextarea
-                                    className="street-difference-note"
-                                    size="s"
-                                    rows={2}
-                                    resize="vertical"
-                                    placeholder={t('reportToMinistry.note')}
-                                    value={note}
-                                    onInput={(e) =>
-                                        setNote((e.target as HTMLTextAreaElement).value)
-                                    }
-                                />
-                            )}
-                            <WaButton
+                            <WaTextarea
+                                ref={noteElement}
+                                className="street-difference-note"
                                 size="s"
-                                onClick={() => save({ choice, note: note.trim() || null })}
-                            >
+                                rows={2}
+                                resize="vertical"
+                                placeholder={t('reportToMinistry.note')}
+                                value={note}
+                                onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                                        saveReport();
+                                    }
+                                }}
+                            />
+                            <WaButton size="s" onClick={saveReport}>
                                 {t('common.save')}
                             </WaButton>
                         </>

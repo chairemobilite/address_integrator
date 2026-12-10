@@ -147,6 +147,7 @@
         "cancel": "Annuler",
         "close": "Fermer",
         "copy": "Copier",
+        "edit": "Modifier",
         "delete": "Supprimer",
         "open": "Ouvrir"
     },
@@ -442,8 +443,8 @@
         },
         "groupFirst": "choisir « Grouper » au clic droit sur l’un d’eux pour leur appliquer une action.",
         "appliesToAll": "l’action s’applique à tous.",
-        "whatToDo": "Que faire de cette différence?",
-        "reportSegment": "Signaler ce tronçon?"
+        "ignore": "Ignorer la différence ({{key}})",
+        "report": "Signaler…"
     },
     "addressDecisionMenu": {
         "actions": {
