@@ -13,6 +13,7 @@ use axum::extract::Request;
 use axum::http::{header::ORIGIN, StatusCode};
 use axum::middleware::{from_fn, Next};
 use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use axum::Router;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use socketioxide::{
@@ -25,6 +26,7 @@ use socketioxide::{
 use std::sync::Arc;
 use url::{Host, Url};
 
+use crate::db::openstreetmap::osm_authorization::AUTHORIZED_PATH;
 use crate::db::rqrr::osm_mismatch_reason::StreetSource;
 
 /// Acknowledgement payload sent back to the client for every socket event,
@@ -143,7 +145,8 @@ async fn unknown_event(Event(event): Event, ack: AckSender) {
 
 /// Socket.IO server used by the validation web interface (`frontend/`), for the pages served from this
 /// computer only (see `require_local_origin`).
-/// Each socket event replies through its acknowledgement callback with a `Status`.
+/// Each socket event replies through its acknowledgement callback with a `Status`. The only page it serves
+/// is the one OSM redirects to once the user authorized the OSM edits (see `openstreetmap::authorized`).
 pub fn router() -> Router {
     let (layer, io) = SocketIo::new_layer();
     io.ns("/", async |socket: SocketRef| {
@@ -160,6 +163,7 @@ pub fn router() -> Router {
         socket.on_fallback(unknown_event);
     });
     Router::new()
+        .route(AUTHORIZED_PATH, get(openstreetmap::authorized))
         .layer(layer)
         .layer(from_fn(require_local_origin))
 }

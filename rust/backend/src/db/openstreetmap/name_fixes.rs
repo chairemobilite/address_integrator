@@ -1,0 +1,368 @@
+//! Correct in OSM the name of the OSM streets differing from the RQRR by their name, e.g. a typo, a missing
+//! accent, hyphen or capital letter, or a missing discriminator: the user confirms the corrections of a
+//! street, sent to OSM in one changeset (see `osm_changeset`), then saved in the OSM streets table.
+
+use anyhow::{bail, ensure, Context, Result};
+use reqwest::Client;
+use serde::Serialize;
+use shared::config::normalize_latin_text;
+use sqlx::Row;
+use std::collections::{HashMap, HashSet};
+
+use super::connection::get_full_streets_table;
+use super::osm_authorization::get_access_token;
+use super::osm_changeset::{fetch_ways, get_api_url, upload_ways, Way};
+use crate::db::get_shared_pool;
+use crate::db::rqrr::osm_mismatch_reason::{
+    get_street_mismatch_reasons, OsmMismatchKind, StreetSource,
+};
+use crate::db::rqrr::osm_mismatches::get_osm_mismatched_streets;
+use crate::utils::street_names::discriminator;
+
+/// Tags of the changesets correcting street names
+const CHANGESET_TAGS: [(&str, &str); 2] = [
+    ("comment", "#ChaireMobilite fix street name"),
+    ("source", "RQRR"),
+];
+
+/// Correction of the name tags of an OSM street
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NameFix {
+    /// Id of the street in the OSM streets table
+    pub id: i32,
+    /// Id of its way in OSM
+    pub way_id: i64,
+    pub name: Option<String>,
+    pub official_name: Option<String>,
+    /// `name` to save, `None` when it does not change
+    pub fixed_name: Option<String>,
+    /// `official_name` to save, `None` when it does not change
+    pub fixed_official_name: Option<String>,
+    /// Whether the corrected name only differs by its spelling (see `get_letters`) or by a discriminator
+    /// added; otherwise it is another name, e.g. a usual name instead of a route number, to keep in OSM unless
+    /// it is a mistake
+    pub is_spelling_only: bool,
+}
+
+/// `name` and `official_name` to save in an OSM street for it to have the RQRR name, `None` for a tag that does
+/// not change. The OSM `name` has no discriminator, which is in `official_name` (see
+/// Methodology-StreetNames.md). A street with an `official_name` is compared by it: only this tag is corrected,
+/// its `name` may be a usual name.
+fn get_fixed_tags(
+    name: Option<&str>,
+    official_name: Option<&str>,
+    rqrr_name: &str,
+) -> (Option<String>, Option<String>) {
+    let changed = |tag: Option<&str>, fixed: &str| (tag != Some(fixed)).then(|| fixed.to_string());
+    if official_name.is_some() {
+        return (None, changed(official_name, rqrr_name));
+    }
+    match discriminator(rqrr_name) {
+        Some(discriminator) => {
+            let without_discriminator = rqrr_name
+                .strip_suffix(&format!(" ({discriminator})"))
+                .unwrap_or(rqrr_name);
+            (
+                changed(name, without_discriminator),
+                Some(rqrr_name.to_string()),
+            )
+        }
+        None => (changed(name, rqrr_name), None),
+    }
+}
+
+/// Letters and digits of a name, without accent nor case: the same for two names differing only by their
+/// accents, capital letters, hyphens, apostrophes and spaces
+fn get_letters(name: &str) -> String {
+    normalize_latin_text(name)
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// RQRR name of the street along each OSM street differing from it by its name, by OSM street
+async fn get_rqrr_names(ids: &[i32]) -> Result<HashMap<i32, String>> {
+    Ok(get_street_mismatch_reasons(StreetSource::Osm, ids)
+        .await?
+        .into_iter()
+        .filter(|(_, _, reason)| {
+            matches!(
+                reason.kind,
+                OsmMismatchKind::DifferentName | OsmMismatchKind::OsmMissingDiscriminator
+            )
+        })
+        .filter_map(|(id, _, reason)| Some((id, reason.other_name?)))
+        .collect())
+}
+
+/// Corrections of the OSM street and of the other OSM ways of its municipality with the same `name` and
+/// `official_name` that differ from the RQRR by the same RQRR name, sorted by way. Empty when the street does not
+/// differ from the RQRR by its name.
+pub async fn get_name_fixes(id: i32) -> Result<Vec<NameFix>> {
+    let Some(rqrr_name) = get_rqrr_names(&[id]).await?.remove(&id) else {
+        return Ok(Vec::new());
+    };
+    let rows = sqlx::query(&format!(
+        "SELECT o.id, o.element_id, o.municipality_code, NULLIF(o.name, '') AS name, \
+             NULLIF(o.official_name, '') AS official_name \
+         FROM {streets} s JOIN {streets} o ON o.municipality_code = s.municipality_code \
+             AND o.element_type = 'way' AND o.name IS NOT DISTINCT FROM s.name \
+             AND NULLIF(o.official_name, '') IS NOT DISTINCT FROM NULLIF(s.official_name, '') \
+         WHERE s.id = $1 ORDER BY o.element_id",
+        streets = get_full_streets_table()
+    ))
+    .bind(id)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    let Some(municipality_code) = rows
+        .first()
+        .map(|row| row.get::<i32, _>("municipality_code"))
+    else {
+        return Ok(Vec::new());
+    };
+    let differing: HashSet<i32> = get_osm_mismatched_streets(municipality_code)
+        .await?
+        .into_iter()
+        .filter(|street| street.source == "osm")
+        .map(|street| street.id)
+        .collect();
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|row| differing.contains(&row.get::<i32, _>("id")))
+        .collect();
+    let street_ids: Vec<i32> = rows.iter().map(|row| row.get("id")).collect();
+    let rqrr_names = get_rqrr_names(&street_ids).await?;
+    let mut fixes = Vec::new();
+    for row in rows {
+        let street_id: i32 = row.get("id");
+        if rqrr_names.get(&street_id) != Some(&rqrr_name) {
+            continue;
+        }
+        let name: Option<String> = row.get("name");
+        let official_name: Option<String> = row.get("official_name");
+        let (fixed_name, fixed_official_name) =
+            get_fixed_tags(name.as_deref(), official_name.as_deref(), &rqrr_name);
+        if fixed_name.is_some() || fixed_official_name.is_some() {
+            // Compared by the same tag as the RQRR name (see `get_fixed_tags`)
+            let compared = official_name
+                .as_deref()
+                .or(name.as_deref())
+                .unwrap_or_default();
+            let fixed = fixed_official_name
+                .as_deref()
+                .filter(|_| official_name.is_some())
+                .or(fixed_name.as_deref())
+                .unwrap_or(compared);
+            fixes.push(NameFix {
+                id: street_id,
+                way_id: row.get("element_id"),
+                is_spelling_only: get_letters(compared) == get_letters(fixed),
+                name,
+                official_name,
+                fixed_name,
+                fixed_official_name,
+            });
+        }
+    }
+    Ok(fixes)
+}
+
+/// The way with the tags of the correction; fails when its `name` or `official_name` in OSM is no longer the
+/// one of the OSM streets table, the correction being computed from the table
+fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Way> {
+    let tag = |key: &str| {
+        way.tags
+            .get(key)
+            .map(String::as_str)
+            .filter(|v| !v.is_empty())
+    };
+    ensure!(
+        tag("name") == fix.name.as_deref() && tag("official_name") == fix.official_name.as_deref(),
+        "The way {} changed in OSM since its last download: download the OSM streets again",
+        way.id
+    );
+    for (key, fixed) in [
+        ("name", &fix.fixed_name),
+        ("official_name", &fix.fixed_official_name),
+    ] {
+        if let Some(fixed) = fixed {
+            way.tags.insert(key.to_string(), fixed.clone());
+        }
+    }
+    Ok(way)
+}
+
+/// Save in OSM, in one changeset, the corrections of `get_name_fixes(id)` of the streets `street_ids`, then in
+/// the OSM streets table. Nothing is saved when a way changed in OSM since its last download, or while the
+/// corrections are sent. Returns the id of the changeset.
+pub async fn save_name_fixes(id: i32, street_ids: &[i32]) -> Result<i64> {
+    let Some(access_token) = get_access_token()? else {
+        bail!("OSM edits are not authorized yet");
+    };
+    let fixes: Vec<NameFix> = get_name_fixes(id)
+        .await?
+        .into_iter()
+        .filter(|fix| street_ids.contains(&fix.id))
+        .collect();
+    ensure!(!fixes.is_empty(), "No street name to correct");
+    let (client, api_url) = (Client::new(), get_api_url());
+    let way_ids: Vec<i64> = fixes.iter().map(|fix| fix.way_id).collect();
+    let ways = fetch_ways(&client, &api_url, &way_ids).await?;
+    let fixed_ways = fixes
+        .iter()
+        .map(|fix| {
+            let way = ways
+                .iter()
+                .find(|way| way.id == fix.way_id)
+                .with_context(|| format!("The way {} is no longer in OSM", fix.way_id))?;
+            get_fixed_way(way.clone(), fix)
+        })
+        .collect::<Result<Vec<Way>>>()?;
+    let changeset_id = upload_ways(
+        &client,
+        &api_url,
+        &access_token,
+        &CHANGESET_TAGS,
+        &fixed_ways,
+    )
+    .await?;
+    let pool = get_shared_pool().await;
+    for fix in &fixes {
+        sqlx::query(&format!(
+            "UPDATE {} SET name = COALESCE($2, name), official_name = COALESCE($3, official_name) WHERE id = $1",
+            get_full_streets_table()
+        ))
+        .bind(fix.id)
+        .bind(&fix.fixed_name)
+        .bind(&fix.fixed_official_name)
+        .execute(&pool)
+        .await?;
+    }
+    Ok(changeset_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn test_get_letters() {
+        // (name, other name, whether they only differ by their spelling)
+        let cases = [
+            ("Rue du Pont Viau", "Rue du Pont-Viau", true),
+            ("Rue de l'Eglise", "Rue De L’Église", true),
+            ("Rue du Pontmain", "Rue de Pontmain", false),
+            ("Boulevard Pie-IX", "Route 125", false),
+        ];
+        for (name, other, is_same) in cases {
+            assert_eq!(get_letters(name) == get_letters(other), is_same, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_get_fixed_tags() {
+        // (name, official_name, RQRR name, name to save, official_name to save)
+        let cases = [
+            (
+                Some("Rue de l'Eglise"),
+                None,
+                "Rue de l'Église",
+                Some("Rue de l'Église"),
+                None,
+            ),
+            (None, None, "Rue A", Some("Rue A"), None),
+            (
+                Some("Rue A"),
+                None,
+                "Rue A (Nord)",
+                None,
+                Some("Rue A (Nord)"),
+            ),
+            (
+                Some("Rue a"),
+                None,
+                "Rue A (Nord)",
+                Some("Rue A"),
+                Some("Rue A (Nord)"),
+            ),
+            (
+                Some("Rue B"),
+                Some("Rue a (Nord)"),
+                "Rue A (Nord)",
+                None,
+                Some("Rue A (Nord)"),
+            ),
+            (Some("Rue B"), Some("Rue a"), "Rue A", None, Some("Rue A")),
+            (
+                Some("Rue A"),
+                Some("Rue A (Nord)"),
+                "Rue A (Nord)",
+                None,
+                None,
+            ),
+        ];
+        for (name, official_name, rqrr_name, fixed_name, fixed_official_name) in cases {
+            assert_eq!(
+                get_fixed_tags(name, official_name, rqrr_name),
+                (
+                    fixed_name.map(str::to_string),
+                    fixed_official_name.map(str::to_string)
+                ),
+                "{name:?} {official_name:?} {rqrr_name}"
+            );
+        }
+    }
+
+    /// Tags of a way
+    type Tags<'a> = &'a [(&'a str, &'a str)];
+
+    #[test]
+    fn test_get_fixed_way() {
+        let fix = NameFix {
+            id: 1,
+            way_id: 12,
+            name: Some("Rue a".to_string()),
+            official_name: None,
+            fixed_name: Some("Rue A".to_string()),
+            fixed_official_name: Some("Rue A (Nord)".to_string()),
+            is_spelling_only: true,
+        };
+        let way = |tags: Tags| Way {
+            id: 12,
+            version: 3,
+            nodes: vec![1, 2],
+            tags: tags
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect::<BTreeMap<_, _>>(),
+        };
+        let fixed = [
+            ("highway", "residential"),
+            ("name", "Rue A"),
+            ("official_name", "Rue A (Nord)"),
+        ];
+        // (tags of the way in OSM, tags saved, none when the way changed since its download)
+        let cases: [(Tags, Option<Tags>); 4] = [
+            (
+                &[("highway", "residential"), ("name", "Rue a")],
+                Some(&fixed),
+            ),
+            (
+                &[
+                    ("highway", "residential"),
+                    ("name", "Rue a"),
+                    ("official_name", ""),
+                ],
+                Some(&fixed),
+            ),
+            (&[("highway", "residential"), ("name", "Rue A")], None),
+            (&[("name", "Rue a"), ("official_name", "Rue A (Sud)")], None),
+        ];
+        for (tags, expected) in cases {
+            let result = get_fixed_way(way(tags), &fix);
+            assert_eq!(result.ok(), expected.map(way), "{tags:?}");
+        }
+    }
+}

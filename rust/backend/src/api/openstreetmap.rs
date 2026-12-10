@@ -1,4 +1,6 @@
 use anyhow::Context;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, SocketRef};
@@ -6,7 +8,11 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
 use crate::db::openstreetmap::addresses_replace::replace_osm_addresses;
+use crate::db::openstreetmap::name_fixes::{get_name_fixes, save_name_fixes, NameFix};
 use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
+use crate::db::openstreetmap::osm_authorization::{
+    finish_authorization, get_access_token, start_authorization,
+};
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
 use crate::db::openstreetmap::replace_osm::{replace_osm, replace_osm_in_bounds, ReplacedOsm};
 use crate::db::openstreetmap::streets_import::Bounds;
@@ -56,6 +62,76 @@ pub fn register(socket: &SocketRef) {
             ack.send(&Status::from(street(id).await)).ok();
         },
     );
+    socket.on(
+        "osm.nameFixes",
+        async |Payload(id): Payload<i32>, ack: AckSender| {
+            ack.send(&Status::from(name_fixes(id).await)).ok();
+        },
+    );
+    socket.on(
+        "osm.saveNameFixes",
+        async |Payload(saved): Payload<SavedNameFixes>, ack: AckSender| {
+            ack.send(&Status::from(
+                save_name_fixes(saved.id, &saved.street_ids).await,
+            ))
+            .ok();
+        },
+    );
+}
+
+/// Corrections of `osm.nameFixes`
+#[derive(Serialize)]
+struct NameFixes {
+    fixes: Vec<NameFix>,
+    /// OSM page where the user authorizes the edits, `None` once authorized
+    authorization_url: Option<String>,
+}
+
+/// Corrections of the name of the OSM street (see `get_name_fixes`), with the page authorizing the edits until
+/// the user accepts it
+async fn name_fixes(id: i32) -> anyhow::Result<NameFixes> {
+    let fixes = get_name_fixes(id).await?;
+    let authorization_url = match get_access_token()? {
+        Some(_) => None,
+        None => Some(start_authorization()?),
+    };
+    Ok(NameFixes {
+        fixes,
+        authorization_url,
+    })
+}
+
+/// Corrections of `osm.saveNameFixes`: the OSM street whose name is corrected, and the streets confirmed
+/// among those of its corrections
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedNameFixes {
+    id: i32,
+    street_ids: Vec<i32>,
+}
+
+/// Query of the redirect from OSM once the user accepted the authorization
+#[derive(Deserialize)]
+pub struct AuthorizationRedirect {
+    code: String,
+    state: String,
+}
+
+/// Page of `AUTHORIZED_PATH`, where OSM redirects the user: the authorization is ended (see
+/// `finish_authorization`) and its result shown, the user then going back to the interface
+pub async fn authorized(Query(redirect): Query<AuthorizationRedirect>) -> (StatusCode, String) {
+    match finish_authorization(&redirect.code, &redirect.state).await {
+        Ok(()) => (
+            StatusCode::OK,
+            "OSM edits authorized: you can close this tab. / Modifications OSM autorisées: vous pouvez \
+             fermer cet onglet."
+                .to_string(),
+        ),
+        Err(error) => {
+            tracing::error!("{error:#}");
+            (StatusCode::BAD_REQUEST, error.to_string())
+        }
+    }
 }
 
 /// OSM streets of the municipalities as a GeoJSON FeatureCollection
