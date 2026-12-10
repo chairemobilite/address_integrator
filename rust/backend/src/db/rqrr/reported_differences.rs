@@ -3,7 +3,7 @@
 //! street missing from the RQRR; to make in OSM, an OSM street to correct. A reported segment or street no
 //! longer differs from the other source (see `ignored_ids_sql`), until its geometry changes.
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use shared::config;
 use sqlx::Row;
@@ -97,9 +97,33 @@ pub async fn get_report(source: StreetSource, id: i32) -> Result<Option<Report>>
     }))
 }
 
+/// Kinds of report of a RQRR road segment (see `Report`)
+const RQRR_KINDS: [&str; 6] = [
+    "removed",
+    "geometry",
+    "rqrr_missing_discriminator",
+    "qo_discriminator",
+    "odonym",
+    "other_street",
+];
+/// Kinds of report of an OSM street (see `Report`)
+const OSM_KINDS: [&str; 2] = ["missing", "osm_fix"];
+
 /// Report the RQRR road segment or OSM street, replacing its previous report, or delete its report when
-/// `None`
+/// `None`. An error when the kind of the report is not one of its source, or when the road segment or OSM
+/// street to report no longer exists, e.g. an OSM street removed by a download.
 pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -> Result<()> {
+    if let Some(report) = &report {
+        let kinds: &[&str] = match source {
+            StreetSource::Rqrr => &RQRR_KINDS,
+            StreetSource::Osm => &OSM_KINDS,
+        };
+        ensure!(
+            kinds.contains(&report.kind.as_str()),
+            "Report kind {} not accepted for this source",
+            report.kind
+        );
+    }
     let (name, table, stable_id) = source_table(source);
     let municipality_code = match source {
         StreetSource::Rqrr => "COALESCE(municipality_code_gauche, municipality_code_droite)",
@@ -120,13 +144,18 @@ pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -
             get_full_reported_table()
         ),
     };
+    let is_reported = report.is_some();
     let (kind, note) = report.map_or((None, None), |r| (Some(r.kind), r.note));
-    sqlx::query(&query)
+    let saved = sqlx::query(&query)
         .bind(id)
         .bind(kind)
         .bind(note)
         .execute(&get_shared_pool().await)
         .await?;
+    ensure!(
+        !is_reported || saved.rows_affected() == 1,
+        "Street to report not found"
+    );
     Ok(())
 }
 

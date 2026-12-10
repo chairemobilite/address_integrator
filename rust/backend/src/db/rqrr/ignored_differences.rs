@@ -3,7 +3,7 @@
 //! the street ends lying on them are no longer endpoint gaps. A segment or street whose geometry
 //! changed since it was ignored is compared again.
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use shared::config;
 use std::collections::HashMap;
 
@@ -114,7 +114,9 @@ pub async fn get_accepted_street_keys(
         .collect())
 }
 
-/// Ignore, or stop ignoring, the difference of the RQRR road segment or OSM street with the other source
+/// Ignore, or stop ignoring, the difference of the RQRR road segment or OSM street with the other source. An
+/// error when the road segment or OSM street to ignore no longer exists, e.g. an OSM street removed by a
+/// download.
 pub async fn set_ignored(source: StreetSource, id: i32, ignored: bool) -> Result<()> {
     let pool = get_shared_pool().await;
     let (name, table, stable_id) = source_table(source);
@@ -138,7 +140,11 @@ pub async fn set_ignored(source: StreetSource, id: i32, ignored: bool) -> Result
             get_full_ignored_table()
         )
     };
-    sqlx::query(&query).bind(id).execute(&pool).await?;
+    let saved = sqlx::query(&query).bind(id).execute(&pool).await?;
+    ensure!(
+        !ignored || saved.rows_affected() == 1,
+        "Street to ignore not found"
+    );
     Ok(())
 }
 

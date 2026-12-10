@@ -220,6 +220,66 @@ async fn report_inserted(source: StreetSource, id: i32, kind: Option<&str>) {
 }
 
 #[tokio::test]
+async fn test_decisions_refused() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    /// Id of no RQRR road segment nor OSM street
+    const UNKNOWN_ID: i32 = -1;
+    let report = |kind: &str| {
+        Some(Report {
+            kind: kind.to_string(),
+            note: None,
+        })
+    };
+    // (description, result, expected error, none when accepted)
+    let cases = [
+        (
+            "ignore an unknown RQRR road segment",
+            set_ignored(StreetSource::Rqrr, UNKNOWN_ID, true).await,
+            Some("Street to ignore not found"),
+        ),
+        (
+            "ignore an unknown OSM street",
+            set_ignored(StreetSource::Osm, UNKNOWN_ID, true).await,
+            Some("Street to ignore not found"),
+        ),
+        (
+            "stop ignoring an unknown OSM street",
+            set_ignored(StreetSource::Osm, UNKNOWN_ID, false).await,
+            None,
+        ),
+        (
+            "report an unknown RQRR road segment",
+            set_report(StreetSource::Rqrr, UNKNOWN_ID, report("removed")).await,
+            Some("Street to report not found"),
+        ),
+        (
+            "delete the report of an unknown OSM street",
+            set_report(StreetSource::Osm, UNKNOWN_ID, None).await,
+            None,
+        ),
+        (
+            "OSM kind on a RQRR road segment",
+            set_report(StreetSource::Rqrr, UNKNOWN_ID, report("missing")).await,
+            Some("Report kind missing not accepted for this source"),
+        ),
+        (
+            "RQRR kind on an OSM street",
+            set_report(StreetSource::Osm, UNKNOWN_ID, report("removed")).await,
+            Some("Report kind removed not accepted for this source"),
+        ),
+    ];
+    pool.close().await;
+    for (description, result, expected) in cases {
+        assert_eq!(
+            result.err().map(|error| error.to_string()).as_deref(),
+            expected,
+            "{description}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn test_reported_streets_of_a_municipality() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
