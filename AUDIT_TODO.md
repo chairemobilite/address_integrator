@@ -244,7 +244,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - `addresses.matched` n'annule pas le calcul précédent: chaque déplacement de la carte en lance un
   nouveau pendant que les autres finissent (la section 1.3 donne leur durée). Le `RunningTask` de la
   validation des rues peut servir.
-- `combinedStreets.reset` n'annule pas un `start` en cours, qui réenregistre ensuite ses résultats.
 - À vérifier: `track` remplace la poignée d'annulation d'une tâche de la même municipalité, donc un
   `start` peut finir après le choix d'une autre municipalité et remplacer sa session.
 

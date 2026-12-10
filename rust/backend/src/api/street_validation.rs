@@ -2,8 +2,9 @@ use anyhow::{anyhow, ensure, Result};
 use serde::{Deserialize, Serialize};
 use shared::types::CombinedStreet;
 use socketioxide::extract::{AckSender, SocketRef};
-use std::sync::Arc;
-use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
+use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard, OwnedMutexGuard};
 use tokio::task::AbortHandle;
 
 use super::{Payload, SelectedStreet, Status};
@@ -36,6 +37,25 @@ type SharedSession = Arc<Mutex<Option<ValidationSession>>>;
 /// Municipality and task of the validation start or session load running for the socket: a request for
 /// another municipality aborts it, so that a long validation (e.g. Laval) does not delay the next one
 type RunningTask = Arc<std::sync::Mutex<Option<(i32, AbortHandle)>>>;
+
+/// Lock of the combined streets of each municipality, by municipality code, shared by all the sockets
+static MUNICIPALITY_LOCKS: LazyLock<std::sync::Mutex<HashMap<i32, Arc<Mutex<()>>>>> =
+    LazyLock::new(Default::default);
+
+/// Wait for the combined streets of the municipality: a validation, the combination following an OSM
+/// download or a decision, an action on a street and a reset read the combined streets, then save what is
+/// missing, so two of them at once would save a street twice or leave the summary of the oldest reading.
+/// To take before the session, which those running hold only at their end. Released when the guard is
+/// dropped, including when the task holding it is aborted.
+async fn lock_municipality(code: i32) -> OwnedMutexGuard<()> {
+    let lock = MUNICIPALITY_LOCKS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .entry(code)
+        .or_default()
+        .clone();
+    lock.lock_owned().await
+}
 
 /// Error of a validation start aborted by a request for another municipality
 const ABORTED_MESSAGE: &str = "Validation annulée: une autre municipalité a été choisie";
@@ -250,6 +270,7 @@ pub fn register(socket: &SocketRef) {
     socket.on(
         "combinedStreets.reset",
         async move |Payload(code): Payload<i32>, ack: AckSender| {
+            let _municipality = lock_municipality(code).await;
             shared.lock().await.take();
             ack.send(&Status::from(reset_municipality(code).await)).ok();
         },
@@ -356,6 +377,7 @@ pub fn register(socket: &SocketRef) {
 }
 
 async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Result<StartSummary> {
+    let _municipality = lock_municipality(code).await;
     progress("loading");
     let mut session = ValidationSession::load(code).await?;
     progress("saving_perfect_matches");
@@ -380,6 +402,7 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
 /// The sources are linked to the sections again only when the streets in sections changed: unlike `start`,
 /// this follows each OSM download and each decision, and linking takes minutes in a large municipality.
 async fn refresh(shared: &SharedSession, code: i32) -> Result<Option<StartSummary>> {
+    let _municipality = lock_municipality(code).await;
     let mut guard = shared.lock().await;
     if get_validation_summary(code).await?.is_none() {
         return Ok(None);
@@ -501,6 +524,7 @@ async fn with_session<T>(
 /// Save the action, then return the updated summary (the street leaves the queue)
 async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<SessionSummary> {
     let code = request.municipality_code;
+    let _municipality = lock_municipality(code).await;
     let mut session = lock_session(shared, code).await?;
     let normalized = request.normalized.as_str();
     let name = session.street(normalized)?.street.name;
@@ -594,6 +618,7 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn test_action_request_deserialization() {
@@ -613,6 +638,30 @@ mod tests {
             StreetAction::Replace { target, similarity: Some((90, 80)), via_search: false }
                 if target == "chemin du cap"
         ));
+    }
+
+    #[tokio::test]
+    async fn test_lock_municipality() {
+        // Codes of no municipality, not to wait for another test
+        let (code, other_code) = (-1, -2);
+        let waiting =
+            |code| tokio::time::timeout(Duration::from_millis(20), lock_municipality(code));
+        let held = lock_municipality(code).await;
+        assert!(waiting(code).await.is_err(), "same municipality waits");
+        assert!(waiting(other_code).await.is_ok(), "another one does not");
+        drop(held);
+        assert!(waiting(code).await.is_ok(), "free once released");
+
+        // The lock of an aborted task is released
+        let task = tokio::spawn(async move {
+            let _held = lock_municipality(code).await;
+            std::future::pending::<()>().await;
+        });
+        tokio::task::yield_now().await;
+        assert!(waiting(code).await.is_err(), "held by the task");
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(waiting(code).await.is_ok(), "free once the task is aborted");
     }
 
     #[tokio::test]
