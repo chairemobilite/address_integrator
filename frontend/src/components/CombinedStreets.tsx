@@ -109,6 +109,9 @@ const CombinedStreets = ({
     const [streets, setStreets] = React.useState<CombinedStreet[]>([]);
     // Progress message while the validation runs, undefined otherwise
     const [progress, setProgress] = React.useState<string>();
+    // Whether the streets are combined again after an OSM download or a decision (see `combineAgain`), which
+    // can end while the validation runs
+    const [isCombining, setIsCombining] = React.useState(false);
     const [summary, setSummary] = React.useState<StartSummary>();
     // Street of the "À vérifier" list being split into sections
     const [splitting, setSplitting] = React.useState<ListedStreet>();
@@ -241,7 +244,7 @@ const CombinedStreets = ({
             return;
         }
         combining.current = { running: true, again: false };
-        setProgress(t('combinedStreets.progress.combining'));
+        setIsCombining(true);
         request<StartSummary | null>('streetValidation.refresh', municipalityCode)
             .then((result) => {
                 // `null` when the street names of the municipality were never validated
@@ -254,7 +257,7 @@ const CombinedStreets = ({
             })
             .catch((e: Error) => onError(e.message))
             .finally(() => {
-                setProgress(undefined);
+                setIsCombining(false);
                 const { again } = combining.current;
                 combining.current = { running: false, again: false };
                 if (again) {
@@ -560,7 +563,7 @@ const CombinedStreets = ({
             <ResetCombinedStreets
                 municipalityCode={municipalityCode}
                 municipalityName={municipalityName}
-                disabled={progress !== undefined}
+                disabled={progress !== undefined || isCombining}
                 onReset={() => {
                     setSummary(undefined);
                     setSplitting(undefined);
@@ -570,7 +573,9 @@ const CombinedStreets = ({
                 }}
                 onError={onError}
             />
-            {progress && <p>{progress}</p>}
+            {(progress || isCombining) && (
+                <p>{progress ?? t('combinedStreets.progress.combining')}</p>
+            )}
             {summary && (
                 <p>{t('combinedStreets.added', { count: summary.saved_perfect_matches })}</p>
             )}

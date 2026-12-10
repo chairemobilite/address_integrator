@@ -1,13 +1,19 @@
 import React from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { screen } from '@testing-library/dom';
 
 import CombinedStreets, { type FollowedChanges } from '../components/CombinedStreets.js';
 import type { ReplacedOsm } from '../components/OsmDownloadControl.js';
 import { request } from '../socket.js';
 
-vi.mock('@awesome.me/webawesome/dist/react/button/index.js', () => ({ default: () => null }));
+vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
+    const { createElement } = await import('react');
+    type Props = { onClick?: () => void; children?: React.ReactNode };
+    return {
+        default: ({ onClick, children }: Props) => createElement('button', { onClick }, children),
+    };
+});
 vi.mock('../components/QoReportDialog.js', () => ({ default: () => null }));
 vi.mock('../components/ResetCombinedStreets.js', () => ({ default: () => null }));
 vi.mock('../socket.js', () => ({
@@ -191,5 +197,36 @@ describe('CombinedStreets after an OSM download', () => {
 
         await screen.findByText(TWO_ADDED);
         expect(refreshCalls()).toHaveLength(2);
+    });
+
+    test('keeps the progress of the validation when a combination ends meanwhile', async () => {
+        const COMBINING = 'Enregistrement des rues qui peuvent maintenant être combinées…';
+        // The validation never ends, the combination waits for the test to end it
+        let endRefresh = () => {};
+        vi.mocked(request).mockImplementation((event: string) => {
+            if (event === 'streetValidation.start') {
+                return new Promise(() => {});
+            }
+            if (event === REFRESH_EVENT) {
+                return new Promise((resolve) => {
+                    endRefresh = () => resolve({ ...SUMMARY, saved_perfect_matches: 2 });
+                });
+            }
+            return Promise.resolve(
+                event === 'streetValidation.summary' ? { ...SUMMARY, saved_perfect_matches: 0 } : []
+            );
+        });
+        const { rerender } = render(renderPanel(undefined));
+        await screen.findByText(NONE_ADDED);
+
+        fireEvent.click(screen.getByText('Revalider les rues'));
+        await screen.findByText('Démarrage…');
+        rerender(renderPanel(undefined, vi.fn(), 1));
+        await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+        endRefresh();
+
+        await screen.findByText(TWO_ADDED);
+        expect(screen.queryByText('Démarrage…')).not.toBeNull();
+        expect(screen.queryByText(COMBINING)).toBeNull();
     });
 });
