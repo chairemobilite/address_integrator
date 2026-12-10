@@ -17,13 +17,16 @@ use anyhow::Result;
 use serde::Serialize;
 use sqlx::Row;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
+use tokio::sync::Mutex;
 
 use super::connection::get_full_road_segments_table;
-use super::ignored_differences::{ignored_ids_sql, source_table};
+use super::ignored_differences::{get_full_ignored_table, ignored_ids_sql, source_table};
 use super::osm_endpoint_gaps::{ensure_osm_geometries, street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::osm_mismatch_reason::{selected_street_names, StreetSource};
 use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
-use super::reported_differences::other_street_ids_sql;
+use super::reported_differences::{get_full_reported_table, other_street_ids_sql};
+use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 
@@ -304,7 +307,7 @@ impl KeyedLines {
 }
 
 /// RQRR road segment or OSM street differing from the other source, with the key of its name
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct MismatchedStreet {
     /// `rqrr` or `osm`
     pub source: String,
@@ -320,9 +323,71 @@ pub struct MismatchedStreet {
     pub bounds: [f64; 4],
 }
 
+/// Last comparison of each municipality, with the fingerprint of what it read (see `get_sources_fingerprint`).
+/// Each municipality has its own lock: the requests asking for the same comparison at the same time, e.g. the
+/// map, the lists and the session of a municipality just selected, wait for a single one.
+type Comparison = Option<(String, Vec<MismatchedStreet>)>;
+static COMPARISONS: LazyLock<std::sync::Mutex<HashMap<i32, Arc<Mutex<Comparison>>>>> =
+    LazyLock::new(Default::default);
+
+/// Fingerprint of all the rows the comparison of the municipality reads (see `get_osm_mismatches`): it changes
+/// when one of them is added, changed or removed, by this server or by an import. For each table, the number
+/// of rows and the sum of the transaction ids that wrote them (`xmin`), which only grows with a change: the RQRR
+/// road segments and OSM streets of the municipality, its combined streets (the names of the sections and the
+/// corrected spellings are compared), the OSM places and the ignored and reported differences, both small
+/// and not all tied to a municipality. With the date: the ended road segments are left out.
+async fn get_sources_fingerprint(municipality_code: i32) -> Result<String> {
+    let rows = |table: String, filter: &str| {
+        format!(
+            "(SELECT COUNT(*) || ':' || COALESCE(SUM(xmin::text::bigint), 0) FROM {table} {filter})"
+        )
+    };
+    let query = format!(
+        "SELECT concat_ws('|', {}, {}, {}, {}, {}, {}, CURRENT_DATE)",
+        rows(
+            get_full_road_segments_table(),
+            "WHERE municipality_code_gauche = $1 OR municipality_code_droite = $1"
+        ),
+        rows(get_full_streets_table(), "WHERE municipality_code = $1"),
+        rows(
+            get_full_combined_streets_table(),
+            "WHERE municipality_code = $1"
+        ),
+        rows(get_full_places_table(), ""),
+        rows(get_full_ignored_table(), ""),
+        rows(get_full_reported_table(), ""),
+    );
+    Ok(sqlx::query_scalar(&query)
+        .bind(municipality_code)
+        .fetch_one(&get_shared_pool().await)
+        .await?)
+}
+
 /// RQRR road segments and OSM streets of the municipality differing from the other source (see
-/// `get_osm_mismatches`), once per name of a segment side
+/// `get_osm_mismatches`), once per name of a segment side. The comparison, long in a large municipality, is
+/// made again only when what it reads changed (see `get_sources_fingerprint`): otherwise the last one is given.
 pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<MismatchedStreet>> {
+    let comparison = COMPARISONS
+        .lock()
+        .expect("Comparisons lock")
+        .entry(municipality_code)
+        .or_default()
+        .clone();
+    let mut comparison = comparison.lock().await;
+    let fingerprint = get_sources_fingerprint(municipality_code).await?;
+    if let Some((_, streets)) = comparison
+        .as_ref()
+        .filter(|(compared, _)| *compared == fingerprint)
+    {
+        return Ok(streets.clone());
+    }
+    let streets = compare_streets(municipality_code).await?;
+    *comparison = Some((fingerprint, streets.clone()));
+    Ok(streets)
+}
+
+/// Comparison of `get_osm_mismatched_streets`
+async fn compare_streets(municipality_code: i32) -> Result<Vec<MismatchedStreet>> {
     let mismatches = get_osm_mismatches(municipality_code).await?;
     let rqrr_side = |side: &str| {
         format!(

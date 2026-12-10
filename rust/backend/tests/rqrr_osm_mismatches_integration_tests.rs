@@ -435,3 +435,57 @@ async fn test_osm_mismatches_of_a_discriminator_before_the_orientation() {
         assert_eq!(names, expected_names, "{description}");
     }
 }
+
+#[tokio::test]
+async fn test_get_osm_mismatched_streets_after_a_source_change() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+         municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+         classification_routiere, geog) \
+         VALUES ('test-98781-compared', $1, $1, 'Rue Comparée', 'Rue Comparée', $2, ST_GeogFromText($3))",
+        get_full_road_segments_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(STREET_CLASSIFICATION)
+    .bind(LINE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, geog) \
+         VALUES ('way/990000000033', 'way', 990000000033, $1, 'Rue Comparée', ST_GeogFromText($2))",
+        get_full_streets_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(LINE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Number of differing road segments and OSM streets, compared twice with each name of the OSM street: a
+    // comparison kept for unchanged sources is made again once a row is changed in place
+    let mut counts = Vec::new();
+    for osm_name in ["Rue Comparée", "Rue Renommée", "Rue Comparée"] {
+        sqlx::query(&format!(
+            "UPDATE {} SET name = $1 WHERE osm_id = 'way/990000000033'",
+            get_full_streets_table()
+        ))
+        .bind(osm_name)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for _ in 0..2 {
+            let streets = get_osm_mismatched_streets(MUNICIPALITY).await.unwrap();
+            counts.push(streets.len());
+        }
+    }
+
+    delete_data(&pool).await;
+    pool.close().await;
+    assert_eq!(counts, [0, 0, 2, 2, 0, 0]);
+}
