@@ -126,10 +126,14 @@ pub async fn is_along_other_street_segments(osm_street_id: i32) -> Result<bool> 
     Ok(covered.unwrap_or(false))
 }
 
-/// Whether the RQRR road segment or OSM street is within `DECIDED_NEIGHBOUR_METERS` of an ignored or reported
-/// one of the same street (the same key, see `street_key`) and municipality, in either source: it does not
-/// differ from the other source (see `get_osm_mismatches`)
-pub async fn is_near_decided_street(source: StreetSource, id: i32) -> Result<bool> {
+/// Names of the RQRR road segment (those of its sides) or of the OSM street within `DECIDED_NEIGHBOUR_METERS`
+/// of an ignored or reported road segment or street of the same street (the same key, see `street_key`) and
+/// municipality, in either source: by these names, it does not differ from the other source (see
+/// `get_osm_mismatches`). A road segment still differs by the name of its other side.
+pub async fn get_names_near_decided_street(
+    source: StreetSource,
+    id: i32,
+) -> Result<HashSet<String>> {
     let (_, table, _) = source_table(source);
     let rqrr_side = |side: &str| {
         format!(
@@ -162,7 +166,9 @@ pub async fn is_near_decided_street(source: StreetSource, id: i32) -> Result<boo
     Ok(selected_street_names(source, id)
         .await?
         .into_iter()
-        .any(|(name, code)| decided_keys.contains(&(code, street_key(&name, code)))))
+        .filter(|(name, code)| decided_keys.contains(&(*code, street_key(name, *code))))
+        .map(|(name, _)| name)
+        .collect())
 }
 
 /// Keys (see `street_key`) of the RQRR streets of the municipality with a discriminator having an OSM

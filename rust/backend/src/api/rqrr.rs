@@ -16,7 +16,7 @@ use crate::db::rqrr::osm_mismatch_reason::{
     StreetSource,
 };
 use crate::db::rqrr::osm_mismatches::{
-    get_osm_mismatched_streets, is_along_other_street_segments, is_near_decided_street,
+    get_names_near_decided_street, get_osm_mismatched_streets, is_along_other_street_segments,
     MismatchedStreet, OsmMismatches,
 };
 use crate::db::rqrr::queries::{
@@ -192,8 +192,10 @@ async fn difference_group(street: SelectedStreet) -> anyhow::Result<Vec<i32>> {
 }
 
 /// Differences of the selected street with the other source, none when they are ignored, for a RQRR road
-/// segment reported for having the name of another street, for an OSM street along such segments, or near an
-/// ignored or reported road segment or street of the same street (see `is_near_decided_street`)
+/// segment reported for having the name of another street or for an OSM street along such segments. Nor
+/// those of a name near an ignored or reported road segment or street of the same street (see
+/// `get_names_near_decided_street`): a road segment keeps the difference of the name of its other side, by
+/// which it differs on the map.
 async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchReason>> {
     let names_other_street = match street.source {
         StreetSource::Osm => is_along_other_street_segments(street.id).await?,
@@ -210,13 +212,17 @@ async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchR
         && reasons
             .iter()
             .any(|reason| reason.kind == OsmMismatchKind::OsmMissingDiscriminator);
-    if !misses_discriminator
-        && (is_ignored(street.source, street.id).await?
-            || is_near_decided_street(street.source, street.id).await?)
-    {
+    if misses_discriminator {
+        return Ok(reasons);
+    }
+    if is_ignored(street.source, street.id).await? {
         return Ok(Vec::new());
     }
-    Ok(reasons)
+    let decided_names = get_names_near_decided_street(street.source, street.id).await?;
+    Ok(reasons
+        .into_iter()
+        .filter(|reason| !decided_names.contains(&reason.name))
+        .collect())
 }
 
 /// RQRR road segments and OSM streets of the municipalities to correct, and those with nothing to correct

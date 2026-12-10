@@ -10,7 +10,7 @@ use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::ignored_differences::{get_ignored_group_ids, set_ignored};
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
 use backend::db::rqrr::osm_mismatches::{
-    get_osm_mismatches, is_along_other_street_segments, is_near_decided_street,
+    get_names_near_decided_street, get_osm_mismatches, is_along_other_street_segments,
 };
 use backend::db::rqrr::reported_differences::{
     get_intervention_counts, get_report_group_ids, get_reported_missing_osm_keys,
@@ -18,7 +18,7 @@ use backend::db::rqrr::reported_differences::{
     InterventionCounts, Report,
 };
 use sqlx::{Pool, Postgres};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const MUNICIPALITY: i32 = 98780;
 /// RQRR classification of a street: a segment without classification is not compared (see
@@ -354,8 +354,10 @@ async fn test_reported_streets_of_a_municipality() {
     for (&osm_id, &id) in &ids_by_osm_id {
         let is_along = is_along_other_street_segments(id).await.unwrap();
         along_other_street_segments.insert(osm_id, is_along);
-        let is_near = is_near_decided_street(StreetSource::Osm, id).await.unwrap();
-        near_decided_streets.insert(osm_id, is_near);
+        let names = get_names_near_decided_street(StreetSource::Osm, id)
+            .await
+            .unwrap();
+        near_decided_streets.insert(osm_id, !names.is_empty());
     }
 
     delete_data(&pool).await;
@@ -445,4 +447,65 @@ async fn test_reported_streets_of_a_municipality() {
             "{osm_id}"
         );
     }
+}
+
+#[tokio::test]
+async fn test_names_near_decided_street_of_a_segment_with_two_names() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    // (RQRR road segment id, odonym of its left side, of its right side, line): the second segment is about
+    // 55 m north of the first one, which is reported
+    let segments = [
+        (
+            "test-98780-reported",
+            "Rue Signalée",
+            "Rue Signalée",
+            "LINESTRING(-73.58 45.58, -73.57 45.58)",
+        ),
+        (
+            "test-98780-two-names",
+            "Rue Signalée",
+            "Rue de l'Autre Côté",
+            "LINESTRING(-73.58 45.5805, -73.57 45.5805)",
+        ),
+    ];
+    let mut segment_ids = Vec::new();
+    for (segment_id, left, right, line) in segments {
+        let id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             classification_routiere, geog) \
+             VALUES ($1, $2, $2, $3, $4, $5, ST_GeogFromText($6)) RETURNING id",
+            get_full_road_segments_table()
+        ))
+        .bind(segment_id)
+        .bind(MUNICIPALITY)
+        .bind(left)
+        .bind(right)
+        .bind(STREET_CLASSIFICATION)
+        .bind(line)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        segment_ids.push(id);
+    }
+    let [reported, with_two_names] = segment_ids[..] else {
+        panic!("Two segments inserted");
+    };
+    report_inserted(StreetSource::Rqrr, reported, Some("geometry")).await;
+
+    let names = get_names_near_decided_street(StreetSource::Rqrr, with_two_names)
+        .await
+        .unwrap();
+    let differing_rqrr_ids = get_osm_mismatches(MUNICIPALITY).await.unwrap().rqrr_ids;
+
+    delete_data(&pool).await;
+    pool.close().await;
+    // Decided by the name of one side only: it still differs from OSM by the other one
+    assert_eq!(names, HashSet::from(["Rue Signalée".to_string()]));
+    assert_eq!(differing_rqrr_ids, [with_two_names]);
 }
