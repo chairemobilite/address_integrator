@@ -55,7 +55,11 @@ pub struct OsmMismatches {
 /// `official_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
 /// a discriminator in RQRR differ until their `official_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
 pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches> {
-    let lines = KeyedLines::new(municipality_code).await?;
+    compare(&KeyedLines::new(municipality_code).await?).await
+}
+
+/// Lines differing from the other source (see `get_osm_mismatches`)
+async fn compare(lines: &KeyedLines) -> Result<OsmMismatches> {
     let query = format!(
         r#"
         {cte}, corridors AS (
@@ -87,8 +91,8 @@ pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches>
             ) AND NOT (l.source = 'osm' AND {misses_discriminator}))
             -- Without such a segment in the municipality, the union is NULL: false, not NULL, for the street to differ
             AND NOT (l.source = 'osm' AND COALESCE(ST_Covers((
-                SELECT ST_Buffer(ST_Union(renamed.geom), $5) FROM lines renamed
-                WHERE renamed.source = 'rqrr' AND renamed.id IN ({other_street_rqrr})
+                SELECT ST_Buffer(ST_Union(ST_Transform(renamed.geog::geometry, 32198)), $5) FROM sides renamed
+                WHERE renamed.id IN ({other_street_rqrr})
             ), l.geom), false))
         ORDER BY l.source, l.id
         "#,
@@ -209,7 +213,8 @@ pub async fn get_keys_with_near_osm_base(municipality_code: i32) -> Result<HashS
 /// `lines` CTE of the RQRR road segment sides and OSM streets of a municipality, with their name and its
 /// key (see `street_key`, computed in Rust), whether it names a place (a RQRR virtual segment side, see
 /// `is_place_name`) and their geometry in Québec Lambert (EPSG:32198), in meters. The queries using it
-/// bind the municipality code ($1), the keys ($2 to $4), the tolerance ($5) and the place names ($6).
+/// bind the municipality code ($1), the keys ($2 to $4), the tolerance ($5), the place names ($6) and the
+/// only keys whose lines are read ($7, all of them when NULL). `version` changes with the row of the line.
 /// The RQRR sides are materialized (`sides`) before their join to the keys: their name is a subquery (see
 /// `osm_compared_name_sql`), which the planner otherwise compares with every key for each side.
 struct KeyedLines {
@@ -220,6 +225,8 @@ struct KeyedLines {
     keys: Vec<String>,
     /// Whether each name of `names` names a place when on a virtual segment
     places: Vec<bool>,
+    /// Keys whose lines are read, all of them when `None`
+    only_keys: Option<Vec<String>>,
 }
 
 impl KeyedLines {
@@ -228,7 +235,7 @@ impl KeyedLines {
         let pool = get_shared_pool().await;
         let rqrr_side = |side: &str| {
             format!(
-                "SELECT id, {} AS name, {} AS is_virtual, geog FROM {} \
+                "SELECT id, {} AS name, {} AS is_virtual, geog, xmin::text AS version FROM {} \
                  WHERE municipality_code_{side} = $1 AND NOT {}",
                 osm_compared_name_sql(side),
                 is_virtual_sql(),
@@ -271,15 +278,16 @@ impl KeyedLines {
             {gauche} UNION ALL {droite}
         ), lines AS (
             SELECT 'rqrr' AS source, s.id, s.name, k.key, s.is_virtual AND COALESCE(k.is_place, false) AS is_place,
-                ST_Transform(s.geog::geometry, 32198) AS geom
+                ST_Transform(s.geog::geometry, 32198) AS geom, s.version
             FROM sides AS s
             LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
+            WHERE $7::text[] IS NULL OR k.key = ANY($7)
             UNION ALL
             SELECT 'osm', o.id, COALESCE(o.official_name, o.name), k.key, false,
-                ST_Transform(o.geog::geometry, 32198)
+                ST_Transform(o.geog::geometry, 32198), o.xmin::text
             FROM {osm} o
             LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.official_name, o.name)
-            WHERE o.municipality_code = $1
+            WHERE o.municipality_code = $1 AND ($7::text[] IS NULL OR k.key = ANY($7))
         )"#
         );
         Ok(Self {
@@ -289,7 +297,58 @@ impl KeyedLines {
             names: source_names,
             keys,
             places,
+            only_keys: None,
         })
+    }
+
+    /// The same lines, of the streets with one of the keys only
+    fn only(&self, keys: Vec<String>) -> Self {
+        Self {
+            municipality_code: self.municipality_code,
+            cte: self.cte.clone(),
+            sources: self.sources.clone(),
+            names: self.names.clone(),
+            keys: self.keys.clone(),
+            places: self.places.clone(),
+            only_keys: Some(keys),
+        }
+    }
+
+    /// Fingerprint of the lines of each key: it changes when a line of the street is added, changed or
+    /// removed, and when the difference of one of them is ignored or reported, or no longer (see
+    /// `ignored_ids_sql`)
+    async fn get_fingerprints(&self) -> Result<HashMap<String, String>> {
+        let query = format!(
+            "{} SELECT key, md5(string_agg(concat_ws(':', source, id, version, decided), ',' \
+                 ORDER BY source, id, version)) AS fingerprint \
+             FROM (SELECT l.*, (l.source = 'rqrr' AND l.id IN ({})) OR (l.source = 'osm' AND l.id IN ({})) \
+                 AS decided FROM lines l WHERE l.key IS NOT NULL) AS l GROUP BY key",
+            self.cte,
+            ignored_ids_sql(StreetSource::Rqrr),
+            ignored_ids_sql(StreetSource::Osm)
+        );
+        Ok(self
+            .fetch(&query)
+            .await?
+            .iter()
+            .map(|row| (row.get("key"), row.get("fingerprint")))
+            .collect())
+    }
+
+    /// Keys of the names of both sides of the RQRR road segments of the lines, sorted: a road segment
+    /// differing by one of its names is a differing street of each of them (see `compare_streets`)
+    async fn get_segment_keys(&self) -> Result<Vec<String>> {
+        let query = format!(
+            "{} SELECT DISTINCT k.key FROM lines l JOIN sides s ON s.id = l.id \
+             JOIN keys k ON k.source = 'rqrr' AND k.name = s.name WHERE l.source = 'rqrr' ORDER BY k.key",
+            self.cte
+        );
+        Ok(self
+            .fetch(&query)
+            .await?
+            .iter()
+            .map(|row| row.get("key"))
+            .collect())
     }
 
     async fn fetch(&self, query: &str) -> Result<Vec<sqlx::postgres::PgRow>> {
@@ -301,6 +360,7 @@ impl KeyedLines {
             .bind(&self.keys)
             .bind(ENDPOINT_GAP_TOLERANCE_METERS)
             .bind(&self.places)
+            .bind(&self.only_keys)
             .fetch_all(&pool)
             .await?)
     }
@@ -323,12 +383,22 @@ pub struct MismatchedStreet {
     pub bounds: [f64; 4],
 }
 
-/// Last comparison of each municipality, with the fingerprint of what it read (see `get_sources_fingerprint`).
-/// Each municipality has its own lock: the requests asking for the same comparison at the same time, e.g. the
-/// map, the lists and the session of a municipality just selected, wait for a single one.
-type Comparison = Option<(String, Vec<MismatchedStreet>)>;
-static COMPARISONS: LazyLock<std::sync::Mutex<HashMap<i32, Arc<Mutex<Comparison>>>>> =
-    LazyLock::new(Default::default);
+/// Last comparison of a municipality, with the fingerprints of what it read
+struct Comparison {
+    /// See `get_sources_fingerprint`
+    sources: String,
+    /// See `get_shared_fingerprint`
+    shared: String,
+    /// See `KeyedLines::get_fingerprints`
+    by_key: HashMap<String, String>,
+    streets: Vec<MismatchedStreet>,
+}
+
+/// Last comparison of each municipality. Each municipality has its own lock: the requests asking for the
+/// same comparison at the same time, e.g. the map, the lists and the session of a municipality just
+/// selected, wait for a single one.
+type Comparisons = HashMap<i32, Arc<Mutex<Option<Comparison>>>>;
+static COMPARISONS: LazyLock<std::sync::Mutex<Comparisons>> = LazyLock::new(Default::default);
 
 /// Fingerprint of all the rows the comparison of the municipality reads (see `get_osm_mismatches`): it changes
 /// when one of them is added, changed or removed, by this server or by an import. For each table, the number
@@ -363,9 +433,42 @@ async fn get_sources_fingerprint(municipality_code: i32) -> Result<String> {
         .await?)
 }
 
+/// Fingerprint of what the comparison of any street of the municipality can read: the OSM places, and the
+/// RQRR road segments reported for having the name of another street (see `other_street_ids_sql`), along
+/// which an OSM street of any name does not differ
+async fn get_shared_fingerprint() -> Result<String> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT concat_ws('|', (SELECT COUNT(*) || ':' || COALESCE(SUM(xmin::text::bigint), 0) FROM {}), \
+         (SELECT md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) FROM ({}) AS other_street))",
+        get_full_places_table(),
+        other_street_ids_sql()
+    ))
+    .fetch_one(&get_shared_pool().await)
+    .await?)
+}
+
+/// Keys of `keys` compared together: a street, the streets of the same name with a discriminator and the
+/// one without, since an OSM street differs by the RQRR streets with a discriminator near it (see
+/// `get_osm_mismatches`)
+fn get_related_keys<'a>(
+    keys: impl Iterator<Item = &'a String>,
+    changed: &HashSet<&String>,
+) -> Vec<String> {
+    fn base(key: &str) -> &str {
+        key.split(" (").next().unwrap_or(key)
+    }
+    let changed_bases: HashSet<&str> = changed.iter().map(|key| base(key)).collect();
+    let related: BTreeSet<&String> = keys
+        .filter(|key| changed_bases.contains(base(key)))
+        .collect();
+    related.into_iter().cloned().collect()
+}
+
 /// RQRR road segments and OSM streets of the municipality differing from the other source (see
-/// `get_osm_mismatches`), once per name of a segment side. The comparison, long in a large municipality, is
-/// made again only when what it reads changed (see `get_sources_fingerprint`): otherwise the last one is given.
+/// `get_osm_mismatches`), once per name of a segment side, sorted by source and id. The comparison, long in a
+/// large municipality, is made again only when what it reads changed (see `get_sources_fingerprint`), and
+/// then only for the streets whose lines or decisions changed (see `KeyedLines::get_fingerprints`), unless
+/// what all the streets read changed (see `get_shared_fingerprint`): the others keep their last comparison.
 pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<MismatchedStreet>> {
     let comparison = COMPARISONS
         .lock()
@@ -374,21 +477,64 @@ pub async fn get_osm_mismatched_streets(municipality_code: i32) -> Result<Vec<Mi
         .or_default()
         .clone();
     let mut comparison = comparison.lock().await;
-    let fingerprint = get_sources_fingerprint(municipality_code).await?;
-    if let Some((_, streets)) = comparison
-        .as_ref()
-        .filter(|(compared, _)| *compared == fingerprint)
-    {
-        return Ok(streets.clone());
+    let sources = get_sources_fingerprint(municipality_code).await?;
+    if let Some(last) = comparison.as_ref().filter(|last| last.sources == sources) {
+        return Ok(last.streets.clone());
     }
-    let streets = compare_streets(municipality_code).await?;
-    *comparison = Some((fingerprint, streets.clone()));
+    let lines = KeyedLines::new(municipality_code).await?;
+    let shared = get_shared_fingerprint().await?;
+    let by_key = lines.get_fingerprints().await?;
+    let mut streets = match comparison.as_ref().filter(|last| last.shared == shared) {
+        Some(last) => {
+            let changed: HashSet<&String> = last
+                .by_key
+                .keys()
+                .chain(by_key.keys())
+                .filter(|key| last.by_key.get(*key) != by_key.get(*key))
+                .collect();
+            let related = get_related_keys(last.by_key.keys().chain(by_key.keys()), &changed);
+            if related.is_empty() {
+                last.streets.clone()
+            } else {
+                compare_changed_streets(&lines, related, last.streets.clone()).await?
+            }
+        }
+        None => compare_streets(&lines).await?,
+    };
+    streets.sort_by(|a, b| (&a.source, a.id, &a.key).cmp(&(&b.source, b.id, &b.key)));
+    *comparison = Some(Comparison {
+        sources,
+        shared,
+        by_key,
+        streets: streets.clone(),
+    });
     Ok(streets)
 }
 
-/// Comparison of `get_osm_mismatched_streets`
-async fn compare_streets(municipality_code: i32) -> Result<Vec<MismatchedStreet>> {
-    let mismatches = get_osm_mismatches(municipality_code).await?;
+/// Differing `streets` of the last comparison, with those of the streets with one of the `changed` keys, and of
+/// the streets having the name of the other side of one of their RQRR road segments, compared again
+async fn compare_changed_streets(
+    lines: &KeyedLines,
+    changed: Vec<String>,
+    mut streets: Vec<MismatchedStreet>,
+) -> Result<Vec<MismatchedStreet>> {
+    let mut keys = lines.only(changed.clone()).get_segment_keys().await?;
+    keys.extend(changed);
+    keys.sort_unstable();
+    keys.dedup();
+    let is_compared = |street: &MismatchedStreet| keys.binary_search(&street.key).is_ok();
+    streets.retain(|street| !is_compared(street));
+    // A road segment of these streets is also a differing street of the name of its other side, compared
+    // only when it is one of them
+    let compared = compare_streets(&lines.only(keys.clone())).await?;
+    streets.extend(compared.into_iter().filter(is_compared));
+    Ok(streets)
+}
+
+/// Comparison of `get_osm_mismatched_streets`, for the streets of `lines`
+async fn compare_streets(lines: &KeyedLines) -> Result<Vec<MismatchedStreet>> {
+    let municipality_code = lines.municipality_code;
+    let mismatches = compare(lines).await?;
     let rqrr_side = |side: &str| {
         format!(
             "SELECT 'rqrr' AS source, id, {} AS name, geog FROM {} \
@@ -444,4 +590,29 @@ pub async fn get_osm_mismatched_keys(municipality_code: i32) -> Result<HashSet<S
         .into_iter()
         .map(|street| street.key)
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_related_keys() {
+        let keys: Vec<String> = ["rue a", "rue a (nord)", "rue a (sud)", "rue ab", "rue b"]
+            .map(str::to_string)
+            .to_vec();
+        // (changed keys, keys compared together)
+        let cases: [(&[&str], &[&str]); 5] = [
+            (&[], &[]),
+            (&["rue b"], &["rue b"]),
+            (&["rue a"], &["rue a", "rue a (nord)", "rue a (sud)"]),
+            (&["rue a (sud)"], &["rue a", "rue a (nord)", "rue a (sud)"]),
+            (&["rue ab", "rue c"], &["rue ab"]),
+        ];
+        for (changed, expected) in cases {
+            let changed: Vec<String> = changed.iter().map(|key| key.to_string()).collect();
+            let related = get_related_keys(keys.iter(), &changed.iter().collect());
+            assert_eq!(related, expected, "{changed:?}");
+        }
+    }
 }
