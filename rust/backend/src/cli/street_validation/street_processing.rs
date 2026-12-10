@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use colored::*;
 use std::collections::HashSet;
 
@@ -57,7 +57,7 @@ pub async fn get_keys_to_check(
 /// Save the streets present in all the required sources (perfect matches), except the `excluded_keys`:
 /// streets with a RQRR road segment or an OSM street differing from the other source (see
 /// `get_osm_mismatched_keys`), until corrected or ignored, and streets to check (see `get_keys_to_check`)
-/// Returns the number of streets added
+/// Returns the number of streets added, or the error of the first street that cannot be saved
 pub async fn process_perfect_matches(
     normalizeds_with_all_sources: &HashSet<String>,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
@@ -106,7 +106,6 @@ pub async fn process_perfect_matches(
             match find_original_name(normalized, all_parsed_streets_by_data_source) {
                 Ok(original_street) => {
                     // Process streets with proper names
-                    new_streets_added += 1;
                     println!(
                         "   [{}/{}] {} Processing perfect match: {}",
                         idx + 1,
@@ -121,14 +120,10 @@ pub async fn process_perfect_matches(
                         all_streets_by_data_source,
                         all_parsed_streets_by_data_source,
                     };
-                    if let Err(e) = data.perfect_match(normalized, &original_street).await {
-                        println!(
-                            "   {} Error saving perfect match {}: {}",
-                            "❌".red(),
-                            original_street,
-                            e.to_string().red()
-                        );
-                    }
+                    data.perfect_match(normalized, &original_street)
+                        .await
+                        .with_context(|| format!("Saving perfect match {original_street}"))?;
+                    new_streets_added += 1;
                 }
                 Err(error_message) => {
                     needs_correction_skipped += 1;
