@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::combined::combination_errors::{
-    get_street_combinations, get_streets_with_error, StreetToCorrect,
+    get_street_combinations, get_streets_with_error, get_unique_streets, StreetToCorrect,
 };
 use crate::db::rqrr::ignored_differences::{get_ignored_group_ids, is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
@@ -280,6 +280,7 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
             }
         }
     }
+    states.to_correct = get_unique_streets(std::mem::take(&mut states.to_correct));
     for ids in [
         &mut states.mismatches.rqrr_ids,
         &mut states.mismatches.osm_ids,

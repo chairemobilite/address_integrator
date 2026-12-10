@@ -93,6 +93,17 @@ pub fn get_streets_with_error(errors: &[StreetCombinationError]) -> Vec<StreetTo
     streets
 }
 
+/// Streets to correct with each RQRR road segment and OSM street once, the first time it comes: a road segment
+/// differing from OSM is also the one locating its street when it has a combination error, and a road segment
+/// on the boundary of two municipalities comes with each of them
+pub fn get_unique_streets(streets: Vec<StreetToCorrect>) -> Vec<StreetToCorrect> {
+    let mut listed = HashSet::new();
+    streets
+        .into_iter()
+        .filter(|street| listed.insert((street.source, street.id)))
+        .collect()
+}
+
 /// RQRR road segments and OSM streets of a municipality by the state of their combined street
 #[derive(Debug, Default)]
 pub struct StreetCombinations {
@@ -449,6 +460,30 @@ mod tests {
             ]
         );
         assert_eq!(get_streets_with_error(&[]), vec![]);
+    }
+
+    #[test]
+    fn test_get_unique_streets() {
+        let street = |source, id, south| StreetToCorrect {
+            source,
+            id,
+            bounds: [-73.6, south, -73.5, 45.9],
+        };
+        assert_eq!(
+            get_unique_streets(vec![
+                street(StreetSource::Rqrr, 1, 45.1),
+                street(StreetSource::Osm, 1, 45.2),
+                street(StreetSource::Rqrr, 2, 45.3),
+                street(StreetSource::Rqrr, 1, 45.0),
+                street(StreetSource::Osm, 1, 45.2),
+            ]),
+            vec![
+                street(StreetSource::Rqrr, 1, 45.1),
+                street(StreetSource::Osm, 1, 45.2),
+                street(StreetSource::Rqrr, 2, 45.3),
+            ]
+        );
+        assert_eq!(get_unique_streets(vec![]), vec![]);
     }
 
     #[test]
