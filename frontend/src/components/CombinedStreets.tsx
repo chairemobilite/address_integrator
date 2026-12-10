@@ -204,8 +204,8 @@ const CombinedStreets = ({
     // A street only in Odonymie Québec is ignored without saving anything: once in RQRR or RQA, the
     // validation combines it with them
     const isQoOnly = (street: StreetSummary) => street.sources.join() === 'QO';
-    // Nothing else to do for a street reported to the ministry: its RQRR segments, or without RQRR
-    // segment, its OSM streets missing from the RQRR
+    // Street reported to the ministry: its RQRR segments, or without RQRR segment, its OSM streets missing from
+    // the RQRR. It is listed with the reported streets, where a RQRR one not combined yet is confirmed
     const isReported = (street: StreetSummary) =>
         street.rqrr_name
             ? reportedRqrrNames.includes(street.rqrr_name)
@@ -794,6 +794,19 @@ const CombinedStreets = ({
                     summary?.queue.some((queued) => queued.normalized === street.key)
                         ? selectQueued(street)
                         : select(street)
+                }
+                // A reported RQRR street missing from a required source is still to confirm to be combined,
+                // as in the list of those missing from a source, which it left once reported
+                actions={
+                    summary && [
+                        {
+                            label: t('combinedStreets.actions.confirm'),
+                            onClick: confirm,
+                            when: (street: ListedStreet) =>
+                                !!street.rqrrName &&
+                                summary.queue.some((queued) => queued.normalized === street.key),
+                        },
+                    ]
                 }
             />
             <StreetList

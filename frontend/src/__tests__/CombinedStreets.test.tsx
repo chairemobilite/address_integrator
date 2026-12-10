@@ -239,4 +239,33 @@ describe('CombinedStreets after an OSM download', () => {
         expect(screen.queryByText('Démarrage…')).not.toBeNull();
         expect(screen.queryByText(COMBINING)).toBeNull();
     });
+
+    test('confirms a reported street missing from a required source', async () => {
+        const reported = {
+            name: 'Chemin Signalé',
+            rqrr_name: 'Chemin Signalé',
+            normalized: 'chemin signale',
+            sources: ['RQRR', 'OSM'],
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, queue: [reported], saved_perfect_matches: 0 };
+            }
+            if (event === 'streetValidation.action') {
+                return SUMMARY;
+            }
+            return event === 'rqrr.reportedNames' ? [reported.rqrr_name] : [];
+        });
+        render(renderPanel(undefined));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Confirmer' }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: reported.normalized,
+                action: 'keep',
+            })
+        );
+    });
 });
