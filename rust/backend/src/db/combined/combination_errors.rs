@@ -77,20 +77,22 @@ struct CombinedStatus {
 /// combined without error
 /// * `status` - Its combined street, `None` when not combined
 /// * `is_split` - Whether its name has RQRR road segments in several parts of the municipality
+/// * `waits_for_differences` - Whether its street is combined once its RQRR / OSM differences are fixed (see
+///   `get_keys_waiting_for_differences`): only its road segments and streets that differ are then to correct
 /// * `source` - Its source
 /// * `is_reported_missing` - Whether the OSM street is reported as missing from the RQRR
 fn combination_error(
     status: Option<CombinedStatus>,
     is_split: bool,
+    waits_for_differences: bool,
     source: StreetSource,
     is_reported_missing: bool,
 ) -> Option<CombinationError> {
     let Some(status) = status else {
-        return Some(if is_split {
-            CombinationError::SameNameElsewhere
-        } else {
-            CombinationError::NotCombined
-        });
+        if is_split {
+            return Some(CombinationError::SameNameElsewhere);
+        }
+        return (!waits_for_differences).then_some(CombinationError::NotCombined);
     };
     if status.is_ignored {
         return status
@@ -196,15 +198,30 @@ impl CombinedStreets {
     }
 }
 
+/// Street keys (see `street_key`) of the last validation of the municipality that are in all the required
+/// sources but not combined until their RQRR / OSM differences are corrected, ignored or reported (the
+/// `osm_mismatched` streets of its summary, see `ValidationSession::summary`)
+fn get_keys_waiting_for_differences(summary: &serde_json::Value) -> HashSet<&str> {
+    summary["osm_mismatched"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|street| street["normalized"].as_str())
+        .collect()
+}
+
 /// RQRR road segments with a side in the municipality, except the excluded sides (see `is_excluded_sql`), the
 /// virtual sides naming a place (see `is_place_name`) and the segments reported as no longer existing or as
 /// having the name of another street (see `reported_differences`), and OSM streets of the municipality whose street
 /// is not combined or is combined with an error (see `CombinationError`), and those whose street is
-/// combined without error. None until the street names of the municipality are validated.
+/// combined without error. None until the street names of the municipality are validated. Those of a street
+/// waiting for its RQRR / OSM differences are in neither list: the ones that differ are to correct (see
+/// `get_osm_mismatches`), not the whole street.
 pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCombinations> {
-    if get_validation_summary(municipality_code).await?.is_none() {
+    let Some(summary) = get_validation_summary(municipality_code).await? else {
         return Ok(StreetCombinations::default());
-    }
+    };
+    let waiting_keys = get_keys_waiting_for_differences(&summary);
     let combined = CombinedStreets::load(municipality_code).await?;
     let split_keys = get_split_street_keys(municipality_code).await?;
     let pool = get_shared_pool().await;
@@ -256,7 +273,14 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
             .or_else(|| combined.by_key.get(&name_key))
             .copied();
         let is_split = split_keys.contains(&name_key);
-        if let Some(error) = combination_error(status, is_split, StreetSource::Rqrr, false) {
+        let error = combination_error(
+            status,
+            is_split,
+            waiting_keys.contains(name_key.as_str()),
+            StreetSource::Rqrr,
+            false,
+        );
+        if let Some(error) = error {
             with_error.insert(id);
             combined_segment_ids.remove(&id);
             errors.push(StreetCombinationError {
@@ -288,6 +312,10 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
             .get::<Option<String>, _>("official_name")
             .filter(|name| !name.is_empty())
             .map(|name| key(&name));
+        let waits_for_differences = official_key
+            .iter()
+            .chain([&name_key])
+            .any(|key| waiting_keys.contains(key.as_str()));
         let status = combined
             .by_osm_id
             .get(row.get::<&str, _>("osm_id"))
@@ -298,6 +326,7 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
         let error = combination_error(
             status,
             is_split,
+            waits_for_differences,
             StreetSource::Osm,
             row.get("is_reported_missing"),
         );
@@ -335,6 +364,7 @@ mod tests {
             description: &'static str,
             status: Option<CombinedStatus>,
             is_split: bool,
+            waits_for_differences: bool,
             source: StreetSource,
             is_reported_missing: bool,
             expected: Option<CombinationError>,
@@ -344,6 +374,7 @@ mod tests {
                 description: "combined in RQRR and OSM",
                 status: Some(COMBINED),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: None,
@@ -352,14 +383,25 @@ mod tests {
                 description: "not combined",
                 status: None,
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Osm,
                 is_reported_missing: false,
                 expected: Some(CombinationError::NotCombined),
             },
             Case {
+                description: "not combined until its RQRR / OSM differences are fixed",
+                status: None,
+                is_split: false,
+                waits_for_differences: true,
+                source: StreetSource::Rqrr,
+                is_reported_missing: false,
+                expected: None,
+            },
+            Case {
                 description: "not combined, name in several parts",
                 status: None,
                 is_split: true,
+                waits_for_differences: false,
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: Some(CombinationError::SameNameElsewhere),
@@ -368,6 +410,7 @@ mod tests {
                 description: "combined in several parts as one street",
                 status: Some(COMBINED),
                 is_split: true,
+                waits_for_differences: false,
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: None,
@@ -379,6 +422,7 @@ mod tests {
                     ..COMBINED
                 }),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: Some(CombinationError::Errored),
@@ -391,6 +435,7 @@ mod tests {
                     ..COMBINED
                 }),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: None,
@@ -403,6 +448,7 @@ mod tests {
                     ..COMBINED
                 }),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Osm,
                 is_reported_missing: false,
                 expected: Some(CombinationError::IgnoredWithAddresses),
@@ -414,6 +460,7 @@ mod tests {
                     ..COMBINED
                 }),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Rqrr,
                 is_reported_missing: false,
                 expected: Some(CombinationError::NotInOsm),
@@ -425,6 +472,7 @@ mod tests {
                     ..COMBINED
                 }),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Osm,
                 is_reported_missing: false,
                 expected: Some(CombinationError::NotInRqrrNotReported),
@@ -436,6 +484,7 @@ mod tests {
                     ..COMBINED
                 }),
                 is_split: false,
+                waits_for_differences: false,
                 source: StreetSource::Osm,
                 is_reported_missing: true,
                 expected: None,
@@ -446,6 +495,7 @@ mod tests {
                 combination_error(
                     case.status,
                     case.is_split,
+                    case.waits_for_differences,
                     case.source,
                     case.is_reported_missing
                 ),
