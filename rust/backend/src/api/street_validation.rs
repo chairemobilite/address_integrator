@@ -291,6 +291,11 @@ pub fn register(socket: &SocketRef) {
                 Err(error) if error.is_cancelled() => Err(anyhow!(ABORTED_MESSAGE)),
                 Err(error) => Err(error.into()),
             };
+            if result.is_err() {
+                // The session read before the validation no longer matches what it saved: the next event
+                // reads the streets again
+                shared.lock().await.take();
+            }
             ack.send(&Status::from(result)).ok();
         },
     );
@@ -382,15 +387,17 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     let mut session = ValidationSession::load(code).await?;
     progress("saving_perfect_matches");
     let saved_perfect_matches = session.save_perfect_matches().await?;
-    progress("linking_sources");
-    link_sources(code).await?;
-    fill_street_languages(code).await?;
-    refresh_completeness(code).await?;
+    // Saved before the next steps, which do not change it: the streets saved are then in the summary even
+    // when one of them fails
     let summary = StartSummary {
         summary: session.summary(),
         saved_perfect_matches,
     };
     save_validation_summary(code, &summary).await?;
+    progress("linking_sources");
+    link_sources(code).await?;
+    fill_street_languages(code).await?;
+    refresh_completeness(code).await?;
     *shared.lock().await = Some(session);
     Ok(summary)
 }
@@ -407,19 +414,22 @@ async fn refresh(shared: &SharedSession, code: i32) -> Result<Option<StartSummar
     if get_validation_summary(code).await?.is_none() {
         return Ok(None);
     }
+    // The session read before is dropped: after a failure, the next event reads the streets again. The
+    // summary is saved before the next steps, as in `start`.
+    guard.take();
     let section_ids = get_section_ids(code).await?;
     let mut session = ValidationSession::load(code).await?;
     let saved_perfect_matches = session.save_perfect_matches().await?;
-    if get_section_ids(code).await? != section_ids {
-        link_sources(code).await?;
-    }
-    fill_street_languages(code).await?;
-    refresh_completeness(code).await?;
     let summary = StartSummary {
         summary: session.summary(),
         saved_perfect_matches,
     };
     save_validation_summary(code, &summary).await?;
+    if get_section_ids(code).await? != section_ids {
+        link_sources(code).await?;
+    }
+    fill_street_languages(code).await?;
+    refresh_completeness(code).await?;
     *guard = Some(session);
     Ok(Some(summary))
 }
