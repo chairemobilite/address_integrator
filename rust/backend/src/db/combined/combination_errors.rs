@@ -22,7 +22,7 @@ use crate::db::rqrr::osm_mismatch_reason::StreetSource;
 use crate::db::rqrr::osm_mismatches::MismatchedStreet;
 use crate::db::rqrr::queries::{is_excluded_sql, is_place_name, is_virtual_sql};
 use crate::db::rqrr::reported_differences::{
-    other_street_ids_sql, removed_ids_sql, reported_ids_sql,
+    get_reported_missing_osm_keys, other_street_ids_sql, removed_ids_sql, reported_ids_sql,
 };
 use crate::db::rqrr::split_streets::get_split_street_keys;
 
@@ -193,7 +193,9 @@ struct CombinedStatus {
 /// * `waits_for_differences` - Whether its street is combined once its RQRR / OSM differences are fixed (see
 ///   `get_keys_waiting_for_differences`): only its road segments and streets that differ are then to correct
 /// * `source` - Its source
-/// * `is_reported_missing` - Whether the OSM street is reported as missing from the RQRR
+/// * `is_reported_missing` - Whether the OSM street is reported as missing from the RQRR, or all the OSM
+///   streets of its name are, the others being ignored (see `get_reported_missing_osm_keys`): nothing else is
+///   to do for it, combined or not
 fn combination_error(
     status: Option<CombinedStatus>,
     is_split: bool,
@@ -205,7 +207,8 @@ fn combination_error(
         if is_split {
             return Some(CombinationError::SameNameElsewhere);
         }
-        return (!waits_for_differences).then_some(CombinationError::NotCombined);
+        return (!waits_for_differences && !is_reported_missing)
+            .then_some(CombinationError::NotCombined);
     };
     if status.is_ignored {
         return status
@@ -362,6 +365,8 @@ pub async fn get_street_combinations(
     let waiting_keys = get_keys_waiting_for_differences(&summary, differing_keys);
     let combined = CombinedStreets::load(municipality_code).await?;
     let split_keys = get_split_street_keys(municipality_code).await?;
+    let reported_missing_keys: HashSet<String> =
+        HashSet::from_iter(get_reported_missing_osm_keys(municipality_code).await?);
     let pool = get_shared_pool().await;
     let mut keys: HashMap<String, String> = HashMap::new();
     let mut key = |name: &str| {
@@ -468,7 +473,7 @@ pub async fn get_street_combinations(
             is_split,
             waits_for_differences,
             StreetSource::Osm,
-            row.get("is_reported_missing"),
+            row.get("is_reported_missing") || reported_missing_keys.contains(&name_key),
         );
         if let Some(error) = error {
             errors.push(StreetCombinationError {
@@ -665,6 +670,15 @@ mod tests {
                 source: StreetSource::Osm,
                 is_reported_missing: false,
                 expected: Some(CombinationError::NotCombined),
+            },
+            Case {
+                description: "not combined, OSM street reported as missing from the RQRR",
+                status: None,
+                is_split: false,
+                waits_for_differences: false,
+                source: StreetSource::Osm,
+                is_reported_missing: true,
+                expected: None,
             },
             Case {
                 description: "not combined until its RQRR / OSM differences are fixed",
