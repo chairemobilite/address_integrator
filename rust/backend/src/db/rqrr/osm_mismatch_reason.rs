@@ -10,7 +10,7 @@ use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
 use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
-use crate::utils::street_names::parse_street;
+use crate::utils::street_names::{discriminator, parse_street};
 use shared::types::parsed_street::ParsedStreet;
 
 /// Source of a street selected on the map
@@ -58,9 +58,65 @@ pub(crate) async fn selected_street_names(
         .collect())
 }
 
+/// What differs between a RQRR road segment side or an OSM street and the other source
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OsmMismatchKind {
+    /// RQRR side naming a place, without OSM place of this name here
+    PlaceMissing,
+    /// RQRR side naming a place, whose nearest OSM place has another name
+    PlaceName,
+    /// Partly farther than the tolerance from the street of the same name of the other source
+    Geometry,
+    /// No named street of the other source here, and none of this name elsewhere in the municipality
+    Missing,
+    /// The OSM name is the RQRR name without its discriminator: the OSM `official_name` is to add
+    OsmMissingDiscriminator,
+    /// Along a street with another name in the other source
+    DifferentName,
+}
+
+/// Kind of the difference of a street with the other source
+/// * `source` - Source of the street
+/// * `name`, `other_name`, `is_place`, `outside_meters` - As in `OsmMismatchReason`
+fn mismatch_kind(
+    source: StreetSource,
+    name: &str,
+    other_name: Option<&str>,
+    is_place: bool,
+    outside_meters: Option<f64>,
+) -> OsmMismatchKind {
+    if is_place {
+        return match other_name {
+            Some(_) => OsmMismatchKind::PlaceName,
+            None => OsmMismatchKind::PlaceMissing,
+        };
+    }
+    // A different name here comes first: the streets with the same name may be elsewhere in the municipality
+    let Some(other_name) = other_name.filter(|other| *other != name) else {
+        return match outside_meters {
+            Some(_) => OsmMismatchKind::Geometry,
+            None => OsmMismatchKind::Missing,
+        };
+    };
+    let (rqrr_name, osm_name) = match source {
+        StreetSource::Rqrr => (name, other_name),
+        StreetSource::Osm => (other_name, name),
+    };
+    let osm_misses_discriminator = discriminator(rqrr_name).is_some_and(|discriminator| {
+        rqrr_name.strip_suffix(&format!(" ({discriminator})")) == Some(osm_name)
+    });
+    if osm_misses_discriminator {
+        OsmMismatchKind::OsmMissingDiscriminator
+    } else {
+        OsmMismatchKind::DifferentName
+    }
+}
+
 /// Difference of a named side of a RQRR road segment, or of an OSM street, with the other source
 #[derive(Debug, Serialize)]
 pub struct OsmMismatchReason {
+    pub kind: OsmMismatchKind,
     /// Name compared: the RQRR odonym of the side, or the OSM `official_name` when present, otherwise `name`
     pub name: String,
     /// Name of the street of the other source that covers most of this one within the tolerance, none
@@ -166,7 +222,15 @@ pub async fn get_osm_mismatch_reasons(
                 let code: i32 = row.get("code");
                 let name: String = row.get("name");
                 let other_name: Option<String> = row.get("other_name");
+                let outside_meters: Option<f64> = row.get("outside_meters");
                 OsmMismatchReason {
+                    kind: mismatch_kind(
+                        source,
+                        &name,
+                        other_name.as_deref(),
+                        false,
+                        outside_meters,
+                    ),
                     street: parse_street(&name, code).ok(),
                     other_street: other_name
                         .as_deref()
@@ -176,7 +240,7 @@ pub async fn get_osm_mismatch_reasons(
                     is_official_name: row.get("is_official_name"),
                     other_is_official_name: row.get("other_is_official_name"),
                     is_place: false,
-                    outside_meters: row.get("outside_meters"),
+                    outside_meters,
                 }
             }),
     );
@@ -239,6 +303,7 @@ async fn place_reasons(
         }
         let other_name: Option<String> = nearest.as_ref().map(|row| row.get("other_name"));
         reasons.push(OsmMismatchReason {
+            kind: mismatch_kind(StreetSource::Rqrr, name, other_name.as_deref(), true, None),
             street: parse_street(name, *code).ok(),
             other_street: other_name
                 .as_deref()
@@ -253,4 +318,128 @@ async fn place_reasons(
         });
     }
     Ok(reasons)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_mismatch_kind() {
+        struct Case {
+            description: &'static str,
+            source: StreetSource,
+            name: &'static str,
+            other_name: Option<&'static str>,
+            is_place: bool,
+            outside_meters: Option<f64>,
+            expected: OsmMismatchKind,
+        }
+        let cases = [
+            Case {
+                description: "place without OSM place",
+                source: StreetSource::Rqrr,
+                name: "Île Bizard",
+                other_name: None,
+                is_place: true,
+                outside_meters: None,
+                expected: OsmMismatchKind::PlaceMissing,
+            },
+            Case {
+                description: "place with another OSM name",
+                source: StreetSource::Rqrr,
+                name: "Île Bizard",
+                other_name: Some("L'Île-Bizard"),
+                is_place: true,
+                outside_meters: None,
+                expected: OsmMismatchKind::PlaceName,
+            },
+            Case {
+                description: "same name here, partly too far",
+                source: StreetSource::Osm,
+                name: "Rue Principale",
+                other_name: Some("Rue Principale"),
+                is_place: false,
+                outside_meters: Some(42.0),
+                expected: OsmMismatchKind::Geometry,
+            },
+            Case {
+                description: "no street here, same name elsewhere",
+                source: StreetSource::Rqrr,
+                name: "Rue Principale",
+                other_name: None,
+                is_place: false,
+                outside_meters: Some(120.0),
+                expected: OsmMismatchKind::Geometry,
+            },
+            Case {
+                description: "no street here nor of this name",
+                source: StreetSource::Osm,
+                name: "Rue Principale",
+                other_name: None,
+                is_place: false,
+                outside_meters: None,
+                expected: OsmMismatchKind::Missing,
+            },
+            Case {
+                description: "OSM street without the RQRR discriminator",
+                source: StreetSource::Osm,
+                name: "Chemin Boudreau",
+                other_name: Some("Chemin Boudreau (Cap-aux-Meules)"),
+                is_place: false,
+                outside_meters: None,
+                expected: OsmMismatchKind::OsmMissingDiscriminator,
+            },
+            Case {
+                description: "RQRR segment whose OSM street lacks its discriminator",
+                source: StreetSource::Rqrr,
+                name: "Chemin Boudreau (Cap-aux-Meules)",
+                other_name: Some("Chemin Boudreau"),
+                is_place: false,
+                outside_meters: Some(15.0),
+                expected: OsmMismatchKind::OsmMissingDiscriminator,
+            },
+            Case {
+                description: "RQRR segment without the discriminator of the OSM street",
+                source: StreetSource::Rqrr,
+                name: "Chemin Boudreau",
+                other_name: Some("Chemin Boudreau (Cap-aux-Meules)"),
+                is_place: false,
+                outside_meters: None,
+                expected: OsmMismatchKind::DifferentName,
+            },
+            Case {
+                description: "another name with a discriminator",
+                source: StreetSource::Osm,
+                name: "Chemin Principal",
+                other_name: Some("Route 199 (Fatima)"),
+                is_place: false,
+                outside_meters: None,
+                expected: OsmMismatchKind::DifferentName,
+            },
+            Case {
+                description: "same letters, another case",
+                source: StreetSource::Osm,
+                name: "Rue De Lorimier",
+                other_name: Some("Rue de Lorimier"),
+                is_place: false,
+                outside_meters: None,
+                expected: OsmMismatchKind::DifferentName,
+            },
+        ];
+        for case in cases {
+            assert_eq!(
+                mismatch_kind(
+                    case.source,
+                    case.name,
+                    case.other_name,
+                    case.is_place,
+                    case.outside_meters
+                ),
+                case.expected,
+                "{}",
+                case.description
+            );
+        }
+    }
 }

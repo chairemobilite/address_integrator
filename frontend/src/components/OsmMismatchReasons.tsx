@@ -9,6 +9,14 @@ import StreetDifferenceActions from './StreetDifferenceActions.js';
 
 /** Difference of a street with the other source (see `OsmMismatchReason` in rust/backend/src/db/rqrr/osm_mismatch_reason.rs) */
 export type OsmMismatchReason = {
+    /** What differs (see `OsmMismatchKind`); its text is the `osmMismatchReasons` translation of this name */
+    kind:
+        | 'place_missing'
+        | 'place_name'
+        | 'geometry'
+        | 'missing'
+        | 'osm_missing_discriminator'
+        | 'different_name';
     name: string;
     /** Name of the street of the other source covering most of this one, null when none is near */
     other_name: string | null;
@@ -42,8 +50,8 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
     const official = (isOfficialName: boolean) => (isOfficialName ? ' official_name' : '');
     if (reason.is_place) {
         return reason.other_name === null
-            ? i18n.t('osmMismatchReasons.placeMissing', { name: reason.name })
-            : i18n.t('osmMismatchReasons.placeName', {
+            ? i18n.t('osmMismatchReasons.place_missing', { name: reason.name })
+            : i18n.t('osmMismatchReasons.place_name', {
                   name: reason.name,
                   osm: `OSM${official(reason.other_is_official_name)}`,
                   otherName: reason.other_name,
@@ -82,7 +90,7 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
                         officialName,
                         otherName: reason.other_name,
                     });
-    return `${i18n.t('osmMismatchReasons.differentName', {
+    return `${i18n.t('osmMismatchReasons.different_name', {
         own: `${own}${official(reason.is_official_name)}`,
         name: reason.name,
         other: `${other}${official(reason.other_is_official_name)}`,
@@ -99,14 +107,12 @@ export const missingDiscriminatorFix = (
     reason: OsmMismatchReason,
     source: 'rqrr' | 'osm'
 ): string | null => {
-    if (reason.other_name === null) {
+    if (reason.kind !== 'osm_missing_discriminator') {
         return null;
     }
-    const [rqrrName, osmName] =
-        source === 'rqrr' ? [reason.name, reason.other_name] : [reason.other_name, reason.name];
-    return rqrrName !== osmName && rqrrName.replace(/ \([^)]*\)$/, '') === osmName
-        ? i18n.t('osmMismatchReasons.addOfficialName', { name: rqrrName })
-        : null;
+    return i18n.t('osmMismatchReasons.osm_missing_discriminator', {
+        name: source === 'rqrr' ? reason.name : reason.other_name,
+    });
 };
 
 /**

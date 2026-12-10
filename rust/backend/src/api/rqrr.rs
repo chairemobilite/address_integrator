@@ -12,7 +12,8 @@ use crate::db::combined::combination_errors::{
 use crate::db::rqrr::ignored_differences::{get_ignored_group_ids, is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
 use crate::db::rqrr::osm_mismatch_reason::{
-    get_osm_mismatch_reasons, selected_street_names, OsmMismatchReason, StreetSource,
+    get_osm_mismatch_reasons, selected_street_names, OsmMismatchKind, OsmMismatchReason,
+    StreetSource,
 };
 use crate::db::rqrr::osm_mismatches::{
     get_osm_mismatched_streets, is_along_other_street_segments, is_near_decided_street,
@@ -204,14 +205,11 @@ async fn osm_mismatch(street: SelectedStreet) -> anyhow::Result<Vec<OsmMismatchR
         return Ok(Vec::new());
     }
     let reasons = get_osm_mismatch_reasons(street.source, street.id).await?;
-    // A missing discriminator cannot be ignored (see `get_osm_mismatches`)
-    let misses_discriminator = reasons.iter().any(|reason| {
-        reason
-            .other_name
-            .as_deref()
-            .and_then(|other| other.strip_prefix(reason.name.as_str()))
-            .is_some_and(|rest| rest.starts_with(" ("))
-    });
+    // An OSM street missing the discriminator cannot be ignored (see `get_osm_mismatches`)
+    let misses_discriminator = street.source == StreetSource::Osm
+        && reasons
+            .iter()
+            .any(|reason| reason.kind == OsmMismatchKind::OsmMissingDiscriminator);
     if !misses_discriminator
         && (is_ignored(street.source, street.id).await?
             || is_near_decided_street(street.source, street.id).await?)

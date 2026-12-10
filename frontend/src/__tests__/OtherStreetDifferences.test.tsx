@@ -17,6 +17,7 @@ const OSM_DIFFERENCE = {
     bounds: [-73.7791, 45.5208, -73.7788, 45.5209] as [number, number, number, number],
     reasons: [
         {
+            kind: 'different_name' as const,
             name: "Chemin du Bord-de-l'Eau",
             other_name: 'Rue des Alismas',
             is_official_name: false,
@@ -91,7 +92,12 @@ describe('OtherStreetDifferences', () => {
             {
                 ...OSM_DIFFERENCE,
                 reasons: [
-                    { ...reason, name: 'Rue Principale', other_name: 'Rue Principale (Nord)' },
+                    {
+                        ...reason,
+                        kind: 'osm_missing_discriminator' as const,
+                        name: 'Rue Principale',
+                        other_name: 'Rue Principale (Nord)',
+                    },
                 ],
             },
         ]);

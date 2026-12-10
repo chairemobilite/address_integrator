@@ -397,16 +397,16 @@
         "tooFar": "Point OSM trop loin du point de l’adresse: à corriger ou confirmer ({{element}})"
     },
     "osmMismatchReasons": {
-        "placeMissing": "Lieu absent de OSM: aucun lieu « {{name}} » (île, lac…) à cet endroit",
-        "placeName": "Nom de lieu différent: RQRR « {{name}} », {{osm}} « {{otherName}} »",
+        "place_missing": "Lieu absent de OSM: aucun lieu « {{name}} » (île, lac…) à cet endroit",
+        "place_name": "Nom de lieu différent: RQRR « {{name}} », {{osm}} « {{otherName}} »",
         "geometry": "Géométrie: {{meters}} m à plus de 20 m de « {{name}} » dans {{other}} (rue trop longue ou mal tracée dans une des sources)",
         "missing": "Absente de {{other}} à cet endroit",
         "andOfficialName": " et official_name={{name}}",
         "fixOfficialName": ". Corriger official_name={{name}}, ou le retirer si name est déjà ce nom",
         "fixName": ". Corriger name={{name}}{{officialName}}",
         "fixNameOrKeep": ". Corriger name={{name}}{{officialName}}, ou garder le nom usuel avec official_name={{otherName}}",
-        "differentName": "Nom différent: {{own}} « {{name}} », {{other}} « {{otherName}} »",
-        "addOfficialName": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
+        "different_name": "Nom différent: {{own}} « {{name}} », {{other}} « {{otherName}} »",
+        "osm_missing_discriminator": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
         "copyOfficialName": "Copier official_name"
     },
     "nextStreetToCorrect": {
