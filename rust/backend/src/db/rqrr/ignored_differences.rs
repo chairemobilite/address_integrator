@@ -148,6 +148,50 @@ pub async fn set_ignored(source: StreetSource, id: i32, ignored: bool) -> Result
     Ok(())
 }
 
+/// Ignored difference that no longer applies: its RQRR road segment or OSM street no longer exists, e.g. an OSM
+/// street split or removed in OSM, or its geometry changed since it was ignored
+#[derive(Debug, PartialEq)]
+pub struct LapsedIgnoredDifference {
+    /// `rqrr` or `osm`
+    pub source: String,
+    /// `identifiant_unique_reseau_routier` of the road segment or `osm_id` of the OSM street
+    pub source_id: String,
+    /// Local date it was ignored, `YYYY-MM-DD`
+    pub ignored_on: String,
+}
+
+/// Ignored differences of the municipality that no longer apply (see `LapsedIgnoredDifference`), by source and
+/// id: what they ignored is compared again, and is to decide again when it still differs
+pub async fn get_lapsed_ignored_differences(
+    municipality_code: i32,
+) -> Result<Vec<LapsedIgnoredDifference>> {
+    let lapsed_sql = |source: StreetSource| {
+        let (name, table, stable_id) = source_table(source);
+        format!(
+            "SELECT i.source, i.source_id, to_char(i.created_at, 'YYYY-MM-DD') AS ignored_on FROM {} i \
+             WHERE i.municipality_code = $1 AND i.source = '{name}' AND NOT EXISTS (\
+                 SELECT 1 FROM {table} s WHERE s.{stable_id} = i.source_id AND i.geometry_md5 = {GEOMETRY_MD5_SQL})",
+            get_full_ignored_table()
+        )
+    };
+    let rows: Vec<(String, String, String)> = sqlx::query_as(&format!(
+        "{} UNION ALL {} ORDER BY source, source_id",
+        lapsed_sql(StreetSource::Rqrr),
+        lapsed_sql(StreetSource::Osm)
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(source, source_id, ignored_on)| LapsedIgnoredDifference {
+            source,
+            source_id,
+            ignored_on,
+        })
+        .collect())
+}
+
 /// Ids of the other RQRR road segments or OSM streets ignored with the ignored one, to select them with it:
 /// those of the same street name whose geometries touch, e.g. the pieces of a street cut where its number of
 /// lanes changes. None when it is not ignored, or alone.

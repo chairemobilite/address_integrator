@@ -7,7 +7,9 @@ mod common;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
-use backend::db::rqrr::ignored_differences::{get_ignored_group_ids, set_ignored};
+use backend::db::rqrr::ignored_differences::{
+    get_ignored_group_ids, get_lapsed_ignored_differences, set_ignored,
+};
 use backend::db::rqrr::osm_mismatch_reason::StreetSource;
 use backend::db::rqrr::osm_mismatches::{
     get_names_near_decided_street, get_osm_mismatches, is_along_other_street_segments,
@@ -508,4 +510,57 @@ async fn test_names_near_decided_street_of_a_segment_with_two_names() {
     // Decided by the name of one side only: it still differs from OSM by the other one
     assert_eq!(names, HashSet::from(["Rue Signalée".to_string()]));
     assert_eq!(differing_rqrr_ids, [with_two_names]);
+}
+
+#[tokio::test]
+async fn test_get_lapsed_ignored_differences() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    // (OSM id, line) of each ignored OSM street
+    let streets = [
+        ("way/990000000041", "LINESTRING(-73.58 45.58, -73.57 45.58)"),
+        ("way/990000000042", "LINESTRING(-73.58 45.56, -73.57 45.56)"),
+    ];
+    for (osm_id, line) in streets {
+        let (element_type, element_id) = osm_id.split_once('/').unwrap();
+        let id = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, geog) \
+             VALUES ($1, $2, $3, $4, 'Rue Ignorée', ST_GeogFromText($5)) RETURNING id",
+            get_full_streets_table()
+        ))
+        .bind(osm_id)
+        .bind(element_type)
+        .bind(element_id.parse::<i64>().unwrap())
+        .bind(MUNICIPALITY)
+        .bind(line)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        set_ignored(StreetSource::Osm, id, true).await.unwrap();
+    }
+    let none_lapsed = get_lapsed_ignored_differences(MUNICIPALITY).await.unwrap();
+    // The second street is made longer in OSM
+    sqlx::query(&format!(
+        "UPDATE {} SET geog = ST_GeogFromText('LINESTRING(-73.58 45.56, -73.56 45.56)') WHERE osm_id = $1",
+        get_full_streets_table()
+    ))
+    .bind(streets[1].0)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let lapsed = get_lapsed_ignored_differences(MUNICIPALITY).await.unwrap();
+
+    delete_data(&pool).await;
+    pool.close().await;
+    assert_eq!(none_lapsed, []);
+    let lapsed: Vec<(&str, &str)> = lapsed
+        .iter()
+        .map(|lapsed| (lapsed.source.as_str(), lapsed.source_id.as_str()))
+        .collect();
+    assert_eq!(lapsed, [("osm", streets[1].0)]);
 }

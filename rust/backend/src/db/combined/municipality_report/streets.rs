@@ -7,6 +7,7 @@ use super::{ReportSection, ReportTable};
 use crate::cli::street_validation::combine_data_manager::DEFAULT_IGNORE_REASON;
 use crate::db::combined::linked_streets::LinkedStreet;
 use crate::db::quebec_odonyms::reported_differences::QoReport;
+use crate::db::rqrr::ignored_differences::LapsedIgnoredDifference;
 use crate::db::rqrr::reported_differences::InterventionCounts;
 
 /// Combined street of the report, with what the street validation lists with it
@@ -65,12 +66,14 @@ fn counts_by<'a>(values: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> 
 /// * `reported_rqrr` - Names of the RQRR streets reported to the ministry
 /// * `interventions` - Numbers of corrections reported from the map
 /// * `qo_reports` - Odonymie Québec odonyms reported to the Commission de toponymie
+/// * `lapsed_ignored` - Ignored RQRR / OSM differences that no longer apply
 pub(super) fn streets_section(
     streets: &[ReportedStreet],
     linked: &[LinkedStreet],
     reported_rqrr: &[String],
     interventions: &InterventionCounts,
     qo_reports: &[QoReport],
+    lapsed_ignored: &[LapsedIgnoredDifference],
 ) -> ReportSection {
     let mut combined: Vec<&ReportedStreet> =
         streets.iter().filter(|s| !s.street.is_ignored).collect();
@@ -251,6 +254,20 @@ pub(super) fn streets_section(
                     })
                     .collect(),
             ),
+            ReportTable::new(
+                "Différences RQRR / OSM ignorées à décider de nouveau (tronçon ou voie disparu ou modifié)",
+                &["Source", "Identifiant", "Ignorée le"],
+                lapsed_ignored
+                    .iter()
+                    .map(|lapsed| {
+                        vec![
+                            lapsed.source.to_uppercase(),
+                            lapsed.source_id.clone(),
+                            lapsed.ignored_on.clone(),
+                        ]
+                    })
+                    .collect(),
+            ),
         ],
     }
 }
@@ -318,6 +335,11 @@ mod tests {
             rqrr_names: vec!["Rue A (Fatima)".to_string(), "Rue A (Bassin)".to_string()],
             note: None,
         }];
+        let lapsed_ignored = [LapsedIgnoredDifference {
+            source: "osm".to_string(),
+            source_id: "way/27708092".to_string(),
+            ignored_on: "2026-10-27".to_string(),
+        }];
         let interventions = InterventionCounts {
             ministry: 3,
             osm: 2,
@@ -328,6 +350,7 @@ mod tests {
             &reported_rqrr,
             &interventions,
             &qo_reports,
+            &lapsed_ignored,
         );
         assert_eq!(section.title, "Rues");
         // (title of the table, expected rows)
@@ -402,6 +425,10 @@ mod tests {
             (
                 "Odonymes signalés à la Commission de toponymie (Odonymie Québec)",
                 expected(&[&["Rue A", "Rue A (Fatima), Rue A (Bassin)", ""]]),
+            ),
+            (
+                "Différences RQRR / OSM ignorées à décider de nouveau (tronçon ou voie disparu ou modifié)",
+                expected(&[&["OSM", "way/27708092", "2026-10-27"]]),
             ),
         ];
         for (title, expected_rows) in cases {
