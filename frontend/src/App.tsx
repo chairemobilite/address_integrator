@@ -22,6 +22,7 @@ import MunicipalityMap from './components/MunicipalityMap.js';
 import MunicipalityReport from './components/MunicipalityReport.js';
 import type { MovableAddress } from './components/MovableAddressMarker.js';
 import { MIN_MUNICIPALITIES_ZOOM } from './components/MunicipalitiesInView.js';
+import NextStreetToCorrect from './components/NextStreetToCorrect.js';
 import OsmMismatchReasons from './components/OsmMismatchReasons.js';
 import OtherStreetDifferences from './components/OtherStreetDifferences.js';
 import { toggledGroupIds } from './components/streetGroup.js';
@@ -151,6 +152,8 @@ const App = (): JSX.Element => {
     const [toCheckElement, setToCheckElement] = React.useState<HTMLDivElement | null>(null);
     // Property registry points of the street without RQRR segment shown from the streets panel
     const [namedPrAddresses, setNamedPrAddresses] = React.useState<FeatureCollection>();
+    // Streets to correct of the selected municipalities, found by the map, undefined while they are compared
+    const [streetsToCorrect, setStreetsToCorrect] = React.useState<StreetDifference[]>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     // Point the map is centered on, keeping its zoom: the next address to validate
     const [focusPoint, setFocusPoint] = React.useState<[number, number]>();
@@ -644,6 +647,7 @@ const App = (): JSX.Element => {
                             incrementAddressesVersion();
                         }}
                         onAddressesLoaded={setViewAddresses}
+                        onStreetsToCorrectLoaded={setStreetsToCorrect}
                         onError={setError}
                     />
                 </main>
@@ -669,6 +673,13 @@ const App = (): JSX.Element => {
                                 onError={setError}
                             />
                         ))}
+                    {mode === 'streets' && municipalities.length > 0 && (
+                        <NextStreetToCorrect
+                            streets={streetsToCorrect}
+                            selected={selectedStreet}
+                            onSelect={selectDifference}
+                        />
+                    )}
                     {mode === 'streets' &&
                         municipalities.map((m) => (
                             <CombinedStreets

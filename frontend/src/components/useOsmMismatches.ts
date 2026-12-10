@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { request } from '../socket.js';
+import type { StreetDifference } from './combinedStreetModels.js';
 
 /** Ids of the RQRR road segments and of the OSM streets differing from the other source */
 export type OsmMismatches = {
@@ -10,6 +11,8 @@ export type OsmMismatches = {
     combinedRqrrIds: number[];
     /** OSM streets not differing, whose street is combined and not ignored */
     combinedOsmIds: number[];
+    /** What to correct: each differing road segment or OSM street, and each street with a combination error */
+    toCorrect: StreetDifference[];
 };
 
 /**

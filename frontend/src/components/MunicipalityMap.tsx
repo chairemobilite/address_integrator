@@ -28,6 +28,7 @@ import StreetAddresses, { AddressPoints } from './StreetAddresses.js';
 import StreetChoiceMenu, { streetChoices, type StreetChoice } from './StreetChoiceMenu.js';
 import RqrrRoadSegments, { RQRR_CLICK_LAYER } from './RqrrRoadSegments.js';
 import { useOsmMismatches } from './useOsmMismatches.js';
+import type { StreetDifference } from './combinedStreetModels.js';
 import type { Municipality } from './MunicipalitySearch.js';
 import { OSM_BASEMAP, getDisplayedBaseMap } from '../config/baseMapLayers.js';
 import { MAPLIBRE_LOCALE } from '../config/mapLibreLocale.js';
@@ -166,6 +167,8 @@ type Props = {
     onAddressMoved: (address: MovableAddress) => void;
     /** Called with the addresses in view after each load in the address validation (see `MatchedAddresses`) */
     onAddressesLoaded: (addresses: FeatureCollection | undefined) => void;
+    /** Called with the streets to correct of the selected municipalities, undefined while they are compared */
+    onStreetsToCorrectLoaded: (streets: StreetDifference[] | undefined) => void;
     onError: (message: string) => void;
 };
 
@@ -204,6 +207,7 @@ const MunicipalityMap: React.FC<Props> = ({
     movableAddress,
     onAddressMoved,
     onAddressesLoaded,
+    onStreetsToCorrectLoaded,
     onError,
 }) => {
     const { i18n } = useTranslation();
@@ -255,6 +259,7 @@ const MunicipalityMap: React.FC<Props> = ({
     // Both versions only increase, so their sum changes with each of them
     const comparisonVersion = osmStreetsVersion + ignoredVersion;
     const mismatches = useOsmMismatches(municipalityCodes, comparisonVersion, onError);
+    React.useEffect(() => onStreetsToCorrectLoaded(mismatches?.toCorrect), [mismatches]);
 
     const selected: FeatureCollection = React.useMemo(
         () => ({

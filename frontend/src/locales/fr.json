@@ -409,6 +409,12 @@
         "addOfficialName": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
         "copyOfficialName": "Copier official_name"
     },
+    "nextStreetToCorrect": {
+        "next": "Prochaine rue à corriger",
+        "title": "Du sud au nord: tronçons RQRR et voies OSM qui diffèrent de l’autre source, puis rues non combinées ou combinées avec une erreur",
+        "count_one": "{{count}} à corriger",
+        "count_other": "{{count}} à corriger"
+    },
     "otherStreetDifferences": {
         "title_one": "Rue non combinée tant que cette autre différence RQRR / OSM de la rue n’est pas corrigée dans OSM, acceptée ou signalée (cliquer pour la sélectionner):",
         "title_other": "Rue non combinée tant que ces {{count}} autres différences RQRR / OSM de la rue ne sont pas corrigées dans OSM, acceptées ou signalées (cliquer pour les sélectionner):",

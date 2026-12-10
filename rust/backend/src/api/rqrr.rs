@@ -3,18 +3,20 @@ use serde::{Deserialize, Serialize};
 use shared::config::RQRR_VIRTUAL_CHARACTERISTIC;
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, SocketRef};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
-use crate::db::combined::combination_errors::get_street_combinations;
+use crate::db::combined::combination_errors::{
+    get_street_combinations, get_streets_with_error, StreetToCorrect,
+};
 use crate::db::rqrr::ignored_differences::{get_ignored_group_ids, is_ignored, set_ignored};
 use crate::db::rqrr::osm_endpoint_gaps::{get_endpoint_gaps, street_key, EndpointGap};
 use crate::db::rqrr::osm_mismatch_reason::{
     get_osm_mismatch_reasons, selected_street_names, OsmMismatchReason, StreetSource,
 };
 use crate::db::rqrr::osm_mismatches::{
-    get_osm_mismatched_streets, get_osm_mismatches, is_along_other_street_segments,
-    is_near_decided_street, MismatchedStreet, OsmMismatches,
+    get_osm_mismatched_streets, is_along_other_street_segments, is_near_decided_street,
+    MismatchedStreet, OsmMismatches,
 };
 use crate::db::rqrr::queries::{
     get_names_differing_by_discriminator, get_road_segment_attributes_json,
@@ -231,6 +233,9 @@ struct StreetStates {
     combined_rqrr_ids: Vec<i32>,
     /// OSM streets of a combined street which is not ignored, without mismatch
     combined_osm_ids: Vec<i32>,
+    /// What to correct, to go from one to the next: each road segment and OSM street differing from the other
+    /// source, then each street not combined or combined with an error (see `get_streets_with_error`)
+    to_correct: Vec<StreetToCorrect>,
 }
 
 /// RQRR road segments and OSM streets of the municipalities differing from the other source, or whose
@@ -239,10 +244,31 @@ struct StreetStates {
 async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
     let mut states = StreetStates::default();
     for &code in codes {
-        let found = get_osm_mismatches(code).await?;
-        states.mismatches.rqrr_ids.extend(found.rqrr_ids);
-        states.mismatches.osm_ids.extend(found.osm_ids);
+        // A road segment comes once per name of its sides
+        let mut differing = HashSet::new();
+        for street in get_osm_mismatched_streets(code).await? {
+            let source = if street.source == "rqrr" {
+                StreetSource::Rqrr
+            } else {
+                StreetSource::Osm
+            };
+            if !differing.insert((source, street.id)) {
+                continue;
+            }
+            match source {
+                StreetSource::Rqrr => states.mismatches.rqrr_ids.push(street.id),
+                StreetSource::Osm => states.mismatches.osm_ids.push(street.id),
+            }
+            states.to_correct.push(StreetToCorrect {
+                source,
+                id: street.id,
+                bounds: street.bounds,
+            });
+        }
         let combinations = get_street_combinations(code).await?;
+        states
+            .to_correct
+            .extend(get_streets_with_error(&combinations.errors));
         for error in combinations.errors {
             match error.source {
                 StreetSource::Rqrr => states.mismatches.rqrr_ids.push(error.id),
@@ -267,6 +293,7 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
         mismatches,
         combined_rqrr_ids,
         combined_osm_ids,
+        ..
     } = &mut states;
     combined_rqrr_ids.retain(|id| mismatches.rqrr_ids.binary_search(id).is_err());
     combined_osm_ids.retain(|id| mismatches.osm_ids.binary_search(id).is_err());

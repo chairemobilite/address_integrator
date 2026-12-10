@@ -50,6 +50,47 @@ pub struct StreetCombinationError {
     pub source: StreetSource,
     pub id: i32,
     pub error: CombinationError,
+    /// Matching key of its street name (see `street_key`)
+    pub key: String,
+    /// Extent: `[west, south, east, north]` in WGS84
+    pub bounds: [f64; 4],
+}
+
+/// Street to correct on the map: a RQRR road segment or an OSM street to select, and the extent to show
+#[derive(Debug, PartialEq, Serialize)]
+pub struct StreetToCorrect {
+    pub source: StreetSource,
+    pub id: i32,
+    /// Extent: `[west, south, east, north]` in WGS84
+    pub bounds: [f64; 4],
+}
+
+/// Streets with a combination error, once each: the error is the one of the whole street, whose road segments
+/// and OSM streets all have it. Each street is located by the first of them in `errors`, a RQRR road segment
+/// when it has one, and by the extent of all of them.
+pub fn get_streets_with_error(errors: &[StreetCombinationError]) -> Vec<StreetToCorrect> {
+    let mut streets: Vec<StreetToCorrect> = Vec::new();
+    let mut index_by_key: HashMap<&str, usize> = HashMap::new();
+    for error in errors {
+        match index_by_key.get(error.key.as_str()) {
+            Some(&index) => {
+                let [west, south, east, north] = &mut streets[index].bounds;
+                *west = west.min(error.bounds[0]);
+                *south = south.min(error.bounds[1]);
+                *east = east.max(error.bounds[2]);
+                *north = north.max(error.bounds[3]);
+            }
+            None => {
+                index_by_key.insert(&error.key, streets.len());
+                streets.push(StreetToCorrect {
+                    source: error.source,
+                    id: error.id,
+                    bounds: error.bounds,
+                });
+            }
+        }
+    }
+    streets
 }
 
 /// RQRR road segments and OSM streets of a municipality by the state of their combined street
@@ -198,6 +239,15 @@ impl CombinedStreets {
     }
 }
 
+/// Columns of the extent of a road segment or street in WGS84, read by `bounds`
+const BOUNDS_SQL: &str = "ST_XMin(geog::geometry) AS west, ST_YMin(geog::geometry) AS south, \
+     ST_XMax(geog::geometry) AS east, ST_YMax(geog::geometry) AS north";
+
+/// Extent of the road segment or street of a row selected with `BOUNDS_SQL`
+fn bounds(row: &sqlx::postgres::PgRow) -> [f64; 4] {
+    ["west", "south", "east", "north"].map(|column| row.get(column))
+}
+
 /// Street keys (see `street_key`) of the last validation of the municipality that are in all the required
 /// sources but not combined until their RQRR / OSM differences are corrected, ignored or reported (the
 /// `osm_mismatched` streets of its summary, see `ValidationSession::summary`)
@@ -236,7 +286,7 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
     let side = |side: &str| {
         format!(
             "SELECT id, identifiant_unique_reseau_routier::text AS segment_id, \
-             odonyme_recompose_normal_{side} AS name, {} AS is_virtual FROM {} \
+             odonyme_recompose_normal_{side} AS name, {} AS is_virtual, {BOUNDS_SQL} FROM {} \
              WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({}) AND id NOT IN ({})",
             is_virtual_sql(),
             get_full_road_segments_table(),
@@ -287,6 +337,8 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
                 source: StreetSource::Rqrr,
                 id,
                 error,
+                key: name_key,
+                bounds: bounds(&row),
             });
         } else if status.is_some_and(|status| !status.is_ignored) {
             combined_segment_ids.insert(id);
@@ -298,8 +350,8 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
         .collect();
 
     let osm_streets = sqlx::query(&format!(
-        "SELECT id, osm_id, name, official_name, id IN ({} AND r.kind = 'missing') AS is_reported_missing \
-         FROM {} WHERE municipality_code = $1 AND name IS NOT NULL ORDER BY id",
+        "SELECT id, osm_id, name, official_name, id IN ({} AND r.kind = 'missing') AS is_reported_missing, \
+         {BOUNDS_SQL} FROM {} WHERE municipality_code = $1 AND name IS NOT NULL ORDER BY id",
         reported_ids_sql(StreetSource::Osm),
         get_full_osm_streets_table()
     ))
@@ -319,7 +371,7 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
         let status = combined
             .by_osm_id
             .get(row.get::<&str, _>("osm_id"))
-            .or_else(|| official_key.and_then(|k| combined.by_key.get(&k)))
+            .or_else(|| official_key.as_ref().and_then(|k| combined.by_key.get(k)))
             .or_else(|| combined.by_key.get(&name_key))
             .copied();
         let is_split = split_keys.contains(&name_key);
@@ -335,6 +387,8 @@ pub async fn get_street_combinations(municipality_code: i32) -> Result<StreetCom
                 source: StreetSource::Osm,
                 id: row.get("id"),
                 error,
+                key: official_key.unwrap_or(name_key),
+                bounds: bounds(&row),
             });
         } else if status.is_some_and(|status| !status.is_ignored) {
             combined_ids.push((StreetSource::Osm, row.get("id")));
@@ -357,6 +411,45 @@ mod tests {
         is_in_osm: true,
         has_addresses: false,
     };
+
+    #[test]
+    fn test_get_streets_with_error() {
+        let error = |source, id, key: &str, bounds| StreetCombinationError {
+            source,
+            id,
+            error: CombinationError::NotCombined,
+            key: key.to_string(),
+            bounds,
+        };
+        let errors = [
+            error(StreetSource::Rqrr, 1, "rue a", [-73.5, 45.5, -73.4, 45.6]),
+            error(StreetSource::Rqrr, 2, "rue b", [-73.9, 45.1, -73.8, 45.2]),
+            error(StreetSource::Rqrr, 3, "rue a", [-73.6, 45.4, -73.5, 45.5]),
+            error(StreetSource::Osm, 4, "rue a", [-73.45, 45.55, -73.3, 45.7]),
+            error(StreetSource::Osm, 5, "rue c", [-73.2, 45.8, -73.1, 45.9]),
+        ];
+        assert_eq!(
+            get_streets_with_error(&errors),
+            vec![
+                StreetToCorrect {
+                    source: StreetSource::Rqrr,
+                    id: 1,
+                    bounds: [-73.6, 45.4, -73.3, 45.7],
+                },
+                StreetToCorrect {
+                    source: StreetSource::Rqrr,
+                    id: 2,
+                    bounds: [-73.9, 45.1, -73.8, 45.2],
+                },
+                StreetToCorrect {
+                    source: StreetSource::Osm,
+                    id: 5,
+                    bounds: [-73.2, 45.8, -73.1, 45.9],
+                },
+            ]
+        );
+        assert_eq!(get_streets_with_error(&[]), vec![]);
+    }
 
     #[test]
     fn test_combination_error() {
