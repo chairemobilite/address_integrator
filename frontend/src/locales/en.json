@@ -418,7 +418,9 @@
     "otherStreetDifferences": {
         "title_one": "Street not combined until this other RQRR / OSM difference of the street is corrected in OSM, accepted or reported (click to select it):",
         "title_other": "Street not combined until these {{count}} other RQRR / OSM differences of the street are corrected in OSM, accepted or reported (click to select them):",
-        "ignore": "Ignore"
+        "ignore": "Ignore",
+        "ignored": "ignored",
+        "cancel": "Cancel"
     },
     "streetDifferenceActions": {
         "choices": {

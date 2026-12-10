@@ -86,6 +86,46 @@ describe('OtherStreetDifferences', () => {
         });
     });
 
+    test('keeps the difference ignored here, with a button to cancel', async () => {
+        // The street has no other difference once this one is ignored
+        let differences = [OSM_DIFFERENCE];
+        vi.mocked(request).mockImplementation(async (event: string) =>
+            event === 'rqrr.streetDifferences' ? differences : null
+        );
+        const onIgnored = vi.fn();
+        const panel = (ignoredVersion: number) => (
+            <OtherStreetDifferences
+                source="rqrr"
+                id={195601}
+                osmStreetsVersion={0}
+                ignoredVersion={ignoredVersion}
+                onSelect={vi.fn()}
+                onIgnored={onIgnored}
+                onError={vi.fn()}
+            />
+        );
+        const { rerender } = render(panel(0));
+        fireEvent.click(await screen.findByRole('button', { name: IGNORE_BUTTON }));
+        await waitFor(() => expect(onIgnored).toHaveBeenCalledTimes(1));
+        differences = [];
+        rerender(panel(1));
+
+        const cancel = await screen.findByRole('button', { name: 'Annuler' });
+        expect(screen.queryByRole('button', { name: IGNORE_BUTTON })).toBeNull();
+        const ignoredText = screen.getByRole('listitem').textContent;
+        expect(ignoredText).toContain('« Rue des Alismas »');
+        expect(ignoredText).toContain('ignorée');
+        fireEvent.click(cancel);
+
+        await waitFor(() => expect(onIgnored).toHaveBeenCalledTimes(2));
+        expect(request).toHaveBeenLastCalledWith('rqrr.setDifferenceIgnored', {
+            source: OSM_DIFFERENCE.source,
+            id: OSM_DIFFERENCE.id,
+            ignored: false,
+        });
+        expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull();
+    });
+
     test('does not offer to ignore an OSM name missing the RQRR discriminator', async () => {
         const [reason] = OSM_DIFFERENCE.reasons;
         vi.mocked(request).mockResolvedValue([

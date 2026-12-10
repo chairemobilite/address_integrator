@@ -24,7 +24,7 @@ type Props = {
     ignoredVersion: unknown;
     /** Called with the difference to select and show on the map */
     onSelect: (difference: StreetDifference) => void;
-    /** Called after a difference of the list is ignored */
+    /** Called after a difference of the list is ignored, or no longer */
     onIgnored: () => void;
     onError: (message: string) => void;
 };
@@ -33,13 +33,14 @@ type Props = {
  * Other RQRR road segments and OSM streets of the street of the selected one differing from the other source,
  * each with what differs, a button to select it and a button to ignore its difference without selecting it,
  * except an OSM name missing the RQRR discriminator, which is to correct in OSM: any of them keeps the whole
- * street from being combined. Nothing when no other one differs.
+ * street from being combined. Those ignored here stay listed with a button to cancel, until another street is
+ * selected. Nothing when no other one differs and none was ignored here.
  * @param props.source Source of the selected street
  * @param props.id Id of the selected street
  * @param props.osmStreetsVersion Changes after each OSM streets download
  * @param props.ignoredVersion Changes after a report or an ignored difference
  * @param props.onSelect Called with the difference to select
- * @param props.onIgnored Called after a difference of the list is ignored
+ * @param props.onIgnored Called after a difference of the list is ignored, or no longer
  * @param props.onError Called with the server error message
  */
 const OtherStreetDifferences = ({
@@ -66,44 +67,79 @@ const OtherStreetDifferences = ({
         };
     }, [source, id, osmStreetsVersion, ignoredVersion, onError]);
 
-    const ignore = (difference: StreetDifference) =>
+    // Differences ignored with the button of this list, no longer among the differences of the street
+    const [ignored, setIgnored] = React.useState<DescribedDifference[]>([]);
+    React.useEffect(() => setIgnored([]), [source, id]);
+    const isSame = (difference: StreetDifference) => (other: StreetDifference) =>
+        other.source === difference.source && other.id === difference.id;
+
+    const setDifferenceIgnored = (difference: DescribedDifference, isIgnored: boolean) =>
         request<null>('rqrr.setDifferenceIgnored', {
             source: difference.source,
             id: difference.id,
-            ignored: true,
+            ignored: isIgnored,
         })
-            .then(onIgnored)
+            .then(() => {
+                setIgnored((current) => [
+                    ...current.filter((other) => !isSame(difference)(other)),
+                    ...(isIgnored ? [difference] : []),
+                ]);
+                onIgnored();
+            })
             .catch((e: Error) => onError(e.message));
 
-    if (differences.length === 0) {
+    if (differences.length === 0 && ignored.length === 0) {
         return null;
     }
+    const describe = ({ reasons, source: differenceSource }: DescribedDifference) =>
+        reasons.map((reason) => describeOsmMismatch(reason, differenceSource)).join(' ');
     return (
         <>
-            <p className="error">
-                {t('otherStreetDifferences.title', { count: differences.length })}
-            </p>
+            {differences.length > 0 && (
+                <p className="error">
+                    {t('otherStreetDifferences.title', { count: differences.length })}
+                </p>
+            )}
             <ul>
-                {differences.map(({ reasons, ...difference }) => (
-                    <li key={`${difference.source}-${difference.id}`}>
-                        <button type="button" onClick={() => onSelect(difference)}>
-                            {SOURCE_LABELS[difference.source]}
-                        </button>{' '}
-                        {reasons
-                            .map((reason) => describeOsmMismatch(reason, difference.source))
-                            .join(' ')}
-                        {reasons.every(
-                            (reason) => missingDiscriminatorFix(reason, difference.source) === null
-                        ) && (
-                            <>
-                                {' '}
-                                <button type="button" onClick={() => ignore(difference)}>
-                                    {t('otherStreetDifferences.ignore')}
-                                </button>
-                            </>
-                        )}
-                    </li>
-                ))}
+                {ignored
+                    .filter((difference) => !differences.some(isSame(difference)))
+                    .map((difference) => (
+                        <li key={`ignored-${difference.source}-${difference.id}`}>
+                            {SOURCE_LABELS[difference.source]} {describe(difference)}{' '}
+                            <em>{t('otherStreetDifferences.ignored')}</em>{' '}
+                            <button
+                                type="button"
+                                onClick={() => setDifferenceIgnored(difference, false)}
+                            >
+                                {t('otherStreetDifferences.cancel')}
+                            </button>
+                        </li>
+                    ))}
+                {differences.map((described) => {
+                    const { reasons, ...difference } = described;
+                    return (
+                        <li key={`${difference.source}-${difference.id}`}>
+                            <button type="button" onClick={() => onSelect(difference)}>
+                                {SOURCE_LABELS[difference.source]}
+                            </button>{' '}
+                            {describe(described)}
+                            {reasons.every(
+                                (reason) =>
+                                    missingDiscriminatorFix(reason, difference.source) === null
+                            ) && (
+                                <>
+                                    {' '}
+                                    <button
+                                        type="button"
+                                        onClick={() => setDifferenceIgnored(described, true)}
+                                    >
+                                        {t('otherStreetDifferences.ignore')}
+                                    </button>
+                                </>
+                            )}
+                        </li>
+                    );
+                })}
             </ul>
         </>
     );
