@@ -185,7 +185,9 @@ impl ValidationData<'_> {
     /// `sections`: (discriminator, `identifiant_unique_reseau_routier` of the RQRR road segments,
     /// normalized Odonymie Québec name of the section). The discriminator is also to propose to Odonymie
     /// Québec when its name differs from the section name (spelling, added words or no discriminator).
-    /// Returns the combined street ids, an error when the sections are refused (see `check_sections`)
+    /// Returns the combined street ids, an error when the sections are refused (see `check_sections`) or when
+    /// the name of a section is already a street of the municipality: the section would take it over, and
+    /// undoing the split would delete it
     pub async fn split(
         &self,
         normalized: &str,
@@ -198,11 +200,19 @@ impl ValidationData<'_> {
             .and_then(|streets| streets.get(normalized))
             .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?
             .original;
+        let mut named_sections = Vec::new();
+        for section in sections {
+            let name = format!("{base_name} ({})", section.0.trim());
+            let parsed = parse_street(&name, self.municipality_code)?;
+            ensure!(
+                !self.existing_data.has_combined(&parsed.normalized),
+                "Already a street of the municipality: {name}"
+            );
+            named_sections.push((name, parsed, section));
+        }
         let mut tx = get_shared_pool().await.begin().await?;
         let mut ids = Vec::new();
-        for (discriminator, segment_ids, qo_normalized) in sections {
-            let name = format!("{base_name} ({})", discriminator.trim());
-            let parsed = parse_street(&name, self.municipality_code)?;
+        for (name, parsed, (_, segment_ids, qo_normalized)) in &named_sections {
             // Only RQRR (the segments of the section) and the chosen Odonymie Québec name are linked to the
             // section now; PR and OSM are computed by `refresh_completeness`
             let qo = qo_normalized.as_ref().and_then(|key| {
@@ -213,7 +223,7 @@ impl ValidationData<'_> {
             let proposed_qo = qo_normalized
                 .as_ref()
                 .is_some_and(|key| *key != parsed.normalized);
-            let mut street = self.combined_street(normalized, &parsed).with_sources(
+            let mut street = self.combined_street(normalized, parsed).with_sources(
                 false,
                 qo.is_some(),
                 false,
@@ -500,6 +510,42 @@ mod tests {
             assert_eq!(validation.combined_street_id, Some(7));
             assert_eq!(validation.old_normalized.as_deref(), Some(NORMALIZED));
         }
+    }
+
+    #[tokio::test]
+    async fn test_split_refuses_existing_street_name() {
+        let (streets, mut parsed) = data_in_sources(&[]);
+        let rqrr_street = ParsedStreet {
+            municipality_code: 66023,
+            original: "Rue des Pins".to_string(),
+            normalized: NORMALIZED.to_string(),
+            ..Default::default()
+        };
+        parsed
+            .entry("RQRR".to_string())
+            .or_default()
+            .insert(NORMALIZED.to_string(), rqrr_street);
+        let existing = parse_street("Rue des Pins (Fatima)", 66023).unwrap();
+        let mut group = CombinedStreetGroup::new(66023);
+        group
+            .combined_streets_by_normalized
+            .insert(existing.normalized, CombinedStreet::default());
+        let data = ValidationData {
+            municipality_code: 66023,
+            existing_data: &group,
+            all_streets_by_data_source: &streets,
+            all_parsed_streets_by_data_source: &parsed,
+        };
+        let sections = [
+            ("Bassin".to_string(), vec!["a".to_string()], None),
+            ("Fatima".to_string(), vec!["b".to_string()], None),
+        ];
+
+        let error = data.split(NORMALIZED, &sections).await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Already a street of the municipality: Rue des Pins (Fatima)"
+        );
     }
 
     #[test]
