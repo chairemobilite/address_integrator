@@ -30,7 +30,7 @@ pub(crate) fn get_full_reported_table() -> String {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Report {
     /// For a RQRR segment, `removed` (no longer exists), `geometry` (partly gone or misplaced),
-    /// `missing_discriminator` (given in the note), `qo_discriminator` (differing from the Odonymie
+    /// `rqrr_missing_discriminator` (given in the note), `qo_discriminator` (differing from the Odonymie
     /// Québec one), `odonym` (not a standard street name, or wrong for the whole street) or `other_street`
     /// (name of another street than the one of the segment, given in the note); for an OSM street,
     /// `missing` (no RQRR segment) or `osm_fix` (to correct in OSM)
@@ -131,7 +131,7 @@ pub async fn set_report(source: StreetSource, id: i32, report: Option<Report>) -
 }
 
 /// Kinds of report correcting the name of the whole street: one reported segment reports the street
-const STREET_NAME_KINDS_SQL: &str = "('missing_discriminator', 'qo_discriminator', 'odonym')";
+const STREET_NAME_KINDS_SQL: &str = "('rqrr_missing_discriminator', 'qo_discriminator', 'odonym')";
 
 /// Query of the id and name (see `compared_name_sql`) of the RQRR road segments with a side in the
 /// municipality `$1`, except the excluded sides (see `is_excluded_sql`)

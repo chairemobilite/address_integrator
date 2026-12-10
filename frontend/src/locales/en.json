@@ -425,7 +425,7 @@
             "ignore": "Ignore the difference (accepted)",
             "removed": "Report to the MTMD: road segment does not exist",
             "geometry": "Report to the MTMD: geometry to correct (partly gone or misplaced)",
-            "missing_discriminator": "Report to the MTMD: missing discriminator (to give in the note)",
+            "rqrr_missing_discriminator": "Report to the MTMD: missing discriminator (to give in the note)",
             "qo_discriminator": "Report to the MTMD: different discriminator in Odonymie Québec",
             "odonym": "Report to the MTMD: non-standard or wrong street name",
             "other_street": "Report to the MTMD: wrong street name (to give in the note)",

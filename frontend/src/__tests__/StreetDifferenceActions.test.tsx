@@ -14,7 +14,7 @@ vi.mock('../socket.js', () => ({ request: vi.fn(() => Promise.resolve(null)) }))
 const RQRR_REPORTS = [
     'removed',
     'geometry',
-    'missing_discriminator',
+    'rqrr_missing_discriminator',
     'qo_discriminator',
     'odonym',
     'other_street',

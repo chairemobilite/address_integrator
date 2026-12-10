@@ -56,7 +56,7 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
             SELECT source, source_id, 'Signalé au MTMD: ' || CASE kind::text
                 WHEN 'removed' THEN 'tronçon inexistant'
                 WHEN 'geometry' THEN 'géométrie à corriger'
-                WHEN 'missing_discriminator' THEN 'discriminant manquant'
+                WHEN 'rqrr_missing_discriminator' THEN 'discriminant manquant'
                 WHEN 'qo_discriminator' THEN 'discriminant différent dans Odonymie Québec'
                 WHEN 'odonym' THEN 'odonyme non standard ou incorrect'
                 WHEN 'other_street' THEN 'nom de rue incorrect'

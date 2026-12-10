@@ -10,7 +10,7 @@ type Report = {
     kind:
         | 'removed'
         | 'geometry'
-        | 'missing_discriminator'
+        | 'rqrr_missing_discriminator'
         | 'qo_discriminator'
         | 'odonym'
         | 'other_street'
@@ -32,7 +32,7 @@ const CHOICES: Record<'rqrr' | 'osm', Choice[]> = {
         'ignore',
         'removed',
         'geometry',
-        'missing_discriminator',
+        'rqrr_missing_discriminator',
         'qo_discriminator',
         'odonym',
         'other_street',

@@ -425,7 +425,7 @@
             "ignore": "Ignorer la différence (acceptée)",
             "removed": "Signaler au MTMD: tronçon inexistant",
             "geometry": "Signaler au MTMD: géométrie à corriger (en partie disparu ou mal placé)",
-            "missing_discriminator": "Signaler au MTMD: discriminant manquant (à donner dans la note)",
+            "rqrr_missing_discriminator": "Signaler au MTMD: discriminant manquant (à donner dans la note)",
             "qo_discriminator": "Signaler au MTMD: discriminant différent dans Odonymie Québec",
             "odonym": "Signaler au MTMD: odonyme non standard ou incorrect",
             "other_street": "Signaler au MTMD: nom de rue incorrect (à donner dans la note)",
