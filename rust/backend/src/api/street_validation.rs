@@ -389,7 +389,7 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     let saved_perfect_matches = session.save_perfect_matches().await?;
     // Saved before the next steps, which do not change it: the streets saved are then in the summary even
     // when one of them fails
-    let summary = StartSummary {
+    let mut summary = StartSummary {
         summary: session.summary(),
         saved_perfect_matches,
     };
@@ -398,6 +398,9 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     link_sources(code).await?;
     fill_street_languages(code).await?;
     refresh_completeness(code).await?;
+    // Only once every step ended
+    summary.summary.fully_validated = true;
+    save_validation_summary(code, &summary).await?;
     *shared.lock().await = Some(session);
     Ok(summary)
 }

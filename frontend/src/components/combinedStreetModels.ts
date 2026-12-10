@@ -69,6 +69,11 @@ export type StartSummary = {
     to_check: StreetSummary[];
     /** Not in all the required sources */
     queue: StreetSummary[];
+    /**
+     * Whether the whole validation ran and nothing changed the streets since: not after the streets were
+     * combined again following an OSM download or a decision, nor after an action
+     */
+    fully_validated?: boolean;
 };
 
 /** Source abbreviations shown for each combined street, in display order */

@@ -90,6 +90,10 @@ pub struct SessionSummary {
     pub to_check: Vec<StreetSummary>,
     /// Streets left to validate (not in all the required sources), in validation order
     pub queue: Vec<StreetSummary>,
+    /// Whether the whole validation ran, all its steps included, and nothing changed the streets since: set
+    /// by the validation started by the user only, not by the one following an OSM download or a decision,
+    /// which skips steps, nor by an action. The municipality is shown as complete only with it.
+    pub fully_validated: bool,
 }
 
 /// Source data and saved decisions of one municipality, kept while it is validated
@@ -222,6 +226,7 @@ impl ValidationSession {
                     .filter(|normalized| self.is_to_check(normalized)),
             ),
             queue: self.summaries(to_iterate.iter()),
+            fully_validated: false,
         }
     }
 

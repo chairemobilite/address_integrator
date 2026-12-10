@@ -110,6 +110,8 @@ const CombinedStreets = ({
 }: CombinedStreetsProps): JSX.Element => {
     const { t } = useTranslation();
     const [streets, setStreets] = React.useState<CombinedStreet[]>([]);
+    // Municipality whose combined streets are loaded
+    const [listedCode, setListedCode] = React.useState<number>();
     // Progress message while the validation runs, undefined otherwise
     const [progress, setProgress] = React.useState<string>();
     // Whether the streets are combined again after an OSM download or a decision (see `combineAgain`), which
@@ -137,7 +139,10 @@ const CombinedStreets = ({
         () =>
             Promise.all([
                 request<CombinedStreet[]>('combinedStreets.list', municipalityCode).then(
-                    setStreets
+                    (listed) => {
+                        setStreets(listed);
+                        setListedCode(municipalityCode);
+                    }
                 ),
                 request<LinkedStreet[]>('combinedStreets.linked', municipalityCode).then(
                     setLinkedStreets
@@ -530,12 +535,31 @@ const CombinedStreets = ({
         .map((street) => ({ ...listedSummary(street), note: missingSourcesNote(street) }));
     // Once the streets are validated, none is left in the lists to confirm or correct, and none is incomplete:
     // a street with an action of the user is in none of these lists
-    const isComplete =
+    const hasNothingLeft =
         !!summary &&
+        listedCode === municipalityCode &&
         summary.to_check.length === 0 &&
         differences.length === 0 &&
         missingFromSources.length === 0 &&
         !hasIncompleteStreet(streets);
+    // The municipality is complete only once the whole validation confirmed it: the streets combined again
+    // after an OSM download or a decision skip steps of the validation, and an action changes the streets
+    const isComplete = hasNothingLeft && summary.fully_validated === true;
+    // The whole validation is started once nothing is left, once per summary: not again after it failed
+    const confirmedSummary = React.useRef<StartSummary | undefined>(undefined);
+    React.useEffect(() => {
+        if (
+            !hasNothingLeft ||
+            isComplete ||
+            progress !== undefined ||
+            isCombining ||
+            confirmedSummary.current === summary
+        ) {
+            return;
+        }
+        confirmedSummary.current = summary;
+        validate();
+    }, [hasNothingLeft, isComplete, progress, isCombining, summary]);
     return (
         <section className="combined-streets">
             <h2>

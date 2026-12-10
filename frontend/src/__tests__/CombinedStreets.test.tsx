@@ -31,6 +31,17 @@ const SUMMARY = {
     osm_mismatched: [],
     to_check: [],
     queue: [],
+    // The whole validation ran: it is not started again for a municipality with nothing left
+    fully_validated: true,
+};
+const START_EVENT = 'streetValidation.start';
+
+/** Street missing from the property registry, to confirm */
+const TO_CONFIRM = {
+    name: 'Chemin Absent',
+    rqrr_name: 'Chemin Absent',
+    normalized: 'chemin absent',
+    sources: ['RQRR', 'OSM'],
 };
 
 /** Server answers: the saved or refreshed summary, lists for the other events */
@@ -266,6 +277,46 @@ describe('CombinedStreets after an OSM download', () => {
                 normalized: reported.normalized,
                 action: 'keep',
             })
+        );
+    });
+
+    test.each([
+        {
+            description:
+                'validates again before showing a municipality with nothing left as complete',
+            saved: { ...SUMMARY, fully_validated: false },
+            expectedStarts: [[START_EVENT, MUNICIPALITY_CODE]],
+        },
+        {
+            description: 'does not validate again a municipality with a street left to confirm',
+            saved: { ...SUMMARY, fully_validated: undefined, queue: [TO_CONFIRM] },
+            expectedStarts: [],
+        },
+        {
+            description: 'does not validate again a municipality whose whole validation ran',
+            saved: SUMMARY,
+            expectedStarts: [],
+        },
+    ])('$description', async ({ saved, expectedStarts }) => {
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...saved, saved_perfect_matches: 0 };
+            }
+            return event === START_EVENT ? { ...SUMMARY, saved_perfect_matches: 0 } : [];
+        });
+        render(renderPanel(undefined));
+
+        // The mark of a complete municipality, only when nothing is left once the whole validation ran
+        if (saved.queue.length === 0) {
+            await screen.findByTitle('Aucune rue à confirmer, à corriger ou incomplète');
+        } else {
+            await screen.findByRole('button', { name: 'Confirmer' });
+            expect(
+                screen.queryByTitle('Aucune rue à confirmer, à corriger ou incomplète')
+            ).toBeNull();
+        }
+        expect(vi.mocked(request).mock.calls.filter(([event]) => event === START_EVENT)).toEqual(
+            expectedStarts
         );
     });
 });
