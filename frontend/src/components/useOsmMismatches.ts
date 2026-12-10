@@ -13,6 +13,8 @@ export type OsmMismatches = {
     combinedOsmIds: number[];
     /** What to correct: each differing road segment or OSM street, and each street with a combination error */
     toCorrect: StreetDifference[];
+    /** Keys of the street names with a difference between RQRR and OSM, sorted, by municipality code */
+    differingKeys: Record<number, string[]>;
 };
 
 /**

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use shared::config::RQRR_VIRTUAL_CHARACTERISTIC;
 use shared::types::parsed_street::ParsedStreet;
 use socketioxide::extract::{AckSender, SocketRef};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::combined::combination_errors::{
@@ -240,6 +240,11 @@ struct StreetStates {
     /// What to correct, to go from one to the next: each road segment and OSM street differing from the other
     /// source, then each street not combined or combined with an error (see `get_streets_with_error`)
     to_correct: Vec<StreetToCorrect>,
+    /// Keys (see `street_key`) of the street names having a road segment or an OSM street differing from the
+    /// other source, sorted, by municipality code: the streets of a municipality are to combine again (see
+    /// `streetValidation.refresh`) only when its keys change, a street being combined once it has no
+    /// difference left
+    differing_keys: BTreeMap<i32, BTreeSet<String>>,
 }
 
 /// RQRR road segments and OSM streets of the municipalities differing from the other source, or whose
@@ -272,6 +277,9 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
             });
         }
         let combinations = get_street_combinations(code, Some(&differing_keys)).await?;
+        states
+            .differing_keys
+            .insert(code, differing_keys.into_iter().collect());
         states
             .to_correct
             .extend(get_streets_with_error(&combinations.errors));

@@ -35,7 +35,7 @@ import {
 } from './combinedStreetModels.js';
 
 /** Changes of a municipality after which its streets were combined again (see `followedChanges`) */
-export type FollowedChanges = Pick<CombinedStreetsProps, 'osmDownloaded' | 'decisionVersion'>;
+export type FollowedChanges = Pick<CombinedStreetsProps, 'osmDownloaded' | 'differingKeys'>;
 
 type CombinedStreetsProps = {
     municipalityCode: number;
@@ -53,9 +53,12 @@ type CombinedStreetsProps = {
     ignoredVersion: number;
     /** Last OSM download, after which the streets of the municipality that can now be combined are saved */
     osmDownloaded: ReplacedOsm[] | undefined;
-    /** Incremented after a RQRR / OSM difference is ignored or reported, or no longer, as `osmDownloaded` */
-    decisionVersion: number;
-    /** OSM download and decision version already followed by a combination, by municipality code. Kept by the
+    /** Keys of the street names of the municipality differing between RQRR and OSM, sorted, each time they are
+     * compared: after a difference is ignored or reported, or no longer, the streets are combined again only
+     * when these keys changed, a street being combined once it has no difference left. Undefined while they
+     * load. */
+    differingKeys: string[] | undefined;
+    /** OSM download and differing keys already followed by a combination, by municipality code. Kept by the
      * parent and updated here: this panel is removed in the addresses mode, and what was followed is not
      * combined again when it comes back. */
     followedChanges: Map<number, FollowedChanges>;
@@ -82,7 +85,7 @@ type CombinedStreetsProps = {
  * @param props.onSectionsChange Called with the sections of the street being split
  * @param props.ignoredVersion Incremented after a report or an ignored difference
  * @param props.osmDownloaded Last OSM download
- * @param props.decisionVersion Incremented after a RQRR / OSM difference is ignored or reported, or no longer
+ * @param props.differingKeys Keys of the street names of the municipality differing between RQRR and OSM
  * @param props.followedChanges Changes already followed by a combination, by municipality code
  * @param props.onCombinedChange Called after the validation or an action on a street
  * @param props.deselectVersion Incremented when the street is deselected on the map
@@ -98,7 +101,7 @@ const CombinedStreets = ({
     onSectionsChange,
     ignoredVersion,
     osmDownloaded,
-    decisionVersion,
+    differingKeys,
     followedChanges,
     onCombinedChange,
     deselectVersion,
@@ -234,8 +237,8 @@ const CombinedStreets = ({
     };
 
     // A street waits for its RQRR / OSM differences to be corrected in OSM, ignored or reported before being
-    // combined: after an OSM streets download or such a decision, the streets of the municipality that can be
-    // combined are saved without a new validation. This takes time in a large municipality: what happens
+    // combined: after an OSM streets download, or once a decision leaves a street without difference, the
+    // streets of the municipality that can be combined are saved without a new validation. This takes time in a large municipality: what happens
     // meanwhile is followed by a single other run, started when this one ends.
     const combining = React.useRef({ running: false, again: false });
     const combineAgain = React.useCallback(() => {
@@ -273,13 +276,23 @@ const CombinedStreets = ({
                 (replaced) =>
                     replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
             );
-        // The decisions made before the municipality was selected were on the streets of other ones
-        const decided = followed !== undefined && decisionVersion !== followed.decisionVersion;
-        followedChanges.set(municipalityCode, { osmDownloaded, decisionVersion });
-        if (streetsDownloaded || decided) {
+        // The streets differing when the municipality is selected, or first compared after a download, are
+        // only recorded: the validation or the combination following the download has them
+        const hasDecidedStreet =
+            !streetsDownloaded &&
+            differingKeys !== undefined &&
+            followed?.differingKeys !== undefined &&
+            differingKeys.join('\n') !== followed.differingKeys.join('\n');
+        followedChanges.set(municipalityCode, {
+            osmDownloaded,
+            differingKeys: streetsDownloaded
+                ? undefined
+                : (differingKeys ?? followed?.differingKeys),
+        });
+        if (streetsDownloaded || hasDecidedStreet) {
             combineAgain();
         }
-    }, [osmDownloaded, decisionVersion, municipalityCode]);
+    }, [osmDownloaded, differingKeys, municipalityCode]);
 
     // Download the RQRR road segments reported to the ministry, to send them
     const exportReports = () =>

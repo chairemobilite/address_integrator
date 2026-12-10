@@ -42,13 +42,18 @@ const answer = (refreshed: object | null) =>
         return event === REFRESH_EVENT ? refreshed : [];
     });
 
+/** Keys of the differing streets of the municipality, and once the last difference of one is decided */
+const TWO_DIFFERING = ['rue a', 'rue b'];
+const ONE_DIFFERING = ['rue b'];
+
 /** As kept by the parent of the panel, emptied after each test */
 const followedChanges = new Map<number, FollowedChanges>();
 
 const renderPanel = (
     osmDownloaded: ReplacedOsm[] | undefined,
     onCombinedChange = vi.fn(),
-    decisionVersion = 0
+    // `null` while they load
+    differingKeys: string[] | null = TWO_DIFFERING
 ) => (
     <CombinedStreets
         municipalityCode={MUNICIPALITY_CODE}
@@ -59,7 +64,7 @@ const renderPanel = (
         onSectionsChange={vi.fn()}
         ignoredVersion={0}
         osmDownloaded={osmDownloaded}
-        decisionVersion={decisionVersion}
+        differingKeys={differingKeys ?? undefined}
         followedChanges={followedChanges}
         onCombinedChange={onCombinedChange}
         deselectVersion={0}
@@ -132,40 +137,45 @@ describe('CombinedStreets after an OSM download', () => {
         expect(onCombinedChange).not.toHaveBeenCalled();
     });
 
-    test('combines the streets after a difference is ignored or reported', async () => {
+    test('combines the streets once a street has no difference left', async () => {
         answer({ ...SUMMARY, saved_perfect_matches: 2 });
         const onCombinedChange = vi.fn();
         const { rerender } = render(renderPanel(undefined, onCombinedChange));
         await screen.findByText(NONE_ADDED);
+        // Compared again after a decision leaving other differences to its street, or while loading
+        rerender(renderPanel(undefined, onCombinedChange, [...TWO_DIFFERING]));
+        rerender(renderPanel(undefined, onCombinedChange, null));
         expect(refreshCalls()).toEqual([]);
 
-        rerender(renderPanel(undefined, onCombinedChange, 1));
+        rerender(renderPanel(undefined, onCombinedChange, ONE_DIFFERING));
 
         await screen.findByText(TWO_ADDED);
         expect(onCombinedChange).toHaveBeenCalledTimes(1);
         expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
     });
 
-    test('combines once for a download and a decision made while the panel was removed', async () => {
+    test('combines once for a download, whatever the streets differing after it', async () => {
         answer({ ...SUMMARY, saved_perfect_matches: 2 });
         const downloaded = [{ municipalityCode: MUNICIPALITY_CODE, streets: 12, addresses: 3 }];
         const first = render(renderPanel(undefined));
         await screen.findByText(NONE_ADDED);
         first.unmount();
 
-        const second = render(renderPanel(downloaded, vi.fn(), 1));
+        const second = render(renderPanel(downloaded, vi.fn(), TWO_DIFFERING));
         await screen.findByText(TWO_ADDED);
         expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
         second.unmount();
 
-        render(renderPanel(downloaded, vi.fn(), 1));
+        // The streets compared after the download are those the combination had
+        render(renderPanel(downloaded, vi.fn(), ONE_DIFFERING));
         await screen.findByText(NONE_ADDED);
         expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
     });
 
-    test('does not combine for the decisions made before the municipality was selected', async () => {
+    test('does not combine for the streets differing when the municipality is selected', async () => {
         answer({ ...SUMMARY, saved_perfect_matches: 2 });
-        render(renderPanel(undefined, vi.fn(), 3));
+        const { rerender } = render(renderPanel(undefined, vi.fn(), null));
+        rerender(renderPanel(undefined, vi.fn(), ONE_DIFFERING));
 
         await screen.findByText(NONE_ADDED);
         expect(refreshCalls()).toEqual([]);
@@ -187,8 +197,8 @@ describe('CombinedStreets after an OSM download', () => {
         const { rerender } = render(renderPanel(undefined));
         await screen.findByText(NONE_ADDED);
 
-        for (const decisionVersion of [1, 2, 3]) {
-            rerender(renderPanel(undefined, vi.fn(), decisionVersion));
+        for (const differingKeys of [ONE_DIFFERING, [], TWO_DIFFERING]) {
+            rerender(renderPanel(undefined, vi.fn(), differingKeys));
         }
         await waitFor(() => expect(refreshCalls()).toHaveLength(1));
         endRefresh[0]();
@@ -221,7 +231,7 @@ describe('CombinedStreets after an OSM download', () => {
 
         fireEvent.click(screen.getByText('Revalider les rues'));
         await screen.findByText('Démarrage…');
-        rerender(renderPanel(undefined, vi.fn(), 1));
+        rerender(renderPanel(undefined, vi.fn(), ONE_DIFFERING));
         await waitFor(() => expect(refreshCalls()).toHaveLength(1));
         endRefresh();
 

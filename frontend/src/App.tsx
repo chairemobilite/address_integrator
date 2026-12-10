@@ -131,15 +131,11 @@ const App = (): JSX.Element => {
     // Incremented after the difference of a street with the other source is ignored or no longer ignored
     const [ignoredVersion, setIgnoredVersion] = React.useState(0);
     const incrementIgnoredVersion = React.useCallback(() => setIgnoredVersion((v) => v + 1), []);
-    // Incremented after a RQRR / OSM difference is ignored or reported, or no longer: the streets it kept
-    // from being combined are then combined (see `CombinedStreets`), which loads the comparisons again
-    const [decisionVersion, setDecisionVersion] = React.useState(0);
-    // OSM download and decisions after which the streets of each municipality were combined again
+    // OSM download and differing streets after which the streets of each municipality were combined again
     const [followedChanges] = React.useState(() => new Map<number, FollowedChanges>());
-    const recordDecision = React.useCallback(() => {
-        setDecisionVersion((v) => v + 1);
-        incrementIgnoredVersion();
-    }, [incrementIgnoredVersion]);
+    // After a RQRR / OSM difference is ignored or reported, or no longer: the streets are compared again, and
+    // those of a municipality combined again when a street has no difference left (see `CombinedStreets`)
+    const recordDecision = incrementIgnoredVersion;
     // Incremented after the difference of the selected street is ignored or reported in its menu, after which
     // the next street to correct can be selected (see `NextStreetToCorrect`)
     const [decidedVersion, setDecidedVersion] = React.useState(0);
@@ -169,6 +165,8 @@ const App = (): JSX.Element => {
     const [namedPrAddresses, setNamedPrAddresses] = React.useState<FeatureCollection>();
     // Streets to correct of the selected municipalities, found by the map, undefined while they are compared
     const [streetsToCorrect, setStreetsToCorrect] = React.useState<StreetDifference[]>();
+    // Keys of the street names differing between RQRR and OSM, by municipality code, found by the map
+    const [differingKeys, setDifferingKeys] = React.useState<Record<number, string[]>>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     // Point the map is centered on, keeping its zoom: the next address to validate
     const [focusPoint, setFocusPoint] = React.useState<[number, number]>();
@@ -663,6 +661,7 @@ const App = (): JSX.Element => {
                         }}
                         onAddressesLoaded={setViewAddresses}
                         onStreetsToCorrectLoaded={setStreetsToCorrect}
+                        onDifferingKeysLoaded={setDifferingKeys}
                         onError={setError}
                     />
                 </main>
@@ -708,7 +707,7 @@ const App = (): JSX.Element => {
                                 onSectionsChange={setSplitSections}
                                 ignoredVersion={ignoredVersion}
                                 osmDownloaded={osmDownloaded}
-                                decisionVersion={decisionVersion}
+                                differingKeys={differingKeys?.[m.code_int]}
                                 followedChanges={followedChanges}
                                 onCombinedChange={incrementIgnoredVersion}
                                 deselectVersion={deselectVersion}

@@ -169,6 +169,9 @@ type Props = {
     onAddressesLoaded: (addresses: FeatureCollection | undefined) => void;
     /** Called with the streets to correct of the selected municipalities, undefined while they are compared */
     onStreetsToCorrectLoaded: (streets: StreetDifference[] | undefined) => void;
+    /** Called with the keys of the street names differing between RQRR and OSM, by municipality code, each time
+     * they are compared, undefined while those of newly selected municipalities load */
+    onDifferingKeysLoaded: (keys: Record<number, string[]> | undefined) => void;
     onError: (message: string) => void;
 };
 
@@ -208,6 +211,7 @@ const MunicipalityMap: React.FC<Props> = ({
     onAddressMoved,
     onAddressesLoaded,
     onStreetsToCorrectLoaded,
+    onDifferingKeysLoaded,
     onError,
 }) => {
     const { i18n } = useTranslation();
@@ -259,7 +263,10 @@ const MunicipalityMap: React.FC<Props> = ({
     // Both versions only increase, so their sum changes with each of them
     const comparisonVersion = osmStreetsVersion + ignoredVersion;
     const mismatches = useOsmMismatches(municipalityCodes, comparisonVersion, onError);
-    React.useEffect(() => onStreetsToCorrectLoaded(mismatches?.toCorrect), [mismatches]);
+    React.useEffect(() => {
+        onStreetsToCorrectLoaded(mismatches?.toCorrect);
+        onDifferingKeysLoaded(mismatches?.differingKeys);
+    }, [mismatches]);
 
     const selected: FeatureCollection = React.useMemo(
         () => ({
