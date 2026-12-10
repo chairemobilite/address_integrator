@@ -1,0 +1,138 @@
+import React from 'react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/dom';
+
+import OsmNameFix from '../components/OsmNameFix.js';
+import { request } from '../socket.js';
+
+// jsdom does not provide ElementInternals (Web Awesome form controls): plain elements instead
+vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
+    const { createElement } = await import('react');
+    type Props = { onClick?: () => void; disabled?: boolean; children?: React.ReactNode };
+    return {
+        default: ({ onClick, disabled, children }: Props) =>
+            createElement('button', { onClick, disabled }, children),
+    };
+});
+vi.mock('../socket.js', () => ({ request: vi.fn() }));
+
+const STREET_ID = 7;
+const LIST_BUTTON = 'Corriger le nom dans OSM…';
+const SPELLING_FIX = {
+    id: STREET_ID,
+    way_id: 70,
+    name: 'Rue du Pont Viau',
+    official_name: null,
+    fixed_name: 'Rue du Pont-Viau',
+    fixed_official_name: null,
+    is_spelling_only: true,
+};
+const DISCRIMINATOR_FIX = {
+    id: 8,
+    way_id: 80,
+    name: 'Rue A',
+    official_name: null,
+    fixed_name: null,
+    fixed_official_name: 'Rue A (Nord)',
+    is_spelling_only: true,
+};
+const OTHER_NAME_FIX = {
+    id: 9,
+    way_id: 90,
+    name: 'Boulevard Pie-IX',
+    official_name: null,
+    fixed_name: 'Route 125',
+    fixed_official_name: null,
+    is_spelling_only: false,
+};
+const FIXES = [SPELLING_FIX, DISCRIMINATOR_FIX, OTHER_NAME_FIX];
+const CHANGESET_ID = 4500;
+
+/** Answer the list of corrections with `listed`, and the save with the changeset id */
+const mockRequests = (listed: unknown) =>
+    vi
+        .mocked(request)
+        .mockImplementation((event: string) =>
+            Promise.resolve(event === 'osm.nameFixes' ? listed : CHANGESET_ID)
+        );
+
+describe('OsmNameFix', () => {
+    afterEach(() => {
+        cleanup();
+        vi.mocked(request).mockReset();
+    });
+
+    test('lists the corrections, checked when they only correct the spelling', async () => {
+        mockRequests({ fixes: FIXES, authorization_url: null });
+        render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
+        expect(request).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        const checkboxes = await screen.findAllByRole<HTMLInputElement>('checkbox');
+        expect(request).toHaveBeenCalledWith('osm.nameFixes', STREET_ID);
+        expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, true, false]);
+        expect(checkboxes.map((checkbox) => checkbox.parentElement?.textContent)).toEqual([
+            ' way/70: name « Rue du Pont Viau » → « Rue du Pont-Viau »',
+            ' way/80: official_name «  » → « Rue A (Nord) »',
+            ' way/90: name « Boulevard Pie-IX » → « Route 125 » autre nom, pas une simple faute: à cocher seulement si le nom OSM est une erreur',
+        ]);
+    });
+
+    test('saves the checked corrections in one request', async () => {
+        mockRequests({ fixes: FIXES, authorization_url: null });
+        const onFixed = vi.fn();
+        render(<OsmNameFix id={STREET_ID} onFixed={onFixed} onError={vi.fn()} />);
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        const checkboxes = await screen.findAllByRole('checkbox');
+        // The first one is unchecked, the last one checked
+        fireEvent.click(checkboxes[0]);
+        fireEvent.click(checkboxes[2]);
+        fireEvent.click(screen.getByText('Envoyer 2 corrections à OSM'));
+        await screen.findByText(/changeset 4500/);
+        expect(request).toHaveBeenLastCalledWith('osm.saveNameFixes', {
+            id: STREET_ID,
+            streetIds: [DISCRIMINATOR_FIX.id, OTHER_NAME_FIX.id],
+        });
+        expect(onFixed).toHaveBeenCalledTimes(1);
+        expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    });
+
+    test('nothing can be saved without a checked correction', async () => {
+        mockRequests({ fixes: [OTHER_NAME_FIX], authorization_url: null });
+        render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        const save = await screen.findByText<HTMLButtonElement>('Envoyer 0 correction à OSM');
+        expect(save.disabled).toBe(true);
+    });
+
+    test('gives the authorization link instead of saving until the edits are authorized', async () => {
+        const authorizationUrl = 'https://osm.test/oauth2/authorize?state=a';
+        mockRequests({ fixes: FIXES, authorization_url: authorizationUrl });
+        render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        const link = await screen.findByText<HTMLAnchorElement>(
+            'Autoriser les modifications dans OSM'
+        );
+        expect(link.href).toBe(authorizationUrl);
+        expect(screen.queryByText(/Envoyer/)).toBeNull();
+    });
+
+    test('reports the error of a refused save and keeps the list', async () => {
+        vi.mocked(request).mockImplementation((event: string) =>
+            event === 'osm.nameFixes'
+                ? Promise.resolve({ fixes: [SPELLING_FIX], authorization_url: null })
+                : Promise.reject(new Error('OSM API: failed to upload the ways (409 Conflict)'))
+        );
+        const [onFixed, onError] = [vi.fn(), vi.fn()];
+        render(<OsmNameFix id={STREET_ID} onFixed={onFixed} onError={onError} />);
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        fireEvent.click(await screen.findByText('Envoyer 1 correction à OSM'));
+        await waitFor(() =>
+            expect(onError).toHaveBeenCalledWith(
+                'OSM API: failed to upload the ways (409 Conflict)'
+            )
+        );
+        expect(onFixed).not.toHaveBeenCalled();
+        expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    });
+});

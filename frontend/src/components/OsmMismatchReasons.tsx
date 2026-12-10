@@ -4,6 +4,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import i18n from '../i18n.js';
 import { request } from '../socket.js';
+import OsmNameFix from './OsmNameFix.js';
 import ParsedStreetsTable, { type ParsedStreet } from './ParsedStreetsTable.js';
 import StreetDifferenceActions, { type DecisionChange } from './StreetDifferenceActions.js';
 
@@ -139,7 +140,8 @@ type Props = {
     isGrouped: boolean;
     /** Changes after each OSM streets download, to compare again */
     osmStreetsVersion: unknown;
-    /** Called after the difference of the street is ignored or reported (`saved`), or no longer */
+    /** Called after the difference of the street is ignored or reported, or its name corrected in OSM (`saved`),
+     * or no longer */
     onIgnoredChange: (change: DecisionChange) => void;
     onError: (message: string) => void;
 };
@@ -151,7 +153,8 @@ type Props = {
  * @param props.groupIds Ids of the streets selected with the selected one
  * @param props.isGrouped Whether the selected streets are a group
  * @param props.osmStreetsVersion Changes after each OSM streets download
- * @param props.onIgnoredChange Called after the difference of the street is ignored or reported, or no longer
+ * @param props.onIgnoredChange Called after the difference of the street is ignored or reported, or its name
+ * corrected in OSM, or no longer
  * @param props.onError Called with the server error message
  */
 const OsmMismatchReasons = ({
@@ -243,6 +246,21 @@ const OsmMismatchReasons = ({
                     </React.Fragment>
                 );
             })}
+            {source === 'osm' &&
+                reasons.some(
+                    (reason) =>
+                        reason.kind === 'different_name' ||
+                        reason.kind === 'osm_missing_discriminator'
+                ) && (
+                    <OsmNameFix
+                        id={id}
+                        onFixed={() => {
+                            setIgnoredVersion((version) => version + 1);
+                            onIgnoredChange('saved');
+                        }}
+                        onError={onError}
+                    />
+                )}
             {ignoreDifference}
         </>
     );

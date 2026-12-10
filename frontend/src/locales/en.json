@@ -410,6 +410,17 @@
         "osm_missing_discriminator": "Put “{{name}}” in the official_name tag in OSM to correct it.",
         "copyOfficialName": "Copy official_name"
     },
+    "osmNameFix": {
+        "list": "Fix the name in OSM…",
+        "none": "No OSM way to fix by its name.",
+        "anotherName": "another name, not a simple mistake: check it only if the OSM name is an error",
+        "authorize": "Authorize the edits in OSM",
+        "authorizeThenList": "(new tab), then open this list again.",
+        "save_one": "Send {{count}} fix to OSM",
+        "save_other": "Send {{count}} fixes to OSM",
+        "cancel": "Cancel",
+        "saved": "Fixes saved in OSM (changeset {{changesetId}})."
+    },
     "nextStreetToCorrect": {
         "next": "Next street to correct",
         "title": "From south to north: RQRR road segments and OSM streets differing from the other source, then streets not combined or combined with an error",

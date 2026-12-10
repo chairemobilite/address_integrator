@@ -410,6 +410,17 @@
         "osm_missing_discriminator": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
         "copyOfficialName": "Copier official_name"
     },
+    "osmNameFix": {
+        "list": "Corriger le nom dans OSM…",
+        "none": "Aucune voie OSM à corriger par son nom.",
+        "anotherName": "autre nom, pas une simple faute: à cocher seulement si le nom OSM est une erreur",
+        "authorize": "Autoriser les modifications dans OSM",
+        "authorizeThenList": "(nouvel onglet), puis rouvrir cette liste.",
+        "save_one": "Envoyer {{count}} correction à OSM",
+        "save_other": "Envoyer {{count}} corrections à OSM",
+        "cancel": "Annuler",
+        "saved": "Corrections enregistrées dans OSM (changeset {{changesetId}})."
+    },
     "nextStreetToCorrect": {
         "next": "Prochaine rue à corriger",
         "title": "Du sud au nord: tronçons RQRR et voies OSM qui diffèrent de l’autre source, puis rues non combinées ou combinées avec une erreur",

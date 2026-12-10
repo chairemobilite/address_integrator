@@ -43,6 +43,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Address decisions (ignore, postpone, report)                                | `rust/backend/src/db/combined/address_decisions.rs`, `decision_versions.rs`, UI `AddressDecisionMenu.tsx` |
 | Report of a municipality (counts and lists of its streets and addresses)    | `rust/backend/src/db/combined/municipality_report/`, UI `MunicipalityReport.tsx`, `reportMarkdown.ts`     |
 | Ignored addresses, source fingerprints to validate them again               | `rust/backend/src/db/combined/matched_addresses/ignored.rs`                                               |
+| OSM edits from the UI (changeset, OAuth, street name fixes)                 | `rust/backend/src/db/openstreetmap/name_fixes.rs`, `osm_changeset.rs`, `osm_authorization.rs`             |
 | Socket.IO request from the UI                                               | `frontend/src/socket.ts` (`request`, ack `{status, result}`)                                              |
 | Source row text (civic, units, postal codes)                                | `frontend/src/components/sourceRowSummary.ts`                                                             |
 | Base maps, glyphs                                                           | `frontend/src/config/baseMapLayers.ts`                                                                    |
