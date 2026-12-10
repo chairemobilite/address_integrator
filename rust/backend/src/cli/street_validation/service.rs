@@ -1,11 +1,12 @@
 //! Street validation actions without terminal I/O, shared by the CLI and the web interface.
 //! Each action runs in one transaction.
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use shared::types::combined_street_validations::CombinedStreetValidation;
 use shared::types::parsed_street::ParsedStreet;
 use shared::types::{CombinedStreet, CombinedStreetValidationType};
 use sqlx::PgConnection;
+use std::collections::HashSet;
 
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{find_parsed_street, get_sources_for_normalized};
@@ -184,12 +185,13 @@ impl ValidationData<'_> {
     /// `sections`: (discriminator, `identifiant_unique_reseau_routier` of the RQRR road segments,
     /// normalized Odonymie Québec name of the section). The discriminator is also to propose to Odonymie
     /// Québec when its name differs from the section name (spelling, added words or no discriminator).
-    /// Returns the combined street ids
+    /// Returns the combined street ids, an error when the sections are refused (see `check_sections`)
     pub async fn split(
         &self,
         normalized: &str,
         sections: &[(String, Vec<String>, Option<String>)],
     ) -> Result<Vec<i32>> {
+        check_sections(sections)?;
         let base_name = &self
             .all_parsed_streets_by_data_source
             .get("RQRR")
@@ -346,6 +348,36 @@ impl ValidationData<'_> {
     }
 }
 
+/// Refuse the sections of a split street that would be saved wrong: no section, a section without
+/// discriminator (its street would be named `Name ()`) or without road segment, two sections with the same
+/// discriminator (the second one would replace the road segments of the first one), a road segment in two
+/// sections
+/// * `sections` - As given to `ValidationData::split`
+fn check_sections(sections: &[(String, Vec<String>, Option<String>)]) -> Result<()> {
+    ensure!(!sections.is_empty(), "No section to split the street in");
+    let mut discriminators = HashSet::new();
+    let mut all_segment_ids = HashSet::new();
+    for (discriminator, segment_ids, _) in sections {
+        let discriminator = discriminator.trim();
+        ensure!(!discriminator.is_empty(), "Section without discriminator");
+        ensure!(
+            discriminators.insert(discriminator.to_lowercase()),
+            "Discriminator of several sections: {discriminator}"
+        );
+        ensure!(
+            !segment_ids.is_empty(),
+            "Section without road segment: {discriminator}"
+        );
+        for segment_id in segment_ids {
+            ensure!(
+                all_segment_ids.insert(segment_id),
+                "Road segment in several sections: {segment_id}"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,6 +499,60 @@ mod tests {
             );
             assert_eq!(validation.combined_street_id, Some(7));
             assert_eq!(validation.old_normalized.as_deref(), Some(NORMALIZED));
+        }
+    }
+
+    #[test]
+    fn test_check_sections() {
+        let section = |discriminator: &str, segment_ids: &[&str]| {
+            (
+                discriminator.to_string(),
+                segment_ids.iter().map(|id| id.to_string()).collect(),
+                None,
+            )
+        };
+        // (description, sections, expected error, none when accepted)
+        let cases = [
+            (
+                "two sections",
+                vec![section("Fatima", &["a", "b"]), section("Bassin", &["c"])],
+                None,
+            ),
+            (
+                "no section",
+                vec![],
+                Some("No section to split the street in"),
+            ),
+            (
+                "blank discriminator",
+                vec![section("Fatima", &["a"]), section(" ", &["b"])],
+                Some("Section without discriminator"),
+            ),
+            (
+                "same discriminator, whatever the case and the spaces around",
+                vec![section("Fatima", &["a"]), section(" fatima ", &["b"])],
+                Some("Discriminator of several sections: fatima"),
+            ),
+            (
+                "section without road segment",
+                vec![section("Fatima", &["a"]), section("Bassin", &[])],
+                Some("Section without road segment: Bassin"),
+            ),
+            (
+                "road segment in two sections",
+                vec![section("Fatima", &["a", "b"]), section("Bassin", &["b"])],
+                Some("Road segment in several sections: b"),
+            ),
+        ];
+        for (description, sections, expected) in cases {
+            assert_eq!(
+                check_sections(&sections)
+                    .err()
+                    .map(|error| error.to_string())
+                    .as_deref(),
+                expected,
+                "{description}"
+            );
         }
     }
 }
