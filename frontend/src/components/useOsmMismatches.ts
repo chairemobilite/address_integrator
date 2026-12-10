@@ -17,7 +17,8 @@ export type OsmMismatches = {
 
 /**
  * RQRR road segments and OSM streets of the municipalities differing from the other source (see
- * `get_osm_mismatches`), and those of a combined street, undefined while loading or without municipality
+ * `get_osm_mismatches`), and those of a combined street, undefined without municipality or while those of
+ * newly selected municipalities load
  * @param municipalityCodes Codes of the selected municipalities
  * @param version Changed after each OSM streets download, to compare them again
  * @param onError Called with the error message when the request fails
@@ -32,8 +33,10 @@ export const useOsmMismatches = (
     // Stable dependency: the array itself is new at each render of the parent
     const codesKey = municipalityCodes.join(',');
 
+    // Those of other municipalities are dropped at once; after a download or a decision, those of the same
+    // ones are kept until compared again: the map and the next street to correct go on meanwhile
+    React.useEffect(() => setMismatches(undefined), [codesKey]);
     React.useEffect(() => {
-        setMismatches(undefined);
         if (municipalityCodes.length === 0) {
             return;
         }
