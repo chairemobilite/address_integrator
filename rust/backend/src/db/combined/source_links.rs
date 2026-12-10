@@ -75,17 +75,21 @@ impl LinkSource {
     /// `$1` with the street names `$6`
     fn features_sql(self) -> String {
         match self {
-            // The units are joined on the unnested ids of the street names: with the property registry of another
-            // server (postgres_fdw), an equality is sent to the remote server, while `= ANY(id_provincs)` reads all
-            // its units
+            // The units of the municipality are read in one query: with the property registry of another server
+            // (postgres_fdw), the municipality is sent to the remote server, while a join on the unnested ids of
+            // the street names asks the remote server for each unit. The units of a street name are in its
+            // municipality.
             LinkSource::Pr => format!(
-                "SELECT DISTINCT p.id_provinc AS source_id, v.street_name, \
+                "WITH units AS MATERIALIZED ( \
+                     SELECT id_provinc, geog FROM {} WHERE code_int = $1 AND geog IS NOT NULL \
+                 ) \
+                 SELECT DISTINCT p.id_provinc AS source_id, v.street_name, \
                  ST_Transform(p.geog::geometry, 32198) AS geom \
                  FROM {} v CROSS JOIN LATERAL unnest(v.id_provincs) AS u(id_provinc) \
-                 JOIN {} p ON p.id_provinc = u.id_provinc \
-                 WHERE v.municipality_code = $1 AND v.street_name = ANY($6) AND p.geog IS NOT NULL",
-                get_full_pr_street_names_view(),
-                get_full_property_registry_table()
+                 JOIN units p ON p.id_provinc = u.id_provinc \
+                 WHERE v.municipality_code = $1 AND v.street_name = ANY($6)",
+                get_full_property_registry_table(),
+                get_full_pr_street_names_view()
             ),
             LinkSource::Osm => format!(
                 "SELECT id::text AS source_id, street AS street_name, \
@@ -226,6 +230,8 @@ async fn compute_links(
             .iter()
             .map(|row| row.get(0))
             .collect();
+        // Streets in sections with names in the source, each with these names
+        let mut streets: Vec<(&[Section], Vec<&String>)> = Vec::new();
         for (key, sections) in &sections {
             // The property registry names follow the street validation matches
             let names: Vec<&String> = match source {
@@ -235,40 +241,55 @@ async fn compute_links(
                     .filter(|name| street_key(name, municipality_code) == *key)
                     .collect(),
             };
-            if names.is_empty() {
-                continue;
+            if !names.is_empty() {
+                streets.push((sections, names));
             }
-            for address in address_distances(source, municipality_code, sections, &names).await? {
-                match auto_link(&address.distances) {
-                    Some((id, distance)) if save => save_auto_link(&address, id, distance).await?,
-                    Some(_) => {}
-                    None => doubtful.push(address),
-                }
+        }
+        for address in address_distances(source, municipality_code, &streets).await? {
+            match auto_link(&address.distances) {
+                Some((id, distance)) if save => save_auto_link(&address, id, distance).await?,
+                Some(_) => {}
+                None => doubtful.push(address),
             }
         }
     }
     Ok(doubtful)
 }
 
-/// Distances of the addresses or streets of `source` with the street names `source_names` to each section
+/// Distances of the addresses or streets of `source` to each section of their street, for all the streets in
+/// one query: the units of the property registry are then read once, not once per street
+/// * `streets` - Sections of each street, with the names of the street in the source
 async fn address_distances(
     source: LinkSource,
     municipality_code: i32,
-    sections: &[Section],
-    source_names: &[&String],
+    streets: &[(&[Section], Vec<&String>)],
 ) -> Result<Vec<DoubtfulLink>> {
+    if streets.is_empty() {
+        return Ok(Vec::new());
+    }
     let (mut named_ids, mut names, mut segment_section_ids, mut segment_ids) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for section in sections {
-        match &section.segment_ids {
-            Some(ids) => {
-                segment_section_ids.extend(std::iter::repeat_n(section.id, ids.len()));
-                segment_ids.extend(ids.iter().cloned());
+    // Street of each section and of each source name, as its index in `streets`
+    let (mut section_ids, mut section_streets) = (Vec::new(), Vec::new());
+    let (mut source_names, mut source_name_streets) = (Vec::new(), Vec::new());
+    for (street, (sections, street_source_names)) in (0_i32..).zip(streets) {
+        for section in *sections {
+            section_ids.push(section.id);
+            section_streets.push(street);
+            match &section.segment_ids {
+                Some(ids) => {
+                    segment_section_ids.extend(std::iter::repeat_n(section.id, ids.len()));
+                    segment_ids.extend(ids.iter().cloned());
+                }
+                None => {
+                    named_ids.push(section.id);
+                    names.push(section.rqrr_name.clone());
+                }
             }
-            None => {
-                named_ids.push(section.id);
-                names.push(section.rqrr_name.clone());
-            }
+        }
+        for name in street_source_names {
+            source_names.push(*name);
+            source_name_streets.push(street);
         }
     }
     // Distances in Québec Lambert (EPSG:32198), in meters
@@ -283,13 +304,17 @@ async fn address_distances(
             SELECT s.id, r.geog FROM unnest($4::int[], $5::text[]) AS s(id, segment_id)
             JOIN {rqrr} r ON r.identifiant_unique_reseau_routier = s.segment_id
         ), sections AS (
-            SELECT id, ST_Collect(ST_Transform(geog::geometry, 32198)) AS geom FROM segments GROUP BY id
-        ), features AS ({features})
+            SELECT g.id, ST_Collect(ST_Transform(g.geog::geometry, 32198)) AS geom, t.street
+            FROM segments g JOIN unnest($7::int[], $8::int[]) AS t(id, street) ON t.id = g.id
+            GROUP BY g.id, t.street
+        ), features AS MATERIALIZED ({features})
         SELECT f.source_id, f.street_name,
             array_agg(s.id ORDER BY ST_Distance(f.geom, s.geom)) AS ids,
             array_agg(ST_Distance(f.geom, s.geom) ORDER BY ST_Distance(f.geom, s.geom)) AS distances
-        FROM features f CROSS JOIN sections s
-        GROUP BY f.source_id, f.street_name
+        FROM features f
+        JOIN unnest($6::text[], $9::int[]) AS n(name, street) ON n.name = f.street_name
+        JOIN sections s ON s.street = n.street
+        GROUP BY f.source_id, f.street_name, n.street
         "#,
         rqrr = get_full_rqrr_table(),
         ended = is_ended_sql("r.date_fin"),
@@ -301,7 +326,10 @@ async fn address_distances(
         .bind(&names)
         .bind(&segment_section_ids)
         .bind(&segment_ids)
-        .bind(source_names)
+        .bind(&source_names)
+        .bind(&section_ids)
+        .bind(&section_streets)
+        .bind(&source_name_streets)
         .fetch_all(&get_shared_pool().await)
         .await?;
     Ok(rows
