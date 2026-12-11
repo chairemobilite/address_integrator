@@ -4,6 +4,7 @@
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::{PgPool, Row};
+use std::collections::HashMap;
 
 use crate::db::combined::connection::{
     get_full_combined_street_source_links_table, get_full_combined_streets_table,
@@ -125,114 +126,139 @@ pub struct KeyAddressCounts {
     pub dgeq_all_sections: bool,
 }
 
-/// Number of addresses of a source street names view with the key (see `street_key`)
-async fn count_by_key(pool: &PgPool, view: String, code: i32, key: &str) -> Result<i64> {
+/// Number of addresses of each street key (see `street_key`) of a source street names view
+async fn count_by_key(pool: &PgPool, view: String, code: i32) -> Result<HashMap<String, i64>> {
     let rows = sqlx::query(&format!(
         "SELECT street_name, address_count::bigint FROM {view} WHERE municipality_code = $1"
     ))
     .bind(code)
     .fetch_all(pool)
     .await?;
-    Ok(rows
-        .iter()
-        .filter(|row| street_key(&row.get::<String, _>(0), code) == key)
-        .map(|row| row.get::<i64, _>(1))
-        .sum())
+    let mut counts = HashMap::new();
+    for row in rows {
+        *counts
+            .entry(street_key(&row.get::<String, _>(0), code))
+            .or_default() += row.get::<i64, _>(1);
+    }
+    Ok(counts)
 }
 
-/// Address counts of the street with the key (see `street_key`) in the municipality, e.g. to tell an
-/// old name of a street in DGEQ only (no address) from a street to investigate. The property registry
-/// names follow the street validation matches (see `get_pr_names_by_key`), and each unit counts once:
-/// for a street in sections, only the units linked to this section (see `source_links`), the doubtful
-/// units counting for none. DGEQ has no discriminator: a section counts all the addresses of its name
-/// (`dgeq_all_sections`). A street not in the property registry or DGEQ (`with_pr`, `with_dgeq`) has no
-/// address there, e.g. an Odonymie Québec name with a former discriminator, or without the
-/// discriminator of the RQRR sections having its addresses.
+/// Street names of a municipality in the sources with addresses, read once to count the addresses of
+/// several of its streets (see `count`)
+pub struct AddressCountSources {
+    municipality_code: i32,
+    /// Number of RQA addresses by street key
+    rqa: HashMap<String, i64>,
+    /// Number of DGEQ addresses by street key
+    dgeq: HashMap<String, i64>,
+    /// See `get_pr_names_by_key`
+    pr_names_by_key: HashMap<String, Vec<String>>,
+}
+
+impl AddressCountSources {
+    pub async fn load(municipality_code: i32) -> Result<Self> {
+        let pool = get_shared_pool().await;
+        Ok(Self {
+            municipality_code,
+            rqa: count_by_key(&pool, get_full_rqa_street_names_view(), municipality_code).await?,
+            dgeq: count_by_key(&pool, get_full_dgeq_street_names_view(), municipality_code).await?,
+            pr_names_by_key: get_pr_names_by_key(municipality_code).await?,
+        })
+    }
+
+    /// Address counts of the street with the key (see `street_key`) in the municipality, e.g. to tell an
+    /// old name of a street in DGEQ only (no address) from a street to investigate. The property registry
+    /// names follow the street validation matches (see `get_pr_names_by_key`), and each unit counts once:
+    /// for a street in sections, only the units linked to this section (see `source_links`), the doubtful
+    /// units counting for none. DGEQ has no discriminator: a section counts all the addresses of its name
+    /// (`dgeq_all_sections`). A street not in the property registry or DGEQ (`with_pr`, `with_dgeq`) has no
+    /// address there, e.g. an Odonymie Québec name with a former discriminator, or without the
+    /// discriminator of the RQRR sections having its addresses.
+    pub async fn count(
+        &self,
+        key: &str,
+        with_pr: bool,
+        with_dgeq: bool,
+    ) -> Result<KeyAddressCounts> {
+        let municipality_code = self.municipality_code;
+        let base = key.split_once(" (").map(|(base, _)| base);
+        let pool = get_shared_pool().await;
+        let count_of =
+            |counts: &HashMap<String, i64>, key: &str| counts.get(key).copied().unwrap_or(0);
+        let rqa = count_of(&self.rqa, key);
+        let mut dgeq = 0;
+        if with_dgeq {
+            dgeq = count_of(&self.dgeq, key);
+        }
+        let dgeq_all_sections = dgeq == 0 && with_dgeq && base.is_some();
+        if let (true, Some(base)) = (dgeq_all_sections, base) {
+            dgeq = count_of(&self.dgeq, base);
+        }
+
+        let pr_names = self
+            .pr_names_by_key
+            .get(key)
+            .or_else(|| self.pr_names_by_key.get(base?))
+            .filter(|_| with_pr)
+            .cloned()
+            .unwrap_or_default();
+        let in_sections: bool = sqlx::query_scalar(&format!(
+            "SELECT count(*) > 1 FROM {} WHERE municipality_code = $1 \
+             AND (normalized = $2 OR starts_with(normalized, $2 || ' ('))",
+            get_full_combined_streets_table()
+        ))
+        .bind(municipality_code)
+        .bind(base.unwrap_or(key))
+        .fetch_one(&pool)
+        .await?;
+        let pr_query = format!(
+            r#"
+            SELECT
+                count(DISTINCT u.id_provinc) FILTER (WHERE civic.id_provinc IS NOT NULL),
+                count(DISTINCT u.id_provinc) FILTER (WHERE civic.id_provinc IS NULL)
+            FROM {names} v
+            CROSS JOIN LATERAL unnest(v.id_provincs) AS u(id_provinc)
+            LEFT JOIN LATERAL (
+                SELECT a.id_provinc FROM {addresses} a
+                WHERE a.id_provinc = u.id_provinc AND a.address_civic_number_start > 0 LIMIT 1
+            ) civic ON true
+            WHERE v.municipality_code = $1 AND v.street_name = ANY($2) AND (NOT $3 OR EXISTS (
+                SELECT 1 FROM {links} l JOIN {combined} c ON c.id = l.combined_street_id
+                WHERE l.source = 'pr' AND l.source_id = u.id_provinc AND l.source_street_name = v.street_name
+                    AND c.normalized = $4
+            ))
+            "#,
+            names = get_full_pr_street_names_view(),
+            addresses = get_full_pr_addresses_table(),
+            links = get_full_combined_street_source_links_table(),
+            combined = get_full_combined_streets_table(),
+        );
+        let pr = sqlx::query(&pr_query)
+            .bind(municipality_code)
+            .bind(&pr_names)
+            .bind(in_sections)
+            .bind(key)
+            .fetch_one(&pool)
+            .await?;
+        Ok(KeyAddressCounts {
+            rqa,
+            pr_civic: pr.get(0),
+            pr_no_civic: pr.get(1),
+            dgeq,
+            dgeq_all_sections,
+        })
+    }
+}
+
+/// Address counts of the street with the key in the municipality (see `AddressCountSources::count`)
 pub async fn get_address_counts_by_key(
     municipality_code: i32,
     key: &str,
     with_pr: bool,
     with_dgeq: bool,
 ) -> Result<KeyAddressCounts> {
-    let base = key.split_once(" (").map(|(base, _)| base);
-    let pool = get_shared_pool().await;
-    let rqa = count_by_key(
-        &pool,
-        get_full_rqa_street_names_view(),
-        municipality_code,
-        key,
-    )
-    .await?;
-    let mut dgeq = 0;
-    if with_dgeq {
-        dgeq = count_by_key(
-            &pool,
-            get_full_dgeq_street_names_view(),
-            municipality_code,
-            key,
-        )
-        .await?;
-    }
-    let dgeq_all_sections = dgeq == 0 && with_dgeq && base.is_some();
-    if let (true, Some(base)) = (dgeq_all_sections, base) {
-        dgeq = count_by_key(
-            &pool,
-            get_full_dgeq_street_names_view(),
-            municipality_code,
-            base,
-        )
-        .await?;
-    }
-
-    let mut pr_names_by_key = get_pr_names_by_key(municipality_code).await?;
-    let pr_names = pr_names_by_key
-        .remove(key)
-        .or_else(|| pr_names_by_key.remove(base?))
-        .filter(|_| with_pr)
-        .unwrap_or_default();
-    let in_sections: bool = sqlx::query_scalar(&format!(
-        "SELECT count(*) > 1 FROM {} WHERE municipality_code = $1 \
-         AND (normalized = $2 OR starts_with(normalized, $2 || ' ('))",
-        get_full_combined_streets_table()
-    ))
-    .bind(municipality_code)
-    .bind(base.unwrap_or(key))
-    .fetch_one(&pool)
-    .await?;
-    let pr_query = format!(
-        r#"
-        SELECT
-            count(DISTINCT u.id_provinc) FILTER (WHERE civic.id_provinc IS NOT NULL),
-            count(DISTINCT u.id_provinc) FILTER (WHERE civic.id_provinc IS NULL)
-        FROM {names} v
-        CROSS JOIN LATERAL unnest(v.id_provincs) AS u(id_provinc)
-        LEFT JOIN LATERAL (
-            SELECT a.id_provinc FROM {addresses} a
-            WHERE a.id_provinc = u.id_provinc AND a.address_civic_number_start > 0 LIMIT 1
-        ) civic ON true
-        WHERE v.municipality_code = $1 AND v.street_name = ANY($2) AND (NOT $3 OR EXISTS (
-            SELECT 1 FROM {links} l JOIN {combined} c ON c.id = l.combined_street_id
-            WHERE l.source = 'pr' AND l.source_id = u.id_provinc AND l.source_street_name = v.street_name
-                AND c.normalized = $4
-        ))
-        "#,
-        names = get_full_pr_street_names_view(),
-        addresses = get_full_pr_addresses_table(),
-        links = get_full_combined_street_source_links_table(),
-        combined = get_full_combined_streets_table(),
-    );
-    let pr = sqlx::query(&pr_query)
-        .bind(municipality_code)
-        .bind(&pr_names)
-        .bind(in_sections)
-        .bind(key)
-        .fetch_one(&pool)
-        .await?;
-    Ok(KeyAddressCounts {
-        rqa,
-        pr_civic: pr.get(0),
-        pr_no_civic: pr.get(1),
-        dgeq,
-        dgeq_all_sections,
-    })
+    AddressCountSources::load(municipality_code)
+        .await?
+        .count(key, with_pr, with_dgeq)
+        .await
 }

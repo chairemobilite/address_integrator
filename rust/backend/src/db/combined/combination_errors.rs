@@ -8,7 +8,7 @@ use serde::Serialize;
 use sqlx::Row;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::db::combined::address_counts::get_address_counts_by_key;
+use crate::db::combined::address_counts::AddressCountSources;
 use crate::db::combined::connection::{
     get_full_combined_street_source_links_table, get_full_combined_street_validations_table,
     get_full_combined_streets_table,
@@ -262,17 +262,21 @@ impl CombinedStreets {
             by_osm_id: HashMap::new(),
         };
         let mut by_id = HashMap::new();
+        // Read for the first ignored street only: most municipalities have none
+        let mut address_counts = None;
         for row in rows {
             let normalized: String = row.get("normalized");
             let is_ignored: bool = row.get("is_ignored");
             let has_addresses = is_ignored && {
-                let counts = get_address_counts_by_key(
-                    municipality_code,
-                    &normalized,
-                    row.get("is_in_pr"),
-                    row.get("is_in_dgeq"),
-                )
-                .await?;
+                let sources = match &address_counts {
+                    Some(sources) => sources,
+                    None => {
+                        address_counts.insert(AddressCountSources::load(municipality_code).await?)
+                    }
+                };
+                let counts = sources
+                    .count(&normalized, row.get("is_in_pr"), row.get("is_in_dgeq"))
+                    .await?;
                 counts.rqa + counts.pr_civic + counts.dgeq > 0
             };
             let status = CombinedStatus {
