@@ -12,7 +12,8 @@
 //!   `MIN_SPECIFIC_SIMILARITY` percent, without hyphens and determinants (e.g. `Chemin PATTON` for
 //!   `Chemin des Patton`). The determinants are removed from the start of the specific too: the parser
 //!   keeps the determinant joined by a hyphen in the specific (`la-gravel-point` in
-//!   `Chemin de LA-GRAVEL-POINT`).
+//!   `Chemin de LA-GRAVEL-POINT`). The same specific written in one word is similar with its determinant
+//!   (e.g. `Rue de LAPRAIRIE` for `Rue de La Prairie`).
 
 use anyhow::Result;
 use shared::config::SORTED_STREET_DETERMINANTS;
@@ -123,10 +124,19 @@ fn bare_specific(street: &ParsedStreet) -> Option<String> {
     Some(specific)
 }
 
-/// Specific similarity in percent of two streets (see `bare_specific`), 0 for another generic
+/// Specific without hyphens nor spaces, e.g. `laprairie` for `la prairie`
+fn joined_specific(street: &ParsedStreet) -> Option<String> {
+    Some(without_hyphens(street.specific_normalized.as_deref()?).replace(' ', ""))
+}
+
+/// Specific similarity in percent of two streets (see `bare_specific`), 0 for another generic, 100 for the
+/// same specific written in one word (see `joined_specific`): its determinant is then not removed
 fn similarity(pr: &ParsedStreet, other: &ParsedStreet) -> i16 {
     if pr.generic_normalized != other.generic_normalized {
         return 0;
+    }
+    if joined_specific(pr).is_some() && joined_specific(pr) == joined_specific(other) {
+        return 100;
     }
     let bare = |street: &ParsedStreet| ParsedStreet {
         specific_normalized: bare_specific(street),
@@ -322,7 +332,13 @@ mod tests {
     #[test]
     fn test_similar_nearby() {
         // (description, property registry name, nearby names, expected match)
-        let cases: [(&str, &str, &[&str], Option<&str>); 5] = [
+        let cases: [(&str, &str, &[&str], Option<&str>); 6] = [
+            (
+                "specific in one word",
+                "Rue de LAPRAIRIE",
+                &["Rue de La Prairie", "Rue des Prairies"],
+                Some("rue de la prairie"),
+            ),
             (
                 "determinant missing",
                 "Chemin PATTON",
