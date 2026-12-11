@@ -25,6 +25,7 @@ use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use crate::db::property_registry::connection::get_full_property_registry_table;
+use crate::db::property_registry::nearby_streets::forget_nearby_streets;
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
 /// Decision on a source address (`action` enum of the decisions table)
@@ -383,6 +384,10 @@ pub async fn move_pr_address(
         saved.rows_affected() == 1,
         "Property registry unit not found"
     );
+    if reference {
+        // The point of the unit changed: the streets near it are to search again
+        forget_nearby_streets();
+    }
     Ok(())
 }
 

@@ -27,6 +27,7 @@ use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
 };
+use crate::db::property_registry::nearby_streets::forget_nearby_streets;
 use crate::db::quebec_toponyms::queries::get_former_municipalities;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::selected_street_names;
@@ -384,6 +385,9 @@ pub fn register(socket: &SocketRef) {
 async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Result<StartSummary> {
     let _municipality = lock_municipality(code).await;
     progress("loading");
+    // Unlike `refresh`, the streets near the property registry units are searched again: units moved in a
+    // property registry of another server are not seen otherwise
+    forget_nearby_streets();
     let mut session = ValidationSession::load(code).await?;
     progress("saving_perfect_matches");
     let saved_perfect_matches = session.save_perfect_matches().await?;
