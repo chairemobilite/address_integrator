@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-import { screen } from '@testing-library/dom';
+import { screen, within } from '@testing-library/dom';
 
 import CombinedStreets, { type FollowedChanges } from '../components/CombinedStreets.js';
 import type { ReplacedOsm } from '../components/OsmDownloadControl.js';
@@ -64,7 +64,9 @@ const renderPanel = (
     osmDownloaded: ReplacedOsm[] | undefined,
     onCombinedChange = vi.fn(),
     // `null` while they load
-    differingKeys: string[] | null = TWO_DIFFERING
+    differingKeys: string[] | null = TWO_DIFFERING,
+    // Street selected on the map and element of the left panel for its details
+    selected: { key?: string; detailsElement: HTMLElement | null } = { detailsElement: null }
 ) => (
     <CombinedStreets
         municipalityCode={MUNICIPALITY_CODE}
@@ -79,7 +81,8 @@ const renderPanel = (
         followedChanges={followedChanges}
         onCombinedChange={onCombinedChange}
         deselectVersion={0}
-        detailsElement={null}
+        selectedKey={selected.key}
+        detailsElement={selected.detailsElement}
         onError={vi.fn()}
     />
 );
@@ -280,6 +283,34 @@ describe('CombinedStreets after an OSM download', () => {
                 action: 'keep',
             })
         );
+    });
+
+    test('confirms in the left panel the street to confirm selected on the map', async () => {
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, queue: [TO_CONFIRM], saved_perfect_matches: 0 };
+            }
+            if (event === 'streetValidation.street') {
+                return { candidates: [] };
+            }
+            return event === 'streetValidation.action' ? SUMMARY : [];
+        });
+        const detailsElement = document.body.appendChild(document.createElement('div'));
+        const selected = { key: TO_CONFIRM.normalized, detailsElement };
+        render(renderPanel(undefined, vi.fn(), TWO_DIFFERING, selected));
+
+        const details = within(detailsElement);
+        expect(await details.findByRole('heading', { name: TO_CONFIRM.name })).toBeDefined();
+        fireEvent.click(details.getByRole('button', { name: 'Confirmer' }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: TO_CONFIRM.normalized,
+                action: 'keep',
+            })
+        );
+        detailsElement.remove();
     });
 
     test.each([

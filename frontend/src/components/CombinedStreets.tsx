@@ -9,7 +9,11 @@ import type { FeatureCollection } from 'geojson';
 import SplitStreet from './SplitStreet.js';
 import StreetCandidates, { type CandidateLink, type StreetCandidate } from './StreetCandidates.js';
 import StreetLanguageSelect from './StreetLanguageSelect.js';
-import StreetList, { type KeyAddressCounts, type ListedStreet } from './StreetList.js';
+import StreetList, {
+    type KeyAddressCounts,
+    type ListedStreet,
+    type StreetAction,
+} from './StreetList.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import QoReportDialog, { type QoMissingDiscriminator } from './QoReportDialog.js';
 import type { ReplacedOsm } from './OsmDownloadControl.js';
@@ -66,6 +70,9 @@ type CombinedStreetsProps = {
     onCombinedChange: () => void;
     /** Incremented when the street is deselected on the map, which empties the details of the left panel */
     deselectVersion: number;
+    /** Key of the street selected on the map when it is in this municipality and not combined, or combined with
+     * an error: its details and actions are shown in the left panel, as when clicked in a list */
+    selectedKey: string | undefined;
     /** Element of the left panel where the reason and the reports of the clicked street to check go */
     detailsElement: HTMLElement | null;
     onError: (message: string) => void;
@@ -89,6 +96,7 @@ type CombinedStreetsProps = {
  * @param props.followedChanges Changes already followed by a combination, by municipality code
  * @param props.onCombinedChange Called after the validation or an action on a street
  * @param props.deselectVersion Incremented when the street is deselected on the map
+ * @param props.selectedKey Key of the street selected on the map when not combined or combined with an error
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
  * @param props.onError Called with the server error message
  */
@@ -105,6 +113,7 @@ const CombinedStreets = ({
     followedChanges,
     onCombinedChange,
     deselectVersion,
+    selectedKey,
     detailsElement,
     onError,
 }: CombinedStreetsProps): JSX.Element => {
@@ -131,6 +140,11 @@ const CombinedStreets = ({
     // panel
     const [checkingKey, setCheckingKey] = React.useState<string>();
     React.useEffect(() => setCheckingKey(undefined), [deselectVersion]);
+    React.useEffect(() => {
+        if (selectedKey !== undefined) {
+            setCheckingKey(selectedKey);
+        }
+    }, [selectedKey]);
 
     // Streets replaced, added as alternate name or corrected by the user, whose action can be undone
     const [linkedStreets, setLinkedStreets] = React.useState<LinkedStreet[]>([]);
@@ -340,14 +354,25 @@ const CombinedStreets = ({
             .then(loadQoReports)
             .catch((e: Error) => onError(e.message));
 
-    // Reason of the street to check and its Odonymie Québec report, shown in the left panel
-    const toCheckDetails = (street: StreetSummary, reason: string) => {
+    // Reason of the street to check, its actions (those of its list of the streets panel) and its Odonymie
+    // Québec report, shown in the left panel
+    const toCheckDetails = (street: StreetSummary, reason: string, actions: StreetAction[]) => {
         const listed = listedSummary(street);
         const reported = isQoReported(listed);
         return (
             <section className="to-check-details">
                 <h3>{street.name}</h3>
                 <p>{reason}</p>
+                {actions.map((action) => (
+                    <WaButton
+                        key={action.label}
+                        size="s"
+                        variant="brand"
+                        onClick={() => action.onClick(listed)}
+                    >
+                        {action.label}
+                    </WaButton>
+                ))}
                 {reported && <p>{t('combinedStreets.qoReported')}</p>}
                 {qoMissingDiscriminator(listed) && (
                     <WaButton
@@ -493,6 +518,38 @@ const CombinedStreets = ({
             .then((difference) => (difference ? onSelectDifference(difference) : select(street)))
             .catch((e: Error) => onError(e.message));
 
+    // Actions of a street to check, in its list and in the left panel
+    const toCheckActions: StreetAction[] = [
+        { label: t('combinedStreets.actions.confirm'), onClick: confirm },
+        {
+            label: t('splitStreet.split'),
+            onClick: (street) => {
+                setBrowsing(false);
+                split(street);
+            },
+        },
+    ];
+    // A RQRR street missing from a source, e.g. the property registry, is combined once confirmed
+    const missingActions: StreetAction[] = [
+        {
+            label: t('combinedStreets.actions.confirm'),
+            onClick: confirm,
+            when: (street) => !!street.rqrrName,
+        },
+        {
+            label: t('combinedStreets.actions.ignore'),
+            onClick: ignore,
+            when: (street) => !street.rqrrName,
+        },
+    ];
+    // Actions of a street missing from a required source in the left panel: a reported one is only confirmed,
+    // as in the list of the reported streets
+    const queuedActions = (street: StreetSummary) =>
+        missingActions.filter(
+            (action) =>
+                action.when?.(listedSummary(street)) !== false &&
+                (action.onClick === confirm || !isReported(street))
+        );
     const byKey = (street: StreetSummary) => street.normalized === checkingKey;
     const toCheck = summary?.to_check.find(byKey);
     const queued = summary?.queue.find(byKey);
@@ -646,16 +703,7 @@ const CombinedStreets = ({
                         setCheckingKey(street.key);
                         select(street);
                     }}
-                    actions={[
-                        { label: t('combinedStreets.actions.confirm'), onClick: confirm },
-                        {
-                            label: t('splitStreet.split'),
-                            onClick: (street) => {
-                                setBrowsing(false);
-                                split(street);
-                            },
-                        },
-                    ]}
+                    actions={toCheckActions}
                 />
             )}
             {summary && inSeveralParts(summary).length > 0 && (
@@ -677,7 +725,7 @@ const CombinedStreets = ({
                 toCheck &&
                 detailsElement &&
                 createPortal(
-                    toCheckDetails(toCheck, toCheckReason(toCheck, summary.queue)),
+                    toCheckDetails(toCheck, toCheckReason(toCheck, summary.queue), toCheckActions),
                     detailsElement
                 )}
             {queued &&
@@ -688,7 +736,8 @@ const CombinedStreets = ({
                             queued,
                             isReported(queued)
                                 ? t('combinedStreets.reportedNothingElse')
-                                : missingSourcesReason(queued)
+                                : missingSourcesReason(queued),
+                            queuedActions(queued)
                         )}
                         {!isReported(queued) && (
                             <StreetCandidates
@@ -772,20 +821,7 @@ const CombinedStreets = ({
                     streets={missingFromSources}
                     onSelect={selectQueued}
                     isSelectable={isLocatable}
-                    // A RQRR street missing from a source, e.g. the property registry, is combined once
-                    // confirmed
-                    actions={[
-                        {
-                            label: t('combinedStreets.actions.confirm'),
-                            onClick: confirm,
-                            when: (street) => !!street.rqrrName,
-                        },
-                        {
-                            label: t('combinedStreets.actions.ignore'),
-                            onClick: ignore,
-                            when: (street) => !street.rqrrName,
-                        },
-                    ]}
+                    actions={missingActions}
                 />
             )}
             <h3 className="street-group">{t('combinedStreets.groups.reportedOrIgnored')}</h3>

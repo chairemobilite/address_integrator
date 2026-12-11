@@ -70,7 +70,7 @@
     },
     "combinationErrorText": {
         "same_name_elsewhere": "Street not combined: RQRR has this name at several places of the municipality. Split the street (“To check” list) with a discriminator for each part.",
-        "not_combined": "Street not combined: confirm or correct it in the right panel, list « À vérifier » or « Absentes d’une source requise », or « Signalées au MTMD » when all its RQRR road segments are reported.",
+        "not_combined": "Street not combined: confirm or correct it above, or in the right panel, list « À vérifier » or « Absentes d’une source requise », or « Signalées au MTMD » when all its RQRR road segments are reported.",
         "errored": "Combined street with an error or without discriminator: to correct in the street validation.",
         "not_in_osm": "Combined street without OSM street: add it in OSM, with official_name if it has a discriminator.",
         "not_in_rqrr_not_reported": "Combined street missing in RQRR: report the missing road segment of RQRR to the MTMD.",

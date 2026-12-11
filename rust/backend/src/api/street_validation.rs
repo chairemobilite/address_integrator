@@ -465,9 +465,20 @@ async fn saved_summary(
     Ok(summary)
 }
 
+/// Combination error of a selected RQRR road segment or OSM street, with its street: the UI shows what to do,
+/// and the actions of this street when it is to check or to confirm
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SelectedCombinationError {
+    error: CombinationError,
+    /// Matching key of its street name (see `street_key`)
+    key: String,
+    municipality_code: i32,
+}
+
 /// Combination error of the selected RQRR road segment or OSM street (see `get_street_combinations`), `None`
 /// when its street is combined without error or when the street names of its municipalities are not validated
-async fn combination_error(street: SelectedStreet) -> Result<Option<CombinationError>> {
+async fn combination_error(street: SelectedStreet) -> Result<Option<SelectedCombinationError>> {
     let mut codes: Vec<i32> = selected_street_names(street.source, street.id)
         .await?
         .into_iter()
@@ -483,7 +494,11 @@ async fn combination_error(street: SelectedStreet) -> Result<Option<CombinationE
             .into_iter()
             .find(|error| error.source == street.source && error.id == street.id);
         if let Some(found) = found {
-            return Ok(Some(found.error));
+            return Ok(Some(SelectedCombinationError {
+                error: found.error,
+                key: found.key,
+                municipality_code: code,
+            }));
         }
     }
     Ok(None)

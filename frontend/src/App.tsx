@@ -14,7 +14,9 @@ import MatchedAddressAttributes, {
     useMatchedAddressSources,
 } from './components/MatchedAddressAttributes.js';
 import BilingualTerritories from './components/BilingualTerritories.js';
-import CombinationErrorText from './components/CombinationErrorText.js';
+import CombinationErrorText, {
+    type SelectedCombinationError,
+} from './components/CombinationErrorText.js';
 import CombinedStreets, { type FollowedChanges } from './components/CombinedStreets.js';
 import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
@@ -150,6 +152,9 @@ const App = (): JSX.Element => {
     );
     // Incremented when the street is deselected on the map, to empty the details of the left panel
     const [deselectVersion, setDeselectVersion] = React.useState(0);
+    // Street of the selected RQRR road segment or OSM street when not combined or combined with an error: the
+    // streets panel shows its actions in the left panel
+    const [streetWithError, setStreetWithError] = React.useState<SelectedCombinationError>();
     const [zoom, setZoom] = React.useState(0);
     const [selectingOnMap, setSelectingOnMap] = React.useState(false);
     // Id of the RQRR road segment clicked on the map or found by the street search
@@ -214,6 +219,7 @@ const App = (): JSX.Element => {
         setSegmentId(undefined);
         setOsmStreetId(undefined);
         setNamedPrAddresses(undefined);
+        setStreetWithError(undefined);
         setDeselectVersion((v) => v + 1);
     };
 
@@ -515,6 +521,7 @@ const App = (): JSX.Element => {
                                     source="osm"
                                     id={osmStreetId}
                                     version={ignoredVersion}
+                                    onFound={setStreetWithError}
                                     onError={setError}
                                 />
                                 <AddressCounts source="osm" id={osmStreetId} onError={setError} />
@@ -545,6 +552,7 @@ const App = (): JSX.Element => {
                                     source="rqrr"
                                     id={segmentId}
                                     version={ignoredVersion}
+                                    onFound={setStreetWithError}
                                     onError={setError}
                                 />
                                 <AddressCounts source="rqrr" id={segmentId} onError={setError} />
@@ -711,6 +719,11 @@ const App = (): JSX.Element => {
                                 followedChanges={followedChanges}
                                 onCombinedChange={incrementIgnoredVersion}
                                 deselectVersion={deselectVersion}
+                                selectedKey={
+                                    streetWithError?.municipalityCode === m.code_int
+                                        ? streetWithError.key
+                                        : undefined
+                                }
                                 detailsElement={toCheckElement}
                                 onError={setError}
                             />

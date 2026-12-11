@@ -63,6 +63,13 @@ const addressCountsLabel = (counts: KeyAddressCounts) => (
 
 const byName = (a: ListedStreet, b: ListedStreet) => a.name.localeCompare(b.name, 'fr');
 
+/** Button of a street: shown for the streets accepted by `when`, and called with the street */
+export type StreetAction = {
+    label: string;
+    onClick: (street: ListedStreet) => void | Promise<unknown>;
+    when?: (street: ListedStreet) => boolean;
+};
+
 type StreetListProps = {
     title: string;
     streets: ListedStreet[];
@@ -72,11 +79,7 @@ type StreetListProps = {
      * Buttons shown after each street (only the streets accepted by `when`), called with the street; a
      * spinner is shown until the returned promise settles
      */
-    actions?: {
-        label: string;
-        onClick: (street: ListedStreet) => void | Promise<unknown>;
-        when?: (street: ListedStreet) => boolean;
-    }[];
+    actions?: StreetAction[];
     /** Called with the street of the clicked warning icon */
     onManualClick?: (street: ListedStreet) => void;
     /** Address counts by street key, shown below the streets having them */
