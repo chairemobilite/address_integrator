@@ -173,7 +173,10 @@ pub async fn refresh_completeness(municipality_code: i32) -> Result<usize> {
         UPDATE {table} AS t SET is_complete = u.complete, is_in_osm = u.in_osm, is_in_pr = u.in_pr,
             completed_at = CASE WHEN NOT u.complete THEN NULL ELSE COALESCE(t.completed_at, now()) END
         FROM unnest($1::int[], $2::bool[], $3::bool[], $4::bool[]) AS u(id, complete, in_osm, in_pr)
+        -- Only the streets that change are written: the comparison of the RQRR and OSM streets is kept while the
+        -- rows of the combined streets are the same (see `get_osm_mismatched_streets`)
         WHERE t.id = u.id
+            AND (t.is_complete, t.is_in_osm, t.is_in_pr) IS DISTINCT FROM (u.complete, u.in_osm, u.in_pr)
         "#
     ))
     .bind(&ids)

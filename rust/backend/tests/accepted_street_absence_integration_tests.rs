@@ -360,11 +360,27 @@ async fn test_completeness_of_streets_in_one_source() {
     .unwrap();
     let reported_rqrr_names = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
     let reported_missing_osm_keys = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
+    // Computed again without a change: no combined street is written (`xmin` is the transaction that wrote a row)
+    let versions_query = format!(
+        "SELECT xmin::text FROM {} WHERE municipality_code = $1 ORDER BY id",
+        get_full_combined_streets_table()
+    );
+    let get_versions = || async {
+        sqlx::query_scalar::<_, String>(&versions_query)
+            .bind(MUNICIPALITY)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let versions = get_versions().await;
+    refresh_completeness(MUNICIPALITY).await.unwrap();
+    let versions_computed_again = get_versions().await;
 
     delete_data(&pool).await;
     pool.close().await;
     assert_eq!(reported_rqrr_names, ["Rue Retirée"]);
     assert_eq!(reported_missing_osm_keys, ["chemin signale"]);
+    assert_eq!(versions_computed_again, versions);
     for street in &STREETS {
         assert_eq!(
             complete.contains(&street.name.to_string()),
