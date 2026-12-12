@@ -252,6 +252,8 @@ const MunicipalityMap: React.FC<Props> = ({
     // Incremented after each OSM streets download, so the OSM streets are fetched again
     const [osmStreetsVersion, setOsmStreetsVersion] = React.useState(0);
     const [errorsOnly, setErrorsOnly] = React.useState(true);
+    // Names of the selected OSM street: the RQRR segments of its street are shown with it
+    const [selectedOsmNames, setSelectedOsmNames] = React.useState<string[]>([]);
     // Only one of the RQRR segment or the OSM street is selected
     const selectedStreet: { source: 'rqrr' | 'osm'; id: number } | undefined =
         selectedOsmStreetId !== undefined
@@ -488,6 +490,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 selectedId={selectedSegmentId}
                 groupIds={selectedSegmentId === undefined ? NO_GROUP : groupIds}
                 visibleIds={errorsOnly ? mismatches?.rqrrIds : undefined}
+                shownNames={selectedOsmNames}
                 combinedIds={mismatches?.combinedRqrrIds}
                 onError={onError}
             />
@@ -499,6 +502,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 differingIds={mismatches?.osmIds}
                 combinedIds={mismatches?.combinedOsmIds}
                 differingOnly={errorsOnly}
+                onSelectedNames={setSelectedOsmNames}
                 onError={onError}
             />
             {splitSections && (

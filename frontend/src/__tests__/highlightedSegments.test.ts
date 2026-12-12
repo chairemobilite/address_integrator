@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import type { Feature } from 'geojson';
 
-import { RQRR_HIGHLIGHT_COLORS, highlightedSegments } from '../components/highlightedSegments.js';
+import {
+    RQRR_HIGHLIGHT_COLORS,
+    highlightedSegments,
+    segmentIdsNamed,
+} from '../components/highlightedSegments.js';
 
 /** Segment with the same street name on both sides */
 const segment = (id: number, name: string, discriminator: string | null, code = 65005): Feature => {
@@ -135,5 +139,29 @@ describe('highlightedSegments', () => {
 
     test('no selected segment', () => {
         expect(highlightedSegments([selected], undefined)).toEqual([]);
+    });
+});
+
+describe('segmentIdsNamed', () => {
+    const segments = [
+        segment(1, 'Rue Saint-Louis', 'Lachine'),
+        segment(2, 'Rue Saint-Louis', null),
+        segment(3, 'Rue Cléophas-Charbonneau', null),
+    ];
+    test.each([
+        { description: 'no name', names: [], expected: [] },
+        { description: 'name without discriminator', names: ['Rue Saint-Louis'], expected: [1, 2] },
+        {
+            description: 'name with its discriminator',
+            names: ['Rue Saint-Louis (Lachine)'],
+            expected: [1],
+        },
+        {
+            description: 'several names, one unknown',
+            names: ['Rue Cléophas-Charbonneau', 'Rue Inconnue'],
+            expected: [3],
+        },
+    ])('$description', ({ names, expected }) => {
+        expect(segmentIdsNamed(segments, names)).toEqual(expected);
     });
 });

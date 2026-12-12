@@ -151,3 +151,23 @@ export const highlightedSegments = (
         (segment) => ONE_WAY.includes(segment.properties?.sens_circulation),
         inTrafficDirection
     );
+
+/**
+ * Ids of the segments having one of the street names on a side, with its discriminator or without: the OSM
+ * `name` of a street has no discriminator
+ * @param segments RQRR segments, see `get_road_segments_geojson`
+ * @param names Street names, e.g. those of the selected OSM street
+ * @returns The ids of the segments of these streets
+ */
+export const segmentIdsNamed = (segments: Feature[], names: string[]): number[] =>
+    names.length === 0
+        ? []
+        : segments
+              .filter((segment) =>
+                  SIDES.some((side) =>
+                      [`odonyme_${side}`, `odonyme_sans_discriminant_${side}`].some((property) =>
+                          names.includes(segment.properties?.[property])
+                      )
+                  )
+              )
+              .map((segment) => segment.id as number);

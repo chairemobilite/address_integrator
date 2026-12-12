@@ -12,7 +12,7 @@ export const OSM_HIGHLIGHT_COLORS = {
 };
 
 /** Name tags of an OSM street, see `get_osm_streets_geojson` */
-const names = (properties: GeoJsonProperties): string[] =>
+export const names = (properties: GeoJsonProperties): string[] =>
     ['name', 'name_left', 'name_right'].flatMap((tag) => properties?.[tag] ?? []);
 
 /** OSM street in its traffic direction, for the arrows: reversed when `oneway=-1` */

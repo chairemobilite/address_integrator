@@ -9,7 +9,7 @@ import { widthByZoom } from '../map/widthByZoom.js';
 import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
 import { flaggedFeatures } from '../map/flaggedFeatures.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
-import { highlightedSegments } from './highlightedSegments.js';
+import { highlightedSegments, segmentIdsNamed } from './highlightedSegments.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 import { OSM_STREETS_SHADOW_LAYER } from './OsmStreets.js';
 
@@ -29,6 +29,9 @@ type Props = {
     groupIds: number[];
     /** Ids of the segments shown, e.g. those differing from OSM, all when undefined */
     visibleIds?: number[];
+    /** Street names whose segments are shown too, e.g. those of the selected OSM street: its difference can be
+     * the RQRR to correct, whose segments do not differ themselves when they lie along the OSM street */
+    shownNames: string[];
     /** Ids of the segments not differing from OSM whose street is combined, drawn in green */
     combinedIds?: number[];
     onError: (message: string) => void;
@@ -45,6 +48,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
     selectedId,
     groupIds,
     visibleIds,
+    shownNames,
     combinedIds,
     onError,
 }) => {
@@ -91,8 +95,14 @@ const RqrrRoadSegments: React.FC<Props> = ({
             combinedIds ?? [],
             'combined'
         );
-        return visibleIds ? flaggedFeatures(combined, visibleIds, 'visible') : combined;
-    }, [segments, visibleIds, combinedIds]);
+        return visibleIds
+            ? flaggedFeatures(
+                  combined,
+                  [...visibleIds, ...segmentIdsNamed(combined.features, shownNames)],
+                  'visible'
+              )
+            : combined;
+    }, [segments, visibleIds, shownNames, combinedIds]);
     const filter: FilterSpecification = visibleIds ? ['boolean', ['get', 'visible'], false] : true;
 
     return (

@@ -9,7 +9,7 @@ import { widthByZoom } from '../map/widthByZoom.js';
 import { STREET_CLICK_WIDTH } from '../map/streetClickWidth.js';
 import { flaggedFeatures } from '../map/flaggedFeatures.js';
 import AnimatedArrowPaths from './AnimatedArrowPaths.js';
-import { osmHighlightedStreets } from './osmHighlightedStreets.js';
+import { names, osmHighlightedStreets } from './osmHighlightedStreets.js';
 import { SELECTED_SHADOW } from '../map/selectedShadow.js';
 
 /** Layer of the OSM streets lines, also used to click on them */
@@ -48,6 +48,8 @@ type Props = {
     combinedIds?: number[];
     /** Whether only the differing streets are shown */
     differingOnly?: boolean;
+    /** Called with the names of the selected street (see `names`), none without selected street */
+    onSelectedNames: (names: string[]) => void;
     onError: (message: string) => void;
 };
 
@@ -65,6 +67,7 @@ const OsmStreets: React.FC<Props> = ({
     differingIds,
     combinedIds,
     differingOnly = false,
+    onSelectedNames,
     onError,
 }) => {
     const [streets, setStreets] = React.useState<FeatureCollection>();
@@ -90,6 +93,11 @@ const OsmStreets: React.FC<Props> = ({
         () => osmHighlightedStreets(streets?.features ?? [], selectedId, groupIds),
         [streets, selectedId, groupIds]
     );
+
+    React.useEffect(() => {
+        const selected = streets?.features.find((street) => street.id === selectedId);
+        onSelectedNames(selected ? names(selected.properties) : []);
+    }, [streets, selectedId, onSelectedNames]);
 
     const data = React.useMemo(
         () =>
