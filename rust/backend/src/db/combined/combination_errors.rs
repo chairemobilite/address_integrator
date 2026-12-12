@@ -227,7 +227,7 @@ impl CombinedStreets {
         let rows = sqlx::query(&format!(
             "SELECT c.id, c.normalized, c.rqrr_name, c.osm_name, c.is_ignored, \
              c.is_errored OR c.is_missing_discriminator AS is_errored, c.is_in_rqrr, c.is_in_osm, c.is_in_pr, \
-             c.is_in_dgeq, c.is_complete, c.rqrr_segment_ids, \
+             c.is_in_dgeq, c.is_in_rqa, c.is_complete, c.rqrr_segment_ids, \
              ARRAY(SELECT v.old_normalized FROM {validations} v \
                    WHERE v.combined_street_id = c.id AND v.old_normalized IS NOT NULL) AS replaced \
              FROM {streets} c WHERE c.municipality_code = $1 OR (c.municipality_code IS NULL AND c.is_ignored)",
@@ -243,12 +243,16 @@ impl CombinedStreets {
             by_osm_id: HashMap::new(),
         };
         let mut by_id = HashMap::new();
-        // Read for the first ignored street only: most municipalities have none
+        // Read for the first ignored street in a source with addresses only: most municipalities have none, and
+        // the others are mostly names of the RQRR alone (e.g. a service road), without any address to count
         let mut address_counts = None;
         for row in rows {
             let normalized: String = row.get("normalized");
             let is_ignored: bool = row.get("is_ignored");
-            let has_addresses = is_ignored && {
+            let is_in_address_source = ["is_in_pr", "is_in_dgeq", "is_in_rqa"]
+                .iter()
+                .any(|source| row.get::<bool, _>(*source));
+            let has_addresses = is_ignored && is_in_address_source && {
                 let sources = match &address_counts {
                     Some(sources) => sources,
                     None => {
