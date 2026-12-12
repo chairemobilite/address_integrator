@@ -58,11 +58,11 @@ const CYCLEWAY_FIX = { ...SIDEWALK_FIX, way_id: 72, highway: 'cycleway' };
 const CHANGESET_ID = 4500;
 
 /** Answer the list of corrections with `listed`, and the save with the changeset id */
-const mockRequests = (listed: unknown) =>
+const mockRequests = (listed: unknown, changesetId: number | null = CHANGESET_ID) =>
     vi
         .mocked(request)
         .mockImplementation((event: string) =>
-            Promise.resolve(event === 'osm.nameFixes' ? listed : CHANGESET_ID)
+            Promise.resolve(event === 'osm.nameFixes' ? listed : changesetId)
         );
 
 describe('OsmNameFix', () => {
@@ -104,6 +104,17 @@ describe('OsmNameFix', () => {
         });
         expect(onFixed).toHaveBeenCalledTimes(1);
         expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    });
+
+    test('tells that the corrections were already in OSM when no changeset was needed', async () => {
+        mockRequests({ fixes: FIXES, path_fixes: [], authorization_url: null }, null);
+        const onFixed = vi.fn();
+        render(<OsmNameFix id={STREET_ID} onFixed={onFixed} onError={vi.fn()} />);
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        await screen.findAllByRole('checkbox');
+        fireEvent.click(screen.getByText('Envoyer 2 corrections à OSM'));
+        await screen.findByText(/Déjà corrigé dans OSM: rien à envoyer\./);
+        expect(onFixed).toHaveBeenCalledTimes(1);
     });
 
     test.each([

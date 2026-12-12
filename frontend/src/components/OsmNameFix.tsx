@@ -81,7 +81,8 @@ const OsmNameFix = ({ id, onFixed, onError }: Props): React.JSX.Element => {
     const [checkedPathWayIds, setCheckedPathWayIds] = React.useState<number[]>([]);
     const [isWorking, setIsWorking] = React.useState(false);
     // Id of the changeset of the corrections saved
-    const [changesetId, setChangesetId] = React.useState<number>();
+    // Changeset of the saved corrections, null when they were all already in OSM
+    const [changesetId, setChangesetId] = React.useState<number | null>();
 
     React.useEffect(() => {
         setListed(undefined);
@@ -110,7 +111,7 @@ const OsmNameFix = ({ id, onFixed, onError }: Props): React.JSX.Element => {
 
     const save = () => {
         setIsWorking(true);
-        request<number>('osm.saveNameFixes', {
+        request<number | null>('osm.saveNameFixes', {
             id,
             streetIds: checkedIds,
             pathWayIds: checkedPathWayIds,
@@ -130,7 +131,8 @@ const OsmNameFix = ({ id, onFixed, onError }: Props): React.JSX.Element => {
                 <WaButton size="s" appearance="outlined" disabled={isWorking} onClick={list}>
                     {t('osmNameFix.list')}
                 </WaButton>
-                {changesetId !== undefined && ` ${t('osmNameFix.saved', { changesetId })}`}
+                {changesetId !== undefined &&
+                    ` ${changesetId === null ? t('osmNameFix.alreadyFixed') : t('osmNameFix.saved', { changesetId })}`}
             </p>
         );
     }

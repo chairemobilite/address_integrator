@@ -267,15 +267,25 @@ pub async fn get_name_fixes(id: i32) -> Result<Vec<NameFix>> {
     Ok(fixes)
 }
 
-/// The way with the tags of the correction; fails when its `name` or `official_name` in OSM is no longer the
-/// one of the OSM streets table, the correction being computed from the table
-fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Way> {
+/// The way with the tags of the correction, none when it already has them in OSM, e.g. corrected there since
+/// its last download; fails when its `name` or `official_name` in OSM is otherwise no longer the one of the
+/// OSM streets table, the correction being computed from the table
+fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Option<Way>> {
     let tag = |key: &str| {
         way.tags
             .get(key)
             .map(String::as_str)
             .filter(|v| !v.is_empty())
     };
+    let is_fixed = tag("name") == fix.fixed_name.as_deref().or(fix.name.as_deref())
+        && tag("official_name")
+            == fix
+                .fixed_official_name
+                .as_deref()
+                .or(fix.official_name.as_deref());
+    if is_fixed {
+        return Ok(None);
+    }
     ensure!(
         tag("name") == fix.name.as_deref() && tag("official_name") == fix.official_name.as_deref(),
         "The way {} changed in OSM since its last download: download the OSM streets again",
@@ -289,7 +299,7 @@ fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Way> {
             way.tags.insert(key.to_string(), fixed.clone());
         }
     }
-    Ok(way)
+    Ok(Some(way))
 }
 
 /// The path with the corrected `name`; fails when its `name` in OSM is no longer the one read from Overpass
@@ -305,9 +315,14 @@ fn get_fixed_path(mut way: Way, fix: &PathNameFix) -> Result<Way> {
 
 /// Save in OSM, in one changeset, the corrections of `get_name_fixes(id)` of the streets `street_ids` and those
 /// of the paths `path_way_ids` along its streets (see `get_path_name_fixes`), then those of the streets in the
-/// OSM streets table. Nothing is saved when a way changed in OSM since its last download, or while the
-/// corrections are sent. Returns the id of the changeset.
-pub async fn save_name_fixes(id: i32, street_ids: &[i32], path_way_ids: &[i64]) -> Result<i64> {
+/// OSM streets table. A street already corrected in OSM is only corrected in the table. Nothing is saved when
+/// a way otherwise changed in OSM since its last download, or while the corrections are sent. Returns the id of
+/// the changeset, none when every correction was already in OSM.
+pub async fn save_name_fixes(
+    id: i32,
+    street_ids: &[i32],
+    path_way_ids: &[i64],
+) -> Result<Option<i64>> {
     let Some(access_token) = get_access_token()? else {
         bail!("OSM edits are not authorized yet");
     };
@@ -345,18 +360,27 @@ pub async fn save_name_fixes(id: i32, street_ids: &[i32], path_way_ids: &[i64]) 
     let mut fixed_ways = fixes
         .iter()
         .map(|fix| get_fixed_way(read_way(fix.way_id)?, fix))
-        .collect::<Result<Vec<Way>>>()?;
+        .collect::<Result<Vec<Option<Way>>>>()?
+        .into_iter()
+        .flatten()
+        .collect::<Vec<Way>>();
     for fix in &path_fixes {
         fixed_ways.push(get_fixed_path(read_way(fix.way_id)?, fix)?);
     }
-    let changeset_id = upload_ways(
-        &client,
-        &api_url,
-        &access_token,
-        &CHANGESET_TAGS,
-        &fixed_ways,
-    )
-    .await?;
+    let changeset_id = if fixed_ways.is_empty() {
+        None
+    } else {
+        Some(
+            upload_ways(
+                &client,
+                &api_url,
+                &access_token,
+                &CHANGESET_TAGS,
+                &fixed_ways,
+            )
+            .await?,
+        )
+    };
     let pool = get_shared_pool().await;
     for fix in &fixes {
         sqlx::query(&format!(
@@ -543,26 +567,32 @@ out tags;"#
             ("name", "Rue A"),
             ("official_name", "Rue A (Nord)"),
         ];
-        // (tags of the way in OSM, tags saved, none when the way changed since its download)
-        let cases: [(Tags, Option<Tags>); 4] = [
+        // (tags of the way in OSM, tags saved: none when the way changed since its download, no tags when it is
+        // already corrected)
+        let cases: [(Tags, Option<Option<Tags>>); 5] = [
             (
                 &[("highway", "residential"), ("name", "Rue a")],
-                Some(&fixed),
+                Some(Some(&fixed)),
             ),
+            (&fixed, Some(None)),
             (
                 &[
                     ("highway", "residential"),
                     ("name", "Rue a"),
                     ("official_name", ""),
                 ],
-                Some(&fixed),
+                Some(Some(&fixed)),
             ),
             (&[("highway", "residential"), ("name", "Rue A")], None),
             (&[("name", "Rue a"), ("official_name", "Rue A (Sud)")], None),
         ];
         for (tags, expected) in cases {
             let result = get_fixed_way(way(tags), &fix);
-            assert_eq!(result.ok(), expected.map(way), "{tags:?}");
+            assert_eq!(
+                result.ok(),
+                expected.map(|saved| saved.map(way)),
+                "{tags:?}"
+            );
         }
     }
 }

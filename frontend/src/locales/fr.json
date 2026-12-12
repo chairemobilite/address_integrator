@@ -423,7 +423,8 @@
         "save_one": "Envoyer {{count}} correction à OSM",
         "save_other": "Envoyer {{count}} corrections à OSM",
         "cancel": "Annuler",
-        "saved": "Corrections enregistrées dans OSM (changeset {{changesetId}})."
+        "saved": "Corrections enregistrées dans OSM (changeset {{changesetId}}).",
+        "alreadyFixed": "Déjà corrigé dans OSM: rien à envoyer."
     },
     "nextStreetToCorrect": {
         "next": "Prochaine rue à corriger",

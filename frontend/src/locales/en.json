@@ -423,7 +423,8 @@
         "save_one": "Send {{count}} fix to OSM",
         "save_other": "Send {{count}} fixes to OSM",
         "cancel": "Cancel",
-        "saved": "Fixes saved in OSM (changeset {{changesetId}})."
+        "saved": "Fixes saved in OSM (changeset {{changesetId}}).",
+        "alreadyFixed": "Already fixed in OSM: nothing to send."
     },
     "nextStreetToCorrect": {
         "next": "Next street to correct",
