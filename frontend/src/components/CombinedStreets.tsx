@@ -39,7 +39,14 @@ import {
 } from './combinedStreetModels.js';
 
 /** Changes of a municipality after which its streets were combined again (see `followedChanges`) */
-export type FollowedChanges = Pick<CombinedStreetsProps, 'osmDownloaded' | 'differingKeys'>;
+export type FollowedChanges = Pick<CombinedStreetsProps, 'osmDownloaded' | 'differingKeys'> & {
+    /** Whether the differing streets were compared at least once, or the OSM streets downloaded: the first
+     * comparison is followed by a combination, for the streets decided before the page was loaded */
+    compared?: boolean;
+    /** Whether the last combination failed, e.g. the api-server was stopped: the changes it followed are still
+     * to combine, with the next ones */
+    failed?: boolean;
+};
 
 type CombinedStreetsProps = {
     municipalityCode: number;
@@ -277,7 +284,15 @@ const CombinedStreets = ({
                 onCombinedChange();
                 return load();
             })
-            .catch((e: Error) => onError(e.message))
+            .catch((e: Error) => {
+                followedChanges.set(municipalityCode, {
+                    osmDownloaded: undefined,
+                    differingKeys: undefined,
+                    ...followedChanges.get(municipalityCode),
+                    failed: true,
+                });
+                onError(e.message);
+            })
             .finally(() => {
                 setIsCombining(false);
                 const { again } = combining.current;
@@ -295,8 +310,12 @@ const CombinedStreets = ({
                 (replaced) =>
                     replaced.municipalityCode === municipalityCode && replaced.streets !== undefined
             );
-        // The streets differing when the municipality is selected, or first compared after a download, are
-        // only recorded: the validation or the combination following the download has them
+        // A street decided before the page was loaded, e.g. when the combination following its decision failed, is
+        // combined at the first comparison
+        const isFirstComparison =
+            !streetsDownloaded && differingKeys !== undefined && !followed?.compared;
+        // The streets first compared after a download are only recorded: the combination following the
+        // download has them
         const hasDecidedStreet =
             !streetsDownloaded &&
             differingKeys !== undefined &&
@@ -307,8 +326,9 @@ const CombinedStreets = ({
             differingKeys: streetsDownloaded
                 ? undefined
                 : (differingKeys ?? followed?.differingKeys),
+            compared: followed?.compared || streetsDownloaded || differingKeys !== undefined,
         });
-        if (streetsDownloaded || hasDecidedStreet) {
+        if (streetsDownloaded || hasDecidedStreet || isFirstComparison || followed?.failed) {
             combineAgain();
         }
     }, [osmDownloaded, differingKeys, municipalityCode]);

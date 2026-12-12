@@ -1,5 +1,5 @@
 import React from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { screen, within } from '@testing-library/dom';
 
@@ -91,6 +91,14 @@ const refreshCalls = () =>
     vi.mocked(request).mock.calls.filter(([event]) => event === REFRESH_EVENT);
 
 describe('CombinedStreets after an OSM download', () => {
+    // The differing streets were already compared and followed by a combination, as after the page is loaded
+    beforeEach(() => {
+        followedChanges.set(MUNICIPALITY_CODE, {
+            osmDownloaded: undefined,
+            differingKeys: undefined,
+            compared: true,
+        });
+    });
     afterEach(() => {
         cleanup();
         vi.clearAllMocks();
@@ -186,13 +194,32 @@ describe('CombinedStreets after an OSM download', () => {
         expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
     });
 
-    test('does not combine for the streets differing when the municipality is selected', async () => {
+    test('combines once at the first comparison of the streets of the municipality', async () => {
+        followedChanges.clear();
         answer({ ...SUMMARY, saved_perfect_matches: 2 });
         const { rerender } = render(renderPanel(undefined, vi.fn(), null));
+        expect(refreshCalls()).toEqual([]);
         rerender(renderPanel(undefined, vi.fn(), ONE_DIFFERING));
 
+        await screen.findByText(TWO_ADDED);
+        rerender(renderPanel(undefined, vi.fn(), [...ONE_DIFFERING]));
+        expect(refreshCalls()).toEqual([[REFRESH_EVENT, MUNICIPALITY_CODE]]);
+    });
+
+    test('combines at the next comparison after a combination that failed', async () => {
+        answer({ ...SUMMARY, saved_perfect_matches: 2 });
+        const { rerender } = render(renderPanel(undefined));
         await screen.findByText(NONE_ADDED);
-        expect(refreshCalls()).toEqual([]);
+        vi.mocked(request).mockRejectedValueOnce(new Error('no server'));
+        rerender(renderPanel(undefined, vi.fn(), ONE_DIFFERING));
+        await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+        expect(screen.queryByText(TWO_ADDED)).toBeNull();
+
+        // Same differing streets as when the combination failed
+        rerender(renderPanel(undefined, vi.fn(), [...ONE_DIFFERING]));
+
+        await screen.findByText(TWO_ADDED);
+        expect(refreshCalls()).toHaveLength(2);
     });
 
     test('combines once more for the decisions made while it was combining', async () => {
