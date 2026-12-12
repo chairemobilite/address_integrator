@@ -32,6 +32,7 @@ vi.mock('socket.io-client', () => ({
     }),
 }));
 
+import { hasPendingRequest } from '../requestActivity.js';
 import { request } from '../socket.js';
 
 /** Number of listeners left on the fake socket */
@@ -56,6 +57,18 @@ describe('request', () => {
         const result = request('addresses.doesNotExist', 1023);
         fake.ack.resolve({ status: 'error', error: 'Unknown event' });
         await expect(result).rejects.toThrow('Unknown event');
+    });
+
+    test.each([
+        { description: 'answered', status: { status: 'ok', result: 1 } },
+        { description: 'failed', status: { status: 'error', error: 'Unknown event' } },
+    ])('pending until $description', async ({ status }) => {
+        expect(hasPendingRequest()).toBe(false);
+        const result = request('addresses.matched', {});
+        expect(hasPendingRequest()).toBe(true);
+        fake.ack.resolve(status);
+        await result.catch(() => undefined);
+        expect(hasPendingRequest()).toBe(false);
     });
 
     test.each(['disconnect', 'connect_error'])('%s before the acknowledgement', async (event) => {

@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 
 import i18n from './i18n.js';
+import { startRequest } from './requestActivity.js';
 
 /** Acknowledgement sent by the Rust server for every event (see `Status` in rust/backend/src/api/mod.rs) */
 type Status<T> = { status: 'ok'; result: T } | { status: 'error'; error: string };
@@ -13,14 +14,16 @@ export const socket = io();
  * never gives up on its acknowledgement: the request is rejected when the connection fails or is lost before the
  * acknowledgement, which then cannot come (the server replies on the connection of the event). An event kept
  * by Socket.IO when its request is rejected is dropped: sent at the next connection, it would run an action the
- * user was told had failed, a second time when the user did it again.
+ * user was told had failed, a second time when the user did it again. The request is recorded until then (see
+ * requestActivity.ts).
  * @param event Socket event name, e.g. `municipalities.search`
  * @param arg Event argument
  * @returns The `result` of the acknowledgement; rejects with the server error message, or when the server is
  * unreachable or disconnected
  */
-export const request = <T>(event: string, arg: unknown): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
+export const request = <T>(event: string, arg: unknown): Promise<T> => {
+    const endRequest = startRequest();
+    return new Promise<T>((resolve, reject) => {
         // The acknowledgement cannot come: the api-server is unreachable or was stopped
         const noServer = () => {
             const index = kept ? socket.sendBuffer.indexOf(kept) : -1;
@@ -45,4 +48,5 @@ export const request = <T>(event: string, arg: unknown): Promise<T> =>
                 socket.off('disconnect', noServer);
                 socket.off('connect_error', noServer);
             });
-    });
+    }).finally(endRequest);
+};

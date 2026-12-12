@@ -65,6 +65,9 @@
     "bilingualTerritories": {
         "recognized": "Reconnu en vertu de l’<article>article 29.1</article> de la Charte de la langue française: {{names}}"
     },
+    "requestActivity": {
+        "working": "Calcul en cours…"
+    },
     "socket": {
         "noServer": "Le serveur (api-server) ne répond pas: requête annulée. Relancez-le, puis réessayez."
     },

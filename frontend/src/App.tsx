@@ -7,6 +7,7 @@ import WaSplitPanel from '@awesome.me/webawesome/dist/react/split-panel/index.js
 import WaTag from '@awesome.me/webawesome/dist/react/tag/index.js';
 
 import ActionTimer from './components/ActionTimer.js';
+import RequestActivity from './components/RequestActivity.js';
 import AddressCounts from './components/AddressCounts.js';
 import AddressValidation from './components/AddressValidation.js';
 import MatchedAddressAttributes, {
@@ -442,6 +443,7 @@ const App = (): JSX.Element => {
             onWaReposition={onSidePanelReposition}
         >
             <aside slot="start" className="side-panel">
+                <RequestActivity />
                 <h1>{t('app.title')}</h1>
                 <WaDetails summary={t('app.municipalities', { count: municipalities.length })} open>
                     <div className="municipality-selection">

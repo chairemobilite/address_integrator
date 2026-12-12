@@ -65,6 +65,9 @@
     "bilingualTerritories": {
         "recognized": "Recognized under <article>section 29.1</article> of the Charter of the French language: {{names}}"
     },
+    "requestActivity": {
+        "working": "Computing…"
+    },
     "socket": {
         "noServer": "The server (api-server) does not respond: request canceled. Restart it, then try again."
     },

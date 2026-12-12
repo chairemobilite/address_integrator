@@ -62,6 +62,19 @@ body,
     background: var(--wa-color-neutral-fill-quiet, #eee);
 }
 
+/* Over the bottom of the left panel, whatever its scroll position */
+.request-activity {
+    position: fixed;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    z-index: 10;
+    margin: 0;
+    padding: 0.25rem 0.75rem;
+    border-radius: 1rem;
+    background: var(--wa-color-brand-fill-loud, #0b6bcb);
+    color: var(--wa-color-brand-on-loud, #fff);
+}
+
 .action-timer {
     margin-bottom: 1rem;
 }
