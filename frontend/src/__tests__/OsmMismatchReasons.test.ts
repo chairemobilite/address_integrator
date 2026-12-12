@@ -16,6 +16,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Chemin Boudreau',
                 other_name: 'Chemin Boudreau (Cap-aux-Meules)',
                 outside_meters: null,
+                other_outside_meters: null,
             },
             expected:
                 'Nom différent: OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) »',
@@ -27,6 +28,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Rue De Lorimier',
                 other_name: 'Rue de Lorimier',
                 outside_meters: null,
+                other_outside_meters: null,
             },
             expected:
                 'Nom différent: OSM « Rue De Lorimier », RQRR « Rue de Lorimier ». Corriger name=Rue de Lorimier',
@@ -38,6 +40,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Avenue Prince-Albert',
                 other_name: 'Avenue Prince Albert',
                 outside_meters: null,
+                other_outside_meters: null,
             },
             expected: 'Nom différent: RQRR « Avenue Prince-Albert », OSM « Avenue Prince Albert »',
         },
@@ -48,10 +51,25 @@ describe('describeOsmMismatch', () => {
                 name: 'Chemin du Quai',
                 other_name: null,
                 outside_meters: null,
+                other_outside_meters: null,
                 street: null,
                 other_street: null,
             },
             expected: 'Absente de OSM à cet endroit',
+        },
+        {
+            source: 'rqrr' as const,
+            reason: {
+                kind: 'other_geometry' as const,
+                name: 'Chemin du Quai',
+                other_name: 'Chemin du Quai',
+                outside_meters: 0,
+                other_outside_meters: 42.4,
+                street: null,
+                other_street: null,
+            },
+            expected:
+                'Géométrie: « Chemin du Quai » dans OSM a 42 m à plus de 20 m de ce tracé (une des deux sources est à corriger)',
         },
         {
             source: 'osm' as const,
@@ -60,6 +78,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Chemin du Quai',
                 other_name: 'Chemin du Quai',
                 outside_meters: 42.4,
+                other_outside_meters: null,
                 street: null,
                 other_street: null,
             },
@@ -73,6 +92,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Chemin Principal',
                 other_name: 'Route 199 (Fatima)',
                 outside_meters: 407,
+                other_outside_meters: null,
             },
             expected:
                 'Nom différent: OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
@@ -84,6 +104,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Rue les Érables',
                 other_name: 'Boulevard Sainte-Rose (Laval-Ouest)',
                 outside_meters: null,
+                other_outside_meters: null,
                 other_is_official_name: true,
             },
             expected:
@@ -96,6 +117,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Boulevard Sainte-Rose (Laval-Ouest)',
                 other_name: 'Rue les Érables',
                 outside_meters: null,
+                other_outside_meters: null,
                 is_official_name: true,
             },
             expected:
@@ -108,6 +130,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Île Morton',
                 other_name: null,
                 outside_meters: null,
+                other_outside_meters: null,
                 is_place: true,
             },
             expected: 'Lieu absent de OSM: aucun lieu « Île Morton » (île, lac…) à cet endroit',
@@ -119,6 +142,7 @@ describe('describeOsmMismatch', () => {
                 name: 'Île Morton',
                 other_name: 'Île Rathé',
                 outside_meters: null,
+                other_outside_meters: null,
                 is_place: true,
             },
             expected: 'Nom de lieu différent: RQRR « Île Morton », OSM « Île Rathé »',
@@ -149,6 +173,7 @@ describe('missingDiscriminatorFix', () => {
         other_is_official_name: false,
         is_place: false,
         outside_meters: null,
+        other_outside_meters: null,
         street: null,
         other_street: null,
     });
@@ -239,6 +264,7 @@ describe('officialNameToCopy', () => {
             other_is_official_name: false,
             is_place: isPlace,
             outside_meters: null,
+            other_outside_meters: null,
             street: null,
             other_street: null,
         };

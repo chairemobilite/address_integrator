@@ -178,7 +178,10 @@ within the tolerance of the RQRR segments reported for having the name of anothe
 either: its name is the right one. Nor does a segment or a street within 100 m of an ignored or reported one of
 the same street, in either source: one decision covers the pieces of the same difference, e.g. the OSM
 streets of a reconfigured intersection once its RQRR segments are reported for their geometry (an OSM
-street missing its discriminator still differs). The reports of a
+street missing its discriminator still differs). A difference is one of the street, not of a source: the
+segments and the OSM streets of the same name within the tolerance of a differing one of the other source
+differ with it, e.g. the RQRR segments of a street rebuilt elsewhere, which lie along its OSM street drawn as it
+is now and are then the ones to correct. The reports of a
 municipality are exported as GeoJSON, with the RQRR `identifiant_unique_reseau_routier` or the OSM
 `osm_id`, the odonyms, the kind of correction and the note. The reports of the same source, kind, note
 and street name whose geometries touch are one correction, e.g. the segments of a road cut at each

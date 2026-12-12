@@ -68,6 +68,9 @@ pub enum OsmMismatchKind {
     PlaceName,
     /// Partly farther than the tolerance from the street of the same name of the other source
     Geometry,
+    /// Within the tolerance of the street of the same name of the other source, which is itself partly farther
+    /// than the tolerance from this street here: one of the two is to correct
+    OtherGeometry,
     /// No named street of the other source here, and none of this name elsewhere in the municipality
     Missing,
     /// The OSM name is the RQRR name without its discriminator: the OSM `official_name` is to add
@@ -95,6 +98,8 @@ fn mismatch_kind(
     // A different name here comes first: the streets with the same name may be elsewhere in the municipality
     let Some(other_name) = other_name.filter(|other| *other != name) else {
         return match outside_meters {
+            // Covered by the other source: it differs by the street of the other source near it
+            Some(0.0) => OsmMismatchKind::OtherGeometry,
             Some(_) => OsmMismatchKind::Geometry,
             None => OsmMismatchKind::Missing,
         };
@@ -134,6 +139,10 @@ pub struct OsmMismatchReason {
     /// Length, in meters, of this street farther than the tolerance from the streets of the other
     /// source with exactly the same name, none when the other source has no street with this name
     pub outside_meters: Option<f64>,
+    /// Length, in meters, of the streets of the other source with exactly the same name within the tolerance
+    /// of this one that is farther than the tolerance from the streets of this source with this name; none
+    /// without such a street near it
+    pub other_outside_meters: Option<f64>,
     /// Components of `name`, none when it cannot be parsed
     pub street: Option<ParsedStreet>,
     /// Components of `other_name`
@@ -142,7 +151,8 @@ pub struct OsmMismatchReason {
 
 /// Differences of the RQRR road segment (one per named side differing from OSM) or of the OSM street
 /// with the other source, empty when it matches. The streets of the other source are those of the
-/// same municipality.
+/// same municipality. A street within the tolerance of the other source has the difference of the streets of
+/// the other source near it (see `OsmMismatchKind::OtherGeometry` and `get_osm_mismatches`).
 pub async fn get_osm_mismatch_reasons(
     source: StreetSource,
     id: i32,
@@ -192,7 +202,8 @@ pub async fn get_street_mismatch_reasons(
             SELECT DISTINCT ON (id, name, code) * FROM lines WHERE source = $1 AND id = ANY($2)
         )
         SELECT s.id, s.name, s.code, s.official AS is_official_name, other.name AS other_name,
-            COALESCE(other.official, false) AS other_is_official_name, same_name.outside_meters
+            COALESCE(other.official, false) AS other_is_official_name, same_name.outside_meters,
+            near_same_name.other_outside_meters
         FROM selected s
         LEFT JOIN LATERAL (
             SELECT o.name, o.official FROM lines o
@@ -207,7 +218,16 @@ pub async fn get_street_mismatch_reasons(
             WHERE o.source <> s.source AND o.code = s.code AND o.name = s.name
             HAVING COUNT(*) > 0
         ) AS same_name ON true
-        WHERE same_name.outside_meters IS DISTINCT FROM 0
+        LEFT JOIN LATERAL (
+            SELECT SUM(ST_Length(ST_Difference(o.geom, (
+                SELECT ST_Buffer(ST_Union(own.geom), $3) FROM lines own
+                WHERE own.source = s.source AND own.code = s.code AND own.name = s.name
+            )))) AS other_outside_meters
+            FROM lines o
+            WHERE o.source <> s.source AND o.code = s.code AND o.name = s.name
+                AND ST_DWithin(o.geom, s.geom, $3)
+        ) AS near_same_name ON true
+        WHERE same_name.outside_meters IS DISTINCT FROM 0 OR near_same_name.other_outside_meters > 0
         "#,
         gauche = rqrr_side("gauche"),
         droite = rqrr_side("droite"),
@@ -251,6 +271,7 @@ pub async fn get_street_mismatch_reasons(
                 other_is_official_name: row.get("other_is_official_name"),
                 is_place: false,
                 outside_meters,
+                other_outside_meters: row.get("other_outside_meters"),
             };
             (row.get("id"), code, reason)
         })
@@ -325,6 +346,7 @@ async fn place_reasons(
                 .is_some_and(|row| row.get::<bool, _>("other_is_official_name")),
             is_place: true,
             outside_meters: None,
+            other_outside_meters: None,
         });
     }
     Ok(reasons)
@@ -372,6 +394,16 @@ mod tests {
                 is_place: false,
                 outside_meters: Some(42.0),
                 expected: OsmMismatchKind::Geometry,
+            },
+            Case {
+                description:
+                    "same name here, within the tolerance of a street partly too far from it",
+                source: StreetSource::Rqrr,
+                name: "Rue Principale",
+                other_name: Some("Rue Principale"),
+                is_place: false,
+                outside_meters: Some(0.0),
+                expected: OsmMismatchKind::OtherGeometry,
             },
             Case {
                 description: "no street here, same name elsewhere",

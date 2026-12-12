@@ -54,6 +54,12 @@ pub struct OsmMismatches {
 /// The names are compared by their key (see `street_key`), RQRR discriminator included, with the OSM
 /// `official_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
 /// a discriminator in RQRR differ until their `official_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
+///
+/// A difference is one of the street, whichever source shows it: the road segments and OSM streets of the same
+/// name within the tolerance of a differing one of the other source differ too, e.g. the RQRR road segments
+/// of a street rebuilt elsewhere, which lie along its OSM street drawn as it is now. They are the ones to
+/// correct as often as the differing one, and a decision on either one ends the difference of both (see
+/// `DECIDED_NEIGHBOUR_METERS`).
 pub async fn get_osm_mismatches(municipality_code: i32) -> Result<OsmMismatches> {
     compare(&KeyedLines::new(municipality_code).await?).await
 }
@@ -71,8 +77,9 @@ async fn compare(lines: &KeyedLines) -> Result<OsmMismatches> {
             SELECT key, geom FROM lines
             WHERE key IS NOT NULL AND ((source = 'rqrr' AND id IN ({ignored_rqrr}))
                 OR (source = 'osm' AND id IN ({ignored_osm})))
-        )
-        SELECT DISTINCT l.source, l.id, CASE WHEN l.source = 'osm' THEN ({discriminated_key}) END AS discriminated_key
+        ), differing AS MATERIALIZED (
+        SELECT DISTINCT l.source, l.id, l.key, l.is_place, l.geom,
+            CASE WHEN l.source = 'osm' THEN ({discriminated_key}) END AS discriminated_key
         FROM lines l
         -- Two NOT EXISTS, each for its kind of line, so that each one stays an anti-join
         WHERE NOT EXISTS (
@@ -94,7 +101,17 @@ async fn compare(lines: &KeyedLines) -> Result<OsmMismatches> {
                 SELECT ST_Buffer(ST_Union(ST_Transform(renamed.geog::geometry, 32198)), $5) FROM sides renamed
                 WHERE renamed.id IN ({other_street_rqrr})
             ), l.geom), false))
-        ORDER BY l.source, l.id
+        )
+        SELECT source, id, discriminated_key FROM differing
+        UNION
+        SELECT l.source, l.id, NULL FROM lines l
+        WHERE NOT l.is_place AND EXISTS (
+            SELECT 1 FROM differing d
+            WHERE NOT d.is_place AND d.source <> l.source AND d.key = l.key AND ST_DWithin(d.geom, l.geom, $5)
+        ) AND NOT EXISTS (SELECT 1 FROM differing d WHERE d.source = l.source AND d.id = l.id)
+            AND NOT (l.source = 'rqrr' AND l.id IN ({ignored_rqrr}))
+            AND NOT (l.source = 'osm' AND l.id IN ({ignored_osm}))
+        ORDER BY source, id
         "#,
         cte = lines.cte,
         // An OSM street near a RQRR road segment of the same name with a discriminator misses its `official_name`

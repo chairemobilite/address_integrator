@@ -8,7 +8,9 @@ use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
-use backend::db::rqrr::osm_mismatch_reason::{get_osm_mismatch_reasons, StreetSource};
+use backend::db::rqrr::osm_mismatch_reason::{
+    get_osm_mismatch_reasons, OsmMismatchKind, OsmMismatchReason, StreetSource,
+};
 use backend::db::rqrr::osm_mismatches::{get_osm_mismatched_streets, get_osm_mismatches};
 use backend::db::rqrr::queries::{get_place_names_in_osm, get_place_normalizeds};
 use backend::utils::street_names::parse_street;
@@ -171,6 +173,52 @@ async fn test_get_osm_mismatches_of_an_ended_segment() {
             "{description}"
         );
     }
+}
+
+/// Line of `LINE` continued farther east, as an OSM street of a street longer than in the RQRR
+const LONGER_LINE: &str = "LINESTRING(-73.58 45.58, -73.565 45.58)";
+
+/// OSM street longer than the RQRR road segment of its name: the segment is within the tolerance of the OSM
+/// street, and differs with it, by the part of the OSM street it does not cover
+#[tokio::test]
+async fn test_get_osm_mismatches_of_a_segment_along_a_longer_osm_street() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    let (rqrr_id, osm_id) = insert_data(&pool, RQRR_NAME, RQRR_NAME).await;
+    sqlx::query(&format!(
+        "UPDATE {} SET geog = ST_GeogFromText($2) WHERE id = $1",
+        get_full_streets_table()
+    ))
+    .bind(osm_id)
+    .bind(LONGER_LINE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+    let rqrr_reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
+        .await
+        .unwrap();
+    let osm_reasons = get_osm_mismatch_reasons(StreetSource::Osm, osm_id)
+        .await
+        .unwrap();
+    delete_data(&pool).await;
+    assert_eq!(
+        (mismatches.rqrr_ids, mismatches.osm_ids),
+        (vec![rqrr_id], vec![osm_id])
+    );
+    let kinds = |reasons: &[OsmMismatchReason]| {
+        reasons.iter().map(|reason| reason.kind).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(&rqrr_reasons), [OsmMismatchKind::OtherGeometry]);
+    assert_eq!(kinds(&osm_reasons), [OsmMismatchKind::Geometry]);
+    // Same part of the OSM street, seen from each source
+    assert_eq!(rqrr_reasons[0].outside_meters, Some(0.0));
+    assert!(osm_reasons[0].outside_meters.unwrap() > 300.0);
+    assert_eq!(
+        rqrr_reasons[0].other_outside_meters,
+        osm_reasons[0].outside_meters
+    );
 }
 
 /// RQRR road segment shorter than the tolerance of the comparison (about 8 m): every OSM street within the

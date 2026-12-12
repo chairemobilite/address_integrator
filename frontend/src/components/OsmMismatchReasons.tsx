@@ -15,6 +15,7 @@ export type OsmMismatchReason = {
         | 'place_missing'
         | 'place_name'
         | 'geometry'
+        | 'other_geometry'
         | 'missing'
         | 'osm_missing_discriminator'
         | 'different_name';
@@ -29,6 +30,9 @@ export type OsmMismatchReason = {
     is_place: boolean;
     /** Length farther than 20 m from the streets of the other source with the same name, null when it has none */
     outside_meters: number | null;
+    /** Length of the streets of the other source with the same name near this one farther than 20 m from the
+     * streets of this source, null without such a street */
+    other_outside_meters: number | null;
     /** Components of `name`, null when it cannot be parsed */
     street: ParsedStreet | null;
     /** Components of `other_name` */
@@ -59,6 +63,13 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
               });
     }
     // A different name here comes first: the streets with the same name may be elsewhere in the municipality
+    if (reason.kind === 'other_geometry') {
+        return i18n.t('osmMismatchReasons.other_geometry', {
+            meters: Math.round(reason.other_outside_meters ?? 0),
+            name: reason.name,
+            other,
+        });
+    }
     if (reason.other_name === null || reason.other_name === reason.name) {
         return reason.outside_meters !== null
             ? i18n.t('osmMismatchReasons.geometry', {

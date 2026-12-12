@@ -404,6 +404,7 @@
         "place_missing": "Place missing in OSM: no place “{{name}}” (island, lake…) here",
         "place_name": "Different place name: RQRR “{{name}}”, {{osm}} “{{otherName}}”",
         "geometry": "Geometry: {{meters}} m farther than 20 m from “{{name}}” in {{other}} (street too long or misdrawn in one of the sources)",
+        "other_geometry": "Geometry: “{{name}}” in {{other}} has {{meters}} m farther than 20 m from this line (one of the two sources is to correct)",
         "missing": "Missing in {{other}} here",
         "andOfficialName": " and official_name={{name}}",
         "fixOfficialName": ". Correct official_name={{name}}, or remove it if name is already this name",

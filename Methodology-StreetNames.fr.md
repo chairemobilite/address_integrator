@@ -185,7 +185,10 @@ dans la tolérance des segments du RQRR signalés pour porter le nom d'une autre
 son nom est le bon. Un segment ou une voie à moins de 100 m d'un segment ou d'une voie de la même rue ignoré
 ou signalé, dans l'une ou l'autre source, ne diffère pas non plus: une décision couvre les morceaux de la
 même différence, ex. les voies OSM d'une intersection reconfigurée une fois ses segments RQRR signalés pour
-leur géométrie (une voie OSM sans son discriminant diffère toujours). Les signalements
+leur géométrie (une voie OSM sans son discriminant diffère toujours). Une différence est celle de la rue, pas
+d'une source: les segments et les voies OSM du même nom dans la tolérance d'un segment ou d'une voie de l'autre
+source qui diffère diffèrent aussi, ex. les segments RQRR d'une rue reconstruite ailleurs, qui longent sa voie
+OSM tracée comme elle est maintenant et sont alors ceux à corriger. Les signalements
 d'une municipalité sont exportés en GeoJSON, avec l'`identifiant_unique_reseau_routier` du RQRR ou
 l'`osm_id` d'OSM, les odonymes, le type de correction et la note. Les signalements de même source, type,
 note et nom de rue dont les géométries se touchent forment une seule correction, ex. les segments d'un
