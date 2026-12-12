@@ -75,15 +75,16 @@ pub struct StreetToCorrect {
 /// RQRR road segments and OSM streets differing from the other source, as streets to correct: each one once,
 /// except those of a street whose OSM streets miss the discriminator of the RQRR (their `official_name` is to
 /// add in OSM, which cannot be ignored). These make one stop per RQRR street with the discriminator, located by
-/// the first of its OSM streets and by the extent of all of them: its RQRR road segments, which differ for the
-/// same reason, are left out.
+/// the first of its OSM streets: its RQRR road segments, which differ for the same reason, are left out. The
+/// extent is the one of the road segment or OSM street of the stop, the one selected: the extent of a long
+/// street would show the whole municipality.
 pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<StreetToCorrect> {
     let discriminated_keys: HashSet<&str> = differences
         .iter()
         .filter_map(|difference| difference.discriminated_key.as_deref())
         .collect();
     let mut streets: Vec<StreetToCorrect> = Vec::new();
-    let mut index_by_discriminated_key: HashMap<&str, usize> = HashMap::new();
+    let mut listed_discriminated_keys: HashSet<&str> = HashSet::new();
     let mut listed = HashSet::new();
     for difference in differences {
         let source = if difference.source == "rqrr" {
@@ -98,16 +99,9 @@ pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<Stree
         if source == StreetSource::Rqrr && discriminated_keys.contains(difference.key.as_str()) {
             continue;
         }
-        let stop = difference
-            .discriminated_key
-            .as_deref()
-            .and_then(|key| index_by_discriminated_key.get(key));
-        if let Some(&index) = stop {
-            extend_bounds(&mut streets[index].bounds, &difference.bounds);
+        let discriminated_key = difference.discriminated_key.as_deref();
+        if discriminated_key.is_some_and(|key| !listed_discriminated_keys.insert(key)) {
             continue;
-        }
-        if let Some(key) = difference.discriminated_key.as_deref() {
-            index_by_discriminated_key.insert(key, streets.len());
         }
         streets.push(StreetToCorrect {
             source,
@@ -119,33 +113,20 @@ pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<Stree
     streets
 }
 
-/// Extend the extent `bounds` (`[west, south, east, north]`) to contain `other`
-fn extend_bounds(bounds: &mut [f64; 4], other: &[f64; 4]) {
-    let [west, south, east, north] = bounds;
-    *west = west.min(other[0]);
-    *south = south.min(other[1]);
-    *east = east.max(other[2]);
-    *north = north.max(other[3]);
-}
-
 /// Streets with a combination error, once each: the error is the one of the whole street, whose road segments
 /// and OSM streets all have it. Each street is located by the first of them in `errors`, a RQRR road segment
-/// when it has one, and by the extent of all of them.
+/// when it has one, and by its extent (see `get_differences_to_correct`).
 pub fn get_streets_with_error(errors: &[StreetCombinationError]) -> Vec<StreetToCorrect> {
     let mut streets: Vec<StreetToCorrect> = Vec::new();
-    let mut index_by_key: HashMap<&str, usize> = HashMap::new();
+    let mut listed_keys: HashSet<&str> = HashSet::new();
     for error in errors {
-        match index_by_key.get(error.key.as_str()) {
-            Some(&index) => extend_bounds(&mut streets[index].bounds, &error.bounds),
-            None => {
-                index_by_key.insert(&error.key, streets.len());
-                streets.push(StreetToCorrect {
-                    source: error.source,
-                    id: error.id,
-                    bounds: error.bounds,
-                    misses_official_name: false,
-                });
-            }
+        if listed_keys.insert(&error.key) {
+            streets.push(StreetToCorrect {
+                source: error.source,
+                id: error.id,
+                bounds: error.bounds,
+                misses_official_name: false,
+            });
         }
     }
     streets
@@ -544,7 +525,7 @@ mod tests {
             get_differences_to_correct(&differences),
             vec![
                 street(StreetSource::Rqrr, 2, [-73.9, 45.1, -73.8, 45.2], false),
-                street(StreetSource::Osm, 3, [-73.5, 45.5, -73.3, 45.7], true),
+                street(StreetSource::Osm, 3, [-73.5, 45.5, -73.45, 45.55], true),
                 street(StreetSource::Osm, 5, [-73.2, 45.8, -73.1, 45.9], false),
             ]
         );
@@ -573,7 +554,7 @@ mod tests {
                 StreetToCorrect {
                     source: StreetSource::Rqrr,
                     id: 1,
-                    bounds: [-73.6, 45.4, -73.3, 45.7],
+                    bounds: [-73.5, 45.5, -73.4, 45.6],
                     misses_official_name: false,
                 },
                 StreetToCorrect {
