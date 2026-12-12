@@ -156,7 +156,8 @@ describe('CombinedStreets after an OSM download', () => {
 
         await waitFor(() => expect(refreshCalls()).toHaveLength(1));
         await screen.findByText(NONE_ADDED);
-        expect(onCombinedChange).not.toHaveBeenCalled();
+        // The map waits for the combination, even without result
+        expect(onCombinedChange).toHaveBeenCalledTimes(1);
     });
 
     test('combines the streets once a street has no difference left', async () => {
@@ -208,12 +209,15 @@ describe('CombinedStreets after an OSM download', () => {
 
     test('combines at the next comparison after a combination that failed', async () => {
         answer({ ...SUMMARY, saved_perfect_matches: 2 });
-        const { rerender } = render(renderPanel(undefined));
+        const onFailedChange = vi.fn();
+        const { rerender } = render(renderPanel(undefined, onFailedChange));
         await screen.findByText(NONE_ADDED);
         vi.mocked(request).mockRejectedValueOnce(new Error('no server'));
-        rerender(renderPanel(undefined, vi.fn(), ONE_DIFFERING));
+        rerender(renderPanel(undefined, onFailedChange, ONE_DIFFERING));
         await waitFor(() => expect(refreshCalls()).toHaveLength(1));
         expect(screen.queryByText(TWO_ADDED)).toBeNull();
+        // The map waits for the combination, even failed
+        await waitFor(() => expect(onFailedChange).toHaveBeenCalledTimes(1));
 
         // Same differing streets as when the combination failed
         rerender(renderPanel(undefined, vi.fn(), [...ONE_DIFFERING]));

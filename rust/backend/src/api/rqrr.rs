@@ -73,6 +73,12 @@ pub fn register(socket: &SocketRef) {
         },
     );
     socket.on(
+        "rqrr.differingKeys",
+        async |Payload(codes): Payload<Vec<i32>>, ack: AckSender| {
+            ack.send(&Status::from(differing_keys(&codes).await)).ok();
+        },
+    );
+    socket.on(
         "rqrr.mismatchedStreets",
         async |Payload(street): Payload<NamedStreet>, ack: AckSender| {
             ack.send(&Status::from(mismatched_streets(street).await))
@@ -246,6 +252,21 @@ struct StreetStates {
     /// `streetValidation.refresh`) only when its keys change, a street being combined once it has no
     /// difference left
     differing_keys: BTreeMap<i32, BTreeSet<String>>,
+}
+
+/// Keys of the street names of the municipalities differing between RQRR and OSM (see
+/// `StreetStates::differing_keys`), without the combinations of `osm_mismatches`: read after a decision, to
+/// combine the streets again before the map is computed again
+async fn differing_keys(codes: &[i32]) -> anyhow::Result<BTreeMap<i32, BTreeSet<String>>> {
+    let mut keys = BTreeMap::new();
+    for &code in codes {
+        let differences = get_osm_mismatched_streets(code).await?;
+        keys.insert(
+            code,
+            differences.into_iter().map(|street| street.key).collect(),
+        );
+    }
+    Ok(keys)
 }
 
 /// RQRR road segments and OSM streets of the municipalities differing from the other source, or whose

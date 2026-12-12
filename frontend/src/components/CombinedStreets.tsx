@@ -73,7 +73,8 @@ type CombinedStreetsProps = {
      * parent and updated here: this panel is removed in the addresses mode, and what was followed is not
      * combined again when it comes back. */
     followedChanges: Map<number, FollowedChanges>;
-    /** Called after the validation or an action on a street, which change the combined streets */
+    /** Called after the validation or an action on a street, which change the combined streets, and after each
+     * combination following a download or a decision, even without result: the map then computes its streets */
     onCombinedChange: () => void;
     /** Incremented when the street is deselected on the map, which empties the details of the left panel */
     deselectVersion: number;
@@ -101,7 +102,7 @@ type CombinedStreetsProps = {
  * @param props.osmDownloaded Last OSM download
  * @param props.differingKeys Keys of the street names of the municipality differing between RQRR and OSM
  * @param props.followedChanges Changes already followed by a combination, by municipality code
- * @param props.onCombinedChange Called after the validation or an action on a street
+ * @param props.onCombinedChange Called after the validation, an action on a street or a combination
  * @param props.deselectVersion Incremented when the street is deselected on the map
  * @param props.selectedKey Key of the street selected on the map when not combined or combined with an error
  * @param props.detailsElement Element of the left panel for the details of the clicked street to check
@@ -276,12 +277,13 @@ const CombinedStreets = ({
         setIsCombining(true);
         request<StartSummary | null>('streetValidation.refresh', municipalityCode)
             .then((result) => {
+                // The map waits for the combination to compute its streets again, whatever its result
+                onCombinedChange();
                 // `null` when the street names of the municipality were never validated
                 if (!result) {
                     return;
                 }
                 setSummary(result);
-                onCombinedChange();
                 return load();
             })
             .catch((e: Error) => {
@@ -291,6 +293,7 @@ const CombinedStreets = ({
                     ...followedChanges.get(municipalityCode),
                     failed: true,
                 });
+                onCombinedChange();
                 onError(e.message);
             })
             .finally(() => {

@@ -19,6 +19,7 @@ import CombinationErrorText, {
     type SelectedCombinationError,
 } from './components/CombinationErrorText.js';
 import CombinedStreets, { type FollowedChanges } from './components/CombinedStreets.js';
+import { useDecisionComparison } from './components/useDecisionComparison.js';
 import type { StreetDifference, StreetLocation } from './components/combinedStreetModels.js';
 import MunicipalitySearch, { type Municipality } from './components/MunicipalitySearch.js';
 import MunicipalityMap from './components/MunicipalityMap.js';
@@ -134,11 +135,32 @@ const App = (): JSX.Element => {
     // Incremented after the difference of a street with the other source is ignored or no longer ignored
     const [ignoredVersion, setIgnoredVersion] = React.useState(0);
     const incrementIgnoredVersion = React.useCallback(() => setIgnoredVersion((v) => v + 1), []);
+    // Incremented when the map is to compute the differing and combined streets again: after a decision not
+    // followed by a combination, or after the combination
+    const [comparedVersion, setComparedVersion] = React.useState(0);
+    const incrementComparedVersion = React.useCallback(() => setComparedVersion((v) => v + 1), []);
+    const recordCombination = React.useCallback(() => {
+        incrementIgnoredVersion();
+        incrementComparedVersion();
+    }, []);
     // OSM download and differing streets after which the streets of each municipality were combined again
     const [followedChanges] = React.useState(() => new Map<number, FollowedChanges>());
     // After a RQRR / OSM difference is ignored or reported, or no longer: the streets are compared again, and
     // those of a municipality combined again when a street has no difference left (see `CombinedStreets`)
-    const recordDecision = incrementIgnoredVersion;
+    // Keys of the street names differing between RQRR and OSM, by municipality code, found by the map, or after a decision
+    const [differingKeys, setDifferingKeys] = React.useState<Record<number, string[]>>();
+    const compareDecision = useDecisionComparison({
+        municipalityCodes: municipalities.map((m) => m.code_int),
+        isCombining: mode === 'streets',
+        differingKeys,
+        onDifferingKeys: setDifferingKeys,
+        onCompared: incrementComparedVersion,
+        onError: setError,
+    });
+    const recordDecision = React.useCallback(() => {
+        incrementIgnoredVersion();
+        compareDecision();
+    }, [compareDecision]);
     // Incremented after the difference of the selected street is ignored or reported in its menu, after which
     // the next street to correct can be selected (see `NextStreetToCorrect`)
     const [decidedVersion, setDecidedVersion] = React.useState(0);
@@ -171,8 +193,6 @@ const App = (): JSX.Element => {
     const [namedPrAddresses, setNamedPrAddresses] = React.useState<FeatureCollection>();
     // Streets to correct of the selected municipalities, found by the map, undefined while they are compared
     const [streetsToCorrect, setStreetsToCorrect] = React.useState<StreetDifference[]>();
-    // Keys of the street names differing between RQRR and OSM, by municipality code, found by the map
-    const [differingKeys, setDifferingKeys] = React.useState<Record<number, string[]>>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
     // Point the map is centered on, keeping its zoom: the next address to validate
     const [focusPoint, setFocusPoint] = React.useState<[number, number]>();
@@ -645,7 +665,7 @@ const App = (): JSX.Element => {
                             setOsmDownloaded(replaced);
                             incrementAddressesVersion();
                         }}
-                        ignoredVersion={ignoredVersion}
+                        comparedVersion={comparedVersion}
                         mode={mode}
                         onModeChange={setMode}
                         onMatchedAddressClick={selectMatchedAddress}
@@ -719,7 +739,7 @@ const App = (): JSX.Element => {
                                 osmDownloaded={osmDownloaded}
                                 differingKeys={differingKeys?.[m.code_int]}
                                 followedChanges={followedChanges}
-                                onCombinedChange={incrementIgnoredVersion}
+                                onCombinedChange={recordCombination}
                                 deselectVersion={deselectVersion}
                                 selectedKey={
                                     streetWithError?.municipalityCode === m.code_int

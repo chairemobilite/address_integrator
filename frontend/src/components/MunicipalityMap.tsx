@@ -150,8 +150,9 @@ type Props = {
     namedPrAddresses?: FeatureCollection;
     /** Called after a download of the OSM data, whose streets are then loaded again */
     onOsmDownloaded: (replaced: ReplacedOsm[]) => void;
-    /** Changed after the difference of a street is ignored or no longer ignored, to compare again */
-    ignoredVersion: number;
+    /** Incremented after a decision on the difference of a street not followed by a combination, or after
+     * the combination, to compare again */
+    comparedVersion: number;
     /** Validation of the street names or of the addresses, switched by a map button */
     mode: ValidationMode;
     onModeChange: (mode: ValidationMode) => void;
@@ -201,7 +202,7 @@ const MunicipalityMap: React.FC<Props> = ({
     splitSections,
     namedPrAddresses,
     onOsmDownloaded,
-    ignoredVersion,
+    comparedVersion,
     mode,
     onModeChange,
     onMatchedAddressClick,
@@ -263,7 +264,7 @@ const MunicipalityMap: React.FC<Props> = ({
               : undefined;
     // With "errors only", only the RQRR road segments differing from OSM are shown, under the OSM streets
     // Both versions only increase, so their sum changes with each of them
-    const comparisonVersion = osmStreetsVersion + ignoredVersion;
+    const comparisonVersion = osmStreetsVersion + comparedVersion;
     const mismatches = useOsmMismatches(municipalityCodes, comparisonVersion, onError);
     React.useEffect(() => {
         onStreetsToCorrectLoaded(mismatches?.toCorrect);
