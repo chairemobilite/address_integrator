@@ -7,6 +7,7 @@ mod common;
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
+use backend::db::quebec_odonyms::connection::get_full_official_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::db::rqrr::osm_mismatch_reason::{
     get_osm_mismatch_reasons, OsmMismatchKind, OsmMismatchReason, StreetSource,
@@ -30,6 +31,7 @@ async fn delete_data(pool: &Pool<Postgres>) {
         (get_full_road_segments_table(), "municipality_code_gauche"),
         (get_full_streets_table(), "municipality_code"),
         (get_full_combined_streets_table(), "municipality_code"),
+        (get_full_official_table(), "code_int"),
         (get_full_municipalities_table(), "code_int"),
     ];
     for (table, municipality_column) in tables {
@@ -195,6 +197,17 @@ async fn test_get_osm_mismatches_of_a_segment_along_a_longer_osm_street() {
     .execute(&pool)
     .await
     .unwrap();
+    // Odonymie Québec odonym of the street, and one of another street
+    sqlx::query(&format!(
+        "INSERT INTO {} (id, code_int, name, generic_part, specific_part) VALUES \
+         (990000031, $1, 'Oeillets, Rue des', 'Rue des', 'Oeillets'), \
+         (990000032, $1, 'Lilas, Rue des', 'Rue des', 'Lilas')",
+        get_full_official_table()
+    ))
+    .bind(MUNICIPALITY)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
     let rqrr_reasons = get_osm_mismatch_reasons(StreetSource::Rqrr, rqrr_id)
         .await
@@ -219,6 +232,14 @@ async fn test_get_osm_mismatches_of_a_segment_along_a_longer_osm_street() {
         rqrr_reasons[0].other_outside_meters,
         osm_reasons[0].outside_meters
     );
+    for reasons in [&rqrr_reasons, &osm_reasons] {
+        let odonyms: Vec<&str> = reasons[0]
+            .qo_streets
+            .iter()
+            .map(|odonym| odonym.original.as_str())
+            .collect();
+        assert_eq!(odonyms, [RQRR_NAME]);
+    }
 }
 
 /// RQRR road segment shorter than the tolerance of the comparison (about 8 m): every OSM street within the

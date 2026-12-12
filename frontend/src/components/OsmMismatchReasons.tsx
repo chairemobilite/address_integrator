@@ -35,11 +35,13 @@ export type OsmMismatchReason = {
     other_outside_meters: number | null;
     /** Components of `name`, null when it cannot be parsed */
     street: ParsedStreet | null;
+    /** Components of the Odonymie Québec odonyms of the municipality with this name, with any discriminator */
+    qo_streets: ParsedStreet[];
     /** Components of `other_name` */
     other_street: ParsedStreet | null;
 };
 
-const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM' };
+const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM', qo: 'QO' };
 
 /**
  * Text telling what differs and, for an OSM street, what to correct in OSM, e.g.
@@ -224,8 +226,9 @@ const OsmMismatchReasons = ({
                     ...(reason.other_name !== reason.name
                         ? [{ source: other, street: reason.other_street }]
                         : []),
+                    ...reason.qo_streets.map((street) => ({ source: 'qo' as const, street })),
                 ].filter(
-                    (row): row is { source: 'rqrr' | 'osm'; street: ParsedStreet } =>
+                    (row): row is { source: 'rqrr' | 'osm' | 'qo'; street: ParsedStreet } =>
                         row.street != null
                 );
                 return (

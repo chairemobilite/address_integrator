@@ -17,6 +17,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Chemin Boudreau (Cap-aux-Meules)',
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
             },
             expected:
                 'Nom différent: OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) »',
@@ -29,6 +30,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Rue de Lorimier',
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
             },
             expected:
                 'Nom différent: OSM « Rue De Lorimier », RQRR « Rue de Lorimier ». Corriger name=Rue de Lorimier',
@@ -41,6 +43,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Avenue Prince Albert',
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
             },
             expected: 'Nom différent: RQRR « Avenue Prince-Albert », OSM « Avenue Prince Albert »',
         },
@@ -52,6 +55,7 @@ describe('describeOsmMismatch', () => {
                 other_name: null,
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
                 street: null,
                 other_street: null,
             },
@@ -65,6 +69,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Chemin du Quai',
                 outside_meters: 0,
                 other_outside_meters: 42.4,
+                qo_streets: [],
                 street: null,
                 other_street: null,
             },
@@ -79,6 +84,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Chemin du Quai',
                 outside_meters: 42.4,
                 other_outside_meters: null,
+                qo_streets: [],
                 street: null,
                 other_street: null,
             },
@@ -93,6 +99,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Route 199 (Fatima)',
                 outside_meters: 407,
                 other_outside_meters: null,
+                qo_streets: [],
             },
             expected:
                 'Nom différent: OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
@@ -105,6 +112,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Boulevard Sainte-Rose (Laval-Ouest)',
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
                 other_is_official_name: true,
             },
             expected:
@@ -118,6 +126,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Rue les Érables',
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
                 is_official_name: true,
             },
             expected:
@@ -131,6 +140,7 @@ describe('describeOsmMismatch', () => {
                 other_name: null,
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
                 is_place: true,
             },
             expected: 'Lieu absent de OSM: aucun lieu « Île Morton » (île, lac…) à cet endroit',
@@ -143,6 +153,7 @@ describe('describeOsmMismatch', () => {
                 other_name: 'Île Rathé',
                 outside_meters: null,
                 other_outside_meters: null,
+                qo_streets: [],
                 is_place: true,
             },
             expected: 'Nom de lieu différent: RQRR « Île Morton », OSM « Île Rathé »',
@@ -174,6 +185,7 @@ describe('missingDiscriminatorFix', () => {
         is_place: false,
         outside_meters: null,
         other_outside_meters: null,
+        qo_streets: [],
         street: null,
         other_street: null,
     });
@@ -265,6 +277,7 @@ describe('officialNameToCopy', () => {
             is_place: isPlace,
             outside_meters: null,
             other_outside_meters: null,
+            qo_streets: [],
             street: null,
             other_street: null,
         };

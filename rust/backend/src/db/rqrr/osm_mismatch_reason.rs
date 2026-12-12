@@ -6,10 +6,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
 use super::connection::get_full_road_segments_table;
-use super::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
+use super::osm_endpoint_gaps::{street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
+use crate::db::quebec_odonyms::queries::fetch_streets_by_municipality_code;
 use crate::utils::street_names::{discriminator, parse_street};
 use shared::types::parsed_street::ParsedStreet;
 
@@ -147,6 +148,38 @@ pub struct OsmMismatchReason {
     pub street: Option<ParsedStreet>,
     /// Components of `other_name`
     pub other_street: Option<ParsedStreet>,
+    /// Components of the Odonymie Québec odonyms of the municipality with this name, with any discriminator or
+    /// none: the official spelling of the name both sources should have. Empty when it has none, and in
+    /// `get_street_mismatch_reasons`.
+    pub qo_streets: Vec<ParsedStreet>,
+}
+
+/// Matching key (see `street_key`) without its discriminator
+fn base_key(key: &str) -> &str {
+    key.split(" (").next().unwrap_or(key)
+}
+
+/// Sets the Odonymie Québec odonyms (`qo_streets`) of each difference, by the municipality code of its name
+async fn set_qo_streets(reasons: &mut [(i32, OsmMismatchReason)]) -> Result<()> {
+    let mut codes: Vec<i32> = reasons.iter().map(|(code, _)| *code).collect();
+    codes.sort_unstable();
+    codes.dedup();
+    for code in codes {
+        let odonyms: Vec<ParsedStreet> = fetch_streets_by_municipality_code(code)
+            .await?
+            .iter()
+            .filter_map(|odonym| parse_street(&odonym.street_name, code).ok())
+            .collect();
+        for (_, reason) in reasons.iter_mut().filter(|(c, _)| *c == code) {
+            let key = street_key(&reason.name, code);
+            reason.qo_streets = odonyms
+                .iter()
+                .filter(|odonym| base_key(&odonym.normalized) == base_key(&key))
+                .cloned()
+                .collect();
+        }
+    }
+    Ok(())
 }
 
 /// Differences of the RQRR road segment (one per named side differing from OSM) or of the OSM street
@@ -164,9 +197,10 @@ pub async fn get_osm_mismatch_reasons(
             .await?
             .into_iter()
             .filter(|(_, code, reason)| !place_names.contains(&(reason.name.clone(), *code)))
-            .map(|(_, _, reason)| reason),
+            .map(|(_, code, reason)| (code, reason)),
     );
-    Ok(reasons)
+    set_qo_streets(&mut reasons).await?;
+    Ok(reasons.into_iter().map(|(_, reason)| reason).collect())
 }
 
 /// Differences of the RQRR road segments or of the OSM streets with the streets of the other source, as in
@@ -272,6 +306,7 @@ pub async fn get_street_mismatch_reasons(
                 is_place: false,
                 outside_meters,
                 other_outside_meters: row.get("other_outside_meters"),
+                qo_streets: Vec::new(),
             };
             (row.get("id"), code, reason)
         })
@@ -303,11 +338,12 @@ async fn place_side_names(source: StreetSource, id: i32) -> Result<Vec<(String, 
 }
 
 /// Differences of the place names of a RQRR road segment with the OSM places: none for a name of an OSM
-/// place within the tolerance, otherwise the name of the nearest OSM place within it, if any
+/// place within the tolerance, otherwise the name of the nearest OSM place within it, if any; each with the
+/// municipality code of its name
 async fn place_reasons(
     segment_id: i32,
     place_names: &[(String, i32)],
-) -> Result<Vec<OsmMismatchReason>> {
+) -> Result<Vec<(i32, OsmMismatchReason)>> {
     let query = format!(
         "SELECT COALESCE(p.official_name, p.name) AS other_name, \
          p.official_name IS NOT NULL AS other_is_official_name, \
@@ -333,7 +369,7 @@ async fn place_reasons(
             continue;
         }
         let other_name: Option<String> = nearest.as_ref().map(|row| row.get("other_name"));
-        reasons.push(OsmMismatchReason {
+        let reason = OsmMismatchReason {
             kind: mismatch_kind(StreetSource::Rqrr, name, other_name.as_deref(), true, None),
             street: parse_street(name, *code).ok(),
             other_street: other_name
@@ -347,7 +383,9 @@ async fn place_reasons(
             is_place: true,
             outside_meters: None,
             other_outside_meters: None,
-        });
+            qo_streets: Vec::new(),
+        };
+        reasons.push((*code, reason));
     }
     Ok(reasons)
 }
