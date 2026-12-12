@@ -6,6 +6,12 @@ import { startRequest } from './requestActivity.js';
 /** Acknowledgement sent by the Rust server for every event (see `Status` in rust/backend/src/api/mod.rs) */
 type Status<T> = { status: 'ok'; result: T } | { status: 'error'; error: string };
 
+/**
+ * Duration from which an answered request is reported to the api-server, in milliseconds. Chosen by us: a shorter
+ * one is not felt by the user, and the requests of the map moving would fill the log.
+ */
+const SLOW_REQUEST_MS = 200;
+
 /** Socket.IO connection to the Rust api-server (proxied by Vite in development) */
 export const socket = io();
 
@@ -15,7 +21,8 @@ export const socket = io();
  * acknowledgement, which then cannot come (the server replies on the connection of the event). An event kept
  * by Socket.IO when its request is rejected is dropped: sent at the next connection, it would run an action the
  * user was told had failed, a second time when the user did it again. The request is recorded until then (see
- * requestActivity.ts).
+ * requestActivity.ts). The duration of an answered request, as waited by the user, is sent to the server when
+ * long (see `SLOW_REQUEST_MS`), which logs it: the log then tells which requests make an action slow.
  * @param event Socket event name, e.g. `municipalities.search`
  * @param arg Event argument
  * @returns The `result` of the acknowledgement; rejects with the server error message, or when the server is
@@ -23,6 +30,7 @@ export const socket = io();
  */
 export const request = <T>(event: string, arg: unknown): Promise<T> => {
     const endRequest = startRequest();
+    const startedAt = performance.now();
     return new Promise<T>((resolve, reject) => {
         // The acknowledgement cannot come: the api-server is unreachable or was stopped
         const noServer = () => {
@@ -40,9 +48,15 @@ export const request = <T>(event: string, arg: unknown): Promise<T> => {
         const kept =
             socket.sendBuffer.length > keptBefore ? socket.sendBuffer[keptBefore] : undefined;
         acknowledgement
-            .then((status: Status<T>) =>
-                status.status === 'error' ? reject(new Error(status.error)) : resolve(status.result)
-            )
+            .then((status: Status<T>) => {
+                const durationMs = Math.round(performance.now() - startedAt);
+                if (durationMs >= SLOW_REQUEST_MS) {
+                    socket.emit('requests.duration', { event, durationMs });
+                }
+                return status.status === 'error'
+                    ? reject(new Error(status.error))
+                    : resolve(status.result);
+            })
             .catch(reject)
             .finally(() => {
                 socket.off('disconnect', noServer);

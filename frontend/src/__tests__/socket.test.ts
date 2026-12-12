@@ -9,6 +9,8 @@ const fake = vi.hoisted(() => {
         connected: true,
         sendBuffer: [] as { data: unknown[] }[],
         ack: {} as { resolve: (status: unknown) => void; reject: (error: Error) => void },
+        /** Events emitted without acknowledgement, with their argument */
+        emitted: [] as unknown[][],
         trigger: (event: string) =>
             [...(listeners.get(event) ?? [])].forEach((listener) => listener()),
     };
@@ -21,6 +23,7 @@ vi.mock('socket.io-client', () => ({
         },
         off: (event: string, listener: () => void) => fake.listeners.get(event)?.delete(listener),
         sendBuffer: fake.sendBuffer,
+        emit: (event: string, arg: unknown) => fake.emitted.push([event, arg]),
         emitWithAck: (event: string, arg: unknown) => {
             if (!fake.connected) {
                 fake.sendBuffer.push({ data: [event, arg] });
@@ -44,6 +47,8 @@ describe('request', () => {
         fake.listeners.clear();
         fake.connected = true;
         fake.sendBuffer.length = 0;
+        fake.emitted.length = 0;
+        vi.restoreAllMocks();
     });
 
     test('result of the acknowledgement', async () => {
@@ -69,6 +74,21 @@ describe('request', () => {
         fake.ack.resolve(status);
         await result.catch(() => undefined);
         expect(hasPendingRequest()).toBe(false);
+    });
+
+    test.each([
+        { description: 'long: reported to the server', durationMs: 200, expected: true },
+        { description: 'short: not reported', durationMs: 199, expected: false },
+    ])('duration of an answered request, $description', async ({ durationMs, expected }) => {
+        const START_MS = 1000;
+        const now = vi.spyOn(performance, 'now').mockReturnValue(START_MS);
+        const result = request('rqrr.osmMismatches', [1023]);
+        now.mockReturnValue(START_MS + durationMs);
+        fake.ack.resolve({ status: 'ok', result: null });
+        await result;
+        expect(fake.emitted).toEqual(
+            expected ? [['requests.duration', { event: 'rqrr.osmMismatches', durationMs }]] : []
+        );
     });
 
     test.each(['disconnect', 'connect_error'])('%s before the acknowledgement', async (event) => {

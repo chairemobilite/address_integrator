@@ -143,6 +143,26 @@ async fn unknown_event(Event(event): Event, ack: AckSender) {
     .ok();
 }
 
+/// Duration of a request of the interface, sent once answered when the user waited for it (see `request` in
+/// frontend/src/socket.ts)
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestDuration {
+    /// Event of the request, e.g. `streetValidation.action`
+    event: String,
+    duration_ms: u32,
+}
+
+/// Log the duration of a request as waited by the user, the time it waited for the requests running before it
+/// included: the log then tells which requests make an action of the interface slow
+async fn log_request_duration(Payload(request): Payload<RequestDuration>) {
+    tracing::info!(
+        "{} answered after {:.1} s",
+        request.event,
+        f64::from(request.duration_ms) / 1000.0
+    );
+}
+
 /// Socket.IO server used by the validation web interface (`frontend/`), for the pages served from this
 /// computer only (see `require_local_origin`).
 /// Each socket event replies through its acknowledgement callback with a `Status`. The only page it serves
@@ -160,6 +180,7 @@ pub fn router() -> Router {
         rqa::register(&socket);
         rqrr::register(&socket);
         street_validation::register(&socket);
+        socket.on("requests.duration", log_request_duration);
         socket.on_fallback(unknown_event);
     });
     Router::new()
