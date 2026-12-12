@@ -302,20 +302,26 @@ fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Option<Way>> {
     Ok(Some(way))
 }
 
-/// The path with the corrected `name`; fails when its `name` in OSM is no longer the one read from Overpass
-fn get_fixed_path(mut way: Way, fix: &PathNameFix) -> Result<Way> {
+/// The path with the corrected `name`; fails when the way in OSM is not a path (see `PATH_HIGHWAYS`) named
+/// `name`, e.g. renamed since the paths were listed
+fn get_fixed_path(mut way: Way, name: &str, fixed_name: &str) -> Result<Way> {
+    let is_path = way
+        .tags
+        .get("highway")
+        .is_some_and(|highway| PATH_HIGHWAYS.split('|').any(|path| path == highway));
     ensure!(
-        way.tags.get("name") == Some(&fix.name),
+        is_path && way.tags.get("name").map(String::as_str) == Some(name),
         "The way {} changed in OSM since it was read: open the corrections again",
         way.id
     );
-    way.tags.insert("name".to_string(), fix.fixed_name.clone());
+    way.tags.insert("name".to_string(), fixed_name.to_string());
     Ok(way)
 }
 
 /// Save in OSM, in one changeset, the corrections of `get_name_fixes(id)` of the streets `street_ids` and those
 /// of the paths `path_way_ids` along its streets (see `get_path_name_fixes`), then those of the streets in the
-/// OSM streets table. A street already corrected in OSM is only corrected in the table. Nothing is saved when
+/// OSM streets table. The paths are those listed by `get_path_name_fixes`: they are not read from Overpass
+/// again, each one is checked in OSM instead (see `get_fixed_path`). A street already corrected in OSM is only corrected in the table. Nothing is saved when
 /// a way otherwise changed in OSM since its last download, or while the corrections are sent. Returns the id of
 /// the changeset, none when every correction was already in OSM.
 pub async fn save_name_fixes(
@@ -327,28 +333,27 @@ pub async fn save_name_fixes(
         bail!("OSM edits are not authorized yet");
     };
     let all_fixes = get_name_fixes(id).await?;
-    let path_fixes: Vec<PathNameFix> = if path_way_ids.is_empty() {
-        Vec::new()
-    } else {
-        get_path_name_fixes(&all_fixes)
-            .await?
-            .into_iter()
-            .filter(|fix| path_way_ids.contains(&fix.way_id))
-            .collect()
-    };
+    // The paths have the `name` of the streets, corrected the same way (see `get_path_name_fixes`)
+    let path_names = all_fixes
+        .iter()
+        .find_map(|fix| Some((fix.name.clone()?, fix.fixed_name.clone()?)));
+    ensure!(
+        path_way_ids.is_empty() || path_names.is_some(),
+        "No path name to correct"
+    );
     let fixes: Vec<NameFix> = all_fixes
         .into_iter()
         .filter(|fix| street_ids.contains(&fix.id))
         .collect();
     ensure!(
-        !fixes.is_empty() || !path_fixes.is_empty(),
+        !fixes.is_empty() || !path_way_ids.is_empty(),
         "No street name to correct"
     );
     let (client, api_url) = (Client::new(), get_api_url());
     let way_ids: Vec<i64> = fixes
         .iter()
         .map(|fix| fix.way_id)
-        .chain(path_fixes.iter().map(|fix| fix.way_id))
+        .chain(path_way_ids.iter().copied())
         .collect();
     let ways = fetch_ways(&client, &api_url, &way_ids).await?;
     let read_way = |way_id: i64| {
@@ -364,8 +369,10 @@ pub async fn save_name_fixes(
         .into_iter()
         .flatten()
         .collect::<Vec<Way>>();
-    for fix in &path_fixes {
-        fixed_ways.push(get_fixed_path(read_way(fix.way_id)?, fix)?);
+    if let Some((name, fixed_name)) = &path_names {
+        for &way_id in path_way_ids {
+            fixed_ways.push(get_fixed_path(read_way(way_id)?, name, fixed_name)?);
+        }
     }
     let changeset_id = if fixed_ways.is_empty() {
         None
@@ -518,12 +525,6 @@ out tags;"#
 
     #[test]
     fn test_get_fixed_path() {
-        let fix = PathNameFix {
-            way_id: 30,
-            highway: "footway".to_string(),
-            name: "Rue a".to_string(),
-            fixed_name: "Rue A".to_string(),
-        };
         let way = |name: &str| Way {
             id: 30,
             version: 2,
@@ -534,9 +535,16 @@ out tags;"#
                 ("name".to_string(), name.to_string()),
             ]),
         };
-        assert_eq!(get_fixed_path(way("Rue a"), &fix).ok(), Some(way("Rue A")));
+        let fixed = |way: Way| get_fixed_path(way, "Rue a", "Rue A").ok();
+        assert_eq!(fixed(way("Rue a")), Some(way("Rue A")));
         // Renamed in OSM since it was read
-        assert!(get_fixed_path(way("Rue B"), &fix).is_err());
+        assert_eq!(fixed(way("Rue B")), None);
+        // A street with this name is not a path
+        let mut street = way("Rue a");
+        street
+            .tags
+            .insert("highway".to_string(), "residential".to_string());
+        assert_eq!(fixed(street), None);
     }
 
     /// Tags of a way
