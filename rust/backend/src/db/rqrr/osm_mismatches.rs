@@ -435,10 +435,13 @@ async fn get_sources_fingerprint(municipality_code: i32) -> Result<String> {
 
 /// Fingerprint of what the comparison of any street of the municipality can read: the OSM places, and the
 /// RQRR road segments reported for having the name of another street (see `other_street_ids_sql`), along
-/// which an OSM street of any name does not differ
+/// which an OSM street of any name does not differ. The places are compared by what the comparison reads of
+/// them, not by their rows: an OSM download writes those within its bounds again, mostly unchanged, and every
+/// street of the municipality would be compared again after each one.
 async fn get_shared_fingerprint() -> Result<String> {
     Ok(sqlx::query_scalar(&format!(
-        "SELECT concat_ws('|', (SELECT COUNT(*) || ':' || COALESCE(SUM(xmin::text::bigint), 0) FROM {}), \
+        "SELECT concat_ws('|', (SELECT md5(COALESCE(string_agg(concat_ws(':', osm_id, name, official_name, \
+             md5(ST_AsBinary(geog))), ',' ORDER BY osm_id), '')) FROM {}), \
          (SELECT md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) FROM ({}) AS other_street))",
         get_full_places_table(),
         other_street_ids_sql()
