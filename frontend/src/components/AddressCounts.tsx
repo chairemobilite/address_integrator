@@ -11,9 +11,18 @@ type Counts = {
     pr: number | null;
     rqa: number | null;
     oda: number | null;
+    /** Name of the combined street in Odonymie Québec and in OSM, null when it is not in the source */
+    qo_name: string | null;
+    osm_name: string | null;
 };
 
-const SOURCES: [string, keyof Counts][] = [
+/** Sources without addresses to count: only whether the combined street is in them */
+const NAME_SOURCES: [string, 'qo_name' | 'osm_name'][] = [
+    ['QO', 'qo_name'],
+    ['OSM', 'osm_name'],
+];
+
+const SOURCES: [string, 'dgeq' | 'pr' | 'rqa' | 'oda'][] = [
     ['DGEQ', 'dgeq'],
     ['PR', 'pr'],
     ['RQA', 'rqa'],
@@ -28,7 +37,8 @@ type AddressCountsProps = {
 
 /**
  * Number of addresses of the combined street of the selected street in each source, "?" when the combined
- * street has no name in the source (not matched, the real count is unknown)
+ * street has no name in the source (not matched, the real count is unknown). Odonymie Québec and OSM have no
+ * address to count: a check mark tells that the combined street is in them, with its name there in a tooltip.
  * @param props.source Source of the selected street
  * @param props.id Id of the RQRR road segment or of the OSM street
  * @param props.onError Called with the server error message
@@ -58,6 +68,9 @@ const AddressCounts = ({ source, id, onError }: AddressCountsProps): JSX.Element
                 <thead>
                     <tr>
                         <th>{t('addressCounts.addresses')}</th>
+                        {NAME_SOURCES.map(([label]) => (
+                            <th key={label}>{label}</th>
+                        ))}
                         {SOURCES.map(([label]) => (
                             <th key={label}>{label}</th>
                         ))}
@@ -71,6 +84,11 @@ const AddressCounts = ({ source, id, onError }: AddressCountsProps): JSX.Element
                             >
                                 {street.name}
                             </td>
+                            {NAME_SOURCES.map(([label, key]) => (
+                                <td key={label} title={street[key] ?? undefined}>
+                                    {street[key] === null ? '—' : '✓'}
+                                </td>
+                            ))}
                             {SOURCES.map(([label, key]) => (
                                 <td key={label}>{street[key] ?? '?'}</td>
                             ))}

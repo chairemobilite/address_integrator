@@ -32,6 +32,10 @@ pub struct AddressCounts {
     pub pr: Option<i64>,
     pub rqa: Option<i64>,
     pub oda: Option<i64>,
+    /// Name of the combined street in Odonymie Québec and in OSM, sources without addresses to count: none
+    /// when the combined street is not in the source
+    pub qo_name: Option<String>,
+    pub osm_name: Option<String>,
 }
 
 /// Number of addresses in a source street names view, 0 when the name is not in the view
@@ -51,7 +55,7 @@ async fn count(pool: &PgPool, query: &str, code: i32, name: Option<String>) -> R
 pub async fn get_address_counts(source: StreetSource, id: i32) -> Result<Vec<AddressCounts>> {
     let pool = get_shared_pool().await;
     let combined_query = format!(
-        "SELECT pr_name, rqa_name, oda_name, dgeq_odonym_no_sequence FROM {} \
+        "SELECT pr_name, rqa_name, oda_name, dgeq_odonym_no_sequence, qo_name, osm_name FROM {} \
          WHERE municipality_code = $1 AND normalized = $2",
         get_full_combined_streets_table()
     );
@@ -87,6 +91,8 @@ pub async fn get_address_counts(source: StreetSource, id: i32) -> Result<Vec<Add
                 pr: None,
                 rqa: None,
                 oda: None,
+                qo_name: None,
+                osm_name: None,
             });
             continue;
         };
@@ -107,6 +113,8 @@ pub async fn get_address_counts(source: StreetSource, id: i32) -> Result<Vec<Add
             pr: count(&pool, &pr_query, code, combined.get("pr_name")).await?,
             rqa: count(&pool, &rqa_query, code, combined.get("rqa_name")).await?,
             oda: count(&pool, &oda_query, code, combined.get("oda_name")).await?,
+            qo_name: combined.get("qo_name"),
+            osm_name: combined.get("osm_name"),
         });
     }
     Ok(counts)
