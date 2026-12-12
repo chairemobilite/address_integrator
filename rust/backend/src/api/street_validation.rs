@@ -504,11 +504,11 @@ async fn combination_error(street: SelectedStreet) -> Result<Option<SelectedComb
     Ok(None)
 }
 
-/// Combined streets of the municipality, except the errored ones, sorted by normalized name
+/// Combined streets of the municipality, except the errored ones, sorted by normalized name. Whether each one is
+/// complete is read as last computed (see `refresh_completeness`), by the validation, an action, the
+/// combination following a decision or an OSM download: computing it takes time in a large municipality.
 async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     let streets = get_combined_streets_by_municipality(code).await?;
-    // OSM may have changed since the last validation, e.g. a `official_name` added
-    refresh_completeness(code).await?;
     let complete_ids = get_complete_ids(code).await?;
     let split_streets = get_split_streets(code).await?;
     let mut manual_actions = get_manual_actions(code).await?;
