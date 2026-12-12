@@ -14,14 +14,19 @@ use crate::db::openstreetmap::connection::get_full_places_table;
 use crate::utils::street_names::parse_street;
 
 /// SQL subquery of `column` of the combined street of the section of a side, when its street was split
-/// with discriminators to propose to the RQRR (see `rqrr_segment_ids`), otherwise NULL
+/// with discriminators to propose to the RQRR (see `rqrr_segment_ids`), otherwise NULL. The road segments of
+/// all the sections are read once for the query (a subquery without reference to the side is hashed): the
+/// section is searched only for a side of one of them, few among the sides of a municipality, each search
+/// reading the sections of the municipality.
 /// * `side` - "gauche" or "droite"
 fn section_sql(side: &str, column: &str) -> String {
     format!(
-        "(SELECT c.{column} FROM {} c WHERE c.proposed_rqrr_discriminator \
-         AND c.municipality_code = municipality_code_{side} \
-         AND identifiant_unique_reseau_routier = ANY(c.rqrr_segment_ids) LIMIT 1)",
-        get_full_combined_streets_table()
+        "(CASE WHEN identifiant_unique_reseau_routier IN (SELECT unnest(c.rqrr_segment_ids) FROM {table} c \
+             WHERE c.proposed_rqrr_discriminator) \
+         THEN (SELECT c.{column} FROM {table} c WHERE c.proposed_rqrr_discriminator \
+             AND c.municipality_code = municipality_code_{side} \
+             AND identifiant_unique_reseau_routier = ANY(c.rqrr_segment_ids) LIMIT 1) END)",
+        table = get_full_combined_streets_table()
     )
 }
 
