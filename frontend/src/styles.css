@@ -126,6 +126,16 @@ body,
     color: var(--wa-color-danger-on-quiet, #b00020);
 }
 
+/* Error of the last action, at the end of the left panel: kept in view at its bottom when the panel is longer
+   than the window, where an error under the fold looks like an action that did nothing */
+.app-error {
+    position: sticky;
+    bottom: 0;
+    margin: 0;
+    padding: 0.5rem 0;
+    background: var(--wa-color-surface-default, #fff);
+}
+
 /* Ring around the open address whose point can be dragged on its door (see `MovableAddressMarker`) */
 .movable-address {
     width: 22px;

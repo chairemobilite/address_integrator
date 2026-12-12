@@ -600,7 +600,7 @@ const App = (): JSX.Element => {
                         })}
                     </p>
                 )}
-                {error && <p className="error">{error}</p>}
+                {error && <p className="error app-error">{error}</p>}
             </aside>
             <WaSplitPanel
                 slot="end"
