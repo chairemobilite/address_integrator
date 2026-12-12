@@ -76,24 +76,27 @@ pub async fn is_ignored(source: StreetSource, id: i32) -> Result<bool> {
 /// reported to the ministry (see `recently_reported_ids_sql`): the absence of the street from the other
 /// source is accepted, until the geometry of one of them changes, another one has its name or its report
 /// is too old. An OSM street to correct in OSM (`osm_fix`) is not accepted. The excluded RQRR sides (see
-/// `is_excluded_sql`) and the unnamed OSM streets are not streets of the municipality.
+/// `is_excluded_sql`) and the unnamed OSM streets are not streets of the municipality. The RQRR sides are
+/// materialized: their name is a subquery (see `compared_name_sql`), otherwise computed twice for each side,
+/// to filter it and to group by it.
 pub async fn get_accepted_street_keys(
     source: StreetSource,
     municipality_code: i32,
 ) -> Result<Vec<String>> {
     let names = match source {
         StreetSource::Rqrr => format!(
-            "({} UNION ALL {}) AS sides",
+            "{} UNION ALL {}",
             side_names_sql("gauche"),
             side_names_sql("droite")
         ),
         StreetSource::Osm => format!(
-            "(SELECT id, name FROM {} WHERE municipality_code = $1) AS streets",
+            "SELECT id, name FROM {} WHERE municipality_code = $1",
             get_full_streets_table()
         ),
     };
     let rows: Vec<(String, bool)> = sqlx::query_as(&format!(
-        "SELECT name, bool_and(id IN ({} UNION {} AND r.kind <> 'osm_fix')) FROM {names} \
+        "WITH names AS MATERIALIZED ({names}) \
+         SELECT name, bool_and(id IN ({} UNION {} AND r.kind <> 'osm_fix')) FROM names \
          WHERE name IS NOT NULL GROUP BY name",
         ignored_only_ids_sql(source),
         recently_reported_ids_sql(source)
