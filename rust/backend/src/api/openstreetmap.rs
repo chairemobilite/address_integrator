@@ -8,7 +8,9 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
 use crate::db::openstreetmap::addresses_replace::replace_osm_addresses;
-use crate::db::openstreetmap::name_fixes::{get_name_fixes, save_name_fixes, NameFix};
+use crate::db::openstreetmap::name_fixes::{
+    get_name_fixes, get_path_name_fixes, save_name_fixes, NameFix, PathNameFix,
+};
 use crate::db::openstreetmap::named_streets::get_osm_streets_by_key;
 use crate::db::openstreetmap::osm_authorization::{
     finish_authorization, get_access_token, start_authorization,
@@ -72,7 +74,7 @@ pub fn register(socket: &SocketRef) {
         "osm.saveNameFixes",
         async |Payload(saved): Payload<SavedNameFixes>, ack: AckSender| {
             ack.send(&Status::from(
-                save_name_fixes(saved.id, &saved.street_ids).await,
+                save_name_fixes(saved.id, &saved.street_ids, &saved.path_way_ids).await,
             ))
             .ok();
         },
@@ -83,6 +85,8 @@ pub fn register(socket: &SocketRef) {
 #[derive(Serialize)]
 struct NameFixes {
     fixes: Vec<NameFix>,
+    /// Corrections of the paths along these streets with their name (see `get_path_name_fixes`)
+    path_fixes: Vec<PathNameFix>,
     /// OSM page where the user authorizes the edits, `None` once authorized
     authorization_url: Option<String>,
 }
@@ -91,23 +95,26 @@ struct NameFixes {
 /// the user accepts it
 async fn name_fixes(id: i32) -> anyhow::Result<NameFixes> {
     let fixes = get_name_fixes(id).await?;
+    let path_fixes = get_path_name_fixes(&fixes).await?;
     let authorization_url = match get_access_token()? {
         Some(_) => None,
         None => Some(start_authorization()?),
     };
     Ok(NameFixes {
         fixes,
+        path_fixes,
         authorization_url,
     })
 }
 
-/// Corrections of `osm.saveNameFixes`: the OSM street whose name is corrected, and the streets confirmed
-/// among those of its corrections
+/// Corrections of `osm.saveNameFixes`: the OSM street whose name is corrected, and the streets and the ways of
+/// the paths confirmed among those of its corrections
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SavedNameFixes {
     id: i32,
     street_ids: Vec<i32>,
+    path_way_ids: Vec<i64>,
 }
 
 /// Query of the redirect from OSM once the user accepted the authorization

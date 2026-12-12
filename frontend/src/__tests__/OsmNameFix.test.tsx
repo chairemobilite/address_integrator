@@ -47,6 +47,14 @@ const OTHER_NAME_FIX = {
     is_spelling_only: false,
 };
 const FIXES = [SPELLING_FIX, DISCRIMINATOR_FIX, OTHER_NAME_FIX];
+/** Paths with the name of the street along it */
+const SIDEWALK_FIX = {
+    way_id: 71,
+    highway: 'footway',
+    name: 'Rue du Pont Viau',
+    fixed_name: 'Rue du Pont-Viau',
+};
+const CYCLEWAY_FIX = { ...SIDEWALK_FIX, way_id: 72, highway: 'cycleway' };
 const CHANGESET_ID = 4500;
 
 /** Answer the list of corrections with `listed`, and the save with the changeset id */
@@ -64,7 +72,7 @@ describe('OsmNameFix', () => {
     });
 
     test('lists the corrections, checked when they only correct the spelling', async () => {
-        mockRequests({ fixes: FIXES, authorization_url: null });
+        mockRequests({ fixes: FIXES, path_fixes: [], authorization_url: null });
         render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
         expect(request).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText(LIST_BUTTON));
@@ -79,7 +87,7 @@ describe('OsmNameFix', () => {
     });
 
     test('saves the checked corrections in one request', async () => {
-        mockRequests({ fixes: FIXES, authorization_url: null });
+        mockRequests({ fixes: FIXES, path_fixes: [], authorization_url: null });
         const onFixed = vi.fn();
         render(<OsmNameFix id={STREET_ID} onFixed={onFixed} onError={vi.fn()} />);
         fireEvent.click(screen.getByText(LIST_BUTTON));
@@ -92,13 +100,58 @@ describe('OsmNameFix', () => {
         expect(request).toHaveBeenLastCalledWith('osm.saveNameFixes', {
             id: STREET_ID,
             streetIds: [DISCRIMINATOR_FIX.id, OTHER_NAME_FIX.id],
+            pathWayIds: [],
         });
         expect(onFixed).toHaveBeenCalledTimes(1);
         expect(screen.queryAllByRole('checkbox')).toEqual([]);
     });
 
+    test.each([
+        {
+            description: 'checked with streets only spelled differently',
+            fixes: [SPELLING_FIX],
+            expectedChecked: [true, true, true],
+            expectedPathWayIds: [SIDEWALK_FIX.way_id, CYCLEWAY_FIX.way_id],
+            saveButton: 'Envoyer 3 corrections à OSM',
+        },
+        {
+            description: 'to check by the user with a street of another name',
+            fixes: [OTHER_NAME_FIX],
+            expectedChecked: [false, false, false],
+            expectedPathWayIds: [SIDEWALK_FIX.way_id],
+            saveButton: 'Envoyer 1 correction à OSM',
+        },
+    ])(
+        'paths along the streets: $description',
+        async ({ fixes, expectedChecked, expectedPathWayIds, saveButton }) => {
+            mockRequests({
+                fixes,
+                path_fixes: [SIDEWALK_FIX, CYCLEWAY_FIX],
+                authorization_url: null,
+            });
+            render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
+            fireEvent.click(screen.getByText(LIST_BUTTON));
+            const checkboxes = await screen.findAllByRole<HTMLInputElement>('checkbox');
+            expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual(expectedChecked);
+            expect(checkboxes[1].parentElement?.textContent).toBe(
+                ' way/71 (footway): name « Rue du Pont Viau » → « Rue du Pont-Viau »'
+            );
+            // The sidewalk is checked when it is not, and the street of another name stays unchecked
+            if (!checkboxes[1].checked) {
+                fireEvent.click(checkboxes[1]);
+            }
+            fireEvent.click(screen.getByText(saveButton));
+            await screen.findByText(/changeset 4500/);
+            expect(request).toHaveBeenLastCalledWith('osm.saveNameFixes', {
+                id: STREET_ID,
+                streetIds: fixes.filter((fix) => fix.is_spelling_only).map((fix) => fix.id),
+                pathWayIds: expectedPathWayIds,
+            });
+        }
+    );
+
     test('nothing can be saved without a checked correction', async () => {
-        mockRequests({ fixes: [OTHER_NAME_FIX], authorization_url: null });
+        mockRequests({ fixes: [OTHER_NAME_FIX], path_fixes: [], authorization_url: null });
         render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
         fireEvent.click(screen.getByText(LIST_BUTTON));
         const save = await screen.findByText<HTMLButtonElement>('Envoyer 0 correction à OSM');
@@ -107,7 +160,7 @@ describe('OsmNameFix', () => {
 
     test('gives the authorization link instead of saving until the edits are authorized', async () => {
         const authorizationUrl = 'https://osm.test/oauth2/authorize?state=a';
-        mockRequests({ fixes: FIXES, authorization_url: authorizationUrl });
+        mockRequests({ fixes: FIXES, path_fixes: [], authorization_url: authorizationUrl });
         render(<OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />);
         fireEvent.click(screen.getByText(LIST_BUTTON));
         const link = await screen.findByText<HTMLAnchorElement>(
@@ -120,7 +173,11 @@ describe('OsmNameFix', () => {
     test('reports the error of a refused save and keeps the list', async () => {
         vi.mocked(request).mockImplementation((event: string) =>
             event === 'osm.nameFixes'
-                ? Promise.resolve({ fixes: [SPELLING_FIX], authorization_url: null })
+                ? Promise.resolve({
+                      fixes: [SPELLING_FIX],
+                      path_fixes: [],
+                      authorization_url: null,
+                  })
                 : Promise.reject(new Error('OSM API: failed to upload the ways (409 Conflict)'))
         );
         const [onFixed, onError] = [vi.fn(), vi.fn()];
