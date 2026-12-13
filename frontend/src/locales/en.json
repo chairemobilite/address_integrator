@@ -428,7 +428,7 @@
     },
     "nextStreetToCorrect": {
         "next": "Next street to correct",
-        "title": "From south to north: RQRR road segments and OSM streets differing from the other source, then streets not combined or combined with an error",
+        "title": "First the streets to split or to check, then those missing an official_name in OSM, then the other differences and errors; from south to north at each step",
         "count_one": "{{count}} to correct",
         "count_other": "{{count}} to correct",
         "advance": "Go to the next one after a decision",

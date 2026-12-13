@@ -59,6 +59,21 @@ pub struct StreetCombinationError {
     pub bounds: [f64; 4],
 }
 
+/// Step at which a street is corrected, in their order: the `official_name` to add in OSM is known only once
+/// the streets of the same name are split, and the other differences are easier to read then
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionStep {
+    /// Not combined and to split or to check: its name is in several parts of the municipality (see
+    /// `CombinationError::SameNameElsewhere`) or its discriminator is ambiguous (see `get_keys_to_check`)
+    Split,
+    /// Street whose OSM streets miss the discriminator of the RQRR (see `get_differences_to_correct`): to
+    /// correct in OSM, no decision can be made on it
+    OfficialName,
+    /// Any other difference or combination error
+    Other,
+}
+
 /// Street to correct on the map: a RQRR road segment or an OSM street to select, and the extent to show
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,9 +82,7 @@ pub struct StreetToCorrect {
     pub id: i32,
     /// Extent: `[west, south, east, north]` in WGS84
     pub bounds: [f64; 4],
-    /// Whether it is a street whose OSM streets miss the discriminator of the RQRR (see
-    /// `get_differences_to_correct`): to correct in OSM, no decision can be made on it
-    pub misses_official_name: bool,
+    pub step: CorrectionStep,
 }
 
 /// RQRR road segments and OSM streets differing from the other source, as streets to correct: each one once,
@@ -107,7 +120,10 @@ pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<Stree
             source,
             id: difference.id,
             bounds: difference.bounds,
-            misses_official_name: difference.discriminated_key.is_some(),
+            step: match difference.discriminated_key {
+                Some(_) => CorrectionStep::OfficialName,
+                None => CorrectionStep::Other,
+            },
         });
     }
     streets
@@ -116,7 +132,11 @@ pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<Stree
 /// Streets with a combination error, once each: the error is the one of the whole street, whose road segments
 /// and OSM streets all have it. Each street is located by the first of them in `errors`, a RQRR road segment
 /// when it has one, and by its extent (see `get_differences_to_correct`).
-pub fn get_streets_with_error(errors: &[StreetCombinationError]) -> Vec<StreetToCorrect> {
+/// * `keys_to_check` - Keys of the streets to check before being combined (see `StreetCombinations`)
+pub fn get_streets_with_error(
+    errors: &[StreetCombinationError],
+    keys_to_check: &HashSet<String>,
+) -> Vec<StreetToCorrect> {
     let mut streets: Vec<StreetToCorrect> = Vec::new();
     let mut listed_keys: HashSet<&str> = HashSet::new();
     for error in errors {
@@ -125,17 +145,24 @@ pub fn get_streets_with_error(errors: &[StreetCombinationError]) -> Vec<StreetTo
                 source: error.source,
                 id: error.id,
                 bounds: error.bounds,
-                misses_official_name: false,
+                step: if error.error == CombinationError::SameNameElsewhere
+                    || keys_to_check.contains(&error.key)
+                {
+                    CorrectionStep::Split
+                } else {
+                    CorrectionStep::Other
+                },
             });
         }
     }
     streets
 }
 
-/// Streets to correct with each RQRR road segment and OSM street once, the first time it comes: a road segment
-/// differing from OSM is also the one locating its street when it has a combination error, and a road segment
-/// on the boundary of two municipalities comes with each of them
-pub fn get_unique_streets(streets: Vec<StreetToCorrect>) -> Vec<StreetToCorrect> {
+/// Streets to correct with each RQRR road segment and OSM street once, at its first step (see
+/// `CorrectionStep`): a road segment differing from OSM is also the one locating its street when it has a
+/// combination error, and a road segment on the boundary of two municipalities comes with each of them
+pub fn get_unique_streets(mut streets: Vec<StreetToCorrect>) -> Vec<StreetToCorrect> {
+    streets.sort_by_key(|street| street.step);
     let mut listed = HashSet::new();
     streets
         .into_iter()
@@ -150,6 +177,9 @@ pub struct StreetCombinations {
     pub errors: Vec<StreetCombinationError>,
     /// Those whose street is combined without error and not ignored, by source and id
     pub combined: Vec<(StreetSource, i32)>,
+    /// Keys of the streets to check by the user before being combined (the `to_check` streets of the
+    /// validation summary, see `get_keys_to_check`)
+    pub keys_to_check: HashSet<String>,
 }
 
 /// What a combined street tells of the RQRR road segments and OSM streets of its name
@@ -476,9 +506,17 @@ pub async fn get_street_combinations(
             combined_ids.push((StreetSource::Osm, row.get("id")));
         }
     }
+    let keys_to_check = summary["to_check"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|street| street["normalized"].as_str())
+        .map(String::from)
+        .collect();
     Ok(StreetCombinations {
         errors,
         combined: combined_ids,
+        keys_to_check,
     })
 }
 
@@ -519,18 +557,33 @@ mod tests {
             // OSM street of the same name elsewhere, differing for another reason
             difference("osm", 5, "rue a", None, [-73.2, 45.8, -73.1, 45.9]),
         ];
-        let street = |source, id, bounds, misses_official_name| StreetToCorrect {
+        let street = |source, id, bounds, step| StreetToCorrect {
             source,
             id,
             bounds,
-            misses_official_name,
+            step,
         };
         assert_eq!(
             get_differences_to_correct(&differences),
             vec![
-                street(StreetSource::Rqrr, 2, [-73.9, 45.1, -73.8, 45.2], false),
-                street(StreetSource::Osm, 3, [-73.5, 45.5, -73.45, 45.55], true),
-                street(StreetSource::Osm, 5, [-73.2, 45.8, -73.1, 45.9], false),
+                street(
+                    StreetSource::Rqrr,
+                    2,
+                    [-73.9, 45.1, -73.8, 45.2],
+                    CorrectionStep::Other
+                ),
+                street(
+                    StreetSource::Osm,
+                    3,
+                    [-73.5, 45.5, -73.45, 45.55],
+                    CorrectionStep::OfficialName
+                ),
+                street(
+                    StreetSource::Osm,
+                    5,
+                    [-73.2, 45.8, -73.1, 45.9],
+                    CorrectionStep::Other
+                ),
             ]
         );
         assert_eq!(get_differences_to_correct(&[]), vec![]);
@@ -541,7 +594,11 @@ mod tests {
         let error = |source, id, key: &str, bounds| StreetCombinationError {
             source,
             id,
-            error: CombinationError::NotCombined,
+            error: if key == "rue c" {
+                CombinationError::SameNameElsewhere
+            } else {
+                CombinationError::NotCombined
+            },
             key: key.to_string(),
             bounds,
         };
@@ -552,30 +609,57 @@ mod tests {
             error(StreetSource::Osm, 4, "rue a", [-73.45, 45.55, -73.3, 45.7]),
             error(StreetSource::Osm, 5, "rue c", [-73.2, 45.8, -73.1, 45.9]),
         ];
+        // "rue b" is to check, "rue c" has its name in several parts: both are to split first
+        let keys_to_check = HashSet::from(["rue b".to_string()]);
         assert_eq!(
-            get_streets_with_error(&errors),
+            get_streets_with_error(&errors, &keys_to_check),
             vec![
                 StreetToCorrect {
                     source: StreetSource::Rqrr,
                     id: 1,
                     bounds: [-73.5, 45.5, -73.4, 45.6],
-                    misses_official_name: false,
+                    step: CorrectionStep::Other,
                 },
                 StreetToCorrect {
                     source: StreetSource::Rqrr,
                     id: 2,
                     bounds: [-73.9, 45.1, -73.8, 45.2],
-                    misses_official_name: false,
+                    step: CorrectionStep::Split,
                 },
                 StreetToCorrect {
                     source: StreetSource::Osm,
                     id: 5,
                     bounds: [-73.2, 45.8, -73.1, 45.9],
-                    misses_official_name: false,
+                    step: CorrectionStep::Split,
                 },
             ]
         );
-        assert_eq!(get_streets_with_error(&[]), vec![]);
+        assert_eq!(get_streets_with_error(&[], &keys_to_check), vec![]);
+    }
+
+    #[test]
+    fn test_get_unique_streets_by_step() {
+        let street = |source, id, step| StreetToCorrect {
+            source,
+            id,
+            bounds: [-73.5, 45.5, -73.4, 45.6],
+            step,
+        };
+        let streets = vec![
+            street(StreetSource::Rqrr, 1, CorrectionStep::Other),
+            street(StreetSource::Osm, 1, CorrectionStep::OfficialName),
+            street(StreetSource::Rqrr, 2, CorrectionStep::Other),
+            // Road segment differing from OSM which also locates its street to split
+            street(StreetSource::Rqrr, 1, CorrectionStep::Split),
+        ];
+        assert_eq!(
+            get_unique_streets(streets),
+            vec![
+                street(StreetSource::Rqrr, 1, CorrectionStep::Split),
+                street(StreetSource::Osm, 1, CorrectionStep::OfficialName),
+                street(StreetSource::Rqrr, 2, CorrectionStep::Other),
+            ]
+        );
     }
 
     #[test]
@@ -611,7 +695,7 @@ mod tests {
             source,
             id,
             bounds: [-73.6, south, -73.5, 45.9],
-            misses_official_name: false,
+            step: CorrectionStep::Other,
         };
         assert_eq!(
             get_unique_streets(vec![

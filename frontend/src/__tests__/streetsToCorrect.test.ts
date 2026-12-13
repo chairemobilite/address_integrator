@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { StreetDifference } from '../components/combinedStreetModels.js';
-import { nextStreetToCorrect, southToNorth } from '../components/streetsToCorrect.js';
+import { inCorrectionOrder, nextStreetToCorrect } from '../components/streetsToCorrect.js';
 
 const street = (source: 'rqrr' | 'osm', id: number, south: number): StreetDifference => ({
     source,
@@ -17,15 +17,28 @@ const DECIDED = street('osm', 99, 45.25);
 /** As sent by the server: differences then streets with an error, in no order */
 const STREETS = [NORTH, SOUTH, MIDDLE];
 
-describe('southToNorth', () => {
+describe('inCorrectionOrder', () => {
     test('sorts the streets by their south end, in a new list', () => {
-        expect(southToNorth(STREETS)).toEqual([SOUTH, MIDDLE, NORTH]);
+        expect(inCorrectionOrder(STREETS)).toEqual([SOUTH, MIDDLE, NORTH]);
         expect(STREETS).toEqual([NORTH, SOUTH, MIDDLE]);
+    });
+
+    test('sorts the streets to split first, then those missing an official name, then the others', () => {
+        const other = { ...SOUTH, step: 'other' as const };
+        const officialName = { ...MIDDLE, step: 'official_name' as const };
+        const northSplit = { ...NORTH, step: 'split' as const };
+        const southSplit = { ...street('osm', 8, 45.15), step: 'split' as const };
+        expect(inCorrectionOrder([other, officialName, northSplit, southSplit])).toEqual([
+            southSplit,
+            northSplit,
+            officialName,
+            other,
+        ]);
     });
 });
 
 describe('nextStreetToCorrect', () => {
-    const sorted = southToNorth(STREETS);
+    const sorted = inCorrectionOrder(STREETS);
 
     test.each([
         { description: 'none selected: the first one', selected: undefined, expected: SOUTH },
@@ -75,6 +88,18 @@ describe('nextStreetToCorrect', () => {
         },
     ])('$description', ({ selected, lastStop, expected }) => {
         expect(nextStreetToCorrect(sorted, selected, lastStop)).toEqual(expected);
+    });
+
+    test('last stop decided in a step: the first one north of it in the step, before the next steps', () => {
+        const split = (id: number, south: number) => ({
+            ...street('rqrr', id, south),
+            step: 'split' as const,
+        });
+        const [southSplit, northSplit] = [split(10, 45.4), split(11, 45.6)];
+        const steps = inCorrectionOrder([...STREETS, northSplit, southSplit]);
+        expect(nextStreetToCorrect(steps, undefined, split(99, 45.5))).toEqual(northSplit);
+        // The last street to split was decided: on to the next step
+        expect(nextStreetToCorrect(steps, undefined, split(99, 45.7))).toEqual(SOUTH);
     });
 
     test('nothing to correct: none', () => {

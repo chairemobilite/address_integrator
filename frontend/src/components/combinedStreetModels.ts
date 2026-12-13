@@ -10,11 +10,17 @@ export type MismatchedStreet = {
     bounds: [number, number, number, number];
 };
 
+/** Steps of the streets to correct, in their order (`CorrectionStep` in
+ * rust/backend/src/db/combined/combination_errors.rs) */
+export const CORRECTION_STEPS = ['split', 'official_name', 'other'] as const;
+export type CorrectionStep = (typeof CORRECTION_STEPS)[number];
+
 /** RQRR road segment or OSM street to select, and extent to fit on the map */
 export type StreetDifference = MismatchedStreet & {
-    /** For a street to correct (`StreetToCorrect` in rust/backend/src/db/combined/combination_errors.rs): whether
-     * it stands for all the OSM streets of a street missing the discriminator of the RQRR, to correct in OSM */
-    missesOfficialName?: boolean;
+    /** For a street to correct (`StreetToCorrect` in rust/backend/src/db/combined/combination_errors.rs), the
+     * step at which it is corrected: `split` for a street to split or to check, `official_name` when it stands
+     * for all the OSM streets of a street missing the discriminator of the RQRR, to correct in OSM */
+    step?: CorrectionStep;
 };
 
 /** OSM street (`NamedOsmStreet` in rust/backend/src/db/openstreetmap/named_streets.rs) */

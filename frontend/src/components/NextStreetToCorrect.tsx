@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import type { StreetDifference } from './combinedStreetModels.js';
-import { nextStreetToCorrect, southToNorth } from './streetsToCorrect.js';
+import { inCorrectionOrder, nextStreetToCorrect } from './streetsToCorrect.js';
 
 type Props = {
     /** RQRR road segments and OSM streets to correct in the selected municipalities, undefined while loading */
@@ -21,7 +21,8 @@ type Props = {
 const ADVANCE_KEY = 'nextStreetAfterDecision';
 
 /**
- * Button going to the next street to correct after the selected one, from south to north, with their number:
+ * Button going to the next street to correct after the selected one, in their order (see `inCorrectionOrder`),
+ * with their number:
  * the RQRR road segments and OSM streets differing from the other source, and the streets not combined or
  * combined with an error (see `to_correct` of `StreetStates` in rust/backend/src/api/rqrr.rs). A street whose
  * OSM streets miss the discriminator of the RQRR is one stop, given once: it is to correct in OSM. With its option,
@@ -38,7 +39,7 @@ const NextStreetToCorrect = ({
     onSelect,
 }: Props): JSX.Element => {
     const { t } = useTranslation();
-    const sorted = React.useMemo(() => southToNorth(streets ?? []), [streets]);
+    const sorted = React.useMemo(() => inCorrectionOrder(streets ?? []), [streets]);
     // Streets missing an OSM `official_name` already given (`source-id`): no decision takes them off the list,
     // so they are set aside, until the page is loaded again, not to stop at them at each round
     const [seen, setSeen] = React.useState<string[]>([]);
@@ -50,7 +51,7 @@ const NextStreetToCorrect = ({
         const next = nextStreetToCorrect(remaining, selected, lastStop.current);
         if (next) {
             lastStop.current = next;
-            if (next.missesOfficialName) {
+            if (next.step === 'official_name') {
                 setSeen((current) => [...current, stopKey(next)]);
             }
             onSelect(next);

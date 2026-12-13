@@ -428,7 +428,7 @@
     },
     "nextStreetToCorrect": {
         "next": "Prochaine rue à corriger",
-        "title": "Du sud au nord: tronçons RQRR et voies OSM qui diffèrent de l’autre source, puis rues non combinées ou combinées avec une erreur",
+        "title": "D’abord les rues à scinder ou à vérifier, puis celles dont l’official_name manque dans OSM, puis les autres différences et erreurs; du sud au nord à chaque étape",
         "count_one": "{{count}} à corriger",
         "count_other": "{{count}} à corriger",
         "advance": "Passer à la suivante après une décision",

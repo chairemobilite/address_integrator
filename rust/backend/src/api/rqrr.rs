@@ -248,8 +248,9 @@ struct StreetStates {
     combined_rqrr_ids: Vec<i32>,
     /// OSM streets of a combined street which is not ignored, without mismatch
     combined_osm_ids: Vec<i32>,
-    /// What to correct, to go from one to the next: each road segment and OSM street differing from the other
-    /// source, then each street not combined or combined with an error (see `get_streets_with_error`)
+    /// What to correct, to go from one to the next, by step (see `CorrectionStep`): each road segment and OSM
+    /// street differing from the other source, and each street not combined or combined with an error (see
+    /// `get_streets_with_error`)
     to_correct: Vec<StreetToCorrect>,
     /// Keys (see `street_key`) of the street names having a road segment or an OSM street differing from the
     /// other source, sorted, by municipality code: the streets of a municipality are to combine again (see
@@ -296,9 +297,10 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
         states
             .differing_keys
             .insert(code, differing_keys.into_iter().collect());
-        states
-            .to_correct
-            .extend(get_streets_with_error(&combinations.errors));
+        states.to_correct.extend(get_streets_with_error(
+            &combinations.errors,
+            &combinations.keys_to_check,
+        ));
         for error in combinations.errors {
             match error.source {
                 StreetSource::Rqrr => states.mismatches.rqrr_ids.push(error.id),

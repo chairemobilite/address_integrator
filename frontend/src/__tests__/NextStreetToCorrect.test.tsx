@@ -87,7 +87,7 @@ describe('NextStreetToCorrect', () => {
     });
 
     test('gives a street missing an official_name once, until asked to see it again', () => {
-        const toCorrectInOsm = { ...SOUTH, missesOfficialName: true };
+        const toCorrectInOsm = { ...SOUTH, step: 'official_name' as const };
         const onSelect = vi.fn();
         const list = (selected: Pick<StreetDifference, 'source' | 'id'> | undefined) => (
             <NextStreetToCorrect

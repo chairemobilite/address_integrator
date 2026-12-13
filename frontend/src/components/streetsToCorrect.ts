@@ -1,18 +1,25 @@
-import type { StreetDifference } from './combinedStreetModels.js';
+import { CORRECTION_STEPS, type StreetDifference } from './combinedStreetModels.js';
+
+/** Order of two streets to correct: by step, then from south to north by their south end */
+const compareStreets = (a: StreetDifference, b: StreetDifference): number =>
+    CORRECTION_STEPS.indexOf(a.step ?? 'other') - CORRECTION_STEPS.indexOf(b.step ?? 'other') ||
+    a.bounds[1] - b.bounds[1];
 
 /**
- * Streets from south to north by their south end, those at the same latitude staying in the order of the list
+ * Streets in the order they are corrected: the streets to split first, then those missing an `official_name` in
+ * OSM, then the others (see `CORRECTION_STEPS`); from south to north in each step, those at the same latitude
+ * staying in the order of the list
  * @param streets RQRR road segments and OSM streets with their extent
- * @returns The streets by latitude, in a new list
+ * @returns The streets in this order, in a new list
  */
-export const southToNorth = (streets: StreetDifference[]): StreetDifference[] =>
-    [...streets].sort((a, b) => a.bounds[1] - b.bounds[1]);
+export const inCorrectionOrder = (streets: StreetDifference[]): StreetDifference[] =>
+    [...streets].sort(compareStreets);
 
 /**
  * Street to correct after the selected one, back to the first one after the last one. When the selected one is
- * not to correct, e.g. the last stop once its difference is decided, the first one from the latitude of the
- * last stop, to carry on from there; the first one of the list without last stop.
- * @param streets Streets to correct, from south to north (see `southToNorth`)
+ * not to correct, e.g. the last stop once its difference is decided, the first one from the step and the
+ * latitude of the last stop, to carry on from there; the first one of the list without last stop.
+ * @param streets Streets to correct, in their order (see `inCorrectionOrder`)
  * @param selected Selected RQRR road segment or OSM street, if any
  * @param lastStop Last street this gave, if any
  * @returns The next street, none when the list is empty
@@ -31,7 +38,7 @@ export const nextStreetToCorrect = (
         return streets[(index + 1) % streets.length];
     }
     const fromLastStop = lastStop
-        ? streets.find((street) => street.bounds[1] >= lastStop.bounds[1])
+        ? streets.find((street) => compareStreets(street, lastStop) >= 0)
         : undefined;
     return fromLastStop ?? streets[0];
 };
