@@ -285,8 +285,10 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
             .to_correct
             .extend(get_differences_to_correct(&differences));
         let mut differing_keys = HashSet::new();
+        let mut keys_missing_official_name = HashSet::new();
         for street in differences {
             differing_keys.insert(street.key);
+            keys_missing_official_name.extend(street.discriminated_key);
             if street.source == "rqrr" {
                 states.differing_rqrr_ids.push(street.id);
             } else {
@@ -300,6 +302,7 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
         states.to_correct.extend(get_streets_with_error(
             &combinations.errors,
             &combinations.keys_to_check,
+            &keys_missing_official_name,
         ));
         for error in combinations.errors {
             match error.source {

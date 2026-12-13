@@ -132,14 +132,22 @@ pub fn get_differences_to_correct(differences: &[MismatchedStreet]) -> Vec<Stree
 /// Streets with a combination error, once each: the error is the one of the whole street, whose road segments
 /// and OSM streets all have it. Each street is located by the first of them in `errors`, a RQRR road segment
 /// when it has one, and by its extent (see `get_differences_to_correct`).
+/// A street to check whose OSM streets miss the discriminator of the RQRR is left out: its discriminator is
+/// ambiguous because of them, and they are its stop (see `get_differences_to_correct`).
 /// * `keys_to_check` - Keys of the streets to check before being combined (see `StreetCombinations`)
+/// * `keys_missing_official_name` - Keys of the RQRR streets with a discriminator that OSM streets miss (see
+///   `MismatchedStreet::discriminated_key`)
 pub fn get_streets_with_error(
     errors: &[StreetCombinationError],
     keys_to_check: &HashSet<String>,
+    keys_missing_official_name: &HashSet<String>,
 ) -> Vec<StreetToCorrect> {
     let mut streets: Vec<StreetToCorrect> = Vec::new();
     let mut listed_keys: HashSet<&str> = HashSet::new();
     for error in errors {
+        if keys_to_check.contains(&error.key) && keys_missing_official_name.contains(&error.key) {
+            continue;
+        }
         if listed_keys.insert(&error.key) {
             streets.push(StreetToCorrect {
                 source: error.source,
@@ -608,11 +616,20 @@ mod tests {
             error(StreetSource::Rqrr, 3, "rue a", [-73.6, 45.4, -73.5, 45.5]),
             error(StreetSource::Osm, 4, "rue a", [-73.45, 45.55, -73.3, 45.7]),
             error(StreetSource::Osm, 5, "rue c", [-73.2, 45.8, -73.1, 45.9]),
+            error(
+                StreetSource::Rqrr,
+                6,
+                "rue d (x)",
+                [-73.3, 45.7, -73.2, 45.8],
+            ),
         ];
-        // "rue b" is to check, "rue c" has its name in several parts: both are to split first
-        let keys_to_check = HashSet::from(["rue b".to_string()]);
+        // "rue b" is to check, "rue c" has its name in several parts: both are to split first. "rue d (x)" is
+        // to check because of its OSM streets missing the discriminator, "rue a" misses it without being to check
+        let keys_to_check = HashSet::from(["rue b".to_string(), "rue d (x)".to_string()]);
+        let keys_missing_official_name =
+            HashSet::from(["rue a".to_string(), "rue d (x)".to_string()]);
         assert_eq!(
-            get_streets_with_error(&errors, &keys_to_check),
+            get_streets_with_error(&errors, &keys_to_check, &keys_missing_official_name),
             vec![
                 StreetToCorrect {
                     source: StreetSource::Rqrr,
@@ -634,7 +651,10 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(get_streets_with_error(&[], &keys_to_check), vec![]);
+        assert_eq!(
+            get_streets_with_error(&[], &keys_to_check, &keys_missing_official_name),
+            vec![]
+        );
     }
 
     #[test]
