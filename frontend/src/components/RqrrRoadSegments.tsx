@@ -34,6 +34,9 @@ type Props = {
     shownNames: string[];
     /** Ids of the segments not differing from OSM whose street is combined, drawn in green */
     combinedIds?: number[];
+    /** Ids of the segments differing from OSM themselves: those of the street of the selected segment are
+     * highlighted in red */
+    highlightedDifferingIds?: number[];
     onError: (message: string) => void;
 };
 
@@ -50,6 +53,7 @@ const RqrrRoadSegments: React.FC<Props> = ({
     visibleIds,
     shownNames,
     combinedIds,
+    highlightedDifferingIds,
     onError,
 }) => {
     const [segments, setSegments] = React.useState<FeatureCollection>();
@@ -72,8 +76,14 @@ const RqrrRoadSegments: React.FC<Props> = ({
     }, [codesKey, onError]);
 
     const highlighted = React.useMemo(
-        () => highlightedSegments(segments?.features ?? [], selectedId, groupIds),
-        [segments, selectedId, groupIds]
+        () =>
+            highlightedSegments(
+                segments?.features ?? [],
+                selectedId,
+                groupIds,
+                highlightedDifferingIds
+            ),
+        [segments, selectedId, groupIds, highlightedDifferingIds]
     );
 
     // The layers are added again in any order when the base map style changes (e.g. with the zoom), so the

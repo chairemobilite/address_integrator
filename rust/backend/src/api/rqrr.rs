@@ -240,6 +240,10 @@ struct StreetStates {
     /// Those differing from the other source, or whose street is not combined or combined with an error
     #[serde(flatten)]
     mismatches: OsmMismatches,
+    /// RQRR road segments differing from OSM themselves, sorted: the ones to correct in a street not combined
+    differing_rqrr_ids: Vec<i32>,
+    /// OSM streets differing from the RQRR themselves, sorted
+    differing_osm_ids: Vec<i32>,
     /// RQRR road segments of a combined street which is not ignored, without mismatch
     combined_rqrr_ids: Vec<i32>,
     /// OSM streets of a combined street which is not ignored, without mismatch
@@ -283,9 +287,9 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
         for street in differences {
             differing_keys.insert(street.key);
             if street.source == "rqrr" {
-                states.mismatches.rqrr_ids.push(street.id);
+                states.differing_rqrr_ids.push(street.id);
             } else {
-                states.mismatches.osm_ids.push(street.id);
+                states.differing_osm_ids.push(street.id);
             }
         }
         let combinations = get_street_combinations(code, Some(&differing_keys)).await?;
@@ -309,7 +313,14 @@ async fn osm_mismatches(codes: &[i32]) -> anyhow::Result<StreetStates> {
         }
     }
     states.to_correct = get_unique_streets(std::mem::take(&mut states.to_correct));
+    states
+        .mismatches
+        .rqrr_ids
+        .extend(&states.differing_rqrr_ids);
+    states.mismatches.osm_ids.extend(&states.differing_osm_ids);
     for ids in [
+        &mut states.differing_rqrr_ids,
+        &mut states.differing_osm_ids,
         &mut states.mismatches.rqrr_ids,
         &mut states.mismatches.osm_ids,
     ] {

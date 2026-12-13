@@ -26,17 +26,20 @@ const reverseAgainstWay = (street: Feature): Feature =>
  * @param streets OSM streets, see `get_osm_streets_geojson`
  * @param selectedId Id of the selected street
  * @param groupIds Ids of the streets grouped with the selected one, highlighted like it
+ * @param differingIds Ids of the streets differing from the RQRR, see `highlightRelated`
  * @returns The highlighted streets, the selected one and its group last so they are drawn on top
  */
 export const osmHighlightedStreets = (
     streets: Feature[],
     selectedId?: number,
-    groupIds: number[] = []
+    groupIds: number[] = [],
+    differingIds: number[] = []
 ): Feature[] =>
     highlightRelated(
         streets,
         selectedId,
         groupIds,
+        differingIds,
         (street, selected) => {
             const selectedNames = names(selected.properties);
             const sameName =

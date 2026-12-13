@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Feature } from 'geojson';
 
 import {
+    DIFFERING_HIGHLIGHT_COLOR,
     RQRR_HIGHLIGHT_COLORS,
     highlightedSegments,
     segmentIdsNamed,
@@ -55,6 +56,25 @@ describe('highlightedSegments', () => {
             id: 1,
             properties: { color: RQRR_HIGHLIGHT_COLORS.selected },
         });
+    });
+
+    test('only the differing segments related to the selected one are red, not the selected one', () => {
+        const highlighted = highlightedSegments(
+            [
+                selected,
+                segment(2, 'Rue Saint-Louis', 'Lachine'),
+                segment(3, 'Rue Saint-Louis', 'Lachine'),
+                segment(4, 'Rue Saint-Paul', null),
+            ],
+            1,
+            [],
+            [1, 3, 4]
+        );
+        expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
+            [2, RQRR_HIGHLIGHT_COLORS.sameName],
+            [3, DIFFERING_HIGHLIGHT_COLOR],
+            [1, RQRR_HIGHLIGHT_COLORS.selected],
+        ]);
     });
 
     test('segments grouped with the selected one have its color, whatever their name', () => {

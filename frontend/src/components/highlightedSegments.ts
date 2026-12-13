@@ -14,6 +14,10 @@ export const RQRR_HIGHLIGHT_COLORS = {
     otherDiscriminator: '#e5393599',
 };
 
+/** Highlight color of the features related to the selected one which differ from the other source: the ones to
+ * correct among those of its street, opaque to stand out */
+export const DIFFERING_HIGHLIGHT_COLOR = '#e53935';
+
 /**
  * Highlight of a segment compared to the selected one, from the sides of both in the same municipality
  * @param properties Properties of the segment, see `get_road_segments_geojson`
@@ -90,6 +94,8 @@ const inTrafficDirection = (segment: Feature): Feature =>
  * @param features Line features of the map layer
  * @param selectedId Id of the selected feature
  * @param groupIds Ids of the features grouped with the selected one, highlighted like it
+ * @param differingIds Ids of the features differing from the other source: those related to the selected one
+ * have `DIFFERING_HIGHLIGHT_COLOR`
  * @param relatedColor Highlight color of a feature compared to the selected one, undefined when not related
  * @param selectedColor Highlight color of the selected feature
  * @param isOneWay Whether the feature is one-way, so drawn with arrows
@@ -100,6 +106,7 @@ export const highlightRelated = (
     features: Feature[],
     selectedId: number | undefined,
     groupIds: number[],
+    differingIds: number[],
     relatedColor: (feature: Feature, selected: Feature) => string | undefined,
     selectedColor: string,
     isOneWay: (feature: Feature) => boolean,
@@ -109,6 +116,7 @@ export const highlightRelated = (
     if (!selected) {
         return [];
     }
+    const differing = new Set(differingIds);
     const toHighlight = (feature: Feature, color: string): Feature => ({
         ...direction(feature),
         properties: { color, arrows: isOneWay(feature) },
@@ -117,7 +125,11 @@ export const highlightRelated = (
         feature === selected || (typeof feature.id === 'number' && groupIds.includes(feature.id));
     const related = features.flatMap((feature) => {
         const color = isSelected(feature) ? undefined : relatedColor(feature, selected);
-        return color ? [toHighlight(feature, color)] : [];
+        if (!color) {
+            return [];
+        }
+        const isDiffering = typeof feature.id === 'number' && differing.has(feature.id);
+        return [toHighlight(feature, isDiffering ? DIFFERING_HIGHLIGHT_COLOR : color)];
     });
     return [
         ...related,
@@ -132,17 +144,20 @@ export const highlightRelated = (
  * @param segments RQRR road segments, see `get_road_segments_geojson`
  * @param selectedId Id of the selected segment
  * @param groupIds Ids of the segments grouped with the selected one, highlighted like it
+ * @param differingIds Ids of the segments differing from OSM, see `highlightRelated`
  * @returns The highlighted segments, the selected one and its group last so they are drawn on top
  */
 export const highlightedSegments = (
     segments: Feature[],
     selectedId?: number,
-    groupIds: number[] = []
+    groupIds: number[] = [],
+    differingIds: number[] = []
 ): Feature[] =>
     highlightRelated(
         segments,
         selectedId,
         groupIds,
+        differingIds,
         (segment, selected) => {
             const found = highlight(segment.properties, selected.properties);
             return found && RQRR_HIGHLIGHT_COLORS[found];

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Feature } from 'geojson';
 
+import { DIFFERING_HIGHLIGHT_COLOR } from '../components/highlightedSegments.js';
 import {
     OSM_HIGHLIGHT_COLORS,
     osmHighlightedStreets,
@@ -39,6 +40,25 @@ describe('osmHighlightedStreets', () => {
             properties: { color: OSM_HIGHLIGHT_COLORS.selected },
             geometry: selected.geometry,
         });
+    });
+
+    test('only the differing streets with the name of the selected one are red, not the selected one', () => {
+        const highlighted = osmHighlightedStreets(
+            [
+                selected,
+                street(2, { name: 'Avenue Victoria' }),
+                street(3, { name: 'Avenue Victoria' }),
+                street(4, { name: 'Avenue Clarke' }),
+            ],
+            1,
+            [],
+            [1, 3, 4]
+        );
+        expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
+            [2, OSM_HIGHLIGHT_COLORS.sameName],
+            [3, DIFFERING_HIGHLIGHT_COLOR],
+            [1, OSM_HIGHLIGHT_COLORS.selected],
+        ]);
     });
 
     test('streets grouped with the selected one have its color, whatever their name', () => {

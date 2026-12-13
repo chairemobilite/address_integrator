@@ -493,6 +493,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 visibleIds={errorsOnly ? mismatches?.rqrrIds : undefined}
                 shownNames={selectedOsmNames}
                 combinedIds={mismatches?.combinedRqrrIds}
+                highlightedDifferingIds={mismatches?.differingRqrrIds}
                 onError={onError}
             />
             <OsmStreets
@@ -502,6 +503,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 groupIds={selectedOsmStreetId === undefined ? NO_GROUP : groupIds}
                 differingIds={mismatches?.osmIds}
                 combinedIds={mismatches?.combinedOsmIds}
+                highlightedDifferingIds={mismatches?.differingOsmIds}
                 differingOnly={errorsOnly}
                 onSelectedNames={setSelectedOsmNames}
                 onError={onError}

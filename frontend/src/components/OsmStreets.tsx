@@ -46,6 +46,9 @@ type Props = {
     differingIds?: number[];
     /** Ids of the streets not differing whose street is combined, drawn in green: nothing is left to do */
     combinedIds?: number[];
+    /** Ids of the streets differing from RQRR themselves, without those only of a street not combined: those
+     * with the name of the selected street are highlighted in red */
+    highlightedDifferingIds?: number[];
     /** Whether only the differing streets are shown */
     differingOnly?: boolean;
     /** Called with the names of the selected street (see `names`), none without selected street */
@@ -66,6 +69,7 @@ const OsmStreets: React.FC<Props> = ({
     groupIds,
     differingIds,
     combinedIds,
+    highlightedDifferingIds,
     differingOnly = false,
     onSelectedNames,
     onError,
@@ -90,8 +94,14 @@ const OsmStreets: React.FC<Props> = ({
     }, [codesKey, version, onError]);
 
     const highlighted = React.useMemo(
-        () => osmHighlightedStreets(streets?.features ?? [], selectedId, groupIds),
-        [streets, selectedId, groupIds]
+        () =>
+            osmHighlightedStreets(
+                streets?.features ?? [],
+                selectedId,
+                groupIds,
+                highlightedDifferingIds
+            ),
+        [streets, selectedId, groupIds, highlightedDifferingIds]
     );
 
     React.useEffect(() => {

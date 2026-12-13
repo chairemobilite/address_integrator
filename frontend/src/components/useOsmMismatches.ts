@@ -7,6 +7,11 @@ import type { StreetDifference } from './combinedStreetModels.js';
 export type OsmMismatches = {
     rqrrIds: number[];
     osmIds: number[];
+    /** RQRR road segments differing from OSM themselves, without those only of a street not combined or
+     * combined with an error */
+    differingRqrrIds: number[];
+    /** OSM streets differing from the RQRR themselves */
+    differingOsmIds: number[];
     /** RQRR road segments not differing, whose street is combined and not ignored */
     combinedRqrrIds: number[];
     /** OSM streets not differing, whose street is combined and not ignored */
