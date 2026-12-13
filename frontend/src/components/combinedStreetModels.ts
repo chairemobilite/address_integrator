@@ -73,6 +73,11 @@ export type StartSummary = {
     osm_mismatched: StreetSummary[];
     /** In all the required sources, but in several parts or with an ambiguous discriminator */
     to_check: StreetSummary[];
+    /**
+     * Normalized names of the `to_check` streets with an OSM street named without their discriminator near
+     * them; not in a summary saved without it
+     */
+    osm_without_discriminator?: string[];
     /** Not in all the required sources */
     queue: StreetSummary[];
     /**

@@ -82,7 +82,7 @@
     "toCheckReason": {
         "severalParts": "RQRR street in several parts: confirm or split",
         "withoutDiscriminator": "“{{name}}” without discriminator in {{sources}}: confirm whether it is the same street",
-        "withoutDiscriminatorInOsm": "“{{name}}” without discriminator in {{sources}} (OSM way without official_name or with the usual name kept): confirm whether it is the same street",
+        "withoutDiscriminatorInOsm": "“{{name}}” without discriminator in {{sources}} (near OSM way without official_name or with the usual name kept): add the official_name in OSM, or confirm whether it is the same street",
         "missingSourcesNote": "Missing in these sources: {{sources}}",
         "missingRqrr": "Missing in {{sources}}: no RQRR road segment to combine",
         "missingSources": "Missing in {{sources}}: confirm whether the street exists, otherwise report its road segments to the MTMD"

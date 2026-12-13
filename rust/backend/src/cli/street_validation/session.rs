@@ -26,7 +26,7 @@ use crate::cli::street_validation::street_processing::{
 };
 use crate::db::combined::streets_crud::delete_automatic_combined;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
-use crate::db::rqrr::osm_mismatches::get_osm_mismatched_keys;
+use crate::db::rqrr::osm_mismatches::{get_keys_with_near_osm_base, get_osm_mismatched_keys};
 
 /// Maximum number of potential matches sent for a street
 const MAX_CANDIDATES: usize = 25;
@@ -88,6 +88,9 @@ pub struct SessionSummary {
     /// Streets in all the required sources, but to check by the user before being combined (RQRR street
     /// in several parts or with an ambiguous discriminator, see `get_keys_to_check`), sorted by specific
     pub to_check: Vec<StreetSummary>,
+    /// Normalized names of the `to_check` streets with an OSM street named without their discriminator near
+    /// them (see `get_keys_with_near_osm_base`), sorted: the others have none to correct in OSM
+    pub osm_without_discriminator: Vec<String>,
     /// Streets left to validate (not in all the required sources), in validation order
     pub queue: Vec<StreetSummary>,
     /// Whether the whole validation ran, all its steps included, and nothing changed the streets since: set
@@ -106,6 +109,9 @@ pub struct ValidationSession {
     osm_mismatched_keys: HashSet<String>,
     /// Normalized names to check by the user before being combined, see `get_keys_to_check`
     keys_to_check: HashSet<String>,
+    /// Normalized names of the RQRR streets with a discriminator having an OSM street named without it near
+    /// them, see `get_keys_with_near_osm_base`
+    near_osm_base_keys: HashSet<String>,
     /// Streets postponed in this session (validate later, keep current status)
     postponed: HashSet<String>,
 }
@@ -115,12 +121,18 @@ impl ValidationSession {
     pub async fn load(municipality_code: i32) -> Result<Self> {
         let (all_streets_by_data_source, all_parsed_streets_by_data_source) =
             fetch_all_streets_from_sources(municipality_code).await?;
+        let near_osm_base_keys = get_keys_with_near_osm_base(municipality_code).await?;
         Ok(Self {
             municipality_code,
             existing_data: get_combined_group_for_municipality(municipality_code).await?,
             osm_mismatched_keys: get_osm_mismatched_keys(municipality_code).await?,
-            keys_to_check: get_keys_to_check(municipality_code, &all_parsed_streets_by_data_source)
-                .await?,
+            keys_to_check: get_keys_to_check(
+                municipality_code,
+                &all_parsed_streets_by_data_source,
+                &near_osm_base_keys,
+            )
+            .await?,
+            near_osm_base_keys,
             all_streets_by_data_source,
             all_parsed_streets_by_data_source,
             postponed: HashSet::new(),
@@ -209,6 +221,18 @@ impl ValidationSession {
             .filter(|normalized| !self.postponed.contains(*normalized))
             .cloned()
             .collect();
+        let to_check = self.summaries(
+            categories
+                .with_all_sources
+                .iter()
+                .filter(|normalized| self.is_to_check(normalized)),
+        );
+        let mut osm_without_discriminator: Vec<String> = to_check
+            .iter()
+            .filter(|street| self.near_osm_base_keys.contains(&street.normalized))
+            .map(|street| street.normalized.clone())
+            .collect();
+        osm_without_discriminator.sort();
         SessionSummary {
             municipality_code: self.municipality_code,
             perfect_matches_to_save: self.perfect_matches_to_save(&categories).len(),
@@ -219,12 +243,8 @@ impl ValidationSession {
                         && !self.existing_data.has_validation_actions(normalized)
                 },
             )),
-            to_check: self.summaries(
-                categories
-                    .with_all_sources
-                    .iter()
-                    .filter(|normalized| self.is_to_check(normalized)),
-            ),
+            to_check,
+            osm_without_discriminator,
             queue: self.summaries(to_iterate.iter()),
             fully_validated: false,
         }

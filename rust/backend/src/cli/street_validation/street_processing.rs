@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::ValidationData;
-use crate::db::rqrr::osm_mismatches::get_keys_with_near_osm_base;
 use crate::db::rqrr::split_streets::get_split_street_keys;
 
 /// Normalized names of the RQRR streets with a discriminator whose name without discriminator is in
@@ -42,14 +41,16 @@ pub fn discriminator_ambiguous_keys(
 /// Normalized names of the streets to check by the user before being combined: RQRR streets in
 /// several parts (see `get_split_street_keys`) or with an ambiguous discriminator (see
 /// `discriminator_ambiguous_keys`)
+/// * `near_osm_base_keys` - See `get_keys_with_near_osm_base`
 pub async fn get_keys_to_check(
     municipality_code: i32,
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    near_osm_base_keys: &HashSet<String>,
 ) -> Result<HashSet<String>> {
     let mut keys = get_split_street_keys(municipality_code).await?;
     keys.extend(discriminator_ambiguous_keys(
         all_parsed_streets_by_data_source,
-        &get_keys_with_near_osm_base(municipality_code).await?,
+        near_osm_base_keys,
     ));
     Ok(keys)
 }

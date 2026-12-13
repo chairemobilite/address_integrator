@@ -21,22 +21,31 @@ export const streetWithoutDiscriminator = <T extends SummaryStreet>(
 
 /**
  * Why a street is to check (see `get_keys_to_check`): its name without discriminator is in other
- * sources, e.g. an Odonymie Québec name or an OSM street without `official_name`, otherwise the RQRR street
- * is in several parts
+ * sources, e.g. an Odonymie Québec name or an OSM street without `official_name` near it, otherwise the RQRR
+ * street is in several parts. An OSM street of this name elsewhere is another street: OSM is not named then.
  * @param street Street to check
  * @param others Streets of the summary, among which the street without discriminator
+ * @param isNearOsmWithoutDiscriminator Whether an OSM street named without the discriminator is near the
+ * street (see `osm_without_discriminator` of the summary)
  * @returns Text telling the user what to check
  */
-export const toCheckReason = (street: SummaryStreet, others: SummaryStreet[]): string => {
+export const toCheckReason = (
+    street: SummaryStreet,
+    others: SummaryStreet[],
+    isNearOsmWithoutDiscriminator: boolean
+): string => {
     const withoutDiscriminator = streetWithoutDiscriminator(street, others);
-    if (!withoutDiscriminator) {
+    const sources = (withoutDiscriminator?.sources ?? []).filter(
+        (source) => source !== 'OSM' || isNearOsmWithoutDiscriminator
+    );
+    if (!withoutDiscriminator || sources.length === 0) {
         return i18n.t('toCheckReason.severalParts');
     }
     return i18n.t(
-        withoutDiscriminator.sources.includes('OSM')
+        isNearOsmWithoutDiscriminator
             ? 'toCheckReason.withoutDiscriminatorInOsm'
             : 'toCheckReason.withoutDiscriminator',
-        { name: withoutDiscriminator.name, sources: withoutDiscriminator.sources.join(', ') }
+        { name: withoutDiscriminator.name, sources: sources.join(', ') }
     );
 };
 

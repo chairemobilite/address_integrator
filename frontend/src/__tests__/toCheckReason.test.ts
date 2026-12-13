@@ -21,23 +21,35 @@ describe('toCheckReason', () => {
                 '« Chemin de Gros-Cap » sans discriminant dans QO: confirmer si c’est la même rue',
         },
         {
-            description: 'name without discriminator in OSM',
-            others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['OSM'])],
+            description: 'name without discriminator in a near OSM street',
+            others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['QO', 'OSM'])],
+            isNearOsmWithoutDiscriminator: true,
             expected:
-                '« Chemin de Gros-Cap » sans discriminant dans OSM (voie OSM sans official_name ou nom usuel conservé): confirmer si c’est la même rue',
+                '« Chemin de Gros-Cap » sans discriminant dans QO, OSM (voie OSM proche sans official_name ou nom usuel conservé): ajouter l’official_name dans OSM, ou confirmer si c’est la même rue',
+        },
+        {
+            description: 'name without discriminator in an OSM street elsewhere: OSM not named',
+            others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['QO', 'OSM'])],
+            expected:
+                '« Chemin de Gros-Cap » sans discriminant dans QO: confirmer si c’est la même rue',
+        },
+        {
+            description: 'name without discriminator only in an OSM street elsewhere',
+            others: [street('chemin de gros-cap', 'Chemin de Gros-Cap', ['OSM'])],
+            expected: 'Rue RQRR en plusieurs parties: confirmer ou scinder',
         },
         {
             description: 'street in several parts',
             others: [street('chemin du quai', 'Chemin du Quai', ['QO'])],
             expected: 'Rue RQRR en plusieurs parties: confirmer ou scinder',
         },
-    ])('$description', ({ others, expected }) => {
+    ])('$description', ({ others, expected, isNearOsmWithoutDiscriminator = false }) => {
         const toCheck = street(
             'chemin de gros-cap (cap-aux-meules)',
             'Chemin de Gros-Cap (Cap-aux-Meules)',
             ['PR', 'RQRR']
         );
-        expect(toCheckReason(toCheck, others)).toBe(expected);
+        expect(toCheckReason(toCheck, others, isNearOsmWithoutDiscriminator)).toBe(expected);
     });
 });
 

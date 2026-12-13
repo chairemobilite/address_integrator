@@ -748,7 +748,15 @@ const CombinedStreets = ({
                 toCheck &&
                 detailsElement &&
                 createPortal(
-                    toCheckDetails(toCheck, toCheckReason(toCheck, summary.queue), toCheckActions),
+                    toCheckDetails(
+                        toCheck,
+                        toCheckReason(
+                            toCheck,
+                            summary.queue,
+                            summary.osm_without_discriminator?.includes(toCheck.normalized) ?? false
+                        ),
+                        toCheckActions
+                    ),
                     detailsElement
                 )}
             {queued &&
