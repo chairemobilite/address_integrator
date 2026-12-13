@@ -11,6 +11,8 @@ use crate::db::rqrr::split_streets::get_split_street_keys;
 /// a source: the street may have been split in several streets, or merged with another one. An OSM
 /// street without discriminator only counts near the RQRR street, for the keys in `near_osm_base_keys`
 /// (see `get_keys_with_near_osm_base`): elsewhere, it is another street, e.g. a usual name kept.
+/// Odonymie Québec does not count: it is not a required source, and a name missing its discriminator there
+/// is at most to report to it, which does not hold the street back.
 pub fn discriminator_ambiguous_keys(
     all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
     near_osm_base_keys: &HashSet<String>,
@@ -27,9 +29,10 @@ pub fn discriminator_ambiguous_keys(
                 .is_some_and(|base| {
                     all_parsed_streets_by_data_source
                         .iter()
-                        .filter(|(source, _)| {
-                            *source != "OpenStreetMap"
-                                || near_osm_base_keys.contains(&street.normalized)
+                        .filter(|(source, _)| match source.as_str() {
+                            "Quebec Odonyms" => false,
+                            "OpenStreetMap" => near_osm_base_keys.contains(&street.normalized),
+                            _ => true,
                         })
                         .any(|(_, streets)| streets.contains_key(base))
                 })
@@ -298,6 +301,13 @@ mod tests {
                 vec!["Route 199"],
                 vec![],
                 vec!["route 199 (fatima)"],
+            ),
+            (
+                vec!["Route 199 (Fatima)"],
+                "Quebec Odonyms",
+                vec!["Route 199"],
+                vec![],
+                vec![],
             ),
             (
                 vec!["Chemin des Buttes (Havre-Aubert)"],
