@@ -13,7 +13,7 @@ source "$ROOT_DIR/.env"
 set +a
 export PGPASSWORD="${DB_PASSWORD:-}"
 
-"${PSQL_PATH:-psql}" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 \
+"${PSQL_PATH:-psql}" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -X -q -P pager=off -v ON_ERROR_STOP=1 \
     -v combined="${DB_COMBINED_SCHEMA:?DB_COMBINED_SCHEMA is not set}" \
     -v action_timings="${DB_COMBINED_TABLE_ACTION_TIMINGS:-combined_action_timings}" \
     -f "$SCRIPT_DIR/reportActionTimings.sql"
