@@ -3,9 +3,8 @@
 
 use anyhow::Result;
 use sqlx::Row;
-use std::collections::HashSet;
 
-use crate::db::combined::connection::get_full_combined_streets_table;
+use crate::db::combined::split_streets::{rqa_section_join_sql, rqa_section_name_sql};
 use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::rqa::connection::get_full_addresses_table;
@@ -13,58 +12,46 @@ use crate::db::rqa::corrected_units::{civic_with_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatch_reason::{selected_street_names, StreetSource};
 
+/// Whether the RQA addresses of a street name are those of the selected name, by their matching keys (see
+/// `street_key`): the same name, or the selected name without discriminator, which is the name of all the
+/// homonymous streets of the municipality (an OSM street without `official_name`)
+fn is_selected_street(selected_key: &str, address_key: &str) -> bool {
+    address_key == selected_key
+        || address_key
+            .split_once(" (")
+            .is_some_and(|(without_discriminator, _)| without_discriminator == selected_key)
+}
+
 /// Current RQA address points (not destroyed) of the street of a RQRR road segment or an OSM street,
 /// as a GeoJSON FeatureCollection with the civic number, the odonym, the unit, the postal code and the
 /// address id as properties.
 ///
-/// The RQA names are matched by their key (see `street_key`), with or without their discriminator: a
-/// RQRR name with a discriminator only gets the addresses of that discriminator, while an OSM name
-/// without `official_name` gets the addresses of all the homonymous streets of the municipality. A section of a
-/// split street whose discriminator the RQA has not (entered by hand) gets the RQA addresses without
-/// discriminator on its RQRR road segments (`identifiant_reseau_routier` in its `rqrr_segment_ids`).
+/// The addresses are those whose street name in the address validation (see `rqa_section_name_sql`) is the
+/// selected one (see `is_selected_street`): a RQRR name with a discriminator only gets the addresses of that
+/// discriminator, and a section those on its RQRR road segments, whatever the discriminator of their RQA name
+/// when it is the wrong one of the RQRR (see `rqa_section_join_sql`); the street these road segments come from
+/// does not get them.
 pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Result<String> {
     let pool = get_shared_pool().await;
-    // RQA name, with the selected name when only the addresses on its RQRR segments are kept
-    let (mut codes, mut names, mut sections) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut codes, mut names) = (Vec::new(), Vec::new());
     for (name, code) in selected_street_names(source, id).await? {
         let key = street_key(&name, code);
-        let base_key = name
-            .contains(" (")
-            .then(|| street_key(name.split(" (").next().unwrap_or(&name), code));
-        let rqa_names = sqlx::query(&format!(
-            "SELECT DISTINCT odonyme_recompose_normal, \
-             COALESCE(REPLACE(odonyme_recompose_normal, ' (' || discriminant_odonyme || ')', ''), \
-             odonyme_recompose_normal) FROM {} WHERE municipality_code = $1 AND NOT {}",
+        let rqa_names: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT DISTINCT {name} FROM {} a {section} WHERE a.municipality_code = $1 AND NOT {} \
+             AND a.odonyme_recompose_normal IS NOT NULL",
             get_full_addresses_table(),
-            is_ended_sql("date_fin")
+            is_ended_sql("a.date_fin"),
+            name = rqa_section_name_sql("a"),
+            section = rqa_section_join_sql("a", "$1"),
         ))
         .bind(code)
         .fetch_all(&pool)
         .await?;
-        let mut matched = HashSet::new();
-        let mut on_segments = HashSet::new();
-        for row in rqa_names {
-            let (Some(full), Some(without_discriminator)) = (
-                row.get::<Option<String>, _>(0),
-                row.get::<Option<String>, _>(1),
-            ) else {
-                continue;
-            };
-            let full_key = street_key(&full, code);
-            if full_key == key || street_key(&without_discriminator, code) == key {
-                matched.insert(full);
-            } else if base_key.as_ref() == Some(&full_key) {
-                on_segments.insert(full);
+        for rqa_name in rqa_names {
+            if is_selected_street(&key, &street_key(&rqa_name, code)) {
+                codes.push(code);
+                names.push(rqa_name);
             }
-        }
-        for (rqa_name, section) in matched
-            .into_iter()
-            .map(|n| (n, None))
-            .chain(on_segments.into_iter().map(|n| (n, Some(name.clone()))))
-        {
-            codes.push(code);
-            names.push(rqa_name);
-            sections.push(section);
         }
     }
     let query = format!(
@@ -81,26 +68,53 @@ pub async fn get_street_addresses_geojson(source: StreetSource, id: i32) -> Resu
             ),
             'geometry', ST_AsGeoJSON(a.geog::geometry, 7)::json
         )), '[]'))::text AS geojson
-        FROM {rqa} a
-        JOIN unnest($1::int[], $2::text[], $3::text[]) AS s(code, name, section)
-            ON a.municipality_code = s.code AND a.odonyme_recompose_normal = s.name
-        WHERE NOT {ended} AND a.geog IS NOT NULL AND (s.section IS NULL OR EXISTS (
-            SELECT 1 FROM {combined} c
-            WHERE c.municipality_code = s.code AND COALESCE(c.corrected, c.rqrr_name) = s.section
-                AND a.identifiant_reseau_routier = ANY(c.rqrr_segment_ids)
-        ))
+        FROM unnest($1::int[], $2::text[]) AS s(code, name)
+        CROSS JOIN LATERAL (
+            SELECT a.* FROM {rqa} a {section}
+            WHERE a.municipality_code = s.code AND {name} = s.name AND NOT {ended} AND a.geog IS NOT NULL
+        ) a
         "#,
         rqa = get_full_addresses_table(),
         ended = is_ended_sql("a.date_fin"),
         civic = civic_with_suffix_sql("a"),
         unit = unit_sql("a"),
-        combined = get_full_combined_streets_table()
+        name = rqa_section_name_sql("a"),
+        section = rqa_section_join_sql("a", "s.code"),
     );
     let row = sqlx::query(&query)
         .bind(&codes)
         .bind(&names)
-        .bind(&sections)
         .fetch_one(&pool)
         .await?;
     Ok(row.get("geojson"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_selected_street() {
+        // (description, selected key, address key, expected)
+        let cases = [
+            ("same name", "rue a", "rue a", true),
+            ("same discriminator", "rue a (x)", "rue a (x)", true),
+            ("selected without discriminator", "rue a", "rue a (x)", true),
+            ("another discriminator", "rue a (y)", "rue a (x)", false),
+            (
+                "address without the selected discriminator",
+                "rue a (x)",
+                "rue a",
+                false,
+            ),
+            ("another name", "rue a", "rue ab", false),
+        ];
+        for (description, selected_key, address_key, expected) in cases {
+            assert_eq!(
+                is_selected_street(selected_key, address_key),
+                expected,
+                "{description}"
+            );
+        }
+    }
 }
