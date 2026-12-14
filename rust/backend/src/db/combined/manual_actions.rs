@@ -32,6 +32,7 @@ fn describe_validation(action: &str, details: &str) -> String {
                 .replace(" and Odonymie Québec", " et à Odonymie Québec")
         ),
         ("keep", None) => "Confirmée manuellement".to_string(),
+        ("future", None) => "Reportée: proposée ou en construction, à revérifier".to_string(),
         _ => format!("{action}: {details}"),
     }
 }
@@ -118,8 +119,13 @@ mod tests {
             ),
             (
                 "future",
-                "Under construction",
-                "future: Under construction",
+                "Marked as proposed or under construction - recheck in the future",
+                "Reportée: proposée ou en construction, à revérifier",
+            ),
+            (
+                "replace",
+                "User selected replacement",
+                "replace: User selected replacement",
             ),
         ];
         for (action, details, expected) in cases {

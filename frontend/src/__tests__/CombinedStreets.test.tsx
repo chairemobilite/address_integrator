@@ -316,6 +316,36 @@ describe('CombinedStreets after an OSM download', () => {
         );
     });
 
+    test.each([
+        { description: 'ignores', button: 'Ignorer', action: 'ignoreMunicipality' },
+        { description: 'postpones', button: 'Reporter', action: 'future' },
+    ])('$description a street missing from the RQRR', async ({ button, action }) => {
+        const proposed = {
+            name: 'Rue Proposée',
+            rqrr_name: null,
+            normalized: 'rue proposee',
+            sources: ['OSM'],
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, queue: [proposed], saved_perfect_matches: 0 };
+            }
+            return event === 'streetValidation.action' ? SUMMARY : [];
+        });
+        render(renderPanel(undefined));
+
+        fireEvent.click(await screen.findByRole('button', { name: button }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: proposed.normalized,
+                action,
+            })
+        );
+        expect(screen.queryByRole('button', { name: 'Confirmer' })).toBeNull();
+    });
+
     test('confirms in the left panel the street to confirm selected on the map', async () => {
         vi.mocked(request).mockImplementation(async (event: string) => {
             if (event === 'streetValidation.summary') {

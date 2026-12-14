@@ -242,7 +242,8 @@
         "actions": {
             "confirm": "Confirmer",
             "undo": "Défaire",
-            "ignore": "Ignorer"
+            "ignore": "Ignorer",
+            "postpone": "Reporter"
         },
         "browseSeveralParts": "Parcourir les rues en plusieurs parties ({{count}})",
         "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire",

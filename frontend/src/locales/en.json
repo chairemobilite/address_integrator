@@ -242,7 +242,8 @@
         "actions": {
             "confirm": "Confirm",
             "undo": "Undo",
-            "ignore": "Ignore"
+            "ignore": "Ignore",
+            "postpone": "Postpone"
         },
         "browseSeveralParts": "Browse the streets in several parts ({{count}})",
         "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do",

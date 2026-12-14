@@ -443,6 +443,16 @@ const CombinedStreets = ({
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
 
+    // The street is proposed or under construction, e.g. only in OSM: combined, to check again in the future
+    const postpone = (street: ListedStreet) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
+            normalized: street.key,
+            action: 'future',
+        })
+            .then(updateSummary)
+            .catch((e: Error) => onError(e.message));
+
     // The street is combined with the chosen candidate: replaced by it, or added as its alternate name
     const linkToCandidate = (
         street: StreetSummary,
@@ -562,6 +572,11 @@ const CombinedStreets = ({
         {
             label: t('combinedStreets.actions.ignore'),
             onClick: ignore,
+            when: (street) => !street.rqrrName,
+        },
+        {
+            label: t('combinedStreets.actions.postpone'),
+            onClick: postpone,
             when: (street) => !street.rqrrName,
         },
     ];
