@@ -137,6 +137,16 @@ struct Section {
     segment_ids: Option<Vec<String>>,
 }
 
+/// Matching key (see `street_key`) of a RQRR name without its discriminator, which the key has last even when
+/// the RQRR has it before the orientation, e.g. `Boulevard Dagenais (Fabreville) Ouest`
+fn key_without_discriminator(rqrr_name: &str, municipality_code: i32) -> String {
+    let key = street_key(rqrr_name, municipality_code);
+    match key.split_once(" (") {
+        Some((base, _)) => base.to_string(),
+        None => key,
+    }
+}
+
 /// Combined streets of the municipality in sections, by matching key of their name without discriminator
 async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<Section>>> {
     let rows = sqlx::query(&format!(
@@ -154,9 +164,11 @@ async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<S
             rqrr_name: row.get("rqrr_name"),
             segment_ids: row.get("rqrr_segment_ids"),
         };
-        let base = section.rqrr_name.split(" (").next().unwrap_or_default();
         by_key
-            .entry(street_key(base, municipality_code))
+            .entry(key_without_discriminator(
+                &section.rqrr_name,
+                municipality_code,
+            ))
             .or_default()
             .push(section);
     }
@@ -377,6 +389,25 @@ async fn save_auto_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_key_without_discriminator() {
+        let cases = [
+            ("Chemin Boudreau", "chemin boudreau"),
+            ("Chemin Boudreau (Fatima)", "chemin boudreau"),
+            (
+                "Boulevard Dagenais (Fabreville) Ouest",
+                "boulevard dagenais ouest",
+            ),
+        ];
+        for (rqrr_name, expected) in cases {
+            assert_eq!(
+                key_without_discriminator(rqrr_name, 65005),
+                expected,
+                "{rqrr_name}"
+            );
+        }
+    }
 
     #[test]
     fn test_auto_link() {
