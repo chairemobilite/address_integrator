@@ -105,7 +105,9 @@ Users can choose from the following actions when resolving street name discrepan
 - **Split**: Give a discriminator to each part of a street in several parts of the municipality (see
   Segments and sections)
 - **Attach**: Give the RQRR segments of a street whose discriminator is wrong in the RQRR to the OSM street
-  they lie along, whose `official_name` has the right one (see Segments and sections)
+  they lie along, whose `official_name` has the right one (see Segments and sections). The segments of a
+  section whose discriminator entered at the split is wrong leave it for a section named as in OSM; a section
+  left without segment is deleted
 - **Postpone**: Leave a street in several parts to check later
 
 A replacement, an alternate name, a split and an attachment can be undone: the street is then to check

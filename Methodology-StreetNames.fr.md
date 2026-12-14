@@ -109,7 +109,9 @@ L'utilisateur peut choisir parmi les actions suivantes pour résoudre les diverg
 - **Scinder**: donner un discriminant à chaque partie d'une rue en plusieurs parties dans la municipalité
   (voir Segments et sections)
 - **Rattacher**: donner les segments RQRR d'une rue dont le discriminant est erroné dans le RQRR à la rue
-  OSM qu'ils longent, dont l'`official_name` a le bon (voir Segments et sections)
+  OSM qu'ils longent, dont l'`official_name` a le bon (voir Segments et sections). Les segments d'une section
+  dont le discriminant saisi à la scission est erroné la quittent pour une section nommée comme dans OSM; une
+  section laissée sans segment est supprimée
 - **Reporter**: laisser une rue en plusieurs parties à vérifier plus tard
 
 Un remplacement, un nom alternatif, une scission et un rattachement peuvent être annulés: la rue est alors

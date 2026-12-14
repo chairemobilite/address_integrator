@@ -21,7 +21,7 @@ use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
 use crate::db::combined::manual_actions::get_manual_actions;
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::{get_section_ids, link_sources};
-use crate::db::combined::split_streets::{delete_split, get_split_streets};
+use crate::db::combined::split_streets::{delete_split, get_split_section, get_split_streets};
 use crate::db::combined::street_languages::{fill_street_languages, set_street_language};
 use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
@@ -565,7 +565,17 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
     let code = request.municipality_code;
     let _municipality = lock_municipality(code).await;
     let mut session = lock_session(shared, code).await?;
-    let normalized = request.normalized.as_str();
+    // Road segments of a section, whose discriminator entered by hand is wrong, are attached from its split
+    // street: the section is not a street of the session
+    let section = match request.action {
+        StreetAction::Attach { .. } => get_split_section(code, &request.normalized).await?,
+        _ => None,
+    };
+    let normalized = section
+        .as_ref()
+        .map_or(request.normalized.as_str(), |section| {
+            &section.split_normalized
+        });
     let name = session.street(normalized)?.street.name;
     let data = session.data();
     // An unsplit or unlinked street is to check again, as a street with road segments attached to another one,
@@ -643,8 +653,18 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
                 .street
                 .rqrr_name
                 .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?;
-            let segment_ids = get_segment_ids_along_osm_street(code, &rqrr_name, &target).await?;
-            data.attach(normalized, &target, &segment_ids).await?;
+            let mut segment_ids =
+                get_segment_ids_along_osm_street(code, &rqrr_name, &target).await?;
+            if let Some(section) = &section {
+                segment_ids.retain(|id| section.segment_ids.contains(id));
+            }
+            data.attach(
+                normalized,
+                &target,
+                &segment_ids,
+                section.as_ref().map(|section| section.id),
+            )
+            .await?;
             link_sources(code).await?;
         }
         StreetAction::Unsplit => {

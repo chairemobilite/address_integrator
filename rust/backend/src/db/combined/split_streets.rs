@@ -51,6 +51,74 @@ pub async fn get_split_streets(municipality_code: i32) -> Result<HashMap<i32, St
         .collect())
 }
 
+/// Section of a split street (see `set_proposed_section`)
+pub struct SplitSection {
+    /// Id of its combined street
+    pub id: i32,
+    /// Normalized name of the split street, without discriminator
+    pub split_normalized: String,
+    /// `identifiant_unique_reseau_routier` of its RQRR road segments
+    pub segment_ids: Vec<String>,
+}
+
+/// Section named `normalized` of a split street of the municipality, None when the name is not one: road
+/// segments attached to an OSM street (see `ValidationData::attach`) are validated on their own name
+pub async fn get_split_section(
+    municipality_code: i32,
+    normalized: &str,
+) -> Result<Option<SplitSection>> {
+    let row = sqlx::query(&format!(
+        "SELECT c.id, c.rqrr_segment_ids, v.old_normalized FROM {} c JOIN {} v ON v.combined_street_id = c.id \
+         WHERE c.municipality_code = $1 AND c.normalized = $2 AND c.proposed_rqrr_discriminator \
+         AND v.old_normalized <> c.normalized LIMIT 1",
+        get_full_combined_streets_table(),
+        get_full_combined_street_validations_table()
+    ))
+    .bind(municipality_code)
+    .bind(normalized)
+    .fetch_optional(&get_shared_pool().await)
+    .await?;
+    Ok(row.map(|row| SplitSection {
+        id: row.get("id"),
+        split_normalized: row.get("old_normalized"),
+        segment_ids: row.get("rqrr_segment_ids"),
+    }))
+}
+
+/// Take the RQRR road segments `segment_ids` out of the section `combined_street_id`. A section left without
+/// road segment is deleted with its validations, as by `delete_split`.
+pub async fn remove_section_segments(
+    combined_street_id: i32,
+    segment_ids: &[String],
+    conn: &mut PgConnection,
+) -> Result<()> {
+    let is_empty: bool = sqlx::query_scalar(&format!(
+        "UPDATE {} SET rqrr_segment_ids = ARRAY(\
+             SELECT segment_id FROM unnest(rqrr_segment_ids) AS segment_id WHERE segment_id <> ALL($2)\
+         ) WHERE id = $1 RETURNING cardinality(rqrr_segment_ids) = 0",
+        get_full_combined_streets_table()
+    ))
+    .bind(combined_street_id)
+    .bind(segment_ids)
+    .fetch_one(&mut *conn)
+    .await?;
+    if is_empty {
+        for (table, column) in [
+            (
+                get_full_combined_street_validations_table(),
+                "combined_street_id",
+            ),
+            (get_full_combined_streets_table(), "id"),
+        ] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE {column} = $1"))
+                .bind(combined_street_id)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Undo the split of the street `normalized` (without discriminator): delete its sections, their
 /// validations and their linked property registry features
 /// Returns the number of sections deleted

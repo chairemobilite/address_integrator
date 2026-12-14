@@ -269,7 +269,7 @@ describe('OtherStreetDifferences', () => {
         );
         fireEvent.click(
             await screen.findByRole('button', {
-                name: 'Discriminant RQRR erroné: rattacher à « 59e Avenue (Laval-Ouest) »',
+                name: 'Discriminant erroné: rattacher à « 59e Avenue (Laval-Ouest) »',
             })
         );
         await waitFor(() => expect(onIgnored).toHaveBeenCalledTimes(1));

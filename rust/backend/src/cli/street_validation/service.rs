@@ -12,7 +12,7 @@ use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{find_parsed_street, get_sources_for_normalized};
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::collect_source_names;
-use crate::db::combined::split_streets::set_proposed_section;
+use crate::db::combined::split_streets::{remove_section_segments, set_proposed_section};
 use crate::db::combined::streets_crud::upsert_combined_with_connection;
 use crate::db::combined::validations_queries::upsert_validation_with_connection;
 use crate::db::get_shared_pool;
@@ -256,6 +256,9 @@ impl ValidationData<'_> {
     /// (see `split`), the combined street of the OSM name, whose discriminator is to propose to the RQRR. The
     /// street `normalized` keeps its other road segments.
     /// `segment_ids`: `identifiant_unique_reseau_routier` of the RQRR road segments
+    /// `from_section`: id of the combined street of the section of the split street `normalized` having these
+    /// road segments, whose discriminator entered by hand is wrong. They leave it for a section of the same
+    /// split street named as in OSM (see `remove_section_segments`).
     /// Returns the combined street id, an error when no road segment is given, when the target is not an OSM
     /// street of the same name with another discriminator, or when it is already a street of the municipality
     pub async fn attach(
@@ -263,6 +266,7 @@ impl ValidationData<'_> {
         normalized: &str,
         target_normalized: &str,
         segment_ids: &[String],
+        from_section: Option<i32>,
     ) -> Result<i32> {
         ensure!(!segment_ids.is_empty(), "No road segment to attach");
         let parsed_in = |source: &str, key: &str| {
@@ -302,16 +306,31 @@ impl ValidationData<'_> {
             .with_sources(false, false, false, false, false, false);
         let (id, _) = upsert_combined_with_connection(&street, &mut tx).await?;
         set_proposed_section(id, segment_ids, false, &mut tx).await?;
-        let validation = self.validation(
-            CombinedStreetValidationType::Keep,
-            target_normalized,
-            None,
-            id,
-            &format!(
-                "User attached RQRR road segments: {} -> {} (discriminator to propose to the RQRR)",
-                rqrr.original, target.original
+        let validation = match from_section {
+            Some(section_id) => {
+                remove_section_segments(section_id, segment_ids, &mut tx).await?;
+                self.validation(
+                    CombinedStreetValidationType::Keep,
+                    normalized,
+                    Some(target_normalized),
+                    id,
+                    &format!(
+                        "User split in sections: {} -> {} (discriminator to propose to the RQRR)",
+                        rqrr.original, target.original
+                    ),
+                )
+            }
+            None => self.validation(
+                CombinedStreetValidationType::Keep,
+                target_normalized,
+                None,
+                id,
+                &format!(
+                    "User attached RQRR road segments: {} -> {} (discriminator to propose to the RQRR)",
+                    rqrr.original, target.original
+                ),
             ),
-        );
+        };
         upsert_validation_with_connection(&validation, &mut tx).await?;
         tx.commit().await?;
         Ok(id)

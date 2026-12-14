@@ -12,6 +12,7 @@ mod common;
 // - test_split_in_sections: 98718
 // - test_errored_and_missing_discriminator_statuses: 98719 (errored), 98720 (missing discriminator)
 // - test_attach_to_osm_street: 98721
+// - test_attach_from_a_section: 98722
 // The validate_later action saves nothing (the street comes back in the next session).
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test street_validation_actions_integration_tests
@@ -29,7 +30,7 @@ use backend::cli::street_validation::service::{LinkKind, ValidationData, PERFECT
 use backend::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
-use backend::db::combined::split_streets::get_split_streets;
+use backend::db::combined::split_streets::{get_split_section, get_split_streets};
 use backend::db::combined::street_status_queries::remove_ignore_status;
 use backend::db::combined::streets_crud::get_combined_streets_by_municipality;
 use backend::db::combined::validations_queries::get_validations_by_old_normalized_by_municipality;
@@ -691,10 +692,12 @@ async fn test_attach_to_osm_street() {
     for (description, street, target, segment_ids) in &refused {
         refusals.push((
             *description,
-            data.attach(street, target, segment_ids).await.is_err(),
+            data.attach(street, target, segment_ids, None)
+                .await
+                .is_err(),
         ));
     }
-    let id = data.attach(&west, &east, &segments).await.unwrap();
+    let id = data.attach(&west, &east, &segments, None).await.unwrap();
 
     let combined = combined_streets(code).await;
     let validations = validations(code).await;
@@ -744,6 +747,107 @@ async fn test_attach_to_osm_street() {
         })
         .collect();
     assert_eq!(keeps, vec![("keep", None)]);
+}
+
+#[tokio::test]
+async fn test_attach_from_a_section() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98722;
+    reset_municipality(&pool, code).await;
+
+    let principale = normalized("Rue Principale", code);
+    let north = normalized("Rue Principale (Nord)", code);
+    let south = normalized("Rue Principale (Sud)", code);
+    let west = normalized("Rue Principale (Ouest-Ville)", code);
+    let east = normalized("Rue Principale (Est-Ville)", code);
+    let parsed = parsed_streets(
+        code,
+        &[
+            ("RQRR", "Rue Principale"),
+            ("OpenStreetMap", "Rue Principale (Ouest-Ville)"),
+            ("OpenStreetMap", "Rue Principale (Est-Ville)"),
+        ],
+    );
+    let streets = AllStreetsByDataSource::default();
+    let empty_group = CombinedStreetGroup::new(code);
+    let data = ValidationData {
+        municipality_code: code,
+        existing_data: &empty_group,
+        all_streets_by_data_source: &streets,
+        all_parsed_streets_by_data_source: &parsed,
+    };
+    let sections = [
+        (
+            "Nord".to_string(),
+            vec!["101".to_string(), "102".to_string()],
+            None,
+        ),
+        ("Sud".to_string(), vec!["103".to_string()], None),
+    ];
+    let split_ids = data.split(&principale, &sections).await.unwrap();
+    let north_section = get_split_section(code, &north).await.unwrap().unwrap();
+    let is_split_street_a_section = get_split_section(code, &principale)
+        .await
+        .unwrap()
+        .is_some();
+    // A part of the north section, then the whole south section
+    let west_id = data
+        .attach(&principale, &west, &["101".to_string()], Some(split_ids[0]))
+        .await
+        .unwrap();
+    let east_id = data
+        .attach(&principale, &east, &["103".to_string()], Some(split_ids[1]))
+        .await
+        .unwrap();
+    let is_attached_a_split_section = get_split_section(code, &west).await.unwrap().is_some();
+
+    let combined = combined_streets(code).await;
+    let split_streets = get_split_streets(code).await.unwrap();
+    let mut proposed: Vec<(i32, Vec<String>)> = sqlx::query_as(&format!(
+        "SELECT id, rqrr_segment_ids FROM {} WHERE municipality_code = $1 AND proposed_rqrr_discriminator",
+        get_full_combined_streets_table()
+    ))
+    .bind(code)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    proposed.sort();
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    assert_eq!(
+        (
+            north_section.id,
+            north_section.split_normalized,
+            north_section.segment_ids
+        ),
+        (
+            split_ids[0],
+            principale.clone(),
+            vec!["101".to_string(), "102".to_string()]
+        )
+    );
+    assert!(!is_split_street_a_section);
+    assert!(is_attached_a_split_section);
+    // The north section keeps its other road segment, the south section left without one is deleted
+    assert!(combined.contains_key(&north) && !combined.contains_key(&south));
+    assert_eq!(
+        proposed,
+        vec![
+            (split_ids[0], vec!["102".to_string()]),
+            (west_id, vec!["101".to_string()]),
+            (east_id, vec!["103".to_string()]),
+        ]
+    );
+    // The sections named as in OSM are sections of the split street, deleted with it when the split is undone
+    let mut section_ids: Vec<i32> = split_streets
+        .iter()
+        .filter(|(_, split_street)| **split_street == principale)
+        .map(|(id, _)| *id)
+        .collect();
+    section_ids.sort();
+    assert_eq!(section_ids, vec![split_ids[0], west_id, east_id]);
 }
 
 #[tokio::test]
