@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { request } from '../socket.js';
 import type { StreetDifference } from './combinedStreetModels.js';
 import {
+    attachToOsmStreet,
     describeOsmMismatch,
     missingDiscriminatorFix,
+    streetsToAttach,
     type OsmMismatchReason,
 } from './OsmMismatchReasons.js';
 
@@ -33,7 +35,7 @@ type Props = {
  * Other RQRR road segments and OSM streets of the street of the selected one differing from the other source,
  * each with what differs, a button to select it and a button to ignore its difference without selecting it,
  * except an OSM name missing the RQRR discriminator, which is to correct in OSM: any of them keeps the whole
- * street from being combined. A button ignores all those that can be at once. Those ignored here stay listed with a button to cancel, until another street is
+ * street from being combined. A wrong RQRR discriminator has a button attaching the road segments to the OSM street. A button ignores all those that can be at once. Those ignored here stay listed with a button to cancel, until another street is
  * selected. Nothing when no other one differs and none was ignored here.
  * @param props.source Source of the selected street
  * @param props.id Id of the selected street
@@ -148,6 +150,32 @@ const OtherStreetDifferences = ({
                                     </button>
                                 </>
                             )}
+                            {described.reasons.map((reason) => {
+                                const toAttach = streetsToAttach(reason, differenceSource);
+                                return (
+                                    toAttach && (
+                                        <React.Fragment key={reason.name}>
+                                            {' '}
+                                            <button
+                                                type="button"
+                                                title={t('osmMismatchReasons.attachTitle')}
+                                                onClick={() =>
+                                                    attachToOsmStreet(
+                                                        reason.municipality_code,
+                                                        toAttach
+                                                    )
+                                                        .then(onIgnored)
+                                                        .catch((e: Error) => onError(e.message))
+                                                }
+                                            >
+                                                {t('osmMismatchReasons.attach', {
+                                                    name: toAttach.osmStreet.original,
+                                                })}
+                                            </button>
+                                        </React.Fragment>
+                                    )
+                                );
+                            })}
                         </li>
                     );
                 })}

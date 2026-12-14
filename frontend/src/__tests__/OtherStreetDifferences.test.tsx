@@ -218,4 +218,66 @@ describe('OtherStreetDifferences', () => {
         await waitFor(() => expect(request).toHaveBeenCalled());
         expect(container.innerHTML).toEqual('');
     });
+    test('attaches the road segments with a wrong RQRR discriminator to the OSM street', async () => {
+        const parsed = (original: string, normalized: string, discriminator: string) => ({
+            original,
+            normalized,
+            generic: null,
+            determinant: null,
+            specific: null,
+            number: null,
+            number_suffix: null,
+            orientation: null,
+            discriminator,
+        });
+        const difference = {
+            source: 'rqrr' as const,
+            id: 505090,
+            bounds: OSM_DIFFERENCE.bounds,
+            reasons: [
+                {
+                    ...OSM_DIFFERENCE.reasons[0],
+                    municipality_code: 65005,
+                    name: '59e Avenue (Fabreville)',
+                    other_name: '59e Avenue (Laval-Ouest)',
+                    other_is_official_name: true,
+                    street: parsed(
+                        '59e Avenue (Fabreville)',
+                        '59e avenue (fabreville)',
+                        'Fabreville'
+                    ),
+                    other_street: parsed(
+                        '59e Avenue (Laval-Ouest)',
+                        '59e avenue (laval-ouest)',
+                        'Laval-Ouest'
+                    ),
+                },
+            ],
+        };
+        vi.mocked(request).mockResolvedValue([difference]);
+        const onIgnored = vi.fn();
+        render(
+            <OtherStreetDifferences
+                source="rqrr"
+                id={195601}
+                osmStreetsVersion={0}
+                ignoredVersion={0}
+                onSelect={vi.fn()}
+                onIgnored={onIgnored}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.click(
+            await screen.findByRole('button', {
+                name: 'Discriminant RQRR erroné: rattacher à « 59e Avenue (Laval-Ouest) »',
+            })
+        );
+        await waitFor(() => expect(onIgnored).toHaveBeenCalledTimes(1));
+        expect(request).toHaveBeenCalledWith('streetValidation.action', {
+            municipalityCode: 65005,
+            normalized: '59e avenue (fabreville)',
+            action: 'attach',
+            target: '59e avenue (laval-ouest)',
+        });
+    });
 });

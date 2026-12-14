@@ -145,6 +145,9 @@ export const officialNameToCopy = (
     return !reason.is_place && rqrrName !== null && / \([^)]*\)$/.test(rqrrName) ? rqrrName : null;
 };
 
+/** RQRR street with a wrong discriminator and the OSM street having the right one */
+export type StreetsToAttach = { rqrrStreet: ParsedStreet; osmStreet: ParsedStreet };
+
 /**
  * RQRR street whose road segments are to attach to an OSM street: the OSM street they lie along has, as
  * `official_name`, the RQRR name with another discriminator. The discriminator of the RQRR is then wrong on
@@ -156,7 +159,7 @@ export const officialNameToCopy = (
 export const streetsToAttach = (
     reason: OsmMismatchReason,
     source: 'rqrr' | 'osm'
-): { rqrrStreet: ParsedStreet; osmStreet: ParsedStreet } | null => {
+): StreetsToAttach | null => {
     const [rqrrStreet, osmStreet, osmIsOfficialName] =
         source === 'rqrr'
             ? [reason.street, reason.other_street, reason.other_is_official_name]
@@ -175,6 +178,22 @@ export const streetsToAttach = (
         ? { rqrrStreet, osmStreet }
         : null;
 };
+
+/**
+ * Makes the road segments of the RQRR street lying along the OSM street a section of its combined street
+ * @param municipalityCode Municipality of the streets
+ * @param streets RQRR street and OSM street to attach its road segments to
+ */
+export const attachToOsmStreet = (
+    municipalityCode: number,
+    { rqrrStreet, osmStreet }: StreetsToAttach
+): Promise<unknown> =>
+    request('streetValidation.action', {
+        municipalityCode,
+        normalized: rqrrStreet.normalized,
+        action: 'attach',
+        target: osmStreet.normalized,
+    });
 
 type Props = {
     source: 'rqrr' | 'osm';
@@ -246,17 +265,8 @@ const OsmMismatchReasons = ({
             onError={onError}
         />
     );
-    // The road segments of the RQRR street along the OSM street become a section of its combined street
-    const attach = (
-        municipalityCode: number,
-        { rqrrStreet, osmStreet }: { rqrrStreet: ParsedStreet; osmStreet: ParsedStreet }
-    ) =>
-        request('streetValidation.action', {
-            municipalityCode,
-            normalized: rqrrStreet.normalized,
-            action: 'attach',
-            target: osmStreet.normalized,
-        })
+    const attach = (municipalityCode: number, streets: StreetsToAttach) =>
+        attachToOsmStreet(municipalityCode, streets)
             .then(() => {
                 setIgnoredVersion((version) => version + 1);
                 onIgnoredChange('saved');
