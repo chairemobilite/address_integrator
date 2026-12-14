@@ -457,7 +457,8 @@
             "odonym": "Signaler au MTMD: odonyme non standard ou incorrect",
             "other_street": "Signaler au MTMD: nom de rue incorrect (à donner dans la note)",
             "missing": "Signaler au MTMD: tronçon manquant dans le RQRR",
-            "osm_fix": "À corriger dans OSM"
+            "osm_fix": "À corriger dans OSM",
+            "postponed": "Reporter (à revérifier plus tard: rue proposée ou en construction)"
         },
         "selected": {
             "rqrr_one": "{{count}} tronçon RQRR sélectionné:",

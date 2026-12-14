@@ -34,6 +34,7 @@ const RQRR_REPORTS = [
     'qo_discriminator',
     'odonym',
     'other_street',
+    'postponed',
 ];
 
 describe('StreetDifferenceActions choices', () => {
@@ -68,14 +69,14 @@ describe('StreetDifferenceActions choices', () => {
             hasDifference: true,
             missesDiscriminator: false,
             canIgnore: true,
-            expectedChoices: ['', 'missing', 'osm_fix'],
+            expectedChoices: ['', 'missing', 'osm_fix', 'postponed'],
         },
         {
             description: 'OSM street missing the RQRR discriminator: it cannot be ignored',
             source: 'osm' as const,
             hasDifference: true,
             missesDiscriminator: true,
-            expectedChoices: ['', 'missing', 'osm_fix'],
+            expectedChoices: ['', 'missing', 'osm_fix', 'postponed'],
         },
     ])(
         '$description',

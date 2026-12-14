@@ -1,7 +1,8 @@
 //! Corrections reported from the map (see the `2026_005_createReportedDifferences` migration): to send to
 //! the ministry, a RQRR road segment that no longer exists or whose geometry is to correct, or an OSM
-//! street missing from the RQRR; to make in OSM, an OSM street to correct. A reported segment or street no
-//! longer differs from the other source (see `ignored_ids_sql`), until its geometry changes.
+//! street missing from the RQRR; to make in OSM, an OSM street to correct; or to check again later (postponed),
+//! a difference of a street proposed or under construction. A reported segment or street no longer differs
+//! from the other source (see `ignored_ids_sql`), until its geometry changes.
 
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
@@ -33,7 +34,8 @@ pub struct Report {
     /// `rqrr_missing_discriminator` (given in the note), `qo_discriminator` (differing from the Odonymie
     /// Québec one), `odonym` (not a standard street name, or wrong for the whole street) or `other_street`
     /// (name of another street than the one of the segment, given in the note); for an OSM street,
-    /// `missing` (no RQRR segment) or `osm_fix` (to correct in OSM)
+    /// `missing` (no RQRR segment) or `osm_fix` (to correct in OSM); for both, `postponed` (to check again
+    /// later, e.g. a street proposed or under construction)
     pub kind: String,
     pub note: Option<String>,
 }
@@ -98,16 +100,21 @@ pub async fn get_report(source: StreetSource, id: i32) -> Result<Option<Report>>
 }
 
 /// Kinds of report of a RQRR road segment (see `Report`)
-const RQRR_KINDS: [&str; 6] = [
+const RQRR_KINDS: [&str; 7] = [
     "removed",
     "geometry",
     "rqrr_missing_discriminator",
     "qo_discriminator",
     "odonym",
     "other_street",
+    "postponed",
 ];
 /// Kinds of report of an OSM street (see `Report`)
-const OSM_KINDS: [&str; 2] = ["missing", "osm_fix"];
+const OSM_KINDS: [&str; 3] = ["missing", "osm_fix", "postponed"];
+
+/// Kinds of report that are not sent to the ministry: an OSM street to correct in OSM, and a difference to
+/// check again later
+pub(super) const NOT_FOR_MINISTRY_KINDS_SQL: &str = "('osm_fix', 'postponed')";
 
 /// Report the RQRR road segment or OSM street, replacing its previous report, or delete its report when
 /// `None`. An error when the kind of the report is not one of its source, or when the road segment or OSM
@@ -175,12 +182,13 @@ pub(super) fn side_names_sql(side: &str) -> String {
 }
 
 /// Names (see `compared_name_sql`) of the RQRR streets of the municipality whose road segments are all
-/// reported (see `recently_reported_ids_sql`), e.g. a street that no longer exists, or with a segment
-/// reported for its name (`STREET_NAME_KINDS_SQL`): nothing else to do for them
+/// reported to the ministry (see `recently_reported_ids_sql`, `NOT_FOR_MINISTRY_KINDS_SQL`), e.g. a street
+/// that no longer exists, or with a segment reported for its name (`STREET_NAME_KINDS_SQL`): nothing else to
+/// do for them
 pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<String>> {
     let rows = sqlx::query(&format!(
         "SELECT name FROM ({} UNION ALL {}) AS sides GROUP BY name \
-         HAVING bool_and(id IN ({reported})) OR bool_or(id IN ({reported} AND r.kind IN {STREET_NAME_KINDS_SQL}))",
+         HAVING bool_and(id IN ({reported} AND r.kind NOT IN {NOT_FOR_MINISTRY_KINDS_SQL})) OR bool_or(id IN ({reported} AND r.kind IN {STREET_NAME_KINDS_SQL}))",
         side_names_sql("gauche"),
         side_names_sql("droite"),
         reported = recently_reported_ids_sql(StreetSource::Rqrr)
@@ -197,9 +205,11 @@ pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<Strin
 pub async fn get_reported_street_keys(municipality_code: i32) -> Result<Vec<String>> {
     let rows = sqlx::query(&format!(
         "SELECT DISTINCT name FROM ( \
-            SELECT name FROM ({} UNION ALL {}) AS sides WHERE id IN ({}) \
+            SELECT name FROM ({} UNION ALL {}) AS sides \
+            WHERE id IN ({} AND r.kind NOT IN {NOT_FOR_MINISTRY_KINDS_SQL}) \
             UNION ALL \
-            SELECT name FROM {} WHERE municipality_code = $1 AND id IN ({} AND r.kind <> 'osm_fix') \
+            SELECT name FROM {} WHERE municipality_code = $1 \
+            AND id IN ({} AND r.kind NOT IN {NOT_FOR_MINISTRY_KINDS_SQL}) \
          ) AS reported WHERE name IS NOT NULL ORDER BY name",
         side_names_sql("gauche"),
         side_names_sql("droite"),
@@ -244,8 +254,8 @@ pub async fn get_reported_missing_osm_keys(municipality_code: i32) -> Result<Vec
 /// `reports` CTE of the reports of the municipality `$1` with the id, names and geometry of their RQRR road
 /// segment or OSM street, and their `intervention`: the reports of the same source, kind, note and street name
 /// whose geometries touch are one correction, e.g. the road segments of a street cut at each bridge. The
-/// interventions are numbered from 1, apart for the OSM streets to correct in OSM (`osm_fix`), which are not
-/// sent to the ministry.
+/// interventions are numbered from 1, apart for the reports that are not sent to the ministry
+/// (`NOT_FOR_MINISTRY_KINDS_SQL`).
 fn reports_cte() -> String {
     format!(
         r#"
@@ -267,7 +277,7 @@ fn reports_cte() -> String {
             )
         ), reports AS (
             SELECT *, dense_rank() OVER (
-                PARTITION BY kind = 'osm_fix'
+                PARTITION BY kind IN {NOT_FOR_MINISTRY_KINDS_SQL}
                 ORDER BY source, kind, COALESCE(note, ''), COALESCE(odonyme_gauche, ''), cluster
             ) AS intervention
             FROM clustered
@@ -298,7 +308,7 @@ pub async fn get_report_group_ids(source: StreetSource, id: i32) -> Result<Vec<i
     let rows = sqlx::query(&format!(
         "{} SELECT s.id FROM reports r \
          JOIN reports selected ON selected.source = r.source AND selected.intervention = r.intervention \
-             AND (selected.kind = 'osm_fix') = (r.kind = 'osm_fix') \
+             AND (selected.kind IN {NOT_FOR_MINISTRY_KINDS_SQL}) = (r.kind IN {NOT_FOR_MINISTRY_KINDS_SQL}) \
          JOIN {table} selected_street ON selected_street.{stable_id}::text = selected.source_id \
          JOIN {table} s ON s.{stable_id}::text = r.source_id \
          WHERE r.source = '{name}' AND selected_street.id = $2 AND s.id <> $2 ORDER BY s.id",
@@ -324,7 +334,7 @@ pub struct InterventionCounts {
 /// other counting once (see `reports_cte`)
 pub async fn get_intervention_counts(municipality_code: i32) -> Result<InterventionCounts> {
     let row = sqlx::query(&format!(
-        "{} SELECT COUNT(DISTINCT intervention) FILTER (WHERE kind <> 'osm_fix'), \
+        "{} SELECT COUNT(DISTINCT intervention) FILTER (WHERE kind NOT IN {NOT_FOR_MINISTRY_KINDS_SQL}), \
          COUNT(DISTINCT intervention) FILTER (WHERE kind = 'osm_fix') FROM reports",
         reports_cte()
     ))
@@ -361,7 +371,7 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<String> {
             ),
             'geometry', ST_AsGeoJSON(geog::geometry, 7)::json
         ) ORDER BY source, source_id), '[]'))::text
-        FROM reports WHERE kind <> 'osm_fix'
+        FROM reports WHERE kind NOT IN {NOT_FOR_MINISTRY_KINDS_SQL}
         "#,
         reports_cte()
     ))

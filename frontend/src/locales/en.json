@@ -457,7 +457,8 @@
             "odonym": "Report to the MTMD: non-standard or wrong street name",
             "other_street": "Report to the MTMD: wrong street name (to give in the note)",
             "missing": "Report to the MTMD: road segment missing in RQRR",
-            "osm_fix": "To correct in OSM"
+            "osm_fix": "To correct in OSM",
+            "postponed": "Postpone (to check again later: street proposed or under construction)"
         },
         "selected": {
             "rqrr_one": "{{count}} RQRR road segment selected:",

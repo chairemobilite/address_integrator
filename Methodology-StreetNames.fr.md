@@ -211,7 +211,9 @@ groupe »), ou retire cette action de tous (« Supprimer le groupe de segments e
 Le même menu de la rue sélectionnée
 ignore sa différence, la signale, ou les deux (ex. une différence de géométrie acceptée et un
 discriminant à corriger), et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
-exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Une voie OSM
+exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Il reporte aussi
+une différence (`postponed`, non exportée), ex. une rue proposée ou en construction qu'une seule source a:
+la différence revient après un an, ou quand la géométrie change. Une voie OSM
 dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
 manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré: une voie OSM proche d'un
 segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `official_name`, même si sa
@@ -223,7 +225,7 @@ alors.
 **Rues complètes.** Une rue combinée est complète quand elle est dans le RQRR et dans OSM sans différence
 entre les deux, et qu'elle n'est ni ignorée ni en erreur. Une rue dans une seule des deux est complète une
 fois son absence de l'autre acceptée: les différences de toutes ses voies OSM, ou de tous ses segments
-RQRR, sont ignorées ou signalées au ministère (une voie OSM à corriger dans OSM ne l'est pas). Elle est à
+RQRR, sont ignorées ou signalées au ministère (une voie OSM à corriger dans OSM et une différence reportée ne le sont pas). Elle est à
 valider de nouveau quand la géométrie de l'un d'eux change, ou quand un autre segment ou une autre voie
 prend son nom. Un signalement compte pendant un an: la source peut avoir été corrigée depuis, la rue est
 alors à valider de nouveau et n'est plus cochée comme signalée dans les listes, jusqu'à un nouveau

@@ -15,7 +15,8 @@ type Report = {
         | 'odonym'
         | 'other_street'
         | 'missing'
-        | 'osm_fix';
+        | 'osm_fix'
+        | 'postponed';
     note: string | null;
 };
 
@@ -42,8 +43,9 @@ const CHOICES: Record<'rqrr' | 'osm', Choice[]> = {
         'qo_discriminator',
         'odonym',
         'other_street',
+        'postponed',
     ],
-    osm: ['ignore', 'missing', 'osm_fix'],
+    osm: ['ignore', 'missing', 'osm_fix', 'postponed'],
 };
 
 type Props = {
@@ -79,7 +81,7 @@ type Props = {
  * service track, or report a correction with a note (see `reported_differences`): to the ministry, a RQRR
  * segment that no longer exists (e.g. eroded by the shore) or whose geometry is wrong, or an OSM street
  * missing from the RQRR; or an OSM street to correct in OSM, to share the edits between people or over
- * time. Ignoring is a button, also done by the `IGNORE_KEY` key; the reports are in a list, with a note saved
+ * time; or a difference to check again later (postponed), e.g. a street proposed or under construction. Ignoring is a button, also done by the `IGNORE_KEY` key; the reports are in a list, with a note saved
  * by its button or by Ctrl+Enter (Cmd+Enter) in the note. A difference can be both ignored and reported, e.g.
  * a geometry difference accepted and a discriminator to correct; each saved decision is shown with a button to
  * cancel it, and a report with a button to change its kind or its note.

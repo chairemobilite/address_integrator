@@ -54,7 +54,8 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
             SELECT source, source_id, 'Différence avec l’autre source ignorée' || COALESCE(': ' || reason, '') AS text
             FROM {ignored} WHERE municipality_code = $1
             UNION ALL
-            SELECT source, source_id, 'Signalé au MTMD: ' || CASE kind::text
+            SELECT source, source_id, CASE kind::text WHEN 'postponed' THEN 'Différence reportée, à revérifier'
+                ELSE 'Signalé au MTMD: ' || CASE kind::text
                 WHEN 'removed' THEN 'tronçon inexistant'
                 WHEN 'geometry' THEN 'géométrie à corriger'
                 WHEN 'rqrr_missing_discriminator' THEN 'discriminant manquant'
@@ -62,7 +63,7 @@ pub async fn get_manual_actions(municipality_code: i32) -> Result<HashMap<i32, V
                 WHEN 'odonym' THEN 'odonyme non standard ou incorrect'
                 WHEN 'other_street' THEN 'nom de rue incorrect'
                 WHEN 'missing' THEN 'tronçon manquant dans le RQRR'
-                ELSE 'à corriger dans OSM' END || COALESCE(' (' || note || ')', '')
+                ELSE 'à corriger dans OSM' END END || COALESCE(' (' || note || ')', '')
             FROM {reported} WHERE municipality_code = $1
         )
         SELECT combined_street_id AS id, action, action_details AS details FROM {validations}

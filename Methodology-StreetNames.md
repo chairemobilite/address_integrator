@@ -203,7 +203,9 @@ with this action, kept by the others (« Retirer du groupe »), or removes this 
 (« Supprimer le groupe de segments et les actions associées »). The same menu of the selected street
 ignores its difference, reports it, or both (e.g. a geometry difference accepted and a discriminator
 to correct), and also records an OSM street to correct in OSM (`osm_fix`, not
-exported), to share the OSM edits between people or over time. An OSM street whose name differs can
+exported), to share the OSM edits between people or over time. It also postpones a difference
+(`postponed`, not exported), e.g. a street proposed or under construction that only one source has: the
+difference comes back after a year, or when the geometry changes. An OSM street whose name differs can
 also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR. A missing
 discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a
 discriminator differs until its `official_name` is added, even when its difference was ignored.
@@ -214,7 +216,7 @@ Québec for the RQRR `Rue des Oeillets`): an OSM `name` with `oe` then differs.
 **Complete streets.** A combined street is complete when it is in the RQRR and in OSM without difference
 between them, and is neither ignored nor in error. A street in only one of the two is complete once its
 absence from the other is accepted: the differences of all its OSM streets, or of all its RQRR segments,
-are ignored or reported to the ministry (an OSM street to correct in OSM is not). It is to validate again
+are ignored or reported to the ministry (an OSM street to correct in OSM and a postponed difference are not). It is to validate again
 when the geometry of one of them changes, or when another segment or street gets its name. A report
 counts for one year: the source may have been corrected since, so the street is then to validate again
 and is no longer checked as reported in the lists, until it is reported again. Only the addresses of a

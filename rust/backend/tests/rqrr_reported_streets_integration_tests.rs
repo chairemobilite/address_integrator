@@ -27,7 +27,7 @@ const MUNICIPALITY: i32 = 98780;
 /// `is_excluded_sql`)
 const STREET_CLASSIFICATION: &str = "Locale";
 /// (RQRR road segment id, odonym, line, kind of its report) of each RQRR road segment
-const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 9] = [
+const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 10] = [
     (
         "test-98780-partly-1",
         "Rue Signalée en Partie",
@@ -83,9 +83,15 @@ const RQRR_SEGMENTS: [(&str, &str, &str, Option<&str>); 9] = [
         "LINESTRING(-73.57 45.40, -73.56 45.40)",
         None,
     ),
+    (
+        "test-98780-postponed",
+        "Rue Reportée",
+        "LINESTRING(-73.58 45.38, -73.57 45.38)",
+        Some("postponed"),
+    ),
 ];
 /// (OSM id, name, line, kind of its report) of each OSM street
-const OSM_STREETS: [(&str, &str, &str, Option<&str>); 10] = [
+const OSM_STREETS: [(&str, &str, &str, Option<&str>); 11] = [
     (
         "way/990000000021",
         "Chemin Absent du RQRR",
@@ -148,6 +154,12 @@ const OSM_STREETS: [(&str, &str, &str, Option<&str>); 10] = [
         "LINESTRING(-73.58 45.585, -73.57 45.585)",
         None,
     ),
+    (
+        POSTPONED_OSM_STREET,
+        "Chemin Reporté",
+        "LINESTRING(-73.58 45.36, -73.57 45.36)",
+        Some("postponed"),
+    ),
 ];
 /// OSM id of the OSM street whose difference with the RQRR is ignored
 const IGNORED_OSM_STREET: &str = "way/990000000027";
@@ -159,6 +171,8 @@ const OSM_STREET_OF_OTHER_STREET_SEGMENT: &str = "way/990000000028";
 const OSM_STREET_NEAR_REPORTED_SEGMENT: &str = "way/990000000029";
 /// OSM id of the OSM street off the RQRR road segments of its street, far from the reported one
 const OSM_STREET_FAR_FROM_REPORTED_SEGMENT: &str = "way/990000000030";
+/// OSM id of an OSM street without RQRR road segment, postponed
+const POSTPONED_OSM_STREET: &str = "way/990000000031";
 /// OSM id of an OSM street without RQRR road segment nor report
 const UNREPORTED_OSM_STREET: &str = "way/990000000023";
 
@@ -337,7 +351,9 @@ async fn test_reported_streets_of_a_municipality() {
     let mut entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
     entirely_reported.sort();
     let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
-    let differing_osm_ids = get_osm_mismatches(MUNICIPALITY).await.unwrap().osm_ids;
+    let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+    let differing_segment_ids = mismatches.rqrr_ids;
+    let differing_osm_ids = mismatches.osm_ids;
     let interventions = get_intervention_counts(MUNICIPALITY).await.unwrap();
     let mut report_groups = HashMap::new();
     for (&segment_id, &id) in &ids_by_segment_id {
@@ -383,6 +399,9 @@ async fn test_reported_streets_of_a_municipality() {
         entirely_missing,
         ["chemin absent du rqrr", "chemin absent et ignore"]
     );
+    // A postponed road segment or OSM street no longer differs, and is not a report sent to the ministry
+    assert!(!differing_segment_ids.contains(&ids_by_segment_id["test-98780-postponed"]));
+    assert!(!differing_osm_ids.contains(&ids_by_osm_id[POSTPONED_OSM_STREET]));
     // The two segments of Rue Retirée are one correction among the 5 RQRR and 3 OSM reports sent to the ministry
     assert_eq!(
         interventions,
