@@ -11,6 +11,7 @@ mod common;
 // - test_perfect_match: 98717
 // - test_split_in_sections: 98718
 // - test_errored_and_missing_discriminator_statuses: 98719 (errored), 98720 (missing discriminator)
+// - test_attach_to_osm_street: 98721
 // The validate_later action saves nothing (the street comes back in the next session).
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test street_validation_actions_integration_tests
@@ -619,6 +620,130 @@ async fn test_split_in_sections() {
     );
     assert_eq!(split_streets.get(&ids[0]), Some(&principale));
     assert_eq!(split_streets.get(&ids[1]), Some(&principale));
+}
+
+#[tokio::test]
+async fn test_attach_to_osm_street() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98721;
+    reset_municipality(&pool, code).await;
+
+    // The RQRR has the discriminator before the orientation, OSM (`official_name`) after it
+    let west = normalized("Boulevard Dagenais (Ouest-Ville) Ouest", code);
+    let east = normalized("Boulevard Dagenais Ouest (Est-Ville)", code);
+    let combined_name = normalized("Rue Déjà Combinée (Est-Ville)", code);
+    let parsed = parsed_streets(
+        code,
+        &[
+            ("RQRR", "Boulevard Dagenais (Ouest-Ville) Ouest"),
+            ("RQRR", "Rue Déjà Combinée (Ouest-Ville)"),
+            ("RQA", "Boulevard Dagenais (Ouest-Ville) Ouest"),
+            ("OpenStreetMap", "Boulevard Dagenais Ouest (Est-Ville)"),
+            ("OpenStreetMap", "Boulevard Dagenais Ouest"),
+            ("OpenStreetMap", "Rue Principale (Est-Ville)"),
+            ("OpenStreetMap", "Rue Déjà Combinée (Est-Ville)"),
+        ],
+    );
+    let streets = AllStreetsByDataSource::default();
+    let empty_group = CombinedStreetGroup::new(code);
+    let data = ValidationData {
+        municipality_code: code,
+        existing_data: &empty_group,
+        all_streets_by_data_source: &streets,
+        all_parsed_streets_by_data_source: &parsed,
+    };
+    data.keep(&combined_name).await.unwrap();
+    let group = group(code).await;
+    let data = ValidationData {
+        existing_data: &group,
+        ..data
+    };
+    let segments = vec!["201".to_string(), "202".to_string()];
+    let refused = [
+        ("no road segment", west.clone(), east.clone(), vec![]),
+        (
+            "target not in OSM",
+            west.clone(),
+            normalized("Boulevard Dagenais Ouest (Nord-Ville)", code),
+            segments.clone(),
+        ),
+        (
+            "target without discriminator",
+            west.clone(),
+            normalized("Boulevard Dagenais Ouest", code),
+            segments.clone(),
+        ),
+        (
+            "target of another street name",
+            west.clone(),
+            normalized("Rue Principale (Est-Ville)", code),
+            segments.clone(),
+        ),
+        (
+            "target already a street of the municipality",
+            normalized("Rue Déjà Combinée (Ouest-Ville)", code),
+            combined_name.clone(),
+            segments.clone(),
+        ),
+    ];
+    let mut refusals = Vec::new();
+    for (description, street, target, segment_ids) in &refused {
+        refusals.push((
+            *description,
+            data.attach(street, target, segment_ids).await.is_err(),
+        ));
+    }
+    let id = data.attach(&west, &east, &segments).await.unwrap();
+
+    let combined = combined_streets(code).await;
+    let validations = validations(code).await;
+    let proposed: Vec<(i32, Vec<String>)> = sqlx::query_as(&format!(
+        "SELECT id, rqrr_segment_ids FROM {} WHERE municipality_code = $1 AND proposed_rqrr_discriminator",
+        get_full_combined_streets_table()
+    ))
+    .bind(code)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    for (description, is_refused) in refusals {
+        assert!(is_refused, "{description}");
+    }
+    // The section is the street of the OSM name, with the RQRR and RQA names of the road segments; the street
+    // they come from is not combined by the action
+    assert!(!combined.contains_key(&west));
+    let section = &combined[&east];
+    assert_eq!(section.id, Some(id));
+    assert_eq!(
+        section.corrected.as_deref(),
+        Some("Boulevard Dagenais Ouest (Est-Ville)")
+    );
+    assert_eq!(section.discriminator.as_deref(), Some("Est-Ville"));
+    assert_eq!(
+        section.rqrr_name.as_deref(),
+        Some("Boulevard Dagenais (Ouest-Ville) Ouest")
+    );
+    assert_eq!(
+        section.rqa_name.as_deref(),
+        Some("Boulevard Dagenais (Ouest-Ville) Ouest")
+    );
+    assert!(section.is_in_rqrr && !section.is_in_osm && !section.is_in_pr);
+    assert_eq!(proposed, vec![(id, segments)]);
+    // Validated on its own name: the street of the road segments keeps no trace, and is still to validate
+    assert!(!validations.contains_key(&west));
+    let keeps: Vec<_> = validations[&east]
+        .iter()
+        .map(|validation| {
+            (
+                validation.action.as_str(),
+                validation.new_normalized.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(keeps, vec![("keep", None)]);
 }
 
 #[tokio::test]

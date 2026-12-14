@@ -312,6 +312,8 @@ async fn address_distances(
             JOIN {rqrr} r ON NOT {ended}
                 AND ((r.municipality_code_gauche = $1 AND r.odonyme_recompose_normal_gauche = n.name)
                 OR (r.municipality_code_droite = $1 AND r.odonyme_recompose_normal_droite = n.name))
+                -- The road segments of this name attached to another section are not on the street
+                AND r.identifiant_unique_reseau_routier <> ALL($5::text[])
             UNION ALL
             SELECT s.id, r.geog FROM unnest($4::int[], $5::text[]) AS s(id, segment_id)
             JOIN {rqrr} r ON r.identifiant_unique_reseau_routier = s.segment_id

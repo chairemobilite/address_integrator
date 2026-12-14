@@ -251,6 +251,72 @@ impl ValidationData<'_> {
         Ok(ids)
     }
 
+    /// Attach RQRR road segments of the street `normalized`, whose discriminator is wrong in the RQRR on them,
+    /// to the OSM street `target_normalized` of the same name with another discriminator: they make a section
+    /// (see `split`), the combined street of the OSM name, whose discriminator is to propose to the RQRR. The
+    /// street `normalized` keeps its other road segments.
+    /// `segment_ids`: `identifiant_unique_reseau_routier` of the RQRR road segments
+    /// Returns the combined street id, an error when no road segment is given, when the target is not an OSM
+    /// street of the same name with another discriminator, or when it is already a street of the municipality
+    pub async fn attach(
+        &self,
+        normalized: &str,
+        target_normalized: &str,
+        segment_ids: &[String],
+    ) -> Result<i32> {
+        ensure!(!segment_ids.is_empty(), "No road segment to attach");
+        let parsed_in = |source: &str, key: &str| {
+            self.all_parsed_streets_by_data_source
+                .get(source)
+                .and_then(|streets| streets.get(key))
+        };
+        let rqrr = parsed_in("RQRR", normalized)
+            .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?;
+        let target = parsed_in("OpenStreetMap", target_normalized)
+            .ok_or_else(|| anyhow!("Not in OSM: {target_normalized}"))?;
+        let without_discriminator = |street: &ParsedStreet| {
+            let discriminator = street.discriminator_normalized.as_ref()?;
+            street
+                .normalized
+                .strip_suffix(&format!(" ({discriminator})"))
+                .map(String::from)
+        };
+        let base = without_discriminator(target)
+            .ok_or_else(|| anyhow!("Without discriminator: {}", target.original))?;
+        ensure!(
+            target_normalized != normalized
+                && without_discriminator(rqrr).as_deref().unwrap_or(normalized) == base,
+            "Not the same street name with another discriminator: {} and {}",
+            rqrr.original,
+            target.original
+        );
+        ensure!(
+            !self.existing_data.has_combined(target_normalized),
+            "Already a street of the municipality: {}",
+            target.original
+        );
+        let mut tx = get_shared_pool().await.begin().await?;
+        // As for a split section, only the RQRR is linked now; PR and OSM are computed by `refresh_completeness`
+        let street = self
+            .combined_street(normalized, target)
+            .with_sources(false, false, false, false, false, false);
+        let (id, _) = upsert_combined_with_connection(&street, &mut tx).await?;
+        set_proposed_section(id, segment_ids, false, &mut tx).await?;
+        let validation = self.validation(
+            CombinedStreetValidationType::Keep,
+            target_normalized,
+            None,
+            id,
+            &format!(
+                "User attached RQRR road segments: {} -> {} (discriminator to propose to the RQRR)",
+                rqrr.original, target.original
+            ),
+        );
+        upsert_validation_with_connection(&validation, &mut tx).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
     async fn save_on_own_street(
         &self,
         normalized: &str,

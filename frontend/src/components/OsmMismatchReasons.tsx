@@ -10,6 +10,8 @@ import StreetDifferenceActions, { type DecisionChange } from './StreetDifference
 
 /** Difference of a street with the other source (see `OsmMismatchReason` in rust/backend/src/db/rqrr/osm_mismatch_reason.rs) */
 export type OsmMismatchReason = {
+    /** Municipality of the side of the road segment, or of the OSM street */
+    municipality_code: number;
     /** What differs (see `OsmMismatchKind`); its text is the `osmMismatchReasons` translation of this name */
     kind:
         | 'place_missing'
@@ -143,6 +145,35 @@ export const officialNameToCopy = (
     return !reason.is_place && rqrrName !== null && / \([^)]*\)$/.test(rqrrName) ? rqrrName : null;
 };
 
+/**
+ * OSM street to attach the RQRR road segments of the selected one to: the one they lie along, when its
+ * `official_name` is the RQRR name with another discriminator. The discriminator of the RQRR is then wrong on
+ * these road segments, or the one of OSM is.
+ * @param reason Difference with the other source
+ * @param source Source of the selected street
+ * @returns The OSM street, null when the difference is another one
+ */
+export const osmStreetToAttachTo = (
+    reason: OsmMismatchReason,
+    source: 'rqrr' | 'osm'
+): ParsedStreet | null => {
+    const { street, other_street: osmStreet } = reason;
+    if (
+        source !== 'rqrr' ||
+        reason.kind !== 'different_name' ||
+        !reason.other_is_official_name ||
+        !street ||
+        !osmStreet?.discriminator
+    ) {
+        return null;
+    }
+    const withoutDiscriminator = (normalized: string) => normalized.replace(/ \([^)]*\)$/, '');
+    return street.normalized !== osmStreet.normalized &&
+        withoutDiscriminator(street.normalized) === withoutDiscriminator(osmStreet.normalized)
+        ? osmStreet
+        : null;
+};
+
 type Props = {
     source: 'rqrr' | 'osm';
     /** Id of the RQRR road segment or of the OSM street */
@@ -213,6 +244,19 @@ const OsmMismatchReasons = ({
             onError={onError}
         />
     );
+    // The road segments of the street along the OSM street become a section of its combined street
+    const attach = (reason: OsmMismatchReason, osmStreet: ParsedStreet) =>
+        request('streetValidation.action', {
+            municipalityCode: reason.municipality_code,
+            normalized: reason.street?.normalized,
+            action: 'attach',
+            target: osmStreet.normalized,
+        })
+            .then(() => {
+                setIgnoredVersion((version) => version + 1);
+                onIgnoredChange('saved');
+            })
+            .catch((e: Error) => onError(e.message));
     if (reasons.length === 0) {
         return ignoreDifference;
     }
@@ -246,6 +290,23 @@ const OsmMismatchReasons = ({
                                 }
                             >
                                 {t('osmMismatchReasons.copyOfficialName')}
+                            </WaButton>
+                        )}
+                        {osmStreetToAttachTo(reason, source) && (
+                            <WaButton
+                                size="s"
+                                appearance="outlined"
+                                title={t('osmMismatchReasons.attachTitle')}
+                                onClick={() => {
+                                    const osmStreet = osmStreetToAttachTo(reason, source);
+                                    if (osmStreet) {
+                                        attach(reason, osmStreet);
+                                    }
+                                }}
+                            >
+                                {t('osmMismatchReasons.attach', {
+                                    name: osmStreetToAttachTo(reason, source)?.original,
+                                })}
                             </WaButton>
                         )}
                         {missingDiscriminatorFix(reason, source) && (

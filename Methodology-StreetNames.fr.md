@@ -108,10 +108,12 @@ L'utilisateur peut choisir parmi les actions suivantes pour résoudre les diverg
 - **Ignorer**: ignorer l'odonyme dans cette municipalité seulement
 - **Scinder**: donner un discriminant à chaque partie d'une rue en plusieurs parties dans la municipalité
   (voir Segments et sections)
+- **Rattacher**: donner les segments RQRR d'une rue dont le discriminant est erroné dans le RQRR à la rue
+  OSM qu'ils longent, dont l'`official_name` a le bon (voir Segments et sections)
 - **Reporter**: laisser une rue en plusieurs parties à vérifier plus tard
 
-Un remplacement, un nom alternatif et une scission peuvent être annulés: la rue est alors à vérifier de
-nouveau.
+Un remplacement, un nom alternatif, une scission et un rattachement peuvent être annulés: la rue est alors
+à vérifier de nouveau.
 
 ### Enregistrements des rues combinées
 
@@ -132,7 +134,11 @@ Le système conserve des enregistrements de rues combinées qui comprennent:
   `Chemin des Buttes (Havre-aux-Maisons)` aux Îles-de-la-Madeleine (1023). Chaque section a son propre
   enregistrement de rue combinée. Ses segments sont ceux qui portent son nom RQRR quand le RQRR a le
   discriminant; quand le discriminant a été saisi à la main pour être proposé au RQRR (rue scindée dans
-  l'interface), ils sont listés dans `rqrr_segment_ids`.
+  l'interface), ils sont listés dans `rqrr_segment_ids`. Il en va de même des segments au discriminant
+  erroné dans le RQRR rattachés à une rue OSM (ex. des segments de `Boulevard Dagenais (Fabreville) Ouest`
+  situés dans Vimont, à Laval (65005), rattachés à `Boulevard Dagenais Ouest (Vimont)`): ceux qui sont en
+  entier à moins de 20 m des voies OSM de cet `official_name`. La rue d'où ils viennent garde ses autres
+  segments.
 
 ## Sources et leur rôle
 
@@ -237,7 +243,8 @@ RQA actuelles: 5 325 597 (99,95 %) ont un segment, et tous ces segments existent
 municipalité, 115 364 sont aussi des noms RQRR de la même municipalité (les 4 autres:
 `Rue Saint-Patrice Sud` à 21025, `Rue Alexandre-Dion` à 22005, `Avenue Mcclusckey` à 28053,
 `Rue du Gaway` à 72015). Les adresses RQA d'une section de rue scindée sont donc celles de ses segments
-RQRR (`rqrr_segment_ids`), sans calcul de distance, quand le nom RQA n'a pas le discriminant de la section.
+RQRR (`rqrr_segment_ids`), sans calcul de distance, quand le nom RQA n'a pas de discriminant, ou a celui,
+erroné, du nom RQRR de la section (segments rattachés à une rue OSM).
 
 ## Étapes
 

@@ -412,7 +412,9 @@
         "fixNameOrKeep": ". Correct name={{name}}{{officialName}}, or keep the usual name with official_name={{otherName}}",
         "different_name": "Different name: {{own}} “{{name}}”, {{other}} “{{otherName}}”",
         "osm_missing_discriminator": "Put “{{name}}” in the official_name tag in OSM to correct it.",
-        "copyOfficialName": "Copy official_name"
+        "copyOfficialName": "Copy official_name",
+        "attach": "Wrong RQRR discriminator: attach to “{{name}}”",
+        "attachTitle": "The RQRR road segments of this street lying along the OSM ways of this name become a section of its combined street, with their RQA addresses. The discriminator is to propose to the RQRR. Undone in the list of the combined streets."
     },
     "osmNameFix": {
         "list": "Fix the name in OSM…",

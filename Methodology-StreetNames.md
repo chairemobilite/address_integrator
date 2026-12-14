@@ -104,9 +104,12 @@ Users can choose from the following actions when resolving street name discrepan
 - **Ignore**: Ignore the street name in this municipality only
 - **Split**: Give a discriminator to each part of a street in several parts of the municipality (see
   Segments and sections)
+- **Attach**: Give the RQRR segments of a street whose discriminator is wrong in the RQRR to the OSM street
+  they lie along, whose `official_name` has the right one (see Segments and sections)
 - **Postpone**: Leave a street in several parts to check later
 
-A replacement, an alternate name and a split can be undone: the street is then to check again.
+A replacement, an alternate name, a split and an attachment can be undone: the street is then to check
+again.
 
 ### Combined Street Records
 
@@ -126,7 +129,10 @@ The system maintains combined street records that include:
   `Chemin des Buttes (Havre-aux-Maisons)` in Les Îles-de-la-Madeleine (1023). Each section has its own
   combined street record. Its segments are those with its RQRR name when the RQRR has the discriminator;
   when the discriminator was entered by hand to be proposed to the RQRR (street split in the interface),
-  they are listed in `rqrr_segment_ids`.
+  they are listed in `rqrr_segment_ids`. So are the segments with a wrong discriminator in the RQRR
+  attached to an OSM street (e.g. segments of `Boulevard Dagenais (Fabreville) Ouest` in Vimont, Laval
+  (65005), attached to `Boulevard Dagenais Ouest (Vimont)`): those lying entirely within 20 m of the OSM
+  ways of this `official_name`. The street they come from keeps its other segments.
 
 ## Sources and their role
 
@@ -228,7 +234,8 @@ the `seqodo` of their segment and 5 318 131 its name. Of the 115 368 distinct RQ
 115 364 are also RQRR names of the same municipality (the 4 others: `Rue Saint-Patrice Sud` in 21025,
 `Rue Alexandre-Dion` in 22005, `Avenue Mcclusckey` in 28053, `Rue du Gaway` in 72015). The RQA
 addresses of a split street section are therefore those on its RQRR segments (`rqrr_segment_ids`), with
-no distance computation, when the RQA name has not the discriminator of the section.
+no distance computation, when the RQA name has no discriminator, or the wrong one of the RQRR name of the
+section (segments attached to an OSM street).
 
 ## Steps
 

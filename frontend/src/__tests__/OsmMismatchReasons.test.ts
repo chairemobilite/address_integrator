@@ -4,6 +4,7 @@ import {
     describeOsmMismatch,
     missingDiscriminatorFix,
     officialNameToCopy,
+    osmStreetToAttachTo,
     type OsmMismatchReason,
 } from '../components/OsmMismatchReasons.js';
 
@@ -18,6 +19,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
             },
             expected:
                 'Nom différent: OSM « Chemin Boudreau », RQRR « Chemin Boudreau (Cap-aux-Meules) »',
@@ -31,6 +33,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
             },
             expected:
                 'Nom différent: OSM « Rue De Lorimier », RQRR « Rue de Lorimier ». Corriger name=Rue de Lorimier',
@@ -44,6 +47,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
             },
             expected: 'Nom différent: RQRR « Avenue Prince-Albert », OSM « Avenue Prince Albert »',
         },
@@ -56,6 +60,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
                 street: null,
                 other_street: null,
             },
@@ -70,6 +75,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: 0,
                 other_outside_meters: 42.4,
                 qo_streets: [],
+                municipality_code: 65005,
                 street: null,
                 other_street: null,
             },
@@ -85,6 +91,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: 42.4,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
                 street: null,
                 other_street: null,
             },
@@ -100,6 +107,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: 407,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
             },
             expected:
                 'Nom différent: OSM « Chemin Principal », RQRR « Route 199 (Fatima) ». Corriger name=Route 199 et official_name=Route 199 (Fatima), ou garder le nom usuel avec official_name=Route 199 (Fatima)',
@@ -113,6 +121,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
                 other_is_official_name: true,
             },
             expected:
@@ -127,6 +136,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
                 is_official_name: true,
             },
             expected:
@@ -141,6 +151,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
                 is_place: true,
             },
             expected: 'Lieu absent de OSM: aucun lieu « Île Morton » (île, lac…) à cet endroit',
@@ -154,6 +165,7 @@ describe('describeOsmMismatch', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                municipality_code: 65005,
                 is_place: true,
             },
             expected: 'Nom de lieu différent: RQRR « Île Morton », OSM « Île Rathé »',
@@ -186,6 +198,7 @@ describe('missingDiscriminatorFix', () => {
         outside_meters: null,
         other_outside_meters: null,
         qo_streets: [],
+        municipality_code: 65005,
         street: null,
         other_street: null,
     });
@@ -278,9 +291,106 @@ describe('officialNameToCopy', () => {
             outside_meters: null,
             other_outside_meters: null,
             qo_streets: [],
+            municipality_code: 65005,
             street: null,
             other_street: null,
         };
         expect(officialNameToCopy(reason, source)).toBe(expected);
     });
+});
+
+describe('osmStreetToAttachTo', () => {
+    const parsed = (original: string, normalized: string, discriminator: string | null) => ({
+        original,
+        normalized,
+        generic: null,
+        determinant: null,
+        specific: null,
+        number: null,
+        number_suffix: null,
+        orientation: null,
+        discriminator,
+    });
+    const fabreville = parsed(
+        'Boulevard Dagenais Ouest (Fabreville)',
+        'boulevard dagenais ouest (fabreville)',
+        'Fabreville'
+    );
+    const vimont = parsed(
+        'Boulevard Dagenais Ouest (Vimont)',
+        'boulevard dagenais ouest (vimont)',
+        'Vimont'
+    );
+    const withoutDiscriminator = parsed(
+        'Boulevard Dagenais Ouest',
+        'boulevard dagenais ouest',
+        null
+    );
+    test.each([
+        {
+            description: 'OSM official_name with another discriminator',
+            expected: vimont,
+        },
+        {
+            description: 'RQRR name without discriminator',
+            street: withoutDiscriminator,
+            expected: vimont,
+        },
+        {
+            description: 'OSM street selected',
+            source: 'osm' as const,
+            expected: null,
+        },
+        {
+            description: 'OSM name not from official_name',
+            otherIsOfficialName: false,
+            expected: null,
+        },
+        {
+            description: 'OSM official_name without discriminator',
+            osmStreet: withoutDiscriminator,
+            expected: null,
+        },
+        {
+            description: 'another street name',
+            osmStreet: parsed('Rue Vimont (Vimont)', 'rue vimont (vimont)', 'Vimont'),
+            expected: null,
+        },
+        {
+            description: 'no OSM street nearby',
+            osmStreet: null,
+            expected: null,
+        },
+        {
+            description: 'another kind of difference',
+            kind: 'geometry' as const,
+            expected: null,
+        },
+    ])(
+        '$description',
+        ({
+            source = 'rqrr' as const,
+            street = fabreville,
+            osmStreet = vimont,
+            otherIsOfficialName = true,
+            kind = 'different_name' as const,
+            expected,
+        }) => {
+            const reason = {
+                kind,
+                name: street.original,
+                other_name: osmStreet?.original ?? null,
+                is_official_name: false,
+                other_is_official_name: otherIsOfficialName,
+                is_place: false,
+                outside_meters: null,
+                other_outside_meters: null,
+                qo_streets: [],
+                municipality_code: 65005,
+                street,
+                other_street: osmStreet,
+            };
+            expect(osmStreetToAttachTo(reason, source)).toEqual(expected);
+        }
+    );
 });

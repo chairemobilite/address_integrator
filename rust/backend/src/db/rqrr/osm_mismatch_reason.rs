@@ -122,6 +122,8 @@ fn mismatch_kind(
 /// Difference of a named side of a RQRR road segment, or of an OSM street, with the other source
 #[derive(Debug, Serialize)]
 pub struct OsmMismatchReason {
+    /// Municipality of the side of the road segment, or of the OSM street
+    pub municipality_code: i32,
     pub kind: OsmMismatchKind,
     /// Name compared: the RQRR odonym of the side, or the OSM `official_name` when present, otherwise `name`
     pub name: String,
@@ -294,6 +296,7 @@ pub async fn get_street_mismatch_reasons(
             let other_name: Option<String> = row.get("other_name");
             let outside_meters: Option<f64> = row.get("outside_meters");
             let reason = OsmMismatchReason {
+                municipality_code: code,
                 kind: mismatch_kind(source, &name, other_name.as_deref(), false, outside_meters),
                 street: parse_street(&name, code).ok(),
                 other_street: other_name
@@ -370,6 +373,7 @@ async fn place_reasons(
         }
         let other_name: Option<String> = nearest.as_ref().map(|row| row.get("other_name"));
         let reason = OsmMismatchReason {
+            municipality_code: *code,
             kind: mismatch_kind(StreetSource::Rqrr, name, other_name.as_deref(), true, None),
             street: parse_street(name, *code).ok(),
             other_street: other_name
