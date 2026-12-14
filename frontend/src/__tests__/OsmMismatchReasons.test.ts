@@ -4,7 +4,7 @@ import {
     describeOsmMismatch,
     missingDiscriminatorFix,
     officialNameToCopy,
-    osmStreetToAttachTo,
+    streetsToAttach,
     type OsmMismatchReason,
 } from '../components/OsmMismatchReasons.js';
 
@@ -299,7 +299,7 @@ describe('officialNameToCopy', () => {
     });
 });
 
-describe('osmStreetToAttachTo', () => {
+describe('streetsToAttach', () => {
     const parsed = (original: string, normalized: string, discriminator: string | null) => ({
         original,
         normalized,
@@ -329,21 +329,27 @@ describe('osmStreetToAttachTo', () => {
     test.each([
         {
             description: 'OSM official_name with another discriminator',
-            expected: vimont,
+            expected: { rqrrStreet: fabreville, osmStreet: vimont },
         },
         {
             description: 'RQRR name without discriminator',
-            street: withoutDiscriminator,
-            expected: vimont,
+            rqrrStreet: withoutDiscriminator,
+            expected: { rqrrStreet: withoutDiscriminator, osmStreet: vimont },
         },
         {
             description: 'OSM street selected',
             source: 'osm' as const,
-            expected: null,
+            expected: { rqrrStreet: fabreville, osmStreet: vimont },
         },
         {
             description: 'OSM name not from official_name',
-            otherIsOfficialName: false,
+            osmIsOfficialName: false,
+            expected: null,
+        },
+        {
+            description: 'OSM street selected, name not from official_name',
+            source: 'osm' as const,
+            osmIsOfficialName: false,
             expected: null,
         },
         {
@@ -362,6 +368,12 @@ describe('osmStreetToAttachTo', () => {
             expected: null,
         },
         {
+            description: 'OSM street selected, no RQRR street nearby',
+            source: 'osm' as const,
+            rqrrStreet: null,
+            expected: null,
+        },
+        {
             description: 'another kind of difference',
             kind: 'geometry' as const,
             expected: null,
@@ -370,27 +382,29 @@ describe('osmStreetToAttachTo', () => {
         '$description',
         ({
             source = 'rqrr' as const,
-            street = fabreville,
+            rqrrStreet = fabreville,
             osmStreet = vimont,
-            otherIsOfficialName = true,
+            osmIsOfficialName = true,
             kind = 'different_name' as const,
             expected,
         }) => {
+            const [street, otherStreet] =
+                source === 'rqrr' ? [rqrrStreet, osmStreet] : [osmStreet, rqrrStreet];
             const reason = {
                 kind,
-                name: street.original,
-                other_name: osmStreet?.original ?? null,
-                is_official_name: false,
-                other_is_official_name: otherIsOfficialName,
+                name: street?.original ?? '',
+                other_name: otherStreet?.original ?? null,
+                is_official_name: source === 'osm' && osmIsOfficialName,
+                other_is_official_name: source === 'rqrr' && osmIsOfficialName,
                 is_place: false,
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
                 municipality_code: 65005,
                 street,
-                other_street: osmStreet,
+                other_street: otherStreet,
             };
-            expect(osmStreetToAttachTo(reason, source)).toEqual(expected);
+            expect(streetsToAttach(reason, source)).toEqual(expected);
         }
     );
 });

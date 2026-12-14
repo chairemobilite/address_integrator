@@ -415,7 +415,7 @@
         "osm_missing_discriminator": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
         "copyOfficialName": "Copier official_name",
         "attach": "Discriminant RQRR erroné: rattacher à « {{name}} »",
-        "attachTitle": "Les tronçons RQRR de cette rue qui longent les voies OSM de ce nom deviennent une section de sa rue combinée, avec leurs adresses RQA. Le discriminant est à proposer au RQRR. S’annule dans la liste des rues combinées."
+        "attachTitle": "Les tronçons RQRR qui longent les voies OSM de ce nom deviennent une section de sa rue combinée, avec leurs adresses RQA. Le discriminant est à proposer au RQRR. S’annule dans la liste des rues combinées."
     },
     "osmNameFix": {
         "list": "Corriger le nom dans OSM…",

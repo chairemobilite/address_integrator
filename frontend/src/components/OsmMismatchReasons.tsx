@@ -146,31 +146,33 @@ export const officialNameToCopy = (
 };
 
 /**
- * OSM street to attach the RQRR road segments of the selected one to: the one they lie along, when its
- * `official_name` is the RQRR name with another discriminator. The discriminator of the RQRR is then wrong on
+ * RQRR street whose road segments are to attach to an OSM street: the OSM street they lie along has, as
+ * `official_name`, the RQRR name with another discriminator. The discriminator of the RQRR is then wrong on
  * these road segments, or the one of OSM is.
  * @param reason Difference with the other source
  * @param source Source of the selected street
- * @returns The OSM street, null when the difference is another one
+ * @returns Both streets, null when the difference is another one
  */
-export const osmStreetToAttachTo = (
+export const streetsToAttach = (
     reason: OsmMismatchReason,
     source: 'rqrr' | 'osm'
-): ParsedStreet | null => {
-    const { street, other_street: osmStreet } = reason;
+): { rqrrStreet: ParsedStreet; osmStreet: ParsedStreet } | null => {
+    const [rqrrStreet, osmStreet, osmIsOfficialName] =
+        source === 'rqrr'
+            ? [reason.street, reason.other_street, reason.other_is_official_name]
+            : [reason.other_street, reason.street, reason.is_official_name];
     if (
-        source !== 'rqrr' ||
         reason.kind !== 'different_name' ||
-        !reason.other_is_official_name ||
-        !street ||
+        !osmIsOfficialName ||
+        !rqrrStreet ||
         !osmStreet?.discriminator
     ) {
         return null;
     }
     const withoutDiscriminator = (normalized: string) => normalized.replace(/ \([^)]*\)$/, '');
-    return street.normalized !== osmStreet.normalized &&
-        withoutDiscriminator(street.normalized) === withoutDiscriminator(osmStreet.normalized)
-        ? osmStreet
+    return rqrrStreet.normalized !== osmStreet.normalized &&
+        withoutDiscriminator(rqrrStreet.normalized) === withoutDiscriminator(osmStreet.normalized)
+        ? { rqrrStreet, osmStreet }
         : null;
 };
 
@@ -244,11 +246,14 @@ const OsmMismatchReasons = ({
             onError={onError}
         />
     );
-    // The road segments of the street along the OSM street become a section of its combined street
-    const attach = (reason: OsmMismatchReason, osmStreet: ParsedStreet) =>
+    // The road segments of the RQRR street along the OSM street become a section of its combined street
+    const attach = (
+        municipalityCode: number,
+        { rqrrStreet, osmStreet }: { rqrrStreet: ParsedStreet; osmStreet: ParsedStreet }
+    ) =>
         request('streetValidation.action', {
-            municipalityCode: reason.municipality_code,
-            normalized: reason.street?.normalized,
+            municipalityCode,
+            normalized: rqrrStreet.normalized,
             action: 'attach',
             target: osmStreet.normalized,
         })
@@ -275,6 +280,7 @@ const OsmMismatchReasons = ({
                     (row): row is { source: 'rqrr' | 'osm' | 'qo'; street: ParsedStreet } =>
                         row.street != null
                 );
+                const toAttach = streetsToAttach(reason, source);
                 return (
                     <React.Fragment key={reason.name}>
                         <p className="error">{describeOsmMismatch(reason, source)}</p>
@@ -292,20 +298,15 @@ const OsmMismatchReasons = ({
                                 {t('osmMismatchReasons.copyOfficialName')}
                             </WaButton>
                         )}
-                        {osmStreetToAttachTo(reason, source) && (
+                        {toAttach && (
                             <WaButton
                                 size="s"
                                 appearance="outlined"
                                 title={t('osmMismatchReasons.attachTitle')}
-                                onClick={() => {
-                                    const osmStreet = osmStreetToAttachTo(reason, source);
-                                    if (osmStreet) {
-                                        attach(reason, osmStreet);
-                                    }
-                                }}
+                                onClick={() => attach(reason.municipality_code, toAttach)}
                             >
                                 {t('osmMismatchReasons.attach', {
-                                    name: osmStreetToAttachTo(reason, source)?.original,
+                                    name: toAttach.osmStreet.original,
                                 })}
                             </WaButton>
                         )}
