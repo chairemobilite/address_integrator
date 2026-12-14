@@ -35,6 +35,12 @@ const SECTIONS: [(&str, &str, &str); 2] = [
 /// Section whose discriminator the RQA has: its RQA address is on the road segment of the first section
 const OWN_DISCRIMINATOR: &str = "Fatima";
 const OWN_DISCRIMINATOR_RQA_ID: &str = "section-test-rqa-own-discriminator";
+/// Section of road segments attached to the OSM street of another discriminator: the RQRR and the RQA have the
+/// wrong one
+const ATTACHED_DISCRIMINATOR: &str = "Grande-Entrée";
+const WRONG_DISCRIMINATOR: &str = "Havre-Aubert";
+const ATTACHED_SEGMENT_ID: &str = "section-test-segment-4";
+const ATTACHED_RQA_ID: &str = "section-test-rqa-attached";
 /// RQA address on a road segment of no section
 const NO_SECTION_RQA_ID: &str = "section-test-rqa-no-section";
 
@@ -49,12 +55,13 @@ async fn cleanup(pool: &Pool<Postgres>) {
     }
 }
 
-/// Insert a section of the split street, with the discriminator in its RQA name or not
+/// Insert a section of the split street, with its names in the RQA and the RQRR
 async fn insert_section(
     pool: &Pool<Postgres>,
     discriminator: &str,
     segment_id: &str,
-    in_rqa_name: bool,
+    rqa_name: &str,
+    rqrr_name: &str,
 ) {
     let corrected = format!("{STREET} ({discriminator})");
     sqlx::query(&format!(
@@ -69,8 +76,8 @@ async fn insert_section(
             .normalized,
     )
     .bind(&corrected)
-    .bind(if in_rqa_name { &corrected } else { STREET })
-    .bind(STREET)
+    .bind(rqa_name)
+    .bind(rqrr_name)
     .bind(discriminator)
     .bind(vec![segment_id])
     .execute(pool)
@@ -120,16 +127,42 @@ async fn test_matched_address_attributes_of_sections() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
     cleanup(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY_CODE)
+        .await
+        .unwrap();
     for (discriminator, segment_id, rqa_id) in SECTIONS {
-        insert_section(&pool, discriminator, segment_id, false).await;
+        insert_section(&pool, discriminator, segment_id, STREET, STREET).await;
         insert_rqa_address(&pool, rqa_id, segment_id, None).await;
     }
-    insert_section(&pool, OWN_DISCRIMINATOR, "section-test-segment-3", true).await;
+    insert_section(
+        &pool,
+        OWN_DISCRIMINATOR,
+        "section-test-segment-3",
+        &format!("{STREET} ({OWN_DISCRIMINATOR})"),
+        STREET,
+    )
+    .await;
     insert_rqa_address(
         &pool,
         OWN_DISCRIMINATOR_RQA_ID,
         SECTIONS[0].1,
         Some(OWN_DISCRIMINATOR),
+    )
+    .await;
+    let wrong_name = format!("{STREET} ({WRONG_DISCRIMINATOR})");
+    insert_section(
+        &pool,
+        ATTACHED_DISCRIMINATOR,
+        ATTACHED_SEGMENT_ID,
+        &wrong_name,
+        &wrong_name,
+    )
+    .await;
+    insert_rqa_address(
+        &pool,
+        ATTACHED_RQA_ID,
+        ATTACHED_SEGMENT_ID,
+        Some(WRONG_DISCRIMINATOR),
     )
     .await;
     insert_rqa_address(&pool, NO_SECTION_RQA_ID, "section-test-no-section", None).await;
@@ -154,6 +187,12 @@ async fn test_matched_address_attributes_of_sections() {
             format!("{STREET} ({OWN_DISCRIMINATOR})"),
             Some(OWN_DISCRIMINATOR),
             OWN_DISCRIMINATOR_RQA_ID,
+        ),
+        (
+            "section whose discriminator is wrong in the RQRR and the RQA",
+            format!("{STREET} ({ATTACHED_DISCRIMINATOR})"),
+            Some(ATTACHED_DISCRIMINATOR),
+            ATTACHED_RQA_ID,
         ),
         (
             "road segment of no section",

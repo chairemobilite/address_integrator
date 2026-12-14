@@ -1,5 +1,7 @@
 //! Combined streets of the sections of a RQRR street in several parts without discriminator: the
-//! discriminator was entered by hand and is to propose to the RQRR.
+//! discriminator was entered by hand and is to propose to the RQRR. A section can also be the RQRR road
+//! segments of a street with a wrong discriminator, attached to the OSM street of the right one (see
+//! `ValidationData::attach`): its RQRR and RQA names then have the wrong discriminator.
 
 use anyhow::Result;
 use sqlx::{PgConnection, Row};
@@ -74,41 +76,58 @@ pub async fn delete_split(municipality_code: i32, normalized: &str) -> Result<u6
 }
 
 /// SQL join of the RQA addresses `alias` to their proposed section (`section`, see `set_proposed_section`): the
-/// one of the municipality with their road segment, for the addresses whose RQA street name has no discriminator
-/// (see `rqa_section_name_sql`)
+/// one of the municipality with their road segment, for the addresses whose RQA street name has no discriminator,
+/// or the discriminator of the RQRR name of the section, wrong as in the RQRR (see `rqa_section_name_sql`). An
+/// address with another discriminator keeps it: the RQA knows its street better than the section drawn by hand.
 ///
 /// * `alias` - Alias of the RQA addresses table
 /// * `code` - SQL expression of the municipality code of the sections, e.g. the `$1` placeholder
 pub(crate) fn rqa_section_join_sql(alias: &str, code: &str) -> String {
     format!(
-        "LEFT JOIN (SELECT DISTINCT ON (segment_id) segment_id, discriminator \
-         FROM (SELECT unnest(rqrr_segment_ids) AS segment_id, discriminator FROM {} \
+        "LEFT JOIN (SELECT DISTINCT ON (segment_id) segment_id, discriminator, rqrr_name \
+         FROM (SELECT unnest(rqrr_segment_ids) AS segment_id, discriminator, rqrr_name FROM {} \
          WHERE municipality_code = {code} AND proposed_rqrr_discriminator) s \
          ORDER BY segment_id, discriminator) section \
          ON section.segment_id = {alias}.identifiant_reseau_routier \
-         AND COALESCE({alias}.discriminant_odonyme, '') = ''",
+         AND (COALESCE({alias}.discriminant_odonyme, '') = '' \
+         OR strpos(section.rqrr_name, ' (' || {alias}.discriminant_odonyme || ')') > 0)",
         get_full_combined_streets_table()
     )
 }
 
+/// SQL expression of `name` with the discriminator of a section: without its own discriminator, wherever it is
+/// (e.g. before the orientation in `Boulevard Dagenais (Fabreville) Ouest`), followed by `discriminator` in
+/// parentheses
+fn name_with_discriminator_sql(name: &str, discriminator: &str) -> String {
+    format!(r"regexp_replace({name}, ' \([^)]*\)', '') || ' (' || {discriminator} || ')'")
+}
+
 /// SQL expression of the street name of the RQA address `alias` in the address validation: its recomposed
-/// odonym, followed by the discriminator of its proposed section in parentheses (see `rqa_section_join_sql`), as
-/// the RQA writes its own discriminators (e.g. `Chemin Central (Cap-aux-Meules)`). The sections of a split street
-/// share their RQA name: with it, an address is on its own section, as its OSM address is by the `official_name`
-/// of its street.
+/// odonym, with the discriminator of its proposed section in parentheses instead of its own (see
+/// `rqa_section_join_sql`), as the RQA writes its own discriminators at the end of a name (e.g.
+/// `Chemin Central (Cap-aux-Meules)`). The sections of a split street share their RQA name: with it, an address
+/// is on its own section, as its OSM address is by the `official_name` of its street.
 pub(crate) fn rqa_section_name_sql(alias: &str) -> String {
     format!(
-        "{alias}.odonyme_recompose_normal || COALESCE(' (' || section.discriminator || ')', '')"
+        "CASE WHEN section.discriminator IS NULL THEN {alias}.odonyme_recompose_normal ELSE {} END",
+        name_with_discriminator_sql(
+            &format!("{alias}.odonyme_recompose_normal"),
+            "section.discriminator"
+        )
     )
 }
 
 /// SQL expression of the name `column` (`rqa_name` or `rqrr_name`) of the combined street `alias` in the address
-/// validation: followed by its discriminator in parentheses for a proposed section whose name has none, as the
-/// name of its RQA addresses (see `rqa_section_name_sql`)
+/// validation: with its discriminator in parentheses for a proposed section whose name has none or another one,
+/// as the name of its RQA addresses (see `rqa_section_name_sql`)
 pub(crate) fn section_name_sql(alias: &str, column: &str) -> String {
     format!(
-        "CASE WHEN {alias}.proposed_rqrr_discriminator AND {alias}.{column} NOT LIKE '% (%)' \
-         THEN {alias}.{column} || COALESCE(' (' || {alias}.discriminator || ')', '') \
-         ELSE {alias}.{column} END"
+        "CASE WHEN {alias}.proposed_rqrr_discriminator \
+         AND {alias}.{column} NOT LIKE '% (' || {alias}.discriminator || ')' \
+         THEN {} ELSE {alias}.{column} END",
+        name_with_discriminator_sql(
+            &format!("{alias}.{column}"),
+            &format!("{alias}.discriminator")
+        )
     )
 }
