@@ -489,6 +489,27 @@ async fn insert_streets_batch(
 }
 
 /// Create a street record from OSM data
+/// `official_name` of a street and of its left and right sides, from the values of its `official_name`,
+/// `official_name:left` and `official_name:right` tags. A street with an official name per side has the three
+/// tags, `official_name` being both names as a `;` list, left side first, for the data consumers not reading
+/// the side tags (see Methodology-StreetNames.md): the list is not a name of the street. With only some of
+/// these tags, or tags that do not agree, the street has no official name: it differs from the RQRR until the
+/// three tags are in OSM.
+pub(super) fn get_official_names(
+    official_name: Option<&str>,
+    left: Option<&str>,
+    right: Option<&str>,
+) -> [Option<String>; 3] {
+    let own = |name: &str| Some(name.to_string());
+    match (official_name, left, right) {
+        (Some(names), Some(left), Some(right)) if names == format!("{left};{right}") => {
+            [None, own(left), own(right)]
+        }
+        (Some(name), None, None) if !name.contains(';') => [own(name), None, None],
+        _ => [None, None, None],
+    }
+}
+
 fn create_street_record(
     osm_id: &str,
     element_type: &str,
@@ -497,6 +518,11 @@ fn create_street_record(
     municipality_code: Option<i32>,
 ) -> DbOpenStreetMapStreetRecord {
     let tag = |key: &str| tags.get(key).and_then(Value::as_str).map(str::to_string);
+    let [official_name, official_name_left, official_name_right] = get_official_names(
+        tag("official_name").as_deref(),
+        tag("official_name:left").as_deref(),
+        tag("official_name:right").as_deref(),
+    );
     DbOpenStreetMapStreetRecord {
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
@@ -509,7 +535,7 @@ fn create_street_record(
         int_name: tag("int_name"),
         loc_name: tag("loc_name"),
         nat_name: tag("nat_name"),
-        official_name: tag("official_name"),
+        official_name,
         old_name: tag("old_name"),
         ref_name: tag("ref_name"),
         reg_name: tag("reg_name"),
@@ -522,8 +548,8 @@ fn create_street_record(
         bridge_name: tag("bridge:name"),
         tunnel_name: tag("tunnel:name"),
         r#ref: tag("ref"),
-        official_name_left: tag("official_name:left"),
-        official_name_right: tag("official_name:right"),
+        official_name_left,
+        official_name_right,
     }
 }
 
@@ -609,7 +635,9 @@ mod tests {
             "ref_name": "Boulevard des Laurentides (Chomedey)",
             "proposed_name": "Rue B",
             "bridge:name": "Pont Pie-IX",
+            "official_name": "Boulevard des Laurentides (Chomedey);Boulevard des Laurentides (Vimont)",
             "official_name:left": "Boulevard des Laurentides (Chomedey)",
+            "official_name:right": "Boulevard des Laurentides (Vimont)",
         });
         let record = create_street_record("way/1", "way", 1, tags.as_object().unwrap(), None);
         for (field, actual, expected) in [
@@ -627,13 +655,49 @@ mod tests {
                 &record.official_name_left,
                 Some("Boulevard des Laurentides (Chomedey)"),
             ),
-            ("official_name_right", &record.official_name_right, None),
+            (
+                "official_name_right",
+                &record.official_name_right,
+                Some("Boulevard des Laurentides (Vimont)"),
+            ),
+            ("official_name", &record.official_name, None),
         ] {
             assert_eq!(actual.as_deref(), expected, "{field}");
         }
         let both = json!({"proposed:name": "Rue A", "proposed_name": "Rue B"});
         let record = create_street_record("way/1", "way", 1, both.as_object().unwrap(), None);
         assert_eq!(record.proposed_name.as_deref(), Some("Rue A"));
+    }
+
+    #[test]
+    fn test_get_official_names() {
+        let (north, south) = ("Rue A (Nord)", "Rue A (Sud)");
+        let list = "Rue A (Nord);Rue A (Sud)";
+        // (official_name, official_name:left, official_name:right, expected names of the street and of its sides)
+        let cases = [
+            (None, None, None, [None, None, None]),
+            (Some(north), None, None, [Some(north), None, None]),
+            (
+                Some(list),
+                Some(north),
+                Some(south),
+                [None, Some(north), Some(south)],
+            ),
+            // Some of the three tags of a name per side
+            (None, Some(north), Some(south), [None, None, None]),
+            (Some(list), None, None, [None, None, None]),
+            (Some(list), Some(north), None, [None, None, None]),
+            (Some(north), Some(north), Some(south), [None, None, None]),
+            // Sides in the other order than the list
+            (Some(list), Some(south), Some(north), [None, None, None]),
+        ];
+        for (official_name, left, right, expected) in cases {
+            assert_eq!(
+                get_official_names(official_name, left, right),
+                expected.map(|name| name.map(str::to_string)),
+                "{official_name:?} {left:?} {right:?}"
+            );
+        }
     }
 
     #[test]
