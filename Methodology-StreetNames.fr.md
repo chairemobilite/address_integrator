@@ -277,6 +277,11 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
 - **Noms différents de chaque côté** (noms gauche/droite RQRR différents, p. ex. La Pocatière):
   `name:left` et `name:right`, relativement au sens du way OSM. Les côtés RQRR sont relatifs au sens
   de numérisation RQRR; ils sont donc inversés lorsque le way OSM est tracé dans l'autre sens.
+- **Discriminants différents de chaque côté** (même nom RQRR avec un autre discriminant à gauche et à
+  droite, p. ex. `Boulevard des Laurentides (Chomedey)` et `Boulevard des Laurentides (Vimont)` à Laval
+  (65005)): `official_name:left` et `official_name:right`, relativement au sens du way OSM, avec le `name`
+  sans discriminant. La comparaison prend un nom par côté (`official_name:<côté>`, sinon `name:<côté>`,
+  sinon `official_name`, sinon `name`) et ne distingue pas les côtés.
 - **Noms non officiels** présents seulement dans OSM: conservés lorsqu'ils sont légitimes, dans le
   tag approprié (`alt_name`, `loc_name`, `old_name`, `short_name`), au cas par cas.
 - **Noms désofficialisés** (Odonymie Québec): vont dans `old_name` lorsqu'ils sont encore connus de

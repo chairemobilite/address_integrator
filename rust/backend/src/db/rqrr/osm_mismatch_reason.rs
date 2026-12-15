@@ -10,6 +10,7 @@ use super::osm_endpoint_gaps::{street_key, ENDPOINT_GAP_TOLERANCE_METERS};
 use super::queries::{is_excluded_sql, is_place_name, is_virtual_sql, osm_compared_name_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
+use crate::db::openstreetmap::named_streets::compared_streets_sql;
 use crate::db::quebec_odonyms::queries::fetch_streets_by_municipality_code;
 use crate::utils::street_names::{discriminator, parse_street};
 use shared::types::parsed_street::ParsedStreet;
@@ -42,8 +43,8 @@ pub(crate) async fn selected_street_names(
             format!("{} UNION {}", side("gauche"), side("droite"))
         }
         StreetSource::Osm => format!(
-            "SELECT COALESCE(official_name, name), municipality_code FROM {} WHERE id = $1",
-            get_full_streets_table()
+            "SELECT compared_name, municipality_code FROM {} AS o WHERE id = $1",
+            compared_streets_sql()
         ),
     };
     let pool = get_shared_pool().await;
@@ -230,8 +231,7 @@ pub async fn get_street_mismatch_reasons(
         WITH lines AS (
             SELECT source, id, name, official, code, ST_Transform(geog::geometry, 32198) AS geom
             FROM ({gauche} UNION ALL {droite}
-                UNION ALL SELECT 'osm', id, COALESCE(official_name, name), official_name IS NOT NULL,
-                    municipality_code, geog FROM {osm}
+                UNION ALL SELECT 'osm', id, compared_name, is_official, municipality_code, geog FROM {osm} AS o
             ) AS l
             WHERE code = ANY($4) AND geog IS NOT NULL
         ), selected AS (
@@ -244,8 +244,9 @@ pub async fn get_street_mismatch_reasons(
         LEFT JOIN LATERAL (
             SELECT o.name, o.official FROM lines o
             WHERE o.source <> s.source AND o.code = s.code AND ST_DWithin(o.geom, s.geom, $3)
+            -- Then the name of the selected line, for a street of the other source with a name per side
             ORDER BY ST_Length(ST_Intersection(s.geom, ST_Buffer(o.geom, $3))) DESC,
-                ST_HausdorffDistance(s.geom, o.geom)
+                ST_HausdorffDistance(s.geom, o.geom), o.name = s.name DESC
             LIMIT 1
         ) AS other ON true
         LEFT JOIN LATERAL (
@@ -267,7 +268,7 @@ pub async fn get_street_mismatch_reasons(
         "#,
         gauche = rqrr_side("gauche"),
         droite = rqrr_side("droite"),
-        osm = get_full_streets_table(),
+        osm = compared_streets_sql(),
     );
     let pool = get_shared_pool().await;
     let codes: Vec<i32> = sqlx::query_scalar(&format!(

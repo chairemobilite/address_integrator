@@ -506,6 +506,84 @@ async fn test_osm_mismatches_of_a_discriminator_before_the_orientation() {
 }
 
 #[tokio::test]
+async fn test_osm_mismatches_of_a_discriminator_per_side() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let (north, south) = (
+        "Boulevard des Essais (Secteur Nord)",
+        "Boulevard des Essais (Secteur Sud)",
+    );
+    // The RQRR road segment has the north discriminator on its left side and the south one on its right side
+    let cases = [
+        {
+            let description = "official_name of each side";
+            (description, None, Some(north), Some(south), false, false)
+        },
+        {
+            let description = "sides of an OSM way drawn the other way";
+            (description, None, Some(south), Some(north), false, false)
+        },
+        {
+            let description = "official_name of one side for both";
+            (description, Some(north), None, None, true, false)
+        },
+        {
+            let description = "official_name of one side only";
+            (description, None, Some(north), None, true, true)
+        },
+        ("no official_name", None, None, None, true, true),
+    ];
+    for (description, official_name, left, right, rqrr_differs, osm_differs) in cases {
+        delete_data(&pool).await;
+        common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+            .await
+            .unwrap();
+        let rqrr_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             discriminant_odonyme_gauche, discriminant_odonyme_droite, classification_routiere, geog) \
+             VALUES ('test-98781-sides', $1, $1, $2, $3, 'Secteur Nord', 'Secteur Sud', $4, \
+             ST_GeogFromText($5)) RETURNING id",
+            get_full_road_segments_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(north)
+        .bind(south)
+        .bind(STREET_CLASSIFICATION)
+        .bind(LINE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let osm_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, official_name, \
+             official_name_left, official_name_right, geog) \
+             VALUES ('way/990000000033', 'way', 990000000033, $1, 'Boulevard des Essais', $2, $3, $4, \
+             ST_GeogFromText($5)) RETURNING id",
+            get_full_streets_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(official_name)
+        .bind(left)
+        .bind(right)
+        .bind(LINE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
+        delete_data(&pool).await;
+        let expected = |differs: bool, id: i32| if differs { vec![id] } else { vec![] };
+        assert_eq!(
+            (mismatches.rqrr_ids, mismatches.osm_ids),
+            (
+                expected(rqrr_differs, rqrr_id),
+                expected(osm_differs, osm_id)
+            ),
+            "{description}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn test_get_osm_mismatched_streets_after_a_source_change() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;

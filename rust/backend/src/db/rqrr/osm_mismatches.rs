@@ -29,6 +29,7 @@ use super::reported_differences::{get_full_reported_table, other_street_ids_sql}
 use crate::db::combined::connection::get_full_combined_streets_table;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
+use crate::db::openstreetmap::named_streets::compared_streets_sql;
 
 /// Distance, in meters, within which a RQRR road segment or an OSM street no longer differs once another one of
 /// the same street is ignored or reported: the decision covers the pieces of the same difference around it.
@@ -52,7 +53,7 @@ pub struct OsmMismatches {
 /// RQRR road segments and OSM streets of the municipality differing from the other source.
 ///
 /// The names are compared by their key (see `street_key`), RQRR discriminator included, with the OSM
-/// `official_name` when present, otherwise `name`: the OSM `name` has no discriminator, so the streets with
+/// `official_name` when present, otherwise `name`, of each side (see `compared_streets_sql`): the OSM `name` has no discriminator, so the streets with
 /// a discriminator in RQRR differ until their `official_name` is added to OSM (see Methodology-StreetNames.md). The geometries are compared in Québec Lambert (EPSG:32198), in meters.
 ///
 /// A difference is one of the street, whichever source shows it: the road segments and OSM streets of the same
@@ -184,11 +185,11 @@ pub async fn get_names_near_decided_street(
     let decided: Vec<(Option<String>, Option<i32>)> = sqlx::query_as(&format!(
         "WITH selected AS (SELECT geog FROM {table} WHERE id = $1) \
          {} UNION {} UNION \
-         SELECT COALESCE(s.official_name, s.name), s.municipality_code FROM {} s, selected \
+         SELECT s.compared_name, s.municipality_code FROM {} s, selected \
          WHERE s.id IN ({}) AND ST_DWithin(s.geog, selected.geog, $2)",
         rqrr_side("gauche"),
         rqrr_side("droite"),
-        get_full_streets_table(),
+        compared_streets_sql(),
         ignored_ids_sql(StreetSource::Osm)
     ))
     .bind(id)
@@ -263,12 +264,12 @@ impl KeyedLines {
         let (gauche, droite, osm) = (
             rqrr_side("gauche"),
             rqrr_side("droite"),
-            get_full_streets_table(),
+            compared_streets_sql(),
         );
 
         let names_query = format!(
             "SELECT 'rqrr', name FROM ({gauche} UNION ALL {droite}) AS sides \
-             UNION SELECT 'osm', COALESCE(official_name, name) FROM {osm} WHERE municipality_code = $1"
+             UNION SELECT 'osm', compared_name FROM {osm} AS o WHERE municipality_code = $1"
         );
         let names: BTreeSet<(String, String)> = sqlx::query(&names_query)
             .bind(municipality_code)
@@ -300,10 +301,10 @@ impl KeyedLines {
             LEFT JOIN keys k ON k.source = 'rqrr' AND k.name = s.name
             WHERE $7::text[] IS NULL OR k.key = ANY($7)
             UNION ALL
-            SELECT 'osm', o.id, COALESCE(o.official_name, o.name), k.key, false,
-                ST_Transform(o.geog::geometry, 32198), o.xmin::text
+            SELECT 'osm', o.id, o.compared_name, k.key, false,
+                ST_Transform(o.geog::geometry, 32198), o.version
             FROM {osm} o
-            LEFT JOIN keys k ON k.source = 'osm' AND k.name = COALESCE(o.official_name, o.name)
+            LEFT JOIN keys k ON k.source = 'osm' AND k.name = o.compared_name
             WHERE o.municipality_code = $1 AND ($7::text[] IS NULL OR k.key = ANY($7))
         )"#
         );
@@ -568,10 +569,10 @@ async fn compare_streets(lines: &KeyedLines) -> Result<Vec<MismatchedStreet>> {
         "SELECT source, id, name, ST_XMin(g) AS west, ST_YMin(g) AS south, ST_XMax(g) AS east, \
          ST_YMax(g) AS north \
          FROM (SELECT DISTINCT source, id, name, geog::geometry AS g FROM ({} UNION ALL {} \
-         UNION ALL SELECT 'osm', id, COALESCE(official_name, name), geog FROM {} WHERE id IN (SELECT unnest($2::int[]))) AS s) AS s",
+         UNION ALL SELECT 'osm', id, compared_name, geog FROM {} AS o WHERE id IN (SELECT unnest($2::int[]))) AS s) AS s",
         rqrr_side("gauche"),
         rqrr_side("droite"),
-        get_full_streets_table()
+        compared_streets_sql()
     );
     let rows = sqlx::query(&query)
         .bind(&mismatches.rqrr_ids)

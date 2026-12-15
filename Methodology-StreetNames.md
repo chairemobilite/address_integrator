@@ -267,6 +267,11 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
 - **Different names on each side** (RQRR left/right names differ, e.g. La Pocatière): `name:left` and
   `name:right`, relative to the OSM way direction. The RQRR sides are relative to the RQRR
   digitization direction, so they are swapped when the OSM way is drawn the other way.
+- **Different discriminators on each side** (same RQRR name with another discriminator on the left and on the
+  right, e.g. `Boulevard des Laurentides (Chomedey)` and `Boulevard des Laurentides (Vimont)` in Laval
+  (65005)): `official_name:left` and `official_name:right`, relative to the OSM way direction, with the
+  `name` without discriminator. The comparison takes a name per side (`official_name:<side>`, else
+  `name:<side>`, else `official_name`, else `name`) and does not tell the sides apart.
 - **Unofficial names** present only in OSM are kept when legitimate, in the appropriate tag
   (`alt_name`, `loc_name`, `old_name`, `short_name`), case by case.
 - **Desofficialized names** (Odonymie Québec) go to `old_name` when still known by the population.
