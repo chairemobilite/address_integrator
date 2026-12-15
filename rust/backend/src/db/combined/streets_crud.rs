@@ -258,28 +258,35 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
     upsert_combined_with_connection(street, &mut conn).await
 }
 
-/// Whether a street name has several parts in parentheses: a discriminator added to a name that already has
-/// one, e.g. `Boulevard Dagenais Ouest (Vimont) (Fabreville)`
-fn has_several_discriminators(name: &str) -> bool {
-    name.matches('(').count() > 1
+/// Whether a street name has parentheses elsewhere than around its discriminator, last in the name: a
+/// discriminator added to a name that already has one, e.g. `Boulevard Dagenais Ouest (Vimont) (Fabreville)`,
+/// or parentheses in the name itself
+fn has_other_parentheses(name: &str) -> bool {
+    let discriminated = name
+        .strip_suffix(')')
+        .and_then(|name| name.rsplit_once(" ("));
+    let without_discriminator = match discriminated {
+        Some((base, discriminator)) if !discriminator.is_empty() => base,
+        _ => name,
+    };
+    without_discriminator.contains(['(', ')'])
 }
 
-/// Insert or update a combined street record on the given connection (or transaction). A street whose name
-/// has several discriminators (see `has_several_discriminators`) is refused, as by the check constraint of the
-/// table, unless it is an ignored or errored name, kept as in its source.
+/// Insert or update a combined street record on the given connection (or transaction). The parentheses
+/// separate the discriminator from the name: a street with other parentheses in its name (see
+/// `has_other_parentheses`), or with parentheses and no discriminator, is refused, as by the check constraint
+/// of the table, unless it is an ignored or errored name, kept as in its source.
 pub async fn upsert_combined_with_connection(
     street: &CombinedStreet,
     conn: &mut PgConnection,
 ) -> Result<(i32, &'static str)> {
     let names = [Some(&street.normalized), street.corrected.as_ref()];
+    let has_wrong_parentheses = names.into_iter().flatten().any(|name| {
+        has_other_parentheses(name) || (name.contains('(') && street.discriminator.is_none())
+    });
     ensure!(
-        street.is_ignored
-            || street.is_errored
-            || !names
-                .into_iter()
-                .flatten()
-                .any(|name| has_several_discriminators(name)),
-        "A street name has one discriminator at most: {}",
+        street.is_ignored || street.is_errored || !has_wrong_parentheses,
+        "Parentheses are only for the discriminator of a street name, last in the name: {}",
         street.corrected.as_ref().unwrap_or(&street.normalized)
     );
     let table = get_full_combined_streets_table();
@@ -355,16 +362,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_has_several_discriminators() {
+    fn test_has_other_parentheses() {
         let cases = [
             ("Boulevard Dagenais Ouest", false),
             ("Boulevard Dagenais Ouest (Vimont)", false),
-            ("Boulevard Dagenais (Fabreville) Ouest", false),
+            ("Boulevard Dagenais (Fabreville) Ouest", true),
             ("Boulevard Dagenais Ouest (Vimont) (Fabreville)", true),
-            ("Boulevard Dagenais (Fabreville) Ouest (Vimont)", true),
+            ("Boulevard Dagenais Ouest (Vimont (Est))", true),
+            ("Boulevard Dagenais Ouest ()", true),
+            ("Boulevard Dagenais Ouest (Vimont", true),
+            ("Boulevard Dagenais Ouest) (Vimont)", true),
         ];
         for (name, expected) in cases {
-            assert_eq!(has_several_discriminators(name), expected, "{name}");
+            assert_eq!(has_other_parentheses(name), expected, "{name}");
         }
     }
 

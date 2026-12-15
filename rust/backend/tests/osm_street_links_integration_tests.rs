@@ -130,12 +130,13 @@ async fn test_sections_stay_in_osm_after_a_download() {
         .unwrap();
         // Section whose discriminator is to propose to the RQRR, on its RQRR road segment
         sqlx::query(&format!(
-            "INSERT INTO {} (municipality_code, normalized, corrected, rqrr_name, is_in_rqrr, \
-             proposed_rqrr_discriminator, rqrr_segment_ids) VALUES ($1, $2, $3, $4, true, true, $5)",
+            "INSERT INTO {} (municipality_code, normalized, discriminator, corrected, rqrr_name, is_in_rqrr, \
+             proposed_rqrr_discriminator, rqrr_segment_ids) VALUES ($1, $2, $3, $4, $5, true, true, $6)",
             get_full_combined_streets_table()
         ))
         .bind(MUNICIPALITY)
         .bind(parse_street(name, MUNICIPALITY).unwrap().normalized)
+        .bind(parse_street(name, MUNICIPALITY).unwrap().discriminator)
         .bind(name)
         .bind(STREET)
         .bind(vec![segment_id])
@@ -174,8 +175,8 @@ async fn insert_combined_street(
     segment_ids: Option<Vec<&str>>,
 ) -> i32 {
     sqlx::query_scalar(&format!(
-        "INSERT INTO {} (municipality_code, normalized, corrected, rqrr_name, is_in_rqrr, rqrr_segment_ids) \
-         VALUES ($1, $2, $3, $4, true, $5) RETURNING id",
+        "INSERT INTO {} (municipality_code, normalized, discriminator, corrected, rqrr_name, is_in_rqrr, \
+         rqrr_segment_ids) VALUES ($1, $2, $3, $4, $5, true, $6) RETURNING id",
         get_full_combined_streets_table()
     ))
     .bind(SECTION_IDS_MUNICIPALITY)
@@ -183,6 +184,11 @@ async fn insert_combined_street(
         parse_street(name, SECTION_IDS_MUNICIPALITY)
             .unwrap()
             .normalized,
+    )
+    .bind(
+        parse_street(name, SECTION_IDS_MUNICIPALITY)
+            .unwrap()
+            .discriminator,
     )
     .bind(name)
     .bind(rqrr_name)
@@ -292,12 +298,13 @@ async fn test_addresses_are_linked_to_the_section_of_their_side() {
     let mut section_ids = Vec::new();
     for name in [north, south] {
         let id: i32 = sqlx::query_scalar(&format!(
-            "INSERT INTO {} (municipality_code, normalized, corrected, rqrr_name, is_in_rqrr) \
-             VALUES ($1, $2, $3, $3, true) RETURNING id",
+            "INSERT INTO {} (municipality_code, normalized, discriminator, corrected, rqrr_name, is_in_rqrr) \
+             VALUES ($1, $2, $3, $4, $4, true) RETURNING id",
             get_full_combined_streets_table()
         ))
         .bind(SIDES_MUNICIPALITY)
         .bind(parse_street(name, SIDES_MUNICIPALITY).unwrap().normalized)
+        .bind(parse_street(name, SIDES_MUNICIPALITY).unwrap().discriminator)
         .bind(name)
         .fetch_one(&pool)
         .await
