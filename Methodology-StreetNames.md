@@ -283,7 +283,8 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   import matches the RQRR name with `official_name` when present, otherwise with `name`, as does the
   validation. The sources without discriminators (property registry, DGEQ, Statistics Canada ODA)
   only have the name without it: for a RQRR street with a discriminator, their street of the same name
-  counts for each RQRR street, and their addresses are linked to the nearest one. Every
+  counts for each RQRR street, and their addresses are linked to the nearest one, or, along a segment with
+  another discriminator on each side, to the one of their side. Every
   discriminator goes to OSM, whether it comes from the RQRR, the RQA or Odonymie Québec, or was chosen by hand
   in this project to be proposed to the RQRR: in parentheses in the `official_name` of the street, and in the
   `addr:city` of the addresses of this street. The address of a street without discriminator has the official

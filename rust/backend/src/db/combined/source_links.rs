@@ -1,7 +1,8 @@
 //! Source addresses and streets (property registry features, OSM addresses, OSM streets) linked to the
 //! combined streets of a street in sections (several combined streets with the same name, distinct
 //! discriminators). These sources have no discriminator (OSM streets until their `official_name` is added):
-//! each address or street is linked to the combined street with the nearest RQRR geometry.
+//! each address or street is linked to the combined street with the nearest RQRR geometry. Along a road segment
+//! with a section on each side, an address is linked to the section of its side.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -308,17 +309,30 @@ async fn address_distances(
     let query = format!(
         r#"
         WITH segments AS (
-            SELECT n.id, r.geog FROM unnest($2::int[], $3::text[]) AS n(id, name)
-            JOIN {rqrr} r ON NOT {ended}
-                AND ((r.municipality_code_gauche = $1 AND r.odonyme_recompose_normal_gauche = n.name)
-                OR (r.municipality_code_droite = $1 AND r.odonyme_recompose_normal_droite = n.name))
+            -- A road segment with the name of another section on its other side is the area on the side of
+            -- this one: an address is then at no distance from the section of its side, and away from the other
+            SELECT n.id, CASE
+                WHEN l.is_named AND NOT r.is_named AND r.name = ANY($3)
+                    THEN ST_Buffer(line.geom, {MAX_AUTO_DISTANCE_METERS}, 'side=left')
+                WHEN r.is_named AND NOT l.is_named AND l.name = ANY($3)
+                    THEN ST_Buffer(line.geom, {MAX_AUTO_DISTANCE_METERS}, 'side=right')
+                ELSE line.geom END AS geom
+            FROM unnest($2::int[], $3::text[]) AS n(id, name)
+            JOIN {rqrr} s ON NOT {ended}
+                AND ((s.municipality_code_gauche = $1 AND s.odonyme_recompose_normal_gauche = n.name)
+                OR (s.municipality_code_droite = $1 AND s.odonyme_recompose_normal_droite = n.name))
                 -- The road segments of this name attached to another section are not on the street
-                AND r.identifiant_unique_reseau_routier <> ALL($5::text[])
+                AND s.identifiant_unique_reseau_routier <> ALL($5::text[])
+            CROSS JOIN LATERAL (SELECT ST_Transform(s.geog::geometry, 32198) AS geom) AS line
+            CROSS JOIN LATERAL (SELECT s.odonyme_recompose_normal_gauche AS name, COALESCE(
+                s.municipality_code_gauche = $1 AND s.odonyme_recompose_normal_gauche = n.name, false) AS is_named) AS l
+            CROSS JOIN LATERAL (SELECT s.odonyme_recompose_normal_droite AS name, COALESCE(
+                s.municipality_code_droite = $1 AND s.odonyme_recompose_normal_droite = n.name, false) AS is_named) AS r
             UNION ALL
-            SELECT s.id, r.geog FROM unnest($4::int[], $5::text[]) AS s(id, segment_id)
+            SELECT s.id, ST_Transform(r.geog::geometry, 32198) FROM unnest($4::int[], $5::text[]) AS s(id, segment_id)
             JOIN {rqrr} r ON r.identifiant_unique_reseau_routier = s.segment_id
         ), sections AS (
-            SELECT g.id, ST_Collect(ST_Transform(g.geog::geometry, 32198)) AS geom, t.street
+            SELECT g.id, ST_Collect(g.geom) AS geom, t.street
             FROM segments g JOIN unnest($7::int[], $8::int[]) AS t(id, street) ON t.id = g.id
             GROUP BY g.id, t.street
         ), features AS MATERIALIZED ({features})
@@ -331,7 +345,7 @@ async fn address_distances(
         GROUP BY f.source_id, f.street_name, n.street
         "#,
         rqrr = get_full_rqrr_table(),
-        ended = is_ended_sql("r.date_fin"),
+        ended = is_ended_sql("s.date_fin"),
         features = source.features_sql()
     );
     let rows = sqlx::query(&query)

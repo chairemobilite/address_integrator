@@ -5,9 +5,11 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_street_links_integration_tests
 
 use backend::db::combined::completeness::refresh_completeness;
-use backend::db::combined::connection::get_full_combined_streets_table;
+use backend::db::combined::connection::{
+    get_full_combined_street_source_links_table, get_full_combined_streets_table,
+};
 use backend::db::combined::source_links::{get_section_ids, link_sources};
-use backend::db::openstreetmap::connection::get_full_streets_table;
+use backend::db::openstreetmap::connection::{get_full_addresses_table, get_full_streets_table};
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
 use backend::utils::street_names::parse_street;
@@ -245,4 +247,95 @@ async fn test_get_section_ids() {
         HashSet::from([north, south]),
         "with sections"
     );
+}
+
+/// Municipality of `test_addresses_are_linked_to_the_section_of_their_side`
+const SIDES_MUNICIPALITY: i32 = 98789;
+
+#[tokio::test]
+async fn test_addresses_are_linked_to_the_section_of_their_side() {
+    skip_if_no_integration_tests!();
+    std::env::set_var("TEST_DB_PROPERTY_REGISTRY_REMOTE", "false");
+    let pool = common::create_test_pool().await;
+    let delete = async || {
+        for (table, column) in [
+            (get_full_combined_streets_table(), "municipality_code"),
+            (get_full_addresses_table(), "municipality_code"),
+            (get_full_road_segments_table(), "municipality_code_gauche"),
+            (get_full_municipalities_table(), "code_int"),
+        ] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE {column} = $1"))
+                .bind(SIDES_MUNICIPALITY)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    delete().await;
+    common::ensure_test_municipality_exists(&pool, SIDES_MUNICIPALITY)
+        .await
+        .unwrap();
+    // Drawn eastwards: its left side is the north one
+    let (north, south) = ("Rue des Rives (Nord)", "Rue des Rives (Sud)");
+    sqlx::query(&format!(
+        "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+         municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, geog) \
+         VALUES ('test-98789-sides', $1, $1, $2, $3, ST_GeogFromText('LINESTRING(-73.58 45.58, -73.57 45.58)'))",
+        get_full_road_segments_table()
+    ))
+    .bind(SIDES_MUNICIPALITY)
+    .bind(north)
+    .bind(south)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut section_ids = Vec::new();
+    for name in [north, south] {
+        let id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (municipality_code, normalized, corrected, rqrr_name, is_in_rqrr) \
+             VALUES ($1, $2, $3, $3, true) RETURNING id",
+            get_full_combined_streets_table()
+        ))
+        .bind(SIDES_MUNICIPALITY)
+        .bind(parse_street(name, SIDES_MUNICIPALITY).unwrap().normalized)
+        .bind(name)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        section_ids.push(id);
+    }
+    // About 30 m from the road segment, on each side
+    let mut address_ids = Vec::new();
+    for (element_id, latitude) in [(990000000041_i64, 45.58027), (990000000042, 45.57973)] {
+        let id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, housenumber, street, geog) \
+             VALUES ('node/' || $1, 'node', $1, $2, '10', 'Rue des Rives', \
+             ST_SetSRID(ST_MakePoint(-73.575, $3), 4326)::geography) RETURNING id",
+            get_full_addresses_table()
+        ))
+        .bind(element_id)
+        .bind(SIDES_MUNICIPALITY)
+        .bind(latitude)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        address_ids.push(id.to_string());
+    }
+    let doubtful = link_sources(SIDES_MUNICIPALITY).await.unwrap();
+    let mut links: Vec<(String, i32)> = sqlx::query_as(&format!(
+        "SELECT source_id, combined_street_id FROM {} WHERE source = 'osm' AND combined_street_id = ANY($1)",
+        get_full_combined_street_source_links_table()
+    ))
+    .bind(&section_ids)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    links.sort();
+    delete().await;
+    pool.close().await;
+
+    assert!(doubtful.is_empty(), "{doubtful:?}");
+    let mut expected: Vec<(String, i32)> = address_ids.into_iter().zip(section_ids).collect();
+    expected.sort();
+    assert_eq!(links, expected);
 }
