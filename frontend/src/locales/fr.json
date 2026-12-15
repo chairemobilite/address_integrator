@@ -421,6 +421,7 @@
         "list": "Corriger le nom dans OSM…",
         "none": "Aucune voie OSM à corriger par son nom.",
         "anotherName": "autre nom, pas une simple faute: à cocher seulement si le nom OSM est une erreur",
+        "toSplit": "à couper dans OSM là où les discriminants changent, avant d'y mettre ces tags sur la partie le long de ces tronçons:",
         "authorize": "Autoriser les modifications dans OSM",
         "authorizeThenList": "(nouvel onglet), puis rouvrir cette liste.",
         "save_one": "Envoyer {{count}} correction à OSM",

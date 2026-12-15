@@ -14,12 +14,15 @@ use std::collections::{HashMap, HashSet};
 use super::connection::get_full_streets_table;
 use super::osm_authorization::get_access_token;
 use super::osm_changeset::{fetch_ways, get_api_url, upload_ways, Way};
-use super::streets_import::{fetch_overpass, overpass_client};
+use super::streets_import::{fetch_overpass, get_official_names, overpass_client};
 use crate::db::get_shared_pool;
+use crate::db::rqrr::connection::get_full_road_segments_table;
+use crate::db::rqrr::osm_endpoint_gaps::ENDPOINT_GAP_TOLERANCE_METERS;
 use crate::db::rqrr::osm_mismatch_reason::{
     get_street_mismatch_reasons, OsmMismatchKind, StreetSource,
 };
 use crate::db::rqrr::osm_mismatches::get_osm_mismatched_streets;
+use crate::db::rqrr::queries::{is_excluded_sql, osm_compared_name_sql};
 use crate::utils::street_names::discriminator;
 
 /// Tags of the changesets correcting street names
@@ -133,10 +136,20 @@ pub struct NameFix {
     pub way_id: i64,
     pub name: Option<String>,
     pub official_name: Option<String>,
+    /// `official_name:left` and `official_name:right`
+    pub official_name_left: Option<String>,
+    pub official_name_right: Option<String>,
     /// `name` to save, `None` when it does not change
     pub fixed_name: Option<String>,
-    /// `official_name` to save, `None` when it does not change
+    /// `official_name` to save, `None` when it does not change: the names of both sides as a `;` list, left side
+    /// first, for a street with an official name per side
     pub fixed_official_name: Option<String>,
+    /// `official_name:left` and `official_name:right` to save, `None` when they do not change
+    pub fixed_official_name_left: Option<String>,
+    pub fixed_official_name_right: Option<String>,
+    /// Whether the way goes beyond the road segments with the names of its sides (see `get_rqrr_side_names`):
+    /// it is to split in OSM where they end, the correction is not saved
+    pub is_to_split: bool,
     /// Whether the corrected name only differs by its spelling (see `get_letters`) or by a discriminator
     /// added; otherwise it is another name, e.g. a usual name instead of a route number, to keep in OSM unless
     /// it is a mistake
@@ -152,22 +165,48 @@ fn get_fixed_tags(
     official_name: Option<&str>,
     rqrr_name: &str,
 ) -> (Option<String>, Option<String>) {
-    let changed = |tag: Option<&str>, fixed: &str| (tag != Some(fixed)).then(|| fixed.to_string());
     if official_name.is_some() {
-        return (None, changed(official_name, rqrr_name));
+        return (None, get_changed_tag(official_name, rqrr_name));
     }
     match discriminator(rqrr_name) {
-        Some(discriminator) => {
-            let without_discriminator = rqrr_name
-                .strip_suffix(&format!(" ({discriminator})"))
-                .unwrap_or(rqrr_name);
-            (
-                changed(name, without_discriminator),
-                Some(rqrr_name.to_string()),
-            )
-        }
-        None => (changed(name, rqrr_name), None),
+        Some(_) => (
+            get_changed_tag(name, without_discriminator(rqrr_name)),
+            Some(rqrr_name.to_string()),
+        ),
+        None => (get_changed_tag(name, rqrr_name), None),
     }
+}
+
+/// Value to save in a tag, `None` when it already has it
+fn get_changed_tag(tag: Option<&str>, fixed: &str) -> Option<String> {
+    (tag != Some(fixed)).then(|| fixed.to_string())
+}
+
+/// RQRR name without its discriminator, as the OSM `name`
+fn without_discriminator(rqrr_name: &str) -> &str {
+    discriminator(rqrr_name)
+        .and_then(|discriminator| rqrr_name.strip_suffix(&format!(" ({discriminator})")))
+        .unwrap_or(rqrr_name)
+}
+
+/// Tags to save in an OSM street for it to have the RQRR name of each of its sides, `None` for a tag that does
+/// not change: `official_name:left` and `official_name:right`, and both names in `official_name`, left side
+/// first (see Methodology-StreetNames.md). Its `name`, without discriminator, is only corrected when the street
+/// has no official name, as in `get_fixed_tags`.
+fn get_fixed_side_tags(fix: &mut NameFix, left: &str, right: &str) {
+    let has_official_name = [
+        &fix.official_name,
+        &fix.official_name_left,
+        &fix.official_name_right,
+    ]
+    .iter()
+    .any(|name| name.is_some());
+    if !has_official_name {
+        fix.fixed_name = get_changed_tag(fix.name.as_deref(), without_discriminator(left));
+    }
+    fix.fixed_official_name = Some(format!("{left};{right}"));
+    fix.fixed_official_name_left = get_changed_tag(fix.official_name_left.as_deref(), left);
+    fix.fixed_official_name_right = get_changed_tag(fix.official_name_right.as_deref(), right);
 }
 
 /// Letters and digits of a name, without accent nor case: the same for two names differing only by their
@@ -195,19 +234,92 @@ async fn get_rqrr_names(ids: &[i32]) -> Result<HashMap<i32, String>> {
         .collect())
 }
 
+/// RQRR names of the sides of an OSM way
+#[derive(Debug, Clone, PartialEq)]
+struct SideNames {
+    left: String,
+    right: String,
+    /// Whether the way ends more than `ENDPOINT_GAP_TOLERANCE_METERS` beyond the road segments with these names
+    is_to_split: bool,
+}
+
+/// RQRR names of the left and right sides of the OSM ways along road segments with the same name and another
+/// discriminator on each side, by OSM street. The sides are those of the way: the road segments drawn the
+/// other way have them swapped. A way going more than `ENDPOINT_GAP_TOLERANCE_METERS` beyond these road
+/// segments, e.g. not split where a former municipality ends, is to split in OSM first; it has no side names
+/// when it runs along road segments with other pairs of names.
+async fn get_rqrr_side_names(ids: &[i32]) -> Result<HashMap<i32, SideNames>> {
+    // Geometries in Québec Lambert (EPSG:32198), in meters
+    let rows: Vec<(i32, String, String, bool)> = sqlx::query_as(&format!(
+        "SELECT o.id, sides.left_name, sides.right_name, \
+             NOT ST_Covers(ST_Buffer(ST_Union(g.rqrr), $2), g.osm) AS is_to_split \
+         FROM {osm} o \
+         JOIN (SELECT geog, municipality_code_gauche, municipality_code_droite, {gauche} AS gauche, \
+                   {droite} AS droite FROM {rqrr} WHERE NOT {excluded_gauche} AND NOT {excluded_droite}) AS r \
+             ON r.municipality_code_gauche = o.municipality_code \
+             AND r.municipality_code_droite = o.municipality_code AND r.gauche <> r.droite \
+             AND ST_DWithin(r.geog, o.geog, $2) \
+         CROSS JOIN LATERAL (SELECT ST_Transform(o.geog::geometry, 32198) AS osm, \
+             ST_Transform(r.geog::geometry, 32198) AS rqrr) AS g \
+         CROSS JOIN LATERAL (SELECT ST_LineLocatePoint(g.osm, ST_StartPoint(g.rqrr)) \
+             < ST_LineLocatePoint(g.osm, ST_EndPoint(g.rqrr)) AS is_same) AS direction \
+         CROSS JOIN LATERAL (SELECT CASE WHEN direction.is_same THEN r.gauche ELSE r.droite END AS left_name, \
+             CASE WHEN direction.is_same THEN r.droite ELSE r.gauche END AS right_name) AS sides \
+         WHERE o.id IN (SELECT unnest($1::int[])) AND GeometryType(o.geog::geometry) = 'LINESTRING' \
+         GROUP BY o.id, g.osm, sides.left_name, sides.right_name",
+        osm = get_full_streets_table(),
+        rqrr = get_full_road_segments_table(),
+        gauche = osm_compared_name_sql("gauche"),
+        droite = osm_compared_name_sql("droite"),
+        excluded_gauche = is_excluded_sql("gauche"),
+        excluded_droite = is_excluded_sql("droite"),
+    ))
+    .bind(ids)
+    .bind(ENDPOINT_GAP_TOLERANCE_METERS)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    let mut side_names: HashMap<i32, Vec<SideNames>> = HashMap::new();
+    for (id, left, right, is_to_split) in rows {
+        if without_discriminator(&left) == without_discriminator(&right) {
+            let names = SideNames {
+                left,
+                right,
+                is_to_split,
+            };
+            side_names.entry(id).or_default().push(names);
+        }
+    }
+    Ok(side_names
+        .into_iter()
+        .filter_map(|(id, mut names)| {
+            let names = match names.iter().position(|names| !names.is_to_split) {
+                Some(along) => names.swap_remove(along),
+                None if names.len() == 1 => names.swap_remove(0),
+                None => return None,
+            };
+            Some((id, names))
+        })
+        .collect())
+}
+
 /// Corrections of the OSM street and of the other OSM ways of its municipality with the same `name` and
-/// `official_name` that differ from the RQRR by the same RQRR name, sorted by way. Empty when the street does not
-/// differ from the RQRR by its name.
+/// official names that differ from the RQRR by the same RQRR name, or by the same two names along road segments
+/// with another discriminator on each side (see `get_rqrr_side_names`), sorted by way. Empty when the street
+/// does not differ from the RQRR by its name.
 pub async fn get_name_fixes(id: i32) -> Result<Vec<NameFix>> {
     let Some(rqrr_name) = get_rqrr_names(&[id]).await?.remove(&id) else {
         return Ok(Vec::new());
     };
     let rows = sqlx::query(&format!(
         "SELECT o.id, o.element_id, o.municipality_code, NULLIF(o.name, '') AS name, \
-             NULLIF(o.official_name, '') AS official_name \
+             NULLIF(o.official_name, '') AS official_name, \
+             NULLIF(o.official_name_left, '') AS official_name_left, \
+             NULLIF(o.official_name_right, '') AS official_name_right \
          FROM {streets} s JOIN {streets} o ON o.municipality_code = s.municipality_code \
              AND o.element_type = 'way' AND o.name IS NOT DISTINCT FROM s.name \
              AND NULLIF(o.official_name, '') IS NOT DISTINCT FROM NULLIF(s.official_name, '') \
+             AND NULLIF(o.official_name_left, '') IS NOT DISTINCT FROM NULLIF(s.official_name_left, '') \
+             AND NULLIF(o.official_name_right, '') IS NOT DISTINCT FROM NULLIF(s.official_name_right, '') \
          WHERE s.id = $1 ORDER BY o.element_id",
         streets = get_full_streets_table()
     ))
@@ -232,43 +344,112 @@ pub async fn get_name_fixes(id: i32) -> Result<Vec<NameFix>> {
         .collect();
     let street_ids: Vec<i32> = rows.iter().map(|row| row.get("id")).collect();
     let rqrr_names = get_rqrr_names(&street_ids).await?;
+    let mut side_names = get_rqrr_side_names(&street_ids).await?;
+    // A way to split has the name of the road segments: another street within the tolerance of their end,
+    // e.g. crossing them, is not along them
+    for row in &rows {
+        let (street_id, name): (i32, Option<String>) = (row.get("id"), row.get("name"));
+        let is_named = |names: &SideNames| {
+            let letters = get_letters(without_discriminator(&names.left));
+            name.as_deref().map(get_letters) == Some(letters)
+        };
+        if side_names
+            .get(&street_id)
+            .is_some_and(|names| names.is_to_split && !is_named(names))
+        {
+            side_names.remove(&street_id);
+        }
+    }
+    // Names of both sides, whatever the direction of the way
+    let both_sides = |street_id: &i32| {
+        let SideNames { left, right, .. } = side_names.get(street_id)?;
+        Some(if left < right {
+            (left, right)
+        } else {
+            (right, left)
+        })
+    };
     let mut fixes = Vec::new();
     for row in rows {
         let street_id: i32 = row.get("id");
-        if rqrr_names.get(&street_id) != Some(&rqrr_name) {
+        let is_same_street = match both_sides(&id) {
+            Some(sides) => both_sides(&street_id) == Some(sides),
+            None => {
+                !side_names.contains_key(&street_id)
+                    && rqrr_names.get(&street_id) == Some(&rqrr_name)
+            }
+        };
+        if !is_same_street {
             continue;
         }
-        let name: Option<String> = row.get("name");
-        let official_name: Option<String> = row.get("official_name");
-        let (fixed_name, fixed_official_name) =
-            get_fixed_tags(name.as_deref(), official_name.as_deref(), &rqrr_name);
-        if fixed_name.is_some() || fixed_official_name.is_some() {
+        let mut fix = NameFix {
+            id: street_id,
+            way_id: row.get("element_id"),
+            name: row.get("name"),
+            official_name: row.get("official_name"),
+            official_name_left: row.get("official_name_left"),
+            official_name_right: row.get("official_name_right"),
+            fixed_name: None,
+            fixed_official_name: None,
+            fixed_official_name_left: None,
+            fixed_official_name_right: None,
+            is_to_split: false,
+            is_spelling_only: false,
+        };
+        if let Some(names) = side_names.get(&street_id) {
+            get_fixed_side_tags(&mut fix, &names.left, &names.right);
+            fix.is_to_split = names.is_to_split;
+            // The discriminators are added, or are those of other sides
+            let is_same_spelling =
+                |current: &Option<String>, fixed: &Option<String>| match (current, fixed) {
+                    (Some(current), Some(fixed)) => get_letters(current) == get_letters(fixed),
+                    _ => true,
+                };
+            fix.is_spelling_only = is_same_spelling(&fix.name, &fix.fixed_name)
+                && is_same_spelling(&fix.official_name_left, &fix.fixed_official_name_left)
+                && is_same_spelling(&fix.official_name_right, &fix.fixed_official_name_right);
+            fixes.push(fix);
+            continue;
+        }
+        (fix.fixed_name, fix.fixed_official_name) = get_fixed_tags(
+            fix.name.as_deref(),
+            fix.official_name.as_deref(),
+            &rqrr_name,
+        );
+        if fix.fixed_name.is_some() || fix.fixed_official_name.is_some() {
             // Compared by the same tag as the RQRR name (see `get_fixed_tags`)
-            let compared = official_name
+            let compared = fix
+                .official_name
                 .as_deref()
-                .or(name.as_deref())
+                .or(fix.name.as_deref())
                 .unwrap_or_default();
-            let fixed = fixed_official_name
+            let fixed = fix
+                .fixed_official_name
                 .as_deref()
-                .filter(|_| official_name.is_some())
-                .or(fixed_name.as_deref())
+                .filter(|_| fix.official_name.is_some())
+                .or(fix.fixed_name.as_deref())
                 .unwrap_or(compared);
-            fixes.push(NameFix {
-                id: street_id,
-                way_id: row.get("element_id"),
-                is_spelling_only: get_letters(compared) == get_letters(fixed),
-                name,
-                official_name,
-                fixed_name,
-                fixed_official_name,
-            });
+            fix.is_spelling_only = get_letters(compared) == get_letters(fixed);
+            fixes.push(fix);
         }
     }
     Ok(fixes)
 }
 
+/// Official names of the street and of its sides once the correction is saved, as in the OSM streets table
+/// (see `get_official_names`)
+fn get_fixed_official_names(fix: &NameFix) -> [Option<String>; 3] {
+    let fixed = |fixed: &'_ Option<String>, current: &'_ Option<String>| {
+        fixed.as_deref().or(current.as_deref()).map(str::to_string)
+    };
+    let official_name = fixed(&fix.fixed_official_name, &fix.official_name);
+    let left = fixed(&fix.fixed_official_name_left, &fix.official_name_left);
+    let right = fixed(&fix.fixed_official_name_right, &fix.official_name_right);
+    get_official_names(official_name.as_deref(), left.as_deref(), right.as_deref())
+}
+
 /// The way with the tags of the correction, none when it already has them in OSM, e.g. corrected there since
-/// its last download; fails when its `name` or `official_name` in OSM is otherwise no longer the one of the
+/// its last download; fails when its `name` or official names in OSM are otherwise no longer those of the
 /// OSM streets table, the correction being computed from the table
 fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Option<Way>> {
     let tag = |key: &str| {
@@ -277,23 +458,32 @@ fn get_fixed_way(mut way: Way, fix: &NameFix) -> Result<Option<Way>> {
             .map(String::as_str)
             .filter(|v| !v.is_empty())
     };
+    // As in the OSM streets table
+    let official_names = get_official_names(
+        tag("official_name"),
+        tag("official_name:left"),
+        tag("official_name:right"),
+    );
     let is_fixed = tag("name") == fix.fixed_name.as_deref().or(fix.name.as_deref())
-        && tag("official_name")
-            == fix
-                .fixed_official_name
-                .as_deref()
-                .or(fix.official_name.as_deref());
+        && official_names == get_fixed_official_names(fix);
     if is_fixed {
         return Ok(None);
     }
+    let downloaded = [
+        &fix.official_name,
+        &fix.official_name_left,
+        &fix.official_name_right,
+    ];
     ensure!(
-        tag("name") == fix.name.as_deref() && tag("official_name") == fix.official_name.as_deref(),
+        tag("name") == fix.name.as_deref() && official_names.iter().eq(downloaded),
         "The way {} changed in OSM since its last download: download the OSM streets again",
         way.id
     );
     for (key, fixed) in [
         ("name", &fix.fixed_name),
         ("official_name", &fix.fixed_official_name),
+        ("official_name:left", &fix.fixed_official_name_left),
+        ("official_name:right", &fix.fixed_official_name_right),
     ] {
         if let Some(fixed) = fixed {
             way.tags.insert(key.to_string(), fixed.clone());
@@ -346,6 +536,10 @@ pub async fn save_name_fixes(
         .filter(|fix| street_ids.contains(&fix.id))
         .collect();
     ensure!(
+        fixes.iter().all(|fix| !fix.is_to_split),
+        "A way goes beyond the road segments with the names of its sides: split it in OSM first"
+    );
+    ensure!(
         !fixes.is_empty() || !path_way_ids.is_empty(),
         "No street name to correct"
     );
@@ -390,13 +584,17 @@ pub async fn save_name_fixes(
     };
     let pool = get_shared_pool().await;
     for fix in &fixes {
+        let [official_name, left, right] = get_fixed_official_names(fix);
         sqlx::query(&format!(
-            "UPDATE {} SET name = COALESCE($2, name), official_name = COALESCE($3, official_name) WHERE id = $1",
+            "UPDATE {} SET name = COALESCE($2, name), official_name = $3, official_name_left = $4, \
+             official_name_right = $5 WHERE id = $1",
             get_full_streets_table()
         ))
         .bind(fix.id)
         .bind(&fix.fixed_name)
-        .bind(&fix.fixed_official_name)
+        .bind(official_name)
+        .bind(left)
+        .bind(right)
         .execute(&pool)
         .await?;
     }
@@ -550,18 +748,26 @@ out tags;"#
     /// Tags of a way
     type Tags<'a> = &'a [(&'a str, &'a str)];
 
-    #[test]
-    fn test_get_fixed_way() {
-        let fix = NameFix {
+    /// Correction of the street `Rue a` without official name
+    fn fix() -> NameFix {
+        NameFix {
             id: 1,
             way_id: 12,
             name: Some("Rue a".to_string()),
             official_name: None,
-            fixed_name: Some("Rue A".to_string()),
-            fixed_official_name: Some("Rue A (Nord)".to_string()),
+            official_name_left: None,
+            official_name_right: None,
+            fixed_name: None,
+            fixed_official_name: None,
+            fixed_official_name_left: None,
+            fixed_official_name_right: None,
+            is_to_split: false,
             is_spelling_only: true,
-        };
-        let way = |tags: Tags| Way {
+        }
+    }
+
+    fn way(tags: Tags) -> Way {
+        Way {
             id: 12,
             version: 3,
             nodes: vec![1, 2],
@@ -569,6 +775,91 @@ out tags;"#
                 .iter()
                 .map(|(key, value)| (key.to_string(), value.to_string()))
                 .collect::<BTreeMap<_, _>>(),
+        }
+    }
+
+    #[test]
+    fn test_get_fixed_way_of_a_name_per_side() {
+        let (north, south) = ("Rue A (Nord)", "Rue A (Sud)");
+        let fixed = [
+            ("highway", "residential"),
+            ("name", "Rue A"),
+            ("official_name", "Rue A (Nord);Rue A (Sud)"),
+            ("official_name:left", north),
+            ("official_name:right", south),
+        ];
+        let unnamed: Tags = &[("highway", "residential"), ("name", "Rue a")];
+        // (description, tags of the way in the OSM streets table, in OSM when they differ, tags saved: no tags
+        // when the way is already corrected)
+        let cases: [(&str, Tags, Option<Tags>, Option<Tags>); 5] = [
+            ("no official name", unnamed, None, Some(&fixed)),
+            (
+                "official name of one side for both",
+                &[
+                    ("highway", "residential"),
+                    ("name", "Rue A"),
+                    ("official_name", north),
+                ],
+                None,
+                Some(&fixed),
+            ),
+            (
+                "official names of the sides without their list",
+                &[
+                    ("highway", "residential"),
+                    ("name", "Rue A"),
+                    ("official_name:left", north),
+                    ("official_name:right", south),
+                ],
+                None,
+                Some(&fixed),
+            ),
+            (
+                "official names of the sides in the other order",
+                &[
+                    ("highway", "residential"),
+                    ("name", "Rue A"),
+                    ("official_name", "Rue A (Sud);Rue A (Nord)"),
+                    ("official_name:left", south),
+                    ("official_name:right", north),
+                ],
+                None,
+                Some(&fixed),
+            ),
+            ("corrected in OSM", unnamed, Some(&fixed), None),
+        ];
+        for (description, downloaded, in_osm, expected) in cases {
+            let tag = |key: &str| {
+                let value = downloaded.iter().find(|(tag, _)| *tag == key);
+                value.map(|(_, value)| value.to_string())
+            };
+            let [official_name, official_name_left, official_name_right] = get_official_names(
+                tag("official_name").as_deref(),
+                tag("official_name:left").as_deref(),
+                tag("official_name:right").as_deref(),
+            );
+            let mut fix = NameFix {
+                name: tag("name"),
+                official_name,
+                official_name_left,
+                official_name_right,
+                ..fix()
+            };
+            get_fixed_side_tags(&mut fix, north, south);
+            assert_eq!(
+                get_fixed_way(way(in_osm.unwrap_or(downloaded)), &fix).unwrap(),
+                expected.map(way),
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_get_fixed_way() {
+        let fix = NameFix {
+            fixed_name: Some("Rue A".to_string()),
+            fixed_official_name: Some("Rue A (Nord)".to_string()),
+            ..fix()
         };
         let fixed = [
             ("highway", "residential"),

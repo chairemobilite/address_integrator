@@ -12,10 +12,18 @@ type NameFix = {
     way_id: number;
     name: string | null;
     official_name: string | null;
+    /** `official_name:left` and `official_name:right` */
+    official_name_left: string | null;
+    official_name_right: string | null;
     /** `name` to save, null when it does not change */
     fixed_name: string | null;
-    /** `official_name` to save, null when it does not change */
+    /** `official_name` to save, null when it does not change: both names as a `;` list for a name per side */
     fixed_official_name: string | null;
+    /** `official_name:left` and `official_name:right` to save, null when they do not change */
+    fixed_official_name_left: string | null;
+    fixed_official_name_right: string | null;
+    /** Whether the way goes beyond the road segments with the names of its sides: to split in OSM, not saved */
+    is_to_split: boolean;
     /** Whether the corrected name only differs by its spelling or by a discriminator added */
     is_spelling_only: boolean;
 };
@@ -48,15 +56,20 @@ type Props = {
     onError: (message: string) => void;
 };
 
-/** Tags changed by the correction, e.g. `name « Rue a » → « Rue A »` */
-const describeFix = (fix: NameFix): string =>
+/** Tags changed by the correction, each with its value and the value to save */
+const getFixedTags = (fix: NameFix): [tag: string, current: string | null, fixed: string][] =>
     (
         [
             ['name', fix.name, fix.fixed_name],
             ['official_name', fix.official_name, fix.fixed_official_name],
+            ['official_name:left', fix.official_name_left, fix.fixed_official_name_left],
+            ['official_name:right', fix.official_name_right, fix.fixed_official_name_right],
         ] as const
-    )
-        .filter(([, , fixed]) => fixed !== null)
+    ).flatMap(([tag, current, fixed]) => (fixed === null ? [] : [[tag, current, fixed]]));
+
+/** Tags changed by the correction, e.g. `name « Rue a » → « Rue A »` */
+const describeFix = (fix: NameFix): string =>
+    getFixedTags(fix)
         .map(([tag, current, fixed]) => `${tag} « ${current ?? ''} » → « ${fixed} »`)
         .join(', ');
 
@@ -66,7 +79,8 @@ const describeFix = (fix: NameFix): string =>
  * crossings, paths, cycleways): the corrections are listed first, each with a checkbox, then the checked ones
  * are saved in OSM in one changeset. The ones that only correct the spelling (accents, capital letters,
  * hyphens) or add the discriminator are checked, with the paths of these streets; another name, e.g. a usual
- * name instead of a route number, is to check by the user. Until the user authorized the OSM edits, a link to the OSM page authorizing
+ * name instead of a route number, is to check by the user. A way going beyond the road segments with the names
+ * of its sides is listed with its tags to copy, without checkbox: it is to split in OSM first. Until the user authorized the OSM edits, a link to the OSM page authorizing
  * them is shown instead of the button saving them.
  * @param props.id Id of the OSM street
  * @param props.onFixed Called once the corrections are saved
@@ -96,7 +110,9 @@ const OsmNameFix = ({ id, onFixed, onError }: Props): React.JSX.Element => {
             .then((found) => {
                 setListed(found);
                 setCheckedIds(
-                    found.fixes.filter((fix) => fix.is_spelling_only).map((fix) => fix.id)
+                    found.fixes
+                        .filter((fix) => fix.is_spelling_only && !fix.is_to_split)
+                        .map((fix) => fix.id)
                 );
                 // The paths have the name of the streets: checked when it is only spelled differently
                 setCheckedPathWayIds(
@@ -137,10 +153,22 @@ const OsmNameFix = ({ id, onFixed, onError }: Props): React.JSX.Element => {
         );
     }
     const checkedCount = checkedIds.length + checkedPathWayIds.length;
+    const fixesToSplit = listed.fixes.filter((fix) => fix.is_to_split);
+    const fixesToSave = listed.fixes.filter((fix) => !fix.is_to_split);
     return (
         <section>
             {listed.fixes.length === 0 && <p>{t('osmNameFix.none')}</p>}
-            {listed.fixes.map((fix) => (
+            {fixesToSplit.map((fix) => (
+                <p key={fix.id}>
+                    way/{fix.way_id}: {t('osmNameFix.toSplit')}
+                    {getFixedTags(fix).map(([tag, , fixed]) => (
+                        <code key={tag} style={{ display: 'block', userSelect: 'all' }}>
+                            {tag}={fixed}
+                        </code>
+                    ))}
+                </p>
+            ))}
+            {fixesToSave.map((fix) => (
                 <label key={fix.id} style={{ display: 'block' }}>
                     <input
                         type="checkbox"

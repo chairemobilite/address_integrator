@@ -6,6 +6,7 @@ mod common;
 
 use backend::db::combined::connection::get_full_combined_streets_table;
 use backend::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
+use backend::db::openstreetmap::name_fixes::get_name_fixes;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::quebec_odonyms::connection::get_full_official_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
@@ -580,6 +581,84 @@ async fn test_osm_mismatches_of_a_discriminator_per_side() {
             ),
             "{description}"
         );
+    }
+}
+
+#[tokio::test]
+async fn test_get_name_fixes_of_a_discriminator_per_side() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let (north, south) = (
+        "Boulevard des Essais (Secteur Nord)",
+        "Boulevard des Essais (Secteur Sud)",
+    );
+    // The RQRR road segment, drawn eastwards along `LINE`, has the north discriminator on its left side
+    let cases = [
+        {
+            let description = "way drawn as the road segment";
+            (description, LINE, north, south, false)
+        },
+        {
+            let description = "way drawn the other way";
+            let line = "LINESTRING(-73.57 45.58, -73.58 45.58)";
+            (description, line, south, north, false)
+        },
+        {
+            let description = "way going beyond the road segment";
+            let line = "LINESTRING(-73.58 45.58, -73.56 45.58)";
+            (description, line, north, south, true)
+        },
+    ];
+    for (description, osm_line, left, right, is_to_split) in cases {
+        delete_data(&pool).await;
+        common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+            .await
+            .unwrap();
+        sqlx::query(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             discriminant_odonyme_gauche, discriminant_odonyme_droite, classification_routiere, geog) \
+             VALUES ('test-98781-side-fixes', $1, $1, $2, $3, 'Secteur Nord', 'Secteur Sud', $4, \
+             ST_GeogFromText($5))",
+            get_full_road_segments_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(north)
+        .bind(south)
+        .bind(STREET_CLASSIFICATION)
+        .bind(LINE)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let osm_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, geog) \
+             VALUES ('way/990000000034', 'way', 990000000034, $1, 'Boulevard des Essais', \
+             ST_GeogFromText($2)) RETURNING id",
+            get_full_streets_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(osm_line)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let fixes = get_name_fixes(osm_id).await.unwrap();
+        delete_data(&pool).await;
+        let fixed: Vec<_> = fixes
+            .iter()
+            .map(|fix| {
+                (
+                    fix.fixed_name.as_deref(),
+                    fix.fixed_official_name.clone(),
+                    fix.fixed_official_name_left.as_deref(),
+                    fix.fixed_official_name_right.as_deref(),
+                    fix.is_to_split,
+                    fix.is_spelling_only,
+                )
+            })
+            .collect();
+        let list = format!("{left};{right}");
+        let expected = (None, Some(list), Some(left), Some(right), is_to_split, true);
+        assert_eq!(fixed, vec![expected], "{description}");
     }
 }
 

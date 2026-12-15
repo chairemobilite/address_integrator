@@ -24,8 +24,13 @@ const SPELLING_FIX = {
     way_id: 70,
     name: 'Rue du Pont Viau',
     official_name: null,
+    official_name_left: null,
+    official_name_right: null,
     fixed_name: 'Rue du Pont-Viau',
     fixed_official_name: null,
+    fixed_official_name_left: null,
+    fixed_official_name_right: null,
+    is_to_split: false,
     is_spelling_only: true,
 };
 const DISCRIMINATOR_FIX = {
@@ -33,8 +38,13 @@ const DISCRIMINATOR_FIX = {
     way_id: 80,
     name: 'Rue A',
     official_name: null,
+    official_name_left: null,
+    official_name_right: null,
     fixed_name: null,
     fixed_official_name: 'Rue A (Nord)',
+    fixed_official_name_left: null,
+    fixed_official_name_right: null,
+    is_to_split: false,
     is_spelling_only: true,
 };
 const OTHER_NAME_FIX = {
@@ -42,8 +52,13 @@ const OTHER_NAME_FIX = {
     way_id: 90,
     name: 'Boulevard Pie-IX',
     official_name: null,
+    official_name_left: null,
+    official_name_right: null,
     fixed_name: 'Route 125',
     fixed_official_name: null,
+    fixed_official_name_left: null,
+    fixed_official_name_right: null,
+    is_to_split: false,
     is_spelling_only: false,
 };
 const FIXES = [SPELLING_FIX, DISCRIMINATOR_FIX, OTHER_NAME_FIX];
@@ -83,6 +98,29 @@ describe('OsmNameFix', () => {
             ' way/70: name « Rue du Pont Viau » → « Rue du Pont-Viau »',
             ' way/80: official_name «  » → « Rue A (Nord) »',
             ' way/90: name « Boulevard Pie-IX » → « Route 125 » autre nom, pas une simple faute: à cocher seulement si le nom OSM est une erreur',
+        ]);
+    });
+
+    test('lists the tags of a way to split, without checkbox', async () => {
+        const fix = {
+            ...DISCRIMINATOR_FIX,
+            fixed_official_name: 'Rue A (Nord);Rue A (Sud)',
+            fixed_official_name_left: 'Rue A (Nord)',
+            fixed_official_name_right: 'Rue A (Sud)',
+            is_to_split: true,
+        };
+        mockRequests({ fixes: [fix], path_fixes: [], authorization_url: null });
+        const { container } = render(
+            <OsmNameFix id={STREET_ID} onFixed={vi.fn()} onError={vi.fn()} />
+        );
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        await screen.findByText(/way\/80/);
+        expect(screen.queryAllByRole('checkbox')).toEqual([]);
+        const tags = [...container.querySelectorAll('code')].map((tag) => tag.textContent);
+        expect(tags).toEqual([
+            'official_name=Rue A (Nord);Rue A (Sud)',
+            'official_name:left=Rue A (Nord)',
+            'official_name:right=Rue A (Sud)',
         ]);
     });
 

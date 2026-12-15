@@ -269,9 +269,16 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   digitization direction, so they are swapped when the OSM way is drawn the other way.
 - **Different discriminators on each side** (same RQRR name with another discriminator on the left and on the
   right, e.g. `Boulevard des Laurentides (Chomedey)` and `Boulevard des Laurentides (Vimont)` in Laval
-  (65005)): `official_name:left` and `official_name:right`, relative to the OSM way direction, with the
-  `name` without discriminator. The comparison takes a name per side (`official_name:<side>`, else
-  `name:<side>`, else `official_name`, else `name`) and does not tell the sides apart.
+  (65005)): `official_name:left` and `official_name:right`, relative to the OSM way direction, with both
+  names in `official_name` as a `;` list, left side first, for the data consumers not reading the side tags
+  (the delimiter preferred in the United States for `name`, see
+  [Key:name:left](https://wiki.openstreetmap.org/wiki/Key:name:left)), and the `name` without discriminator.
+  The three tags are required and must agree: otherwise the street has no official name and differs from the
+  RQRR. The comparison takes a name per side (`official_name:<side>`, else `name:<side>`, else
+  `official_name`, else `name`) and does not tell the sides apart. The correction from the UI saves the three
+  tags, the sides following the direction of the OSM way, only for a way ending within 20 m
+  (`ENDPOINT_GAP_TOLERANCE_METERS`) of the end of the road segments with these two discriminators; a way going
+  beyond is to split in OSM first, its tags being listed to copy.
 - **Unofficial names** present only in OSM are kept when legitimate, in the appropriate tag
   (`alt_name`, `loc_name`, `old_name`, `short_name`), case by case.
 - **Desofficialized names** (Odonymie Québec) go to `old_name` when still known by the population.
