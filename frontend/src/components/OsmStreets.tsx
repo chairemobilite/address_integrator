@@ -19,16 +19,23 @@ export const OSM_CLICK_LAYER = 'osm-streets-casing';
 /** Lowest layer of the OSM streets, under which the RQRR road segments are drawn */
 export const OSM_STREETS_SHADOW_LAYER = 'osm-streets-shadow';
 
-/** Whether the street differs from RQRR (see `flaggedFeatures`) */
+/** Whether the street differs from RQRR, or its street is not combined or combined with an error (see
+ * `flaggedFeatures`) */
 const IS_DIFFERING: ExpressionSpecification = ['boolean', ['get', 'differing'], false];
+/** Whether the street differs from RQRR itself (see `flaggedFeatures`) */
+const IS_DIFFERING_ITSELF: ExpressionSpecification = ['boolean', ['get', 'differingItself'], false];
+/** Blue of the streets not differing themselves, whose street is not combined or combined with an error */
+const STREET_TO_COMBINE_COLOR = '#0000ff';
 /** Whether the street does not differ and its street is combined (see `flaggedFeatures`) */
 const IS_COMBINED: ExpressionSpecification = ['boolean', ['get', 'combined'], false];
 /** Green of the combined streets, darker than the one of the RQRR road segments under them */
 const COMBINED_COLOR = '#43a047';
 const COLOR: ExpressionSpecification = [
     'case',
-    IS_DIFFERING,
+    IS_DIFFERING_ITSELF,
     '#e53935',
+    IS_DIFFERING,
+    STREET_TO_COMBINE_COLOR,
     IS_COMBINED,
     COMBINED_COLOR,
     '#ffa726',
@@ -42,12 +49,13 @@ type Props = {
     selectedId?: number;
     /** Ids of the streets grouped with the selected one, highlighted too */
     groupIds: number[];
-    /** Ids of the streets differing from RQRR, drawn in red: something must be corrected */
+    /** Ids of the streets differing from RQRR, or whose street is not combined or combined with an error:
+     * something must be corrected. Drawn in blue, in red for those of `highlightedDifferingIds` */
     differingIds?: number[];
     /** Ids of the streets not differing whose street is combined, drawn in green: nothing is left to do */
     combinedIds?: number[];
-    /** Ids of the streets differing from RQRR themselves, without those only of a street not combined: those
-     * with the name of the selected street are highlighted in red */
+    /** Ids of the streets differing from RQRR themselves, without those only of a street not combined: drawn
+     * in red, and those with the name of the selected street are highlighted in red */
     highlightedDifferingIds?: number[];
     /** Whether only the differing streets are shown */
     differingOnly?: boolean;
@@ -58,7 +66,7 @@ type Props = {
 
 /**
  * OSM streets of the selected municipalities, downloaded with the OSM button: orange lines with a small drop shadow,
- * red when they differ from RQRR, green when their street is combined, thinner than the RQRR road segments and drawn over them. The selected street and the streets with the same name are highlighted with
+ * red when they differ from RQRR, blue when only their street is left to combine, green when their street is combined, thinner than the RQRR road segments and drawn over them. The selected street and the streets with the same name are highlighted with
  * arrows moving in the OSM way direction.
  * Must be a child of the react-map-gl `Map`.
  */
@@ -113,14 +121,18 @@ const OsmStreets: React.FC<Props> = ({
         () =>
             flaggedFeatures(
                 flaggedFeatures(
-                    streets ?? EMPTY_FEATURE_COLLECTION,
-                    differingIds ?? [],
-                    'differing'
+                    flaggedFeatures(
+                        streets ?? EMPTY_FEATURE_COLLECTION,
+                        differingIds ?? [],
+                        'differing'
+                    ),
+                    highlightedDifferingIds ?? [],
+                    'differingItself'
                 ),
                 combinedIds ?? [],
                 'combined'
             ),
-        [streets, differingIds, combinedIds]
+        [streets, differingIds, highlightedDifferingIds, combinedIds]
     );
 
     // All the streets until the differing ones are known
