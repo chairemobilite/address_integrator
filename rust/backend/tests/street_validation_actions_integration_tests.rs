@@ -624,6 +624,69 @@ async fn test_split_in_sections() {
 }
 
 #[tokio::test]
+async fn test_split_a_street_with_a_discriminator() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98723;
+    reset_municipality(&pool, code).await;
+
+    // The RQRR writes its discriminator before the orientation
+    let rqrr_name = "Boulevard des Essais (Nord) Ouest";
+    let parsed = parsed_streets(code, &[("RQRR", rqrr_name)]);
+    let streets = AllStreetsByDataSource::default();
+    let empty_group = CombinedStreetGroup::new(code);
+    let data = ValidationData {
+        municipality_code: code,
+        existing_data: &empty_group,
+        all_streets_by_data_source: &streets,
+        all_parsed_streets_by_data_source: &parsed,
+    };
+    // The road segments of the second section have a wrong discriminator in the RQRR
+    let sections = [
+        ("Nord".to_string(), vec!["101".to_string()], None),
+        ("Sud".to_string(), vec!["102".to_string()], None),
+    ];
+    let ids = data
+        .split(&normalized(rqrr_name, code), &sections)
+        .await
+        .unwrap();
+
+    let combined = combined_streets(code).await;
+    let split_streets = get_split_streets(code).await.unwrap();
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    // Each section has its discriminator instead of the RQRR one
+    let mut names: Vec<_> = combined
+        .values()
+        .map(|street| {
+            (
+                street.id,
+                street.corrected.as_deref(),
+                street.discriminator.as_deref(),
+            )
+        })
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        vec![
+            (
+                Some(ids[0]),
+                Some("Boulevard des Essais Ouest (Nord)"),
+                Some("Nord")
+            ),
+            (
+                Some(ids[1]),
+                Some("Boulevard des Essais Ouest (Sud)"),
+                Some("Sud")
+            ),
+        ]
+    );
+    assert_eq!(split_streets.len(), 2);
+}
+
+#[tokio::test]
 async fn test_attach_to_osm_street() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;

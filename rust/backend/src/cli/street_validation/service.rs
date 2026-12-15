@@ -180,8 +180,9 @@ impl ValidationData<'_> {
         Ok(id)
     }
 
-    /// Split a street in several parts without discriminator into one combined street per section,
-    /// named with the discriminator chosen by the user (to propose to the RQRR)
+    /// Split a street in several parts without discriminator, or with a RQRR discriminator that is wrong on some
+    /// of its road segments, into one combined street per section, named with the discriminator chosen by the
+    /// user (to propose to the RQRR) instead of the RQRR one
     /// `sections`: (discriminator, `identifiant_unique_reseau_routier` of the RQRR road segments,
     /// normalized Odonymie Québec name of the section). The discriminator is also to propose to Odonymie
     /// Québec when its name differs from the section name (spelling, added words or no discriminator).
@@ -194,15 +195,21 @@ impl ValidationData<'_> {
         sections: &[(String, Vec<String>, Option<String>)],
     ) -> Result<Vec<i32>> {
         check_sections(sections)?;
-        let base_name = &self
+        let rqrr = self
             .all_parsed_streets_by_data_source
             .get("RQRR")
             .and_then(|streets| streets.get(normalized))
-            .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?
-            .original;
+            .ok_or_else(|| anyhow!("Not in the RQRR: {normalized}"))?;
+        let base_name = &rqrr.original;
+        // The discriminator of a section replaces the RQRR one, wherever the RQRR writes it, e.g. before the
+        // orientation in `Boulevard Dagenais (Fabreville) Ouest`
+        let name_without_discriminator = match &rqrr.discriminator {
+            Some(discriminator) => base_name.replacen(&format!(" ({discriminator})"), "", 1),
+            None => base_name.clone(),
+        };
         let mut named_sections = Vec::new();
         for section in sections {
-            let name = format!("{base_name} ({})", section.0.trim());
+            let name = format!("{name_without_discriminator} ({})", section.0.trim());
             let parsed = parse_street(&name, self.municipality_code)?;
             ensure!(
                 !self.existing_data.has_combined(&parsed.normalized),
