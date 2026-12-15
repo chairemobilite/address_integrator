@@ -473,7 +473,8 @@ pub async fn get_street_combinations(
         .collect();
 
     let osm_streets = sqlx::query(&format!(
-        "SELECT id, osm_id, name, official_name, id IN ({} AND r.kind = 'missing') AS is_reported_missing, \
+        "SELECT id, osm_id, name, official_name, official_name_left, official_name_right, \
+         id IN ({} AND r.kind = 'missing') AS is_reported_missing, \
          {BOUNDS_SQL} FROM {} WHERE municipality_code = $1 AND name IS NOT NULL ORDER BY id",
         reported_ids_sql(StreetSource::Osm),
         get_full_osm_streets_table()
@@ -483,18 +484,22 @@ pub async fn get_street_combinations(
     .await?;
     for row in osm_streets {
         let name_key = key(row.get::<&str, _>("name"));
-        let official_key = row
-            .get::<Option<String>, _>("official_name")
-            .filter(|name| !name.is_empty())
-            .map(|name| key(&name));
-        let waits_for_differences = official_key
+        // A street whose sides have another discriminator has an official name per side
+        let official_keys: Vec<String> =
+            ["official_name", "official_name_left", "official_name_right"]
+                .into_iter()
+                .filter_map(|column| row.get::<Option<String>, _>(column))
+                .filter(|name| !name.is_empty())
+                .map(|name| key(&name))
+                .collect();
+        let waits_for_differences = official_keys
             .iter()
             .chain([&name_key])
             .any(|key| waiting_keys.contains(key.as_str()));
         let status = combined
             .by_osm_id
             .get(row.get::<&str, _>("osm_id"))
-            .or_else(|| official_key.as_ref().and_then(|k| combined.by_key.get(k)))
+            .or_else(|| official_keys.iter().find_map(|k| combined.by_key.get(k)))
             .or_else(|| combined.by_key.get(&name_key))
             .copied();
         let is_split = split_keys.contains(&name_key);
@@ -510,7 +515,7 @@ pub async fn get_street_combinations(
                 source: StreetSource::Osm,
                 id: row.get("id"),
                 error,
-                key: official_key.unwrap_or(name_key),
+                key: official_keys.into_iter().next().unwrap_or(name_key),
                 bounds: bounds(&row),
             });
         } else if status.is_some_and(|status| !status.is_ignored) {

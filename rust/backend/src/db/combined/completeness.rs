@@ -44,11 +44,12 @@ pub fn is_complete(c: Completeness) -> bool {
 }
 
 /// Ids of the sections of the municipality whose linked OSM streets all have the section name, with
-/// its discriminator, in `official_name` (see `street_key`). A section without linked OSM street is not
-/// returned.
+/// its discriminator, in `official_name`, or in the `official_name` of a side for a street with another
+/// discriminator on each side (see `street_key`). A section without linked OSM street is not returned.
 async fn with_osm_official_names(municipality_code: i32) -> Result<HashSet<i32>> {
     let rows = sqlx::query(&format!(
-        "SELECT c.id, c.corrected, s.official_name FROM {links} l \
+        "SELECT c.id, c.corrected, \
+             ARRAY[s.official_name, s.official_name_left, s.official_name_right] AS official_names FROM {links} l \
          JOIN {streets} c ON c.id = l.combined_street_id \
          JOIN {osm} s ON s.osm_id = l.source_id \
          WHERE c.municipality_code = $1 AND l.source = 'osm_street'",
@@ -62,15 +63,15 @@ async fn with_osm_official_names(municipality_code: i32) -> Result<HashSet<i32>>
     let (mut with_official_names, mut without) = (HashSet::new(), HashSet::new());
     for row in rows {
         let id: i32 = row.get("id");
-        let (corrected, official_name): (Option<String>, Option<String>) =
-            (row.get("corrected"), row.get("official_name"));
-        let same = match (corrected, official_name) {
-            (Some(corrected), Some(official_name)) => {
-                street_key(&corrected, municipality_code)
-                    == street_key(&official_name, municipality_code)
-            }
-            _ => false,
-        };
+        let (corrected, official_names): (Option<String>, Vec<Option<String>>) =
+            (row.get("corrected"), row.get("official_names"));
+        let same = corrected.is_some_and(|corrected| {
+            let key = street_key(&corrected, municipality_code);
+            official_names
+                .iter()
+                .flatten()
+                .any(|name| street_key(name, municipality_code) == key)
+        });
         if same {
             &mut with_official_names
         } else {
