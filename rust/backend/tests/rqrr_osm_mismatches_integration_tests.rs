@@ -5,6 +5,7 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test rqrr_osm_mismatches_integration_tests
 
 use backend::db::combined::connection::get_full_combined_streets_table;
+use backend::db::combined::discriminated_names::get_discriminated_names;
 use backend::db::openstreetmap::connection::{get_full_places_table, get_full_streets_table};
 use backend::db::openstreetmap::name_fixes::get_name_fixes;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
@@ -660,6 +661,58 @@ async fn test_get_name_fixes_of_a_discriminator_per_side() {
         let expected = (None, Some(list), Some(left), Some(right), is_to_split, true);
         assert_eq!(fixed, vec![expected], "{description}");
     }
+}
+
+#[tokio::test]
+async fn test_get_discriminated_names() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    delete_data(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+        .await
+        .unwrap();
+    // (segment, odonym, discriminator): the last odonym has parentheses that are not its discriminator
+    let segments = [
+        ("a", RQRR_NAME_WITH_DISCRIMINATOR, Some(DISCRIMINATOR)),
+        ("b", RQRR_NAME, None),
+        ("c", "Canton des Essais (Non-divisée)", None),
+    ];
+    for (segment, name, discriminator) in segments {
+        sqlx::query(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             discriminant_odonyme_gauche, discriminant_odonyme_droite, classification_routiere, geog) \
+             VALUES ('test-98781-names-' || $1, $2, $2, $3, $3, $4, $4, $5, ST_GeogFromText($6))",
+            get_full_road_segments_table()
+        ))
+        .bind(segment)
+        .bind(MUNICIPALITY)
+        .bind(name)
+        .bind(discriminator)
+        .bind(STREET_CLASSIFICATION)
+        .bind(LINE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(&format!(
+        "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, official_name_left, \
+         official_name_right, geog) VALUES ('way/990000000035', 'way', 990000000035, $1, 'Rue A (B)', \
+         'Rue A (Nord)', 'Rue A (Sud)', ST_GeogFromText($2))",
+        get_full_streets_table()
+    ))
+    .bind(MUNICIPALITY)
+    .bind(LINE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut names = get_discriminated_names(MUNICIPALITY).await.unwrap();
+    delete_data(&pool).await;
+    names.sort();
+    assert_eq!(
+        names,
+        vec![RQRR_NAME_WITH_DISCRIMINATOR, "Rue A (Nord)", "Rue A (Sud)"]
+    );
 }
 
 #[tokio::test]

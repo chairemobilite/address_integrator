@@ -84,6 +84,8 @@
         "withoutDiscriminator": "« {{name}} » sans discriminant dans {{sources}}: confirmer si c’est la même rue",
         "withoutDiscriminatorInOsm": "« {{name}} » sans discriminant dans {{sources}} (voie OSM proche sans official_name ou nom usuel conservé): ajouter l’official_name dans OSM, ou confirmer si c’est la même rue",
         "missingSourcesNote": "Absente des sources suivantes: {{sources}}",
+        "invalidParentheses": "Parenthèses qui ne sont pas un discriminant connu (RQRR, RQA, official_name OSM): combiner avec le bon nom, corriger dans la source, ignorer ou reporter",
+        "invalidParenthesesNote": "Parenthèses invalides dans le nom",
         "missingRqrr": "Absente de {{sources}}: pas de tronçon RQRR à combiner",
         "missingSources": "Absente de {{sources}}: confirmer si la rue existe, sinon signaler ses tronçons au MTMD"
     },

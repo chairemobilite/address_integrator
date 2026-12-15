@@ -374,6 +374,35 @@ describe('CombinedStreets after an OSM download', () => {
         detailsElement.remove();
     });
 
+    test('does not confirm a street whose name has invalid parentheses', async () => {
+        const invalid = {
+            name: 'Canton des Essais (Non-divisée)',
+            rqrr_name: 'Canton des Essais (Non-divisée)',
+            normalized: 'canton des essais (non-divisee)',
+            sources: ['RQRR', 'OSM'],
+            has_invalid_parentheses: true,
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, queue: [invalid], saved_perfect_matches: 0 };
+            }
+            return event === 'streetValidation.street' ? { candidates: [] } : [];
+        });
+        const detailsElement = document.body.appendChild(document.createElement('div'));
+        const selected = { key: invalid.normalized, detailsElement };
+        render(renderPanel(undefined, vi.fn(), TWO_DIFFERING, selected));
+
+        const details = within(detailsElement);
+        expect(await details.findByRole('heading', { name: invalid.name })).toBeDefined();
+        expect(
+            details.getByText(/^Parenthèses qui ne sont pas un discriminant connu/)
+        ).toBeDefined();
+        expect(details.queryByRole('button', { name: 'Confirmer' })).toBeNull();
+        expect(details.getByRole('button', { name: 'Ignorer' })).toBeDefined();
+        expect(details.getByRole('button', { name: 'Reporter' })).toBeDefined();
+        detailsElement.remove();
+    });
+
     test.each([
         {
             description:

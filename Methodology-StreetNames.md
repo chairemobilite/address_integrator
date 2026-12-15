@@ -267,6 +267,14 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
 - **Different names on each side** (RQRR left/right names differ, e.g. La Pocatière): `name:left` and
   `name:right`, relative to the OSM way direction. The RQRR sides are relative to the RQRR
   digitization direction, so they are swapped when the OSM way is drawn the other way.
+- **Parentheses** only separate the discriminator from the name of a street, last in the name. The known
+  discriminators of a municipality are those of the RQRR and of the RQA (`discriminant_odonyme`), of the OSM
+  official names and of the sections split by hand. A name of any source with other parentheses, e.g.
+  `Canton Cloridorme (Non-divisée)` (RQRR, RQA), an abbreviated discriminator, `Rue Beaudoin (P.-a.-T.)`
+  (Odonymie Québec, DGEQ), a route number, `LAURENTIDES (A-15)` (property registry), or an OSM `name`,
+  `Desserte est Chomedey (A-13)`, is invalid: the UI says so, never combines it by itself and does not let it
+  be confirmed as it is. It is combined with the right name of another source, corrected in its source,
+  ignored or postponed. A combined street with such parentheses cannot be saved.
 - **Different discriminators on each side** (same RQRR name with another discriminator on the left and on the
   right, e.g. `Boulevard des Laurentides (Chomedey)` and `Boulevard des Laurentides (Vimont)` in Laval
   (65005)): `official_name:left` and `official_name:right`, relative to the OSM way direction, with both

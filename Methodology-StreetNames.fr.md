@@ -277,6 +277,15 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
 - **Noms différents de chaque côté** (noms gauche/droite RQRR différents, p. ex. La Pocatière):
   `name:left` et `name:right`, relativement au sens du way OSM. Les côtés RQRR sont relatifs au sens
   de numérisation RQRR; ils sont donc inversés lorsque le way OSM est tracé dans l'autre sens.
+- **Les parenthèses** servent seulement à séparer le discriminant du nom d'une rue, en fin de nom. Les
+  discriminants connus d'une municipalité sont ceux du RQRR et du RQA (`discriminant_odonyme`), des
+  `official_name` d'OSM et des sections scindées à la main. Un nom de n'importe quelle source ayant d'autres
+  parenthèses, p. ex. `Canton Cloridorme (Non-divisée)` (RQRR, RQA), un discriminant abrégé,
+  `Rue Beaudoin (P.-a.-T.)` (Odonymie Québec, DGEQ), un numéro de route, `LAURENTIDES (A-15)` (rôle foncier),
+  ou un `name` OSM, `Desserte est Chomedey (A-13)`, est invalide: l'interface le dit, ne le combine jamais
+  d'elle-même et ne permet pas de le confirmer tel quel. Il est combiné avec le bon nom d'une autre source,
+  corrigé dans sa source, ignoré ou reporté. Une rue combinée ayant de telles parenthèses ne peut pas être
+  sauvegardée.
 - **Discriminants différents de chaque côté** (même nom RQRR avec un autre discriminant à gauche et à
   droite, p. ex. `Boulevard des Laurentides (Chomedey)` et `Boulevard des Laurentides (Vimont)` à Laval
   (65005)): `official_name:left` et `official_name:right`, relativement au sens du way OSM, avec les deux

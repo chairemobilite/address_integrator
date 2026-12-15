@@ -6,6 +6,7 @@ use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::service::ValidationData;
 use crate::db::rqrr::split_streets::get_split_street_keys;
+use crate::utils::street_names::parse_street;
 
 /// Normalized names of the RQRR streets with a discriminator whose name without discriminator is in
 /// a source: the street may have been split in several streets, or merged with another one. An OSM
@@ -38,6 +39,31 @@ pub fn discriminator_ambiguous_keys(
                 })
         })
         .map(|street| street.normalized.clone())
+        .collect()
+}
+
+/// Normalized names of the streets of any source with parentheses that are not a known discriminator of the
+/// municipality (see `get_discriminated_names`), e.g. `Canton Cloridorme (Non-divisée)`, an abbreviated
+/// discriminator, `Rue Beaudoin (P.-a.-T.)`, or a route number, `Laurentides (A-15)`: their name is to correct
+/// before they are combined
+/// * `discriminated_names` - Street names of the municipality with a known discriminator
+pub fn get_invalid_parentheses_keys(
+    municipality_code: i32,
+    all_parsed_streets_by_data_source: &AllParsedStreetsByDataSource,
+    discriminated_names: &[String],
+) -> HashSet<String> {
+    let discriminated_keys: HashSet<String> = discriminated_names
+        .iter()
+        .filter_map(|name| parse_street(name, municipality_code).ok())
+        .map(|street| street.normalized)
+        .collect();
+    all_parsed_streets_by_data_source
+        .values()
+        .flat_map(|streets| streets.keys())
+        .filter(|normalized| {
+            normalized.contains(['(', ')']) && !discriminated_keys.contains(*normalized)
+        })
+        .cloned()
         .collect()
 }
 
@@ -267,8 +293,55 @@ pub fn find_original_name(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::utils::street_names::parse_street;
+    use shared::types::parsed_street::ParsedStreet;
     use std::collections::HashMap;
+
+    #[test]
+    fn test_get_invalid_parentheses_keys() {
+        let code = 65005;
+        let parsed = |names: &[&str]| -> HashMap<String, ParsedStreet> {
+            let streets = names.iter().map(|name| parse_street(name, code).unwrap());
+            streets
+                .map(|street| (street.normalized.clone(), street))
+                .collect()
+        };
+        let all_parsed: AllParsedStreetsByDataSource = HashMap::from([
+            (
+                "RQRR".to_string(),
+                parsed(&[
+                    "Rue Principale",
+                    "Boulevard Dagenais (Fabreville) Ouest",
+                    "Canton Cloridorme (Non-divisée)",
+                ]),
+            ),
+            (
+                "Quebec Odonyms".to_string(),
+                parsed(&["Rue Beaudoin (P.-a.-T.)"]),
+            ),
+            (
+                "Property Registry".to_string(),
+                parsed(&[
+                    "LAURENTIDES (A-15)",
+                    "BOULEVARD DAGENAIS OUEST (FABREVILLE)",
+                ]),
+            ),
+        ]);
+        // The RQRR writes its discriminator before the orientation
+        let discriminated = ["Boulevard Dagenais (Fabreville) Ouest".to_string()];
+        let mut invalid: Vec<String> =
+            get_invalid_parentheses_keys(code, &all_parsed, &discriminated)
+                .into_iter()
+                .collect();
+        invalid.sort();
+        assert_eq!(
+            invalid,
+            vec![
+                "canton cloridorme (non-divisee)",
+                "laurentides (a-15)",
+                "rue beaudoin (p.-a.-t.)"
+            ]
+        );
+    }
 
     #[test]
     fn test_discriminator_ambiguous_keys() {

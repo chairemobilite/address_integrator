@@ -64,6 +64,8 @@ export type StreetSummary = {
     name: string;
     rqrr_name: string | null;
     sources: string[];
+    /** Whether the name has parentheses that are not a known discriminator: to correct, ignore or postpone */
+    has_invalid_parentheses: boolean;
 };
 
 /** Fields used here of the `streetValidation.start` summary (rust/backend/src/api/street_validation.rs) */
@@ -129,6 +131,7 @@ export const listedSummary = (street: StreetSummary): ListedStreet => ({
     name: street.name,
     rqrrName: street.rqrr_name,
     sources: street.sources,
+    hasInvalidParentheses: street.has_invalid_parentheses,
 });
 
 /** Street linked to another name by the user (`combinedStreets.linked`) */

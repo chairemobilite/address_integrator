@@ -22,6 +22,8 @@ export type ListedStreet = {
     manual?: boolean;
     /** Shown below the street, e.g. why it is to check */
     note?: string;
+    /** Whether the name has parentheses that are not a known discriminator: not to confirm as it is */
+    hasInvalidParentheses?: boolean;
 };
 
 /** Toponymie Québec search of a name, the odonyms having no record number in Odonymie Québec */

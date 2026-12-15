@@ -84,6 +84,8 @@
         "withoutDiscriminator": "“{{name}}” without discriminator in {{sources}}: confirm whether it is the same street",
         "withoutDiscriminatorInOsm": "“{{name}}” without discriminator in {{sources}} (near OSM way without official_name or with the usual name kept): add the official_name in OSM, or confirm whether it is the same street",
         "missingSourcesNote": "Missing in these sources: {{sources}}",
+        "invalidParentheses": "Parentheses that are not a known discriminator (RQRR, RQA, OSM official_name): combine with the right name, correct in the source, ignore or postpone",
+        "invalidParenthesesNote": "Invalid parentheses in the name",
         "missingRqrr": "Missing in {{sources}}: no RQRR road segment to combine",
         "missingSources": "Missing in {{sources}}: confirm whether the street exists, otherwise report its road segments to the MTMD"
     },

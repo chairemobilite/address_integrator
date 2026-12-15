@@ -553,13 +553,29 @@ const CombinedStreets = ({
 
     // Actions of a street to check, in its list and in the left panel
     const toCheckActions: StreetAction[] = [
-        { label: t('combinedStreets.actions.confirm'), onClick: confirm },
+        {
+            label: t('combinedStreets.actions.confirm'),
+            onClick: confirm,
+            when: (street) => !street.hasInvalidParentheses,
+        },
         {
             label: t('splitStreet.split'),
             onClick: (street) => {
                 setBrowsing(false);
                 split(street);
             },
+            when: (street) => !street.hasInvalidParentheses,
+        },
+        // A name with invalid parentheses is not combined as it is
+        {
+            label: t('combinedStreets.actions.ignore'),
+            onClick: ignore,
+            when: (street) => !!street.hasInvalidParentheses,
+        },
+        {
+            label: t('combinedStreets.actions.postpone'),
+            onClick: postpone,
+            when: (street) => !!street.hasInvalidParentheses,
         },
     ];
     // A RQRR street missing from a source, e.g. the property registry, is combined once confirmed
@@ -567,17 +583,17 @@ const CombinedStreets = ({
         {
             label: t('combinedStreets.actions.confirm'),
             onClick: confirm,
-            when: (street) => !!street.rqrrName,
+            when: (street) => !!street.rqrrName && !street.hasInvalidParentheses,
         },
         {
             label: t('combinedStreets.actions.ignore'),
             onClick: ignore,
-            when: (street) => !street.rqrrName,
+            when: (street) => !street.rqrrName || !!street.hasInvalidParentheses,
         },
         {
             label: t('combinedStreets.actions.postpone'),
             onClick: postpone,
-            when: (street) => !street.rqrrName,
+            when: (street) => !street.rqrrName || !!street.hasInvalidParentheses,
         },
     ];
     // Actions of a street missing from a required source in the left panel: a reported one is only confirmed,
@@ -627,7 +643,12 @@ const CombinedStreets = ({
     // Streets missing from a required source, to confirm
     const missingFromSources = (summary?.queue ?? [])
         .filter((street) => !isReported(street) && !isQoOnly(street))
-        .map((street) => ({ ...listedSummary(street), note: missingSourcesNote(street) }));
+        .map((street) => ({
+            ...listedSummary(street),
+            note: street.has_invalid_parentheses
+                ? t('toCheckReason.invalidParenthesesNote')
+                : missingSourcesNote(street),
+        }));
     // Once the streets are validated, none is left in the lists to confirm or correct, and none is incomplete:
     // a street with an action of the user is in none of these lists
     const hasNothingLeft =
@@ -736,7 +757,12 @@ const CombinedStreets = ({
                     onShow={loadAddressCounts}
                     onCountAll={loadAllAddressCounts}
                     title={t('combinedStreets.lists.toCheck')}
-                    streets={summary.to_check.map(listedSummary)}
+                    streets={summary.to_check.map((street) => ({
+                        ...listedSummary(street),
+                        note: street.has_invalid_parentheses
+                            ? t('toCheckReason.invalidParenthesesNote')
+                            : undefined,
+                    }))}
                     onSelect={(street) => {
                         setCheckingKey(street.key);
                         select(street);
@@ -765,12 +791,17 @@ const CombinedStreets = ({
                 createPortal(
                     toCheckDetails(
                         toCheck,
-                        toCheckReason(
-                            toCheck,
-                            summary.queue,
-                            summary.osm_without_discriminator?.includes(toCheck.normalized) ?? false
-                        ),
-                        toCheckActions
+                        toCheck.has_invalid_parentheses
+                            ? t('toCheckReason.invalidParentheses')
+                            : toCheckReason(
+                                  toCheck,
+                                  summary.queue,
+                                  summary.osm_without_discriminator?.includes(toCheck.normalized) ??
+                                      false
+                              ),
+                        toCheckActions.filter(
+                            (action) => action.when?.(listedSummary(toCheck)) !== false
+                        )
                     ),
                     detailsElement
                 )}
@@ -782,7 +813,9 @@ const CombinedStreets = ({
                             queued,
                             isReported(queued)
                                 ? t('combinedStreets.reportedNothingElse')
-                                : missingSourcesReason(queued),
+                                : queued.has_invalid_parentheses
+                                  ? t('toCheckReason.invalidParentheses')
+                                  : missingSourcesReason(queued),
                             queuedActions(queued)
                         )}
                         {!isReported(queued) && (

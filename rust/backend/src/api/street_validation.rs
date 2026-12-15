@@ -587,6 +587,10 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
 
     match request.action {
         StreetAction::Keep => {
+            ensure!(
+                !session.has_invalid_parentheses(normalized),
+                "Parentheses that are not a known discriminator: correct, ignore or postpone {name}"
+            );
             data.keep(normalized).await?;
         }
         StreetAction::Future => {

@@ -22,8 +22,9 @@ use crate::cli::street_validation::models::{
 use crate::cli::street_validation::service::ValidationData;
 use crate::cli::street_validation::service::PERFECT_MATCH_DETAILS;
 use crate::cli::street_validation::street_processing::{
-    get_keys_to_check, process_perfect_matches,
+    get_invalid_parentheses_keys, get_keys_to_check, process_perfect_matches,
 };
+use crate::db::combined::discriminated_names::get_discriminated_names;
 use crate::db::combined::streets_crud::delete_automatic_combined;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::db::rqrr::osm_mismatches::{get_keys_with_near_osm_base, get_osm_mismatched_keys};
@@ -40,6 +41,9 @@ pub struct StreetSummary {
     pub rqrr_name: Option<String>,
     /// Source abbreviations (RQRR, PR, QO, OSM, ODA, DGEQ, RQA)
     pub sources: Vec<&'static str>,
+    /// Whether the name has parentheses that are not a known discriminator (see
+    /// `get_invalid_parentheses_keys`): it is to correct, ignore or postpone, not to keep as it is
+    pub has_invalid_parentheses: bool,
 }
 
 /// Name of the street in one source
@@ -107,8 +111,12 @@ pub struct ValidationSession {
     all_parsed_streets_by_data_source: AllParsedStreetsByDataSource,
     /// Normalized names differing between RQRR and OSM, see `get_osm_mismatched_keys`
     osm_mismatched_keys: HashSet<String>,
-    /// Normalized names to check by the user before being combined, see `get_keys_to_check`
+    /// Normalized names to check by the user before being combined, see `get_keys_to_check`, and those with
+    /// invalid parentheses
     keys_to_check: HashSet<String>,
+    /// Normalized names with parentheses that are not a known discriminator, see
+    /// `get_invalid_parentheses_keys`
+    invalid_parentheses_keys: HashSet<String>,
     /// Normalized names of the RQRR streets with a discriminator having an OSM street named without it near
     /// them, see `get_keys_with_near_osm_base`
     near_osm_base_keys: HashSet<String>,
@@ -122,16 +130,24 @@ impl ValidationSession {
         let (all_streets_by_data_source, all_parsed_streets_by_data_source) =
             fetch_all_streets_from_sources(municipality_code).await?;
         let near_osm_base_keys = get_keys_with_near_osm_base(municipality_code).await?;
+        let invalid_parentheses_keys = get_invalid_parentheses_keys(
+            municipality_code,
+            &all_parsed_streets_by_data_source,
+            &get_discriminated_names(municipality_code).await?,
+        );
+        let mut keys_to_check = get_keys_to_check(
+            municipality_code,
+            &all_parsed_streets_by_data_source,
+            &near_osm_base_keys,
+        )
+        .await?;
+        keys_to_check.extend(invalid_parentheses_keys.iter().cloned());
         Ok(Self {
             municipality_code,
             existing_data: get_combined_group_for_municipality(municipality_code).await?,
             osm_mismatched_keys: get_osm_mismatched_keys(municipality_code).await?,
-            keys_to_check: get_keys_to_check(
-                municipality_code,
-                &all_parsed_streets_by_data_source,
-                &near_osm_base_keys,
-            )
-            .await?,
+            keys_to_check,
+            invalid_parentheses_keys,
             near_osm_base_keys,
             all_streets_by_data_source,
             all_parsed_streets_by_data_source,
@@ -153,6 +169,12 @@ impl ValidationSession {
             all_streets_by_data_source: &self.all_streets_by_data_source,
             all_parsed_streets_by_data_source: &self.all_parsed_streets_by_data_source,
         }
+    }
+
+    /// Whether the name of the street has parentheses that are not a known discriminator (see
+    /// `get_invalid_parentheses_keys`)
+    pub fn has_invalid_parentheses(&self, normalized: &str) -> bool {
+        self.invalid_parentheses_keys.contains(normalized)
     }
 
     /// Hide a street until the session ends, without saving anything
@@ -200,6 +222,7 @@ impl ValidationSession {
                 .filter(|ds| sources.iter().any(|s| s == ds.normal))
                 .map(|ds| ds.abbreviation)
                 .collect(),
+            has_invalid_parentheses: self.has_invalid_parentheses(normalized),
         }
     }
 
