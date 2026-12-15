@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use shared::types::CombinedStreet;
 use sqlx::postgres::{PgArguments, PgConnection};
 use sqlx::query::Query;
@@ -258,11 +258,30 @@ pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static s
     upsert_combined_with_connection(street, &mut conn).await
 }
 
-/// Insert or update a combined street record on the given connection (or transaction)
+/// Whether a street name has several parts in parentheses: a discriminator added to a name that already has
+/// one, e.g. `Boulevard Dagenais Ouest (Vimont) (Fabreville)`
+fn has_several_discriminators(name: &str) -> bool {
+    name.matches('(').count() > 1
+}
+
+/// Insert or update a combined street record on the given connection (or transaction). A street whose name
+/// has several discriminators (see `has_several_discriminators`) is refused, as by the check constraint of the
+/// table, unless it is an ignored or errored name, kept as in its source.
 pub async fn upsert_combined_with_connection(
     street: &CombinedStreet,
     conn: &mut PgConnection,
 ) -> Result<(i32, &'static str)> {
+    let names = [Some(&street.normalized), street.corrected.as_ref()];
+    ensure!(
+        street.is_ignored
+            || street.is_errored
+            || !names
+                .into_iter()
+                .flatten()
+                .any(|name| has_several_discriminators(name)),
+        "A street name has one discriminator at most: {}",
+        street.corrected.as_ref().unwrap_or(&street.normalized)
+    );
     let table = get_full_combined_streets_table();
 
     // Check if street already exists for this municipality and normalized name
@@ -334,6 +353,20 @@ pub async fn delete_automatic_combined(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_has_several_discriminators() {
+        let cases = [
+            ("Boulevard Dagenais Ouest", false),
+            ("Boulevard Dagenais Ouest (Vimont)", false),
+            ("Boulevard Dagenais (Fabreville) Ouest", false),
+            ("Boulevard Dagenais Ouest (Vimont) (Fabreville)", true),
+            ("Boulevard Dagenais (Fabreville) Ouest (Vimont)", true),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(has_several_discriminators(name), expected, "{name}");
+        }
+    }
 
     #[test]
     fn test_combined_street_columns() {

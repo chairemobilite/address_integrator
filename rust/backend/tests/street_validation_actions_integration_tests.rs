@@ -651,11 +651,16 @@ async fn test_split_a_street_with_a_discriminator() {
         .await
         .unwrap();
 
+    // A discriminator with another one in parentheses is refused: nothing is saved
+    let doubled = [("Sud (Est)".to_string(), vec!["103".to_string()], None)];
+    let refused = data.split(&normalized(rqrr_name, code), &doubled).await;
+
     let combined = combined_streets(code).await;
     let split_streets = get_split_streets(code).await.unwrap();
     delete_municipality(&pool, code).await;
     pool.close().await;
 
+    assert!(refused.is_err());
     // Each section has its discriminator instead of the RQRR one
     let mut names: Vec<_> = combined
         .values()
