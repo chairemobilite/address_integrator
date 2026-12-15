@@ -42,7 +42,7 @@ describe('osmHighlightedStreets', () => {
         });
     });
 
-    test('only the differing streets with the name of the selected one are red, not the selected one', () => {
+    test('only the differing streets with the name of the selected one are highlighted with it, in red', () => {
         const highlighted = osmHighlightedStreets(
             [
                 selected,
@@ -55,7 +55,6 @@ describe('osmHighlightedStreets', () => {
             [1, 3, 4]
         );
         expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
-            [2, OSM_HIGHLIGHT_COLORS.sameName],
             [3, DIFFERING_HIGHLIGHT_COLOR],
             [1, OSM_HIGHLIGHT_COLORS.selected],
         ]);

@@ -95,7 +95,8 @@ const inTrafficDirection = (segment: Feature): Feature =>
  * @param selectedId Id of the selected feature
  * @param groupIds Ids of the features grouped with the selected one, highlighted like it
  * @param differingIds Ids of the features differing from the other source: those related to the selected one
- * have `DIFFERING_HIGHLIGHT_COLOR`
+ * have `DIFFERING_HIGHLIGHT_COLOR`, and are then the only related features highlighted, so that the features to
+ * correct are not searched among the others
  * @param relatedColor Highlight color of a feature compared to the selected one, undefined when not related
  * @param selectedColor Highlight color of the selected feature
  * @param isOneWay Whether the feature is one-way, so drawn with arrows
@@ -129,10 +130,13 @@ export const highlightRelated = (
             return [];
         }
         const isDiffering = typeof feature.id === 'number' && differing.has(feature.id);
-        return [toHighlight(feature, isDiffering ? DIFFERING_HIGHLIGHT_COLOR : color)];
+        return [{ feature, color, isDiffering }];
     });
+    const differingRelated = related.filter(({ isDiffering }) => isDiffering);
     return [
-        ...related,
+        ...(differingRelated.length > 0
+            ? differingRelated.map(({ feature }) => toHighlight(feature, DIFFERING_HIGHLIGHT_COLOR))
+            : related.map(({ feature, color }) => toHighlight(feature, color))),
         ...features.filter(isSelected).map((feature) => toHighlight(feature, selectedColor)),
     ];
 };

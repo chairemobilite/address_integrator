@@ -58,7 +58,7 @@ describe('highlightedSegments', () => {
         });
     });
 
-    test('only the differing segments related to the selected one are red, not the selected one', () => {
+    test('only the differing segments related to the selected one are highlighted with it, in red', () => {
         const highlighted = highlightedSegments(
             [
                 selected,
@@ -71,8 +71,24 @@ describe('highlightedSegments', () => {
             [1, 3, 4]
         );
         expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
-            [2, RQRR_HIGHLIGHT_COLORS.sameName],
             [3, DIFFERING_HIGHLIGHT_COLOR],
+            [1, RQRR_HIGHLIGHT_COLORS.selected],
+        ]);
+    });
+
+    test('all the segments related to the selected one are highlighted when none of them differs', () => {
+        const highlighted = highlightedSegments(
+            [
+                selected,
+                segment(2, 'Rue Saint-Louis', 'Lachine'),
+                segment(4, 'Rue Saint-Paul', null),
+            ],
+            1,
+            [],
+            [1, 4]
+        );
+        expect(highlighted.map((s) => [s.id, s.properties?.color])).toEqual([
+            [2, RQRR_HIGHLIGHT_COLORS.sameName],
             [1, RQRR_HIGHLIGHT_COLORS.selected],
         ]);
     });
