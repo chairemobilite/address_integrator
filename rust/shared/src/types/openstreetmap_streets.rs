@@ -70,6 +70,11 @@ pub struct DbOpenStreetMapStreetRecord {
     /// Route number, e.g. `344` for `Route 344`
     #[serde(rename = "ref")]
     pub r#ref: Option<String>,
+    /// `official_name` of each side of the way, when its sides have another discriminator
+    #[serde(rename = "official_name:left")]
+    pub official_name_left: Option<String>,
+    #[serde(rename = "official_name:right")]
+    pub official_name_right: Option<String>,
 }
 
 /// Street data from OpenStreetMap with database ID and localized tags
@@ -142,6 +147,8 @@ mod tests {
             bridge_name: None,
             tunnel_name: None,
             r#ref: None,
+            official_name_left: None,
+            official_name_right: None,
         };
 
         assert_eq!(db_record.osm_id, "way/12345");

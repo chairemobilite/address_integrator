@@ -401,6 +401,8 @@ const STREET_COLUMNS: &[(&str, Change)] = &[
     ("bridge_name", Distinct),
     ("tunnel_name", Distinct),
     ("ref", Distinct),
+    ("official_name_left", Distinct),
+    ("official_name_right", Distinct),
     ("geog", Distinct),
     ("oneway", Distinct),
 ];
@@ -474,6 +476,8 @@ async fn insert_streets_batch(
             .push_bind(&record.bridge_name)
             .push_bind(&record.tunnel_name)
             .push_bind(&record.r#ref)
+            .push_bind(&record.official_name_left)
+            .push_bind(&record.official_name_right)
             .push("ST_GeomFromText(")
             .push_bind_unseparated(&street.wkt)
             .push_unseparated(", 4326)")
@@ -518,6 +522,8 @@ fn create_street_record(
         bridge_name: tag("bridge:name"),
         tunnel_name: tag("tunnel:name"),
         r#ref: tag("ref"),
+        official_name_left: tag("official_name:left"),
+        official_name_right: tag("official_name:right"),
     }
 }
 
@@ -603,6 +609,7 @@ mod tests {
             "ref_name": "Boulevard des Laurentides (Chomedey)",
             "proposed_name": "Rue B",
             "bridge:name": "Pont Pie-IX",
+            "official_name:left": "Boulevard des Laurentides (Chomedey)",
         });
         let record = create_street_record("way/1", "way", 1, tags.as_object().unwrap(), None);
         for (field, actual, expected) in [
@@ -615,6 +622,12 @@ mod tests {
             ("proposed_name", &record.proposed_name, Some("Rue B")),
             ("bridge_name", &record.bridge_name, Some("Pont Pie-IX")),
             ("tunnel_name", &record.tunnel_name, None),
+            (
+                "official_name_left",
+                &record.official_name_left,
+                Some("Boulevard des Laurentides (Chomedey)"),
+            ),
+            ("official_name_right", &record.official_name_right, None),
         ] {
             assert_eq!(actual.as_deref(), expected, "{field}");
         }
