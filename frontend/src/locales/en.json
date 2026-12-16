@@ -248,7 +248,7 @@
             "postpone": "Postpone"
         },
         "browseSeveralParts": "Browse the streets in several parts ({{count}})",
-        "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do",
+        "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do, besides replacing the name by the one of a proposed street",
         "qoOnly": "Only in OQ: ignored automatically, without being saved",
         "rqrrNotFound": "RQRR street not found: {{name}}"
     },

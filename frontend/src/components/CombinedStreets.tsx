@@ -818,16 +818,12 @@ const CombinedStreets = ({
                                   : missingSourcesReason(queued),
                             queuedActions(queued)
                         )}
-                        {!isReported(queued) && (
-                            <StreetCandidates
-                                municipalityCode={municipalityCode}
-                                normalized={queued.normalized}
-                                onLink={(kind, candidate) =>
-                                    linkToCandidate(queued, kind, candidate)
-                                }
-                                onError={onError}
-                            />
-                        )}
+                        <StreetCandidates
+                            municipalityCode={municipalityCode}
+                            normalized={queued.normalized}
+                            onLink={(kind, candidate) => linkToCandidate(queued, kind, candidate)}
+                            onError={onError}
+                        />
                     </>,
                     detailsElement
                 )}

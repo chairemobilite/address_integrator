@@ -316,6 +316,52 @@ describe('CombinedStreets after an OSM download', () => {
         );
     });
 
+    test('replaces the name of a reported street by a proposed street', async () => {
+        const reported = {
+            name: 'MacKenzie Court',
+            rqrr_name: 'MacKenzie Court',
+            normalized: 'mackenzie court',
+            sources: ['RQRR', 'RQA'],
+        };
+        const candidate = {
+            name: 'Court Mackenzie',
+            normalized: 'court mackenzie',
+            sources: ['PR', 'OSM'],
+            core_similarity: 100,
+            global_similarity: 60,
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, queue: [reported], saved_perfect_matches: 0 };
+            }
+            if (event === 'streetValidation.street') {
+                return { candidates: [candidate] };
+            }
+            if (event === 'streetValidation.action') {
+                return SUMMARY;
+            }
+            return event === 'rqrr.reportedNames' ? [reported.rqrr_name] : [];
+        });
+        const detailsElement = document.body.appendChild(document.createElement('div'));
+        const selected = { key: reported.normalized, detailsElement };
+        render(renderPanel(undefined, vi.fn(), TWO_DIFFERING, selected));
+
+        const details = within(detailsElement);
+        expect(await details.findByText(/^Tronçons signalés au MTMD/)).toBeDefined();
+        fireEvent.click(await details.findByRole('button', { name: 'Remplacer par' }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: reported.normalized,
+                action: 'replace',
+                target: candidate.normalized,
+                similarity: [candidate.core_similarity, candidate.global_similarity],
+                viaSearch: false,
+            })
+        );
+    });
+
     test.each([
         { description: 'ignores', button: 'Ignorer', action: 'ignoreMunicipality' },
         { description: 'postpones', button: 'Reporter', action: 'future' },

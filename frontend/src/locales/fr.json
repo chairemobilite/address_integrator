@@ -248,7 +248,7 @@
             "postpone": "Reporter"
         },
         "browseSeveralParts": "Parcourir les rues en plusieurs parties ({{count}})",
-        "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire",
+        "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire, sauf remplacer le nom par celui d’une rue proposée",
         "qoOnly": "Seulement dans OQ: ignorée automatiquement, sans être enregistrée",
         "rqrrNotFound": "Rue RQRR introuvable: {{name}}"
     },
