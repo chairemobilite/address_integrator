@@ -986,3 +986,38 @@ test_cases:
     discriminator_normalized: null
     number: null
     number_suffix: null
+
+  # `Court` before the specific, as on the street signs of Laval, and after it, as in the RQRR
+  - original: "Court Mackenzie"
+    municipality_code: 65005
+    corrected: "Court Mackenzie"
+    normalized: "court mackenzie"
+    generic: "Court"
+    generic_normalized: "court"
+    specific: "Mackenzie"
+    specific_normalized: "mackenzie"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null
+
+  - original: "MacKenzie Court"
+    municipality_code: 65005
+    corrected: "MacKenzie Court"
+    normalized: "mackenzie court"
+    generic: "Court"
+    generic_normalized: "court"
+    specific: "MacKenzie"
+    specific_normalized: "mackenzie"
+    determinant: null
+    determinant_normalized: null
+    orientation: null
+    orientation_normalized: null
+    discriminator: null
+    discriminator_normalized: null
+    number: null
+    number_suffix: null

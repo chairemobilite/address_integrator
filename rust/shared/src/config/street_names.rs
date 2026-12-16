@@ -140,6 +140,9 @@ pub static STREET_GENERICS_BY_LANGUAGE: Lazy<HashMap<&str, Vec<&str>>> = Lazy::n
                 "Carré",
                 "Cercle",
                 "Chemin",
+                // English generic used as a French one, before the specific, on the street signs of some
+                // municipalities, e.g. `Court Mackenzie` in Laval for the RQRR `MacKenzie Court`
+                "Court",
                 "Cours",
                 "Croissant",
                 "Côte",
@@ -204,6 +207,8 @@ pub static STREET_GENERICS_PREFIXES_BY_NORMALIZED: Lazy<HashMap<&str, &str>> = L
         ("carre", "Carré"),
         ("cercle", "Cercle"),
         ("chemin", "Chemin"),
+        // French use of the English generic, see `STREET_GENERICS_BY_LANGUAGE`
+        ("court", "Court"),
         ("cours", "Cours"),
         ("croissant", "Croissant"),
         ("cote", "Côte"),
