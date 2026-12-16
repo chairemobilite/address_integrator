@@ -26,6 +26,8 @@ pub struct LinkedStreet {
     /// Names of the linked street and of its target (or its correction), from the `action_details`
     pub name: String,
     pub target: String,
+    /// Combined street of the target (or of the correction)
+    pub combined_street_id: Option<i32>,
 }
 
 /// Names of the street and of its target in the `action_details` of a link, e.g.
@@ -39,7 +41,7 @@ fn linked_names(details: &str) -> Option<(String, String)> {
 /// Streets of the municipality linked to another name by the user, sorted by name
 pub async fn get_linked_streets(municipality_code: i32) -> Result<Vec<LinkedStreet>> {
     let rows = sqlx::query(&format!(
-        "SELECT old_normalized, action, action_details FROM {} \
+        "SELECT old_normalized, action, action_details, combined_street_id FROM {} \
          WHERE municipality_code = $1 AND action = ANY($2) AND action_details LIKE 'User %'",
         get_full_combined_street_validations_table()
     ))
@@ -56,6 +58,7 @@ pub async fn get_linked_streets(municipality_code: i32) -> Result<Vec<LinkedStre
                 action: row.get("action"),
                 name,
                 target,
+                combined_street_id: row.get("combined_street_id"),
             })
         })
         .collect();

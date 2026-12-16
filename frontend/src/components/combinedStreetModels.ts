@@ -143,4 +143,6 @@ export type LinkedStreet = {
     /** Names of the street and of its target (or its correction) */
     name: string;
     target: string;
+    /** Combined street of the target (or of the correction) */
+    combined_street_id: number | null;
 };

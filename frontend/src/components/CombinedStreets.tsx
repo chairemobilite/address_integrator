@@ -624,6 +624,14 @@ const CombinedStreets = ({
                 action.when?.(listedSummary(street)) !== false &&
                 (action.onClick === confirm || !isReported(street))
         );
+    // Street replaced, added as alternate name or corrected, with its target as note
+    const listedLinked = (street: LinkedStreet): ListedStreet => ({
+        key: street.normalized,
+        name: street.name,
+        sources: [],
+        rqrrName: null,
+        note: `${t(`combinedStreets.linkLabels.${street.action}`)} ${street.target}`,
+    });
     const byKey = (street: StreetSummary) => street.normalized === checkingKey;
     const toCheck = summary?.to_check.find(byKey);
     const queued = summary?.queue.find(byKey);
@@ -894,6 +902,20 @@ const CombinedStreets = ({
                                     {action.label}
                                 </WaButton>
                             ))}
+                        {linkedStreets
+                            .filter((linked) => linked.combined_street_id === manual.id)
+                            .map((linked) => (
+                                <p key={linked.normalized}>
+                                    {`${linked.name}: ${t(`combinedStreets.linkLabels.${linked.action}`)} ${linked.target} `}
+                                    <WaButton
+                                        size="s"
+                                        appearance="outlined"
+                                        onClick={() => unlink(listedLinked(linked))}
+                                    >
+                                        {t('common.cancel')}
+                                    </WaButton>
+                                </p>
+                            ))}
                         <StreetLanguageSelect
                             id={manual.id}
                             language={manual.language}
@@ -1020,13 +1042,7 @@ const CombinedStreets = ({
             />
             <StreetList
                 title={t('combinedStreets.lists.linked')}
-                streets={linkedStreets.map((street) => ({
-                    key: street.normalized,
-                    name: street.name,
-                    sources: [],
-                    rqrrName: null,
-                    note: `${t(`combinedStreets.linkLabels.${street.action}`)} ${street.target}`,
-                }))}
+                streets={linkedStreets.map(listedLinked)}
                 onSelect={select}
                 actions={summary && [{ label: t('common.cancel'), onClick: unlink }]}
             />

@@ -327,6 +327,7 @@ mod tests {
             action: "replace".to_string(),
             name: "Rue D".to_string(),
             target: "Rue B".to_string(),
+            combined_street_id: None,
         }];
         let reported_rqrr = ["Rue E".to_string()];
         let qo_reports = [QoReport {

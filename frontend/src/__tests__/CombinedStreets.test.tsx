@@ -480,6 +480,59 @@ describe('CombinedStreets after an OSM download', () => {
         detailsElement.remove();
     });
 
+    test('undoes in the left panel a replacement by the street selected on the map', async () => {
+        const target = {
+            id: 2,
+            normalized: 'court mackenzie',
+            corrected: null,
+            rqrr_name: 'Court Mackenzie',
+            is_in_rqrr: true,
+            is_ignored: false,
+            confirmed: true,
+            split_from: null,
+            manual_actions: [],
+            is_confirmed_by_user: false,
+            language: 'fr',
+        };
+        const replaced = {
+            normalized: 'mackenzie court',
+            action: 'replace',
+            name: 'MacKenzie Court',
+            target: 'Court Mackenzie',
+            combined_street_id: target.id,
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, saved_perfect_matches: 0 };
+            }
+            if (event === 'combinedStreets.list') {
+                return [target];
+            }
+            if (event === 'combinedStreets.linked') {
+                return [replaced];
+            }
+            return event === 'streetValidation.action' ? SUMMARY : [];
+        });
+        const detailsElement = document.body.appendChild(document.createElement('div'));
+        const selected = { key: target.normalized, detailsElement };
+        render(renderPanel(undefined, vi.fn(), TWO_DIFFERING, selected));
+
+        const details = within(detailsElement);
+        expect(
+            await details.findByText('MacKenzie Court: Remplacée par Court Mackenzie')
+        ).toBeDefined();
+        fireEvent.click(details.getByRole('button', { name: 'Annuler' }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: replaced.normalized,
+                action: 'unlink',
+            })
+        );
+        detailsElement.remove();
+    });
+
     test('does not confirm a street whose name has invalid parentheses', async () => {
         const invalid = {
             name: 'Canton des Essais (Non-divisée)',
