@@ -81,6 +81,15 @@ pub(crate) fn removed_ids_sql() -> String {
     )
 }
 
+/// Subquery of the ids of the RQRR road segments postponed, to check again later (see
+/// `recently_reported_ids_sql`), e.g. those of a proposed street not built yet
+pub(crate) fn postponed_ids_sql() -> String {
+    format!(
+        "{} AND r.kind = 'postponed'",
+        recently_reported_ids_sql(StreetSource::Rqrr)
+    )
+}
+
 /// Report of the RQRR road segment or OSM street, `None` when not reported or when its geometry changed
 pub async fn get_report(source: StreetSource, id: i32) -> Result<Option<Report>> {
     let (name, table, stable_id) = source_table(source);
@@ -192,6 +201,22 @@ pub async fn get_reported_rqrr_names(municipality_code: i32) -> Result<Vec<Strin
         side_names_sql("gauche"),
         side_names_sql("droite"),
         reported = recently_reported_ids_sql(StreetSource::Rqrr)
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows.iter().map(|row| row.get(0)).collect())
+}
+
+/// Names (see `compared_name_sql`) of the RQRR streets of the municipality whose road segments are all
+/// postponed (see `postponed_ids_sql`), e.g. a proposed street not built yet: the street is not combined, and
+/// is to validate once the time of its report is over
+pub async fn get_postponed_rqrr_names(municipality_code: i32) -> Result<Vec<String>> {
+    let rows = sqlx::query(&format!(
+        "SELECT name FROM ({} UNION ALL {}) AS sides GROUP BY name HAVING bool_and(id IN ({})) ORDER BY name",
+        side_names_sql("gauche"),
+        side_names_sql("droite"),
+        postponed_ids_sql()
     ))
     .bind(municipality_code)
     .fetch_all(&get_shared_pool().await)

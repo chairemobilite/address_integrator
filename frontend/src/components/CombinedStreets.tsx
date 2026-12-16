@@ -193,6 +193,13 @@ const CombinedStreets = ({
             .then(setReportedRqrrNames)
             .catch((e: Error) => onError(e.message));
     }, [municipalityCode, ignoredVersion]);
+    // RQRR names whose segments are all postponed, e.g. a proposed street: not combined, listed apart
+    const [postponedRqrrNames, setPostponedRqrrNames] = React.useState<string[]>([]);
+    React.useEffect(() => {
+        request<string[]>('rqrr.postponedNames', municipalityCode)
+            .then(setPostponedRqrrNames)
+            .catch((e: Error) => onError(e.message));
+    }, [municipalityCode, ignoredVersion]);
     // Keys of the streets with a report to send to the ministry: a reported RQRR segment, or an OSM street
     // missing from the RQRR
     const [reportedKeys, setReportedKeys] = React.useState<string[]>([]);
@@ -237,6 +244,9 @@ const CombinedStreets = ({
         street.rqrr_name
             ? reportedRqrrNames.includes(street.rqrr_name)
             : reportedMissingOsmKeys.includes(street.normalized);
+    // Street whose RQRR segments are all postponed: to check again later, without combining it
+    const isPostponed = (street: StreetSummary) =>
+        !!street.rqrr_name && postponedRqrrNames.includes(street.rqrr_name);
     // Summary of the last validation, to show the lists without running the validation again
     React.useEffect(() => {
         setSummary(undefined);
@@ -642,7 +652,7 @@ const CombinedStreets = ({
     ];
     // Streets missing from a required source, to confirm
     const missingFromSources = (summary?.queue ?? [])
-        .filter((street) => !isReported(street) && !isQoOnly(street))
+        .filter((street) => !isReported(street) && !isPostponed(street) && !isQoOnly(street))
         .map((street) => ({
             ...listedSummary(street),
             note: street.has_invalid_parentheses
@@ -813,9 +823,11 @@ const CombinedStreets = ({
                             queued,
                             isReported(queued)
                                 ? t('combinedStreets.reportedNothingElse')
-                                : queued.has_invalid_parentheses
-                                  ? t('toCheckReason.invalidParentheses')
-                                  : missingSourcesReason(queued),
+                                : isPostponed(queued)
+                                  ? t('combinedStreets.postponedNothingElse')
+                                  : queued.has_invalid_parentheses
+                                    ? t('toCheckReason.invalidParentheses')
+                                    : missingSourcesReason(queued),
                             queuedActions(queued)
                         )}
                         <StreetCandidates
@@ -945,6 +957,14 @@ const CombinedStreets = ({
                         },
                     ]
                 }
+            />
+            <StreetList
+                addressCounts={addressCounts}
+                onShow={loadAddressCounts}
+                onCountAll={loadAllAddressCounts}
+                title={t('combinedStreets.lists.postponed')}
+                streets={(summary?.queue ?? []).filter(isPostponed).map(listedSummary)}
+                onSelect={selectQueued}
             />
             <StreetList
                 addressCounts={addressCounts}

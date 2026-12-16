@@ -22,7 +22,8 @@ use crate::db::rqrr::osm_mismatch_reason::StreetSource;
 use crate::db::rqrr::osm_mismatches::MismatchedStreet;
 use crate::db::rqrr::queries::{is_excluded_sql, is_place_name, is_virtual_sql};
 use crate::db::rqrr::reported_differences::{
-    get_reported_missing_osm_keys, other_street_ids_sql, removed_ids_sql, reported_ids_sql,
+    get_reported_missing_osm_keys, other_street_ids_sql, postponed_ids_sql, removed_ids_sql,
+    reported_ids_sql,
 };
 use crate::db::rqrr::split_streets::get_split_street_keys;
 
@@ -386,7 +387,7 @@ fn get_keys_waiting_for_differences<'a>(
 /// virtual sides naming a place (see `is_place_name`) and the segments reported as no longer existing or as
 /// having the name of another street (see `reported_differences`), and OSM streets of the municipality whose street
 /// is not combined or is combined with an error (see `CombinationError`), and those whose street is
-/// combined without error. The segments reported as having the name of another street are apart, when their
+/// combined without error. A postponed segment whose street is not combined is in neither list. The segments reported as having the name of another street are apart, when their
 /// RQRR name is not combined. None until the street names of the municipality are validated. Those of a street
 /// waiting for its RQRR / OSM differences are in neither list: the ones that differ are to correct (see
 /// `get_osm_mismatches`), not the whole street.
@@ -417,9 +418,10 @@ pub async fn get_street_combinations(
         format!(
             "SELECT id, identifiant_unique_reseau_routier::text AS segment_id, \
              odonyme_recompose_normal_{side} AS name, {} AS is_virtual, id IN ({}) AS has_other_name, \
-             {BOUNDS_SQL} FROM {} WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({})",
+             id IN ({}) AS is_postponed, {BOUNDS_SQL} FROM {} WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({})",
             is_virtual_sql(),
             other_street_ids_sql(),
+            postponed_ids_sql(),
             get_full_road_segments_table(),
             is_excluded_sql(side),
             removed_ids_sql()
@@ -475,6 +477,10 @@ pub async fn get_street_combinations(
                     bounds: bounds(&row),
                 });
             }
+            continue;
+        }
+        // A postponed road segment of a street not combined is to check again later, e.g. a proposed street
+        if row.get("is_postponed") && error == Some(CombinationError::NotCombined) {
             continue;
         }
         if let Some(error) = error {

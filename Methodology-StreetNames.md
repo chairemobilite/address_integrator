@@ -209,7 +209,8 @@ ignores its difference, reports it, or both (e.g. a geometry difference accepted
 to correct), and also records an OSM street to correct in OSM (`osm_fix`, not
 exported), to share the OSM edits between people or over time. It also postpones a difference
 (`postponed`, not exported), e.g. a street proposed or under construction that only one source has: the
-difference comes back after a year, or when the geometry changes. An OSM street whose name differs can
+difference comes back after a year, or when the geometry changes. A RQRR street whose segments are all
+postponed is not combined: it is listed apart (« Postponed ») until then, and is not a street to correct. An OSM street whose name differs can
 also be kept as is (e.g. a usual name), without reporting it as missing from the RQRR. A missing
 discriminator cannot be ignored: an OSM street near a RQRR segment of the same name with a
 discriminator differs until its `official_name` is added, even when its difference was ignored.

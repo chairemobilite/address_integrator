@@ -217,7 +217,9 @@ ignore sa différence, la signale, ou les deux (ex. une différence de géométr
 discriminant à corriger), et enregistre aussi une voie OSM à corriger dans OSM (`osm_fix`, non
 exportée), pour répartir les corrections OSM entre plusieurs personnes ou dans le temps. Il reporte aussi
 une différence (`postponed`, non exportée), ex. une rue proposée ou en construction qu'une seule source a:
-la différence revient après un an, ou quand la géométrie change. Une voie OSM
+la différence revient après un an, ou quand la géométrie change. Une rue du RQRR dont tous les segments
+sont reportés n'est pas combinée: elle est listée à part (« Reportées ») d'ici là, et n'est pas une rue à
+corriger. Une voie OSM
 dont le nom diffère peut aussi être conservée telle quelle (ex. un nom usuel), sans la signaler comme
 manquante dans le RQRR. Un discriminant manquant ne peut pas être ignoré: une voie OSM proche d'un
 segment RQRR du même nom avec discriminant diffère jusqu'à l'ajout de son `official_name`, même si sa

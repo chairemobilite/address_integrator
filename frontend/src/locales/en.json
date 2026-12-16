@@ -239,6 +239,7 @@
             "differences": "RQRR / OSM differences (geometry or discriminator)",
             "missing": "Missing in a required source",
             "reported": "Reported to the MTMD",
+            "postponed": "Postponed",
             "ignored": "Ignored streets",
             "linked": "Replaced or corrected streets"
         },
@@ -250,6 +251,7 @@
         },
         "browseSeveralParts": "Browse the streets in several parts ({{count}})",
         "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do, besides replacing the name by the one of a proposed street",
+        "postponedNothingElse": "Postponed road segments: street to check again later, without combining it",
         "qoOnly": "Only in OQ: ignored automatically, without being saved",
         "rqrrNotFound": "RQRR street not found: {{name}}"
     },

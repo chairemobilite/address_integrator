@@ -316,6 +316,26 @@ describe('CombinedStreets after an OSM download', () => {
         );
     });
 
+    test('lists apart a street whose RQRR segments are all postponed', async () => {
+        const postponed = {
+            name: 'Place Proposée',
+            rqrr_name: 'Place Proposée',
+            normalized: 'place proposee',
+            sources: ['RQRR', 'QO'],
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, queue: [postponed], saved_perfect_matches: 0 };
+            }
+            return event === 'rqrr.postponedNames' ? [postponed.rqrr_name] : [];
+        });
+        render(renderPanel(undefined));
+
+        // Listed, but not to confirm as the streets missing from a required source
+        expect(await screen.findByText(postponed.name)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Confirmer' })).toBeNull();
+    });
+
     test('replaces the name of a reported street by a proposed street', async () => {
         const reported = {
             name: 'MacKenzie Court',

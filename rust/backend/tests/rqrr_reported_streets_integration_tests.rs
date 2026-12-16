@@ -18,9 +18,9 @@ use backend::db::rqrr::osm_mismatches::{
     get_names_near_decided_street, get_osm_mismatches, is_along_other_street_segments,
 };
 use backend::db::rqrr::reported_differences::{
-    get_intervention_counts, get_report_group_ids, get_reported_missing_osm_keys,
-    get_reported_rqrr_names, get_reported_street_keys, get_reports_geojson, set_report,
-    InterventionCounts, Report,
+    get_intervention_counts, get_postponed_rqrr_names, get_report_group_ids,
+    get_reported_missing_osm_keys, get_reported_rqrr_names, get_reported_street_keys,
+    get_reports_geojson, set_report, InterventionCounts, Report,
 };
 use sqlx::{Pool, Postgres};
 use std::collections::{HashMap, HashSet};
@@ -362,6 +362,7 @@ async fn test_reported_streets_of_a_municipality() {
     let mut entirely_reported = get_reported_rqrr_names(MUNICIPALITY).await.unwrap();
     entirely_reported.sort();
     let entirely_missing = get_reported_missing_osm_keys(MUNICIPALITY).await.unwrap();
+    let entirely_postponed = get_postponed_rqrr_names(MUNICIPALITY).await.unwrap();
     let mismatches = get_osm_mismatches(MUNICIPALITY).await.unwrap();
     let differing_segment_ids = mismatches.rqrr_ids;
     let differing_osm_ids = mismatches.osm_ids;
@@ -439,6 +440,13 @@ async fn test_reported_streets_of_a_municipality() {
         .map(|error| (error.id, error.error))
         .collect();
     assert_eq!(errors, [(other_name_ids[1], CombinationError::NotCombined)]);
+    // The postponed road segment is the only one of its street, which is not combined: no error for it
+    assert_eq!(entirely_postponed, ["Rue Reportée"]);
+    let postponed_id = ids_by_segment_id["test-98780-postponed"];
+    assert!(!combinations
+        .errors
+        .iter()
+        .any(|error| error.id == postponed_id));
     // A postponed road segment or OSM street no longer differs, and is not a report sent to the ministry
     assert!(!differing_segment_ids.contains(&ids_by_segment_id["test-98780-postponed"]));
     assert!(!differing_osm_ids.contains(&ids_by_osm_id[POSTPONED_OSM_STREET]));
