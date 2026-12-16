@@ -440,6 +440,46 @@ describe('CombinedStreets after an OSM download', () => {
         detailsElement.remove();
     });
 
+    test('undoes in the left panel the confirmation of the street selected on the map', async () => {
+        const confirmed = {
+            id: 1,
+            normalized: 'terminus cartier',
+            corrected: null,
+            rqrr_name: 'Terminus Cartier',
+            is_in_rqrr: true,
+            is_ignored: false,
+            confirmed: false,
+            split_from: null,
+            manual_actions: ['Confirmée manuellement'],
+            is_confirmed_by_user: true,
+            language: 'fr',
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, saved_perfect_matches: 0 };
+            }
+            if (event === 'combinedStreets.list') {
+                return [confirmed];
+            }
+            return event === 'streetValidation.action' ? SUMMARY : [];
+        });
+        const detailsElement = document.body.appendChild(document.createElement('div'));
+        const selected = { key: confirmed.normalized, detailsElement };
+        render(renderPanel(undefined, vi.fn(), TWO_DIFFERING, selected));
+
+        const details = within(detailsElement);
+        fireEvent.click(await details.findByRole('button', { name: 'Annuler la confirmation' }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: confirmed.normalized,
+                action: 'unconfirm',
+            })
+        );
+        detailsElement.remove();
+    });
+
     test('does not confirm a street whose name has invalid parentheses', async () => {
         const invalid = {
             name: 'Canton des Essais (Non-divisée)',

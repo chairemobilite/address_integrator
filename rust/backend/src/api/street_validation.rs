@@ -18,7 +18,7 @@ use crate::db::combined::address_counts::{get_address_counts, get_address_counts
 use crate::db::combined::combination_errors::{get_street_combinations, CombinationError};
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
 use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
-use crate::db::combined::manual_actions::get_manual_actions;
+use crate::db::combined::manual_actions::{get_manual_actions, CONFIRMED_DESCRIPTION};
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::{get_section_ids, link_sources};
 use crate::db::combined::split_streets::{delete_split, get_split_section, get_split_streets};
@@ -27,6 +27,7 @@ use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
 };
+use crate::db::combined::validations_queries::delete_confirmation;
 use crate::db::property_registry::nearby_streets::forget_nearby_streets;
 use crate::db::quebec_toponyms::queries::get_former_municipalities;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
@@ -129,6 +130,8 @@ pub enum StreetAction {
     Unsplit,
     /// Undo the replacement, alternate name or correction of the street, which is to check again
     Unlink,
+    /// Undo the confirmation of the street, which is to confirm or correct again
+    Unconfirm,
     /// Validate later or keep the current status: hidden until the session ends, nothing saved
     Postpone,
 }
@@ -173,6 +176,8 @@ pub struct ListedCombinedStreet {
     confirmed: bool,
     /// Actions of the user on the street, see `get_manual_actions`
     manual_actions: Vec<String>,
+    /// Confirmed by the user: the confirmation can be undone
+    is_confirmed_by_user: bool,
 }
 
 /// Language set by hand on a combined street, see `set_street_language`
@@ -524,14 +529,20 @@ async fn combined_streets(code: i32) -> Result<Vec<ListedCombinedStreet>> {
     Ok(streets
         .into_iter()
         .filter(|street| !street.is_errored)
-        .map(|street| ListedCombinedStreet {
-            confirmed: street.id.is_some_and(|id| complete_ids.contains(&id)),
-            split_from: street.id.and_then(|id| split_streets.get(&id).cloned()),
-            manual_actions: street
+        .map(|street| {
+            let manual_actions = street
                 .id
                 .and_then(|id| manual_actions.remove(&id))
-                .unwrap_or_default(),
-            street,
+                .unwrap_or_default();
+            ListedCombinedStreet {
+                confirmed: street.id.is_some_and(|id| complete_ids.contains(&id)),
+                split_from: street.id.and_then(|id| split_streets.get(&id).cloned()),
+                is_confirmed_by_user: manual_actions
+                    .iter()
+                    .any(|action| action == CONFIRMED_DESCRIPTION),
+                manual_actions,
+                street,
+            }
         })
         .collect())
 }
@@ -581,11 +592,14 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         });
     let name = session.street(normalized)?.street.name;
     let data = session.data();
-    // An unsplit or unlinked street is to check again, as a street with road segments attached to another one,
-    // for its other road segments: it stays in the lists
+    // An unsplit, unlinked or unconfirmed street is to check again, as a street with road segments attached to
+    // another one, for its other road segments: it stays in the lists
     let undone = matches!(
         request.action,
-        StreetAction::Unsplit | StreetAction::Unlink | StreetAction::Attach { .. }
+        StreetAction::Unsplit
+            | StreetAction::Unlink
+            | StreetAction::Unconfirm
+            | StreetAction::Attach { .. }
     );
 
     match request.action {
@@ -679,6 +693,9 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         }
         StreetAction::Unlink => {
             delete_link(code, normalized).await?;
+        }
+        StreetAction::Unconfirm => {
+            delete_confirmation(code, normalized).await?;
         }
         StreetAction::Postpone => {}
     }

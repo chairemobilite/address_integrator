@@ -115,8 +115,9 @@ L'utilisateur peut choisir parmi les actions suivantes pour résoudre les diverg
   section laissée sans segment est supprimée
 - **Reporter**: laisser une rue en plusieurs parties à vérifier plus tard
 
-Un remplacement, un nom alternatif, une scission et un rattachement peuvent être annulés: la rue est alors
-à vérifier de nouveau.
+Une confirmation, un remplacement, un nom alternatif, une scission et un rattachement peuvent être annulés:
+la rue est alors à vérifier de nouveau. Annuler une confirmation supprime la rue combinée, avec ses adresses
+combinées, sauf si une autre rue est remplacée par elle.
 
 ### Enregistrements des rues combinées
 

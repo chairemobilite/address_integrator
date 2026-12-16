@@ -490,6 +490,16 @@ const CombinedStreets = ({
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
 
+    // The confirmation of the street is undone, the street is to confirm or correct again
+    const unconfirm = (street: ListedStreet) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
+            normalized: street.key,
+            action: 'unconfirm',
+        })
+            .then(updateSummary)
+            .catch((e: Error) => onError(e.message));
+
     // The sections of the split street are deleted, the street is to check (and split) again
     const unsplit = (street: ListedStreet) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
@@ -650,6 +660,19 @@ const CombinedStreets = ({
             when: (street: ListedStreet) => !!street.splitFrom,
         },
     ];
+    // Undo actions of a combined street, in its list and in the left panel
+    const combinedActions = summary && [
+        ...(undoSplitActions ?? []),
+        {
+            label: t('combinedStreets.actions.unconfirm'),
+            onClick: unconfirm,
+            when: (street: ListedStreet) =>
+                streets.some(
+                    (combined) =>
+                        combined.normalized === street.key && combined.is_confirmed_by_user
+                ),
+        },
+    ];
     // Streets missing from a required source, to confirm
     const missingFromSources = (summary?.queue ?? [])
         .filter((street) => !isReported(street) && !isPostponed(street) && !isQoOnly(street))
@@ -758,7 +781,7 @@ const CombinedStreets = ({
                     .map(listedCombined)}
                 onSelect={select}
                 onManualClick={(street) => setCheckingKey(street.key)}
-                actions={undoSplitActions}
+                actions={combinedActions}
             />
             <h3 className="street-group">{t('combinedStreets.groups.toCorrect')}</h3>
             {summary && (
@@ -859,6 +882,18 @@ const CombinedStreets = ({
                                 <li key={action}>{action}</li>
                             ))}
                         </ul>
+                        {(combinedActions ?? [])
+                            .filter((action) => action.when(listedCombined(manual)))
+                            .map((action) => (
+                                <WaButton
+                                    key={action.label}
+                                    size="s"
+                                    variant="brand"
+                                    onClick={() => action.onClick(listedCombined(manual))}
+                                >
+                                    {action.label}
+                                </WaButton>
+                            ))}
                         <StreetLanguageSelect
                             id={manual.id}
                             language={manual.language}

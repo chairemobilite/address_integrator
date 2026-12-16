@@ -245,6 +245,7 @@
         },
         "actions": {
             "confirm": "Confirm",
+            "unconfirm": "Undo the confirmation",
             "undo": "Undo",
             "ignore": "Ignore",
             "postpone": "Postpone"

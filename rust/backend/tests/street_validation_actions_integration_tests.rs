@@ -33,7 +33,9 @@ use backend::db::combined::connection::{
 use backend::db::combined::split_streets::{get_split_section, get_split_streets};
 use backend::db::combined::street_status_queries::remove_ignore_status;
 use backend::db::combined::streets_crud::get_combined_streets_by_municipality;
-use backend::db::combined::validations_queries::get_validations_by_old_normalized_by_municipality;
+use backend::db::combined::validations_queries::{
+    delete_confirmation, get_validations_by_old_normalized_by_municipality,
+};
 use backend::utils::street_names::parse_street;
 use shared::types::combined_street_validations::CombinedStreetValidation;
 use shared::types::CombinedStreet;
@@ -292,6 +294,78 @@ async fn test_replace_creates_and_keeps_the_target() {
     );
     // The replacement is related to the sources of the wrong name, not of the target
     assert!(replace[0].related_to_osm && !replace[0].related_to_pr);
+}
+
+#[tokio::test]
+async fn test_delete_confirmation() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+
+    // (municipality code, whether another street is replaced by the confirmed one)
+    let cases = [(98724, false), (98725, true)];
+    for (code, is_replacement_target) in cases {
+        reset_municipality(&pool, code).await;
+        let pins = normalized("Rue des Pins", code);
+        let wrong = normalized("Rue des Pin", code);
+        let parsed = parsed_streets(
+            code,
+            &[
+                ("Property Registry", "Rue des Pins"),
+                ("OpenStreetMap", "Rue des Pin"),
+            ],
+        );
+        let streets = AllStreetsByDataSource::default();
+        let empty_group = CombinedStreetGroup::new(code);
+        let data = ValidationData {
+            municipality_code: code,
+            existing_data: &empty_group,
+            all_streets_by_data_source: &streets,
+            all_parsed_streets_by_data_source: &parsed,
+        };
+        data.keep(&pins).await.unwrap();
+        if is_replacement_target {
+            let reloaded = group(code).await;
+            let data = ValidationData {
+                existing_data: &reloaded,
+                ..data
+            };
+            data.link(&wrong, &pins, LinkKind::Replace, None, false)
+                .await
+                .unwrap();
+        }
+
+        let deleted = delete_confirmation(code, &pins).await.unwrap();
+        let deleted_again = delete_confirmation(code, &pins).await.unwrap();
+
+        let combined = combined_streets(code).await;
+        let validations = validations(code).await;
+        delete_municipality(&pool, code).await;
+
+        let description = format!("replacement target: {is_replacement_target}");
+        assert_eq!((deleted, deleted_again), (1, 0), "{description}");
+        // The street confirmed is deleted, unless another street is replaced by it
+        let expected_streets: Vec<&String> = if is_replacement_target {
+            vec![&pins]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            combined.keys().collect::<Vec<_>>(),
+            expected_streets,
+            "{description}"
+        );
+        let expected_validations: Vec<&String> = if is_replacement_target {
+            vec![&wrong]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            validations.keys().collect::<Vec<_>>(),
+            expected_validations,
+            "{description}"
+        );
+    }
+    pool.close().await;
 }
 
 #[tokio::test]

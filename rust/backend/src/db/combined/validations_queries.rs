@@ -1,12 +1,15 @@
 //! Queries on the combined street validations table (`CombinedStreetValidation`)
 
 use anyhow::Result;
-use shared::types::combined_street_validations::CombinedStreetValidation;
+use shared::types::combined_street_validations::{
+    CombinedStreetValidation, CombinedStreetValidationType,
+};
 use shared::types::CombinedStreetValidationSimplified;
 use sqlx::postgres::PgConnection;
 use sqlx::Row;
 use std::collections::HashMap;
 
+use crate::cli::street_validation::service::KEEP_DETAILS;
 use crate::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
@@ -308,4 +311,37 @@ pub async fn delete_validations_by_old_normalized(
         .await?;
 
     Ok(result.rows_affected())
+}
+
+/// Undo the confirmation of the street `normalized` by the user (see `ValidationData::keep`): delete its
+/// validation, then its combined street when no other validation is left on it, e.g. the one of a street
+/// replaced by it. The addresses combined on a deleted street are deleted with it.
+/// Returns the number of validations deleted
+pub async fn delete_confirmation(municipality_code: i32, normalized: &str) -> Result<u64> {
+    let result = sqlx::query(&format!(
+        r#"
+        WITH confirmations AS (
+            DELETE FROM {validations}
+            WHERE municipality_code = $1 AND old_normalized = $2 AND action = $3 AND action_details = $4
+            RETURNING id, combined_street_id
+        ), streets AS (
+            DELETE FROM {streets} s
+            WHERE s.id IN (SELECT combined_street_id FROM confirmations)
+                AND NOT EXISTS (
+                    SELECT 1 FROM {validations} o
+                    WHERE o.combined_street_id = s.id AND o.id NOT IN (SELECT id FROM confirmations)
+                )
+        )
+        SELECT count(*) AS count FROM confirmations
+        "#,
+        validations = get_full_combined_street_validations_table(),
+        streets = get_full_combined_streets_table()
+    ))
+    .bind(municipality_code)
+    .bind(normalized)
+    .bind(CombinedStreetValidationType::Keep.to_str())
+    .bind(KEEP_DETAILS)
+    .fetch_one(&get_shared_pool().await)
+    .await?;
+    Ok(result.get::<i64, _>("count") as u64)
 }

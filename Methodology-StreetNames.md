@@ -111,8 +111,9 @@ Users can choose from the following actions when resolving street name discrepan
   left without segment is deleted
 - **Postpone**: Leave a street in several parts to check later
 
-A replacement, an alternate name, a split and an attachment can be undone: the street is then to check
-again.
+A confirmation, a replacement, an alternate name, a split and an attachment can be undone: the street is
+then to check again. Undoing a confirmation deletes the combined street, with its combined addresses, unless
+another street is replaced by it.
 
 ### Combined Street Records
 

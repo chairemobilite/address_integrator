@@ -19,6 +19,9 @@ use crate::db::rqrr::reported_differences::get_full_reported_table;
 /// `action_details` of the validations saved without the user (see `ValidationData::perfect_match`)
 const AUTOMATIC_DETAILS_PREFIX: &str = "Perfect match";
 
+/// Description of the confirmation of a street by the user (see `ValidationData::keep`)
+pub const CONFIRMED_DESCRIPTION: &str = "Confirmée manuellement";
+
 /// French description of a validation of the user, from its `action` and `action_details`
 fn describe_validation(action: &str, details: &str) -> String {
     match (action, details.strip_prefix("User split in sections: ")) {
@@ -31,7 +34,7 @@ fn describe_validation(action: &str, details: &str) -> String {
                 )
                 .replace(" and Odonymie Québec", " et à Odonymie Québec")
         ),
-        ("keep", None) => "Confirmée manuellement".to_string(),
+        ("keep", None) => CONFIRMED_DESCRIPTION.to_string(),
         ("future", None) => "Reportée: proposée ou en construction, à revérifier".to_string(),
         _ => format!("{action}: {details}"),
     }

@@ -22,6 +22,9 @@ use crate::utils::street_names::parse_street;
 pub const PERFECT_MATCH_DETAILS: &str =
     "Perfect match in RQRR, Property Registry and OpenStreetMap";
 
+/// Details of the validation of a street confirmed by the user
+pub const KEEP_DETAILS: &str = "User selected to keep this street name";
+
 /// How a street is linked to another (target) street
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -141,12 +144,8 @@ impl ValidationData<'_> {
     /// Keep the street name as is
     /// Returns the combined street id
     pub async fn keep(&self, normalized: &str) -> Result<i32> {
-        self.save_on_own_street(
-            normalized,
-            CombinedStreetValidationType::Keep,
-            "User selected to keep this street name",
-        )
-        .await
+        self.save_on_own_street(normalized, CombinedStreetValidationType::Keep, KEEP_DETAILS)
+            .await
     }
 
     /// Mark the street as proposed or under construction, to recheck in the future

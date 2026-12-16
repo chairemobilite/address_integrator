@@ -54,6 +54,8 @@ export type CombinedStreet = {
     split_from: string | null;
     /** Actions of the user on the street, in French (`get_manual_actions`) */
     manual_actions: string[];
+    /** Confirmed by the user: the confirmation can be undone */
+    is_confirmed_by_user: boolean;
     /** Language of the name, none before the validation sets it */
     language: StreetLanguage | null;
 };
