@@ -155,6 +155,10 @@ pub struct OsmMismatchReason {
     /// none: the official spelling of the name both sources should have. Empty when it has none, and in
     /// `get_street_mismatch_reasons`.
     pub qo_streets: Vec<ParsedStreet>,
+    /// Whether the OSM street with the OSM name of this difference has `official_name`, `official_name:left`
+    /// and `official_name:right` tags that were refused because they do not agree (see `get_official_names`):
+    /// its `name` was compared instead. Always false in `get_street_mismatch_reasons`.
+    pub osm_official_names_disagree: bool,
 }
 
 /// Matching key (see `street_key`) without its discriminator
@@ -203,7 +207,43 @@ pub async fn get_osm_mismatch_reasons(
             .map(|(_, code, reason)| (code, reason)),
     );
     set_qo_streets(&mut reasons).await?;
-    Ok(reasons.into_iter().map(|(_, reason)| reason).collect())
+    let disagreeing_names = get_names_with_disagreeing_official_names(source, id).await?;
+    Ok(reasons
+        .into_iter()
+        .map(|(_, mut reason)| {
+            let osm_name = match source {
+                StreetSource::Rqrr => reason.other_name.as_ref(),
+                StreetSource::Osm => Some(&reason.name),
+            };
+            reason.osm_official_names_disagree =
+                osm_name.is_some_and(|name| disagreeing_names.contains(name));
+            reason
+        })
+        .collect())
+}
+
+/// `name` of the OSM street, or of the OSM streets within the tolerance of the RQRR road segment, whose
+/// `official_name`, `official_name:left` and `official_name:right` tags were refused because they do not agree
+/// (see `get_official_names`)
+async fn get_names_with_disagreeing_official_names(
+    source: StreetSource,
+    id: i32,
+) -> Result<Vec<String>> {
+    let selected = match source {
+        StreetSource::Osm => "o.id = $1".to_string(),
+        StreetSource::Rqrr => format!(
+            "ST_DWithin(o.geog, (SELECT geog FROM {} WHERE id = $1), {ENDPOINT_GAP_TOLERANCE_METERS})",
+            get_full_road_segments_table()
+        ),
+    };
+    let query = format!(
+        "SELECT DISTINCT o.name FROM {} o WHERE o.official_names_disagree AND o.name IS NOT NULL AND {selected}",
+        get_full_streets_table()
+    );
+    Ok(sqlx::query_scalar(&query)
+        .bind(id)
+        .fetch_all(&get_shared_pool().await)
+        .await?)
 }
 
 /// Differences of the RQRR road segments or of the OSM streets with the streets of the other source, as in
@@ -311,6 +351,7 @@ pub async fn get_street_mismatch_reasons(
                 outside_meters,
                 other_outside_meters: row.get("other_outside_meters"),
                 qo_streets: Vec::new(),
+                osm_official_names_disagree: false,
             };
             (row.get("id"), code, reason)
         })
@@ -389,6 +430,7 @@ async fn place_reasons(
             outside_meters: None,
             other_outside_meters: None,
             qo_streets: Vec::new(),
+            osm_official_names_disagree: false,
         };
         reasons.push((*code, reason));
     }

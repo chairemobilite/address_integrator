@@ -414,6 +414,7 @@
         "fixName": ". Correct name={{name}}{{officialName}}",
         "fixNameOrKeep": ". Correct name={{name}}{{officialName}}, or keep the usual name with official_name={{otherName}}",
         "different_name": "Different name: {{own}} “{{name}}”, {{other}} “{{otherName}}”",
+        "officialNamesDisagree": ". The official_name, official_name:left and official_name:right tags of the OSM way do not agree and are ignored: official_name must be “left;right”, in the direction of the way",
         "osm_missing_discriminator": "Put “{{name}}” in the official_name tag in OSM to correct it.",
         "copyOfficialName": "Copy official_name",
         "attach": "Wrong discriminator: attach to “{{name}}”",

@@ -414,6 +414,7 @@
         "fixName": ". Corriger name={{name}}{{officialName}}",
         "fixNameOrKeep": ". Corriger name={{name}}{{officialName}}, ou garder le nom usuel avec official_name={{otherName}}",
         "different_name": "Nom différent: {{own}} « {{name}} », {{other}} « {{otherName}} »",
+        "officialNamesDisagree": ". Les tags official_name, official_name:left et official_name:right de la voie OSM ne concordent pas et sont ignorés: official_name doit être « gauche;droite », dans le sens de la voie",
         "osm_missing_discriminator": "Inscrire « {{name}} » dans le tag official_name dans OSM pour corriger.",
         "copyOfficialName": "Copier official_name",
         "attach": "Discriminant erroné: rattacher à « {{name}} »",

@@ -282,7 +282,7 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   (the delimiter preferred in the United States for `name`, see
   [Key:name:left](https://wiki.openstreetmap.org/wiki/Key:name:left)), and the `name` without discriminator.
   The three tags are required and must agree: otherwise the street has no official name and differs from the
-  RQRR. The comparison takes a name per side (`official_name:<side>`, else `name:<side>`, else
+  RQRR, and the UI says that its tags do not agree (`official_names_disagree`). The comparison takes a name per side (`official_name:<side>`, else `name:<side>`, else
   `official_name`, else `name`) and does not tell the sides apart. The correction from the UI saves the three
   tags, the sides following the direction of the OSM way, only for a way ending within 20 m
   (`ENDPOINT_GAP_TOLERANCE_METERS`) of the end of the road segments with these two discriminators; a way going

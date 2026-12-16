@@ -403,6 +403,7 @@ const STREET_COLUMNS: &[(&str, Change)] = &[
     ("ref", Distinct),
     ("official_name_left", Distinct),
     ("official_name_right", Distinct),
+    ("official_names_disagree", Distinct),
     ("geog", Distinct),
     ("oneway", Distinct),
 ];
@@ -478,6 +479,7 @@ async fn insert_streets_batch(
             .push_bind(&record.r#ref)
             .push_bind(&record.official_name_left)
             .push_bind(&record.official_name_right)
+            .push_bind(record.official_names_disagree)
             .push("ST_GeomFromText(")
             .push_bind_unseparated(&street.wkt)
             .push_unseparated(", 4326)")
@@ -518,11 +520,19 @@ fn create_street_record(
     municipality_code: Option<i32>,
 ) -> DbOpenStreetMapStreetRecord {
     let tag = |key: &str| tags.get(key).and_then(Value::as_str).map(str::to_string);
-    let [official_name, official_name_left, official_name_right] = get_official_names(
-        tag("official_name").as_deref(),
-        tag("official_name:left").as_deref(),
-        tag("official_name:right").as_deref(),
+    let official_tags = [
+        tag("official_name"),
+        tag("official_name:left"),
+        tag("official_name:right"),
+    ];
+    let official_names = get_official_names(
+        official_tags[0].as_deref(),
+        official_tags[1].as_deref(),
+        official_tags[2].as_deref(),
     );
+    let official_names_disagree =
+        official_tags.iter().any(Option::is_some) && official_names.iter().all(Option::is_none);
+    let [official_name, official_name_left, official_name_right] = official_names;
     DbOpenStreetMapStreetRecord {
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
@@ -550,6 +560,7 @@ fn create_street_record(
         r#ref: tag("ref"),
         official_name_left,
         official_name_right,
+        official_names_disagree,
     }
 }
 
@@ -667,6 +678,60 @@ mod tests {
         let both = json!({"proposed:name": "Rue A", "proposed_name": "Rue B"});
         let record = create_street_record("way/1", "way", 1, both.as_object().unwrap(), None);
         assert_eq!(record.proposed_name.as_deref(), Some("Rue A"));
+    }
+
+    #[test]
+    fn test_create_street_record_official_names_disagree() {
+        let left = "Boulevard des Laurentides (Vimont)";
+        let right = "Boulevard des Laurentides (Auteuil)";
+        // (description, official_name, official_name:left, official_name:right, expected)
+        let cases = [
+            ("no official name", None, None, None, false),
+            (
+                "one official name",
+                Some(left.to_string()),
+                None,
+                None,
+                false,
+            ),
+            (
+                "list in the order of the sides",
+                Some(format!("{left};{right}")),
+                Some(left),
+                Some(right),
+                false,
+            ),
+            (
+                "list in the other order",
+                Some(format!("{right};{left}")),
+                Some(left),
+                Some(right),
+                true,
+            ),
+            ("sides without list", None, Some(left), Some(right), true),
+            (
+                "list without sides",
+                Some(format!("{left};{right}")),
+                None,
+                None,
+                true,
+            ),
+        ];
+        for (description, official_name, left, right, expected) in cases {
+            let mut tags = serde_json::Map::new();
+            let values = [
+                ("official_name", official_name),
+                ("official_name:left", left.map(str::to_string)),
+                ("official_name:right", right.map(str::to_string)),
+            ];
+            for (key, value) in values {
+                if let Some(value) = value {
+                    tags.insert(key.to_string(), json!(value));
+                }
+            }
+            let record = create_street_record("way/1", "way", 1, &tags, None);
+            assert_eq!(record.official_names_disagree, expected, "{description}");
+        }
     }
 
     #[test]

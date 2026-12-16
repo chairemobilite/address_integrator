@@ -41,6 +41,9 @@ export type OsmMismatchReason = {
     qo_streets: ParsedStreet[];
     /** Components of `other_name` */
     other_street: ParsedStreet | null;
+    /** Whether the OSM street has `official_name`, `official_name:left` and `official_name:right` tags refused
+     * because they do not agree: its `name` was compared instead */
+    osm_official_names_disagree: boolean;
 };
 
 const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM', qo: 'QO' };
@@ -53,7 +56,7 @@ const SOURCE_LABELS = { rqrr: 'RQRR', osm: 'OSM', qo: 'QO' };
  * @param reason Difference with the other source
  * @param source Source of the street
  */
-export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 'osm'): string => {
+const describeDifference = (reason: OsmMismatchReason, source: 'rqrr' | 'osm'): string => {
     const own = SOURCE_LABELS[source];
     const other = SOURCE_LABELS[source === 'rqrr' ? 'osm' : 'rqrr'];
     const official = (isOfficialName: boolean) => (isOfficialName ? ' official_name' : '');
@@ -113,6 +116,17 @@ export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 
         otherName: reason.other_name,
     })}${fix}`;
 };
+
+/**
+ * Text telling what differs (see `describeDifference`), and that the official name tags of the OSM street were
+ * refused when they do not agree: the difference then names its `name`, not the tags to correct
+ * @param reason Difference with the other source
+ * @param source Source of the street
+ */
+export const describeOsmMismatch = (reason: OsmMismatchReason, source: 'rqrr' | 'osm'): string =>
+    `${describeDifference(reason, source)}${
+        reason.osm_official_names_disagree ? i18n.t('osmMismatchReasons.officialNamesDisagree') : ''
+    }`;
 
 /**
  * Correction of the OSM street whose name lacks only the RQRR discriminator, null otherwise

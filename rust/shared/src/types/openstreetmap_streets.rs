@@ -75,6 +75,10 @@ pub struct DbOpenStreetMapStreetRecord {
     pub official_name_left: Option<String>,
     #[serde(rename = "official_name:right")]
     pub official_name_right: Option<String>,
+    /// Whether the `official_name`, `official_name:left` and `official_name:right` tags were refused because
+    /// they do not agree: the street then has no official name
+    #[serde(default)]
+    pub official_names_disagree: bool,
 }
 
 /// Street data from OpenStreetMap with database ID and localized tags
@@ -149,6 +153,7 @@ mod tests {
             r#ref: None,
             official_name_left: None,
             official_name_right: None,
+            official_names_disagree: false,
         };
 
         assert_eq!(db_record.osm_id, "way/12345");

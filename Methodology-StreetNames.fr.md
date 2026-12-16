@@ -292,8 +292,8 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   noms dans `official_name` en liste séparée par `;`, côté gauche en premier, pour les consommateurs de
   données qui ne lisent pas les tags de côté (le séparateur préféré aux États-Unis pour `name`, voir
   [Key:name:left](https://wiki.openstreetmap.org/wiki/Key:name:left)), et le `name` sans discriminant. Les
-  trois tags sont requis et doivent concorder: sinon la rue n'a pas de nom officiel et diffère du RQRR. La
-  comparaison prend un nom par côté (`official_name:<côté>`, sinon `name:<côté>`, sinon `official_name`,
+  trois tags sont requis et doivent concorder: sinon la rue n'a pas de nom officiel et diffère du RQRR, et
+  l'interface dit que ses tags ne concordent pas (`official_names_disagree`). La comparaison prend un nom par côté (`official_name:<côté>`, sinon `name:<côté>`, sinon `official_name`,
   sinon `name`) et ne distingue pas les côtés. La correction depuis l'interface enregistre les trois tags,
   les côtés suivant le sens du way OSM, seulement pour un way qui se termine à 20 m ou moins
   (`ENDPOINT_GAP_TOLERANCE_METERS`) de la fin des segments ayant ces deux discriminants; un way qui dépasse

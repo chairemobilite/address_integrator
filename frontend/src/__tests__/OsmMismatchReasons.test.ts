@@ -159,6 +159,21 @@ describe('describeOsmMismatch', () => {
         {
             source: 'rqrr' as const,
             reason: {
+                kind: 'osm_missing_discriminator' as const,
+                name: 'Boulevard des Laurentides (Auteuil)',
+                other_name: 'Boulevard des Laurentides',
+                outside_meters: null,
+                other_outside_meters: null,
+                qo_streets: [],
+                municipality_code: 65005,
+                osm_official_names_disagree: true,
+            },
+            expected:
+                'Nom différent: RQRR « Boulevard des Laurentides (Auteuil) », OSM « Boulevard des Laurentides ». Les tags official_name, official_name:left et official_name:right de la voie OSM ne concordent pas et sont ignorés: official_name doit être « gauche;droite », dans le sens de la voie',
+        },
+        {
+            source: 'rqrr' as const,
+            reason: {
                 kind: 'place_name' as const,
                 name: 'Île Morton',
                 other_name: 'Île Rathé',
@@ -177,6 +192,7 @@ describe('describeOsmMismatch', () => {
                     is_official_name: false,
                     other_is_official_name: false,
                     is_place: false,
+                    osm_official_names_disagree: false,
                     ...reason,
                     street: null,
                     other_street: null,
@@ -198,6 +214,7 @@ describe('missingDiscriminatorFix', () => {
         outside_meters: null,
         other_outside_meters: null,
         qo_streets: [],
+        osm_official_names_disagree: false,
         municipality_code: 65005,
         street: null,
         other_street: null,
@@ -291,6 +308,7 @@ describe('officialNameToCopy', () => {
             outside_meters: null,
             other_outside_meters: null,
             qo_streets: [],
+            osm_official_names_disagree: false,
             municipality_code: 65005,
             street: null,
             other_street: null,
@@ -400,6 +418,7 @@ describe('streetsToAttach', () => {
                 outside_meters: null,
                 other_outside_meters: null,
                 qo_streets: [],
+                osm_official_names_disagree: false,
                 municipality_code: 65005,
                 street,
                 other_street: otherStreet,

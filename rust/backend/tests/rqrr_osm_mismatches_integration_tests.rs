@@ -664,6 +664,60 @@ async fn test_get_name_fixes_of_a_discriminator_per_side() {
 }
 
 #[tokio::test]
+async fn test_osm_mismatch_reasons_of_disagreeing_official_names() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    for official_names_disagree in [true, false] {
+        delete_data(&pool).await;
+        common::ensure_test_municipality_exists(&pool, MUNICIPALITY)
+            .await
+            .unwrap();
+        let rqrr_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, \
+             discriminant_odonyme_gauche, discriminant_odonyme_droite, classification_routiere, geog) \
+             VALUES ('test-98781-disagree', $1, $1, $2, $2, $3, $3, $4, ST_GeogFromText($5)) RETURNING id",
+            get_full_road_segments_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(RQRR_NAME_WITH_DISCRIMINATOR)
+        .bind(DISCRIMINATOR)
+        .bind(STREET_CLASSIFICATION)
+        .bind(LINE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // The official name tags of the OSM way were refused at import: only its name is left
+        let osm_id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, \
+             official_names_disagree, geog) \
+             VALUES ('way/990000000036', 'way', 990000000036, $1, $2, $3, ST_GeogFromText($4)) RETURNING id",
+            get_full_streets_table()
+        ))
+        .bind(MUNICIPALITY)
+        .bind(RQRR_NAME)
+        .bind(official_names_disagree)
+        .bind(LINE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let mut flags = Vec::new();
+        for (source, id) in [(StreetSource::Rqrr, rqrr_id), (StreetSource::Osm, osm_id)] {
+            let reasons = get_osm_mismatch_reasons(source, id).await.unwrap();
+            flags.push(
+                reasons
+                    .iter()
+                    .map(|reason| reason.osm_official_names_disagree)
+                    .collect::<Vec<bool>>(),
+            );
+        }
+        delete_data(&pool).await;
+        // One reason for the road segment, whose sides have the same name, and one for the OSM street
+        assert_eq!(flags, vec![vec![official_names_disagree]; 2]);
+    }
+}
+
+#[tokio::test]
 async fn test_get_discriminated_names() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
