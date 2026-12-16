@@ -4,6 +4,9 @@ mod common;
 // municipality, deleted with its data before and after. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test rqrr_reported_streets_integration_tests
 
+use backend::db::combined::combination_errors::{get_street_combinations, CombinationError};
+use backend::db::combined::connection::get_full_combined_street_validation_summaries_table;
+use backend::db::combined::validation_summaries::save_validation_summary;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use backend::db::rqrr::connection::get_full_road_segments_table;
@@ -215,6 +218,14 @@ async fn delete_data(pool: &Pool<Postgres>) {
         .unwrap();
     }
     sqlx::query(&format!(
+        "DELETE FROM {} WHERE municipality_code = $1",
+        get_full_combined_street_validation_summaries_table()
+    ))
+    .bind(MUNICIPALITY)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
         "DELETE FROM {} WHERE code_int = $1",
         get_full_municipalities_table()
     ))
@@ -355,6 +366,11 @@ async fn test_reported_streets_of_a_municipality() {
     let differing_segment_ids = mismatches.rqrr_ids;
     let differing_osm_ids = mismatches.osm_ids;
     let interventions = get_intervention_counts(MUNICIPALITY).await.unwrap();
+    // The combination errors are read once the street names of the municipality are validated
+    save_validation_summary(MUNICIPALITY, &serde_json::json!({}))
+        .await
+        .unwrap();
+    let combinations = get_street_combinations(MUNICIPALITY, None).await.unwrap();
     let mut report_groups = HashMap::new();
     for (&segment_id, &id) in &ids_by_segment_id {
         let group = get_report_group_ids(StreetSource::Rqrr, id).await.unwrap();
@@ -399,6 +415,30 @@ async fn test_reported_streets_of_a_municipality() {
         entirely_missing,
         ["chemin absent du rqrr", "chemin absent et ignore"]
     );
+    // No street is combined: the road segment reported for having the name of another street is apart from
+    // the errors, with the key of its name to replace, unlike the other segment of this name
+    let other_name_ids = ["test-98780-other-street-1", "test-98780-other-street-2"]
+        .map(|segment_id| ids_by_segment_id[segment_id]);
+    let reported_names: Vec<_> = combinations
+        .reported_names
+        .iter()
+        .map(|reported| (reported.id, reported.error, reported.key.as_str()))
+        .collect();
+    assert_eq!(
+        reported_names,
+        [(
+            other_name_ids[0],
+            CombinationError::ReportedNameNotCombined,
+            "rue au nom d'une autre rue"
+        )]
+    );
+    let errors: Vec<_> = combinations
+        .errors
+        .iter()
+        .filter(|error| other_name_ids.contains(&error.id))
+        .map(|error| (error.id, error.error))
+        .collect();
+    assert_eq!(errors, [(other_name_ids[1], CombinationError::NotCombined)]);
     // A postponed road segment or OSM street no longer differs, and is not a report sent to the ministry
     assert!(!differing_segment_ids.contains(&ids_by_segment_id["test-98780-postponed"]));
     assert!(!differing_osm_ids.contains(&ids_by_osm_id[POSTPONED_OSM_STREET]));

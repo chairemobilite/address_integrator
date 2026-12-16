@@ -77,7 +77,8 @@
         "errored": "Combined street with an error or without discriminator: to correct in the street validation.",
         "not_in_osm": "Combined street without OSM street: add it in OSM, with official_name if it has a discriminator.",
         "not_in_rqrr_not_reported": "Combined street missing in RQRR: report the missing road segment of RQRR to the MTMD.",
-        "ignored_with_addresses": "Ignored street with addresses (RQA, property registry or DGEQ): correct its name or stop ignoring it."
+        "ignored_with_addresses": "Ignored street with addresses (RQA, property registry or DGEQ): correct its name or stop ignoring it.",
+        "reported_name_not_combined": "Road segment reported for its name, which is not combined: replace this name above by the one of a proposed street."
     },
     "toCheckReason": {
         "severalParts": "RQRR street in several parts: confirm or split",

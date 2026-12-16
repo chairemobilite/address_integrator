@@ -77,7 +77,8 @@
         "errored": "Rue combinée en erreur ou sans discriminant: à corriger dans la validation des rues.",
         "not_in_osm": "Rue combinée sans rue OSM: l’ajouter dans OSM, avec official_name si elle a un discriminant.",
         "not_in_rqrr_not_reported": "Rue combinée absente du RQRR: signaler au MTMD le tronçon manquant dans le RQRR.",
-        "ignored_with_addresses": "Rue ignorée avec des adresses (RQA, rôle foncier ou DGEQ): corriger son nom ou ne plus l’ignorer."
+        "ignored_with_addresses": "Rue ignorée avec des adresses (RQA, rôle foncier ou DGEQ): corriger son nom ou ne plus l’ignorer.",
+        "reported_name_not_combined": "Tronçon signalé pour son nom, qui n’est pas combiné: remplacer ce nom ci-dessus par celui d’une rue proposée."
     },
     "toCheckReason": {
         "severalParts": "Rue RQRR en plusieurs parties: confirmer ou scinder",

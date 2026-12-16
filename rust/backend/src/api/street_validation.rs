@@ -483,7 +483,9 @@ struct SelectedCombinationError {
 }
 
 /// Combination error of the selected RQRR road segment or OSM street (see `get_street_combinations`), `None`
-/// when its street is combined without error or when the street names of its municipalities are not validated
+/// when its street is combined without error or when the street names of its municipalities are not validated.
+/// A RQRR road segment reported for having the name of another street has one while its RQRR name is not
+/// combined.
 async fn combination_error(street: SelectedStreet) -> Result<Option<SelectedCombinationError>> {
     let mut codes: Vec<i32> = selected_street_names(street.source, street.id)
         .await?
@@ -494,10 +496,11 @@ async fn combination_error(street: SelectedStreet) -> Result<Option<SelectedComb
     codes.dedup();
     for code in codes {
         // Without the streets differing now: comparing the sources for each selected street is too long
-        let found = get_street_combinations(code, None)
-            .await?
+        let combinations = get_street_combinations(code, None).await?;
+        let found = combinations
             .errors
             .into_iter()
+            .chain(combinations.reported_names)
             .find(|error| error.source == street.source && error.id == street.id);
         if let Some(found) = found {
             return Ok(Some(SelectedCombinationError {

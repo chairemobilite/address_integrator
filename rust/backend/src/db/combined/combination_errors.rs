@@ -45,6 +45,9 @@ pub enum CombinationError {
     NotInRqrrNotReported,
     /// Combined as ignored, but with addresses in the RQA, the property registry or DGEQ
     IgnoredWithAddresses,
+    /// RQRR road segment reported for having the name of another street (see `other_street_ids_sql`), whose
+    /// RQRR name is not combined: the name is to replace by the one of the street it is
+    ReportedNameNotCombined,
 }
 
 /// Combination error of a RQRR road segment (the first of its sides with an error) or of an OSM street
@@ -183,6 +186,9 @@ pub fn get_unique_streets(mut streets: Vec<StreetToCorrect>) -> Vec<StreetToCorr
 pub struct StreetCombinations {
     /// Those whose street is not combined, or combined with an error
     pub errors: Vec<StreetCombinationError>,
+    /// RQRR road segments reported for having the name of another street whose RQRR name is not combined (see
+    /// `CombinationError::ReportedNameNotCombined`)
+    pub reported_names: Vec<StreetCombinationError>,
     /// Those whose street is combined without error and not ignored, by source and id
     pub combined: Vec<(StreetSource, i32)>,
     /// Keys of the streets to check by the user before being combined (the `to_check` streets of the
@@ -380,7 +386,8 @@ fn get_keys_waiting_for_differences<'a>(
 /// virtual sides naming a place (see `is_place_name`) and the segments reported as no longer existing or as
 /// having the name of another street (see `reported_differences`), and OSM streets of the municipality whose street
 /// is not combined or is combined with an error (see `CombinationError`), and those whose street is
-/// combined without error. None until the street names of the municipality are validated. Those of a street
+/// combined without error. The segments reported as having the name of another street are apart, when their
+/// RQRR name is not combined. None until the street names of the municipality are validated. Those of a street
 /// waiting for its RQRR / OSM differences are in neither list: the ones that differ are to correct (see
 /// `get_osm_mismatches`), not the whole street.
 /// * `differing_keys` - Keys of the streets of the municipality with a difference now, when the caller has
@@ -409,13 +416,13 @@ pub async fn get_street_combinations(
     let side = |side: &str| {
         format!(
             "SELECT id, identifiant_unique_reseau_routier::text AS segment_id, \
-             odonyme_recompose_normal_{side} AS name, {} AS is_virtual, {BOUNDS_SQL} FROM {} \
-             WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({}) AND id NOT IN ({})",
+             odonyme_recompose_normal_{side} AS name, {} AS is_virtual, id IN ({}) AS has_other_name, \
+             {BOUNDS_SQL} FROM {} WHERE municipality_code_{side} = $1 AND NOT {} AND id NOT IN ({})",
             is_virtual_sql(),
+            other_street_ids_sql(),
             get_full_road_segments_table(),
             is_excluded_sql(side),
-            removed_ids_sql(),
-            other_street_ids_sql()
+            removed_ids_sql()
         )
     };
     let sides = sqlx::query(&format!(
@@ -427,6 +434,7 @@ pub async fn get_street_combinations(
     .fetch_all(&pool)
     .await?;
     let mut with_error = HashSet::new();
+    let mut reported_names = Vec::new();
     // A road segment is combined when none of its sides has an error
     let mut combined_segment_ids = BTreeSet::new();
     for row in sides {
@@ -453,6 +461,22 @@ pub async fn get_street_combinations(
             StreetSource::Rqrr,
             false,
         );
+        if row.get("has_other_name") {
+            // Once for a road segment, whose sides follow each other
+            let is_listed = reported_names
+                .last()
+                .is_some_and(|last: &StreetCombinationError| last.id == id);
+            if error == Some(CombinationError::NotCombined) && !is_listed {
+                reported_names.push(StreetCombinationError {
+                    source: StreetSource::Rqrr,
+                    id,
+                    error: CombinationError::ReportedNameNotCombined,
+                    key: name_key,
+                    bounds: bounds(&row),
+                });
+            }
+            continue;
+        }
         if let Some(error) = error {
             with_error.insert(id);
             combined_segment_ids.remove(&id);
@@ -531,6 +555,7 @@ pub async fn get_street_combinations(
         .collect();
     Ok(StreetCombinations {
         errors,
+        reported_names,
         combined: combined_ids,
         keys_to_check,
     })

@@ -191,7 +191,8 @@ géométrie OSM donnant le segment à ajouter), sont signalés depuis la carte, 
 différence avec OSM, un signalement est une erreur du RQRR. Un segment ou une voie signalé n'est plus
 comparé à l'autre source, jusqu'à ce que sa géométrie change lors d'un nouvel import. Une voie OSM entièrement
 dans la tolérance des segments du RQRR signalés pour porter le nom d'une autre rue ne diffère pas non plus:
-son nom est le bon. Un segment ou une voie à moins de 100 m d'un segment ou d'une voie de la même rue ignoré
+son nom est le bon. Quand le nom RQRR d'un tel segment n'est pas combiné, sélectionner le segment propose
+les rues par lesquelles remplacer ce nom, ce qui ajoute le RQRR à la rue du bon nom. Un segment ou une voie à moins de 100 m d'un segment ou d'une voie de la même rue ignoré
 ou signalé, dans l'une ou l'autre source, ne diffère pas non plus: une décision couvre les morceaux de la
 même différence, ex. les voies OSM d'une intersection reconfigurée une fois ses segments RQRR signalés pour
 leur géométrie (une voie OSM sans son discriminant diffère toujours). Une différence est celle de la rue, pas

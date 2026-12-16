@@ -184,7 +184,8 @@ than its own (e.g. `Rue les Érables` on a segment of `Chemin de l'Île-Roussin`
 difference with OSM, a report is an error of the RQRR. A reported segment or street is no longer
 compared with the other source, until its geometry changes in a new import. An OSM street lying entirely
 within the tolerance of the RQRR segments reported for having the name of another street does not differ
-either: its name is the right one. Nor does a segment or a street within 100 m of an ignored or reported one of
+either: its name is the right one. When the RQRR name of such a segment is not combined, selecting the
+segment proposes the streets to replace this name by, which adds the RQRR to the street of the right name. Nor does a segment or a street within 100 m of an ignored or reported one of
 the same street, in either source: one decision covers the pieces of the same difference, e.g. the OSM
 streets of a reconfigured intersection once its RQRR segments are reported for their geometry (an OSM
 street missing its discriminator still differs). A difference is one of the street, not of a source: the

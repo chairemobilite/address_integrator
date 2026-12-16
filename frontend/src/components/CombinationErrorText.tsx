@@ -10,7 +10,8 @@ type CombinationError =
     | 'errored'
     | 'not_in_osm'
     | 'not_in_rqrr_not_reported'
-    | 'ignored_with_addresses';
+    | 'ignored_with_addresses'
+    | 'reported_name_not_combined';
 
 /** `SelectedCombinationError` (rust/backend/src/api/street_validation.rs) */
 export type SelectedCombinationError = {
