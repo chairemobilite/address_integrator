@@ -14,7 +14,7 @@ use crate::db::get_shared_pool;
 const LINK_ACTIONS: [&str; 3] = ["replace", "add_alternate", "edit"];
 
 /// `action_details` prefix of the street created as target of a link (see `ValidationData::link`)
-const BASE_DETAILS_PREFIX: &str = "Created as base street for";
+pub(crate) const BASE_DETAILS_PREFIX: &str = "Created as base street for";
 
 /// Street linked to another name by the user
 #[derive(Debug, Serialize)]

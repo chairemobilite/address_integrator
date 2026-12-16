@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use super::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
+use crate::db::combined::linked_streets::BASE_DETAILS_PREFIX;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_streets_table;
 use crate::db::rqrr::connection::get_full_road_segments_table;
@@ -34,6 +35,9 @@ fn describe_validation(action: &str, details: &str) -> String {
                 )
                 .replace(" and Odonymie Québec", " et à Odonymie Québec")
         ),
+        ("keep", None) if details.starts_with(BASE_DETAILS_PREFIX) => {
+            "Créée comme cible d’un remplacement ou d’un nom alternatif".to_string()
+        }
         ("keep", None) => CONFIRMED_DESCRIPTION.to_string(),
         ("future", None) => "Reportée: proposée ou en construction, à revérifier".to_string(),
         _ => format!("{action}: {details}"),
@@ -120,6 +124,11 @@ mod tests {
                  propose to the RQRR and Odonymie Québec)",
                 "Scindée: Chemin Massé -> Chemin Massé (Havre-Aubert) (discriminant à proposer au RQRR et \
                  à Odonymie Québec)",
+            ),
+            (
+                "keep",
+                "Created as base street for replacement match",
+                "Créée comme cible d’un remplacement ou d’un nom alternatif",
             ),
             (
                 "future",
