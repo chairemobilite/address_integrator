@@ -290,7 +290,8 @@ impl ValidationSession {
     }
 
     /// Save the streets present in all the required sources (keep), as the CLI does at start, after
-    /// deleting the perfect matches saved automatically that are now to check
+    /// deleting the perfect matches saved automatically that are now to check, then add their new sources to
+    /// the streets already combined (see `ValidationData::add_new_sources`)
     /// Returns the number of streets saved
     pub async fn save_perfect_matches(&mut self) -> Result<usize> {
         let keys_to_check: Vec<String> = self.keys_to_check.iter().cloned().collect();
@@ -318,6 +319,8 @@ impl ValidationSession {
                 .collect(),
         )
         .await?;
+        self.reload().await?;
+        self.data().add_new_sources().await?;
         self.reload().await?;
         Ok(saved)
     }

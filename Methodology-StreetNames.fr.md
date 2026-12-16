@@ -129,6 +129,11 @@ Le système conserve des enregistrements de rues combinées qui comprennent:
 - **Historique de validation**: toutes les décisions de validation prises
 - **Noms alternatifs**: noms alternatifs OSM et alternatifs définis par l'utilisateur
 
+À chaque validation, et après chaque téléchargement OSM ou décision sur une différence, une rue déjà combinée
+reçoit les sources où son nom se trouve et qui lui manquaient, ex. OSM une fois son `official_name` ajouté.
+Une source n'est jamais retirée d'une rue combinée. Les sections d'une rue scindée gardent les sources qui
+leur sont liées.
+
 ### Segments et sections
 
 - **Segment**: un segment routier du RQRR, soit une ligne de la table `road_segments`, avec un odonyme de

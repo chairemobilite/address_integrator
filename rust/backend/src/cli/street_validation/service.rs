@@ -12,6 +12,7 @@ use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{find_parsed_street, get_sources_for_normalized};
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::collect_source_names;
+use crate::db::combined::source_links::get_section_ids;
 use crate::db::combined::split_streets::{remove_section_segments, set_proposed_section};
 use crate::db::combined::streets_crud::upsert_combined_with_connection;
 use crate::db::combined::validations_queries::upsert_validation_with_connection;
@@ -95,6 +96,42 @@ impl ValidationData<'_> {
                     .and_then(|streets| streets.get(source_normalized))
                     .map(|street| street.original.as_str()),
             )
+    }
+
+    /// Add to the streets already combined the sources their name is in and they lack, with the names of these
+    /// sources, e.g. OSM once the `official_name` of a street with a discriminator is added there. A source is
+    /// never removed. Only the streets gaining a source are written. The sections of a split street are left
+    /// as they are: their sources are those linked to them (see `refresh_completeness`).
+    /// Returns the number of streets updated
+    pub async fn add_new_sources(&self) -> Result<usize> {
+        let section_ids = get_section_ids(self.municipality_code).await?;
+        let mut tx = get_shared_pool().await.begin().await?;
+        let mut updated = 0;
+        for (normalized, saved) in &self.existing_data.combined_streets_by_normalized {
+            let is_section = saved.id.is_some_and(|id| section_ids.contains(&id));
+            let Some(parsed) = self.parsed_street(normalized).ok().filter(|_| !is_section) else {
+                continue;
+            };
+            let current = self.combined_street(normalized, parsed);
+            let has_new_source = [
+                (saved.is_in_rqrr, current.is_in_rqrr),
+                (saved.is_in_pr, current.is_in_pr),
+                (saved.is_in_osm, current.is_in_osm),
+                (saved.is_in_qo, current.is_in_qo),
+                (saved.is_in_oda, current.is_in_oda),
+                (saved.is_in_dgeq, current.is_in_dgeq),
+                (saved.is_in_rqa, current.is_in_rqa),
+            ]
+            .iter()
+            .any(|(is_saved, is_current)| !is_saved && *is_current);
+            if has_new_source {
+                let street = saved.clone().with_missing_sources_of(&current);
+                upsert_combined_with_connection(&street, &mut tx).await?;
+                updated += 1;
+            }
+        }
+        tx.commit().await?;
+        Ok(updated)
     }
 
     /// Validation record of `old_normalized`, related to the sources of `old_normalized`

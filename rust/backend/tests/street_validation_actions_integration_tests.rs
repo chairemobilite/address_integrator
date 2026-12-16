@@ -608,6 +608,67 @@ async fn test_perfect_match() {
 }
 
 #[tokio::test]
+async fn test_add_new_sources() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98726;
+    reset_municipality(&pool, code).await;
+
+    let pins = normalized("Rue des Pins", code);
+    let erables = normalized("Rue des Érables", code);
+    // Rue des Pins is confirmed before OpenStreetMap has it, Rue des Érables with all its sources
+    let parsed_before = parsed_streets(
+        code,
+        &[
+            ("RQRR", "Rue des Pins"),
+            ("Property Registry", "RUE DES PINS"),
+            ("RQRR", "Rue des Érables"),
+            ("OpenStreetMap", "Rue des Érables"),
+        ],
+    );
+    let streets = AllStreetsByDataSource::default();
+    let empty_group = CombinedStreetGroup::new(code);
+    let data = ValidationData {
+        municipality_code: code,
+        existing_data: &empty_group,
+        all_streets_by_data_source: &streets,
+        all_parsed_streets_by_data_source: &parsed_before,
+    };
+    data.keep(&pins).await.unwrap();
+    data.keep(&erables).await.unwrap();
+
+    // Rue des Pins is then added in OpenStreetMap, and Rue des Érables is no longer in it
+    let parsed_after = parsed_streets(
+        code,
+        &[
+            ("RQRR", "Rue des Pins"),
+            ("Property Registry", "RUE DES PINS"),
+            ("OpenStreetMap", "Rue des Pins"),
+            ("RQRR", "Rue des Érables"),
+        ],
+    );
+    let reloaded = group(code).await;
+    let data = ValidationData {
+        existing_data: &reloaded,
+        all_parsed_streets_by_data_source: &parsed_after,
+        ..data
+    };
+    let updated = data.add_new_sources().await.unwrap();
+
+    let combined = combined_streets(code).await;
+    delete_municipality(&pool, code).await;
+    pool.close().await;
+
+    assert_eq!(updated, 1);
+    let pins_street = &combined[&pins];
+    assert!(pins_street.is_in_rqrr && pins_street.is_in_pr && pins_street.is_in_osm);
+    assert_eq!(pins_street.osm_name.as_deref(), Some("Rue des Pins"));
+    assert_eq!(pins_street.pr_name.as_deref(), Some("RUE DES PINS"));
+    // A source is never removed
+    assert!(combined[&erables].is_in_osm);
+}
+
+#[tokio::test]
 async fn test_split_in_sections() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;

@@ -125,6 +125,10 @@ The system maintains combined street records that include:
 - **Validation History**: Tracks all validation decisions made
 - **Alternative Names**: OSM alternative names and user-defined alternates
 
+At each validation, and after each OSM download or decision on a difference, a street already combined gets
+the sources its name is in and it lacked, e.g. OSM once its `official_name` is added there. A source is never
+removed from a combined street. The sections of a split street keep the sources linked to them.
+
 ### Segments and sections
 
 - **Segment**: a RQRR road segment, one row of the `road_segments` table, with a street name on each side.
