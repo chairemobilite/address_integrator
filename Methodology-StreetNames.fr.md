@@ -103,7 +103,8 @@ L'interface de validation (web) sert à valider et consolider les odonymes de pl
 L'utilisateur peut choisir parmi les actions suivantes pour résoudre les divergences d'odonymes:
 
 - **Confirmer**: conserver le nom tel quel, comme entrée distincte
-- **Remplacer**: remplacer par un nom semblable trouvé dans d'autres sources
+- **Remplacer**: remplacer par un nom semblable trouvé dans d'autres sources; la rue combinée de ce nom est
+  alors aussi dans les sources du nom remplacé (p. ex. dans le RQRR quand seul le nom remplacé y est)
 - **Ajouter un alternatif**: ajouter comme nom alternatif d'une rue existante
 - **Ignorer**: ignorer l'odonyme dans cette municipalité seulement
 - **Scinder**: donner un discriminant à chaque partie d'une rue en plusieurs parties dans la municipalité

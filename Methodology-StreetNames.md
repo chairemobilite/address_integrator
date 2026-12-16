@@ -99,7 +99,8 @@ The validation interface (web UI) validates and consolidates street names across
 Users can choose from the following actions when resolving street name discrepancies:
 
 - **Confirm**: Keep the street name as is as a separate entry
-- **Replace**: Replace with a similar name found in other sources
+- **Replace**: Replace with a similar name found in other sources; the combined street of that name is then
+  also in the sources of the replaced name (e.g. in the RQRR when only the replaced name is in the RQRR)
 - **Add alternate**: Add as an alternate name to an existing street
 - **Ignore**: Ignore the street name in this municipality only
 - **Split**: Give a discriminator to each part of a street in several parts of the municipality (see

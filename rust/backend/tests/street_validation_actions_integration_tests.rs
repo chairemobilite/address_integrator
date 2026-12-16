@@ -241,6 +241,7 @@ async fn test_replace_creates_and_keeps_the_target() {
         code,
         &[
             ("OpenStreetMap", "Rue des Pin"),
+            ("RQRR", "Rue des Pin"),
             ("Property Registry", "Rue des Pins"),
         ],
     );
@@ -266,6 +267,10 @@ async fn test_replace_creates_and_keeps_the_target() {
     // Only the target has a combined street, kept as the base of the replacement
     assert_eq!(combined.keys().collect::<Vec<_>>(), vec![&target]);
     assert_eq!(combined[&target].id, Some(target_id));
+    // The target is in its own source and in the sources of the wrong name
+    let target_street = &combined[&target];
+    assert!(target_street.is_in_pr && target_street.is_in_osm && target_street.is_in_rqrr);
+    assert_eq!(target_street.rqrr_name.as_deref(), Some("Rue des Pin"));
     let keep = &validations[&target];
     assert_eq!(keep.len(), 1);
     assert_eq!(keep[0].action, "keep");

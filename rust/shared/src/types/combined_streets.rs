@@ -155,6 +155,28 @@ impl CombinedStreet {
         self
     }
 
+    /// Add the sources of `other`: the street is in each source either street is in, and takes the source
+    /// names it lacks
+    pub fn with_missing_sources_of(mut self, other: &CombinedStreet) -> Self {
+        self.is_in_pr |= other.is_in_pr;
+        self.is_in_qo |= other.is_in_qo;
+        self.is_in_osm |= other.is_in_osm;
+        self.is_in_oda |= other.is_in_oda;
+        self.is_in_dgeq |= other.is_in_dgeq;
+        self.is_in_rqa |= other.is_in_rqa;
+        self.is_in_rqrr |= other.is_in_rqrr;
+        self.pr_name = self.pr_name.or_else(|| other.pr_name.clone());
+        self.osm_name = self.osm_name.or_else(|| other.osm_name.clone());
+        self.rqa_name = self.rqa_name.or_else(|| other.rqa_name.clone());
+        self.oda_name = self.oda_name.or_else(|| other.oda_name.clone());
+        self.qo_name = self.qo_name.or_else(|| other.qo_name.clone());
+        self.dgeq_odonym_no_sequence = self
+            .dgeq_odonym_no_sequence
+            .or(other.dgeq_odonym_no_sequence);
+        self.rqrr_name = self.rqrr_name.or_else(|| other.rqrr_name.clone());
+        self
+    }
+
     /// Set status flags for ignored street
     pub fn with_ignored_status(mut self, is_ignored: bool, reason: Option<&str>) -> Self {
         self.is_ignored = is_ignored;

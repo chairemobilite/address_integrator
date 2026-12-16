@@ -359,6 +359,8 @@ impl ValidationData<'_> {
 
     /// Link the street to a target street (replace or add alternate). A target without
     /// combined street is created and kept first.
+    /// The target of a replacement is also in the sources of the replaced name, and takes their names for
+    /// the sources it is not in itself.
     /// `similarity`: (core, global) similarity percentages, when chosen among potential matches
     /// `via_search`: Whether the target was found with a name search (stored in the details)
     /// Returns the target combined street id
@@ -387,6 +389,17 @@ impl ValidationData<'_> {
 
         let mut tx = get_shared_pool().await.begin().await?;
         let (target_id, created) = self.ensure_combined(target_normalized, &mut tx).await?;
+        if kind == LinkKind::Replace {
+            // The sources naming the street by the replaced name are sources of the target
+            let target_parsed = self.parsed_street(target_normalized)?;
+            let target = match self.existing_data.get_combined_street(target_normalized) {
+                Some(street) => street.clone(),
+                None => self.combined_street(target_normalized, target_parsed),
+            };
+            let replaced = self.combined_street(normalized, target_parsed);
+            upsert_combined_with_connection(&target.with_missing_sources_of(&replaced), &mut tx)
+                .await?;
+        }
         if created {
             let base_details = if via_search {
                 "Created as base street for search match".to_string()
