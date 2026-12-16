@@ -340,12 +340,13 @@ pub async fn replace_osm_streets_in_bounds(
     )
     .await?;
     let osm_ids: Vec<&str> = streets.iter().map(|s| s.record.osm_id.as_str()).collect();
-    sqlx::query(&format!(
+    let deleted = sqlx::query(&format!(
         r#"DELETE FROM "{}"."{}" WHERE municipality_code = $1
            AND (osm_id IN (SELECT unnest($6::text[])) OR EXISTS (
                SELECT 1 FROM ST_DumpPoints(geog::geometry) AS node
                WHERE node.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
-           ))"#,
+           ))
+           RETURNING osm_id, name"#,
         get_schema(),
         get_streets_table()
     ))
@@ -355,8 +356,30 @@ pub async fn replace_osm_streets_in_bounds(
     .bind(east)
     .bind(north)
     .bind(&osm_ids)
-    .execute(&mut **transaction)
+    .fetch_all(&mut **transaction)
     .await?;
+    // Expected only for a street deleted, unnamed or moved out of the municipality in OSM since it was stored
+    let not_stored_again: Vec<String> = deleted
+        .iter()
+        .map(|row| {
+            (
+                row.get::<String, _>("osm_id"),
+                row.get::<Option<String>, _>("name"),
+            )
+        })
+        .filter(|(osm_id, _)| !osm_ids.contains(&osm_id.as_str()))
+        .map(|(osm_id, name)| format!("{osm_id} {}", name.unwrap_or_default()))
+        .collect();
+    if !not_stored_again.is_empty() {
+        tracing::warn!(
+            "OSM streets of {municipality_code} within {west},{south},{east},{north}: {} deleted and not \
+             downloaded again, among {} deleted and {} downloaded: {}",
+            not_stored_again.len(),
+            deleted.len(),
+            streets.len(),
+            not_stored_again.join("; ")
+        );
+    }
     insert_streets(transaction, &streets, REPLACE_BATCH_SIZE).await?;
     Ok(streets.len())
 }
