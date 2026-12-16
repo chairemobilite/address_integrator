@@ -129,6 +129,14 @@ At each validation, and after each OSM download or decision on a difference, a s
 the sources its name is in and it lacked, e.g. OSM once its `official_name` is added there. A source is never
 removed from a combined street. The sections of a split street keep the sources linked to them.
 
+So that no street is lost between the sources and the combined streets, the report of a municipality counts
+its RQRR road segments and its OSM streets by state, each one in a single state: excluded (unnamed, not a
+street, ended), reported as no longer existing, combined without error, to correct, or left without combined
+street nor error (street ignored, street waiting for its RQRR / OSM differences, postponed, name of another
+street, place name, reported as missing from the RQRR). The names of those left out are listed, to review the
+decisions behind them. A road segment or OSM street in none of these states is listed apart: it is an error
+of the code, not of the data.
+
 ### Segments and sections
 
 - **Segment**: a RQRR road segment, one row of the `road_segments` table, with a street name on each side.

@@ -134,6 +134,14 @@ reçoit les sources où son nom se trouve et qui lui manquaient, ex. OSM une foi
 Une source n'est jamais retirée d'une rue combinée. Les sections d'une rue scindée gardent les sources qui
 leur sont liées.
 
+Pour qu'aucune rue ne soit perdue entre les sources et les rues combinées, le rapport d'une municipalité
+compte ses segments RQRR et ses rues OSM par état, chacun dans un seul état: exclu (sans nom, pas une rue,
+terminé), signalé comme inexistant, combiné sans erreur, à corriger, ou laissé sans rue combinée ni erreur
+(rue ignorée, rue en attente de ses différences RQRR / OSM, reporté, nom d'une autre rue, toponyme, signalée
+manquante au RQRR). Les noms de ceux laissés de côté sont listés, pour revoir les décisions qui les
+concernent. Un segment ou une rue OSM dans aucun de ces états est listé à part: c'est une erreur du code,
+pas des données.
+
 ### Segments et sections
 
 - **Segment**: un segment routier du RQRR, soit une ligne de la table `road_segments`, avec un odonyme de

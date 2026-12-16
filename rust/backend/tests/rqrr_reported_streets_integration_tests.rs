@@ -4,7 +4,9 @@ mod common;
 // municipality, deleted with its data before and after. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test rqrr_reported_streets_integration_tests
 
-use backend::db::combined::combination_errors::{get_street_combinations, CombinationError};
+use backend::db::combined::combination_errors::{
+    get_street_combinations, CombinationError, LeftOutReason,
+};
 use backend::db::combined::connection::get_full_combined_street_validation_summaries_table;
 use backend::db::combined::validation_summaries::save_validation_summary;
 use backend::db::openstreetmap::connection::get_full_streets_table;
@@ -447,6 +449,68 @@ async fn test_reported_streets_of_a_municipality() {
         .errors
         .iter()
         .any(|error| error.id == postponed_id));
+    // Left out with its reason, as the road segment with the name of another street
+    let mut left_out_segments: Vec<_> = combinations
+        .left_out
+        .iter()
+        .filter(|street| street.id == postponed_id || street.id == other_name_ids[0])
+        .map(|street| {
+            (
+                street.source,
+                street.id,
+                street.reason,
+                street.name.as_str(),
+            )
+        })
+        .collect();
+    // Once per side
+    left_out_segments.dedup();
+    assert_eq!(
+        left_out_segments,
+        [
+            (
+                StreetSource::Rqrr,
+                other_name_ids[0],
+                LeftOutReason::OtherStreetName,
+                "Rue au Nom d'une Autre Rue"
+            ),
+            (
+                StreetSource::Rqrr,
+                postponed_id,
+                LeftOutReason::Postponed,
+                "Rue Reportée"
+            ),
+        ]
+    );
+    // Every road segment not reported as no longer existing and every OSM street has an error, a combined
+    // street or a reason to be left out
+    let classified: HashSet<(StreetSource, i32)> = combinations
+        .errors
+        .iter()
+        .map(|error| (error.source, error.id))
+        .chain(combinations.combined.iter().copied())
+        .chain(
+            combinations
+                .left_out
+                .iter()
+                .map(|street| (street.source, street.id)),
+        )
+        .collect();
+    let unclassified_segments: Vec<&str> = RQRR_SEGMENTS
+        .iter()
+        .filter(|(_, _, _, kind)| *kind != Some("removed"))
+        .map(|(segment_id, _, _, _)| *segment_id)
+        .filter(|segment_id| {
+            !classified.contains(&(StreetSource::Rqrr, ids_by_segment_id[segment_id]))
+        })
+        .collect();
+    assert_eq!(unclassified_segments, Vec::<&str>::new());
+    let unclassified_osm_streets: Vec<&&str> = ids_by_osm_id
+        .iter()
+        .filter(|(_, id)| !classified.contains(&(StreetSource::Osm, **id)))
+        .map(|(osm_id, _)| osm_id)
+        .collect();
+    assert_eq!(unclassified_osm_streets, Vec::<&&str>::new());
     // A postponed road segment or OSM street no longer differs, and is not a report sent to the ministry
     assert!(!differing_segment_ids.contains(&ids_by_segment_id["test-98780-postponed"]));
     assert!(!differing_osm_ids.contains(&ids_by_osm_id[POSTPONED_OSM_STREET]));

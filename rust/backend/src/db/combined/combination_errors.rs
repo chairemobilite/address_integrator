@@ -182,6 +182,33 @@ pub fn get_unique_streets(mut streets: Vec<StreetToCorrect>) -> Vec<StreetToCorr
         .collect()
 }
 
+/// Why a RQRR road segment side or an OSM street has neither a combined street nor a combination error
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LeftOutReason {
+    /// Its street is ignored, without address in the RQA, the property registry or DGEQ
+    Ignored,
+    /// Its street is combined once its RQRR / OSM differences are fixed (see `get_keys_waiting_for_differences`)
+    WaitingForDifferences,
+    /// RQRR road segment postponed, whose street is not combined (see `postponed_ids_sql`)
+    Postponed,
+    /// RQRR road segment reported for having the name of another street (see `other_street_ids_sql`)
+    OtherStreetName,
+    /// Side of a virtual RQRR road segment naming a place (see `is_place_name`)
+    PlaceName,
+    /// OSM street not combined and reported as missing from the RQRR (see `get_reported_missing_osm_keys`)
+    ReportedMissing,
+}
+
+/// RQRR road segment side or OSM street without combined street nor combination error
+#[derive(Debug, PartialEq)]
+pub struct LeftOutStreet {
+    pub source: StreetSource,
+    pub id: i32,
+    pub reason: LeftOutReason,
+    /// Name of the side or of the OSM street
+    pub name: String,
+}
+
 /// RQRR road segments and OSM streets of a municipality by the state of their combined street
 #[derive(Debug, Default)]
 pub struct StreetCombinations {
@@ -192,6 +219,9 @@ pub struct StreetCombinations {
     pub reported_names: Vec<StreetCombinationError>,
     /// Those whose street is combined without error and not ignored, by source and id
     pub combined: Vec<(StreetSource, i32)>,
+    /// Those with neither a combined street nor an error, once per RQRR road segment side: a road segment
+    /// can also be among the errors or the combined ones for its other side
+    pub left_out: Vec<LeftOutStreet>,
     /// Keys of the streets to check by the user before being combined (the `to_check` streets of the
     /// validation summary, see `get_keys_to_check`)
     pub keys_to_check: HashSet<String>,
@@ -437,6 +467,7 @@ pub async fn get_street_combinations(
     .await?;
     let mut with_error = HashSet::new();
     let mut reported_names = Vec::new();
+    let mut left_out = Vec::new();
     // A road segment is combined when none of its sides has an error
     let mut combined_segment_ids = BTreeSet::new();
     for row in sides {
@@ -444,9 +475,19 @@ pub async fn get_street_combinations(
         let Some(name) = row.get::<Option<String>, _>("name") else {
             continue;
         };
-        if with_error.contains(&id)
-            || (row.get("is_virtual") && is_place_name(&name, municipality_code))
-        {
+        if with_error.contains(&id) {
+            continue;
+        }
+        let mut leave_out = |reason: LeftOutReason, name: String| {
+            left_out.push(LeftOutStreet {
+                source: StreetSource::Rqrr,
+                id,
+                reason,
+                name,
+            })
+        };
+        if row.get("is_virtual") && is_place_name(&name, municipality_code) {
+            leave_out(LeftOutReason::PlaceName, name);
             continue;
         }
         let name_key = key(&name);
@@ -477,10 +518,12 @@ pub async fn get_street_combinations(
                     bounds: bounds(&row),
                 });
             }
+            leave_out(LeftOutReason::OtherStreetName, name);
             continue;
         }
         // A postponed road segment of a street not combined is to check again later, e.g. a proposed street
         if row.get("is_postponed") && error == Some(CombinationError::NotCombined) {
+            leave_out(LeftOutReason::Postponed, name);
             continue;
         }
         if let Some(error) = error {
@@ -495,6 +538,10 @@ pub async fn get_street_combinations(
             });
         } else if status.is_some_and(|status| !status.is_ignored) {
             combined_segment_ids.insert(id);
+        } else if status.is_some() {
+            leave_out(LeftOutReason::Ignored, name);
+        } else {
+            leave_out(LeftOutReason::WaitingForDifferences, name);
         }
     }
     let mut combined_ids: Vec<(StreetSource, i32)> = combined_segment_ids
@@ -533,12 +580,14 @@ pub async fn get_street_combinations(
             .or_else(|| combined.by_key.get(&name_key))
             .copied();
         let is_split = split_keys.contains(&name_key);
+        let is_reported_missing =
+            row.get("is_reported_missing") || reported_missing_keys.contains(&name_key);
         let error = combination_error(
             status,
             is_split,
             waits_for_differences,
             StreetSource::Osm,
-            row.get("is_reported_missing") || reported_missing_keys.contains(&name_key),
+            is_reported_missing,
         );
         if let Some(error) = error {
             errors.push(StreetCombinationError {
@@ -550,6 +599,17 @@ pub async fn get_street_combinations(
             });
         } else if status.is_some_and(|status| !status.is_ignored) {
             combined_ids.push((StreetSource::Osm, row.get("id")));
+        } else {
+            left_out.push(LeftOutStreet {
+                source: StreetSource::Osm,
+                id: row.get("id"),
+                reason: match status {
+                    Some(_) => LeftOutReason::Ignored,
+                    None if is_reported_missing => LeftOutReason::ReportedMissing,
+                    None => LeftOutReason::WaitingForDifferences,
+                },
+                name: row.get("name"),
+            });
         }
     }
     let keys_to_check = summary["to_check"]
@@ -563,6 +623,7 @@ pub async fn get_street_combinations(
         errors,
         reported_names,
         combined: combined_ids,
+        left_out,
         keys_to_check,
     })
 }
