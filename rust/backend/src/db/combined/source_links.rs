@@ -2,7 +2,8 @@
 //! combined streets of a street in sections (several combined streets with the same name, distinct
 //! discriminators). These sources have no discriminator (OSM streets until their `official_name` is added):
 //! each address or street is linked to the combined street with the nearest RQRR geometry. Along a road segment
-//! with a section on each side, an address is linked to the section of its side.
+//! with a section on each side, an address is linked to the section of its side. An OSM street naming a single
+//! section in its official names is linked to this one (see `official_name_link`).
 
 use anyhow::Result;
 use serde::Serialize;
@@ -129,9 +130,56 @@ pub fn auto_link(distances: &[(i32, f64)]) -> Option<(i32, f64)> {
     (nearest <= MAX_AUTO_DISTANCE_METERS && far_enough).then_some((id, nearest))
 }
 
+/// Section an OSM street names in `official_name` or in the `official_name` of a side, with its distance, `None`
+/// when it names no section or several, as a street with a section on each side does. The name decides before the
+/// distance (see `auto_link`): where two sections meet, a street is on the RQRR geometry of both.
+/// * `distances` - (combined street id, distance in meters) of the sections of the street
+/// * `official_keys` - Matching keys (see `street_key`) of the official names of the OSM street
+/// * `section_keys` - Matching key of the name, with its discriminator, of each section
+pub fn official_name_link(
+    distances: &[(i32, f64)],
+    official_keys: &[String],
+    section_keys: &HashMap<i32, String>,
+) -> Option<(i32, f64)> {
+    let mut named = distances.iter().filter(|(id, _)| {
+        section_keys
+            .get(id)
+            .is_some_and(|key| official_keys.contains(key))
+    });
+    let link = named.next()?;
+    named.next().is_none().then_some(*link)
+}
+
+/// Matching keys (see `street_key`) of the official names of the OSM streets of the municipality, by OSM id
+async fn official_keys_by_osm_id(municipality_code: i32) -> Result<HashMap<String, Vec<String>>> {
+    let rows = sqlx::query(&format!(
+        "SELECT osm_id, ARRAY[official_name, official_name_left, official_name_right] AS official_names \
+         FROM {} WHERE municipality_code = $1 \
+         AND COALESCE(official_name, official_name_left, official_name_right) IS NOT NULL",
+        get_full_osm_streets_table()
+    ))
+    .bind(municipality_code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let names: Vec<Option<String>> = row.get("official_names");
+            let keys = names
+                .iter()
+                .flatten()
+                .map(|name| street_key(name, municipality_code))
+                .collect();
+            (row.get("osm_id"), keys)
+        })
+        .collect())
+}
+
 /// Combined street of a street in sections, with its RQRR geometry
 struct Section {
     id: i32,
+    /// Name with its discriminator
+    corrected: Option<String>,
     /// RQRR name, with its discriminator when the RQRR has one
     rqrr_name: String,
     /// RQRR road segments, when the discriminator is to propose to the RQRR
@@ -151,7 +199,7 @@ fn key_without_discriminator(rqrr_name: &str, municipality_code: i32) -> String 
 /// Combined streets of the municipality in sections, by matching key of their name without discriminator
 async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<Section>>> {
     let rows = sqlx::query(&format!(
-        "SELECT id, rqrr_name, rqrr_segment_ids FROM {} \
+        "SELECT id, corrected, rqrr_name, rqrr_segment_ids FROM {} \
          WHERE municipality_code = $1 AND rqrr_name IS NOT NULL AND NOT is_ignored AND NOT is_errored",
         get_full_combined_streets_table()
     ))
@@ -162,6 +210,7 @@ async fn sections_by_key(municipality_code: i32) -> Result<HashMap<String, Vec<S
     for row in rows {
         let section = Section {
             id: row.get("id"),
+            corrected: row.get("corrected"),
             rqrr_name: row.get("rqrr_name"),
             segment_ids: row.get("rqrr_segment_ids"),
         };
@@ -197,6 +246,18 @@ pub async fn get_section_ids(municipality_code: i32) -> Result<HashSet<i32>> {
 /// Returns the addresses and streets that could not be linked automatically
 pub async fn link_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
     compute_links(municipality_code, &LinkSource::ALL, true).await
+}
+
+/// Link the OSM addresses and streets on the streets in sections of the municipality (see `link_sources`), once
+/// they are downloaded again: their ids, names and official names may differ.
+/// Returns the addresses and streets that could not be linked automatically
+pub async fn link_osm_sources(municipality_code: i32) -> Result<Vec<DoubtfulLink>> {
+    compute_links(
+        municipality_code,
+        &[LinkSource::Osm, LinkSource::OsmStreet],
+        true,
+    )
+    .await
 }
 
 /// Addresses and streets of `source` on the streets in sections of the municipality that cannot be linked
@@ -235,7 +296,19 @@ async fn compute_links(
     }
     let mut doubtful = Vec::new();
     let pr_names_by_key = get_pr_names_by_key(municipality_code).await?;
+    let section_keys: HashMap<i32, String> = sections
+        .values()
+        .flatten()
+        .filter_map(|section| {
+            let key = street_key(section.corrected.as_ref()?, municipality_code);
+            Some((section.id, key))
+        })
+        .collect();
     for &source in sources {
+        let official_keys = match source {
+            LinkSource::OsmStreet => official_keys_by_osm_id(municipality_code).await?,
+            _ => HashMap::new(),
+        };
         let source_names: Vec<String> = sqlx::query(&source.names_sql())
             .bind(municipality_code)
             .fetch_all(&pool)
@@ -259,7 +332,10 @@ async fn compute_links(
             }
         }
         for address in address_distances(source, municipality_code, &streets).await? {
-            match auto_link(&address.distances) {
+            let named = official_keys
+                .get(&address.source_id)
+                .and_then(|keys| official_name_link(&address.distances, keys, &section_keys));
+            match named.or_else(|| auto_link(&address.distances)) {
                 Some((id, distance)) if save => save_auto_link(&address, id, distance).await?,
                 Some(_) => {}
                 None => doubtful.push(address),
@@ -421,6 +497,45 @@ mod tests {
                 key_without_discriminator(rqrr_name, 65005),
                 expected,
                 "{rqrr_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_official_name_link() {
+        let section_keys = HashMap::from([
+            (1, "rue a (nord)".to_string()),
+            (2, "rue a (sud)".to_string()),
+        ]);
+        let distances = [(1, 0.0), (2, 0.0)];
+        /// (name, matching keys of the official names, expected link)
+        type Case<'a> = (&'a str, Vec<&'a str>, Option<(i32, f64)>);
+        let cases: Vec<Case> = vec![
+            ("no official name", vec![], None),
+            (
+                "names the second section",
+                vec!["rue a (sud)"],
+                Some((2, 0.0)),
+            ),
+            ("names another street", vec!["rue b"], None),
+            (
+                "names a section on each side",
+                vec!["rue a (nord)", "rue a (sud)"],
+                None,
+            ),
+            (
+                "names a section and another street",
+                vec!["rue a (nord)", "rue b"],
+                Some((1, 0.0)),
+            ),
+        ];
+        for (name, official_keys, expected) in cases {
+            let official_keys: Vec<String> =
+                official_keys.iter().map(|key| key.to_string()).collect();
+            assert_eq!(
+                official_name_link(&distances, &official_keys, &section_keys),
+                expected,
+                "{name}"
             );
         }
     }

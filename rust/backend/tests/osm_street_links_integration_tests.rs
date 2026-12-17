@@ -346,3 +346,117 @@ async fn test_addresses_are_linked_to_the_section_of_their_side() {
     expected.sort();
     assert_eq!(links, expected);
 }
+
+/// Municipality of `test_osm_streets_are_linked_to_the_section_of_their_official_name`
+const MEETING_MUNICIPALITY: i32 = 98727;
+
+#[tokio::test]
+async fn test_osm_streets_are_linked_to_the_section_of_their_official_name() {
+    skip_if_no_integration_tests!();
+    std::env::set_var("TEST_DB_PROPERTY_REGISTRY_REMOTE", "false");
+    let pool = common::create_test_pool().await;
+    let delete = async || {
+        for (table, column) in [
+            (get_full_combined_streets_table(), "municipality_code"),
+            (get_full_streets_table(), "municipality_code"),
+            (get_full_road_segments_table(), "municipality_code_gauche"),
+            (get_full_municipalities_table(), "code_int"),
+        ] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE {column} = $1"))
+                .bind(MEETING_MUNICIPALITY)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    delete().await;
+    common::ensure_test_municipality_exists(&pool, MEETING_MUNICIPALITY)
+        .await
+        .unwrap();
+    // (name, RQRR road segment id, OSM element id, line) of two sections meeting at -73.57: the OSM street of
+    // each one touches the RQRR road segment of the other
+    let sections = [
+        (
+            "Rue du Pont (Est)",
+            "test-98727-est",
+            990000000052_i64,
+            "LINESTRING(-73.57 45.58, -73.56 45.58)",
+        ),
+        (
+            "Rue du Pont (Ouest)",
+            "test-98727-ouest",
+            990000000051,
+            "LINESTRING(-73.58 45.58, -73.57 45.58)",
+        ),
+    ];
+    let mut expected = Vec::new();
+    for (name, segment_id, element_id, line) in sections {
+        sqlx::query(&format!(
+            "INSERT INTO {} (identifiant_unique_reseau_routier, municipality_code_gauche, \
+             municipality_code_droite, odonyme_recompose_normal_gauche, odonyme_recompose_normal_droite, geog) \
+             VALUES ($1, $2, $2, 'Rue du Pont', 'Rue du Pont', ST_GeogFromText($3))",
+            get_full_road_segments_table()
+        ))
+        .bind(segment_id)
+        .bind(MEETING_MUNICIPALITY)
+        .bind(line)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let id: i32 = sqlx::query_scalar(&format!(
+            "INSERT INTO {} (municipality_code, normalized, discriminator, corrected, rqrr_name, is_in_rqrr, \
+             proposed_rqrr_discriminator, rqrr_segment_ids) \
+             VALUES ($1, $2, $3, $4, 'Rue du Pont', true, true, $5) RETURNING id",
+            get_full_combined_streets_table()
+        ))
+        .bind(MEETING_MUNICIPALITY)
+        .bind(parse_street(name, MEETING_MUNICIPALITY).unwrap().normalized)
+        .bind(parse_street(name, MEETING_MUNICIPALITY).unwrap().discriminator)
+        .bind(name)
+        .bind(vec![segment_id])
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(&format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, name, official_name, geog) \
+             VALUES ('way/' || $1, 'way', $1, $2, 'Rue du Pont', $3, ST_GeogFromText($4))",
+            get_full_streets_table()
+        ))
+        .bind(element_id)
+        .bind(MEETING_MUNICIPALITY)
+        .bind(name)
+        .bind(line)
+        .execute(&pool)
+        .await
+        .unwrap();
+        expected.push((format!("way/{element_id}"), id));
+    }
+    // The western OSM street was linked to the eastern section, e.g. before the western one existed
+    sqlx::query(&format!(
+        "INSERT INTO {} (source, source_id, source_street_name, combined_street_id, distance_m, method) \
+         VALUES ('osm_street', $1, 'Rue du Pont', $2, 0, 'auto')",
+        get_full_combined_street_source_links_table()
+    ))
+    .bind(&expected[1].0)
+    .bind(expected[0].1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let doubtful = link_sources(MEETING_MUNICIPALITY).await.unwrap();
+    let mut links: Vec<(String, i32)> = sqlx::query_as(&format!(
+        "SELECT source_id, combined_street_id FROM {} WHERE source = 'osm_street' AND combined_street_id = ANY($1)",
+        get_full_combined_street_source_links_table()
+    ))
+    .bind(expected.iter().map(|(_, id)| *id).collect::<Vec<i32>>())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    links.sort();
+    delete().await;
+    pool.close().await;
+
+    assert!(doubtful.is_empty(), "{doubtful:?}");
+    expected.sort();
+    assert_eq!(links, expected);
+}

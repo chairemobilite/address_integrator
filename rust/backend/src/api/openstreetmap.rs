@@ -7,6 +7,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
+use crate::db::combined::source_links::link_osm_sources;
 use crate::db::openstreetmap::addresses_replace::replace_osm_addresses;
 use crate::db::openstreetmap::name_fixes::{
     get_name_fixes, get_path_name_fixes, save_name_fixes, NameFix, PathNameFix,
@@ -201,11 +202,15 @@ async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
     }))
 }
 
-/// Compute the completeness of the combined streets of the municipality again, in the background: it depends on
+/// Link the OSM addresses and streets to the sections of the streets of the municipality again (see
+/// `link_osm_sources`), then compute the completeness of its combined streets, in the background: both depend on
 /// its OSM streets (see `completeness`), e.g. a combined street is no longer complete once its OSM street differs
 /// from the RQRR. Not awaited: it can take more than a minute in a large municipality, too long for a download.
 fn refresh_completeness_in_background(municipality_code: i32) {
     tokio::spawn(async move {
+        if let Err(error) = link_osm_sources(municipality_code).await {
+            tracing::error!("{error:#}");
+        }
         if let Err(error) = refresh_completeness(municipality_code).await {
             tracing::error!("{error:#}");
         }
