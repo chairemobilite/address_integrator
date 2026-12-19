@@ -54,8 +54,8 @@ const OTHER_NAME_FIX = {
     official_name: null,
     official_name_left: null,
     official_name_right: null,
-    fixed_name: 'Route 125',
-    fixed_official_name: null,
+    fixed_name: null,
+    fixed_official_name: 'Route 125',
     fixed_official_name_left: null,
     fixed_official_name_right: null,
     is_to_split: false,
@@ -97,7 +97,7 @@ describe('OsmNameFix', () => {
         expect(checkboxes.map((checkbox) => checkbox.parentElement?.textContent)).toEqual([
             ' way/70: name « Rue du Pont Viau » → « Rue du Pont-Viau »',
             ' way/80: official_name «  » → « Rue A (Nord) »',
-            ' way/90: name « Boulevard Pie-IX » → « Route 125 » autre nom, pas une simple faute: à cocher seulement si le nom OSM est une erreur',
+            ' way/90: official_name «  » → « Route 125 » autre nom: name est gardé et le nom RQRR va dans official_name. Corriger name à la main dans OSM si c’est une erreur',
         ]);
     });
 

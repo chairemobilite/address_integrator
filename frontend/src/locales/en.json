@@ -427,7 +427,7 @@
     "osmNameFix": {
         "list": "Fix the name in OSM…",
         "none": "No OSM way to fix by its name.",
-        "anotherName": "another name, not a simple mistake: check it only if the OSM name is an error",
+        "anotherName": "another name: name is kept and the RQRR name goes to official_name. Correct name by hand in OSM if it is an error",
         "toSplit": "to split in OSM where the discriminators change, before adding these tags to the part along these road segments:",
         "authorize": "Authorize the edits in OSM",
         "authorizeThenList": "(new tab), then open this list again.",

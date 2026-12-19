@@ -159,7 +159,9 @@ pub struct NameFix {
 /// `name` and `official_name` to save in an OSM street for it to have the RQRR name, `None` for a tag that does
 /// not change. The OSM `name` has no discriminator, which is in `official_name` (see
 /// Methodology-StreetNames.md). A street with an `official_name` is compared by it: only this tag is corrected,
-/// its `name` may be a usual name.
+/// its `name` may be a usual name. A `name` that is another name, not the RQRR one spelled differently (see
+/// `get_letters`), is kept as the usual name: the RQRR name goes to `official_name`, e.g.
+/// `name=Desserte nord Laval Est (A-440)`, `official_name=Desserte nord Autoroute Laval Est`.
 fn get_fixed_tags(
     name: Option<&str>,
     official_name: Option<&str>,
@@ -167,6 +169,11 @@ fn get_fixed_tags(
 ) -> (Option<String>, Option<String>) {
     if official_name.is_some() {
         return (None, get_changed_tag(official_name, rqrr_name));
+    }
+    let is_another_name =
+        name.is_some_and(|name| get_letters(name) != get_letters(without_discriminator(rqrr_name)));
+    if is_another_name {
+        return (None, Some(rqrr_name.to_string()));
     }
     match discriminator(rqrr_name) {
         Some(_) => (
@@ -423,11 +430,16 @@ pub async fn get_name_fixes(id: i32) -> Result<Vec<NameFix>> {
                 .as_deref()
                 .or(fix.name.as_deref())
                 .unwrap_or_default();
+            // An added `official_name` is compared with the `name` kept, without its discriminator
             let fixed = fix
                 .fixed_official_name
                 .as_deref()
                 .filter(|_| fix.official_name.is_some())
                 .or(fix.fixed_name.as_deref())
+                .or(fix
+                    .fixed_official_name
+                    .as_deref()
+                    .map(without_discriminator))
                 .unwrap_or(compared);
             fix.is_spelling_only = get_letters(compared) == get_letters(fixed);
             fixes.push(fix);
@@ -654,6 +666,14 @@ mod tests {
                 Some("Rue A (Nord)"),
             ),
             (Some("Rue B"), Some("Rue a"), "Rue A", None, Some("Rue A")),
+            (Some("Rue B"), None, "Rue A", None, Some("Rue A")),
+            (
+                Some("Rue B"),
+                None,
+                "Rue A (Nord)",
+                None,
+                Some("Rue A (Nord)"),
+            ),
             (
                 Some("Rue A"),
                 Some("Rue A (Nord)"),
