@@ -1,5 +1,6 @@
-//! Add to OSM the missing `addr:postcode` and `addr:city` of the OSM addresses matched to combined addresses: the
-//! user confirms them, they are sent in one changeset (see `osm_changeset`), then saved in the OSM addresses table.
+//! Add to OSM the missing `addr:postcode`, `addr:city` and `addr:suburb` (their former municipality) of the OSM
+//! addresses matched to combined addresses: the user confirms them, they are sent in one changeset (see
+//! `osm_changeset`), then saved in the OSM addresses table.
 //! A tag already in OSM is never replaced. `addr:housenumber` and `addr:street` tell whether the OSM address is the
 //! right one: they are never changed, and an element whose ones are no longer those of the table is left out.
 
@@ -25,6 +26,19 @@ const CHANGESET_TAGS: [(&str, &str); 2] = [
     ("source", "RQA"),
 ];
 
+/// Tags of the changesets adding address tags, `addr:suburb` among them: the limits of the former municipalities have
+/// their own source (see the districts in backend/src/db/quebecMunicipalities/README.md)
+const CHANGESET_TAGS_WITH_SUBURB: [(&str, &str); 2] = [
+    (
+        "comment",
+        "#ChaireMobilite add missing addr:postcode, addr:city and addr:suburb",
+    ),
+    (
+        "source",
+        "RQA;Données Québec (limites des anciennes municipalités)",
+    ),
+];
+
 /// Types of the OSM elements, see `fetch_elements`
 const ELEMENT_TYPES: [&str; 3] = ["node", "way", "relation"];
 
@@ -38,6 +52,8 @@ pub struct MissingAddressTags {
     pub postcode: Option<String>,
     /// `addr:city` to add, `None` when it is not missing
     pub city: Option<String>,
+    /// `addr:suburb` to add, `None` when it is not missing
+    pub suburb: Option<String>,
 }
 
 /// Why the tags of an element are not added
@@ -48,7 +64,7 @@ pub enum SkippedReason {
     Deleted,
     /// Its `addr:housenumber` or `addr:street` in OSM is no longer the one of the OSM addresses table
     AddressChanged,
-    /// It now has another `addr:postcode` or `addr:city` in OSM: to correct by hand
+    /// It now has another `addr:postcode`, `addr:city` or `addr:suburb` in OSM: to correct by hand
     OtherValue,
 }
 
@@ -123,6 +139,7 @@ fn with_missing_tags(
         &missing.postcode,
         format_postal_code_with_space,
     ) || is_other("addr:city", &missing.city, str::to_string)
+        || is_other("addr:suburb", &missing.suburb, str::to_string)
     {
         return Err(SkippedReason::OtherValue);
     }
@@ -130,6 +147,7 @@ fn with_missing_tags(
     for (key, added) in [
         ("addr:postcode", &missing.postcode),
         ("addr:city", &missing.city),
+        ("addr:suburb", &missing.suburb),
     ] {
         if let Some(added) = added.as_ref().filter(|_| tag(&element, key).is_none()) {
             element.tags_mut().insert(key.to_string(), added.clone());
@@ -158,21 +176,22 @@ async fn stored_housenumbers(osm_ids: &[&str]) -> Result<HashMap<String, Housenu
     Ok(stored)
 }
 
-/// Save the `addr:postcode` and `addr:city` of the elements in the OSM addresses table
+/// Save the `addr:postcode`, `addr:city` and `addr:suburb` of the elements in the OSM addresses table
 pub async fn save_address_tags(elements: &[Element]) -> Result<()> {
     let osm_ids: Vec<String> = elements.iter().map(Element::osm_id).collect();
     let values = |key: &str| -> Vec<Option<&str>> {
         elements.iter().map(|element| tag(element, key)).collect()
     };
     sqlx::query(&format!(
-        "UPDATE {} a SET postcode = t.postcode, city = t.city \
-         FROM unnest($1::text[], $2::text[], $3::text[]) AS t(osm_id, postcode, city) \
+        "UPDATE {} a SET postcode = t.postcode, city = t.city, suburb = t.suburb \
+         FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS t(osm_id, postcode, city, suburb) \
          WHERE a.osm_id = t.osm_id",
         get_full_addresses_table()
     ))
     .bind(&osm_ids)
     .bind(values("addr:postcode"))
     .bind(values("addr:city"))
+    .bind(values("addr:suburb"))
     .execute(&get_shared_pool().await)
     .await?;
     Ok(())
@@ -205,9 +224,9 @@ async fn read_elements(
 }
 
 /// Add the missing tags to their OSM elements, in one changeset. Each element is read again in OSM first: the tags
-/// it has since its last download are kept, and it is left out for a `SkippedReason`. The `addr:postcode` and
-/// `addr:city` of the elements in OSM are then saved in the OSM addresses table, those found with another value
-/// included, for the address validation to show them as differences. Nothing is saved when the API refuses the
+/// it has since its last download are kept, and it is left out for a `SkippedReason`. The `addr:postcode`,
+/// `addr:city` and `addr:suburb` of the elements in OSM are then saved in the OSM addresses table, those found with
+/// another value included, for the address validation to show them as differences. Nothing is saved when the API refuses the
 /// changeset, e.g. for an element changed while it is sent.
 ///
 /// * `missing` - Tags to add, once per element
@@ -248,7 +267,12 @@ pub async fn add_missing_address_tags(missing: &[MissingAddressTags]) -> Result<
     let changeset_id = if to_send.is_empty() {
         None
     } else {
-        Some(upload_elements(&client, &api_url, &access_token, &CHANGESET_TAGS, &to_send).await?)
+        let changeset_tags = if missing.iter().any(|tags| tags.suburb.is_some()) {
+            CHANGESET_TAGS_WITH_SUBURB
+        } else {
+            CHANGESET_TAGS
+        };
+        Some(upload_elements(&client, &api_url, &access_token, &changeset_tags, &to_send).await?)
     };
     let added = to_send.len();
     save_address_tags(&[to_send, unchanged].concat()).await?;
@@ -286,117 +310,123 @@ mod tests {
         const STREET: (&str, &str) = ("addr:street", "Rue A");
         const POSTCODE: (&str, &str) = ("addr:postcode", "G4T 1A1");
         const CITY: (&str, &str) = ("addr:city", "Fatima");
+        const SUBURB: (&str, &str) = ("addr:suburb", "Chomedey");
         const SHOP: (&str, &str) = ("shop", "yes");
         let stored: Housenumbers = ["10", "12"]
             .map(|housenumber| (Some(housenumber.to_string()), Some("Rue A".to_string())))
             .into();
-        let (postcode, city) = (Some(POSTCODE.1), Some(CITY.1));
-        // (description, tags in OSM, postcode and city to add, expected tags: none when nothing is missing)
+        let (postcode, city, suburb) = (Some(POSTCODE.1), Some(CITY.1), Some(SUBURB.1));
+        // (description, tags in OSM, postcode, city and suburb to add, expected tags: none when nothing is missing)
         type Case<'a> = (
             &'a str,
             Tags<'a>,
-            Option<&'a str>,
-            Option<&'a str>,
+            [Option<&'a str>; 3],
             Result<Option<Tags<'a>>, SkippedReason>,
         );
-        let cases: [Case; 13] = [
+        let cases: [Case; 16] = [
             (
                 "both missing, the other tags kept",
                 &[HOUSENUMBER, STREET, SHOP],
-                postcode,
-                city,
+                [postcode, city, None],
                 Ok(Some(&[HOUSENUMBER, STREET, SHOP, POSTCODE, CITY])),
             ),
             (
                 "postcode missing",
                 &[HOUSENUMBER, STREET, CITY],
-                postcode,
-                None,
+                [postcode, None, None],
                 Ok(Some(&[HOUSENUMBER, STREET, CITY, POSTCODE])),
             ),
             (
                 "city missing",
                 &[HOUSENUMBER, STREET, POSTCODE],
-                None,
-                city,
+                [None, city, None],
                 Ok(Some(&[HOUSENUMBER, STREET, POSTCODE, CITY])),
             ),
             (
                 "empty tag",
                 &[HOUSENUMBER, STREET, POSTCODE, ("addr:city", "")],
-                None,
-                city,
+                [None, city, None],
                 Ok(Some(&[HOUSENUMBER, STREET, POSTCODE, CITY])),
             ),
             (
                 "city added in OSM since",
                 &[HOUSENUMBER, STREET, CITY],
-                postcode,
-                city,
+                [postcode, city, None],
                 Ok(Some(&[HOUSENUMBER, STREET, CITY, POSTCODE])),
             ),
             (
                 "both added in OSM since",
                 &[HOUSENUMBER, STREET, POSTCODE, CITY],
-                postcode,
-                city,
+                [postcode, city, None],
                 Ok(None),
             ),
             (
                 "same postcode written without space",
                 &[HOUSENUMBER, STREET, ("addr:postcode", "g4t1a1")],
-                postcode,
-                None,
+                [postcode, None, None],
                 Ok(None),
             ),
             (
                 "nothing to add",
                 &[HOUSENUMBER, STREET],
-                None,
-                None,
+                [None, None, None],
                 Ok(None),
             ),
             (
                 "another postcode in OSM",
                 &[HOUSENUMBER, STREET, ("addr:postcode", "G4T 9Z9")],
-                postcode,
-                city,
+                [postcode, city, None],
                 Err(SkippedReason::OtherValue),
             ),
             (
                 "another city in OSM",
                 &[HOUSENUMBER, STREET, ("addr:city", "L'Étang-du-Nord")],
-                postcode,
-                city,
+                [postcode, city, None],
+                Err(SkippedReason::OtherValue),
+            ),
+            (
+                "all missing",
+                &[HOUSENUMBER, STREET],
+                [postcode, city, suburb],
+                Ok(Some(&[HOUSENUMBER, STREET, POSTCODE, CITY, SUBURB])),
+            ),
+            (
+                "suburb missing",
+                &[HOUSENUMBER, STREET, POSTCODE, CITY],
+                [None, None, suburb],
+                Ok(Some(&[HOUSENUMBER, STREET, POSTCODE, CITY, SUBURB])),
+            ),
+            (
+                "another suburb in OSM",
+                &[HOUSENUMBER, STREET, ("addr:suburb", "Pont-Viau")],
+                [postcode, city, suburb],
                 Err(SkippedReason::OtherValue),
             ),
             (
                 "another housenumber in OSM",
                 &[("addr:housenumber", "10"), STREET],
-                postcode,
-                city,
+                [postcode, city, None],
                 Err(SkippedReason::AddressChanged),
             ),
             (
                 "another street in OSM",
                 &[HOUSENUMBER, ("addr:street", "Rue B")],
-                postcode,
-                city,
+                [postcode, city, None],
                 Err(SkippedReason::AddressChanged),
             ),
             (
                 "no longer an address in OSM",
                 &[SHOP],
-                postcode,
-                city,
+                [postcode, city, None],
                 Err(SkippedReason::AddressChanged),
             ),
         ];
-        for (description, tags, postcode, city, expected) in cases {
+        for (description, tags, [postcode, city, suburb], expected) in cases {
             let missing = MissingAddressTags {
                 osm_id: "node/12".to_string(),
                 postcode: postcode.map(str::to_string),
                 city: city.map(str::to_string),
+                suburb: suburb.map(str::to_string),
             };
             assert_eq!(
                 with_missing_tags(node(tags), &missing, &stored),

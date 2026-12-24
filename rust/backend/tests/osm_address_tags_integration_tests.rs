@@ -1,6 +1,6 @@
 mod common;
 
-// Save the postal code and city of OSM elements in the OSM addresses table, on each of its rows (one per
+// Save the postal code, city and suburb of OSM elements in the OSM addresses table, on each of its rows (one per
 // housenumber). The test addresses are deleted before and after. Nothing is sent to OSM.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_address_tags_integration_tests
@@ -48,12 +48,22 @@ async fn test_save_address_tags() {
         version: 1,
         lat: 45.5,
         lon: -73.5,
-        tags: BTreeMap::from([("addr:postcode".to_string(), "G4T 1A1".to_string())]),
+        tags: BTreeMap::from([
+            ("addr:postcode".to_string(), "G4T 1A1".to_string()),
+            ("addr:suburb".to_string(), "Chomedey".to_string()),
+        ]),
     })])
     .await
     .unwrap();
-    let rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(&format!(
-        "SELECT housenumber, street, postcode, city FROM {} WHERE element_id IN ($1, $2) \
+    type Row = (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT housenumber, street, postcode, city, suburb FROM {} WHERE element_id IN ($1, $2) \
          ORDER BY housenumber",
         get_full_addresses_table()
     ))
@@ -62,14 +72,15 @@ async fn test_save_address_tags() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let row = |housenumber: &str, postcode: Option<&str>| {
-        let postcode = postcode.map(str::to_string);
-        (housenumber.to_string(), "Rue A".to_string(), postcode, None)
+    let row = |housenumber: &str, postcode: Option<&str>, suburb: Option<&str>| {
+        let [postcode, suburb] = [postcode, suburb].map(|value| value.map(str::to_string));
+        let street = "Rue A".to_string();
+        (housenumber.to_string(), street, postcode, None, suburb)
     };
     let expected = [
-        row("10", Some("G4T 1A1")),
-        row("12", Some("G4T 1A1")),
-        row("14", None),
+        row("10", Some("G4T 1A1"), Some("Chomedey")),
+        row("12", Some("G4T 1A1"), Some("Chomedey")),
+        row("14", None, None),
     ];
     assert_eq!(rows, expected);
     cleanup(&pool).await;
