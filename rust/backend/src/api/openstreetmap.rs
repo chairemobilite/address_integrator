@@ -8,6 +8,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
 use crate::db::combined::source_links::link_osm_sources;
+use crate::db::openstreetmap::address_tags::{add_missing_address_tags, MissingAddressTags};
 use crate::db::openstreetmap::name_fixes::{
     get_name_fixes, get_path_name_fixes, save_name_fixes, NameFix, PathNameFix,
 };
@@ -81,6 +82,24 @@ pub fn register(socket: &SocketRef) {
             .ok();
         },
     );
+    socket.on("osm.authorizationUrl", async |ack: AckSender| {
+        ack.send(&Status::from(pending_authorization_url())).ok();
+    });
+    socket.on(
+        "osm.addMissingAddressTags",
+        async |Payload(missing): Payload<Vec<MissingAddressTags>>, ack: AckSender| {
+            ack.send(&Status::from(add_missing_address_tags(&missing).await))
+                .ok();
+        },
+    );
+}
+
+/// OSM page where the user authorizes the edits, `None` once authorized
+fn pending_authorization_url() -> anyhow::Result<Option<String>> {
+    Ok(match get_access_token()? {
+        Some(_) => None,
+        None => Some(start_authorization()?),
+    })
 }
 
 /// Corrections of `osm.nameFixes`
@@ -98,14 +117,10 @@ struct NameFixes {
 async fn name_fixes(id: i32) -> anyhow::Result<NameFixes> {
     let fixes = get_name_fixes(id).await?;
     let path_fixes = get_path_name_fixes(&fixes).await?;
-    let authorization_url = match get_access_token()? {
-        Some(_) => None,
-        None => Some(start_authorization()?),
-    };
     Ok(NameFixes {
         fixes,
         path_fixes,
-        authorization_url,
+        authorization_url: pending_authorization_url()?,
     })
 }
 
