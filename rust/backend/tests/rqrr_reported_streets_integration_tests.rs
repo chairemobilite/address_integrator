@@ -11,7 +11,7 @@ use backend::db::combined::connection::get_full_combined_street_validation_summa
 use backend::db::combined::validation_summaries::save_validation_summary;
 use backend::db::openstreetmap::connection::get_full_streets_table;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
-use backend::db::rqrr::connection::get_full_road_segments_table;
+use backend::db::rqrr::connection::{get_full_road_segments_table, get_schema};
 use backend::db::rqrr::ignored_differences::{
     get_ignored_group_ids, get_lapsed_ignored_differences, set_ignored,
 };
@@ -684,14 +684,37 @@ async fn test_get_lapsed_ignored_differences() {
     .await
     .unwrap();
 
+    // Ignored in the evening of the day before in a time zone west of UTC
+    let ignored_at = "2026-12-24T00:41:18+00:00";
+    sqlx::query(&format!(
+        "UPDATE {}.ignored_differences SET created_at = $1::timestamptz WHERE source_id = $2",
+        get_schema()
+    ))
+    .bind(ignored_at)
+    .bind(streets[1].0)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let lapsed = get_lapsed_ignored_differences(MUNICIPALITY).await.unwrap();
 
     delete_data(&pool).await;
     pool.close().await;
     assert_eq!(none_lapsed, []);
-    let lapsed: Vec<(&str, &str)> = lapsed
+    let local_date = chrono::DateTime::parse_from_rfc3339(ignored_at)
+        .unwrap()
+        .with_timezone(&chrono::Local)
+        .date_naive()
+        .to_string();
+    let lapsed: Vec<(&str, &str, &str)> = lapsed
         .iter()
-        .map(|lapsed| (lapsed.source.as_str(), lapsed.source_id.as_str()))
+        .map(|lapsed| {
+            (
+                lapsed.source.as_str(),
+                lapsed.source_id.as_str(),
+                lapsed.ignored_on.as_str(),
+            )
+        })
         .collect();
-    assert_eq!(lapsed, [("osm", streets[1].0)]);
+    assert_eq!(lapsed, [("osm", streets[1].0, local_date.as_str())]);
 }

@@ -4,6 +4,7 @@
 //! changed since it was ignored is compared again.
 
 use anyhow::{ensure, Result};
+use chrono::{DateTime, TimeZone};
 use shared::config;
 use std::collections::HashMap;
 
@@ -166,6 +167,17 @@ pub struct LapsedIgnoredDifference {
     pub ignored_on: String,
 }
 
+/// Date, `YYYY-MM-DD`, of a time in the time zone: the one the user of this zone saw it at, which the day of
+/// the database session, in UTC, is not in the evening
+/// * `epoch_seconds` - Seconds since 1970-01-01 UTC
+fn date_in(epoch_seconds: i64, time_zone: &impl TimeZone) -> String {
+    DateTime::from_timestamp(epoch_seconds, 0)
+        .unwrap_or_default()
+        .with_timezone(time_zone)
+        .date_naive()
+        .to_string()
+}
+
 /// Ignored differences of the municipality that no longer apply (see `LapsedIgnoredDifference`), by source and
 /// id: what they ignored is compared again, and is to decide again when it still differs
 pub async fn get_lapsed_ignored_differences(
@@ -174,13 +186,13 @@ pub async fn get_lapsed_ignored_differences(
     let lapsed_sql = |source: StreetSource| {
         let (name, table, stable_id) = source_table(source);
         format!(
-            "SELECT i.source, i.source_id, to_char(i.created_at, 'YYYY-MM-DD') AS ignored_on FROM {} i \
+            "SELECT i.source, i.source_id, EXTRACT(EPOCH FROM i.created_at)::bigint AS ignored_at FROM {} i \
              WHERE i.municipality_code = $1 AND i.source = '{name}' AND NOT EXISTS (\
                  SELECT 1 FROM {table} s WHERE s.{stable_id} = i.source_id AND i.geometry_md5 = {GEOMETRY_MD5_SQL})",
             get_full_ignored_table()
         )
     };
-    let rows: Vec<(String, String, String)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(&format!(
         "{} UNION ALL {} ORDER BY source, source_id",
         lapsed_sql(StreetSource::Rqrr),
         lapsed_sql(StreetSource::Osm)
@@ -190,10 +202,10 @@ pub async fn get_lapsed_ignored_differences(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(source, source_id, ignored_on)| LapsedIgnoredDifference {
+        .map(|(source, source_id, ignored_at)| LapsedIgnoredDifference {
             source,
             source_id,
-            ignored_on,
+            ignored_on: date_in(ignored_at, &chrono::Local),
         })
         .collect())
 }
@@ -231,4 +243,26 @@ pub async fn get_ignored_group_ids(source: StreetSource, id: i32) -> Result<Vec<
     .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::FixedOffset;
+
+    #[test]
+    fn test_date_in() {
+        // 2026-12-24 00:41:18 UTC
+        let epoch_seconds = 1_798_072_878;
+        // (name, hours east of UTC, expected date)
+        let cases = [
+            ("UTC", 0, "2026-12-24"),
+            ("evening west of UTC", -5, "2026-12-23"),
+            ("east of UTC", 9, "2026-12-24"),
+        ];
+        for (name, hours, expected) in cases {
+            let time_zone = FixedOffset::east_opt(hours * 3600).unwrap();
+            assert_eq!(date_in(epoch_seconds, &time_zone), expected, "{name}");
+        }
+    }
 }
