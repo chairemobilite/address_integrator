@@ -1,6 +1,7 @@
 import type { Feature, FeatureCollection } from 'geojson';
 
 import { osmTagCorrections } from './osmTagCorrections.js';
+import type { OtherOsmElement } from './osmAddressStatus.js';
 import { hasOtherValue, STATUSES_WITH_OWN_OSM_ADDRESS } from './otherValueAddresses.js';
 
 /** Missing address tags of an OSM element, the ones sent to add (`MissingAddressTags` in
@@ -17,12 +18,28 @@ export type MissingAddressTags = {
 };
 
 /** Missing tags of an OSM element, with its combined addresses as shown (e.g. `12 Chemin Head`) */
-export type ElementToComplete = MissingAddressTags & { labels: string[] };
+export type ElementToComplete = MissingAddressTags & {
+    labels: string[];
+    /** Its `addr:street`, when another OSM element with the address has it written another way: to check by hand */
+    otherStreet: string | null;
+};
+
+/**
+ * The other OSM elements with a combined address (`osm_autres_elements`), each one as the combined address with this
+ * element as its OSM address, to complete
+ * @param feature Combined address
+ */
+const withOtherElements = (feature: Feature): Feature[] =>
+    ((feature.properties?.osm_autres_elements ?? []) as OtherOsmElement[]).map((other) => ({
+        ...feature,
+        properties: { ...feature.properties, osm: 'a_completer', ...other },
+    }));
 
 /**
  * OSM elements missing the `addr:postcode`, `addr:city` or `addr:suburb` of their combined addresses, with the values
- * to add (see `osmTagCorrections`). An element can have several addresses (`244;246`), its tags being those of all of them: it is
- * left out when they do not have the same values to add, or when one has no single postal code. An element with
+ * to add (see `osmTagCorrections`): the OSM address of each one, and the other elements with the same address, e.g. the
+ * points of interest behind its door. An element can have several addresses (`244;246`), its tags being those of all
+ * of them: it is left out when they do not have the same values to add, or when one has no single postal code. An element with
  * another value than one of its addresses is an error to correct by hand (see `hasOtherValue`): its
  * other tags are not added either, the element perhaps being another address.
  * @param addresses Combined addresses
@@ -32,7 +49,8 @@ export const elementsToComplete = (
     addresses: FeatureCollection | undefined
 ): { elements: ElementToComplete[]; leftOut: number } => {
     const byElement = new Map<string, Feature[]>();
-    for (const feature of addresses?.features ?? []) {
+    const combined = addresses?.features ?? [];
+    for (const feature of [...combined, ...combined.flatMap(withOtherElements)]) {
         const osmId: string | undefined = feature.properties?.osm_id;
         if (osmId && STATUSES_WITH_OWN_OSM_ADDRESS.includes(feature.properties?.osm)) {
             byElement.set(osmId, [...(byElement.get(osmId) ?? []), feature]);
@@ -68,7 +86,17 @@ export const elementsToComplete = (
             const labels = features.map(
                 ({ properties }) => `${properties?.etiquette} ${properties?.odonyme}`
             );
-            elements.push({ osmId, postcode, city, suburb, labels: [...new Set(labels)] });
+            const otherStreet: string | null =
+                features.find(({ properties }) => properties?.addr_street)?.properties
+                    ?.addr_street ?? null;
+            elements.push({
+                osmId,
+                postcode,
+                city,
+                suburb,
+                labels: [...new Set(labels)],
+                otherStreet,
+            });
         }
     }
     return { elements, leftOut };

@@ -3,6 +3,17 @@ import { MAX_TAG_LENGTH, tagValueLists, unitListElements } from './osmNodesToAdd
 
 import i18n from '../i18n.js';
 
+/** OSM element with the address of a combined address, besides its OSM address (`OtherElement` in
+ * matched_addresses/osm_status.rs), its differences being those of `OsmAddressStatus` */
+export type OtherOsmElement = Pick<
+    OsmAddressStatus,
+    'osm_tags_manquants' | 'osm_code_postal' | 'osm_ville' | 'osm_ancienne_municipalite'
+> & {
+    osm_id: string;
+    /** Its `addr:street`, when it is not the one of the OSM address */
+    addr_street: string | null;
+};
+
 /** OSM status of a combined address (see `get_matched_addresses_geojson` in matched_addresses/mod.rs) */
 export type OsmAddressStatus = {
     /**
@@ -73,6 +84,9 @@ export type OsmAddressStatus = {
     /** `addr:street` of the OSM address and name of the closest OSM street with this name in another case, closer
      * than the streets with exactly its `addr:street`: one of the two names is to correct in OSM */
     osm_nom_rue_different?: { addr_street: string; rue: string } | null;
+    /** The other OSM elements with the address, e.g. the points of interest behind its door, whose address tags are to
+     * complete or correct */
+    osm_autres_elements?: OtherOsmElement[] | null;
 };
 
 /** Outline of the combined address points in OSM, on the point, to complete, farther, on another section or on several

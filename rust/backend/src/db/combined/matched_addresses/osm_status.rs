@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 use super::osm::{
     is_forced, osm_match, osm_tag_differences, OsmAddress, OsmDistance, OsmMatch,
@@ -25,6 +26,9 @@ pub(super) struct OsmComparison<'a> {
     /// OSM addresses with its civic number on any section of its street (the street name without discriminator),
     /// none not to look for it on another section
     pub(super) on_any_section: Option<&'a Vec<OsmAddress>>,
+    /// OSM addresses with its civic number on its street, whatever the hyphens of its name (see `spaced_key`): the
+    /// elements having the same address as its OSM address, e.g. the points of interest behind its door
+    pub(super) same_address: Option<&'a Vec<OsmAddress>>,
     /// Largest distance, in metres, of its OSM address on its point
     pub(super) tolerance: f64,
     /// A civic number of an expanded range with one of its civic numbers on the point: the property registry has
@@ -87,6 +91,32 @@ pub(super) struct ComparedAddress<'a> {
     /// Its OSM address which differs from it, or to check, accepted as it is by hand, while unchanged in OSM: in
     /// OSM whatever its differences
     forced: bool,
+    /// The other OSM elements with its address whose address tags differ from it, see `other_elements`
+    others: Vec<OtherElement<'a>>,
+}
+
+/// OSM element with the address of a combined address, besides its OSM address
+struct OtherElement<'a> {
+    osm: &'a OsmAddress,
+    differences: OsmTagDifferences<'a>,
+    /// Its `addr:street`, when it is not the one of the OSM address: one of the two is to correct in OSM
+    other_street: Option<&'a String>,
+}
+
+impl OtherElement<'_> {
+    /// Its id and tag differences, with the properties of the feature of a combined address (see
+    /// `ComparedAddress::set_properties`), and its `addr:street` to correct
+    fn properties(&self) -> Value {
+        let differences = &self.differences;
+        json!({
+            "osm_id": self.osm.osm_id,
+            "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
+            "osm_code_postal": differences.other_postcode,
+            "osm_ville": differences.other_city.as_ref().map(|other| other.city),
+            "osm_ancienne_municipalite": differences.other_suburb,
+            "addr_street": self.other_street,
+        })
+    }
 }
 
 impl<'a> ComparedAddress<'a> {
@@ -97,8 +127,9 @@ impl<'a> ComparedAddress<'a> {
 
     /// Sets the OSM properties of the feature of the combined address: `osm` (`presente` for an OSM address
     /// accepted as it is, its status being then in `osm_force`), the id, type, entrance, distance and tag
-    /// differences of its OSM address, the duplicates (`osm_doublons`), whether it is to check (`osm_a_verifier`)
-    /// and the street name to correct (`osm_nom_rue_different`)
+    /// differences of its OSM address, the duplicates (`osm_doublons`), whether it is to check (`osm_a_verifier`),
+    /// the street name to correct (`osm_nom_rue_different`) and the other elements with its address to complete or
+    /// correct (`osm_autres_elements`)
     ///
     /// * `feature` - GeoJSON feature of the combined address
     pub(super) fn set_properties(&self, feature: &mut Value) {
@@ -129,6 +160,8 @@ impl<'a> ComparedAddress<'a> {
         properties["osm_ancienne_municipalite"] = json!(differences.other_suburb);
         properties["osm_a_verifier"] = json!(self.to_check && !self.forced);
         properties["osm_nom_rue_different"] = street_in_other_case(self.address);
+        let others: Vec<Value> = self.others.iter().map(OtherElement::properties).collect();
+        properties["osm_autres_elements"] = json!((!others.is_empty()).then_some(others));
     }
 }
 
@@ -145,8 +178,34 @@ fn street_in_other_case(in_osm: Option<OsmDistance>) -> Value {
     json!(names.map(|(addr_street, street)| json!({ "addr_street": addr_street, "rue": street })))
 }
 
+/// The OSM elements with the same address as the OSM address `matched` of a combined address, whose address tags
+/// differ from the combined address: `osm_match` keeps a single element, e.g. the door, not the points of interest
+/// with its address. An element with several units has one OSM address per unit, with the same tags.
+///
+/// * `same_address` - See `OsmComparison::same_address`
+/// * `tag_differences` - Differences of the address tags of an OSM address with the combined address
+fn other_elements<'a>(
+    matched: &'a OsmAddress,
+    same_address: Option<&'a Vec<OsmAddress>>,
+    tag_differences: impl Fn(&'a OsmAddress) -> OsmTagDifferences<'a>,
+) -> Vec<OtherElement<'a>> {
+    let mut seen = HashSet::from([&matched.osm_id]);
+    same_address
+        .into_iter()
+        .flatten()
+        .filter(|osm| seen.insert(&osm.osm_id))
+        .map(|osm| OtherElement {
+            osm,
+            differences: tag_differences(osm),
+            other_street: (osm.street != matched.street).then_some(&osm.street),
+        })
+        .filter(|other| !other.differences.is_empty())
+        .collect()
+}
+
 /// A combined address compared with the OSM addresses with its civic number on its street: its status in OSM (see
-/// `OsmStatus`), its OSM address, and whether this one is to check or accepted as it is by hand
+/// `OsmStatus`), its OSM address, whether this one is to check or accepted as it is by hand, and, when it is on its
+/// point or accepted, the other OSM elements with the address
 pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAddress<'a> {
     let matched = comparison
         .street_complete
@@ -201,6 +260,12 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
     let to_check = comparison.on_rqa_point
         && address_on_point(status, address)
             .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
+    let forced = (status != OsmStatus::Present || to_check)
+        && address.is_some_and(|(osm, _)| is_forced(osm, comparison.forced_osm));
+    let others = address
+        .filter(|_| forced || address_on_point(status, address).is_some())
+        .map(|(osm, _)| other_elements(osm, comparison.same_address, tag_differences))
+        .unwrap_or_default();
     ComparedAddress {
         status,
         address,
@@ -209,8 +274,8 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
             .map(|(osm, _)| tag_differences(osm))
             .unwrap_or_default(),
         to_check,
-        forced: (status != OsmStatus::Present || to_check)
-            && address.is_some_and(|(osm, _)| is_forced(osm, comparison.forced_osm)),
+        forced,
+        others,
     }
 }
 
@@ -231,6 +296,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance: false,
             unit: None,
+            street: "Chemin du Quai".to_string(),
             postcode: Some("G4T 1A1".to_string()),
             city: Some("Fatima".to_string()),
             suburb: None,
@@ -250,6 +316,7 @@ mod tests {
             found,
             accepted: None,
             on_any_section: None,
+            same_address: None,
             tolerance: MAX_OSM_DISTANCE_M,
             range_on_point: false,
             units_missing: false,
@@ -512,6 +579,113 @@ mod tests {
     }
 
     #[test]
+    fn test_other_elements() {
+        let without_postcode = |osm_id: &str, metres: f64| OsmAddress {
+            postcode: None,
+            ..osm_address(osm_id, metres)
+        };
+        let far = vec![osm_address("node/1", 10.0)];
+        let near = vec![osm_address("node/1", 1.0)];
+        let forced = ForcedOsm {
+            osm_id: "node/1".to_string(),
+            version: "v1".to_string(),
+        };
+        // (description, comparison, OSM addresses with the same address, expected `osm_autres_elements`)
+        let cases = [
+            (
+                "point of interest without postal code, at any distance",
+                comparison(Some(&near)),
+                vec![
+                    osm_address("node/1", 1.0),
+                    without_postcode("node/2", 200.0),
+                ],
+                json!([{
+                    "osm_id": "node/2",
+                    "osm_tags_manquants": ["addr:postcode"],
+                    "osm_code_postal": null,
+                    "osm_ville": null,
+                    "osm_ancienne_municipalite": null,
+                    "addr_street": null,
+                }]),
+            ),
+            (
+                "one element with several units, on a street written another way, in another city",
+                comparison(Some(&near)),
+                ["1", "2"]
+                    .map(|unit| OsmAddress {
+                        unit: Some(unit.to_string()),
+                        street: "Chemin-du-Quai".to_string(),
+                        city: Some("Bassin".to_string()),
+                        ..osm_address("node/2", 1.0)
+                    })
+                    .to_vec(),
+                json!([{
+                    "osm_id": "node/2",
+                    "osm_tags_manquants": null,
+                    "osm_code_postal": null,
+                    "osm_ville": "Bassin",
+                    "osm_ancienne_municipalite": null,
+                    "addr_street": "Chemin-du-Quai",
+                }]),
+            ),
+            (
+                "point of interest with the whole address",
+                comparison(Some(&near)),
+                vec![osm_address("node/2", 1.0)],
+                json!(null),
+            ),
+            (
+                "only the OSM address itself without postal code",
+                comparison(Some(&near)),
+                vec![without_postcode("node/1", 1.0)],
+                json!(null),
+            ),
+            (
+                "OSM address farther than the tolerance",
+                comparison(Some(&far)),
+                vec![without_postcode("node/2", 1.0)],
+                json!(null),
+            ),
+            (
+                "OSM address farther than the tolerance, accepted as it is by hand",
+                OsmComparison {
+                    forced_osm: Some(&forced),
+                    ..comparison(Some(&far))
+                },
+                vec![without_postcode("node/2", 1.0)],
+                json!([{
+                    "osm_id": "node/2",
+                    "osm_tags_manquants": ["addr:postcode"],
+                    "osm_code_postal": null,
+                    "osm_ville": null,
+                    "osm_ancienne_municipalite": null,
+                    "addr_street": null,
+                }]),
+            ),
+            (
+                "not in OSM",
+                comparison(None),
+                vec![without_postcode("node/2", 1.0)],
+                json!(null),
+            ),
+        ];
+        let cities = ["Fatima".to_string()];
+        for (description, comparison, same_address, expected) in cases {
+            let status = compare_with_osm(&OsmComparison {
+                same_address: Some(&same_address),
+                cities: &cities,
+                ..comparison
+            });
+            let mut feature = json!({ "properties": {} });
+            status.set_properties(&mut feature);
+            assert_eq!(
+                feature["properties"]["osm_autres_elements"], expected,
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
     fn test_osm_status_properties() {
         let cities = ["Fatima".to_string()];
         let found = vec![OsmAddress {
@@ -548,6 +722,7 @@ mod tests {
                 "osm_ancienne_municipalite": "Pont-Viau",
                 "osm_a_verifier": false,
                 "osm_nom_rue_different": { "addr_street": "Chemin du Quai", "rue": "Chemin du quai" },
+                "osm_autres_elements": null,
             })
         );
     }

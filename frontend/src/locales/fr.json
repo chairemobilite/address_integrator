@@ -445,6 +445,7 @@
         "leftOut_one": "{{count}} élément OSM laissé de côté: sans code postal unique, ou adresses de valeurs différentes sur le même élément.",
         "leftOut_other": "{{count}} éléments OSM laissés de côté: sans code postal unique, ou adresses de valeurs différentes sur le même élément.",
         "checkAll": "Tout cocher ({{checked}} / {{total}})",
+        "otherStreet": "(addr:street à vérifier: {{street}})",
         "authorize": "Autoriser les modifications dans OSM",
         "authorizeThenList": "(nouvel onglet), puis rouvrir cette liste.",
         "save_one": "Envoyer {{count}} adresse à OSM",

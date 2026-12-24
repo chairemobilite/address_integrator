@@ -50,7 +50,7 @@ pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
     accepted_cities, address_postal_names, closest_street_names, in_buildings_with_entrance,
-    is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match,
+    is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match, spaced_key,
     unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex, CHECK_UNITS,
     MAX_UNMOVED_OSM_DISTANCE_M,
 };
@@ -518,7 +518,9 @@ fn match_address(
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
 /// editor), otherwise `noeud` (added as a node). An OSM address accepted as it is by hand, unchanged in OSM
 /// since (see `AddressAction::ForceOsm`), is `presente` whatever its differences, with in `osm_force` the status it
-/// would have otherwise and in `raison_osm_force` its optional reason. A plain property registry civic number range is expanded in its
+/// would have otherwise and in `raison_osm_force` its optional reason. The other OSM elements with the address of a
+/// combined address on its point or accepted, e.g. the points of interest behind its door, are in
+/// `osm_autres_elements` when their address tags are to complete or correct (see `other_elements`). A plain property registry civic number range is expanded in its
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
@@ -1328,6 +1330,10 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     .by_base_key
                     .get(&(base.clone(), address.civic))
                     .filter(|_| suffix.is_none()),
+                same_address: match suffix {
+                    Some(_) => found,
+                    None => osm.by_spaced_key.get(&(spaced_key(&key), address.civic)),
+                },
                 tolerance,
                 range_on_point,
                 units_missing: !units_missing_in_osm.is_empty() || without_unit_missing_in_osm,
@@ -1475,6 +1481,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     found,
                     accepted: None,
                     on_any_section: None,
+                    same_address: found,
                     tolerance,
                     range_on_point: false,
                     units_missing: false,
@@ -1799,6 +1806,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance: true,
             unit: None,
+            street: String::new(),
             postcode: None,
             city: None,
             suburb: None,

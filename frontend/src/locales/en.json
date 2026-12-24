@@ -445,6 +445,7 @@
         "leftOut_one": "{{count}} OSM element left out: without a single postal code, or addresses with different values on the same element.",
         "leftOut_other": "{{count}} OSM elements left out: without a single postal code, or addresses with different values on the same element.",
         "checkAll": "Check all ({{checked}} / {{total}})",
+        "otherStreet": "(addr:street to check: {{street}})",
         "authorize": "Authorize the edits in OSM",
         "authorizeThenList": "(new tab), then open this list again.",
         "save_one": "Send {{count}} address to OSM",

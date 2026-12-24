@@ -19,7 +19,8 @@ vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
 vi.mock('../socket.js', () => ({ request: vi.fn() }));
 
 const LIST_BUTTON = 'Ajouter les codes postaux et villes manquants dans OSM…';
-/** Two addresses to complete: 2 misses its three tags, 4 its city only */
+/** Two addresses to complete: 2 misses its three tags, and another element than the door of 4, on a street written
+ * another way, its city only */
 const ADDRESSES: FeatureCollection = {
     type: 'FeatureCollection',
     features: [
@@ -29,7 +30,18 @@ const ADDRESSES: FeatureCollection = {
             osm_tags_manquants: ['addr:postcode', 'addr:city', 'addr:suburb'],
             ancienne_municipalite: 'Chomedey',
         },
-        { etiquette: '4', osm_id: 'way/4', osm_tags_manquants: ['addr:city'] },
+        {
+            etiquette: '4',
+            osm: 'presente',
+            osm_id: 'node/3',
+            osm_autres_elements: [
+                {
+                    osm_id: 'way/4',
+                    osm_tags_manquants: ['addr:city'],
+                    addr_street: 'Chemin-Head',
+                },
+            ],
+        },
     ].map((properties) => ({
         type: 'Feature',
         properties: {
@@ -78,7 +90,7 @@ describe('OsmMissingAddressTags', () => {
         expect(checkboxes.map((checkbox) => checkbox.parentElement?.textContent)).toEqual([
             ' Tout cocher (2 / 2)',
             ' 2 Chemin Head: addr:postcode=G4T 6A6, addr:city=Grosse-Île, addr:suburb=Chomedey',
-            ' 4 Chemin Head: addr:city=Grosse-Île',
+            ' 4 Chemin Head: addr:city=Grosse-Île (addr:street à vérifier: Chemin-Head)',
         ]);
         expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
             'https://www.openstreetmap.org/node/2',

@@ -62,6 +62,8 @@ pub(super) struct OsmAddress {
     pub(super) entrance: bool,
     /// One of the units of its `addr:flats` (see `element_units`)
     pub(super) unit: Option<String>,
+    /// `addr:street`
+    pub(super) street: String,
     /// `addr:postcode`
     pub(super) postcode: Option<String>,
     /// `addr:city`
@@ -88,9 +90,17 @@ pub(super) type OsmAddresses = HashMap<(String, i32), Vec<OsmAddress>>;
 pub(super) struct OsmIndex {
     pub(super) by_key: OsmAddresses,
     pub(super) by_base_key: OsmAddresses,
+    /// By the key of their street name with spaces instead of hyphens (see `spaced_key`)
+    pub(super) by_spaced_key: OsmAddresses,
     /// Those whose housenumber has a civic suffix of one letter (see `civic_and_suffix`), by street key, civic
     /// number and uppercase suffix: each one is a distinct address (see `separate_suffixes`)
     pub(super) by_suffix: HashMap<(String, i32, String), Vec<OsmAddress>>,
+}
+
+/// Street key with spaces instead of hyphens, to find the OSM elements of an address whose `addr:street` lacks the
+/// hyphens of the street name (`Chemin de la Dune du Sud` for `Chemin de la Dune-du-Sud`), or has others
+pub(super) fn spaced_key(key: &str) -> String {
+    key.replace('-', " ")
 }
 
 /// Civic numbers of an OSM `addr:housenumber`, each with its civic suffix (see `civic_and_suffix`): one, or several
@@ -175,6 +185,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     let mut index = OsmIndex {
         by_key: OsmAddresses::new(),
         by_base_key: OsmAddresses::new(),
+        by_spaced_key: OsmAddresses::new(),
         by_suffix: HashMap::new(),
     };
     for r in &rows {
@@ -183,6 +194,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
             element_type: r.get("element_type"),
             entrance: r.get("entrance"),
             unit: r.get("unit"),
+            street: r.get("addr_street"),
             postcode: r.get("postcode"),
             city: r.get("city"),
             suburb: r.get("suburb"),
@@ -202,14 +214,12 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
                 index.by_suffix.entry(key).or_default().push(address());
                 continue;
             }
-            for (addresses, name) in [
-                (&mut index.by_key, street.as_str()),
-                (&mut index.by_base_key, base),
+            for (addresses, key) in [
+                (&mut index.by_key, key_of(&street)),
+                (&mut index.by_base_key, key_of(base)),
+                (&mut index.by_spaced_key, spaced_key(&key_of(&street))),
             ] {
-                addresses
-                    .entry((key_of(name), civic))
-                    .or_default()
-                    .push(address());
+                addresses.entry((key, civic)).or_default().push(address());
             }
         }
     }
@@ -634,6 +644,25 @@ mod tests {
     }
 
     #[test]
+    fn test_spaced_key() {
+        // Street names in OSM without the hyphens of the ones of the combined addresses, or with others
+        let cases = [
+            ("Chemin de la Dune du Sud", "Chemin de la Dune-du-Sud"),
+            ("Chemin de la Grande Allée", "Chemin de la Grande-Allée"),
+            ("chemin John Aucoin", "Chemin John-Aucoin"),
+            ("Chemin du Gros-Cap", "Chemin du Gros Cap"),
+        ];
+        for (in_osm, combined) in cases {
+            let key = |name: &str| spaced_key(&street_key(name, 1023));
+            assert_eq!(key(in_osm), key(combined), "{in_osm}");
+        }
+        assert_ne!(
+            spaced_key(&street_key("Chemin du Sud", 1023)),
+            spaced_key(&street_key("Chemin de la Dune-du-Sud", 1023))
+        );
+    }
+
+    #[test]
     fn test_civic_and_suffix() {
         // (housenumber, civic number and suffix)
         let cases = [
@@ -666,6 +695,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance,
             unit: unit.map(str::to_string),
+            street: String::new(),
             postcode: None,
             city: None,
             suburb: None,
@@ -807,6 +837,7 @@ mod tests {
                 element_type: "node".to_string(),
                 entrance: false,
                 unit: None,
+                street: String::new(),
                 postcode: postcode.map(str::to_string),
                 city: city.map(str::to_string),
                 suburb: None,
@@ -836,6 +867,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance: false,
             unit: unit.map(str::to_string),
+            street: String::new(),
             postcode: None,
             city: None,
             suburb: None,
@@ -893,6 +925,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance: false,
             unit: unit.map(str::to_string),
+            street: String::new(),
             postcode: None,
             city: None,
             suburb: None,
@@ -940,6 +973,7 @@ mod tests {
             element_type: "node".to_string(),
             entrance: false,
             unit: None,
+            street: String::new(),
             postcode: None,
             city: Some("Fatima".to_string()),
             suburb: None,
@@ -1010,6 +1044,7 @@ mod tests {
                 element_type: "node".to_string(),
                 entrance: false,
                 unit: None,
+                street: String::new(),
                 postcode: Some("G4T 1A1".to_string()),
                 city: Some(city.to_string()),
                 suburb: None,
@@ -1225,6 +1260,7 @@ mod tests {
                 element_type: "node".to_string(),
                 entrance: false,
                 unit: None,
+                street: String::new(),
                 postcode: Some("H7W 1A1".to_string()),
                 city: Some("Laval".to_string()),
                 suburb: in_osm.map(str::to_string),
@@ -1266,6 +1302,7 @@ mod tests {
                 element_type: "node".to_string(),
                 entrance: false,
                 unit: None,
+                street: String::new(),
                 postcode: postcode.map(str::to_string),
                 city: city.map(str::to_string),
                 suburb: None,
