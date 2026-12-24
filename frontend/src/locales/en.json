@@ -379,6 +379,7 @@
     "osmAddressStatus": {
         "cityTypo": "addr:city {{city}}: typo, {{corrected}}",
         "cityInsteadOf": "addr:city {{city}} instead of {{expected}}",
+        "suburbInsteadOf": "addr:suburb {{suburb}} instead of {{expected}}",
         "missingFlats": "missing addr:flats {{list}}",
         "missingUnits_one": "{{count}} unit missing in addr:flats",
         "missingUnits_other": "{{count}} units missing in addr:flats",
@@ -568,8 +569,8 @@
         "correctionsCopied_other": "{{count}} corrections copied; several postal codes: {{severalPostcodes}}",
         "duplicatesInMunicipality": "OSM duplicates to correct in the municipality ({{count}})",
         "duplicatesInView": "OSM duplicates to correct in the view ({{count}})",
-        "otherValuesInMunicipality": "OSM postal code or city errors in the municipality ({{count}})",
-        "otherValuesInView": "OSM postal code or city errors in the view ({{count}})",
+        "otherValuesInMunicipality": "OSM postal code, city or former municipality errors in the municipality ({{count}})",
+        "otherValuesInView": "OSM postal code, city or former municipality errors in the view ({{count}})",
         "zoomIn": "Zoom in to see the addresses.",
         "lists": {
             "unmatched": "Not combined in the view ({{count}})",

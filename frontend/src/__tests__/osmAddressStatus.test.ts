@@ -96,6 +96,18 @@ describe('osmStatusText', () => {
             'À compléter (nœud node/11, à 0.1 m; addr:city Les Îles-de-la-Madeleine au lieu de Cap-aux-Meules)',
         ],
         [
+            'other former municipality',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/18',
+                osm_type: 'node',
+                distance_osm_m: 0.1,
+                ancienne_municipalite: 'Chomedey',
+                osm_ancienne_municipalite: 'Pont-Viau',
+            },
+            'À compléter (nœud node/18, à 0.1 m; addr:suburb Pont-Viau au lieu de Chomedey)',
+        ],
+        [
             'accepted by hand',
             {
                 osm: 'presente',

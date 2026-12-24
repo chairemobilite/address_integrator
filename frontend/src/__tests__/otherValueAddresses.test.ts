@@ -28,6 +28,11 @@ describe('otherValueAddresses', () => {
             properties: { osm_code_postal: 'G4T 9Z9' },
             isError: true,
         },
+        {
+            description: 'another former municipality',
+            properties: { osm_ancienne_municipalite: 'Pont-Viau' },
+            isError: true,
+        },
         { description: 'another city', properties: { osm_ville: 'Fatima' }, isError: true },
         {
             description: 'another city, farther than the tolerance',

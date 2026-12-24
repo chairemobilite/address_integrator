@@ -94,7 +94,8 @@ const osmDuplicateAddresses = (
  * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened.
  * The combined addresses on several OSM points (see `osmDuplicateAddresses`) are listed with their OSM points, to
  * correct in OSM: those of the whole municipality once its addresses are loaded, else those of the map view. So are
- * the combined addresses whose OSM address has another postal code or city (see `otherValueAddresses`).
+ * the combined addresses whose OSM address has another postal code, city or former municipality (see
+ * `otherValueAddresses`).
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`

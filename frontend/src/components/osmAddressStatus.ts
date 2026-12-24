@@ -47,11 +47,12 @@ export type OsmAddressStatus = {
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
     /** `addr:city` of the combined address in OSM: the discriminator of its street, otherwise its single Canada Post
-     * name, otherwise the name of its municipality (see `osm_cities` in matched_addresses/osm.rs) */
+     * name, otherwise the name of its municipality (see `osm_cities` in matched_addresses/osm.rs); always the name of
+     * its municipality in a former municipality */
     ville?: string | null;
     /** City names of the combined address: the municipality name, then the Canada Post names of its postal codes.
      * The Canada Post names are accepted in `addr:city` too, the municipality name when its street has no
-     * discriminator */
+     * discriminator or in a former municipality */
     villes?: string[];
     /** Its Canada Post names, when the discriminator of its street (`ville`) is not one of them: its `addr:city` is
      * to choose by hand (see `is_city_to_choose` in matched_addresses/osm.rs) */
@@ -60,6 +61,10 @@ export type OsmAddressStatus = {
     osm_ville?: string | null;
     /** Accepted name of which `osm_ville` is a typo, none for another city */
     osm_ville_corrigee?: string | null;
+    /** Former municipality of the combined address, its `addr:suburb` in OSM, none outside those of `districts` */
+    ancienne_municipalite?: string | null;
+    /** `addr:suburb` of the OSM address, when it is not `ancienne_municipalite` */
+    osm_ancienne_municipalite?: string | null;
     /** OSM id of the OSM address accepted by hand: the point of the property registry unit is to correct */
     osm_accepte?: string | null;
     /** Status the OSM address would have, when it is accepted as it is by hand (`force_osm` decision) and unchanged
@@ -181,8 +186,8 @@ const streetNameText = ({ addr_street, rue }: { addr_street: string; rue: string
     i18n.t('osmAddressStatus.streetName', { addrStreet: addr_street, street: rue });
 
 /**
- * Text of the `addr:postcode` and `addr:city` of the OSM address which are not those of the combined address: errors
- * to correct by hand, unlike the missing tags
+ * Text of the `addr:postcode`, `addr:city` and `addr:suburb` of the OSM address which are not those of the combined
+ * address: errors to correct by hand, unlike the missing tags
  * @param status OSM status of the address
  * @returns The text, empty when none is different
  */
@@ -192,6 +197,8 @@ export const otherValuesText = ({
     ville,
     osm_ville,
     osm_ville_corrigee,
+    ancienne_municipalite,
+    osm_ancienne_municipalite,
 }: OsmAddressStatus): string =>
     [
         osm_code_postal
@@ -201,6 +208,12 @@ export const otherValuesText = ({
               })
             : undefined,
         cityText(ville, osm_ville, osm_ville_corrigee),
+        osm_ancienne_municipalite
+            ? i18n.t('osmAddressStatus.suburbInsteadOf', {
+                  suburb: osm_ancienne_municipalite,
+                  expected: ancienne_municipalite,
+              })
+            : undefined,
     ]
         .filter(Boolean)
         .join('; ');

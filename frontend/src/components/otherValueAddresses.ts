@@ -10,17 +10,22 @@ export const STATUSES_WITH_OWN_OSM_ADDRESS: OsmAddressStatus['osm'][] = [
 ];
 
 /**
- * Whether the OSM address of a combined address has another postal code or city (`osm_code_postal`, `osm_ville`): an
- * error to correct by hand. An OSM address accepted as it is by hand is `presente`: not an error.
+ * Whether the OSM address of a combined address has another postal code, city or former municipality
+ * (`osm_code_postal`, `osm_ville`, `osm_ancienne_municipalite`): an error to correct by hand.
+ * An OSM address accepted as it is by hand is `presente`: not an error.
  * @param feature Combined address (see `get_matched_addresses_geojson`)
  */
 export const hasOtherValue = ({ properties }: Feature): boolean =>
     STATUSES_WITH_OWN_OSM_ADDRESS.includes(properties?.osm) &&
-    !!(properties?.osm_code_postal || properties?.osm_ville);
+    !!(
+        properties?.osm_code_postal ||
+        properties?.osm_ville ||
+        properties?.osm_ancienne_municipalite
+    );
 
 /**
- * Combined point addresses of the municipality whose OSM address has another postal code or city (see
- * `hasOtherValue`), by street and civic number
+ * Combined point addresses of the municipality whose OSM address has another postal code, city or former
+ * municipality (see `hasOtherValue`), by street and civic number
  * @param addresses Combined addresses
  * @param municipalityCode Code of the municipality
  */

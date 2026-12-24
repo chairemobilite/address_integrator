@@ -256,7 +256,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
         );
         expect(
             screen.getByRole('heading', {
-                name: 'Erreurs de code postal ou de ville OSM dans la vue (1)',
+                name: 'Erreurs de code postal, de ville ou d’ancienne municipalité OSM dans la vue (1)',
             })
         ).toBeTruthy();
         const note = screen.getByRole('link', { name: 'node/1' }).parentElement?.textContent;
