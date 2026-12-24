@@ -12,6 +12,7 @@ use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
     get_addresses_table, get_full_buildings_table, get_schema,
 };
+use crate::db::openstreetmap::interpolations_import::interpolation_node_ids;
 use crate::db::openstreetmap::municipality_polygon::{
     build_addresses_query_by_polygons, municipality_outer_rings,
 };
@@ -44,6 +45,9 @@ pub async fn replace_osm_addresses(municipality_code: i32) -> Result<usize> {
 /// Replace the OSM addresses of a municipality, all of them or those within the bounds, by the
 /// addresses of an Overpass `out center` response within the municipality. The stored records of the
 /// downloaded elements are replaced too, wherever they are (e.g. moved from another municipality).
+/// The nodes of the stored address interpolation lines are left out: they are on the line, near the street,
+/// not on the door of their address, which is to add to OSM on its own point. The lines are thus stored first
+/// (see `store_interpolations`).
 /// Within bounds, the address of a stored building without a node within them is kept (see `store_buildings`).
 ///
 /// * `transaction` - Transaction of the replacement
@@ -63,6 +67,13 @@ pub async fn store_addresses(
         .context("No elements in the Overpass response")?;
     let (mut addresses, _incomplete) = address_elements(elements);
     keep_in_municipality(&mut addresses, municipality_code).await?;
+    let node_ids: Vec<i64> = addresses
+        .iter()
+        .filter(|address| address.element_type == "node")
+        .map(|address| address.id)
+        .collect();
+    let on_lines = interpolation_node_ids(transaction, &node_ids).await?;
+    addresses.retain(|address| address.element_type != "node" || !on_lines.contains(&address.id));
     let osm_ids: Vec<String> = addresses
         .iter()
         .map(|address| format!("{}/{}", address.element_type, address.id))

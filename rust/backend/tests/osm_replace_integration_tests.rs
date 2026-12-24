@@ -369,6 +369,77 @@ async fn test_store_interpolations() {
     reset_municipality(&pool, INTERPOLATIONS_MUNICIPALITY, false).await;
 }
 
+/// Municipality of the test of the addresses on an address interpolation line
+const LINE_NODES_MUNICIPALITY: i32 = 98790;
+
+#[tokio::test]
+async fn test_store_addresses_without_the_nodes_of_interpolation_lines() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let (line, on_line, apart) = (990000000031, 990000000032, 990000000033);
+    let delete = async || {
+        for (table, ids) in [
+            (get_full_address_interpolations_table(), vec![line]),
+            // The building has the id of the node of the line
+            (get_full_addresses_table(), vec![on_line, apart]),
+        ] {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE municipality_code = $1 OR element_id = ANY($2)"
+            ))
+            .bind(LINE_NODES_MUNICIPALITY)
+            .bind(ids)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    delete().await;
+    reset_municipality(&pool, LINE_NODES_MUNICIPALITY, true).await;
+
+    let mut transaction = pool.begin().await.unwrap();
+    store_interpolations(
+        &mut transaction,
+        LINE_NODES_MUNICIPALITY,
+        &[OsmInterpolation {
+            node_ids: vec![on_line, 990000000034],
+            ..interpolation(line, WEST, "odd")
+        }],
+        None,
+    )
+    .await
+    .unwrap();
+    let stored_count = store_addresses(
+        &mut transaction,
+        LINE_NODES_MUNICIPALITY,
+        &json!({ "elements": [
+            element(&format!("node/{on_line}"), "1", WEST),
+            element(&format!("node/{apart}"), "3", WEST),
+            // A building with the id of the node of the line
+            element(&format!("way/{on_line}"), "5", WEST),
+        ] }),
+        None,
+    )
+    .await
+    .unwrap();
+    transaction.commit().await.unwrap();
+    assert_eq!(stored_count, 2);
+    let stored: Vec<String> = sqlx::query_scalar(&format!(
+        "SELECT osm_id FROM {} WHERE municipality_code = $1 ORDER BY osm_id",
+        get_full_addresses_table()
+    ))
+    .bind(LINE_NODES_MUNICIPALITY)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored,
+        vec![format!("node/{apart}"), format!("way/{on_line}")]
+    );
+
+    delete().await;
+    reset_municipality(&pool, LINE_NODES_MUNICIPALITY, false).await;
+}
+
 /// Municipality of the test of the address of a building without a node in the bounds
 const BUILDING_ADDRESS_MUNICIPALITY: i32 = 98785;
 

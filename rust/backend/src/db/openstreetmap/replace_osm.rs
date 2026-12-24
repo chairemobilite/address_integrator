@@ -39,16 +39,16 @@ pub struct ReplacedOsm {
     pub buildings: Option<usize>,
 }
 
-/// Download the OSM addresses and address interpolation lines of a municipality from Overpass and replace them,
+/// Download the OSM address interpolation lines and addresses of a municipality from Overpass and replace them,
 /// each in its own transaction
 ///
 /// * `municipality_code` - Municipality of the OSM data
 ///
 /// Returns the number of address records stored.
 pub async fn replace_osm_addresses_and_interpolations(municipality_code: i32) -> Result<usize> {
-    let addresses = replace_osm_addresses(municipality_code).await?;
+    // The lines first: their nodes are not stored as addresses
     replace_osm_interpolations(municipality_code).await?;
-    Ok(addresses)
+    replace_osm_addresses(municipality_code).await
 }
 
 /// Download the OSM streets, addresses, address interpolation lines and buildings of a municipality from
@@ -88,6 +88,7 @@ pub async fn replace_osm_in_bounds(
     store_places(&mut transaction, &places, bounds).await?;
     let mut replaced = Vec::with_capacity(municipality_codes.len());
     for &municipality_code in municipality_codes {
+        // The lines first: their nodes are not stored as addresses
         store_interpolations(
             &mut transaction,
             municipality_code,

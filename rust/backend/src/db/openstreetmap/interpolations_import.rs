@@ -1,11 +1,11 @@
 //! Download the OSM address interpolation lines of a municipality (ways tagged `addr:interpolation`) from
 //! Overpass and store them in the OSM address interpolations table. A line stands for the civic numbers between
-//! those of its nodes, without their real position.
+//! those of its nodes, without their real position: its nodes are not stored as addresses (see `store_addresses`).
 
 use anyhow::{Context, Result};
 use serde_json::Value;
 use sqlx::{Postgres, QueryBuilder, Transaction};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_address_interpolations_table;
@@ -208,6 +208,26 @@ pub async fn store_interpolations(
         insert.build().execute(&mut **transaction).await?;
     }
     Ok(interpolations.len())
+}
+
+/// The ids among `node_ids` of the nodes of a stored address interpolation line, of any municipality (a line near
+/// a boundary can have nodes in the neighbour municipality)
+///
+/// * `transaction` - Transaction of the replacement, having the lines just stored
+/// * `node_ids` - Ids of OSM nodes
+pub async fn interpolation_node_ids(
+    transaction: &mut Transaction<'_, Postgres>,
+    node_ids: &[i64],
+) -> Result<HashSet<i64>> {
+    let ids: Vec<i64> = sqlx::query_scalar(&format!(
+        "SELECT DISTINCT node_id FROM {}, unnest(node_ids) AS node_id \
+         WHERE node_id IN (SELECT unnest($1::bigint[]))",
+        get_full_address_interpolations_table()
+    ))
+    .bind(node_ids)
+    .fetch_all(&mut **transaction)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 #[cfg(test)]
