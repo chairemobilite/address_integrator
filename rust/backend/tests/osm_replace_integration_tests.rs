@@ -11,6 +11,7 @@ use backend::db::openstreetmap::connection::{
     get_full_streets_table,
 };
 use backend::db::openstreetmap::interpolations_import::{store_interpolations, OsmInterpolation};
+use backend::db::openstreetmap::queries::get_osm_interpolations_in_bounds_geojson;
 use backend::db::openstreetmap::streets_import::replace_osm_streets_in_bounds;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use serde_json::{json, Value};
@@ -364,6 +365,44 @@ async fn test_store_interpolations() {
         .unwrap();
         assert_eq!(stored, expected, "case {index}");
     }
+
+    // On the map: the lines crossing the bounds
+    let mut transaction = pool.begin().await.unwrap();
+    store_interpolations(
+        &mut transaction,
+        INTERPOLATIONS_MUNICIPALITY,
+        &[
+            interpolation(first, WEST, "odd"),
+            interpolation(second, EAST, "even"),
+        ],
+        None,
+    )
+    .await
+    .unwrap();
+    transaction.commit().await.unwrap();
+    let on_map = get_osm_interpolations_in_bounds_geojson(WEST_HALF)
+        .await
+        .unwrap();
+    let lines: Vec<(&Value, &Value, &Value)> = on_map["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| {
+            (
+                &line["properties"]["osm_id"],
+                &line["properties"]["interpolation"],
+                &line["geometry"]["type"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [(
+            &json!(format!("way/{first}")),
+            &json!("odd"),
+            &json!("LineString")
+        )]
+    );
 
     delete().await;
     reset_municipality(&pool, INTERPOLATIONS_MUNICIPALITY, false).await;
