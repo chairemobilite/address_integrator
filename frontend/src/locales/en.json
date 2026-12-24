@@ -460,6 +460,18 @@
             "other_value": "error, not changed: OSM now has another postal code, city or former municipality"
         }
     },
+    "osmMissingAddresses": {
+        "list": "Add the missing addresses of the view to OSM…",
+        "listTitle": "Addresses of the view missing in OSM, without a nearby OSM entrance, added as nodes in a single changeset",
+        "none": "No address to add in the view.",
+        "toAdd_one": "{{count}} address will be added to OSM.",
+        "toAdd_other": "{{count}} addresses will be added to OSM.",
+        "leftOut": "Left out: to put by hand on an entrance of the building: {{onEntrance}}, without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters: {{listTooLong}}",
+        "saved_one": "{{count}} address added to OSM:",
+        "saved_other": "{{count}} addresses added to OSM:",
+        "alreadyInOsm": "Already in OSM, not added: {{list}}",
+        "notDownloaded": "The OSM download failed: download OSM in the view again to update the addresses."
+    },
     "nextStreetToCorrect": {
         "next": "Next street to correct",
         "title": "First the streets to split or to check, then those missing an official_name in OSM, then the other differences and errors; from south to north at each step",

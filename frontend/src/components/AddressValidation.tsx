@@ -5,6 +5,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import CopyGeojsonButton from './CopyGeojsonButton.js';
+import OsmMissingAddresses from './OsmMissingAddresses.js';
 import OsmMissingAddressTags from './OsmMissingAddressTags.js';
 import PrReportsSqlDialog from './PrReportsSqlDialog.js';
 import { downloadGeojson } from './downloadGeojson.js';
@@ -396,6 +397,12 @@ const AddressValidation = ({
                 label={t('addressValidation.copyNodes')}
                 title={t('addressValidation.copyNodesTitle')}
                 build={nodesToCopy}
+                onError={onError}
+            />
+            <OsmMissingAddresses
+                municipalityCode={municipalityCode}
+                addresses={municipalityAddresses}
+                onSaved={onDecisionChange}
                 onError={onError}
             />
             <WaButton

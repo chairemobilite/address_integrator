@@ -460,6 +460,18 @@
             "other_value": "erreur, non modifié: OSM a maintenant un autre code postal, une autre ville ou une autre ancienne municipalité"
         }
     },
+    "osmMissingAddresses": {
+        "list": "Ajouter les adresses manquantes de la vue dans OSM…",
+        "listTitle": "Adresses de la vue absentes d'OSM, sans entrée OSM proche, ajoutées comme nœuds dans un seul changeset",
+        "none": "Aucune adresse à ajouter dans la vue.",
+        "toAdd_one": "{{count}} adresse sera ajoutée dans OSM.",
+        "toAdd_other": "{{count}} adresses seront ajoutées dans OSM.",
+        "leftOut": "Laissées de côté: à mettre à la main sur une entrée du bâtiment: {{onEntrance}}, sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères: {{listTooLong}}",
+        "saved_one": "{{count}} adresse ajoutée dans OSM:",
+        "saved_other": "{{count}} adresses ajoutées dans OSM:",
+        "alreadyInOsm": "Déjà dans OSM, non ajoutées: {{list}}",
+        "notDownloaded": "Le téléchargement d’OSM a échoué: télécharger de nouveau OSM dans la vue pour mettre à jour les adresses."
+    },
     "nextStreetToCorrect": {
         "next": "Prochaine rue à corriger",
         "title": "D’abord les rues à scinder ou à vérifier, puis celles dont l’official_name manque dans OSM, puis les autres différences et erreurs; du sud au nord à chaque étape",
