@@ -11,7 +11,8 @@ import { nextAddress, southToNorth } from './nextAddress.js';
 import { isSameAddress } from './samePointAddresses.js';
 import { osmNodesToAdd } from './osmNodesToAdd.js';
 import { osmTagCorrections } from './osmTagCorrections.js';
-import { OSM_STATUSES_TO_CORRECT } from './osmAddressStatus.js';
+import { OSM_STATUSES_TO_CORRECT, otherValuesText } from './osmAddressStatus.js';
+import { otherValueAddresses } from './otherValueAddresses.js';
 import {
     autoIgnoredReasonText,
     revalidationText,
@@ -91,7 +92,8 @@ const osmDuplicateAddresses = (
  * `AUTO_IGNORED_REASON`). The whole municipality is checked on demand, whatever the view: its title has a check
  * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened.
  * The combined addresses on several OSM points (see `osmDuplicateAddresses`) are listed with their OSM points, to
- * correct in OSM: those of the whole municipality once its addresses are loaded, else those of the map view.
+ * correct in OSM: those of the whole municipality once its addresses are loaded, else those of the map view. So are
+ * the combined addresses whose OSM address has another postal code or city (see `otherValueAddresses`).
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
@@ -207,6 +209,14 @@ const AddressValidation = ({
     const osmDuplicates = React.useMemo(
         () =>
             osmDuplicateAddresses(
+                municipalityLoaded ? loaded?.addresses : addresses,
+                municipalityCode
+            ),
+        [municipalityLoaded, loaded, addresses, municipalityCode]
+    );
+    const otherValues = React.useMemo(
+        () =>
+            otherValueAddresses(
                 municipalityLoaded ? loaded?.addresses : addresses,
                 municipalityCode
             ),
@@ -420,6 +430,40 @@ const AddressValidation = ({
                 }}
                 onError={onError}
             />
+            {otherValues.length > 0 && (
+                <>
+                    <h3>
+                        {t(
+                            municipalityLoaded
+                                ? 'addressValidation.otherValuesInMunicipality'
+                                : 'addressValidation.otherValuesInView',
+                            { count: otherValues.length }
+                        )}
+                    </h3>
+                    <ul className="search-results decided-addresses">
+                        {otherValues.map((feature) => {
+                            const { etiquette, odonyme, osm_id } = feature.properties ?? {};
+                            return (
+                                <li key={`${odonyme} ${etiquette} ${osm_id}`}>
+                                    <button type="button" onClick={() => onOpen(feature)}>
+                                        {etiquette} {odonyme}
+                                    </button>
+                                    <small className="street-note">
+                                        <a
+                                            href={`https://www.openstreetmap.org/${osm_id}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            {osm_id}
+                                        </a>{' '}
+                                        {otherValuesText(feature.properties ?? {})}
+                                    </small>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            )}
             {osmDuplicates.length > 0 && (
                 <>
                     <h3>

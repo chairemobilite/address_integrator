@@ -230,6 +230,43 @@ describe('AddressValidation: lists of the addresses in view', () => {
         expect(onOpen).toHaveBeenCalledWith(duplicate);
     });
 
+    test('lists the combined addresses whose OSM address has another postal code or city', () => {
+        const onOpen = vi.fn();
+        const other = address(8, {
+            combinee: true,
+            etiquette: '8',
+            osm: 'a_completer',
+            osm_id: 'node/1',
+            osm_code_postal: 'G4T 9Z9',
+            code_postal: 'G4T 6A6',
+            osm_ville: 'Fatima',
+            ville: 'Grosse-Île',
+        });
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                addresses={{ type: 'FeatureCollection', features: [other] }}
+                onLocate={vi.fn()}
+                onOpen={onOpen}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        expect(
+            screen.getByRole('heading', {
+                name: 'Erreurs de code postal ou de ville OSM dans la vue (1)',
+            })
+        ).toBeTruthy();
+        const note = screen.getByRole('link', { name: 'node/1' }).parentElement?.textContent;
+        for (const value of ['G4T 9Z9', 'G4T 6A6', 'Fatima', 'Grosse-Île']) {
+            expect(note).toContain(value);
+        }
+        fireEvent.click(screen.getByRole('button', { name: '8 Chemin Head' }));
+        expect(onOpen).toHaveBeenCalledWith(other);
+    });
+
     test.each([
         { description: 'on several OSM points', osm: 'doublon_osm', opened: true },
         { description: 'on an OSM point too far', osm: 'a_corriger', opened: true },

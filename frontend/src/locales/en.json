@@ -547,6 +547,8 @@
         "correctionsCopied_other": "{{count}} corrections copied; several postal codes: {{severalPostcodes}}",
         "duplicatesInMunicipality": "OSM duplicates to correct in the municipality ({{count}})",
         "duplicatesInView": "OSM duplicates to correct in the view ({{count}})",
+        "otherValuesInMunicipality": "OSM postal code or city errors in the municipality ({{count}})",
+        "otherValuesInView": "OSM postal code or city errors in the view ({{count}})",
         "zoomIn": "Zoom in to see the addresses.",
         "lists": {
             "unmatched": "Not combined in the view ({{count}})",

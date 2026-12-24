@@ -181,19 +181,37 @@ const streetNameText = ({ addr_street, rue }: { addr_street: string; rue: string
     i18n.t('osmAddressStatus.streetName', { addrStreet: addr_street, street: rue });
 
 /**
+ * Text of the `addr:postcode` and `addr:city` of the OSM address which are not those of the combined address: errors
+ * to correct by hand, unlike the missing tags
+ * @param status OSM status of the address
+ * @returns The text, empty when none is different
+ */
+export const otherValuesText = ({
+    osm_code_postal,
+    code_postal,
+    ville,
+    osm_ville,
+    osm_ville_corrigee,
+}: OsmAddressStatus): string =>
+    [
+        osm_code_postal
+            ? i18n.t('osmAddressStatus.postcodeInsteadOf', {
+                  postcode: osm_code_postal,
+                  expected: code_postal,
+              })
+            : undefined,
+        cityText(ville, osm_ville, osm_ville_corrigee),
+    ]
+        .filter(Boolean)
+        .join('; ');
+
+/**
  * Text of the differences of the address tags of the OSM address with the combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
  */
 const tagDifferencesText = (status: OsmAddressStatus): string => {
-    const {
-        osm_tags_manquants,
-        osm_code_postal,
-        code_postal,
-        ville,
-        osm_ville,
-        osm_ville_corrigee,
-    } = status;
+    const { osm_tags_manquants } = status;
     return [
         osm_tags_manquants?.length
             ? i18n.t('osmAddressStatus.missingTags', { tags: osm_tags_manquants.join(', ') })
@@ -205,13 +223,7 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
                   names: streetNameText(status.osm_nom_rue_different),
               })
             : undefined,
-        osm_code_postal
-            ? i18n.t('osmAddressStatus.postcodeInsteadOf', {
-                  postcode: osm_code_postal,
-                  expected: code_postal,
-              })
-            : undefined,
-        cityText(ville, osm_ville, osm_ville_corrigee),
+        otherValuesText(status),
     ]
         .filter(Boolean)
         .join('; ');
