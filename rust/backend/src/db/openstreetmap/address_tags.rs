@@ -15,6 +15,7 @@ use super::osm_authorization::get_access_token;
 use super::osm_changeset::{fetch_elements, get_api_url, upload_elements, Element};
 use crate::cli::osm::address_records::AddressElement;
 use crate::cli::osm::addresses_import::element_records;
+use crate::db::combined::address_decisions::{unchanged_forced_osm, update_forced_osm_versions};
 use crate::db::get_shared_pool;
 
 /// Tags of the changesets adding address tags
@@ -197,6 +198,15 @@ pub async fn save_address_tags(elements: &[Element]) -> Result<()> {
     Ok(())
 }
 
+/// Save the `addr:postcode`, `addr:city` and `addr:suburb` of the elements once missing ones were added to them, those
+/// accepted as they are by hand staying accepted (see `AddressAction::ForceOsm`)
+pub async fn save_added_address_tags(elements: &[Element]) -> Result<()> {
+    let osm_ids: Vec<String> = elements.iter().map(Element::osm_id).collect();
+    let forced = unchanged_forced_osm(&osm_ids).await?;
+    save_address_tags(elements).await?;
+    update_forced_osm_versions(&forced).await
+}
+
 /// Elements of the ids as they are now in OSM, by `osm_id`, without the deleted ones
 async fn read_elements(
     client: &Client,
@@ -243,15 +253,15 @@ pub async fn add_missing_address_tags(missing: &[MissingAddressTags]) -> Result<
     let (client, api_url) = (Client::new(), get_api_url());
     let stored = stored_housenumbers(&osm_ids).await?;
     let mut in_osm = read_elements(&client, &api_url, &osm_ids).await?;
-    let (mut to_send, mut unchanged, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut to_send, mut read, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
     for tags in missing {
         let result = match in_osm.remove(&tags.osm_id) {
             None => Err(SkippedReason::Deleted),
             Some(element) => {
                 let stored = stored.get(&tags.osm_id).cloned().unwrap_or_default();
                 let result = with_missing_tags(element.clone(), tags, &stored);
-                if matches!(result, Ok(None) | Err(SkippedReason::OtherValue)) {
-                    unchanged.push(element);
+                if matches!(result, Ok(_) | Err(SkippedReason::OtherValue)) {
+                    read.push(element);
                 }
                 result
             }
@@ -275,7 +285,9 @@ pub async fn add_missing_address_tags(missing: &[MissingAddressTags]) -> Result<
         Some(upload_elements(&client, &api_url, &access_token, &changeset_tags, &to_send).await?)
     };
     let added = to_send.len();
-    save_address_tags(&[to_send, unchanged].concat()).await?;
+    // First as they were in OSM: one changed there since it was accepted as it is by hand is no longer accepted
+    save_address_tags(&read).await?;
+    save_added_address_tags(&to_send).await?;
     Ok(AddedAddressTags {
         changeset_id,
         added,

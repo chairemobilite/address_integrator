@@ -9,9 +9,12 @@ use backend::db::combined::address_decisions::{
     decide_address, delete_address_decision, get_pr_address_decisions, undo_address_action,
     unforce_osm_address, AddressAction, DecidedAddress, PrAddressKey, SavedDecision,
 };
+use backend::db::openstreetmap::address_tags::{save_added_address_tags, save_address_tags};
 use backend::db::openstreetmap::connection::get_full_addresses_table;
+use backend::db::openstreetmap::osm_changeset::{Element, Node};
 use backend::db::property_registry::connection::get_full_property_registry_table;
 use sqlx::{Pool, Postgres};
+use std::collections::BTreeMap;
 
 const MUNICIPALITY_CODE: i32 = 98756;
 const ID_PROVINC: &str = "98756000000000000002";
@@ -116,6 +119,34 @@ async fn test_forced_osm_address() {
     let forced_again = saved().await.unwrap().forced_osm.unwrap();
     assert_eq!(forced_again.osm_id, OSM_ID);
     assert_ne!(forced_again.version, forced.version);
+
+    // Still accepted as it is, with its new version, once its missing tags are added from the address validation
+    let with_tags = |postcode: &str| {
+        Element::Node(Node {
+            id: 990000000022,
+            version: 1,
+            lat: 45.5,
+            lon: -73.5,
+            tags: BTreeMap::from([
+                ("addr:city".to_string(), "Cap-aux-Meules".to_string()),
+                ("addr:postcode".to_string(), postcode.to_string()),
+            ]),
+        })
+    };
+    save_added_address_tags(&[with_tags("G4T 1A1")])
+        .await
+        .unwrap();
+    let completed = saved().await.unwrap().forced_osm.unwrap();
+    assert_ne!(completed.version, forced_again.version);
+    decide(AddressAction::ForceOsm, Some(OSM_ID)).await.unwrap();
+    assert_eq!(saved().await.unwrap().forced_osm, Some(completed.clone()));
+
+    // Changed in OSM since it was accepted: no longer accepted, whatever the tags added
+    save_address_tags(&[with_tags("G4T 1A2")]).await.unwrap();
+    save_added_address_tags(&[with_tags("G4T 1A3")])
+        .await
+        .unwrap();
+    assert_eq!(saved().await.unwrap().forced_osm, Some(completed));
 
     // No longer accepted as it is: the other action is kept
     unforce_osm_address(&DecidedAddress::Pr(key()))

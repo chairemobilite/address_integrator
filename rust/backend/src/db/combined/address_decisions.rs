@@ -75,7 +75,8 @@ pub enum AddressAction {
     /// The OSM address (`forced_osm_id`) of a combined address is accepted as it is, whatever its differences with
     /// the combined address (point, address tags, section of the street), e.g. an `addr:city` checked by hand for
     /// an address without RQA postal code; kept with the other action, until the OSM address changes (see
-    /// `decision_versions`). The decision of a combined address with a civic suffix of the RQA (see
+    /// `decision_versions`), except by the tags added from the address validation (see
+    /// `update_forced_osm_versions`). The decision of a combined address with a civic suffix of the RQA (see
     /// `matched_addresses::RqaSuffix`) is on its RQA address, the other ones on their property registry address.
     ForceOsm,
 }
@@ -514,6 +515,46 @@ pub async fn unforce_osm_address(address: &DecidedAddress) -> Result<()> {
             .execute(&get_shared_pool().await)
             .await?;
     }
+    Ok(())
+}
+
+/// OSM addresses among `osm_ids` accepted as they are by hand (see `AddressAction::ForceOsm`) and unchanged in OSM
+/// since
+pub async fn unchanged_forced_osm(osm_ids: &[String]) -> Result<Vec<ForcedOsm>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(&format!(
+        "SELECT DISTINCT d.forced_osm_id, d.forced_osm_version FROM {} d JOIN {} a ON a.osm_id = d.forced_osm_id \
+         WHERE d.forced_osm_id IN (SELECT unnest($1::text[])) AND d.forced_osm_version = {}",
+        get_full_combined_address_decisions_table(),
+        get_full_osm_addresses_table(),
+        osm_version_sql("a")
+    ))
+    .bind(osm_ids)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(osm_id, version)| ForcedOsm { osm_id, version })
+        .collect())
+}
+
+/// Keep OSM addresses accepted as they are by hand once missing tags were added to them from the address
+/// validation: the decisions get their new version
+///
+/// * `forced` - The accepted OSM addresses, with their version before (see `unchanged_forced_osm`)
+pub async fn update_forced_osm_versions(forced: &[ForcedOsm]) -> Result<()> {
+    let osm_ids: Vec<&str> = forced.iter().map(|osm| osm.osm_id.as_str()).collect();
+    let versions: Vec<&str> = forced.iter().map(|osm| osm.version.as_str()).collect();
+    sqlx::query(&format!(
+        "UPDATE {} d SET forced_osm_version = {} \
+         FROM unnest($1::text[], $2::text[]) AS t(osm_id, version) \
+         WHERE d.forced_osm_id = t.osm_id AND d.forced_osm_version = t.version",
+        get_full_combined_address_decisions_table(),
+        osm_version_sql("t")
+    ))
+    .bind(&osm_ids)
+    .bind(&versions)
+    .execute(&get_shared_pool().await)
+    .await?;
     Ok(())
 }
 
