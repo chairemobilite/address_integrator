@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use super::combination_errors::get_street_combinations;
 use super::completeness::get_complete_ids;
+use super::interpolation_lines::{get_interpolation_lines, line_states};
 use super::linked_streets::get_linked_streets;
 use super::manual_actions::get_manual_actions;
 use super::matched_addresses::get_municipality_addresses_geojson;
@@ -19,6 +20,7 @@ use crate::db::rqrr::reported_differences::{get_intervention_counts, get_reporte
 
 mod addresses;
 mod coverage;
+mod interpolations;
 mod streets;
 
 /// Table of a report: counts (a label and its number) or a list (e.g. the ignored addresses with their reason)
@@ -79,8 +81,9 @@ pub struct MunicipalityReport {
 /// Report of the validation of the streets and addresses of a municipality, from its combined streets with the
 /// actions of the user on them and the addresses of its address validation (see
 /// `get_municipality_addresses_geojson`). All the addresses of the municipality are matched: long in a large one.
-/// Once its street names are validated, the report also has the coverage of its RQRR road segments and OSM
-/// streets (see `coverage::coverage_section`).
+/// A municipality with OSM address interpolation lines has their state, with those to delete from OSM (see
+/// `interpolations::interpolations_section`). Once its street names are validated, the report also has the
+/// coverage of its RQRR road segments and OSM streets (see `coverage::coverage_section`).
 ///
 /// * `municipality_code` - Municipality of the report
 pub async fn get_municipality_report(municipality_code: i32) -> Result<MunicipalityReport> {
@@ -106,6 +109,11 @@ pub async fn get_municipality_report(municipality_code: i32) -> Result<Municipal
         })
         .collect::<Vec<_>>();
     let addresses = get_municipality_addresses_geojson(municipality_code).await?;
+    let features = addresses["features"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let lines = get_interpolation_lines(municipality_code).await?;
     // The road segments and streets are combined only once the street names are validated
     let coverage = match get_validation_summary(municipality_code).await? {
         Some(_) => Some(coverage::coverage_section(
@@ -123,13 +131,12 @@ pub async fn get_municipality_report(municipality_code: i32) -> Result<Municipal
             &get_qo_reports(municipality_code).await?,
             &get_lapsed_ignored_differences(municipality_code).await?,
         ),
-        addresses::addresses_section(
-            addresses["features"]
-                .as_array()
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
-        ),
+        addresses::addresses_section(features),
     ];
+    sections.extend(interpolations::interpolations_section(
+        &lines,
+        &line_states(&lines, features, municipality_code),
+    ));
     sections.extend(coverage);
     Ok(MunicipalityReport {
         municipality_code,

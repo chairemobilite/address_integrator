@@ -85,6 +85,7 @@ pub mod combined {
     pub mod decision_versions;
     pub mod discriminated_names;
     pub mod doubtful_addresses;
+    pub mod interpolation_lines;
     pub mod linked_streets;
     pub mod mamh_reports;
     pub mod manual_actions;
