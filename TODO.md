@@ -120,6 +120,20 @@ the official name of the municipality, the former municipality being in `addr:su
       discriminators are a valid `addr:city` (a list, or a check against the place names) and use the name of
       the municipality for the others
 
+## Municipalities with boroughs (arrondissements)
+
+The boundaries are already imported: the `arrondissements` table (`importBoundaries.sh`, MRNF) has the 41 boroughs
+of 8 municipalities, all with their polygon (2026-12-24): Montréal, Québec, Sherbrooke, Longueuil, Lévis, Saguenay,
+Grenville-sur-la-Rouge and Métis-sur-Mer.
+
+- [ ] Add `addr:borough` with the name of the borough to the addresses added to or completed in OSM
+- [ ] Before writing them in OSM, compare the borough names with those of the OSM boundaries: the MRNF ones have
+      a spaced or double hyphen between their parts (`Rosemont - La Petite-Patrie`,
+      `Brompton--Rock Forest--Saint-Élie--Deauville`) and one lacks its apostrophe (`LÎle-Bizard`)
+- [ ] Validate the streets and the addresses of these municipalities one borough at a time
+- [ ] While validating a borough, still detect the street names to split because they are also in another borough or
+      former municipality (e.g. Montréal)
+
 ## Units of the addresses added to OSM (proposed on the forum, 2026-11-26)
 
 - [ ] Add the units to OSM again once their tag is chosen on the OSM wiki page of the Quebec validation (open
