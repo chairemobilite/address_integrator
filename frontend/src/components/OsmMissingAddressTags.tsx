@@ -44,14 +44,18 @@ const OsmLink = ({ path }: { path: string }): React.JSX.Element => (
 );
 
 /** Tags to add, e.g. `addr:postcode=G4T 1A1, addr:city=Fatima` */
-const describeTags = ({ postcode, city }: MissingAddressTags): string =>
-    [postcode && `addr:postcode=${postcode}`, city && `addr:city=${city}`]
+const describeTags = ({ postcode, city, suburb }: MissingAddressTags): string =>
+    [
+        postcode && `addr:postcode=${postcode}`,
+        city && `addr:city=${city}`,
+        suburb && `addr:suburb=${suburb}`,
+    ]
         .filter(Boolean)
         .join(', ');
 
 /**
- * Button adding in OSM the missing `addr:postcode` and `addr:city` of the OSM addresses of the map view (see
- * `elementsToComplete`): the elements are listed first, all checked, each with a checkbox and one for all of
+ * Button adding in OSM the missing `addr:postcode`, `addr:city` and `addr:suburb` of the OSM addresses of the map
+ * view (see `elementsToComplete`): the elements are listed first, all checked, each with a checkbox and one for all of
  * them, then the checked ones are sent in one changeset. Those the api-server left out are then listed with the
  * reason. Until the user authorized the OSM edits, a link to the OSM page authorizing them is shown instead of the
  * button sending them.
@@ -85,7 +89,7 @@ const OsmMissingAddressTags = ({ addresses, onSaved, onError }: Props): React.JS
             'osm.addMissingAddressTags',
             elements
                 .filter(({ osmId }) => checkedIds.has(osmId))
-                .map(({ osmId, postcode, city }) => ({ osmId, postcode, city }))
+                .map(({ osmId, postcode, city, suburb }) => ({ osmId, postcode, city, suburb }))
         )
             .then((result) => {
                 setListed(undefined);

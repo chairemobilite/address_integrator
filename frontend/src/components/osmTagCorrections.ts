@@ -14,10 +14,11 @@ export type OsmTagCorrections = {
  * Missing address tags of the OSM addresses of the combined addresses of the map view to complete (`a_completer`:
  * on their point, see `osm_tag_differences` in matched_addresses/osm.rs), as GeoJSON points with the `osm_id` of
  * the OSM address and the tags to add (the iD fork of the Chaire Mobilité adds them without replacing a tag): the
- * city (as `osmNodesToAdd`, unless it is to choose by hand: `ville_a_choisir`), with the postal codes the single
+ * city (as `osmNodesToAdd`, unless it is to choose by hand: `ville_a_choisir`), the former municipality
+ * (`addr:suburb`), with the postal codes the single
  * RQA postal code, and the units of the address in a list (`addr:flats`, as `osmNodesToAdd`) when OSM has none of
- * them. The other differences (another postal code or
- * city, some of the units missing: the others are on the OSM address or on their own nodes) are corrected by hand.
+ * them. The other differences (another postal code, city or former municipality, some of the units missing: the
+ * others are on the OSM address or on their own nodes) are corrected by hand.
  * With the postal codes, an address whose postal code is missing without a single RQA postal code is left out.
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
  * @param withPostcode Whether to add `addr:postcode` (see `COPY_POSTCODES`)
@@ -51,6 +52,9 @@ export const osmTagCorrections = (
             !properties.ville_a_choisir?.length
         ) {
             tags['addr:city'] = properties.ville;
+        }
+        if (missing.includes('addr:suburb') && properties.ancienne_municipalite) {
+            tags['addr:suburb'] = properties.ancienne_municipalite;
         }
         const units: string[] = properties.unites?.split(', ') ?? [];
         if (units.length && properties.osm_unites_manquantes?.length === units.length) {

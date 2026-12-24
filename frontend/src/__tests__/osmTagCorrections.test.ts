@@ -45,6 +45,20 @@ describe('osmTagCorrections', () => {
             0,
         ],
         [
+            'missing former municipality only',
+            { osm_tags_manquants: ['addr:suburb'], ancienne_municipalite: 'Chomedey' },
+            true,
+            { osm_id: 'node/1', 'addr:suburb': 'Chomedey' },
+            0,
+        ],
+        [
+            'missing postal code, former municipality already in OSM',
+            { osm_tags_manquants: ['addr:postcode'], ancienne_municipalite: 'Chomedey' },
+            true,
+            { osm_id: 'node/1', 'addr:postcode': 'G4T 6A6' },
+            0,
+        ],
+        [
             'missing postal code, several RQA postal codes',
             { osm_tags_manquants: ['addr:postcode'], code_postal: 'G4T 6A6, G4T 6A7' },
             true,

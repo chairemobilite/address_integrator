@@ -59,6 +59,12 @@ describe('osmNodesToAdd', () => {
             undefined,
         ],
         [
+            'in a former municipality',
+            { ville: 'Laval', ancienne_municipalite: 'Chomedey' },
+            { ...tags, 'addr:city': 'Laval', 'addr:suburb': 'Chomedey' },
+            undefined,
+        ],
+        [
             'without city',
             { ville: null },
             {

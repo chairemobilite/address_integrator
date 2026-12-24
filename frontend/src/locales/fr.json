@@ -440,8 +440,8 @@
     },
     "osmMissingAddressTags": {
         "list": "Ajouter les codes postaux et villes manquants dans OSM…",
-        "listTitle": "addr:postcode et addr:city absents des adresses OSM de la vue. Une valeur déjà dans OSM, le numéro et la rue ne sont jamais modifiés",
-        "none": "Aucun code postal ni ville à ajouter dans la vue.",
+        "listTitle": "addr:postcode, addr:city et addr:suburb (ancienne municipalité) absents des adresses OSM de la vue. Une valeur déjà dans OSM, le numéro et la rue ne sont jamais modifiés",
+        "none": "Aucun code postal, ville ni ancienne municipalité à ajouter dans la vue.",
         "leftOut_one": "{{count}} élément OSM laissé de côté: sans code postal unique, ou adresses de valeurs différentes sur le même élément.",
         "leftOut_other": "{{count}} éléments OSM laissés de côté: sans code postal unique, ou adresses de valeurs différentes sur le même élément.",
         "checkAll": "Tout cocher ({{checked}} / {{total}})",
@@ -456,7 +456,7 @@
         "skipped": {
             "deleted": "non modifié: supprimé dans OSM depuis le téléchargement",
             "address_changed": "non modifié: numéro ou rue changé dans OSM depuis le téléchargement",
-            "other_value": "erreur, non modifié: OSM a maintenant un autre code postal ou une autre ville"
+            "other_value": "erreur, non modifié: OSM a maintenant un autre code postal, une autre ville ou une autre ancienne municipalité"
         }
     },
     "nextStreetToCorrect": {

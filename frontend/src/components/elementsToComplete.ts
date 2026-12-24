@@ -12,17 +12,19 @@ export type MissingAddressTags = {
     postcode: string | null;
     /** `addr:city` to add, null when it is not missing */
     city: string | null;
+    /** `addr:suburb` to add, null when it is not missing */
+    suburb: string | null;
 };
 
 /** Missing tags of an OSM element, with its combined addresses as shown (e.g. `12 Chemin Head`) */
 export type ElementToComplete = MissingAddressTags & { labels: string[] };
 
 /**
- * OSM elements missing the `addr:postcode` or `addr:city` of their combined addresses, with the values to add (see
- * `osmTagCorrections`). An element can have several addresses (`244;246`), its tags being those of all of them: it is
+ * OSM elements missing the `addr:postcode`, `addr:city` or `addr:suburb` of their combined addresses, with the values
+ * to add (see `osmTagCorrections`). An element can have several addresses (`244;246`), its tags being those of all of them: it is
  * left out when they do not have the same values to add, or when one has no single postal code. An element with
- * another postal code or city than one of its addresses is an error to correct by hand (see `hasOtherValue`): its
- * other tag is not added either, the element perhaps being another address.
+ * another value than one of its addresses is an error to correct by hand (see `hasOtherValue`): its
+ * other tags are not added either, the element perhaps being another address.
  * @param addresses Combined addresses
  * @returns The elements, and the number of those left out, without the errors
  */
@@ -50,19 +52,23 @@ export const elementsToComplete = (
             return {
                 postcode: (properties?.['addr:postcode'] as string | undefined) ?? null,
                 city: (properties?.['addr:city'] as string | undefined) ?? null,
+                suburb: (properties?.['addr:suburb'] as string | undefined) ?? null,
             };
         });
-        const [{ postcode, city }] = tags;
+        const [{ postcode, city, suburb }] = tags;
         if (
             corrected.some(({ skipped }) => skipped > 0) ||
-            tags.some((other) => other.postcode !== postcode || other.city !== city)
+            tags.some(
+                (other) =>
+                    other.postcode !== postcode || other.city !== city || other.suburb !== suburb
+            )
         ) {
             leftOut++;
-        } else if (postcode !== null || city !== null) {
+        } else if (postcode !== null || city !== null || suburb !== null) {
             const labels = features.map(
                 ({ properties }) => `${properties?.etiquette} ${properties?.odonyme}`
             );
-            elements.push({ osmId, postcode, city, labels: [...new Set(labels)] });
+            elements.push({ osmId, postcode, city, suburb, labels: [...new Set(labels)] });
         }
     }
     return { elements, leftOut };

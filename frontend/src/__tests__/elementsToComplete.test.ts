@@ -18,9 +18,11 @@ const address = (etiquette: string, properties: GeoJsonProperties = {}): Feature
     geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
 });
 const bothMissing = { osm_tags_manquants: ['addr:postcode', 'addr:city'] };
+const suburbMissing = { osm_tags_manquants: ['addr:suburb'], ancienne_municipalite: 'Chomedey' };
 
 describe('elementsToComplete', () => {
-    const element = { osmId: 'node/1', postcode: 'G4T 6A6', city: 'Grosse-Île' };
+    const element = { osmId: 'node/1', postcode: 'G4T 6A6', city: 'Grosse-Île', suburb: null };
+    const suburbOnly = { ...element, postcode: null, city: null, suburb: 'Chomedey' };
     test.each([
         {
             description: 'both missing',
@@ -36,6 +38,31 @@ describe('elementsToComplete', () => {
             description: 'city missing',
             features: [address('2', { osm_tags_manquants: ['addr:city'] })],
             elements: [{ ...element, postcode: null, labels: ['2 Chemin Head'] }],
+        },
+        {
+            description: 'former municipality missing',
+            features: [address('2', suburbMissing)],
+            elements: [{ ...suburbOnly, labels: ['2 Chemin Head'] }],
+        },
+        {
+            description: 'several addresses on the element, in two former municipalities',
+            features: [
+                address('2', suburbMissing),
+                address('4', { ...suburbMissing, ancienne_municipalite: 'Pont-Viau' }),
+            ],
+            elements: [],
+            leftOut: 1,
+        },
+        {
+            description: 'another former municipality in OSM, postal code missing: an error',
+            features: [
+                address('2', {
+                    osm_tags_manquants: ['addr:postcode'],
+                    ancienne_municipalite: 'Chomedey',
+                    osm_ancienne_municipalite: 'Pont-Viau',
+                }),
+            ],
+            elements: [],
         },
         { description: 'nothing missing', features: [address('2')], elements: [] },
         {

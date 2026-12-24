@@ -45,7 +45,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Ignored addresses, source fingerprints to validate them again               | `rust/backend/src/db/combined/matched_addresses/ignored.rs`                                               |
 | OSM address interpolation lines (import, state, lines to delete)            | `rust/backend/src/db/openstreetmap/interpolations_import.rs`, `db/combined/interpolation_lines.rs`        |
 | OSM edits from the UI (changeset, OAuth, street name fixes)                 | `rust/backend/src/db/openstreetmap/name_fixes.rs`, `osm_changeset.rs`, `osm_authorization.rs`             |
-| Missing postal codes and cities added to OSM from the UI                    | `rust/backend/src/db/openstreetmap/address_tags.rs`, UI `OsmMissingAddressTags.tsx`                       |
+| Missing postal codes, cities and suburbs added to OSM from the UI           | `rust/backend/src/db/openstreetmap/address_tags.rs`, UI `OsmMissingAddressTags.tsx`                       |
 | Socket.IO request from the UI                                               | `frontend/src/socket.ts` (`request`, ack `{status, result}`)                                              |
 | Source row text (civic, units, postal codes)                                | `frontend/src/components/sourceRowSummary.ts`                                                             |
 | Base maps, glyphs                                                           | `frontend/src/config/baseMapLayers.ts`                                                                    |

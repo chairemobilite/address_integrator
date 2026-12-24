@@ -19,11 +19,16 @@ vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
 vi.mock('../socket.js', () => ({ request: vi.fn() }));
 
 const LIST_BUTTON = 'Ajouter les codes postaux et villes manquants dans OSM…';
-/** Two addresses to complete: 2 misses both tags, 4 its city only */
+/** Two addresses to complete: 2 misses its three tags, 4 its city only */
 const ADDRESSES: FeatureCollection = {
     type: 'FeatureCollection',
     features: [
-        { etiquette: '2', osm_id: 'node/2', osm_tags_manquants: ['addr:postcode', 'addr:city'] },
+        {
+            etiquette: '2',
+            osm_id: 'node/2',
+            osm_tags_manquants: ['addr:postcode', 'addr:city', 'addr:suburb'],
+            ancienne_municipalite: 'Chomedey',
+        },
         { etiquette: '4', osm_id: 'way/4', osm_tags_manquants: ['addr:city'] },
     ].map((properties) => ({
         type: 'Feature',
@@ -37,8 +42,13 @@ const ADDRESSES: FeatureCollection = {
         geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
     })),
 };
-const TAGS_2 = { osmId: 'node/2', postcode: 'G4T 6A6', city: 'Grosse-Île' };
-const TAGS_4 = { osmId: 'way/4', postcode: null, city: 'Grosse-Île' };
+const TAGS_2 = {
+    osmId: 'node/2',
+    postcode: 'G4T 6A6',
+    city: 'Grosse-Île',
+    suburb: 'Chomedey',
+};
+const TAGS_4 = { osmId: 'way/4', postcode: null, city: 'Grosse-Île', suburb: null };
 
 /** Answer the authorization with `authorizationUrl`, and the save with `saved` */
 const mockRequests = (authorizationUrl: string | null, saved?: unknown) =>
@@ -67,7 +77,7 @@ describe('OsmMissingAddressTags', () => {
         expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, true, true]);
         expect(checkboxes.map((checkbox) => checkbox.parentElement?.textContent)).toEqual([
             ' Tout cocher (2 / 2)',
-            ' 2 Chemin Head: addr:postcode=G4T 6A6, addr:city=Grosse-Île',
+            ' 2 Chemin Head: addr:postcode=G4T 6A6, addr:city=Grosse-Île, addr:suburb=Chomedey',
             ' 4 Chemin Head: addr:city=Grosse-Île',
         ]);
         expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
@@ -119,7 +129,7 @@ describe('OsmMissingAddressTags', () => {
         fireEvent.click(screen.getByText(/^Envoyer 2/));
         await screen.findByText('Rien à envoyer à OSM.');
         expect(screen.getByText('node/2').parentElement?.textContent).toBe(
-            'node/2: erreur, non modifié: OSM a maintenant un autre code postal ou une autre ville'
+            'node/2: erreur, non modifié: OSM a maintenant un autre code postal, une autre ville ou une autre ancienne municipalité'
         );
     });
 
