@@ -1,10 +1,12 @@
-//! Change the tags of OSM ways through the main OSM API, the one used by the editors: the ways are read with
-//! their version, then sent in one changeset (create, upload, close). The API refuses the whole upload when
-//! a way changed since it was read (HTTP 409), so that no edit made meanwhile is overwritten.
+//! Change the tags of OSM elements (nodes, ways, relations) through the main OSM API, the one used by the editors:
+//! the elements are read with their version, then sent in one changeset (create, upload, close). The API refuses
+//! the whole upload when an element changed since it was read (HTTP 409), so that no edit made meanwhile is
+//! overwritten.
 
 use anyhow::{bail, Context, Result};
 use reqwest::{Client, RequestBuilder};
 use serde::Deserialize;
+use serde_json::Value;
 use shared::config;
 use std::collections::BTreeMap;
 
@@ -29,11 +31,100 @@ pub struct Way {
     pub tags: BTreeMap<String, String>,
 }
 
-/// Ways read from the API (`/api/0.6/ways.json`)
-#[derive(Deserialize)]
-struct Ways {
-    elements: Vec<Way>,
+/// OSM node as read from the API
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Node {
+    pub id: i64,
+    /// See `Way::version`
+    pub version: i64,
+    pub lat: f64,
+    pub lon: f64,
+    #[serde(default)]
+    pub tags: BTreeMap<String, String>,
 }
+
+/// Member of an OSM relation
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Member {
+    /// `node`, `way` or `relation`
+    #[serde(rename = "type")]
+    pub element_type: String,
+    /// Id of the element
+    #[serde(rename = "ref")]
+    pub id: i64,
+    pub role: String,
+}
+
+/// OSM relation as read from the API
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Relation {
+    pub id: i64,
+    /// See `Way::version`
+    pub version: i64,
+    /// Its members, in order
+    #[serde(default)]
+    pub members: Vec<Member>,
+    #[serde(default)]
+    pub tags: BTreeMap<String, String>,
+}
+
+/// OSM element as read from the API
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Element {
+    Node(Node),
+    Way(Way),
+    Relation(Relation),
+}
+
+impl Element {
+    /// Its type and id, e.g. `node/12`
+    pub fn osm_id(&self) -> String {
+        match self {
+            Element::Node(node) => format!("node/{}", node.id),
+            Element::Way(way) => format!("way/{}", way.id),
+            Element::Relation(relation) => format!("relation/{}", relation.id),
+        }
+    }
+
+    pub fn tags(&self) -> &BTreeMap<String, String> {
+        match self {
+            Element::Node(node) => &node.tags,
+            Element::Way(way) => &way.tags,
+            Element::Relation(relation) => &relation.tags,
+        }
+    }
+
+    pub fn tags_mut(&mut self) -> &mut BTreeMap<String, String> {
+        match self {
+            Element::Node(node) => &mut node.tags,
+            Element::Way(way) => &mut way.tags,
+            Element::Relation(relation) => &mut relation.tags,
+        }
+    }
+}
+
+/// Elements read from the API (e.g. `/api/0.6/ways.json`)
+#[derive(Deserialize)]
+struct Elements<T> {
+    elements: Vec<T>,
+}
+
+/// Deleted element of an answer of the API, which has neither point nor tags
+#[derive(Deserialize)]
+struct Visibility {
+    #[serde(default = "is_visible_by_default")]
+    visible: bool,
+}
+
+/// The API only gives `visible` for the deleted elements
+fn is_visible_by_default() -> bool {
+    true
+}
+
+/// Largest number of elements read in one request, chosen by us: their ids are in the URL, which the API limits to
+/// about 8000 characters, an id having up to 11 digits
+const MAX_READ_ELEMENTS: usize = 500;
 
 /// Text of an XML attribute value
 fn escape_xml(text: &str) -> String {
@@ -77,29 +168,65 @@ fn changeset_xml(tags: &[(&str, &str)]) -> String {
     )
 }
 
-/// Body of the upload modifying the ways in the changeset (osmChange): each way whole, as the API replaces it
-fn ways_change_xml(changeset_id: i64, ways: &[Way]) -> String {
-    let ways: String = ways
-        .iter()
-        .map(|way| {
-            let nodes: String = way
-                .nodes
+/// XML of the element in the changeset, whole, as the API replaces it
+fn element_xml(changeset_id: i64, element: &Element) -> String {
+    let (name, id, version, point, content) = match element {
+        Element::Node(node) => (
+            "node",
+            node.id,
+            node.version,
+            // The API keeps 7 decimals
+            format!(r#" lat="{:.7}" lon="{:.7}""#, node.lat, node.lon),
+            String::new(),
+        ),
+        Element::Way(way) => (
+            "way",
+            way.id,
+            way.version,
+            String::new(),
+            way.nodes
                 .iter()
                 .map(|node| format!(r#"<nd ref="{node}"/>"#))
-                .collect();
-            let tags = tags_xml(
-                way.tags
-                    .iter()
-                    .map(|(key, value)| (key.as_str(), value.as_str())),
-            );
-            format!(
-                r#"<way id="{}" version="{}" changeset="{changeset_id}">{nodes}{tags}</way>"#,
-                way.id, way.version
-            )
-        })
+                .collect(),
+        ),
+        Element::Relation(relation) => (
+            "relation",
+            relation.id,
+            relation.version,
+            String::new(),
+            relation
+                .members
+                .iter()
+                .map(|member| {
+                    format!(
+                        r#"<member type="{}" ref="{}" role="{}"/>"#,
+                        escape_xml(&member.element_type),
+                        member.id,
+                        escape_xml(&member.role)
+                    )
+                })
+                .collect(),
+        ),
+    };
+    let tags = tags_xml(
+        element
+            .tags()
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str())),
+    );
+    format!(
+        r#"<{name} id="{id}" version="{version}" changeset="{changeset_id}"{point}>{content}{tags}</{name}>"#
+    )
+}
+
+/// Body of the upload modifying the elements in the changeset (osmChange)
+fn change_xml(changeset_id: i64, elements: &[Element]) -> String {
+    let elements: String = elements
+        .iter()
+        .map(|element| element_xml(changeset_id, element))
         .collect();
     format!(
-        r#"<osmChange version="0.6" generator="{EDITOR_NAME}"><modify>{ways}</modify></osmChange>"#
+        r#"<osmChange version="0.6" generator="{EDITOR_NAME}"><modify>{elements}</modify></osmChange>"#
     )
 }
 
@@ -122,19 +249,51 @@ pub async fn fetch_ways(client: &Client, api_url: &str, ids: &[i64]) -> Result<V
     let ids: Vec<String> = ids.iter().map(i64::to_string).collect();
     let url = format!("{api_url}/api/0.6/ways.json?ways={}", ids.join(","));
     let body = send(client.get(&url), "read the ways").await?;
-    let ways: Ways = serde_json::from_str(&body).context("OSM API: invalid ways")?;
+    let ways: Elements<Way> = serde_json::from_str(&body).context("OSM API: invalid ways")?;
     Ok(ways.elements)
 }
 
-/// Save the ways in one changeset with the tags, on behalf of the user of the access token. The changeset is
-/// closed even when the API refuses the upload, e.g. for a way changed since it was read: nothing is then saved.
+/// Elements of a type as they are now in OSM, without the deleted ones; fails when one of them never existed
+///
+/// * `element_type` - `node`, `way` or `relation`
+/// * `ids` - Ids of the elements
+pub async fn fetch_elements(
+    client: &Client,
+    api_url: &str,
+    element_type: &str,
+    ids: &[i64],
+) -> Result<Vec<Element>> {
+    let mut elements = Vec::with_capacity(ids.len());
+    for ids in ids.chunks(MAX_READ_ELEMENTS) {
+        let ids: Vec<String> = ids.iter().map(i64::to_string).collect();
+        let url = format!(
+            "{api_url}/api/0.6/{element_type}s.json?{element_type}s={}",
+            ids.join(",")
+        );
+        let body = send(client.get(&url), &format!("read the {element_type}s")).await?;
+        let answer: Elements<Value> =
+            serde_json::from_str(&body).context("OSM API: invalid elements")?;
+        for element in answer.elements {
+            let Visibility { visible } =
+                Visibility::deserialize(&element).context("OSM API: invalid element")?;
+            if visible {
+                elements.push(serde_json::from_value(element).context("OSM API: invalid element")?);
+            }
+        }
+    }
+    Ok(elements)
+}
+
+/// Save the elements in one changeset with the tags, on behalf of the user of the access token. The changeset is
+/// closed even when the API refuses the upload, e.g. for an element changed since it was read: nothing is
+/// then saved.
 /// Returns the id of the changeset.
-pub async fn upload_ways(
+pub async fn upload_elements(
     client: &Client,
     api_url: &str,
     access_token: &str,
     changeset_tags: &[(&str, &str)],
-    ways: &[Way],
+    elements: &[Element],
 ) -> Result<i64> {
     let xml = |request: RequestBuilder, body: String| {
         request
@@ -158,9 +317,9 @@ pub async fn upload_ways(
     let uploaded = send(
         xml(
             client.post(format!("{changeset_url}/upload")),
-            ways_change_xml(changeset_id, ways),
+            change_xml(changeset_id, elements),
         ),
-        "upload the ways",
+        "upload the elements",
     )
     .await;
     let closed = send(
@@ -207,16 +366,70 @@ mod tests {
         );
     }
 
+    fn tags() -> BTreeMap<String, String> {
+        BTreeMap::from([("addr:city".to_string(), "Fatima".to_string())])
+    }
+
+    fn node() -> Element {
+        Element::Node(Node {
+            id: 14,
+            version: 2,
+            lat: 47.5,
+            lon: -61.1234567,
+            tags: tags(),
+        })
+    }
+
+    fn relation() -> Element {
+        Element::Relation(Relation {
+            id: 15,
+            version: 4,
+            members: vec![Member {
+                element_type: "way".to_string(),
+                id: 12,
+                role: "outer".to_string(),
+            }],
+            tags: tags(),
+        })
+    }
+
     #[test]
-    fn test_ways_change_xml() {
+    fn test_change_xml() {
+        // (element, its XML)
+        let cases = [
+            (
+                Element::Way(way()),
+                concat!(
+                    r#"<way id="12" version="3" changeset="45"><nd ref="1"/><nd ref="2"/>"#,
+                    r#"<tag k="highway" v="residential"/>"#,
+                    r#"<tag k="name" v="Rue de l'Église &amp; &quot;&lt;Nord&gt;&quot;"/></way>"#
+                ),
+            ),
+            (
+                node(),
+                concat!(
+                    r#"<node id="14" version="2" changeset="45" lat="47.5000000" lon="-61.1234567">"#,
+                    r#"<tag k="addr:city" v="Fatima"/></node>"#
+                ),
+            ),
+            (
+                relation(),
+                concat!(
+                    r#"<relation id="15" version="4" changeset="45">"#,
+                    r#"<member type="way" ref="12" role="outer"/>"#,
+                    r#"<tag k="addr:city" v="Fatima"/></relation>"#
+                ),
+            ),
+        ];
+        for (element, expected) in &cases {
+            assert_eq!(element_xml(45, element), *expected);
+        }
+        let elements = cases.clone().map(|(element, _)| element);
         assert_eq!(
-            ways_change_xml(45, &[way()]),
-            concat!(
-                r#"<osmChange version="0.6" generator="address_integrator"><modify>"#,
-                r#"<way id="12" version="3" changeset="45"><nd ref="1"/><nd ref="2"/>"#,
-                r#"<tag k="highway" v="residential"/>"#,
-                r#"<tag k="name" v="Rue de l'Église &amp; &quot;&lt;Nord&gt;&quot;"/></way>"#,
-                "</modify></osmChange>"
+            change_xml(45, &elements),
+            format!(
+                r#"<osmChange version="0.6" generator="address_integrator"><modify>{}</modify></osmChange>"#,
+                cases.map(|(_, xml)| xml).concat()
             )
         );
     }
@@ -243,6 +456,21 @@ mod tests {
                 get(|| async {
                     r#"{"elements":[{"type":"way","id":12,"version":3,"nodes":[1,2],"tags":{"name":"Rue A"}},
                         {"type":"way","id":13,"version":1,"nodes":[2,3]}]}"#
+                }),
+            )
+            .route(
+                "/api/0.6/nodes.json",
+                get(|| async {
+                    r#"{"elements":[
+                        {"type":"node","id":14,"version":2,"lat":47.5,"lon":-61.1234567,"tags":{"addr:city":"Fatima"}},
+                        {"type":"node","id":16,"version":3,"visible":false}]}"#
+                }),
+            )
+            .route(
+                "/api/0.6/relations.json",
+                get(|| async {
+                    r#"{"elements":[{"type":"relation","id":15,"version":4,
+                        "members":[{"type":"way","ref":12,"role":"outer"}],"tags":{"addr:city":"Fatima"}}]}"#
                 }),
             )
             .route(
@@ -304,15 +532,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_upload_ways() {
-        // (status of the upload, whether the ways are saved)
+    async fn test_fetch_elements() {
+        let api_url = serve_api(Requests::default(), StatusCode::OK).await;
+        let client = Client::builder().no_proxy().build().unwrap();
+        // The deleted node 16 is left out
+        for (element_type, ids, expected) in [
+            ("node", vec![14, 16], vec![node()]),
+            ("relation", vec![15], vec![relation()]),
+            ("node", vec![], vec![]),
+        ] {
+            let elements = fetch_elements(&client, &api_url, element_type, &ids)
+                .await
+                .unwrap();
+            assert_eq!(elements, expected, "{element_type} {ids:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_upload_elements() {
+        // (status of the upload, whether the elements are saved)
         let cases = [(StatusCode::OK, true), (StatusCode::CONFLICT, false)];
         for (upload_status, is_saved) in cases {
             let requests = Requests::default();
             let api_url = serve_api(requests.clone(), upload_status).await;
             let client = Client::builder().no_proxy().build().unwrap();
             let tags = [("comment", "fix")];
-            let result = upload_ways(&client, &api_url, "secret", &tags, &[way()]).await;
+            let elements = [Element::Way(way()), node()];
+            let result = upload_elements(&client, &api_url, "secret", &tags, &elements).await;
             assert_eq!(
                 result.as_ref().ok(),
                 is_saved.then_some(&45),
@@ -329,7 +575,7 @@ mod tests {
             let requests = requests.lock().unwrap();
             let expected = [
                 ("create", changeset_xml(&tags)),
-                ("upload 45", ways_change_xml(45, &[way()])),
+                ("upload 45", change_xml(45, &elements)),
                 ("close 45", String::new()),
             ];
             assert_eq!(requests.len(), expected.len(), "{upload_status}");

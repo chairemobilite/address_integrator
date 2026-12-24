@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::connection::get_full_streets_table;
 use super::osm_authorization::get_access_token;
-use super::osm_changeset::{fetch_ways, get_api_url, upload_ways, Way};
+use super::osm_changeset::{fetch_ways, get_api_url, upload_elements, Element, Way};
 use super::streets_import::{fetch_overpass, get_official_names, overpass_client};
 use crate::db::get_shared_pool;
 use crate::db::rqrr::connection::get_full_road_segments_table;
@@ -584,12 +584,12 @@ pub async fn save_name_fixes(
         None
     } else {
         Some(
-            upload_ways(
+            upload_elements(
                 &client,
                 &api_url,
                 &access_token,
                 &CHANGESET_TAGS,
-                &fixed_ways,
+                &fixed_ways.into_iter().map(Element::Way).collect::<Vec<_>>(),
             )
             .await?,
         )
