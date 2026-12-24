@@ -40,6 +40,8 @@ pub(super) struct OsmComparison<'a> {
     pub(super) postal_codes: &'a [String],
     /// Its accepted city names (see `osm_cities`)
     pub(super) cities: &'a [String],
+    /// Its former municipality, its `addr:suburb` in OSM, none outside the former municipalities
+    pub(super) suburb: Option<&'a str>,
 }
 
 /// Status in OSM of a combined address, the `osm` property of its feature: the first of these which applies
@@ -124,6 +126,7 @@ impl<'a> ComparedAddress<'a> {
             .other_city
             .as_ref()
             .and_then(|other| other.typo_of));
+        properties["osm_ancienne_municipalite"] = json!(differences.other_suburb);
         properties["osm_a_verifier"] = json!(self.to_check && !self.forced);
         properties["osm_nom_rue_different"] = street_in_other_case(self.address);
     }
@@ -159,6 +162,7 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
             osm,
             comparison.postal_codes,
             comparison.cities,
+            comparison.suburb,
             CHECK_POSTCODES,
         )
     };
@@ -229,6 +233,7 @@ mod tests {
             unit: None,
             postcode: Some("G4T 1A1".to_string()),
             city: Some("Fatima".to_string()),
+            suburb: None,
             lon: POINT.0,
             lat: POINT.1 + metres / METRES_PER_DEGREE,
             version: "v1".to_string(),
@@ -252,6 +257,7 @@ mod tests {
             forced_osm: None,
             postal_codes: &[],
             cities: &[],
+            suburb: None,
         }
     }
 
@@ -510,6 +516,7 @@ mod tests {
         let cities = ["Fatima".to_string()];
         let found = vec![OsmAddress {
             city: Some("Fatimma".to_string()),
+            suburb: Some("Pont-Viau".to_string()),
             street_in_other_case: Some((
                 "Chemin du Quai".to_string(),
                 "Chemin du quai".to_string(),
@@ -518,6 +525,7 @@ mod tests {
         }];
         let status = compare_with_osm(&OsmComparison {
             cities: &cities,
+            suburb: Some("Chomedey"),
             ..comparison(Some(&found))
         });
         let mut feature = json!({ "properties": { "numero": 7 } });
@@ -537,6 +545,7 @@ mod tests {
                 "osm_code_postal": null,
                 "osm_ville": "Fatimma",
                 "osm_ville_corrigee": "Fatima",
+                "osm_ancienne_municipalite": "Pont-Viau",
                 "osm_a_verifier": false,
                 "osm_nom_rue_different": { "addr_street": "Chemin du Quai", "rue": "Chemin du quai" },
             })

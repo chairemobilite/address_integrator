@@ -107,7 +107,8 @@ used by the methodology for now: no address enters OSM from the DGEQ alone.
 Rule of the methodologies since 2026-12-08: the discriminator of the street when it has one (RQRR, RQA,
 Odonymie Québec or chosen by hand), otherwise the single Canada Post municipality name of its RQA postal code
 (DGEQ postal codes), otherwise the official name of the municipality. A discriminator which is not a Canada Post
-name of the address is shown as an error, its `addr:city` to choose by hand (`is_city_to_choose`).
+name of the address is shown as an error, its `addr:city` to choose by hand (`is_city_to_choose`). In Laval, always
+the official name of the municipality, the former municipality being in `addr:suburb`.
 
 - [ ] Postal codes with several Canada Post municipality names in the DGEQ: 180 of the 220 128 postal codes,
       for 201 560 RQA addresses (2026-12-08). Study them, then choose the `addr:city` of these addresses (the

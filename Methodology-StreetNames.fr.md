@@ -333,7 +333,8 @@ Pour chaque way OSM apparié à des segments RQRR (l'étape 2 donne l'appariemen
   discriminant va dans OSM, qu'il vienne du RQRR, du RQA ou d'Odonymie Québec, ou qu'il ait été choisi à la
   main dans ce projet pour être proposé au RQRR: entre parenthèses dans le `official_name` de la rue, et dans
   le `addr:city` des adresses de cette rue. L'adresse d'une rue sans discriminant a le nom officiel de sa
-  municipalité dans `addr:city`. Le nom
+  municipalité dans `addr:city`. À Laval, toutes les adresses l'ont, leur ancienne municipalité étant dans
+  `addr:suburb` (voir [Methodology-Addresses.fr.md](Methodology-Addresses.fr.md)). Le nom
   homogénéisé n'est pas stocké dans OSM: il est calculé à partir de `name` par le parseur; un
   changement du parseur doit donc être vérifié contre les clés enregistrées (voir les questions
   ouvertes). Les

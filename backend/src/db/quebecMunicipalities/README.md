@@ -42,7 +42,7 @@ Without argument, the latest GPKG is downloaded. The script ([`importBoundaries.
 
 ## Districts
 
-The `districts` table holds districts of a municipality that are not administrative territories, often used as street discriminators. They are shown on the validation map with their name. Each set is imported from a polygon file of the municipality ([`importDistricts.sh`](importDistricts.sh)), which replaces the districts of this municipality and kind:
+The `districts` table holds districts of a municipality that are not administrative territories, often used as street discriminators. They are shown on the validation map with their name, and the former municipality (`former_municipality`) of an address is its `addr:suburb` in OSM. Each set is imported from a polygon file of the municipality ([`importDistricts.sh`](importDistricts.sh)), which replaces the districts of this municipality and kind:
 
 ```bash
 yarn import:quebecMunicipalities:districts <municipality_code> <kind> <name_property> <file or URL>
@@ -55,6 +55,8 @@ yarn import:quebecMunicipalities:districts <municipality_code> <kind> <name_prop
 ```bash
 yarn import:quebecMunicipalities:districts 65005 former_municipality NOM https://www.donneesquebec.ca/recherche/dataset/c06e074e-2ade-4cfa-a1cf-fcbc700cf1a8/resource/b02a7969-52de-435d-841f-ec7f47f48732/download/limiteanciennemunicipalite.geojson
 ```
+
+The former municipalities of Laval can be used in OSM: resolution CE-20180502-1274 of the executive committee of the City (May 2, 2018) authorizes the import of its open data (see the [OSM wiki](https://wiki.openstreetmap.org/wiki/Laval_QC)).
 
 ## Data Citation
 

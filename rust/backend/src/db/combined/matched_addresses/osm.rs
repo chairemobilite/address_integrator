@@ -66,6 +66,8 @@ pub(super) struct OsmAddress {
     pub(super) postcode: Option<String>,
     /// `addr:city`
     pub(super) city: Option<String>,
+    /// `addr:suburb`
+    pub(super) suburb: Option<String>,
     pub(super) lon: f64,
     pub(super) lat: f64,
     /// Fingerprint of its row, without its row id and timestamps: any change of its tags or point changes it (see
@@ -144,7 +146,8 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
     let rows = sqlx::query(&format!(
         "SELECT a.osm_id, a.element_type, {street} AS street, a.housenumber, \
          (a.entrance IS NOT NULL OR a.routing_entrance IS NOT NULL) AS entrance, NULLIF(a.unit, '') AS unit, \
-         NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
+         NULLIF(a.postcode, '') AS postcode, NULLIF(a.city, '') AS city, NULLIF(a.suburb, '') AS suburb, \
+         ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
          {version} AS version, a.street AS addr_street, \
          (SELECT s.name FROM {streets} s WHERE s.municipality_code = a.municipality_code \
              AND lower(s.name) = lower(a.street) AND ST_DWithin(s.geog, a.geog, {MAX_OTHER_SECTION_DISTANCE_M}) \
@@ -182,6 +185,7 @@ pub(super) async fn osm_addresses(code: i32, civics: &[i32]) -> Result<OsmIndex>
             unit: r.get("unit"),
             postcode: r.get("postcode"),
             city: r.get("city"),
+            suburb: r.get("suburb"),
             lon: r.get("lon"),
             lat: r.get("lat"),
             version: r.get("version"),
@@ -348,12 +352,17 @@ pub(super) struct OsmTagDifferences<'a> {
     pub(super) other_postcode: Option<&'a str>,
     /// `addr:city`, when it is not one of the accepted city names of the combined address
     pub(super) other_city: Option<OtherCity<'a>>,
+    /// `addr:suburb`, when it is not the former municipality of the combined address
+    pub(super) other_suburb: Option<&'a str>,
 }
 
 impl OsmTagDifferences<'_> {
     /// Whether the OSM address has the whole combined address
     pub(super) fn is_empty(&self) -> bool {
-        self.missing.is_empty() && self.other_postcode.is_none() && self.other_city.is_none()
+        self.missing.is_empty()
+            && self.other_postcode.is_none()
+            && self.other_city.is_none()
+            && self.other_suburb.is_none()
     }
 }
 
@@ -361,23 +370,30 @@ impl OsmTagDifferences<'_> {
 /// city, and with `check_postcodes` its postal code, the postal code being one of those of the combined address
 /// (the spaces and case are ignored) and the city one of its accepted names, else a typo of the closest one (see
 /// `MAX_CITY_TYPO_DISTANCE`) or another city; without postal codes or accepted names, only the presence of
-/// the tag is checked
+/// the tag is checked. The OSM address of an address in a former municipality must have its name in `addr:suburb`,
+/// which is not checked elsewhere.
 ///
 /// * `osm` - OSM address matched with the combined address
 /// * `postal_codes` - Postal codes of the combined address, with a space
 /// * `cities` - Accepted city names of the combined address (see `osm_cities`)
+/// * `suburb` - Former municipality of the combined address, none outside the former municipalities
 /// * `check_postcodes` - Whether to check the postal code (see `CHECK_POSTCODES`)
 pub(super) fn osm_tag_differences<'a>(
     osm: &'a OsmAddress,
     postal_codes: &[String],
     cities: &'a [String],
+    suburb: Option<&str>,
     check_postcodes: bool,
 ) -> OsmTagDifferences<'a> {
-    let missing = [("addr:postcode", &osm.postcode), ("addr:city", &osm.city)]
-        .into_iter()
-        .filter(|(tag, value)| value.is_none() && (check_postcodes || *tag != "addr:postcode"))
-        .map(|(tag, _)| tag)
-        .collect();
+    let missing = [
+        ("addr:postcode", &osm.postcode, check_postcodes),
+        ("addr:city", &osm.city, true),
+        ("addr:suburb", &osm.suburb, suburb.is_some()),
+    ]
+    .into_iter()
+    .filter(|(_, value, is_checked)| value.is_none() && *is_checked)
+    .map(|(tag, ..)| tag)
+    .collect();
     let other_postcode = osm.postcode.as_deref().filter(|postcode| {
         check_postcodes
             && !postal_codes.is_empty()
@@ -397,10 +413,15 @@ pub(super) fn osm_tag_differences<'a>(
                 .map(|(name, _)| name.as_str());
             OtherCity { city, typo_of }
         });
+    let other_suburb = osm
+        .suburb
+        .as_deref()
+        .filter(|in_osm| suburb.is_some_and(|suburb| suburb != *in_osm));
     OsmTagDifferences {
         missing,
         other_postcode,
         other_city,
+        other_suburb,
     }
 }
 
@@ -467,7 +488,7 @@ pub(super) fn address_postal_names(
 }
 
 /// City names of a combined address: the name of its municipality, then its other Canada Post municipality names
-/// (see `osm_cities` for those accepted in `addr:city`)
+/// (see `osm_cities` for those accepted in `addr:city`; all of them for an address in a former municipality)
 ///
 /// * `municipality_name` - Name of the municipality of the address
 /// * `postal_names` - Canada Post municipality names of the address (see `address_postal_names`)
@@ -488,7 +509,8 @@ pub(super) fn accepted_cities(municipality_name: &str, postal_names: &[String]) 
 /// municipality name when it has a single one, otherwise the name of its municipality. Then its other Canada Post
 /// municipality names, which the addresses added to OSM before had, and, without discriminator, the name of its
 /// municipality. A discriminator which is not one of its Canada Post names is to check by hand (see
-/// `is_city_to_choose`).
+/// `is_city_to_choose`). Not for an address in a former municipality, which has its own tag (`addr:suburb`): its
+/// names are those of `accepted_cities`.
 /// TODO: choose the `addr:city` of an address whose postal codes have several Canada Post municipality names (the
 /// name of its municipality for now), from statistics of these postal codes.
 ///
@@ -646,6 +668,7 @@ mod tests {
             unit: unit.map(str::to_string),
             postcode: None,
             city: None,
+            suburb: None,
             lon,
             lat: 47.0,
             version: String::new(),
@@ -786,6 +809,7 @@ mod tests {
                 unit: None,
                 postcode: postcode.map(str::to_string),
                 city: city.map(str::to_string),
+                suburb: None,
                 lon: -61.0,
                 lat: 47.0,
                 version: String::new(),
@@ -793,11 +817,12 @@ mod tests {
             };
             let postal_codes = if with_codes { &codes[..] } else { &[] };
             assert_eq!(
-                osm_tag_differences(&osm, postal_codes, &[], check_postcodes),
+                osm_tag_differences(&osm, postal_codes, &[], None, check_postcodes),
                 OsmTagDifferences {
                     missing,
                     other_postcode,
                     other_city: None,
+                    other_suburb: None,
                 },
                 "{label}"
             );
@@ -813,6 +838,7 @@ mod tests {
             unit: unit.map(str::to_string),
             postcode: None,
             city: None,
+            suburb: None,
             lon: -61.0,
             lat: 47.0,
             version: String::new(),
@@ -869,6 +895,7 @@ mod tests {
             unit: unit.map(str::to_string),
             postcode: None,
             city: None,
+            suburb: None,
             lon: -61.0,
             lat: 47.0,
             version: String::new(),
@@ -915,6 +942,7 @@ mod tests {
             unit: None,
             postcode: None,
             city: Some("Fatima".to_string()),
+            suburb: None,
             lon: -61.0,
             lat: 47.0,
             version: "v1".to_string(),
@@ -984,13 +1012,14 @@ mod tests {
                 unit: None,
                 postcode: Some("G4T 1A1".to_string()),
                 city: Some(city.to_string()),
+                suburb: None,
                 lon: -61.0,
                 lat: 47.0,
                 version: String::new(),
                 street_in_other_case: None,
             };
             assert_eq!(
-                osm_tag_differences(&osm, &[], accepted, true).other_city,
+                osm_tag_differences(&osm, &[], accepted, None, true).other_city,
                 expected.map(|typo_of| OtherCity { city, typo_of }),
                 "{label}"
             );
@@ -1169,6 +1198,55 @@ mod tests {
     }
 
     #[test]
+    fn test_osm_tag_differences_suburb() {
+        // (case, former municipality of the combined address, addr:suburb, missing tags, other suburb)
+        let cases = [
+            ("no former municipality", None, None, vec![], None),
+            (
+                "no former municipality, with addr:suburb",
+                None,
+                Some("Chomedey"),
+                vec![],
+                None,
+            ),
+            ("missing", Some("Chomedey"), None, vec!["addr:suburb"], None),
+            ("same", Some("Chomedey"), Some("Chomedey"), vec![], None),
+            (
+                "other former municipality",
+                Some("Chomedey"),
+                Some("Pont-Viau"),
+                vec![],
+                Some("Pont-Viau"),
+            ),
+        ];
+        for (label, suburb, in_osm, missing, other_suburb) in cases {
+            let osm = OsmAddress {
+                osm_id: "node/1".to_string(),
+                element_type: "node".to_string(),
+                entrance: false,
+                unit: None,
+                postcode: Some("H7W 1A1".to_string()),
+                city: Some("Laval".to_string()),
+                suburb: in_osm.map(str::to_string),
+                lon: -73.7,
+                lat: 45.5,
+                version: String::new(),
+                street_in_other_case: None,
+            };
+            assert_eq!(
+                osm_tag_differences(&osm, &[], &[], suburb, true),
+                OsmTagDifferences {
+                    missing,
+                    other_postcode: None,
+                    other_city: None,
+                    other_suburb,
+                },
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
     fn test_osm_tag_differences_without_postcodes() {
         let codes = ["G4T 6A8".to_string()];
         // (case, addr:postcode, addr:city, expected missing tags): the postal code is neither missing nor another one
@@ -1190,17 +1268,19 @@ mod tests {
                 unit: None,
                 postcode: postcode.map(str::to_string),
                 city: city.map(str::to_string),
+                suburb: None,
                 lon: -61.0,
                 lat: 47.0,
                 version: String::new(),
                 street_in_other_case: None,
             };
             assert_eq!(
-                osm_tag_differences(&osm, &codes, &[], false),
+                osm_tag_differences(&osm, &codes, &[], None, false),
                 OsmTagDifferences {
                     missing,
                     other_postcode: None,
                     other_city: None,
+                    other_suburb: None,
                 },
                 "{label}"
             );

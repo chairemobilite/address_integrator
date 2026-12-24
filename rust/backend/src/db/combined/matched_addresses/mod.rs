@@ -27,7 +27,9 @@ use crate::db::property_registry::connection::{
     get_full_pr_used_units_view,
 };
 use crate::db::property_registry::matched_names::get_pr_names_by_key;
-use crate::db::quebec_municipalities::queries::get_municipality_by_code;
+use crate::db::quebec_municipalities::queries::{
+    former_municipality_names, get_municipality_by_code,
+};
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use crate::db::rqa::corrected_units::{
     civic_suffix_sql, decision_sql, invalid_suffix_sql, unit_sql,
@@ -406,6 +408,23 @@ async fn closest_street_keys(
         .collect())
 }
 
+/// Former municipality of each point (see `point_key`), none for a point outside the former municipalities (see
+/// `former_municipality_names`)
+async fn former_municipalities(
+    code: i32,
+    points: impl Iterator<Item = (f64, f64)>,
+) -> Result<HashMap<(u64, u64), String>> {
+    let mut points: Vec<(f64, f64)> = points.collect();
+    points.sort_by_key(|&point| point_key(point));
+    points.dedup_by_key(|point| point_key(*point));
+    let names = former_municipality_names(code, &points).await?;
+    Ok(points
+        .iter()
+        .zip(names)
+        .filter_map(|(&point, name)| Some((point_key(point), name?)))
+        .collect())
+}
+
 /// (Street key, civic number) of the RQA addresses with an invalid civic suffix to validate
 pub(super) type ToValidate = HashSet<(String, i32)>;
 
@@ -491,8 +510,9 @@ fn match_address(
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the names accepted: `ville`, then the Canada
 /// Post names of `villes`, see `osm_cities`; `ville_a_choisir`, its Canada Post names, when the discriminator of
-/// its street is not one of them, see `is_city_to_choose`) or units which no OSM address of its civic number has (`osm_unites_manquantes`, see
-/// `missing_osm_units`), `a_corriger` farther, `autre_section` when only on
+/// its street is not one of them, see `is_city_to_choose`), another former municipality
+/// (`osm_ancienne_municipalite`) than `ancienne_municipalite` (see `former_municipalities`) or units which no OSM
+/// address of its civic number has (`osm_unites_manquantes`, see `missing_osm_units`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
@@ -736,6 +756,21 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .filter(|address| address.in_bounds)
                 .map(|address| (address.lon, address.lat))
                 .chain(rqa_points.values().copied()),
+        )
+        .await?;
+        // At the points of the units, and at those of the civic suffixes on their own point
+        let former_municipalities = former_municipalities(
+            code,
+            addresses
+                .iter()
+                .filter(|address| address.in_bounds)
+                .map(|address| (address.lon, address.lat))
+                .chain(
+                    rqa_suffixes
+                        .values()
+                        .flatten()
+                        .filter_map(|rqa| rqa.moved.or(rqa.own_point)),
+                ),
         )
         .await?;
         // RQA addresses around the points of the units with a RQA point of their civic number on one of their streets
@@ -1270,16 +1305,22 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let address_postal_names = address_postal_names(codes, &postal_names);
             let cities = accepted_cities(&municipality_name, &address_postal_names);
             let street = rqa_name.and_then(|name| corrected.get(*name));
-            let osm_cities = osm_cities(
-                street.map(String::as_str),
-                &municipality_name,
-                &address_postal_names,
-            );
+            let former_municipality = former_municipalities.get(&point_key(point));
+            // In a former municipality, its `addr:suburb`: the discriminator of its street and its Canada Post
+            // name, often former municipalities, are not its `addr:city`
+            let osm_cities = match former_municipality {
+                Some(_) => cities.clone(),
+                None => osm_cities(
+                    street.map(String::as_str),
+                    &municipality_name,
+                    &address_postal_names,
+                ),
+            };
             // Its Canada Post names, when the discriminator of its street is not one of them: `addr:city` to choose
             // by hand
-            let city_to_choose =
-                is_city_to_choose(street.map(String::as_str), &address_postal_names)
-                    .then_some(&address_postal_names);
+            let city_to_choose = (former_municipality.is_none()
+                && is_city_to_choose(street.map(String::as_str), &address_postal_names))
+            .then_some(&address_postal_names);
             let osm_status = compare_with_osm(&OsmComparison {
                 point,
                 street_complete,
@@ -1296,6 +1337,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
                 postal_codes: codes,
                 cities: &osm_cities,
+                suburb: former_municipality.map(String::as_str),
             });
             if osm_status.status == OsmStatus::Absent {
                 not_in_osm.push((features.len(), point));
@@ -1362,6 +1404,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             feature["properties"]["suffixe"] = json!(suffix);
             feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
+            feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
             feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                 .map(|_| &units_missing_in_osm)
                 .filter(|units| !units.is_empty()));
@@ -1415,6 +1458,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 })
             {
                 let point = moved.or(*own_point).unwrap_or(point);
+                let former_municipality = former_municipalities.get(&point_key(point));
                 let on_rqa_point = own_point.is_some() && moved.is_none();
                 let tolerance = if on_rqa_point {
                     MAX_UNMOVED_OSM_DISTANCE_M
@@ -1440,6 +1484,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     forced_osm: forced_osm.as_ref(),
                     postal_codes: codes,
                     cities: &osm_cities,
+                    suburb: former_municipality.map(String::as_str),
                 });
                 if osm_status.status == OsmStatus::Absent {
                     not_in_osm.push((features.len(), point));
@@ -1481,6 +1526,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 feature["properties"]["unites"] =
                     json!((!units.is_empty()).then(|| units.join(", ")));
                 feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
+                feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
                 let units_missing_in_osm = if CHECK_UNITS {
                     missing_osm_units(units, found)
                 } else {
@@ -1753,6 +1799,7 @@ mod tests {
             unit: None,
             postcode: None,
             city: None,
+            suburb: None,
             lon: -61.9,
             lat: 47.4,
             version: String::new(),

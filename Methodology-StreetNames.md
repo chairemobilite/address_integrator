@@ -320,7 +320,8 @@ For each OSM way matched to RQRR segments (step 2 gives the matching):
   discriminator goes to OSM, whether it comes from the RQRR, the RQA or Odonymie Québec, or was chosen by hand
   in this project to be proposed to the RQRR: in parentheses in the `official_name` of the street, and in the
   `addr:city` of the addresses of this street. The address of a street without discriminator has the official
-  name of its municipality in `addr:city`. The homogenized name is not stored in OSM: it is computed from `name` by the
+  name of its municipality in `addr:city`. In Laval, every address has it, its former municipality being in
+  `addr:suburb` (see [Methodology-Addresses.md](Methodology-Addresses.md)). The homogenized name is not stored in OSM: it is computed from `name` by the
   parser, so a parser change must be checked against the saved keys (see open questions). The abbreviated
   discriminators of Odonymie Québec for the cities merged before the 2000s mergers follow the same
   rule: the discriminator goes to `official_name` without being expanded, and is removed from `name`

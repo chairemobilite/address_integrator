@@ -200,6 +200,33 @@ pub async fn get_districts_geojson(municipality_codes: &[i32]) -> Result<String>
     Ok(row.get("geojson"))
 }
 
+/// Name of the former municipality (district of the kind `former_municipality`, see `districts_query`) of each
+/// point, none outside the former municipalities or without any in the municipality. A point on a limit is in the
+/// first one in alphabetical order.
+///
+/// * `code` - Municipality code (`code_int`)
+/// * `points` - (longitude, latitude) points
+pub async fn former_municipality_names(
+    code: i32,
+    points: &[(f64, f64)],
+) -> Result<Vec<Option<String>>> {
+    let (lons, lats): (Vec<f64>, Vec<f64>) = points.iter().copied().unzip();
+    // As geometries: ST_Covers is about 30 times slower on geographies
+    let names = sqlx::query_scalar(&format!(
+        "SELECT (SELECT d.name FROM {} d WHERE d.municipality_code = $1 AND d.kind = 'former_municipality' \
+         AND ST_Covers(d.geog::geometry, ST_Point(p.lon, p.lat, 4326)) ORDER BY d.name LIMIT 1) \
+         FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, index) \
+         ORDER BY p.index",
+        get_full_districts_table()
+    ))
+    .bind(code)
+    .bind(&lons)
+    .bind(&lats)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(names)
+}
+
 /// Get municipality by ID
 /// Returns the municipality with the specified ID, if it exists
 pub async fn get_municipality_by_id(id: i32) -> Result<Option<Municipality>> {
