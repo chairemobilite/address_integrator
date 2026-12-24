@@ -584,7 +584,7 @@
         "osmMenu": "Is the OSM address of {{label}} the right one?",
         "samePoint": "On the same point:",
         "notCombined": "(not combined)",
-        "sameBuilding": "Also the address of other property registry units in the same building: {{units}}",
+        "sameAddressUnits": "Also the address of other property registry units: {{units}}",
         "combinedAddresses": "Combined addresses ({{count}})",
         "rqaPrDistance": "RQA–PR distance: {{distance}} m",
         "moved": "Point moved by hand onto the door.",

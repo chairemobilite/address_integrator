@@ -65,7 +65,7 @@ use rqa::{
     sort_keys_by_rqa_distance, sort_units, RqaInBounds,
 };
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
-use rqa::{with_matricule_keys, RqaPoints, UnitLinks};
+use rqa::{with_matricule_keys, PrUnit, RqaPoints, UnitLinks};
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
 pub use to_validate::get_addresses_to_validate;
 
@@ -202,7 +202,7 @@ enum Unmatched {
     NotInRqa,
     /// The RQA addresses with its civic number on the street are those of other property registry units, by their
     /// matricule (see `UnitLinks::of_other_units`), e.g. the one of a house for the campground with the same civic
-    /// number: an address the RQA lacks
+    /// number, OSM not having the address on its point: an address the RQA lacks
     RqaOfOtherUnit,
     /// RQA civic suffix neither a letter, a fraction nor a number (e.g. B6), to put in the unit or the suffix by
     /// hand (see `corrected_units`)
@@ -526,7 +526,9 @@ fn match_address(
 /// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
 /// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
 /// An address whose civic number has RQA addresses of other units only, by their matricule (see
-/// `Unmatched::RqaOfOtherUnit`), is not combined, unless kept by hand (see `AddressAction::Keep`).
+/// `Unmatched::RqaOfOtherUnit`), is not combined, unless kept by hand (see `AddressAction::Keep`). In the building of
+/// one of these units, or with the address in OSM on its point, it has no feature of its own: its unit is in
+/// `id_provinc_meme_adresse` of the combined address of the other unit (see `UnitLinks::same_address_unit`).
 /// An address whose civic number is out of the sequence of its street (see `sequence`) is not combined, with the
 /// RQA street name of the suggested street (`rue_suggeree`), unless accepted by hand (see
 /// `AddressAction::AcceptOutOfSequence`).
@@ -928,10 +930,10 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             })
             .flat_map(|(address, keyed)| keyed.keys.iter().map(|key| (key, address.civic)))
             .collect();
-        // Addresses of the units in the building of another unit with the same address, which has the matricule of
-        // its RQA addresses (see `UnitLinks::same_building_unit`): with their street keys, this other unit and their
-        // RQA street name
-        let mut in_building_of: Vec<(&PrAddress, &Vec<String>, &str, Option<&String>)> = Vec::new();
+        // Addresses of the units with the same address as another unit, which has the matricule of its RQA addresses
+        // (see `UnitLinks::same_address_unit`): with their street keys, this other unit and their RQA street name
+        let mut same_address_as: Vec<(&PrAddress, &Vec<String>, &str, Option<&String>)> =
+            Vec::new();
         'addresses: for ((address, keyed), street_keys) in
             addresses.iter().zip(&pr).zip(&street_keys)
         {
@@ -962,16 +964,33 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         .get(&(&at.0, at.1))
                         .is_some_and(|units| units.iter().any(|unit| **unit != address.id_provinc))
             };
+            // Kept by hand (see `AddressAction::Keep`): an address the RQA lacks, whatever OSM has on its point
+            let kept = decisions
+                .get(&(
+                    address.id_provinc.clone(),
+                    address.civic,
+                    address.street_name.clone(),
+                ))
+                .is_some_and(|d| d.action == Some(AddressAction::Keep));
+            let pr_unit = |key: &str| {
+                let point = (address.lon, address.lat);
+                let on_point = osm
+                    .by_key
+                    .get(&(key.to_string(), address.civic))
+                    .into_iter()
+                    .flatten()
+                    .any(|osm| with_distance(osm, point).1 <= MAX_OSM_DISTANCE_M);
+                PrUnit {
+                    id_provinc: &address.id_provinc,
+                    point,
+                    in_osm: on_point && !kept,
+                }
+            };
             let of_other_units = |key: &str| {
                 address.rqa_id.is_none()
                     && address.expanded_range().is_none()
                     && !has_rqa_address_without_unit(key)
-                    && unit_links.of_other_units(
-                        key,
-                        address.civic,
-                        &address.id_provinc,
-                        (address.lon, address.lat),
-                    )
+                    && unit_links.of_other_units(key, address.civic, &pr_unit(key))
             };
             let (key, in_dgeq) =
                 match match_address(keyed, &pr_index, &rqa, &rqa_to_validate, &dgeq, &base_keys)
@@ -1000,16 +1019,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         let Some(range) = address.expanded_range() else {
                             // Missing in the RQA and kept by hand (see `AddressAction::Keep`): combined on the RQA
                             // street of the other civic numbers, and reported to the RQA
-                            let kept =
-                                matches!(reason, Unmatched::NotInRqa | Unmatched::RqaOfOtherUnit)
-                                    && decisions
-                                        .get(&(
-                                            address.id_provinc.clone(),
-                                            address.civic,
-                                            address.street_name.clone(),
-                                        ))
-                                        .is_some_and(|d| d.action == Some(AddressAction::Keep));
-                            if kept {
+                            if kept
+                                && matches!(reason, Unmatched::NotInRqa | Unmatched::RqaOfOtherUnit)
+                            {
                                 let key = keyed
                                     .keys
                                     .iter()
@@ -1053,13 +1065,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                             .keys
                             .iter()
                             .any(|key| osm.by_key.contains_key(&(key.clone(), address.civic)));
-                        let kept = decisions
-                            .get(&(
-                                address.id_provinc.clone(),
-                                address.civic,
-                                address.street_name.clone(),
-                            ))
-                            .is_some_and(|d| d.action == Some(AddressAction::Keep));
                         if !ranges[index].add(address.civic, reason, in_dgeq, in_osm, kept) {
                             continue 'addresses;
                         }
@@ -1156,22 +1161,15 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             }
             // The address is combined
             let rqa_name = names_by_key.get(&key);
-            // In the building of the unit of the matricule of its RQA address: the same combined address, on the
-            // point of that unit
-            let building_unit = (address.rqa_id.is_none()
+            // In the building of the unit of the matricule of its RQA address, or with the address in OSM on its
+            // point: the same combined address, on the point of that unit
+            let same_address_unit = (address.rqa_id.is_none()
                 && address.expanded_range().is_none()
                 && !has_rqa_address_without_unit(&key))
-            .then(|| {
-                unit_links.same_building_unit(
-                    &key,
-                    address.civic,
-                    &address.id_provinc,
-                    (address.lon, address.lat),
-                )
-            })
+            .then(|| unit_links.same_address_unit(&key, address.civic, &pr_unit(&key)))
             .flatten();
-            if let Some(building_unit) = building_unit {
-                in_building_of.push((address, street_keys, building_unit, rqa_name.copied()));
+            if let Some(other_unit) = same_address_unit {
+                same_address_as.push((address, street_keys, other_unit, rqa_name.copied()));
                 continue;
             }
             // Without unit in its civic letters, while another unit has some at its civic number: the RQA units
@@ -1545,24 +1543,28 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
         for summary in ranges {
             features.extend(summary.feature(&unmatched_feature));
         }
-        // A unit in the building of another unit is on the combined address of that unit, when it is combined
-        for (address, street_keys, building_unit, rqa_name) in in_building_of {
+        // A unit with the same address as another unit is on the combined address of that unit, when it is combined
+        for (address, street_keys, other_unit, rqa_name) in same_address_as {
             let combined = features.iter_mut().find(|feature| {
                 let properties = &feature["properties"];
                 properties["combinee"] == true
-                    && properties["id_provinc"] == building_unit
+                    && properties["id_provinc"] == other_unit
                     && properties["numero"] == address.civic
                     && properties["suffixe"].is_null()
                     && properties["odonyme"].as_str() == rqa_name.map(String::as_str)
             });
             match combined {
                 Some(feature) => {
-                    let others = &mut feature["properties"]["id_provinc_meme_batiment"];
+                    let others = &mut feature["properties"]["id_provinc_meme_adresse"];
                     match others.as_array_mut() {
                         Some(others) => others.push(json!(address.id_provinc)),
                         None => *others = json!([address.id_provinc]),
                     }
                 }
+                // The other unit is out of the bounds, with its combined address
+                None if !addresses
+                    .iter()
+                    .any(|address| address.in_bounds && address.id_provinc == other_unit) => {}
                 None => features.push(unmatched_feature(
                     address,
                     street_keys,

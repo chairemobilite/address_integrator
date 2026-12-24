@@ -80,6 +80,17 @@ const MAX_SAME_BUILDING_DISTANCE_M: f64 = 10.0;
 /// the matricule of a RQA address, by the street key and civic number of this RQA address
 type LinkedUnits<'a> = HashMap<(String, i32), Vec<(&'a str, f64, f64)>>;
 
+/// Property registry unit with an address at a civic number of a street, whose RQA addresses are looked for (see
+/// `UnitLinks`)
+pub(super) struct PrUnit<'a> {
+    pub(super) id_provinc: &'a str,
+    /// (longitude, latitude)
+    pub(super) point: (f64, f64),
+    /// OSM has the address on the point of the unit: the address is the one of its building too, whatever the unit of
+    /// the matricule of its RQA addresses (e.g. the reception of a campground, with the address of the house)
+    pub(super) in_osm: bool,
+}
+
 /// Links by matricule between the RQA addresses and the property registry units of a municipality: which unit a
 /// RQA address is the address of, when several units have the same civic number on a street (e.g. a house and a
 /// campground on the same lot)
@@ -134,48 +145,37 @@ impl<'a> UnitLinks<'a> {
                 .is_some_and(|keys| keys.iter().any(|unit_key| unit_key == key))
     }
 
-    /// Property registry unit (`id_provinc`) of the same building as the unit `id_provinc`, whose RQA addresses at
-    /// `civic` on the street `key` are then also those of `id_provinc`: the RQA addresses have the matricules of
-    /// other units only (see `linked_to_other_units`), one of them within `MAX_SAME_BUILDING_DISTANCE_M`. The
-    /// closest one, none when they are all farther.
-    ///
-    /// * `point` - (longitude, latitude) of the unit `id_provinc`
-    pub(super) fn same_building_unit(
+    /// Other property registry unit (`id_provinc`) with the same address as `unit`, whose RQA addresses at `civic` on
+    /// the street `key` are then also those of `unit`: the RQA addresses have the matricules of other units only (see
+    /// `linked_to_other_units`), one of them in the same building, within `MAX_SAME_BUILDING_DISTANCE_M`, or at any
+    /// distance when OSM has the address on the point of `unit` (see `PrUnit::in_osm`). The closest one, none
+    /// otherwise.
+    pub(super) fn same_address_unit(
         &self,
         key: &str,
         civic: i32,
-        id_provinc: &str,
-        (lon, lat): (f64, f64),
+        unit: &PrUnit,
     ) -> Option<&'a str> {
-        if !self.linked_to_other_units(key, civic, id_provinc) {
+        if !self.linked_to_other_units(key, civic, unit.id_provinc) {
             return None;
         }
+        let (lon, lat) = unit.point;
         self.linked
             .get(&(key.to_string(), civic))?
             .iter()
             .map(|&(other, other_lon, other_lat)| {
                 (other, distance_meters(lat, lon, other_lat, other_lon))
             })
-            .filter(|(_, distance)| *distance <= MAX_SAME_BUILDING_DISTANCE_M)
+            .filter(|(_, distance)| unit.in_osm || *distance <= MAX_SAME_BUILDING_DISTANCE_M)
             .min_by(|(_, a), (_, b)| a.total_cmp(b))
             .map(|(other, _)| other)
     }
 
     /// Whether the RQA addresses at `civic` on the street `key` are those of other property registry units than
-    /// `id_provinc` (see `linked_to_other_units`), none of them in its building (see `same_building_unit`)
-    ///
-    /// * `point` - (longitude, latitude) of the unit `id_provinc`
-    pub(super) fn of_other_units(
-        &self,
-        key: &str,
-        civic: i32,
-        id_provinc: &str,
-        point: (f64, f64),
-    ) -> bool {
-        self.linked_to_other_units(key, civic, id_provinc)
-            && self
-                .same_building_unit(key, civic, id_provinc, point)
-                .is_none()
+    /// `unit` (see `linked_to_other_units`), none of them with the same address (see `same_address_unit`)
+    pub(super) fn of_other_units(&self, key: &str, civic: i32, unit: &PrUnit) -> bool {
+        self.linked_to_other_units(key, civic, unit.id_provinc)
+            && self.same_address_unit(key, civic, unit).is_none()
     }
 }
 
@@ -799,19 +799,38 @@ mod tests {
                 .into_iter()
                 .collect();
             let links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
+            let pr_unit = |id_provinc, point, in_osm| PrUnit {
+                id_provinc,
+                point,
+                in_osm,
+            };
+            let house_unit = pr_unit(HOUSE, HOUSE_POINT, false);
+            let campground_unit = pr_unit(CAMPGROUND, campground_point, false);
             assert_eq!(
                 (
-                    links.of_other_units(key, 87, HOUSE, HOUSE_POINT),
-                    links.of_other_units(key, 87, CAMPGROUND, campground_point)
+                    links.of_other_units(key, 87, &house_unit),
+                    links.of_other_units(key, 87, &campground_unit)
                 ),
                 (house, campground),
                 "{description}"
             );
             // The house is the unit of the building of the campground only when beside it
+            let beside = campground_point == NEAR_POINT;
             assert_eq!(
-                links.same_building_unit(key, 87, CAMPGROUND, campground_point),
-                (campground_point == NEAR_POINT).then_some(HOUSE),
+                links.same_address_unit(key, 87, &campground_unit),
+                beside.then_some(HOUSE),
                 "{description}"
+            );
+            // With the address in OSM on its point, the campground has the address of the house at any distance
+            let campground_in_osm = pr_unit(CAMPGROUND, campground_point, true);
+            assert!(
+                !links.of_other_units(key, 87, &campground_in_osm),
+                "{description}, in OSM"
+            );
+            assert_eq!(
+                links.same_address_unit(key, 87, &campground_in_osm),
+                (beside || campground).then_some(HOUSE),
+                "{description}, in OSM"
             );
         }
     }

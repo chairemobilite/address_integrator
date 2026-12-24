@@ -584,7 +584,7 @@
         "osmMenu": "L’adresse OSM du {{label}} est-elle la bonne?",
         "samePoint": "Au même point:",
         "notCombined": "(non combinée)",
-        "sameBuilding": "Aussi l’adresse d’autres unités du rôle foncier dans le même bâtiment: {{units}}",
+        "sameAddressUnits": "Aussi l’adresse d’autres unités du rôle foncier: {{units}}",
         "combinedAddresses": "Adresses combinées ({{count}})",
         "rqaPrDistance": "Distance RQA–PR: {{distance}} m",
         "moved": "Point déplacé à la main sur la porte.",

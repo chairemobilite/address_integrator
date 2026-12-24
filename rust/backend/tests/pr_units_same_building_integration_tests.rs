@@ -1,15 +1,22 @@
 mod common;
 
 // Two property registry units with the same address (7), the RQA address having the matricule of the first one:
-// the second one is on the combined address of the first one when its point is beside it (the same building), and
-// not combined when farther (another building of the lot, whose address the RQA lacks). The test combined street, RQA address,
-// property registry units and addresses are deleted before and after, the property registry street names being
-// refreshed.
+// the second one is on the combined address of the first one when its point is beside it (the same building), or when
+// OSM has the address on its point (another building with the same address), and not combined otherwise (another
+// building of the lot, whose address the RQA lacks) unless kept by hand. The test combined street, RQA address, OSM
+// address, decision, property registry units and addresses are deleted before and after, the property registry street
+// names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_units_same_building_integration_tests
 
+use backend::db::combined::address_decisions::{
+    decide_address, delete_address_decision, AddressAction, DecidedAddress, PrAddressKey,
+};
 use backend::db::combined::connection::get_full_combined_streets_table;
-use backend::db::combined::matched_addresses::get_municipality_addresses_geojson;
+use backend::db::combined::matched_addresses::{
+    get_matched_addresses_geojson, get_municipality_addresses_geojson,
+};
+use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
 use backend::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_street_names_view,
     get_full_property_registry_table,
@@ -26,8 +33,19 @@ const RQA_UNIT: &str = "98776000000000000001";
 const OTHER_UNIT: &str = "98776000000000000002";
 const LONGITUDE: f64 = -61.5;
 const LATITUDE: f64 = 47.5;
+/// Latitude of the other unit about 110 m north of the unit of the RQA matricule
+const FAR_LATITUDE: f64 = LATITUDE + 0.001;
 
-/// Delete the test property registry units and addresses
+/// Address of the other unit, decided by hand
+fn other_unit_address() -> DecidedAddress {
+    DecidedAddress::Pr(PrAddressKey {
+        id_provinc: OTHER_UNIT.to_string(),
+        numero: 7,
+        odonyme: "TEST".to_string(),
+    })
+}
+
+/// Delete the test property registry units and addresses, the OSM address and the decision on the other unit
 async fn delete_units(pool: &Pool<Postgres>) {
     for table in [
         get_full_pr_addresses_table(),
@@ -40,9 +58,20 @@ async fn delete_units(pool: &Pool<Postgres>) {
             .await
             .unwrap();
     }
+    sqlx::query(&format!(
+        "DELETE FROM {} WHERE municipality_code = $1",
+        get_full_osm_addresses_table()
+    ))
+    .bind(MUNICIPALITY_CODE)
+    .execute(pool)
+    .await
+    .unwrap();
+    delete_address_decision(&other_unit_address())
+        .await
+        .unwrap();
 }
 
-/// Delete the test combined street, RQA address, property registry units and addresses
+/// Delete the test combined street, RQA address, OSM address, decision, property registry units and addresses
 async fn cleanup(pool: &Pool<Postgres>) {
     for table in [get_full_combined_streets_table(), get_full_rqa_table()] {
         sqlx::query(&format!("DELETE FROM {table} WHERE municipality_code = $1"))
@@ -66,20 +95,42 @@ async fn refresh_street_names(pool: &Pool<Postgres>) {
     .unwrap();
 }
 
-/// A case of `test_unit_beside_the_unit_of_the_rqa_matricule`
+/// `combinee`, `raison` and `id_provinc_meme_adresse` of the features of a unit
+fn status_of(geojson: &Value, id_provinc: &str) -> Vec<Value> {
+    geojson["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|feature| &feature["properties"])
+        .filter(|properties| properties["id_provinc"] == id_provinc)
+        .map(|properties| {
+            json!({
+                "combinee": properties["combinee"],
+                "raison": properties["raison"],
+                "id_provinc_meme_adresse": properties["id_provinc_meme_adresse"],
+            })
+        })
+        .collect()
+}
+
+/// A case of `test_unit_with_the_address_of_the_unit_of_the_rqa_matricule`
 struct Case {
     description: &'static str,
     /// Latitude of the other unit, north of the unit of the RQA matricule
     other_latitude: f64,
-    /// Expected `combinee`, `raison` and `id_provinc_meme_batiment` of the unit of the RQA matricule
+    /// Latitude of the OSM address, none without OSM address
+    osm_latitude: Option<f64>,
+    /// The address of the other unit is kept by hand
+    kept: bool,
+    /// Expected `combinee`, `raison` and `id_provinc_meme_adresse` of the unit of the RQA matricule
     expected_rqa_unit: Value,
-    /// Expected `combinee`, `raison` and `id_provinc_meme_batiment` of the other unit, none without address of its
+    /// Expected `combinee`, `raison` and `id_provinc_meme_adresse` of the other unit, none without address of its
     /// own
     expected_other_unit: Option<Value>,
 }
 
 #[tokio::test]
-async fn test_unit_beside_the_unit_of_the_rqa_matricule() {
+async fn test_unit_with_the_address_of_the_unit_of_the_rqa_matricule() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
     cleanup(&pool).await;
@@ -129,25 +180,76 @@ async fn test_unit_beside_the_unit_of_the_rqa_matricule() {
         Case {
             description: "about 4 m from the unit of the RQA matricule",
             other_latitude: LATITUDE + 0.00004,
+            osm_latitude: None,
+            kept: false,
             expected_rqa_unit: json!({
                 "combinee": true,
                 "raison": null,
-                "id_provinc_meme_batiment": [OTHER_UNIT],
+                "id_provinc_meme_adresse": [OTHER_UNIT],
             }),
             expected_other_unit: None,
         },
         Case {
             description: "about 110 m from the unit of the RQA matricule",
-            other_latitude: LATITUDE + 0.001,
+            other_latitude: FAR_LATITUDE,
+            osm_latitude: None,
+            kept: false,
             expected_rqa_unit: json!({
                 "combinee": true,
                 "raison": null,
-                "id_provinc_meme_batiment": null,
+                "id_provinc_meme_adresse": null,
             }),
             expected_other_unit: Some(json!({
                 "combinee": false,
                 "raison": "rqa_of_other_unit",
-                "id_provinc_meme_batiment": null,
+                "id_provinc_meme_adresse": null,
+            })),
+        },
+        Case {
+            description:
+                "about 110 m from the unit of the RQA matricule, the OSM address on this unit",
+            other_latitude: FAR_LATITUDE,
+            osm_latitude: Some(LATITUDE),
+            kept: false,
+            expected_rqa_unit: json!({
+                "combinee": true,
+                "raison": null,
+                "id_provinc_meme_adresse": null,
+            }),
+            expected_other_unit: Some(json!({
+                "combinee": false,
+                "raison": "rqa_of_other_unit",
+                "id_provinc_meme_adresse": null,
+            })),
+        },
+        Case {
+            description:
+                "about 110 m from the unit of the RQA matricule, about 1 m from the OSM address",
+            other_latitude: FAR_LATITUDE,
+            osm_latitude: Some(FAR_LATITUDE + 0.00001),
+            kept: false,
+            expected_rqa_unit: json!({
+                "combinee": true,
+                "raison": null,
+                "id_provinc_meme_adresse": [OTHER_UNIT],
+            }),
+            expected_other_unit: None,
+        },
+        Case {
+            description:
+                "about 110 m from the unit of the RQA matricule, on the OSM address, kept by hand",
+            other_latitude: FAR_LATITUDE,
+            osm_latitude: Some(FAR_LATITUDE),
+            kept: true,
+            expected_rqa_unit: json!({
+                "combinee": true,
+                "raison": null,
+                "id_provinc_meme_adresse": null,
+            }),
+            expected_other_unit: Some(json!({
+                "combinee": true,
+                "raison": null,
+                "id_provinc_meme_adresse": null,
             })),
         },
     ];
@@ -170,37 +272,61 @@ async fn test_unit_beside_the_unit_of_the_rqa_matricule() {
             }
         }
         refresh_street_names(&pool).await;
+        if let Some(osm_latitude) = case.osm_latitude {
+            sqlx::query(&format!(
+                "INSERT INTO {} (osm_id, element_type, element_id, municipality_code, housenumber, street, geog) \
+                 VALUES ('node/990000000031', 'node', 990000000031, $1, '7', $2, ST_Point($3, $4, 4326)::geography)",
+                get_full_osm_addresses_table()
+            ))
+            .bind(MUNICIPALITY_CODE)
+            .bind(STREET)
+            .bind(LONGITUDE)
+            .bind(osm_latitude)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        if case.kept {
+            decide_address(&other_unit_address(), AddressAction::Keep, None, None, None)
+                .await
+                .unwrap();
+        }
         let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
             .await
             .unwrap();
-        let status_of = |id_provinc: &str| -> Vec<Value> {
-            geojson["features"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|feature| &feature["properties"])
-                .filter(|properties| properties["id_provinc"] == id_provinc)
-                .map(|properties| {
-                    json!({
-                        "combinee": properties["combinee"],
-                        "raison": properties["raison"],
-                        "id_provinc_meme_batiment": properties["id_provinc_meme_batiment"],
-                    })
-                })
-                .collect()
-        };
         assert_eq!(
-            status_of(RQA_UNIT),
+            status_of(&geojson, RQA_UNIT),
             vec![case.expected_rqa_unit],
             "unit of the RQA matricule, the other one {}",
             case.description
         );
         assert_eq!(
-            status_of(OTHER_UNIT),
-            case.expected_other_unit.into_iter().collect::<Vec<_>>(),
+            status_of(&geojson, OTHER_UNIT),
+            case.expected_other_unit
+                .clone()
+                .into_iter()
+                .collect::<Vec<_>>(),
             "{}",
             case.description
         );
+        // In a map view with the other unit only, it has the same status: nothing when it is on the combined address
+        // of the unit of the RQA matricule, out of the view
+        if case.other_latitude == FAR_LATITUDE {
+            let view = get_matched_addresses_geojson([
+                LONGITUDE - 0.0001,
+                FAR_LATITUDE - 0.0001,
+                LONGITUDE + 0.0001,
+                FAR_LATITUDE + 0.0001,
+            ])
+            .await
+            .unwrap();
+            assert_eq!(
+                status_of(&view, OTHER_UNIT),
+                case.expected_other_unit.into_iter().collect::<Vec<_>>(),
+                "{}, in a view without the unit of the RQA matricule",
+                case.description
+            );
+        }
     }
 
     cleanup(&pool).await;

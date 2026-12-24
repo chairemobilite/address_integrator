@@ -245,10 +245,10 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
             count(&combined, "sans_unite"),
         ),
         (
-            "Adresse de plusieurs unités du rôle foncier dans le même bâtiment".to_string(),
+            "Adresse de plusieurs unités du rôle foncier".to_string(),
             combined
                 .iter()
-                .filter(|f| !f["properties"]["id_provinc_meme_batiment"].is_null())
+                .filter(|f| !f["properties"]["id_provinc_meme_adresse"].is_null())
                 .count(),
         ),
         ("Dans la DGEQ".to_string(), count(&combined, "dgeq")),
@@ -512,10 +512,7 @@ mod tests {
                         "Avec unités et l’adresse sans unité au RQA (addr:flats commençant par « ; »)",
                         "1",
                     ],
-                    &[
-                        "Adresse de plusieurs unités du rôle foncier dans le même bâtiment",
-                        "0",
-                    ],
+                    &["Adresse de plusieurs unités du rôle foncier", "0"],
                     &["Dans la DGEQ", "0"],
                     &["Point déplacé à la main", "1"],
                     &[
