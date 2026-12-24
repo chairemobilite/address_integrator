@@ -90,7 +90,7 @@ pub struct AddedAddressTags {
 type Housenumbers = HashSet<(Option<String>, Option<String>)>;
 
 /// Housenumbers of the tags of an element, as the download stores them (see `element_records`)
-fn tag_housenumbers(tags: &BTreeMap<String, String>) -> Housenumbers {
+pub(super) fn tag_housenumbers(tags: &BTreeMap<String, String>) -> Housenumbers {
     let tags = tags
         .iter()
         .map(|(key, value)| (key.clone(), value.clone().into()))

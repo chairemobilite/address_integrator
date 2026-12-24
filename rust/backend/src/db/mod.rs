@@ -31,6 +31,7 @@ pub mod dgeq {
     pub mod queries;
 }
 pub mod openstreetmap {
+    pub mod address_nodes;
     pub mod address_tags;
     pub mod addresses_replace;
     pub mod buildings_import;

@@ -8,6 +8,9 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
 use crate::db::combined::source_links::link_osm_sources;
+use crate::db::openstreetmap::address_nodes::{
+    add_address_nodes, bounds_around, AddedAddressNodes, AddressNode,
+};
 use crate::db::openstreetmap::address_tags::{add_missing_address_tags, MissingAddressTags};
 use crate::db::openstreetmap::name_fixes::{
     get_name_fixes, get_path_name_fixes, save_name_fixes, NameFix, PathNameFix,
@@ -90,6 +93,12 @@ pub fn register(socket: &SocketRef) {
         async |Payload(missing): Payload<Vec<MissingAddressTags>>, ack: AckSender| {
             ack.send(&Status::from(add_missing_address_tags(&missing).await))
                 .ok();
+        },
+    );
+    socket.on(
+        "osm.addAddresses",
+        async |Payload(missing): Payload<MissingAddresses>, ack: AckSender| {
+            ack.send(&Status::from(add_addresses(missing).await)).ok();
         },
     );
 }
@@ -269,6 +278,43 @@ async fn replace_in_bounds(area: OsmArea) -> anyhow::Result<Vec<ReplacedOsm>> {
         refresh_completeness_in_background(municipality_code);
     }
     Ok(replaced)
+}
+
+/// Addresses of a municipality to add in OSM
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MissingAddresses {
+    municipality_code: i32,
+    nodes: Vec<AddressNode>,
+}
+
+/// Result of `osm.addAddresses`
+#[derive(Serialize)]
+struct AddedAddresses {
+    #[serde(flatten)]
+    added: AddedAddressNodes,
+    /// Whether the OSM elements around the addresses were downloaded again: the addresses are otherwise in OSM, but
+    /// not in the OSM addresses table
+    is_downloaded: bool,
+}
+
+/// Add the addresses to OSM (see `add_address_nodes`), then download the OSM elements around them again, for the
+/// address validation to find them in OSM. A failed download is not an error: the addresses are already in OSM.
+async fn add_addresses(missing: MissingAddresses) -> anyhow::Result<AddedAddresses> {
+    let bounds = bounds_around(&missing.nodes);
+    let added = add_address_nodes(missing.nodes).await?;
+    let area = OsmArea {
+        municipality_codes: vec![missing.municipality_code],
+        bounds,
+    };
+    let downloaded = replace_in_bounds(area).await;
+    if let Err(error) = &downloaded {
+        tracing::error!("{error:#}");
+    }
+    Ok(AddedAddresses {
+        added,
+        is_downloaded: downloaded.is_ok(),
+    })
 }
 
 /// Map bounds of the selected municipalities
