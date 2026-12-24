@@ -5,6 +5,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import CopyGeojsonButton from './CopyGeojsonButton.js';
+import OsmMissingAddressTags from './OsmMissingAddressTags.js';
 import PrReportsSqlDialog from './PrReportsSqlDialog.js';
 import { downloadGeojson } from './downloadGeojson.js';
 import { nextAddress, southToNorth } from './nextAddress.js';
@@ -428,6 +429,11 @@ const AddressValidation = ({
                         }),
                     };
                 }}
+                onError={onError}
+            />
+            <OsmMissingAddressTags
+                addresses={municipalityAddresses}
+                onSaved={onDecisionChange}
                 onError={onError}
             />
             {otherValues.length > 0 && (

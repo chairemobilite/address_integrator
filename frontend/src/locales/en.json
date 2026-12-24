@@ -437,6 +437,27 @@
         "saved": "Fixes saved in OSM (changeset {{changesetId}}).",
         "alreadyFixed": "Already fixed in OSM: nothing to send."
     },
+    "osmMissingAddressTags": {
+        "list": "Add the missing postal codes and cities to OSM…",
+        "listTitle": "addr:postcode and addr:city missing from the OSM addresses of the view. A value already in OSM, the number and the street are never changed",
+        "none": "No postal code or city to add in the view.",
+        "leftOut_one": "{{count}} OSM element left out: without a single postal code, or addresses with different values on the same element.",
+        "leftOut_other": "{{count}} OSM elements left out: without a single postal code, or addresses with different values on the same element.",
+        "checkAll": "Check all ({{checked}} / {{total}})",
+        "authorize": "Authorize the edits in OSM",
+        "authorizeThenList": "(new tab), then open this list again.",
+        "save_one": "Send {{count}} address to OSM",
+        "save_other": "Send {{count}} addresses to OSM",
+        "cancel": "Cancel",
+        "saved_one": "{{count}} address completed in OSM:",
+        "saved_other": "{{count}} addresses completed in OSM:",
+        "nothingSent": "Nothing to send to OSM.",
+        "skipped": {
+            "deleted": "not changed: deleted in OSM since the download",
+            "address_changed": "not changed: number or street changed in OSM since the download",
+            "other_value": "error, not changed: OSM now has another postal code or city"
+        }
+    },
     "nextStreetToCorrect": {
         "next": "Next street to correct",
         "title": "First the streets to split or to check, then those missing an official_name in OSM, then the other differences and errors; from south to north at each step",

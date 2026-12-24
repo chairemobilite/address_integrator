@@ -437,6 +437,27 @@
         "saved": "Corrections enregistrées dans OSM (changeset {{changesetId}}).",
         "alreadyFixed": "Déjà corrigé dans OSM: rien à envoyer."
     },
+    "osmMissingAddressTags": {
+        "list": "Ajouter les codes postaux et villes manquants dans OSM…",
+        "listTitle": "addr:postcode et addr:city absents des adresses OSM de la vue. Une valeur déjà dans OSM, le numéro et la rue ne sont jamais modifiés",
+        "none": "Aucun code postal ni ville à ajouter dans la vue.",
+        "leftOut_one": "{{count}} élément OSM laissé de côté: sans code postal unique, ou adresses de valeurs différentes sur le même élément.",
+        "leftOut_other": "{{count}} éléments OSM laissés de côté: sans code postal unique, ou adresses de valeurs différentes sur le même élément.",
+        "checkAll": "Tout cocher ({{checked}} / {{total}})",
+        "authorize": "Autoriser les modifications dans OSM",
+        "authorizeThenList": "(nouvel onglet), puis rouvrir cette liste.",
+        "save_one": "Envoyer {{count}} adresse à OSM",
+        "save_other": "Envoyer {{count}} adresses à OSM",
+        "cancel": "Annuler",
+        "saved_one": "{{count}} adresse complétée dans OSM:",
+        "saved_other": "{{count}} adresses complétées dans OSM:",
+        "nothingSent": "Rien à envoyer à OSM.",
+        "skipped": {
+            "deleted": "non modifié: supprimé dans OSM depuis le téléchargement",
+            "address_changed": "non modifié: numéro ou rue changé dans OSM depuis le téléchargement",
+            "other_value": "erreur, non modifié: OSM a maintenant un autre code postal ou une autre ville"
+        }
+    },
     "nextStreetToCorrect": {
         "next": "Prochaine rue à corriger",
         "title": "D’abord les rues à scinder ou à vérifier, puis celles dont l’official_name manque dans OSM, puis les autres différences et erreurs; du sud au nord à chaque étape",
