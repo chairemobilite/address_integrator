@@ -172,6 +172,26 @@ pub fn addresses_as_overpass(map: &Value) -> Value {
     json!({ "elements": addresses })
 }
 
+/// Address interpolation ways of an OSM API map response with their `nodes` and `geometry`, then the nodes
+/// having a housenumber, in the Overpass response of `build_interpolations_query_by_polygons` so
+/// `parse_interpolations` can read it
+pub fn interpolations_as_overpass(map: &Value) -> Value {
+    let elements = map_elements(map);
+    let nodes = node_points(elements);
+    let ways = elements
+        .iter()
+        .filter(|e| e["type"] == "way" && e["tags"]["addr:interpolation"].is_string())
+        .map(|way| {
+            json!({"type": "way", "id": way["id"], "nodes": way["nodes"], "tags": way["tags"],
+                   "geometry": way_geometry(way, &nodes)})
+        });
+    let numbered_nodes = elements
+        .iter()
+        .filter(|e| e["type"] == "node" && e["tags"]["addr:housenumber"].is_string())
+        .map(|node| json!({"type": "node", "id": node["id"], "tags": node["tags"]}));
+    json!({ "elements": ways.chain(numbered_nodes).collect::<Vec<_>>() })
+}
+
 /// `{lat, lon}` of the center of the bounding box of `{lat, lon}` points, `None` without points
 fn bounding_box_center(points: &[&Value]) -> Option<Value> {
     let coordinates = |key: &str| -> Option<(f64, f64)> {
@@ -337,6 +357,30 @@ mod tests {
                 .map(|e| e["center"].clone());
             assert_eq!(found, center, "element {id}");
         }
+    }
+
+    #[test]
+    fn test_interpolations_as_overpass() {
+        let map = json!({"elements": [
+            {"type": "node", "id": 1, "lat": 47.0, "lon": -61.0, "tags": {"addr:housenumber": "1"}},
+            {"type": "node", "id": 2, "lat": 47.1, "lon": -61.1, "tags": {"addr:housenumber": "9"}},
+            {"type": "way", "id": 10, "nodes": [1, 2], "tags": {"addr:interpolation": "odd"}},
+            {"type": "way", "id": 11, "nodes": [1, 2], "tags": {"highway": "residential"}},
+        ]});
+        assert_eq!(
+            interpolations_as_overpass(&map),
+            json!({"elements": [
+                {
+                    "type": "way",
+                    "id": 10,
+                    "nodes": [1, 2],
+                    "tags": {"addr:interpolation": "odd"},
+                    "geometry": [{"lat": 47.0, "lon": -61.0}, {"lat": 47.1, "lon": -61.1}],
+                },
+                {"type": "node", "id": 1, "tags": {"addr:housenumber": "1"}},
+                {"type": "node", "id": 2, "tags": {"addr:housenumber": "9"}},
+            ]})
+        );
     }
 
     #[test]

@@ -10,9 +10,12 @@ use crate::db::openstreetmap::addresses_replace::{replace_osm_addresses, store_a
 use crate::db::openstreetmap::buildings_import::{
     parse_buildings, replace_osm_buildings, store_buildings,
 };
+use crate::db::openstreetmap::interpolations_import::{
+    parse_interpolations, replace_osm_interpolations, store_interpolations,
+};
 use crate::db::openstreetmap::osm_api::{
     addresses_as_overpass, buildings_as_overpass, fetch_map_in_bounds, fetch_place_relations,
-    places_as_overpass, streets_as_overpass,
+    interpolations_as_overpass, places_as_overpass, streets_as_overpass,
 };
 use crate::db::openstreetmap::places_import::{parse_places, store_places};
 use crate::db::openstreetmap::streets_import::{
@@ -36,22 +39,34 @@ pub struct ReplacedOsm {
     pub buildings: Option<usize>,
 }
 
-/// Download the OSM streets, addresses and buildings of a municipality from Overpass and replace
-/// them, each in its own transaction
+/// Download the OSM addresses and address interpolation lines of a municipality from Overpass and replace them,
+/// each in its own transaction
+///
+/// * `municipality_code` - Municipality of the OSM data
+///
+/// Returns the number of address records stored.
+pub async fn replace_osm_addresses_and_interpolations(municipality_code: i32) -> Result<usize> {
+    let addresses = replace_osm_addresses(municipality_code).await?;
+    replace_osm_interpolations(municipality_code).await?;
+    Ok(addresses)
+}
+
+/// Download the OSM streets, addresses, address interpolation lines and buildings of a municipality from
+/// Overpass and replace them, each in its own transaction
 ///
 /// * `municipality_code` - Municipality of the OSM data
 pub async fn replace_osm(municipality_code: i32) -> Result<ReplacedOsm> {
     Ok(ReplacedOsm {
         municipality_code,
         streets: Some(replace_osm_streets(municipality_code).await?),
-        addresses: replace_osm_addresses(municipality_code).await?,
+        addresses: replace_osm_addresses_and_interpolations(municipality_code).await?,
         buildings: Some(replace_osm_buildings(municipality_code).await?),
     })
 }
 
 /// Download the OSM elements within the bounds from the main OSM API, and replace the streets,
-/// addresses and buildings of the municipalities within the bounds, and the places within the bounds,
-/// in one transaction. The bounds must be small enough for the OSM API (see `osm_api`).
+/// addresses, address interpolation lines and buildings of the municipalities within the bounds, and the places
+/// within the bounds, in one transaction. The bounds must be small enough for the OSM API (see `osm_api`).
 ///
 /// * `municipality_codes` - Municipalities of the OSM data
 /// * `bounds` - Bounds of the area to download
@@ -63,6 +78,7 @@ pub async fn replace_osm_in_bounds(
     let map = fetch_map_in_bounds(&client, bounds).await?;
     let streets = streets_as_overpass(&map).to_string();
     let addresses = addresses_as_overpass(&map);
+    let interpolations = parse_interpolations(&interpolations_as_overpass(&map))?;
     let buildings = parse_buildings(&buildings_as_overpass(&map).to_string())?;
     let relations = fetch_place_relations(&client, &map).await?;
     let places = parse_places(&places_as_overpass(&map, &relations).to_string())?;
@@ -72,6 +88,13 @@ pub async fn replace_osm_in_bounds(
     store_places(&mut transaction, &places, bounds).await?;
     let mut replaced = Vec::with_capacity(municipality_codes.len());
     for &municipality_code in municipality_codes {
+        store_interpolations(
+            &mut transaction,
+            municipality_code,
+            &interpolations,
+            Some(bounds),
+        )
+        .await?;
         replaced.push(ReplacedOsm {
             municipality_code,
             streets: Some(

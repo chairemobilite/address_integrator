@@ -7,8 +7,10 @@ mod common;
 use backend::db::openstreetmap::addresses_replace::store_addresses;
 use backend::db::openstreetmap::buildings_import::{store_buildings, OsmBuilding};
 use backend::db::openstreetmap::connection::{
-    get_full_addresses_table, get_full_buildings_table, get_full_streets_table,
+    get_full_address_interpolations_table, get_full_addresses_table, get_full_buildings_table,
+    get_full_streets_table,
 };
+use backend::db::openstreetmap::interpolations_import::{store_interpolations, OsmInterpolation};
 use backend::db::openstreetmap::streets_import::replace_osm_streets_in_bounds;
 use backend::db::quebec_municipalities::connection::get_full_municipalities_table;
 use serde_json::{json, Value};
@@ -251,6 +253,120 @@ async fn test_store_buildings() {
 
     delete_buildings(&pool).await;
     reset_municipality(&pool, BUILDINGS_MUNICIPALITY, false).await;
+}
+
+/// Municipality of the address interpolation lines test
+const INTERPOLATIONS_MUNICIPALITY: i32 = 98760;
+
+/// Address interpolation line of 0.002 degree around a point, from west to east
+fn interpolation(element_id: i64, (lon, lat): (f64, f64), interpolation: &str) -> OsmInterpolation {
+    let (west, east) = (lon - 0.001, lon + 0.001);
+    OsmInterpolation {
+        element_id,
+        interpolation: interpolation.to_string(),
+        node_ids: vec![element_id * 10, element_id * 10 + 1],
+        housenumbers: vec![Some("1".to_string()), None],
+        street: Some("Rue A".to_string()),
+        wkt: format!("LINESTRING({west} {lat}, {east} {lat})"),
+        center: (lon, lat),
+    }
+}
+
+#[tokio::test]
+async fn test_store_interpolations() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let table = get_full_address_interpolations_table();
+    let (first, second, third, wide) = (990000000021, 990000000022, 990000000023, 990000000024);
+    let delete = async || {
+        sqlx::query(&format!(
+            "DELETE FROM {table} WHERE municipality_code = $1 OR element_id = ANY($2)"
+        ))
+        .bind(INTERPOLATIONS_MUNICIPALITY)
+        .bind([first, second, third, wide])
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    delete().await;
+    reset_municipality(&pool, INTERPOLATIONS_MUNICIPALITY, true).await;
+
+    // A line centered in the west half, with both of its nodes outside it
+    let wide_line = OsmInterpolation {
+        wkt: "LINESTRING(-73.61 45.55, -73.54 45.55)".to_string(),
+        ..interpolation(wide, WEST, "all")
+    };
+    let row = |id: i64, interpolation: &str, node_ids: [i64; 2]| {
+        (
+            format!("way/{id}"),
+            interpolation.to_string(),
+            node_ids.to_vec(),
+        )
+    };
+    let wide_row = row(wide, "all", [wide * 10, wide * 10 + 1]);
+    let second_row = row(second, "even", [second * 10, second * 10 + 1]);
+    // (lines, bounds, lines stored, expected lines of the municipality), in sequence
+    let cases = [
+        // The whole municipality: the line outside the boundary is skipped
+        (
+            vec![
+                interpolation(first, WEST, "odd"),
+                interpolation(second, EAST, "even"),
+                interpolation(third, OUTSIDE, "odd"),
+                wide_line,
+            ],
+            None,
+            3,
+            vec![
+                row(first, "odd", [first * 10, first * 10 + 1]),
+                second_row.clone(),
+                wide_row.clone(),
+            ],
+        ),
+        // The west half: the line of the east half and the one without a node in the west half, which the OSM
+        // API does not return, are kept
+        (
+            vec![OsmInterpolation {
+                node_ids: vec![1, 2],
+                ..interpolation(first, WEST, "all")
+            }],
+            Some(WEST_HALF),
+            1,
+            vec![
+                row(first, "all", [1, 2]),
+                second_row.clone(),
+                wide_row.clone(),
+            ],
+        ),
+        // The west half without lines: the one of the west half is deleted
+        (Vec::new(), Some(WEST_HALF), 0, vec![second_row, wide_row]),
+        // The whole municipality without lines
+        (Vec::new(), None, 0, Vec::new()),
+    ];
+    for (index, (lines, bounds, count, expected)) in cases.into_iter().enumerate() {
+        let mut transaction = pool.begin().await.unwrap();
+        let stored_count = store_interpolations(
+            &mut transaction,
+            INTERPOLATIONS_MUNICIPALITY,
+            &lines,
+            bounds,
+        )
+        .await
+        .unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(stored_count, count, "count of case {index}");
+        let stored: Vec<(String, String, Vec<i64>)> = sqlx::query_as(&format!(
+            "SELECT osm_id, interpolation, node_ids FROM {table} WHERE municipality_code = $1 ORDER BY osm_id"
+        ))
+        .bind(INTERPOLATIONS_MUNICIPALITY)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, expected, "case {index}");
+    }
+
+    delete().await;
+    reset_municipality(&pool, INTERPOLATIONS_MUNICIPALITY, false).await;
 }
 
 /// Municipality of the test of the address of a building without a node in the bounds

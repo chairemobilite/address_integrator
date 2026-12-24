@@ -8,7 +8,6 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{NamedStreet, Payload, Status};
 use crate::db::combined::completeness::refresh_completeness;
 use crate::db::combined::source_links::link_osm_sources;
-use crate::db::openstreetmap::addresses_replace::replace_osm_addresses;
 use crate::db::openstreetmap::name_fixes::{
     get_name_fixes, get_path_name_fixes, save_name_fixes, NameFix, PathNameFix,
 };
@@ -17,7 +16,9 @@ use crate::db::openstreetmap::osm_authorization::{
     finish_authorization, get_access_token, start_authorization,
 };
 use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_streets_geojson};
-use crate::db::openstreetmap::replace_osm::{replace_osm, replace_osm_in_bounds, ReplacedOsm};
+use crate::db::openstreetmap::replace_osm::{
+    replace_osm, replace_osm_addresses_and_interpolations, replace_osm_in_bounds, ReplacedOsm,
+};
 use crate::db::openstreetmap::streets_import::Bounds;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::parse_street;
@@ -229,15 +230,15 @@ async fn replace(codes: &[i32]) -> anyhow::Result<Vec<ReplacedOsm>> {
     Ok(replaced)
 }
 
-/// Download the OSM addresses of the municipalities from Overpass and replace them, without their streets and
-/// buildings, one municipality at a time to limit the load on the Overpass server
+/// Download the OSM addresses and address interpolation lines of the municipalities from Overpass and replace
+/// them, without their streets and buildings, one municipality at a time to limit the load on the Overpass server
 async fn replace_addresses(codes: &[i32]) -> anyhow::Result<Vec<ReplacedOsm>> {
     let mut replaced = Vec::with_capacity(codes.len());
     for &municipality_code in codes {
         replaced.push(ReplacedOsm {
             municipality_code,
             streets: None,
-            addresses: replace_osm_addresses(municipality_code).await?,
+            addresses: replace_osm_addresses_and_interpolations(municipality_code).await?,
             buildings: None,
         });
     }

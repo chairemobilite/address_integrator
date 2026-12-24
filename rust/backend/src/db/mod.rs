@@ -34,6 +34,7 @@ pub mod openstreetmap {
     pub mod addresses_replace;
     pub mod buildings_import;
     pub mod connection;
+    pub mod interpolations_import;
     pub mod municipality_polygon;
     pub mod name_fixes;
     pub mod named_streets;

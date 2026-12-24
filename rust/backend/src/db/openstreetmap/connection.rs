@@ -16,6 +16,16 @@ env_names! {
     get_buildings_table = ("DB_OPENSTREETMAP_TABLE_BUILDINGS", "openstreetmap_buildings");
     /// Name of the places table
     get_places_table = ("DB_OPENSTREETMAP_TABLE_PLACES", "openstreetmap_places");
+    /// Name of the address interpolation lines table
+    get_address_interpolations_table = (
+        "DB_OPENSTREETMAP_TABLE_ADDRESS_INTERPOLATIONS",
+        "openstreetmap_address_interpolations"
+    );
+}
+
+/// Get the full address interpolation lines table name with schema prefix
+pub fn get_full_address_interpolations_table() -> String {
+    qualified_table(get_schema(), get_address_interpolations_table())
 }
 
 /// Get the full places table name with schema prefix
