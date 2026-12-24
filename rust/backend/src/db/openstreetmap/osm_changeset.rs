@@ -1,5 +1,5 @@
-//! Change the tags of OSM elements (nodes, ways, relations) through the main OSM API, the one used by the editors:
-//! the elements are read with their version, then sent in one changeset (create, upload, close). The API refuses
+//! Change the tags of OSM elements (nodes, ways, relations) and add nodes through the main OSM API, the one used by
+//! the editors: the elements are read with their version, then sent in one changeset (create, upload, close). The API refuses
 //! the whole upload when an element changed since it was read (HTTP 409), so that no edit made meanwhile is
 //! overwritten.
 
@@ -31,9 +31,10 @@ pub struct Way {
     pub tags: BTreeMap<String, String>,
 }
 
-/// OSM node as read from the API
+/// OSM node as read from the API, or to add (see `Node::to_add`)
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Node {
+    /// Negative for a node to add, the API then giving it its id
     pub id: i64,
     /// See `Way::version`
     pub version: i64,
@@ -41,6 +42,23 @@ pub struct Node {
     pub lon: f64,
     #[serde(default)]
     pub tags: BTreeMap<String, String>,
+}
+
+impl Node {
+    /// Node to add in OSM
+    ///
+    /// * `index` - Index of the node among those of the changeset, for its id to be unique in it
+    /// * `point` - (longitude, latitude)
+    /// * `tags` - Its tags
+    pub fn to_add(index: usize, (lon, lat): (f64, f64), tags: BTreeMap<String, String>) -> Self {
+        Node {
+            id: -(index as i64) - 1,
+            version: 0,
+            lat,
+            lon,
+            tags,
+        }
+    }
 }
 
 /// Member of an OSM relation
@@ -219,15 +237,24 @@ fn element_xml(changeset_id: i64, element: &Element) -> String {
     )
 }
 
-/// Body of the upload modifying the elements in the changeset (osmChange)
+/// Body of the upload adding the new nodes (see `Node::to_add`) and modifying the other elements in the changeset
+/// (osmChange)
 fn change_xml(changeset_id: i64, elements: &[Element]) -> String {
-    let elements: String = elements
+    let (added, modified): (Vec<&Element>, Vec<&Element>) = elements
         .iter()
-        .map(|element| element_xml(changeset_id, element))
+        .partition(|element| matches!(element, Element::Node(node) if node.id < 0));
+    let changes: String = [("create", added), ("modify", modified)]
+        .into_iter()
+        .filter(|(_, elements)| !elements.is_empty())
+        .map(|(action, elements)| {
+            let elements: String = elements
+                .into_iter()
+                .map(|element| element_xml(changeset_id, element))
+                .collect();
+            format!("<{action}>{elements}</{action}>")
+        })
         .collect();
-    format!(
-        r#"<osmChange version="0.6" generator="{EDITOR_NAME}"><modify>{elements}</modify></osmChange>"#
-    )
+    format!(r#"<osmChange version="0.6" generator="{EDITOR_NAME}">{changes}</osmChange>"#)
 }
 
 /// Send the request and return the body of its response, an error with the body when the API refuses it
@@ -432,6 +459,42 @@ mod tests {
                 cases.map(|(_, xml)| xml).concat()
             )
         );
+    }
+
+    #[test]
+    fn test_change_xml_added_nodes() {
+        let added = |index| Element::Node(Node::to_add(index, (-61.5, 47.5), tags()));
+        let xml = |id: i64| {
+            format!(
+                r#"<node id="{id}" version="0" changeset="45" lat="47.5000000" lon="-61.5000000"><tag k="addr:city" v="Fatima"/></node>"#
+            )
+        };
+        // (case, elements, expected changes)
+        let cases = [
+            (
+                "added only",
+                vec![added(0), added(1)],
+                format!("<create>{}{}</create>", xml(-1), xml(-2)),
+            ),
+            (
+                "added and modified",
+                vec![node(), added(0)],
+                format!(
+                    "<create>{}</create><modify>{}</modify>",
+                    xml(-1),
+                    element_xml(45, &node())
+                ),
+            ),
+        ];
+        for (label, elements, expected) in cases {
+            assert_eq!(
+                change_xml(45, &elements),
+                format!(
+                    r#"<osmChange version="0.6" generator="address_integrator">{expected}</osmChange>"#
+                ),
+                "{label}"
+            );
+        }
     }
 
     /// Requests received by the test API: method and path, authorization header, body
