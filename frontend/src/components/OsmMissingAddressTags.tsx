@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
+import OsmEditConfirmation, { OsmLink } from './OsmEditConfirmation.js';
 import {
     elementsToComplete,
     type ElementToComplete,
@@ -35,13 +36,6 @@ type Props = {
     onSaved: () => void;
     onError: (message: string) => void;
 };
-
-/** Link to an element or changeset on the OSM website */
-const OsmLink = ({ path }: { path: string }): React.JSX.Element => (
-    <a href={`https://www.openstreetmap.org/${path}`} target="_blank" rel="noreferrer">
-        {path}
-    </a>
-);
 
 /** Tags to add, e.g. `addr:postcode=G4T 1A1, addr:city=Fatima` */
 const describeTags = ({ postcode, city, suburb }: MissingAddressTags): string =>
@@ -133,91 +127,28 @@ const OsmMissingAddressTags = ({ addresses, onSaved, onError }: Props): React.JS
         );
     }
     const { elements, leftOut, authorizationUrl } = listed;
-    const toggle = (osmId: string, isChecked: boolean) => {
-        const checked = new Set(checkedIds);
-        if (isChecked) {
-            checked.add(osmId);
-        } else {
-            checked.delete(osmId);
-        }
-        setCheckedIds(checked);
-    };
     return (
-        <section>
-            {elements.length === 0 ? (
-                <p>{t('osmMissingAddressTags.none')}</p>
-            ) : (
-                <label style={{ display: 'block' }}>
-                    <input
-                        type="checkbox"
-                        checked={checkedIds.size === elements.length}
-                        ref={(input) => {
-                            if (input) {
-                                input.indeterminate =
-                                    checkedIds.size > 0 && checkedIds.size < elements.length;
-                            }
-                        }}
-                        onChange={(e) =>
-                            setCheckedIds(
-                                new Set(e.target.checked ? elements.map(({ osmId }) => osmId) : [])
-                            )
-                        }
-                    />{' '}
-                    <strong>
-                        {t('osmMissingAddressTags.checkAll', {
-                            checked: checkedIds.size,
-                            total: elements.length,
-                        })}
-                    </strong>
-                </label>
-            )}
-            <div style={{ maxHeight: '20em', overflowY: 'auto' }}>
-                {elements.map((element) => (
-                    <div key={element.osmId}>
-                        <label>
-                            <input
-                                type="checkbox"
-                                checked={checkedIds.has(element.osmId)}
-                                onChange={(e) => toggle(element.osmId, e.target.checked)}
-                            />{' '}
-                            {element.labels.join(', ')}: {describeTags(element)}
-                            {element.otherStreet !== null &&
-                                ` ${t('osmMissingAddressTags.otherStreet', { street: element.otherStreet })}`}
-                        </label>{' '}
-                        <OsmLink path={element.osmId} />
-                    </div>
-                ))}
-            </div>
+        <OsmEditConfirmation
+            edits={elements.map((element) => ({
+                id: element.osmId,
+                label:
+                    `${element.labels.join(', ')}: ${describeTags(element)}` +
+                    (element.otherStreet !== null
+                        ? ` ${t('osmMissingAddressTags.otherStreet', { street: element.otherStreet })}`
+                        : ''),
+                osmPath: element.osmId,
+            }))}
+            checkedIds={checkedIds}
+            onCheck={setCheckedIds}
+            summary={elements.length === 0 ? t('osmMissingAddressTags.none') : undefined}
+            saveLabel={t('osmMissingAddressTags.save', { count: checkedIds.size })}
+            authorizationUrl={authorizationUrl}
+            isWorking={isWorking}
+            onSave={() => save(elements)}
+            onCancel={() => setListed(undefined)}
+        >
             {leftOut > 0 && <p>{t('osmMissingAddressTags.leftOut', { count: leftOut })}</p>}
-            {authorizationUrl !== null && (
-                <p>
-                    <a href={authorizationUrl} target="_blank" rel="noreferrer">
-                        {t('osmMissingAddressTags.authorize')}
-                    </a>{' '}
-                    {t('osmMissingAddressTags.authorizeThenList')}
-                </p>
-            )}
-            <p>
-                {authorizationUrl === null && elements.length > 0 && (
-                    <WaButton
-                        size="s"
-                        variant="brand"
-                        disabled={isWorking || checkedIds.size === 0}
-                        onClick={() => save(elements)}
-                    >
-                        {t('osmMissingAddressTags.save', { count: checkedIds.size })}
-                    </WaButton>
-                )}{' '}
-                <WaButton
-                    size="s"
-                    appearance="outlined"
-                    disabled={isWorking}
-                    onClick={() => setListed(undefined)}
-                >
-                    {t('osmMissingAddressTags.cancel')}
-                </WaButton>
-            </p>
-        </section>
+        </OsmEditConfirmation>
     );
 };
 
