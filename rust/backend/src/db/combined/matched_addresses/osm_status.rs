@@ -86,10 +86,12 @@ pub(super) struct ComparedAddress<'a> {
     duplicate_ids: Vec<&'a String>,
     /// Differences of the address tags of its OSM address
     differences: OsmTagDifferences<'a>,
+    /// Whether some of the tags missing from its OSM address have a known value (see `has_tags_to_add`)
+    tags_to_add: bool,
     /// Its OSM address far from its RQA point not moved on its door: to check
     to_check: bool,
     /// Its OSM address which differs from it, or to check, accepted as it is by hand, while unchanged in OSM: in
-    /// OSM whatever its differences
+    /// OSM whatever its differences, except the tags to add
     forced: bool,
     /// The other OSM elements with its address whose address tags differ from it, see `other_elements`
     others: Vec<OtherElement<'a>>,
@@ -126,19 +128,20 @@ impl<'a> ComparedAddress<'a> {
     }
 
     /// Sets the OSM properties of the feature of the combined address: `osm` (`presente` for an OSM address
-    /// accepted as it is, its status being then in `osm_force`), the id, type, entrance, distance and tag
-    /// differences of its OSM address, the duplicates (`osm_doublons`), whether it is to check (`osm_a_verifier`),
-    /// the street name to correct (`osm_nom_rue_different`) and the other elements with its address to complete or
-    /// correct (`osm_autres_elements`)
+    /// accepted as it is, `a_completer` when it has tags to add, its status being then in `osm_force`), the id, type,
+    /// entrance, distance and tag differences of its OSM address, whether it has tags to add (`osm_tags_a_ajouter`),
+    /// the duplicates (`osm_doublons`), whether it is to check (`osm_a_verifier`), the street name to correct
+    /// (`osm_nom_rue_different`) and the other elements with its address to complete or correct
+    /// (`osm_autres_elements`)
     ///
     /// * `feature` - GeoJSON feature of the combined address
     pub(super) fn set_properties(&self, feature: &mut Value) {
         let differences = &self.differences;
         let properties = &mut feature["properties"];
-        properties["osm"] = json!(if self.forced {
-            OsmStatus::Present
-        } else {
-            self.status
+        properties["osm"] = json!(match (self.forced, self.tags_to_add) {
+            (true, true) => OsmStatus::ToComplete,
+            (true, false) => OsmStatus::Present,
+            (false, _) => self.status,
         });
         properties["osm_force"] = json!(self.forced.then_some(self.status));
         properties["osm_id"] = json!(self.address.map(|(osm, _)| &osm.osm_id));
@@ -151,6 +154,7 @@ impl<'a> ComparedAddress<'a> {
             .map(|(_, distance)| (distance * 10.0).round() / 10.0));
         properties["osm_tags_manquants"] =
             json!((!differences.missing.is_empty()).then_some(&differences.missing));
+        properties["osm_tags_a_ajouter"] = json!(self.tags_to_add);
         properties["osm_code_postal"] = json!(differences.other_postcode);
         properties["osm_ville"] = json!(differences.other_city.as_ref().map(|other| other.city));
         properties["osm_ville_corrigee"] = json!(differences
@@ -176,6 +180,16 @@ fn address_on_point(status: OsmStatus, address: Option<OsmDistance>) -> Option<O
 fn street_in_other_case(in_osm: Option<OsmDistance>) -> Value {
     let names = in_osm.and_then(|(osm, _)| osm.street_in_other_case.as_ref());
     json!(names.map(|(addr_street, street)| json!({ "addr_street": addr_street, "rue": street })))
+}
+
+/// Whether some of the missing address tags of the OSM address of a combined address have a known value: a tag of
+/// which the combined address has no value, e.g. without RQA postal code, cannot be added
+fn has_tags_to_add(differences: &OsmTagDifferences, comparison: &OsmComparison) -> bool {
+    differences.missing.iter().any(|tag| match *tag {
+        "addr:postcode" => !comparison.postal_codes.is_empty(),
+        "addr:city" => !comparison.cities.is_empty(),
+        _ => comparison.suburb.is_some(),
+    })
 }
 
 /// The OSM elements with the same address as the OSM address `matched` of a combined address, whose address tags
@@ -266,13 +280,15 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
         .filter(|_| forced || address_on_point(status, address).is_some())
         .map(|(osm, _)| other_elements(osm, comparison.same_address, tag_differences))
         .unwrap_or_default();
+    let differences = address
+        .map(|(osm, _)| tag_differences(osm))
+        .unwrap_or_default();
     ComparedAddress {
         status,
         address,
         duplicate_ids,
-        differences: address
-            .map(|(osm, _)| tag_differences(osm))
-            .unwrap_or_default(),
+        tags_to_add: has_tags_to_add(&differences, comparison),
+        differences,
         to_check,
         forced,
         others,
@@ -579,6 +595,102 @@ mod tests {
     }
 
     #[test]
+    fn test_forced_with_missing_tags() {
+        let (codes, cities) = (["G4T 1A1".to_string()], ["Fatima".to_string()]);
+        let forced = ForcedOsm {
+            osm_id: "node/1".to_string(),
+            version: "v1".to_string(),
+        };
+        let without_postcode = |metres: f64| OsmAddress {
+            postcode: None,
+            ..osm_address("node/1", metres)
+        };
+        // (description, OSM address accepted as it is, postal codes and city names of the combined address,
+        // expected `osm`, `osm_force` and `osm_tags_a_ajouter`)
+        type Case<'a> = (
+            &'a str,
+            OsmAddress,
+            &'a [String],
+            &'a [String],
+            (&'a str, &'a str, bool),
+        );
+        let cases: [Case; 6] = [
+            (
+                "postal code missing",
+                without_postcode(1.0),
+                &codes,
+                &cities,
+                ("a_completer", "a_completer", true),
+            ),
+            (
+                "postal code missing, too far",
+                without_postcode(10.0),
+                &codes,
+                &cities,
+                ("a_completer", "a_corriger", true),
+            ),
+            (
+                "postal code missing, the combined address having none",
+                without_postcode(1.0),
+                &[],
+                &cities,
+                ("presente", "a_completer", false),
+            ),
+            (
+                "city missing",
+                OsmAddress {
+                    city: None,
+                    ..osm_address("node/1", 1.0)
+                },
+                &codes,
+                &cities,
+                ("a_completer", "a_completer", true),
+            ),
+            (
+                "city missing, the combined address having none",
+                OsmAddress {
+                    city: None,
+                    ..osm_address("node/1", 1.0)
+                },
+                &codes,
+                &[],
+                ("presente", "a_completer", false),
+            ),
+            (
+                "another city, no missing tag",
+                OsmAddress {
+                    city: Some("Bassin".to_string()),
+                    ..osm_address("node/1", 1.0)
+                },
+                &codes,
+                &cities,
+                ("presente", "a_completer", false),
+            ),
+        ];
+        for (description, osm, postal_codes, cities, (status, osm_force, to_add)) in cases {
+            let found = vec![osm];
+            let compared = compare_with_osm(&OsmComparison {
+                postal_codes,
+                cities,
+                forced_osm: Some(&forced),
+                ..comparison(Some(&found))
+            });
+            let mut feature = json!({ "properties": {} });
+            compared.set_properties(&mut feature);
+            let properties = &feature["properties"];
+            assert_eq!(
+                (
+                    &properties["osm"],
+                    &properties["osm_force"],
+                    &properties["osm_tags_a_ajouter"]
+                ),
+                (&json!(status), &json!(osm_force), &json!(to_add)),
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
     fn test_other_elements() {
         let without_postcode = |osm_id: &str, metres: f64| OsmAddress {
             postcode: None,
@@ -716,6 +828,7 @@ mod tests {
                 "osm_doublons": null,
                 "distance_osm_m": 1.0,
                 "osm_tags_manquants": null,
+                "osm_tags_a_ajouter": false,
                 "osm_code_postal": null,
                 "osm_ville": "Fatimma",
                 "osm_ville_corrigee": "Fatima",

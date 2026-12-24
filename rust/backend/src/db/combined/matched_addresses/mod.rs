@@ -517,10 +517,11 @@ fn match_address(
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
 /// editor), otherwise `noeud` (added as a node). An OSM address accepted as it is by hand, unchanged in OSM
-/// since (see `AddressAction::ForceOsm`), is `presente` whatever its differences, with in `osm_force` the status it
-/// would have otherwise and in `raison_osm_force` its optional reason. The other OSM elements with the address of a
-/// combined address on its point or accepted, e.g. the points of interest behind its door, are in
-/// `osm_autres_elements` when their address tags are to complete or correct (see `other_elements`). A plain property registry civic number range is expanded in its
+/// since (see `AddressAction::ForceOsm`), is `presente` whatever its differences, or `a_completer` when missing
+/// address tags have a known value (`osm_tags_a_ajouter`), with in `osm_force` the status it would have otherwise and
+/// in `raison_osm_force` its optional reason. The other OSM elements with the address of a combined address on its
+/// point or accepted, e.g. the points of interest behind its door, are in `osm_autres_elements` when their address
+/// tags are to complete or correct (see `other_elements`). A plain property registry civic number range is expanded in its
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).

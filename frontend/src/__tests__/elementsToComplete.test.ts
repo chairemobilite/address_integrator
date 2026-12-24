@@ -120,6 +120,28 @@ describe('elementsToComplete', () => {
             elements: [],
         },
         {
+            description: 'another city accepted as it is by hand, postal code missing',
+            features: [
+                address('2', {
+                    osm_force: 'a_corriger',
+                    osm_ville: 'Fatima',
+                    osm_tags_manquants: ['addr:postcode'],
+                }),
+            ],
+            elements: [{ ...element, city: null, labels: ['2 Chemin Head'] }],
+        },
+        {
+            description: 'point of interest with another city, its door accepted as it is by hand',
+            features: [
+                address('2', {
+                    osm: 'presente',
+                    osm_force: 'a_corriger',
+                    osm_autres_elements: [{ ...poi, osm_ville: 'Fatima' }],
+                }),
+            ],
+            elements: [],
+        },
+        {
             description: 'point of interest behind a door with the whole address',
             features: [address('2', { osm: 'presente', osm_autres_elements: [poi] })],
             elements: [poiElement],

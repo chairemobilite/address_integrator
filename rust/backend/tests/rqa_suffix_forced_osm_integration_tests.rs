@@ -178,7 +178,8 @@ async fn test_rqa_suffix_forced_osm_address() {
         .unwrap();
     assert_eq!(
         osm_status_of_7a().await,
-        json!({ "osm": "presente", "osm_force": "a_corriger", "deplacable": true }),
+        // Accepted too far from its point, but still without its city
+        json!({ "osm": "a_completer", "osm_force": "a_corriger", "deplacable": true }),
         "OSM address accepted as it is"
     );
 

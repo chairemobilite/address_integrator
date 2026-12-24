@@ -76,8 +76,9 @@ pub enum AddressAction {
     /// the combined address (point, address tags, section of the street), e.g. an `addr:city` checked by hand for
     /// an address without RQA postal code; kept with the other action, until the OSM address changes (see
     /// `decision_versions`), except by the tags added from the address validation (see
-    /// `update_forced_osm_versions`). The decision of a combined address with a civic suffix of the RQA (see
-    /// `matched_addresses::RqaSuffix`) is on its RQA address, the other ones on their property registry address.
+    /// `update_forced_osm_versions`). Its missing address tags with a known value are still to add. The decision of
+    /// a combined address with a civic suffix of the RQA (see `matched_addresses::RqaSuffix`) is on its RQA address,
+    /// the other ones on their property registry address.
     ForceOsm,
 }
 

@@ -46,6 +46,8 @@ export type OsmAddressStatus = {
     code_postal?: string | null;
     /** Address tags missing on the OSM address, e.g. `addr:postcode` */
     osm_tags_manquants?: string[] | null;
+    /** Some of `osm_tags_manquants` have a known value: to add, even when the OSM address is accepted as it is */
+    osm_tags_a_ajouter?: boolean;
     /** Units of the combined address which no OSM address of its civic number on its street has in `addr:flats` */
     osm_unites_manquantes?: string[] | null;
     /** Units of the combined address, comma separated */
@@ -79,7 +81,7 @@ export type OsmAddressStatus = {
     /** OSM id of the OSM address accepted by hand: the point of the property registry unit is to correct */
     osm_accepte?: string | null;
     /** Status the OSM address would have, when it is accepted as it is by hand (`force_osm` decision) and unchanged
-     * in OSM since: `osm` is then `presente` */
+     * in OSM since: `osm` is then `presente`, or `a_completer` with `osm_tags_a_ajouter` */
     osm_force?: OsmAddressStatus['osm'] | null;
     /** `addr:street` of the OSM address and name of the closest OSM street with this name in another case, closer
      * than the streets with exactly its `addr:street`: one of the two names is to correct in OSM */

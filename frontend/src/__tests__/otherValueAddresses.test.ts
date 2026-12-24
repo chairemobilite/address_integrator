@@ -50,6 +50,16 @@ describe('otherValueAddresses', () => {
             isError: false,
         },
         {
+            description: 'another city accepted as it is by hand, postal code to add',
+            properties: {
+                osm: 'a_completer',
+                osm_force: 'a_completer',
+                osm_ville: 'Fatima',
+                osm_tags_manquants: ['addr:postcode'],
+            },
+            isError: false,
+        },
+        {
             description: 'of another municipality',
             properties: { osm_ville: 'Fatima', code: 1 },
             isError: false,

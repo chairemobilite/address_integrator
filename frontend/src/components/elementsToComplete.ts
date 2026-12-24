@@ -26,13 +26,13 @@ export type ElementToComplete = MissingAddressTags & {
 
 /**
  * The other OSM elements with a combined address (`osm_autres_elements`), each one as the combined address with this
- * element as its OSM address, to complete
+ * element as its OSM address, to complete: not the one accepted as it is by hand (`osm_force`)
  * @param feature Combined address
  */
 const withOtherElements = (feature: Feature): Feature[] =>
     ((feature.properties?.osm_autres_elements ?? []) as OtherOsmElement[]).map((other) => ({
         ...feature,
-        properties: { ...feature.properties, osm: 'a_completer', ...other },
+        properties: { ...feature.properties, osm: 'a_completer', osm_force: null, ...other },
     }));
 
 /**

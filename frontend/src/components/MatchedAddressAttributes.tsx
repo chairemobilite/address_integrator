@@ -439,15 +439,21 @@ const MatchedAddressAttributes = ({
                         return onDecision();
                     }
                     const nowForced = !!saved?.force_osm;
+                    const acceptedStatus = combinedAddress.osm_tags_a_ajouter
+                        ? 'a_completer'
+                        : 'presente';
                     onDecision({
                         osm_accepte: saved?.accept_osm_but_update_pr
                             ? (combinedAddress.osm_accepte ?? combinedAddress.osm_id)
                             : null,
                         raison_osm_accepte: saved?.accept_osm_but_update_pr_reason ?? null,
                         raison_osm_force: saved?.force_osm_reason ?? null,
-                        // Accepted as it is: in OSM, its status without it kept to offer the menu again
+                        // Accepted as it is: in OSM, or to complete when it has tags to add, its status without it
+                        // kept to offer the menu again
                         ...(nowForced !== forced && {
-                            osm: nowForced ? 'presente' : (combinedAddress.osm_force ?? undefined),
+                            osm: nowForced
+                                ? acceptedStatus
+                                : (combinedAddress.osm_force ?? undefined),
                             osm_force: nowForced ? combinedAddress.osm : null,
                             // In OSM and far from its RQA point: checked once accepted, to check again otherwise
                             osm_a_verifier: !nowForced && combinedAddress.osm_force === 'presente',

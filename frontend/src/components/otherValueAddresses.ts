@@ -12,11 +12,12 @@ export const STATUSES_WITH_OWN_OSM_ADDRESS: OsmAddressStatus['osm'][] = [
 /**
  * Whether the OSM address of a combined address has another postal code, city or former municipality
  * (`osm_code_postal`, `osm_ville`, `osm_ancienne_municipalite`): an error to correct by hand.
- * An OSM address accepted as it is by hand is `presente`: not an error.
+ * An OSM address accepted as it is by hand (`osm_force`) is not an error, even with missing tags to add.
  * @param feature Combined address (see `get_matched_addresses_geojson`)
  */
 export const hasOtherValue = ({ properties }: Feature): boolean =>
     STATUSES_WITH_OWN_OSM_ADDRESS.includes(properties?.osm) &&
+    !properties?.osm_force &&
     !!(
         properties?.osm_code_postal ||
         properties?.osm_ville ||
