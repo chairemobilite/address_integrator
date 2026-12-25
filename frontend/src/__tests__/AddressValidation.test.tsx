@@ -38,6 +38,7 @@ describe('AddressValidation: check of the whole municipality', () => {
         <AddressValidation
             municipalityCode={MUNICIPALITY_CODE}
             municipalityName="Grosse-Île"
+            isViewLoading={false}
             onLocate={vi.fn()}
             onOpen={onOpen}
             onDecisionChange={vi.fn()}
@@ -116,6 +117,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}
                 municipalityName="Grosse-Île"
+                isViewLoading={false}
                 addresses={addresses}
                 onLocate={vi.fn()}
                 onOpen={vi.fn()}
@@ -148,6 +150,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}
                 municipalityName="Grosse-Île"
+                isViewLoading={false}
                 addresses={{ type: 'FeatureCollection', features: [ignored] }}
                 onLocate={vi.fn()}
                 onOpen={onOpen}
@@ -168,6 +171,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}
                 municipalityName="Grosse-Île"
+                isViewLoading={false}
                 addresses={{
                     type: 'FeatureCollection',
                     features: [
@@ -211,6 +215,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}
                 municipalityName="Grosse-Île"
+                isViewLoading={false}
                 addresses={addresses}
                 onLocate={vi.fn()}
                 onOpen={onOpen}
@@ -246,6 +251,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}
                 municipalityName="Grosse-Île"
+                isViewLoading={false}
                 addresses={{ type: 'FeatureCollection', features: [other] }}
                 onLocate={vi.fn()}
                 onOpen={onOpen}
@@ -287,6 +293,7 @@ describe('AddressValidation: lists of the addresses in view', () => {
             <AddressValidation
                 municipalityCode={MUNICIPALITY_CODE}
                 municipalityName="Grosse-Île"
+                isViewLoading={false}
                 addresses={{ type: 'FeatureCollection', features: [combined] }}
                 onLocate={vi.fn()}
                 onOpen={onOpen}

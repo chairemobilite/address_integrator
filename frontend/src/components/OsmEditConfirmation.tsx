@@ -24,6 +24,8 @@ type Props = {
     /** OSM page where the user authorizes the edits, null once authorized */
     authorizationUrl: string | null;
     isWorking: boolean;
+    /** Whether the edits are those of the map view before it moved: they cannot be sent until the new ones are loaded */
+    isViewLoading?: boolean;
     onSave: () => void;
     onCancel: () => void;
     /** Shown below the list, e.g. the number of addresses left out */
@@ -38,6 +40,29 @@ export const OsmLink = ({ path }: { path: string }): React.JSX.Element => (
 );
 
 /**
+ * Checked edits of a list following the map view: all of them, except those unchecked by hand, which stay unchecked
+ * when they leave the view and come back
+ * @param ids Ids of the edits of the list
+ * @returns The checked ones (`checkedIds`), the function changing them (`onCheck`), and the one checking all the edits
+ * again (`checkAll`)
+ */
+export const useCheckedIds = (
+    ids: string[]
+): {
+    checkedIds: ReadonlySet<string>;
+    onCheck: (checkedIds: ReadonlySet<string>) => void;
+    checkAll: () => void;
+} => {
+    const [uncheckedIds, setUncheckedIds] = React.useState<ReadonlySet<string>>(new Set());
+    return {
+        checkedIds: new Set(ids.filter((id) => !uncheckedIds.has(id))),
+        onCheck: (checkedIds: ReadonlySet<string>) =>
+            setUncheckedIds(new Set([...uncheckedIds, ...ids].filter((id) => !checkedIds.has(id)))),
+        checkAll: () => setUncheckedIds(new Set()),
+    };
+};
+
+/**
  * Confirmation of edits before they are sent to OSM: the edits, each with a checkbox and one for all of them, or a
  * text instead, then the buttons sending the checked ones and cancelling. Until the user authorized the OSM edits, a
  * link to the OSM page authorizing them is shown instead of the button sending them.
@@ -50,6 +75,7 @@ const OsmEditConfirmation = ({
     saveLabel,
     authorizationUrl,
     isWorking,
+    isViewLoading = false,
     onSave,
     onCancel,
     children,
@@ -122,7 +148,7 @@ const OsmEditConfirmation = ({
                     <WaButton
                         size="s"
                         variant="brand"
-                        disabled={isWorking || checkedIds.size === 0}
+                        disabled={isWorking || isViewLoading || checkedIds.size === 0}
                         onClick={onSave}
                     >
                         {saveLabel}

@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
-import OsmEditConfirmation, { OsmLink } from './OsmEditConfirmation.js';
-import { osmNodesToAdd, type OsmNodesToAdd } from './osmNodesToAdd.js';
+import OsmEditConfirmation, { OsmLink, useCheckedIds } from './OsmEditConfirmation.js';
+import { osmNodesToAdd } from './osmNodesToAdd.js';
 
 /** Number of addresses from which only their number is shown, not the list: chosen by us, a longer one is not read */
 export const MIN_UNLISTED_ADDRESSES = 50;
@@ -22,20 +22,12 @@ type AddedAddresses = {
     is_downloaded: boolean;
 };
 
-/** Addresses to add when the button was clicked, whatever the map view since */
-type Listed = {
-    nodes: Feature<Point>[];
-    skipped: OsmNodesToAdd['skipped'];
-    /** Number of addresses to add by hand on an entrance of their OSM building (`ajout_osm` = `porte`) */
-    onEntrance: number;
-    /** OSM page where the user authorizes the edits, null once authorized */
-    authorizationUrl: string | null;
-};
-
 type Props = {
     municipalityCode: number;
     /** Addresses of the municipality in the map view, undefined below the minimum zoom */
     addresses?: FeatureCollection;
+    /** Whether the map moved since `addresses` were loaded: they are not sent until those of its view are loaded */
+    isViewLoading: boolean;
     /** Called once the addresses are in OSM, to compare them again */
     onSaved: () => void;
     onError: (message: string) => void;
@@ -54,50 +46,47 @@ const describeNode = ({ properties }: Feature<Point>): string => {
 
 /**
  * Button adding in OSM, as nodes in one changeset, the addresses of the map view missing from it (see
- * `osmNodesToAdd`): they are first listed, all checked, or only counted from `MIN_UNLISTED_ADDRESSES`. The api-server
- * leaves out those added in OSM since its last download, listed after.
+ * `osmNodesToAdd`): they are first listed, all checked, or only counted from `MIN_UNLISTED_ADDRESSES`, the list
+ * following the map until it is sent. The api-server leaves out those added in OSM since its last download, listed
+ * after.
  * @param props.municipalityCode Code of the municipality
  * @param props.addresses Addresses of the municipality in the map view
+ * @param props.isViewLoading Whether the map moved since the addresses were loaded
  * @param props.onSaved Called once the addresses are in OSM
  * @param props.onError Called with the server error message
  */
 const OsmMissingAddresses = ({
     municipalityCode,
     addresses,
+    isViewLoading,
     onSaved,
     onError,
 }: Props): React.JSX.Element => {
     const { t } = useTranslation();
-    const [listed, setListed] = React.useState<Listed>();
-    const [checkedIds, setCheckedIds] = React.useState<ReadonlySet<string>>(new Set());
+    // OSM page where the user authorizes the edits, null once authorized, undefined while the list is closed
+    const [authorizationUrl, setAuthorizationUrl] = React.useState<string | null>();
+    const { nodes, skipped } = React.useMemo(() => osmNodesToAdd(addresses), [addresses]);
+    // The address and tags of a node are its id: they are those of a single node (see `osmNodesToAdd`)
+    const { checkedIds, onCheck, checkAll } = useCheckedIds(nodes.features.map(describeNode));
     const [isWorking, setIsWorking] = React.useState(false);
     const [saved, setSaved] = React.useState<AddedAddresses>();
 
     const list = () => {
-        const { nodes, skipped } = osmNodesToAdd(addresses);
-        const onEntrance = (addresses?.features ?? []).filter(
-            ({ properties }) =>
-                properties?.combinee &&
-                properties.osm === 'absente' &&
-                properties.ajout_osm === 'porte'
-        ).length;
         setIsWorking(true);
         setSaved(undefined);
+        checkAll();
         request<string | null>('osm.authorizationUrl', undefined)
-            .then((authorizationUrl) => {
-                setListed({ nodes: nodes.features, skipped, onEntrance, authorizationUrl });
-                setCheckedIds(new Set(nodes.features.map((_, index) => String(index))));
-            })
+            .then(setAuthorizationUrl)
             .catch((e: Error) => onError(e.message))
             .finally(() => setIsWorking(false));
     };
 
-    const save = (nodes: Feature<Point>[]) => {
+    const save = () => {
         setIsWorking(true);
         request<AddedAddresses>('osm.addAddresses', {
             municipalityCode,
-            nodes: nodes
-                .filter((_, index) => checkedIds.has(String(index)))
+            nodes: nodes.features
+                .filter((node) => checkedIds.has(describeNode(node)))
                 .map(({ geometry, properties }) => ({
                     lon: geometry.coordinates[0],
                     lat: geometry.coordinates[1],
@@ -105,7 +94,7 @@ const OsmMissingAddresses = ({
                 })),
         })
             .then((result) => {
-                setListed(undefined);
+                setAuthorizationUrl(undefined);
                 setSaved(result);
                 onSaved();
             })
@@ -113,7 +102,7 @@ const OsmMissingAddresses = ({
             .finally(() => setIsWorking(false));
     };
 
-    if (listed === undefined) {
+    if (authorizationUrl === undefined) {
         return (
             <>
                 <WaButton
@@ -150,27 +139,33 @@ const OsmMissingAddresses = ({
             </>
         );
     }
-    const { nodes, skipped, onEntrance, authorizationUrl } = listed;
+    const count = nodes.features.length;
     const summary = () => {
-        if (nodes.length === 0) {
+        if (count === 0) {
             return t('osmMissingAddresses.none');
         }
-        return nodes.length >= MIN_UNLISTED_ADDRESSES
-            ? t('osmMissingAddresses.toAdd', { count: nodes.length })
+        return count >= MIN_UNLISTED_ADDRESSES
+            ? t('osmMissingAddresses.toAdd', { count })
             : undefined;
     };
+    // To add by hand on an entrance of their OSM building
+    const onEntrance = (addresses?.features ?? []).filter(
+        ({ properties }) =>
+            properties?.combinee && properties.osm === 'absente' && properties.ajout_osm === 'porte'
+    ).length;
     const leftOut = onEntrance + Object.values(skipped).reduce((sum, count) => sum + count, 0);
     return (
         <OsmEditConfirmation
-            edits={nodes.map((node, index) => ({ id: String(index), label: describeNode(node) }))}
+            edits={nodes.features.map(describeNode).map((label) => ({ id: label, label }))}
             checkedIds={checkedIds}
-            onCheck={setCheckedIds}
+            onCheck={onCheck}
             summary={summary()}
             saveLabel={t('osmMissingAddressTags.save', { count: checkedIds.size })}
             authorizationUrl={authorizationUrl}
             isWorking={isWorking}
-            onSave={() => save(nodes)}
-            onCancel={() => setListed(undefined)}
+            isViewLoading={isViewLoading}
+            onSave={save}
+            onCancel={() => setAuthorizationUrl(undefined)}
         >
             {leftOut > 0 && (
                 <p>

@@ -77,9 +77,23 @@ const mockRequests = (authorizationUrl: string | null, saved?: unknown) =>
             Promise.resolve(event === 'osm.authorizationUrl' ? authorizationUrl : saved)
         );
 
+/** The button for these addresses, those of a moved map being loaded when `isViewLoading` */
+const button = (
+    addresses: FeatureCollection,
+    isViewLoading: boolean,
+    onSaved = vi.fn(),
+    onError = vi.fn()
+) => (
+    <OsmMissingAddressTags
+        addresses={addresses}
+        isViewLoading={isViewLoading}
+        onSaved={onSaved}
+        onError={onError}
+    />
+);
 /** Render the button, click it and wait for the checkboxes: all of them, then one per element */
 const openList = async (onSaved = vi.fn(), onError = vi.fn()) => {
-    render(<OsmMissingAddressTags addresses={ADDRESSES} onSaved={onSaved} onError={onError} />);
+    render(button(ADDRESSES, false, onSaved, onError));
     fireEvent.click(screen.getByText(LIST_BUTTON));
     return screen.findAllByRole<HTMLInputElement>('checkbox');
 };
@@ -136,6 +150,19 @@ describe('OsmMissingAddressTags', () => {
         expect(request).toHaveBeenLastCalledWith('osm.addMissingAddressTags', sent);
         expect(onSaved).toHaveBeenCalledTimes(1);
         expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    });
+
+    test('follows the map view, sending nothing until its addresses are loaded', async () => {
+        mockRequests(null, { changeset_id: 4500, added: 1, skipped: [] });
+        const { rerender } = render(button(ADDRESSES, false));
+        fireEvent.click(screen.getByText(LIST_BUTTON));
+        await screen.findByText(/^Envoyer 2/);
+        rerender(button(ADDRESSES, true));
+        expect(screen.getByText<HTMLButtonElement>(/^Envoyer 2/).disabled).toBe(true);
+        rerender(button({ ...ADDRESSES, features: ADDRESSES.features.slice(1) }, false));
+        fireEvent.click(screen.getByText(/^Envoyer 1/));
+        await screen.findByText('changeset/4500');
+        expect(request).toHaveBeenLastCalledWith('osm.addMissingAddressTags', [TAGS_4]);
     });
 
     test('tells which elements were left out by the api-server', async () => {

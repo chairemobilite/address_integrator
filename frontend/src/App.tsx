@@ -79,6 +79,13 @@ const App = (): JSX.Element => {
     const [addressesVersion, setAddressesVersion] = React.useState(0);
     // Addresses in the map view in the address validation, none below their minimum zoom
     const [viewAddresses, setViewAddresses] = React.useState<FeatureCollection>();
+    // Whether the map moved since they were loaded: those of its view are loading
+    const [isViewLoading, setIsViewLoading] = React.useState(false);
+    const startViewMove = React.useCallback(() => setIsViewLoading(true), []);
+    const loadView = React.useCallback((addresses: FeatureCollection | undefined) => {
+        setViewAddresses(addresses);
+        setIsViewLoading(false);
+    }, []);
     // Other addresses on the point of the clicked address, hidden under it on the map
     const samePoint = matchedAddress
         ? (samePointAddresses(viewAddresses, matchedAddress) as MatchedAddress[])
@@ -697,7 +704,8 @@ const App = (): JSX.Element => {
                             );
                             incrementAddressesVersion();
                         }}
-                        onAddressesLoaded={setViewAddresses}
+                        onAddressesMoveStart={startViewMove}
+                        onAddressesLoaded={loadView}
                         onStreetsToCorrectLoaded={setStreetsToCorrect}
                         onDifferingKeysLoaded={setDifferingKeys}
                         onError={setError}
@@ -712,6 +720,7 @@ const App = (): JSX.Element => {
                                 municipalityCode={m.code_int}
                                 municipalityName={m.name}
                                 addresses={viewAddresses}
+                                isViewLoading={isViewLoading}
                                 onLocate={setStreetBounds}
                                 openAddress={matchedAddress}
                                 // Centered without zooming in: the next ones are in the same view

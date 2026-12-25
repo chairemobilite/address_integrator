@@ -5,6 +5,7 @@ import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
 import { request } from '../socket.js';
 import CopyGeojsonButton from './CopyGeojsonButton.js';
+import { addressesInView } from './addressesInView.js';
 import OsmMissingAddresses from './OsmMissingAddresses.js';
 import OsmMissingAddressTags from './OsmMissingAddressTags.js';
 import PrReportsSqlDialog from './PrReportsSqlDialog.js';
@@ -28,6 +29,8 @@ type Props = {
     municipalityName: string;
     /** Addresses in the map view (see `MatchedAddresses`), none below the minimum zoom */
     addresses?: FeatureCollection;
+    /** Whether the map moved since `addresses` were loaded: they are not those in view */
+    isViewLoading: boolean;
     /** Called with `[west, south, east, north]` of an address clicked in the list */
     onLocate: (bounds: [number, number, number, number]) => void;
     /** Properties of the address open in the side panel, if any */
@@ -100,6 +103,7 @@ const osmDuplicateAddresses = (
  * @param props.municipalityCode Code of the municipality
  * @param props.municipalityName Name of the municipality
  * @param props.addresses Addresses in the map view, with `combinee`, `raison` and `code`
+ * @param props.isViewLoading Whether the map moved since the addresses were loaded
  * @param props.onLocate Called with the bounds of an address clicked in the list
  * @param props.openAddress Properties of the address open in the side panel
  * @param props.onOpen Called with the next address to validate to open
@@ -111,6 +115,7 @@ const AddressValidation = ({
     municipalityCode,
     municipalityName,
     addresses,
+    isViewLoading,
     onLocate,
     openAddress,
     onOpen,
@@ -233,6 +238,11 @@ const AddressValidation = ({
                 features: addresses.features.filter((f) => f.properties?.code === municipalityCode),
             },
         [addresses, municipalityCode]
+    );
+    // Those sent to OSM by the buttons: only the ones shown on the map
+    const shownAddresses = React.useMemo(
+        () => municipalityAddresses && addressesInView(municipalityAddresses),
+        [municipalityAddresses]
     );
     const undo = (feature: Feature<Point>) => {
         const { id_provinc, numero, odonyme, identifiant_unique_adresse } =
@@ -402,7 +412,8 @@ const AddressValidation = ({
             />
             <OsmMissingAddresses
                 municipalityCode={municipalityCode}
-                addresses={municipalityAddresses}
+                addresses={shownAddresses}
+                isViewLoading={isViewLoading}
                 onSaved={onDecisionChange}
                 onError={onError}
             />
@@ -441,7 +452,8 @@ const AddressValidation = ({
                 onError={onError}
             />
             <OsmMissingAddressTags
-                addresses={municipalityAddresses}
+                addresses={shownAddresses}
+                isViewLoading={isViewLoading}
                 onSaved={onDecisionChange}
                 onError={onError}
             />

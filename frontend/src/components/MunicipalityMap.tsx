@@ -166,6 +166,8 @@ type Props = {
     movableAddress?: MovableAddress;
     /** Called after the point of the open address is moved */
     onAddressMoved: (address: MovableAddress) => void;
+    /** Called when the map starts moving in the address validation (see `MatchedAddresses`) */
+    onAddressesMoveStart: () => void;
     /** Called with the addresses in view after each load in the address validation (see `MatchedAddresses`) */
     onAddressesLoaded: (addresses: FeatureCollection | undefined) => void;
     /** Called with the streets to correct of the selected municipalities, undefined while they are compared */
@@ -210,6 +212,7 @@ const MunicipalityMap: React.FC<Props> = ({
     addressesVersion,
     movableAddress,
     onAddressMoved,
+    onAddressesMoveStart,
     onAddressesLoaded,
     onStreetsToCorrectLoaded,
     onDifferingKeysLoaded,
@@ -563,6 +566,7 @@ const MunicipalityMap: React.FC<Props> = ({
                 <MatchedAddresses
                     showUnmatched={showUnmatched}
                     version={addressesVersion}
+                    onMoveStart={onAddressesMoveStart}
                     onLoaded={onAddressesLoaded}
                     onError={onError}
                 />

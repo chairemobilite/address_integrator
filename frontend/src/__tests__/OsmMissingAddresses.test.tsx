@@ -65,18 +65,23 @@ const mockRequests = (authorizationUrl: string | null, saved?: unknown) =>
             Promise.resolve(event === 'osm.authorizationUrl' ? authorizationUrl : saved)
         );
 
-/** Render the button, click it and wait for the confirmation */
+/** Render the button, click it and wait for the confirmation
+ * @returns Function changing the addresses, as when the map is moved, and whether those of the view are loading */
 const openList = async (addresses: FeatureCollection, onSaved = vi.fn(), onError = vi.fn()) => {
-    render(
+    const button = (inView: FeatureCollection, isViewLoading: boolean) => (
         <OsmMissingAddresses
             municipalityCode={MUNICIPALITY_CODE}
-            addresses={addresses}
+            addresses={inView}
+            isViewLoading={isViewLoading}
             onSaved={onSaved}
             onError={onError}
         />
     );
+    const { rerender } = render(button(addresses, false));
     fireEvent.click(screen.getByText(LIST_BUTTON));
     await screen.findByText('Annuler');
+    return (inView: FeatureCollection, isViewLoading: boolean) =>
+        rerender(button(inView, isViewLoading));
 };
 
 describe('OsmMissingAddresses', () => {
@@ -131,6 +136,37 @@ describe('OsmMissingAddresses', () => {
             nodes: [node(2)],
         });
         expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+
+    test('follows the map view, an unchecked address staying unchecked', async () => {
+        mockRequests(null, { ...SAVED, added: 1 });
+        const all = missingAddresses(3);
+        const firstTwo = { ...all, features: all.features.slice(0, 2) };
+        const changeView = await openList(all);
+        fireEvent.click(screen.getAllByRole('checkbox')[1]);
+        screen.getByText('Envoyer 2 adresses à OSM');
+        changeView(firstTwo, false);
+        screen.getByText('Tout cocher (1 / 2)');
+        changeView({ ...all, features: [] }, false);
+        screen.getByText('Aucune adresse à ajouter dans la vue.');
+        changeView(firstTwo, false);
+        fireEvent.click(screen.getByText('Envoyer 1 adresse à OSM'));
+        await screen.findByText('changeset/4500');
+        expect(request).toHaveBeenLastCalledWith('osm.addAddresses', {
+            municipalityCode: MUNICIPALITY_CODE,
+            nodes: [node(2)],
+        });
+    });
+
+    test('sends nothing until the addresses of the moved map are loaded', async () => {
+        mockRequests(null);
+        const addresses = missingAddresses(1);
+        const changeView = await openList(addresses);
+        const isDisabled = () =>
+            screen.getByText<HTMLButtonElement>('Envoyer 1 adresse à OSM').disabled;
+        expect(isDisabled()).toBe(false);
+        changeView(addresses, true);
+        expect(isDisabled()).toBe(true);
     });
 
     test('tells which addresses are left out before sending', async () => {

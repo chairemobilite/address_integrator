@@ -1,7 +1,7 @@
 import React from 'react';
 import { Layer, Source, useMap } from 'react-map-gl/maplibre';
 import WaSpinner from '@awesome.me/webawesome/dist/react/spinner/index.js';
-import type { Feature, FeatureCollection } from 'geojson';
+import type { BBox, Feature, FeatureCollection } from 'geojson';
 import type { ExpressionSpecification } from 'maplibre-gl';
 
 import { request } from '../socket.js';
@@ -83,17 +83,21 @@ const byCombined = (
  * nothing is loaded below `MIN_MATCHED_ADDRESSES_ZOOM`, with a spinner while loading. Must be a child of the react-map-gl `Map`.
  * @param props.showUnmatched Whether the addresses not combined yet (and not ignored) are shown
  * @param props.version Changed after a decision on an address, to load the addresses again
- * @param props.onLoaded Called with all the addresses in view after each load, none below the minimum zoom
+ * @param props.onMoveStart Called when the map starts moving: the addresses loaded before are no longer those in view
+ * @param props.onLoaded Called with all the addresses in view after each load, with the bounds of the view as `bbox`,
+ * none below the minimum zoom
  * @param props.onError Called with the message of a failed request
  */
 const MatchedAddresses = ({
     showUnmatched,
     version,
+    onMoveStart,
     onLoaded,
     onError,
 }: {
     showUnmatched: boolean;
     version: number;
+    onMoveStart: () => void;
     onLoaded: (addresses: FeatureCollection | undefined) => void;
     onError: (message: string) => void;
 }): React.JSX.Element => {
@@ -122,11 +126,14 @@ const MatchedAddresses = ({
                 return;
             }
             setLoading(true);
-            const bounds = map.getBounds();
-            const view = {
-                bounds: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
-                zoom,
-            };
+            const mapBounds = map.getBounds();
+            const bounds: BBox = [
+                mapBounds.getWest(),
+                mapBounds.getSouth(),
+                mapBounds.getEast(),
+                mapBounds.getNorth(),
+            ];
+            const view = { bounds, zoom };
             setShowValidated(zoom >= MIN_VALIDATED_ZOOM);
             if (zoom >= MIN_VALIDATED_ZOOM) {
                 request<FeatureCollection>('addresses.osmPoints', view)
@@ -140,17 +147,25 @@ const MatchedAddresses = ({
                 setOsmInterpolations(undefined);
             }
             request<FeatureCollection>('addresses.matched', view)
-                .then((found) => requestId === lastRequest && setAddresses(found))
+                .then(
+                    (found) => requestId === lastRequest && setAddresses({ ...found, bbox: bounds })
+                )
                 .catch((e: Error) => onError(e.message))
                 .finally(() => requestId === lastRequest && setLoading(false));
         };
+        const startMove = () => {
+            lastRequest++;
+            onMoveStart();
+        };
         load();
+        map.on('movestart', startMove);
         map.on('moveend', load);
         return () => {
             lastRequest++;
+            map.off('movestart', startMove);
             map.off('moveend', load);
         };
-    }, [map, version, onError]);
+    }, [map, version, onMoveStart, onError]);
 
     React.useEffect(() => onLoaded(addresses), [addresses, onLoaded]);
     const matched = React.useMemo(() => {
