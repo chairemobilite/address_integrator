@@ -82,6 +82,23 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses/pr.rs` if longer unit ranges exist
 - [ ] Accept an address without street: several houses on islands have the name of the island instead of a street (e.g. L'Île-d'Anticosti, 98020). Handle them apart from the combined streets, with a combined place (`addr:place` in OSM) instead of a combined street, so that the address is compared with OSM and exported without a complete street
 
+## Addresses without unit of the buildings with units
+
+The RQA almost always has an address without unit at a civic number with units: at 140 702 of the 141 191 civic
+numbers with at least 2 units, 31 852 of them with at least 10 (2026-12-25). In a residential tower, it usually
+exists on paper only: the mail carrier puts each envelope in the mailbox of a unit, so the letters of the OD
+survey sent to the address without unit are refused or lost.
+
+- [ ] Check systematically these addresses with the Canada Post API (AddressComplete, `utils/canada_post`), the
+      largest buildings first: is the address without unit a delivery address, or only the building of its units?
+      `Find` returns the next step of each result (`Next`): `Retrieve` for an address, `Find` for a list to search
+      with its `LastId`. `AddressItem` has it, but the client only reads the text of the first result, and the
+      cache does not keep it. The documentation does not say that a building is a `Find`: try it first on known
+      addresses (1000, 1100, 1200 and 1300 Rue les Érables in Laval, and a house with a second dwelling, whose
+      address without unit is a real one). Too many `Find` without `Retrieve` are refused (error 14)
+- [ ] Keep the result and its date with the address without unit in `combined_addresses`, and leave out of the
+      survey mailings the ones which are not a delivery address; the ones not checked yet are listed apart
+
 ## Buildings with several doors in OSM
 
 A large building, e.g. a seniors' residence, often has several doors with the same address in OSM (`entrance=home`
