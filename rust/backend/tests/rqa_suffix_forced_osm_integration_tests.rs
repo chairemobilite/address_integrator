@@ -79,7 +79,8 @@ async fn refresh_street_names(pool: &Pool<Postgres>) {
     .unwrap();
 }
 
-/// OSM status of 7A, its status without the OSM address accepted as it is, and whether its point can be moved
+/// OSM status of 7A, its status without the OSM address accepted as it is, and whether its point can be moved and is
+/// to place on its door
 async fn osm_status_of_7a() -> Value {
     let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
         .await
@@ -95,6 +96,7 @@ async fn osm_status_of_7a() -> Value {
                 "osm": properties["osm"],
                 "osm_force": properties["osm_force"],
                 "deplacable": properties["deplacable"],
+                "a_placer": properties["a_placer"],
             })
         })
         .collect();
@@ -149,6 +151,11 @@ async fn test_rqa_suffix_forced_osm_address() {
             OSM_POINT.0,
             OSM_POINT.1
         ),
+        // Inserting a point sets it, see the trigger of the table: this one is not on its door
+        format!(
+            "UPDATE {} SET geog_changed_entrance_aligned = NULL WHERE id_provinc = '{ID_PROVINC}'",
+            get_full_property_registry_table()
+        ),
     ] {
         sqlx::query(&sql).execute(&pool).await.unwrap();
     }
@@ -170,7 +177,8 @@ async fn test_rqa_suffix_forced_osm_address() {
         .unwrap();
     }
 
-    let to_correct = json!({ "osm": "a_corriger", "osm_force": null, "deplacable": true });
+    let to_correct =
+        json!({ "osm": "a_corriger", "osm_force": null, "deplacable": true, "a_placer": true });
     assert_eq!(osm_status_of_7a().await, to_correct, "before the decision");
 
     decide_address(&rqa_7a(), AddressAction::ForceOsm, None, Some(OSM_ID), None)
@@ -179,7 +187,7 @@ async fn test_rqa_suffix_forced_osm_address() {
     assert_eq!(
         osm_status_of_7a().await,
         // Accepted too far from its point, but still without its city
-        json!({ "osm": "a_completer", "osm_force": "a_corriger", "deplacable": true }),
+        json!({ "osm": "a_completer", "osm_force": "a_corriger", "deplacable": true, "a_placer": true }),
         "OSM address accepted as it is"
     );
 
@@ -190,7 +198,7 @@ async fn test_rqa_suffix_forced_osm_address() {
     assert_eq!(
         osm_status_of_7a().await,
         // No longer too far: the test OSM address only lacks its city
-        json!({ "osm": "a_completer", "osm_force": null, "deplacable": true }),
+        json!({ "osm": "a_completer", "osm_force": null, "deplacable": true, "a_placer": false }),
         "moved by hand on its OSM point"
     );
 

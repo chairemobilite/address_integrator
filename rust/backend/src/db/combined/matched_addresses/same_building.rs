@@ -148,7 +148,8 @@ fn are_doors_to_check(units: &[PrAddress]) -> bool {
 }
 
 /// Address of units, on the first one having a decision, else on the first one by `id_provinc`: the decisions are
-/// saved on this unit. The apartment numbers of the units are its units (`letter_units`).
+/// saved on this unit. Its point is the one of a unit on its door, if any, else the one of this unit. The apartment
+/// numbers of the units are its units (`letter_units`).
 fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<PrAddress> {
     let is_decided = |unit: &PrAddress| {
         decisions.contains_key(&(
@@ -164,6 +165,7 @@ fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<P
         .map(|unit| OtherUnit {
             id_provinc: unit.id_provinc.clone(),
             point: (unit.lon, unit.lat),
+            on_door: is_on_door(unit),
         })
         .collect();
     // A unit has one address row per dwelling
@@ -184,6 +186,9 @@ fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<P
     address.entrance_aligned = units.iter().any(|unit| unit.entrance_aligned);
     address.in_bounds = units.iter().any(|unit| unit.in_bounds);
     address.moved = units.iter().any(|unit| unit.moved);
+    if let Some(on_door) = units.iter().find(|unit| is_on_door(unit)) {
+        (address.lon, address.lat) = (on_door.lon, on_door.lat);
+    }
     Some(address)
 }
 
@@ -223,20 +228,21 @@ pub(in crate::db::combined) fn merge_building_units(
     merged_addresses
 }
 
-/// Point of the units of an address closest to one of `points` ((longitude, latitude) of its OSM addresses), the point
-/// of its unit without any
+/// Point of the units of an address closest to one of `points` ((longitude, latitude) of its OSM addresses): the
+/// point of its unit without any. With whether this point is on a door (see `is_on_door`).
 pub(super) fn closest_unit_point(
     address: &PrAddress,
     points: impl Iterator<Item = (f64, f64)>,
-) -> (f64, f64) {
-    let own_point = (address.lon, address.lat);
-    let unit_points: Vec<(f64, f64)> = std::iter::once(own_point)
-        .chain(address.other_units.iter().map(|unit| unit.point))
+) -> ((f64, f64), bool) {
+    let own_point = ((address.lon, address.lat), is_on_door(address));
+    let other_points = address.other_units.iter();
+    let unit_points: Vec<((f64, f64), bool)> = std::iter::once(own_point)
+        .chain(other_points.map(|unit| (unit.point, unit.on_door)))
         .collect();
     points
         .flat_map(|(lon, lat)| {
             unit_points.iter().map(move |&unit_point| {
-                let (unit_lon, unit_lat) = unit_point;
+                let ((unit_lon, unit_lat), _) = unit_point;
                 (unit_point, distance_meters(unit_lat, unit_lon, lat, lon))
             })
         })
@@ -546,11 +552,60 @@ mod tests {
     }
 
     #[test]
+    fn test_merged_point() {
+        // (description, whether the units a and b, 4 m apart, are on their door, unit with a decision, expected unit
+        // of the address, its distance to the point of a, whether its point is on a door)
+        let cases = [
+            ("both on their door", [true, true], None, ("a", 0.0, true)),
+            ("b on its door", [false, true], None, ("a", 4.0, true)),
+            ("none on its door", [false, false], None, ("a", 0.0, false)),
+            (
+                "decision on b, a on its door",
+                [true, false],
+                Some("b"),
+                ("b", 0.0, true),
+            ),
+        ];
+        for (description, on_doors, decided, (id, north, on_door)) in cases {
+            let mut units = vec![unit("a", None, 0.0), unit("b", None, 4.0)];
+            for (unit, on_door) in units.iter_mut().zip(on_doors) {
+                unit.entrance_aligned = on_door;
+            }
+            let decisions: PrAddressDecisions = units
+                .iter()
+                .filter(|unit| Some(unit.id_provinc.as_str()) == decided)
+                .map(|unit| {
+                    let key = (
+                        unit.id_provinc.clone(),
+                        unit.civic,
+                        unit.street_name.clone(),
+                    );
+                    (key, no_action())
+                })
+                .collect();
+            let merged = merge_building_units(units, &decisions);
+            assert_eq!(merged.len(), 1, "{description}");
+            let address = &merged[0];
+            assert_eq!(
+                (
+                    address.id_provinc.as_str(),
+                    address.lat,
+                    is_on_door(address)
+                ),
+                (id, 45.0 + north * METER, on_door),
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
     fn test_closest_unit_point() {
-        let units = vec![unit("a", None, 0.0), unit("b", None, 4.0)];
+        // The unit a is on its door, not the unit b
+        let mut units = vec![unit("a", None, 0.0), unit("b", None, 4.0)];
+        units[0].entrance_aligned = true;
         let address = merge_building_units(units, &PrAddressDecisions::new()).remove(0);
         let point = |north: f64| (-73.0, 45.0 + north * METER);
-        // (description, OSM points, expected point)
+        // (description, OSM points, expected point, which is on its door when it is the one of a)
         let cases = [
             ("no OSM address: on its own unit", vec![], point(0.0)),
             ("closest to its own unit", vec![point(-3.0)], point(0.0)),
@@ -564,7 +619,7 @@ mod tests {
         for (description, osm_points, expected) in cases {
             assert_eq!(
                 closest_unit_point(&address, osm_points.into_iter()),
-                expected,
+                (expected, expected == point(0.0)),
                 "{description}"
             );
         }

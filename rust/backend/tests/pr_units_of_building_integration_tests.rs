@@ -241,6 +241,7 @@ fn addresses(geojson: &Value) -> Vec<Value> {
                 "unites_manquantes_rqa": properties["unites_manquantes_rqa"],
                 "a_corriger": properties["osm"] == "a_corriger",
                 "deplacable": properties["deplacable"],
+                "a_placer": properties["a_placer"],
                 "latitude": feature["geometry"]["coordinates"][1],
             })
         })
@@ -274,7 +275,8 @@ async fn test_units_of_a_building_are_a_single_address() {
         .unwrap();
     insert_street_and_rqa(&pool).await;
 
-    // The address of the three units at a latitude: on its OSM address, its point cannot be moved
+    // The address of the three units, not moved on their door, at a latitude: its point is to place unless it is on
+    // its OSM address, its point cannot be moved then
     let building = |a_corriger: bool, deplacable: bool, latitude: f64| {
         vec![json!({
             "id_provinc": UNIT_101,
@@ -285,6 +287,7 @@ async fn test_units_of_a_building_are_a_single_address() {
             "unites_manquantes_rqa": "103",
             "a_corriger": a_corriger,
             "deplacable": deplacable,
+            "a_placer": deplacable,
             "latitude": latitude,
         })]
     };
@@ -323,6 +326,7 @@ async fn test_units_of_a_building_are_a_single_address() {
                     "unites_manquantes_rqa": null,
                     "a_corriger": false,
                     "deplacable": false,
+                    "a_placer": false,
                     "latitude": LATITUDE,
                 }),
                 json!({
@@ -334,6 +338,7 @@ async fn test_units_of_a_building_are_a_single_address() {
                     "unites_manquantes_rqa": "103",
                     "a_corriger": false,
                     "deplacable": true,
+                    "a_placer": true,
                     "latitude": FAR_LATITUDE,
                 }),
             ],

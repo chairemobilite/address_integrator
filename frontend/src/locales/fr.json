@@ -469,11 +469,11 @@
     },
     "osmMissingAddresses": {
         "list": "Ajouter les adresses manquantes de la vue dans OSM…",
-        "listTitle": "Adresses de la vue absentes d'OSM, sans entrée OSM proche, ajoutées comme nœuds dans un seul changeset",
+        "listTitle": "Adresses de la vue absentes d'OSM, placées à la main sur leur porte et sans entrée OSM proche, ajoutées comme nœuds dans un seul changeset",
         "none": "Aucune adresse à ajouter dans la vue.",
         "toAdd_one": "{{count}} adresse sera ajoutée dans OSM.",
         "toAdd_other": "{{count}} adresses seront ajoutées dans OSM.",
-        "leftOut": "Laissées de côté: à mettre à la main sur une entrée du bâtiment: {{onEntrance}}, sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, portes distinctes du même numéro: {{distinctDoors}}, liste de numéros de plus de 255 caractères: {{listTooLong}}",
+        "leftOut": "Laissées de côté: point à placer sur sa porte: {{toPlace}}, à mettre à la main sur une entrée du bâtiment: {{onEntrance}}, sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, portes distinctes du même numéro: {{distinctDoors}}, liste de numéros de plus de 255 caractères: {{listTooLong}}",
         "saved_one": "{{count}} adresse ajoutée dans OSM:",
         "saved_other": "{{count}} adresses ajoutées dans OSM:",
         "alreadyInOsm": "Déjà dans OSM, non ajoutées: {{list}}",

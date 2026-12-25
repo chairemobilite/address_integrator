@@ -46,9 +46,9 @@ const describeNode = ({ properties }: Feature<Point>): string => {
 
 /**
  * Button adding in OSM, as nodes in one changeset, the addresses of the map view missing from it (see
- * `osmNodesToAdd`): they are first listed, all checked, or only counted from `MIN_UNLISTED_ADDRESSES`, the list
- * following the map until it is sent. The api-server leaves out those added in OSM since its last download, listed
- * after.
+ * `osmNodesToAdd`) whose point was placed by hand on their door: they are first listed, all checked, or only counted
+ * from `MIN_UNLISTED_ADDRESSES`, the list following the map until it is sent. The api-server leaves out those added
+ * in OSM since its last download, listed after.
  * @param props.municipalityCode Code of the municipality
  * @param props.addresses Addresses of the municipality in the map view
  * @param props.isViewLoading Whether the map moved since the addresses were loaded
@@ -65,7 +65,10 @@ const OsmMissingAddresses = ({
     const { t } = useTranslation();
     // OSM page where the user authorizes the edits, null once authorized, undefined while the list is closed
     const [authorizationUrl, setAuthorizationUrl] = React.useState<string | null>();
-    const { nodes, skipped } = React.useMemo(() => osmNodesToAdd(addresses), [addresses]);
+    const { nodes, skipped } = React.useMemo(
+        () => osmNodesToAdd(addresses, { placedOnly: true }),
+        [addresses]
+    );
     // The address and tags of a node are its id: they are those of a single node (see `osmNodesToAdd`)
     const { checkedIds, onCheck, checkAll } = useCheckedIds(nodes.features.map(describeNode));
     const [isWorking, setIsWorking] = React.useState(false);
@@ -170,6 +173,7 @@ const OsmMissingAddresses = ({
             {leftOut > 0 && (
                 <p>
                     {t('osmMissingAddresses.leftOut', {
+                        toPlace: skipped.a_placer,
                         onEntrance,
                         noPostcode: skipped.sans_code_postal,
                         severalPostcodes: skipped.plusieurs_codes_postaux,

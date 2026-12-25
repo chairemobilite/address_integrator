@@ -39,6 +39,7 @@ const NONE_SKIPPED = {
     ville_a_choisir: 0,
     plusieurs_points: 0,
     portes_distinctes: 0,
+    a_placer: 0,
     liste_trop_longue: 0,
 };
 
@@ -114,6 +115,32 @@ describe('osmNodesToAdd', () => {
         expect(skipped).toEqual(
             skippedReason ? { ...NONE_SKIPPED, [skippedReason]: 1 } : NONE_SKIPPED
         );
+    });
+
+    test.each([
+        { description: 'left out', a_placer: true, placedOnly: true, added: 0, leftOut: 1 },
+        { description: 'copied for iD', a_placer: true, placedOnly: false, added: 1, leftOut: 0 },
+        { description: 'placed', a_placer: false, placedOnly: true, added: 1, leftOut: 0 },
+    ])('point not placed on its door: $description', ({ a_placer, placedOnly, added, leftOut }) => {
+        const { nodes, skipped } = osmNodesToAdd(
+            { type: 'FeatureCollection', features: [address({ a_placer })] },
+            { placedOnly }
+        );
+        expect(nodes.features).toHaveLength(added);
+        expect(skipped).toEqual({ ...NONE_SKIPPED, a_placer: leftOut });
+    });
+
+    test('an address on several points stays left out when one of them is not placed on its door', () => {
+        const features = [
+            address({ a_placer: false }),
+            address({ a_placer: true }, [-61.501, 47.6]),
+        ];
+        const { nodes, skipped } = osmNodesToAdd(
+            { type: 'FeatureCollection', features },
+            { placedOnly: true }
+        );
+        expect(nodes.features).toEqual([]);
+        expect(skipped).toEqual({ ...NONE_SKIPPED, plusieurs_points: 1 });
     });
 
     test('units: no addr:flats without withUnits', () => {

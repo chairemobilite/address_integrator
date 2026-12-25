@@ -74,7 +74,8 @@ const byCombined = (
 
 /**
  * Simple addresses of the property registry found on the same street in the RQA (light green), and also in
- * the DGEQ (light blue), light pink for the units without dwellings, on the property registry points (see
+ * the DGEQ (light blue), light pink for the units without dwellings, yellow for all of them until their point is placed
+ * by hand on its door (`a_placer`), on the property registry points (see
  * `get_matched_addresses_geojson`), outlined by their OSM status (see `OSM_STATUS_COLORS`), and the property
  * registry addresses not combined yet in dark red when
  * `showUnmatched`, over the OSM addresses, smaller, in orange, and the OSM address interpolation lines, dashed, in
@@ -206,6 +207,8 @@ const MatchedAddresses = ({
                 id={MATCHED_ADDRESSES_ID}
                 color={[
                     'case',
+                    ['==', ['get', 'a_placer'], true],
+                    MATCHED_ADDRESS_COLORS.toPlace,
                     ['!', ['get', 'logements']],
                     MATCHED_ADDRESS_COLORS.withoutFlats,
                     ['get', 'dgeq'],

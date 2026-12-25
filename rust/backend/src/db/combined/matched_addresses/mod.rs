@@ -578,7 +578,9 @@ fn match_address(
 /// (1B), in OSM with its suffix in the housenumber, whatever the other RQA addresses at its civic number.
 /// The point of an address can be moved by hand (`deplacable`): the one of a property registry unit, and of the units
 /// of its building with the same address (`id_provinc_meme_batiment`), is then corrected in the reference property
-/// registry, or on its moved point (`deplacee`) on a copy of it (see `move_pr_address`).
+/// registry, or on its moved point (`deplacee`) on a copy of it (see `move_pr_address`). A combined address shown on
+/// the point of its property registry unit or on its RQA point has `a_placer` until this point is moved by hand on its
+/// door (see `PrAddress::to_place`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -776,7 +778,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .filter_map(|key| osm.by_key.get(&(key.clone(), address.civic)))
                 .flatten()
                 .map(|osm| (osm.lon, osm.lat));
-            (address.lon, address.lat) = closest_unit_point(address, osm_points);
+            let (point, on_door) = closest_unit_point(address, osm_points);
+            (address.lon, address.lat) = point;
+            address.to_place = !on_door;
         }
         let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
         let municipality_name = get_municipality_by_code(code)
@@ -1537,6 +1541,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             set_other_units(&mut feature, address);
+            feature["properties"]["a_placer"] =
+                json!(address.to_place && !(is_on_osm_point(address) && on_osm_point.is_some()));
             feature["properties"]["portes_distinctes"] = json!(!other_doors.is_empty());
             // The doors of a civic number are told apart by their unit
             if let ([unit], false) = (address.letter_units.as_slice(), other_doors.is_empty()) {
@@ -1641,9 +1647,15 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 }
                 let in_osm = osm_status.address;
                 // An address on its own RQA point or moved by hand is on the map at its OSM point, when on it
-                let suffix_point = match osm_status.on_point() {
-                    Some((osm, _)) if own_point.is_some() || moved.is_some() => [osm.lon, osm.lat],
-                    _ => [point.0, point.1],
+                let (suffix_point, to_place) = match osm_status.on_point() {
+                    Some((osm, _)) if own_point.is_some() || moved.is_some() => {
+                        ([osm.lon, osm.lat], false)
+                    }
+                    _ => {
+                        // Not moved by hand: on its own RQA point, or on the point of the unit
+                        let to_place = moved.is_none() && (own_point.is_some() || address.to_place);
+                        ([point.0, point.1], to_place)
+                    }
                 };
                 let mut feature = json!({
                     "type": "Feature",
@@ -1665,6 +1677,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "raison_osm_force": forced_osm_reason,
                         // Moved by hand, it has its own point, apart from the one of the unit
                         "deplacable": true,
+                        "a_placer": to_place,
                         "deplacee": moved.is_some(),
                         "osm_lon": in_osm.map(|(osm, _)| osm.lon),
                         "osm_lat": in_osm.map(|(osm, _)| osm.lat),

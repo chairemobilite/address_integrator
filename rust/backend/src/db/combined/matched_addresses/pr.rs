@@ -101,6 +101,8 @@ pub(in crate::db::combined) struct PrAddress {
     pub(super) rqa_id: Option<String>,
     /// Whether the point is the one moved by hand on the door of the RQA address (see `move_rqa_address`)
     pub(super) moved: bool,
+    /// Whether the point, the one of a unit of the address, is not on its door yet (see `closest_unit_point`)
+    pub(super) to_place: bool,
 }
 
 /// Unit of a building merged with another one with the same address
@@ -109,6 +111,8 @@ pub(in crate::db::combined) struct OtherUnit {
     pub(super) id_provinc: String,
     /// Longitude and latitude
     pub(super) point: (f64, f64),
+    /// Whether its point is on its door (see `is_on_door`)
+    pub(super) on_door: bool,
 }
 
 impl PrAddress {
@@ -147,6 +151,7 @@ impl PrAddress {
             other_unit_civics: vec![],
             rqa_id: Some(id.to_string()),
             moved: moved.is_some(),
+            to_place: false,
         }
     }
 
@@ -226,6 +231,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         other_unit_civics: vec![],
         rqa_id: None,
         moved: false,
+        to_place: false,
     }
 }
 
@@ -618,6 +624,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                     other_unit_civics: other_unit_civics.clone(),
                     rqa_id: None,
                     moved: false,
+                    to_place: false,
                 });
             }
         }
@@ -863,6 +870,7 @@ mod tests {
                 other_unit_civics: vec![],
                 rqa_id: None,
                 moved: false,
+                to_place: false,
             };
             assert_eq!(address_label(&address), expected, "{name}");
         }
@@ -930,6 +938,7 @@ mod tests {
                 other_unit_civics,
                 rqa_id: None,
                 moved: false,
+                to_place: false,
             };
             let expanded = expand_ranges(vec![address]);
             let civics: Vec<i32> = expanded.iter().map(|address| address.civic).collect();
