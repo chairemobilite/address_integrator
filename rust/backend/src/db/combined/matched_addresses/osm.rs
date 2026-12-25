@@ -305,6 +305,44 @@ pub(super) fn osm_match(
     )))
 }
 
+/// OSM addresses of an address with apartment numbers, among those with its street key and civic number, when other
+/// addresses with apartment numbers have this civic number (see `merge_building_units`): those with one of its units,
+/// and those without a unit of the other ones which are closer to it. An OSM address is the one of a single door,
+/// even within `MAX_OSM_DISTANCE_M` of several.
+///
+/// * `found` - OSM addresses with the same street key and civic number
+/// * `others` - Other property registry addresses with apartment numbers at this civic number
+pub(super) fn own_osm_addresses(
+    found: &[OsmAddress],
+    address: &PrAddress,
+    others: &[&PrAddress],
+) -> Vec<OsmAddress> {
+    found
+        .iter()
+        .filter(|osm| {
+            let has_its_unit = |address: &PrAddress| {
+                osm.unit
+                    .as_ref()
+                    .is_some_and(|unit| address.letter_units.contains(unit))
+            };
+            let (_, distance) = with_distance(osm, (address.lon, address.lat));
+            // Among addresses at the same distance (units on the same point), the first one by `id_provinc`
+            let is_closer = |other: &PrAddress| {
+                with_distance(osm, (other.lon, other.lat))
+                    .1
+                    .total_cmp(&distance)
+                    .then_with(|| other.id_provinc.cmp(&address.id_provinc))
+                    .is_lt()
+            };
+            has_its_unit(address)
+                || !others
+                    .iter()
+                    .any(|other| has_its_unit(other) || is_closer(other))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Units of a combined address missing in OSM: those none of the OSM addresses with its civic number on its street
 /// has in its `addr:flats`, on one node per unit or in a list on a node (`1;2`, read as one address per unit, see
 /// `address_records`)
@@ -699,6 +737,77 @@ mod tests {
                 civic_and_suffix(housenumber),
                 expected.map(|(civic, suffix)| (civic, suffix.map(String::from))),
                 "{housenumber:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_own_osm_addresses() {
+        use super::super::pr::range_address;
+        // One metre north, in degrees of latitude, with the Earth radius of `distance_meters`
+        const METER: f64 = 1.0 / 111_195.0;
+        let door = |id_provinc: &str, unit: &str, north: f64| {
+            let mut address = range_address(7, 7);
+            address.id_provinc = id_provinc.to_string();
+            address.letter_units = vec![unit.to_string()];
+            (address.lon, address.lat) = (-73.0, 45.0 + north * METER);
+            address
+        };
+        let osm = |osm_id: &str, unit: Option<&str>, north: f64| OsmAddress {
+            osm_id: osm_id.to_string(),
+            element_type: "node".to_string(),
+            entrance: true,
+            unit: unit.map(str::to_string),
+            street: String::new(),
+            postcode: None,
+            city: None,
+            suburb: None,
+            borough: None,
+            lon: -73.0,
+            lat: 45.0 + north * METER,
+            version: String::new(),
+            street_in_other_case: None,
+        };
+        // (description, OSM addresses, points of the doors of the units 1 and 2, ids of the OSM addresses of each)
+        let cases = [
+            (
+                "each one on its door, 4 m apart",
+                vec![osm("a", None, 0.0), osm("b", None, 4.0)],
+                [0.0, 4.0],
+                [vec!["a"], vec!["b"]],
+            ),
+            (
+                "a single one, on its closest door only",
+                vec![osm("a", None, 3.0)],
+                [0.0, 4.0],
+                [vec![], vec!["a"]],
+            ),
+            (
+                "with the unit of the farther door",
+                vec![osm("a", Some("1"), 4.0)],
+                [0.0, 4.0],
+                [vec!["a"], vec![]],
+            ),
+            (
+                "doors on the same point: on the first one",
+                vec![osm("a", None, 0.0)],
+                [0.0, 0.0],
+                [vec!["a"], vec![]],
+            ),
+            ("without OSM address", vec![], [0.0, 4.0], [vec![], vec![]]),
+        ];
+        for (description, found, [north_1, north_2], expected) in cases {
+            let doors = [door("1", "1", north_1), door("2", "2", north_2)];
+            let ids = |address: &PrAddress, other: &PrAddress| -> Vec<String> {
+                own_osm_addresses(&found, address, &[other])
+                    .into_iter()
+                    .map(|osm| osm.osm_id)
+                    .collect()
+            };
+            assert_eq!(
+                [ids(&doors[0], &doors[1]), ids(&doors[1], &doors[0])],
+                expected.map(|ids| ids.into_iter().map(String::from).collect::<Vec<_>>()),
+                "{description}"
             );
         }
     }

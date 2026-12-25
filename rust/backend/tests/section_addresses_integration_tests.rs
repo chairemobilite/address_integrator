@@ -204,6 +204,7 @@ async fn test_matched_address_attributes_of_sections() {
     for (description, name, discriminator, rqa_id) in cases {
         let sources = get_matched_address_attributes(&MatchedAddress {
             id_provinc: None,
+            id_provinc_meme_adresse: None,
             code: MUNICIPALITY_CODE,
             numero: CIVIC,
             odonyme: name.clone(),

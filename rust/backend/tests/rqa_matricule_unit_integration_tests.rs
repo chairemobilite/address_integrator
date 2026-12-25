@@ -119,6 +119,7 @@ async fn test_rqa_matricule_unit_rows() {
     for (description, id_provinc, expected_point) in cases {
         let sources = get_matched_address_attributes(&MatchedAddress {
             id_provinc,
+            id_provinc_meme_adresse: None,
             code: MUNICIPALITY_CODE,
             numero: CIVIC,
             odonyme: STREET.to_string(),

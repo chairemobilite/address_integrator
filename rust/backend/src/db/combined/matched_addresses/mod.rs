@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use shared::types::address_validation::pr_matricule;
 use shared::types::address_validation::{distance_m, distance_meters};
 use sqlx::Row;
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use crate::db::combined::address_decisions::{get_pr_address_decisions, AddressAction};
@@ -42,6 +43,7 @@ mod osm;
 mod osm_status;
 mod pr;
 mod rqa;
+mod same_building;
 mod sequence;
 mod to_validate;
 
@@ -50,9 +52,9 @@ pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 use osm::{
     accepted_cities, address_postal_names, closest_street_names, in_buildings_with_entrance,
-    is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match, spaced_key,
-    unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex, CHECK_UNITS,
-    MAX_UNMOVED_OSM_DISTANCE_M,
+    is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match, own_osm_addresses,
+    spaced_key, unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex,
+    CHECK_UNITS, MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
 pub(in crate::db::combined) use osm_status::OsmStatus;
@@ -66,6 +68,8 @@ use rqa::{
 };
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{with_matricule_keys, PrUnit, RqaPoints, UnitLinks};
+use same_building::closest_unit_point;
+pub(super) use same_building::merge_building_units;
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
 pub use to_validate::get_addresses_to_validate;
 
@@ -196,7 +200,7 @@ fn units_with_only_suffix_addresses(addresses: &[PrAddress]) -> HashSet<(&str, i
 enum Unmatched {
     /// On a street in sections, without a link to a section
     Doubtful,
-    /// With a civic suffix, a unit or a civic number range in the property registry, or a civic suffix in the RQA
+    /// With a civic suffix or a civic number range in the property registry, or a civic suffix in the RQA
     NotSimple,
     /// Civic number not found on the street in the RQA
     NotInRqa,
@@ -350,9 +354,13 @@ const ACCEPT_WITHOUT_PR: &str = "accept_without_pr";
 /// property registry unit (see `point_of`): a RQA address accepted without property registry address, whose RQA
 /// point is not on its door, or a civic number of an expanded range (see `expand_ranges`) or a property registry
 /// address with a civic suffix (see `PrAddress::is_pr_suffix_address`), the property registry having a single point
-/// for the civic numbers of the range or the civic suffixes of the unit, each one on its own door in OSM
+/// for the civic numbers of the range or the civic suffixes of the unit, each one on its own door in OSM; or the
+/// address of several units of a building (see `merge_building_units`), which can be on several points
 fn is_on_osm_point(address: &PrAddress) -> bool {
-    address.rqa_id.is_some() || address.expanded_range().is_some() || address.is_pr_suffix_address()
+    address.rqa_id.is_some()
+        || address.expanded_range().is_some()
+        || address.is_pr_suffix_address()
+        || !address.other_units.is_empty()
 }
 
 /// Point of a combined address on the map: the point of its property registry unit, or the point of the OSM
@@ -366,6 +374,16 @@ fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] 
         Some((osm, _)) if is_on_osm_point(address) => [osm.lon, osm.lat],
         _ => [address.lon, address.lat],
     }
+}
+
+/// Set the other units of the building of an address, merged with it (see `merge_building_units`), on its feature:
+/// they are the units with the same address (`id_provinc_meme_adresse`)
+fn set_other_units(feature: &mut Value, address: &PrAddress) {
+    if address.other_units.is_empty() {
+        return;
+    }
+    let ids: Vec<&str> = address.unit_ids().skip(1).collect();
+    feature["properties"]["id_provinc_meme_adresse"] = json!(ids);
 }
 
 /// Whether the RQA point of a civic number on a street is farther than `NEIGHBOUR_DISTANCE_M` from a point (see
@@ -538,6 +556,10 @@ fn match_address(
 /// `Unmatched::RqaOfOtherUnit`), is not combined, unless kept by hand (see `AddressAction::Keep`). In the building of
 /// one of these units, or with the address in OSM on its point, it has no feature of its own: its unit is in
 /// `id_provinc_meme_adresse` of the combined address of the other unit (see `UnitLinks::same_address_unit`).
+/// The units of a building with the same civic number (e.g. its condominiums) have a single address (see
+/// `merge_building_units`), on its OSM address or on the closest unit to it, with the other units in
+/// `id_provinc_meme_adresse`: `unites` are the RQA units, the apartment numbers of the property registry missing in
+/// the RQA being in `unites_manquantes_rqa`.
 /// An address whose civic number is out of the sequence of its street (see `sequence`) is not combined, with the
 /// RQA street name of the suggested street (`rue_suggeree`), unless accepted by hand (see
 /// `AddressAction::AcceptOutOfSequence`).
@@ -623,6 +645,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             .filter(|d| d.action == Some(AddressAction::AcceptRqaStreet))
             .filter_map(|d| d.accepted_rqa_id.as_ref())
             .collect();
+        addresses = merge_building_units(addresses, &decisions);
         addresses.extend(
             accepted
                 .iter()
@@ -671,7 +694,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             without_unit: rqa_plain,
             suffixes: rqa_suffixes,
         } = rqa_addresses(code, &civics, &pr_suffix_addresses(&addresses)).await?;
-        let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
         let rqa_index = simple_index(&rqa);
         // (Street key, civic number) of the RQA addresses without civic suffix nor unit
         let rqa_without_unit: HashSet<(String, i32)> = rqa
@@ -700,8 +722,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let point = (address.lon, address.lat);
             sort_keys_by_rqa_distance(&mut keyed.keys, address.civic, point, &rqa_points);
             sort_keys_by_rqa_distance(name_keys, address.civic, point, &rqa_points);
-            let matricule = pr_matricule(&address.id_provinc).to_string();
-            let matricule_keys = keys_by_unit.get(&(matricule, address.civic));
+            let matricule_keys = address
+                .unit_ids()
+                .find_map(|id| keys_by_unit.get(&(pr_matricule(id).to_string(), address.civic)));
             keyed.keys =
                 with_matricule_keys(&keyed.keys, address.civic, &rqa_index, matricule_keys);
         }
@@ -741,6 +764,17 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             .chain(rqa_view.iter().map(|rqa| rqa.civic))
             .collect();
         let osm = osm_addresses(code, &osm_civics).await?;
+        // The units of a building can be on several points: their address is on the closest one to its OSM address
+        for (address, keyed) in addresses.iter_mut().zip(&pr) {
+            let osm_points = keyed
+                .keys
+                .iter()
+                .filter_map(|key| osm.by_key.get(&(key.clone(), address.civic)))
+                .flatten()
+                .map(|osm| (osm.lon, osm.lat));
+            (address.lon, address.lat) = closest_unit_point(address, osm_points);
+        }
+        let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
         let municipality_name = get_municipality_by_code(code)
             .await?
             .map(|m| m.name)
@@ -825,7 +859,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 let base = base_keys.get(key).unwrap_or(key);
                 dgeq.contains_key(&(base.clone(), address.civic))
             });
-            json!({
+            let mut feature = json!({
                 "type": "Feature",
                 "properties": {
                     "combinee": false,
@@ -859,6 +893,10 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "unites_pr": match address.letter_units.as_slice() {
                         [] => None,
                         [unit] => Some(unit.clone()),
+                        // Apartment numbers are not consecutive
+                        units if address.apartment.is_some() => {
+                            Some(missing_units_text(units.len(), units))
+                        }
                         [first, .., last] => Some(format!("{first} à {last}")),
                     },
                     "unites_manquantes_rqa": missing_units
@@ -871,7 +909,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "deplacee": address.moved,
                 },
                 "geometry": { "type": "Point", "coordinates": [address.lon, address.lat] },
-            })
+            });
+            set_other_units(&mut feature, address);
+            feature
         };
         // Civic numbers of the expanded property registry ranges not combined, by unit, street and start
         // Expanded ranges (by unit, street and start) with the OSM address of one of their civic numbers within
@@ -929,6 +969,28 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 }
             }
         }
+        // Units of the property registry addresses at each street key and civic number, and the address of the
+        // building with the most apartment numbers, the first one by `id_provinc` among equals: when a civic number
+        // has several buildings, the RQA units which are not in the property registry are in this one
+        let mut pr_units: HashMap<(&String, i32), HashSet<&String>> = HashMap::new();
+        let mut largest_buildings: HashMap<(&String, i32), (Reverse<usize>, &String)> =
+            HashMap::new();
+        // Property registry addresses with apartment numbers at each street key and civic number: several when the
+        // units are in distinct buildings (see `merge_building_units`)
+        let mut with_apartments: HashMap<(&String, i32), Vec<&PrAddress>> = HashMap::new();
+        for (address, keyed) in addresses.iter().zip(&pr) {
+            let units = &address.letter_units;
+            for key in &keyed.keys {
+                let at = (key, address.civic);
+                pr_units.entry(at).or_default().extend(units);
+                if address.apartment.is_some() {
+                    with_apartments.entry(at).or_default().push(address);
+                    let building = (Reverse(units.len()), &address.id_provinc);
+                    let largest = largest_buildings.entry(at).or_insert(building);
+                    *largest = building.min(*largest);
+                }
+            }
+        }
         // (Street key, civic number) of the property registry addresses without unit in their civic letters nor
         // civic suffix: the RQA address without unit at their civic number is theirs
         let pr_without_letter_units: HashSet<(&String, i32)> = addresses
@@ -981,6 +1043,17 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     address.street_name.clone(),
                 ))
                 .is_some_and(|d| d.action == Some(AddressAction::Keep));
+            // The other addresses with apartment numbers at its civic number, when it has some too
+            let other_doors = |key: &str| -> Vec<&PrAddress> {
+                with_apartments
+                    .get(&(&key.to_string(), address.civic))
+                    .filter(|_| address.apartment.is_some())
+                    .into_iter()
+                    .flatten()
+                    .filter(|other| other.id_provinc != address.id_provinc)
+                    .copied()
+                    .collect()
+            };
             let pr_unit = |key: &str| {
                 let point = (address.lon, address.lat);
                 let on_point = osm
@@ -990,7 +1063,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     .flatten()
                     .any(|osm| with_distance(osm, point).1 <= MAX_OSM_DISTANCE_M);
                 PrUnit {
-                    id_provinc: &address.id_provinc,
+                    ids: address.unit_ids().collect(),
                     point,
                     in_osm: on_point && !kept,
                 }
@@ -1206,14 +1279,22 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 }
                 None => osm.by_key.get(&(key.clone(), address.civic)),
             };
-            // Its own OSM address has no unit either: those with a unit are the ones of the other unit
-            let without_unit: Option<Vec<osm::OsmAddress>> =
-                found.filter(|_| units_of_other_unit).map(|found| {
+            let found_at_civic = found;
+            // Its own OSM address has no unit either: those with a unit are the ones of the other unit. With other
+            // doors at its civic number, each OSM address is the one of a single door
+            let other_doors = other_doors(&key);
+            let own_found: Option<Vec<osm::OsmAddress>> = match found {
+                Some(found) if units_of_other_unit => {
                     let without_unit = found.iter().filter(|osm| osm.unit.is_none());
-                    without_unit.cloned().collect()
-                });
-            let found = match &without_unit {
-                Some(without_unit) => Some(without_unit).filter(|found| !found.is_empty()),
+                    Some(without_unit.cloned().collect())
+                }
+                Some(found) if !other_doors.is_empty() => {
+                    Some(own_osm_addresses(found, address, &other_doors))
+                }
+                _ => None,
+            };
+            let found = match &own_found {
+                Some(own_found) => Some(own_found).filter(|found| !found.is_empty()),
                 None => found,
             };
             // Units of the property registry address missing in the RQA, to report; those in OSM are combined,
@@ -1230,10 +1311,21 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             let shares_rqa_units = units_with_letter_units
                 .get(&(&key, address.civic))
                 .is_some_and(|units| units.iter().any(|unit| **unit != address.id_provinc));
+            let is_largest_building = largest_buildings
+                .get(&(&key, address.civic))
+                .is_some_and(|(_, id_provinc)| **id_provinc == address.id_provinc);
+            let is_own_unit = |unit: &String| {
+                !shares_rqa_units
+                    || address.letter_units.contains(unit)
+                    || is_largest_building
+                        && !pr_units
+                            .get(&(&key, address.civic))
+                            .is_some_and(|units| units.contains(unit))
+            };
             let mut units: Vec<String> = own_units
                 .into_iter()
                 .flatten()
-                .filter(|unit| !shares_rqa_units || address.letter_units.contains(unit))
+                .filter(|unit| is_own_unit(unit))
                 .chain(osm_units)
                 .cloned()
                 .collect();
@@ -1247,10 +1339,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 Vec::new()
             };
             // With units, the address without unit is an address too when the RQA has it, unless it is the one of
-            // another unit of the property registry (a house, besides the building with the units)
+            // another unit of the property registry (a house, besides the building with the units), or of the
+            // building with the most apartment numbers
             let without_unit = units.is_some()
                 && suffix.is_none()
                 && rqa_plain.contains(&(key.clone(), address.civic))
+                && (address.apartment.is_none() || is_largest_building)
                 && (address.letter_units.is_empty()
                     || !pr_without_letter_units.contains(&(&key, address.civic)));
             // None of the OSM addresses of its civic number is without unit: to complete in OSM, on a node of its
@@ -1279,10 +1373,17 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 address.street_name.clone(),
             ));
             // The OSM address accepted by hand (its property registry point is to correct), while it still has
-            // the address
+            // the address, even when it is closer to another door of its civic number
             let accepted = decision
                 .and_then(|d| d.accepted_osm_id.as_ref())
-                .and_then(|id| found?.iter().find(|osm| &osm.osm_id == id))
+                .and_then(|id| {
+                    let found = if other_doors.is_empty() {
+                        found
+                    } else {
+                        found_at_civic
+                    };
+                    found?.iter().find(|osm| &osm.osm_id == id)
+                })
                 .map(|osm| with_distance(osm, point));
             // A civic number of an expanded range with one of its civic numbers on the point: the property
             // registry has a single point for the range, the others being split on their own points in OSM
@@ -1339,10 +1440,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 on_any_section: osm
                     .by_base_key
                     .get(&(base.clone(), address.civic))
-                    .filter(|_| suffix.is_none()),
+                    .filter(|_| suffix.is_none() && other_doors.is_empty()),
                 same_address: match suffix {
-                    Some(_) => found,
-                    None => osm.by_spaced_key.get(&(spaced_key(&key), address.civic)),
+                    None if other_doors.is_empty() => {
+                        osm.by_spaced_key.get(&(spaced_key(&key), address.civic))
+                    }
+                    _ => found,
                 },
                 tolerance,
                 range_on_point,
@@ -1398,7 +1501,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "rqa_autre_terrain": wrong_lot == Some(WrongLot::Rqa),
                     // Not a civic number of a range, nor an address with a civic suffix, on its OSM address: the
                     // point moved would be the one of the unit, of every civic number or civic suffix of the unit
-                    "deplacable": (address.expanded_range().is_none() && !address.is_pr_suffix_address())
+                    // Nor the address of several units of a building, which stays on its OSM address
+                    "deplacable": address.rqa_id.is_some()
+                        || !is_on_osm_point(address)
                         || on_osm_point.is_none(),
                     "deplacee": address.moved,
                     "osm_lon": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lon),
@@ -1417,6 +1522,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 json!(decision.and_then(|d| d.accepted_osm_reason.as_ref()));
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
+            set_other_units(&mut feature, address);
             feature["properties"]["suffixe"] = json!(suffix);
             feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
             feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
@@ -1432,8 +1538,12 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             osm_status.set_properties(&mut feature);
             features.push(feature);
             // A unit with its own point is a combined address on its RQA point
-            for (unit, lon, lat) in horizontal.into_iter().flatten() {
-                features.push(json!({
+            for (unit, lon, lat) in horizontal
+                .into_iter()
+                .flatten()
+                .filter(|(unit, ..)| is_own_unit(unit))
+            {
+                let mut feature = json!({
                     "type": "Feature",
                     "properties": {
                         "combinee": true,
@@ -1448,7 +1558,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "logements": address.has_flats,
                     },
                     "geometry": { "type": "Point", "coordinates": [lon, lat] },
-                }));
+                });
+                set_other_units(&mut feature, address);
+                features.push(feature);
             }
             // A civic suffix is a distinct combined address (see `separate_suffixes`): on the point of the unit
             // when its RQA point is the one of its civic number, else on its own RQA point, or on its point moved by
@@ -1555,6 +1667,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 feature["properties"]["osm_unites_manquantes"] = json!(in_osm
                     .map(|_| &units_missing_in_osm)
                     .filter(|units| !units.is_empty()));
+                set_other_units(&mut feature, address);
                 osm_status.set_properties(&mut feature);
                 features.push(feature);
             }
@@ -1660,7 +1773,11 @@ fn rqa_without_pr(
         .collect();
     let units: HashSet<(&str, i32)> = addresses
         .iter()
-        .map(|address| (pr_matricule(&address.id_provinc), address.civic))
+        .flat_map(|address| {
+            address
+                .unit_ids()
+                .map(|id| (pr_matricule(id), address.civic))
+        })
         .collect();
     // Parsing a street name is costly: one key per distinct name
     let mut keys: HashMap<String, String> = HashMap::new();

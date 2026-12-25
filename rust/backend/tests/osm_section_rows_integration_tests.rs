@@ -204,6 +204,7 @@ async fn test_osm_rows_of_the_section() {
 
         let sources = get_matched_address_attributes(&MatchedAddress {
             id_provinc: None,
+            id_provinc_meme_adresse: None,
             code: MUNICIPALITY_CODE,
             numero: CIVIC,
             odonyme: name.clone(),

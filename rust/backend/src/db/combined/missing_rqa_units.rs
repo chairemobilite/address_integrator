@@ -1,8 +1,9 @@
 //! Units of the property registry missing in the RQA: the units in the numeric civic letters of a property
-//! registry address (e.g. 38-1 - 38-3 Chemin Park, units 1 to 3 of 38, see `pr_letter_units`) which are not
-//! units of the RQA addresses with this civic number on the same street. They are only exported to report to the
-//! RQA when the property registry address is reported by hand (see `address_decisions`); those in OSM are combined
-//! (see `get_matched_addresses_geojson`).
+//! registry address (e.g. 38-1 - 38-3 Chemin Park, units 1 to 3 of 38, see `pr_letter_units`), or the apartment
+//! numbers of the units of its building (see `merge_building_units`), which are not units of the RQA addresses with
+//! this civic number on the same street. They are only exported to report to the RQA when the property registry
+//! address is reported by hand (see `address_decisions`); those in OSM are combined (see
+//! `get_matched_addresses_geojson`).
 
 use anyhow::Result;
 use serde_json::{json, Value};
@@ -10,7 +11,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::address_decisions::get_pr_address_decisions;
 use super::matched_addresses::{
-    all_units, pr_addresses, pr_keys, rqa_addresses, simple_index, Area, RqaAddresses, SimpleIndex,
+    all_units, merge_building_units, pr_addresses, pr_keys, rqa_addresses, simple_index, Area,
+    RqaAddresses, SimpleIndex,
 };
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
@@ -28,7 +30,8 @@ pub fn missing_units(letter_units: &[String], rqa_units: Option<&Vec<String>>) -
 const MAX_LISTED_RANGE: usize = 6;
 
 /// Text of the missing units of a property registry range of `range_len` units: each unit when the range has
-/// less than `MAX_LISTED_RANGE` units (`2, 3, 4`), else the consecutive units as sub-ranges (`2 à 5, 8`)
+/// less than `MAX_LISTED_RANGE` units (`2, 3, 4`), else the consecutive units as sub-ranges, followed by the apartment
+/// numbers which are not numeric (`2 à 5, 8, A12`)
 pub fn missing_units_text(range_len: usize, units: &[String]) -> String {
     if range_len < MAX_LISTED_RANGE {
         return units.join(", ");
@@ -47,6 +50,12 @@ pub fn missing_units_text(range_len: usize, units: &[String]) -> String {
             1 => format!("{start}, {end}"),
             _ => format!("{start} à {end}"),
         })
+        .chain(
+            units
+                .iter()
+                .filter(|unit| unit.parse::<u32>().is_err())
+                .cloned(),
+        )
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -67,10 +76,11 @@ pub async fn get_missing_units_features(code: i32) -> Result<Vec<Value>> {
         return Ok(vec![]);
     }
     let mut seen = HashSet::new();
-    let addresses: Vec<_> = pr_addresses(Area::Municipality(code))
+    let addresses = pr_addresses(Area::Municipality(code))
         .await?
         .remove(&code)
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let addresses: Vec<_> = merge_building_units(addresses, &decisions)
         .into_iter()
         .filter(|a| {
             !a.letter_units.is_empty()
@@ -151,6 +161,12 @@ mod tests {
                 233,
                 units(&["2", "3", "4", "8", "10", "11"]),
                 "2 à 4, 8, 10, 11",
+            ),
+            (
+                "apartment numbers which are not numeric",
+                6,
+                units(&["2", "3", "4", "A12", "B1"]),
+                "2 à 4, A12, B1",
             ),
         ];
         for (name, range_len, missing, expected) in cases {

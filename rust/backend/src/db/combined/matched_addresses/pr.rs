@@ -43,8 +43,14 @@ pub(in crate::db::combined) struct PrAddress {
     pub(in crate::db::combined) street_name: String,
     pub(in crate::db::combined) civic: i32,
     pub(in crate::db::combined) simple: bool,
-    /// Units in the numeric civic letters (see `pr_letter_units`)
+    /// Units in the numeric civic letters (see `pr_letter_units`), or apartment numbers of the units of its building
+    /// (see `merge_building_units`)
     pub(in crate::db::combined) letter_units: Vec<String>,
+    /// Apartment number, without leading zeros as in the RQA (0004 is unit 4). It does not make another address: the
+    /// units of an address are those of the RQA, the property registry often having none.
+    pub(super) apartment: Option<String>,
+    /// Other units of its building with the same address, merged with it (see `merge_building_units`)
+    pub(in crate::db::combined) other_units: Vec<OtherUnit>,
     /// Civic letter which is not a unit (e.g. A)
     suffix: Option<String>,
     /// The unit has dwellings (`building_flats`)
@@ -67,6 +73,14 @@ pub(in crate::db::combined) struct PrAddress {
     pub(super) moved: bool,
 }
 
+/// Unit of a building merged with another one with the same address
+#[derive(Debug, Clone)]
+pub(in crate::db::combined) struct OtherUnit {
+    pub(super) id_provinc: String,
+    /// Longitude and latitude
+    pub(super) point: (f64, f64),
+}
+
 impl PrAddress {
     /// Address of a RQA address accepted without property registry address (see `rqa_id`), combined like a simple
     /// property registry address at its RQA point, or at the point moved by hand on its door, on its RQA street
@@ -87,6 +101,8 @@ impl PrAddress {
             civic,
             simple: true,
             letter_units: vec![],
+            apartment: None,
+            other_units: vec![],
             suffix: suffix.map(String::from),
             // Unknown without property registry unit: not shown as an address without dwellings
             has_flats: true,
@@ -114,6 +130,12 @@ impl PrAddress {
     /// `distinct_suffix`), not a RQA address accepted without property registry address
     pub(super) fn is_pr_suffix_address(&self) -> bool {
         self.rqa_id.is_none() && self.distinct_suffix().is_some()
+    }
+
+    /// `id_provinc` of its unit, then those of the units merged with it (see `merge_building_units`)
+    pub(in crate::db::combined) fn unit_ids(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.id_provinc.as_str())
+            .chain(self.other_units.iter().map(|unit| unit.id_provinc.as_str()))
     }
 
     /// Range of a civic number of an expanded range (see `expand_ranges`), none for another address
@@ -150,6 +172,8 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         civic: start,
         simple: false,
         letter_units: vec![],
+        apartment: None,
+        other_units: vec![],
         suffix: None,
         has_flats: false,
         lon: 0.0,
@@ -230,6 +254,14 @@ pub(super) fn expand_ranges(addresses: Vec<PrAddress>) -> Vec<PrAddress> {
         .collect()
 }
 
+/// Apartment number without its leading zeros (0004 is 4), as is when it has only zeros
+fn without_leading_zeros(apartment: &str) -> &str {
+    match apartment.trim_start_matches('0') {
+        "" => apartment,
+        number => number,
+    }
+}
+
 /// Units in the numeric civic letters of a property registry address: the start letter (38 and 1 is unit 1 of
 /// 38), every unit of a range on the same civic number (38-1 - 38-3 is units 1 to 3 of 38), none when the
 /// letters are not numeric
@@ -304,7 +336,8 @@ fn suffix_address_letters(
 }
 
 /// Label of a property registry address on the map: its civic number with its civic letter (38A), its units
-/// in the numeric civic letters (1-38, 1-38 à 3-38), or its plain civic number range (7 à 19)
+/// in the numeric civic letters (1-38, 1-38 à 3-38), its civic number only with apartment numbers, or its plain
+/// civic number range (7 à 19)
 pub(super) fn address_label(address: &PrAddress) -> String {
     let civic = address.civic;
     if let Some(range) = address.range.filter(|range| range.plain) {
@@ -312,6 +345,7 @@ pub(super) fn address_label(address: &PrAddress) -> String {
     }
     match address.letter_units.as_slice() {
         [] => format!("{civic}{}", address.suffix.as_deref().unwrap_or_default()),
+        _ if address.apartment.is_some() => civic.to_string(),
         [unit] => format!("{unit}-{civic}"),
         [first, .., last] => format!("{first}-{civic} à {last}-{civic}"),
     }
@@ -369,8 +403,8 @@ pub(in crate::db::combined) async fn pr_addresses(
         r#"
         SELECT a.code_int, a.id_provinc, upper(a.address_street_name) AS short_name,
             a.address_civic_number_start AS civic,
-            a.address_civic_letter_start IS NULL AND a.address_app_number IS NULL
-                AND a.address_civic_number_end IS NULL AS simple,
+            a.address_civic_letter_start IS NULL AND a.address_civic_number_end IS NULL AS simple,
+            a.address_app_number AS apartment,
             a.address_civic_letter_start AS letter_start, a.address_civic_number_end AS civic_end,
             a.address_civic_letter_end AS letter_end,
             a.address_civic_letter_start IS NULL AND a.address_civic_letter_end IS NULL
@@ -476,7 +510,8 @@ pub(in crate::db::combined) async fn pr_addresses(
             // The units in the numeric civic letters of a single civic number are combined with the RQA and OSM
             // units at this civic number (see `get_matched_addresses_geojson`), as those of a range to a unit; a
             // range to a civic suffix is the address without suffix, the one with it being combined on its own; an
-            // address with a civic suffix is a distinct address (see `PrAddress::distinct_suffix`)
+            // address with a civic suffix is a distinct address (see `PrAddress::distinct_suffix`); an apartment
+            // number is the one of the address without unit (see `PrAddress::apartment`)
             let simple = row.get("simple")
                 || !suffix_letters.is_empty()
                 || (row.get("single_civic")
@@ -529,6 +564,10 @@ pub(in crate::db::combined) async fn pr_addresses(
                     simple,
                     suffix: suffix.clone(),
                     letter_units: letter_units.clone(),
+                    apartment: row
+                        .get::<Option<String>, _>("apartment")
+                        .map(|apartment| without_leading_zeros(&apartment).to_string()),
+                    other_units: vec![],
                     has_flats: row.get("has_flats"),
                     lon: row.get("lon"),
                     lat: row.get("lat"),
@@ -651,8 +690,9 @@ pub(in crate::db::combined) async fn pr_keys(
                 .get(&address.street_name)
                 .cloned()
                 .unwrap_or_default();
-            let section =
-                sections.get(&(address.id_provinc.as_str(), address.street_name.as_str()));
+            let section = address
+                .unit_ids()
+                .find_map(|id| sections.get(&(id, address.street_name.as_str())));
             let keys = match section {
                 Some(section) => section.iter().map(|n| street_key(n, code)).collect(),
                 None if linked_names.contains(address.street_name.as_str()) => vec![],
@@ -767,6 +807,8 @@ mod tests {
                 civic: 38,
                 simple: false,
                 letter_units: units.into_iter().map(String::from).collect(),
+                apartment: None,
+                other_units: vec![],
                 suffix: suffix.map(String::from),
                 has_flats: false,
                 lon: 0.0,
@@ -829,6 +871,8 @@ mod tests {
                 civic: range.map_or(7, |range| range.start),
                 simple: range.is_none(),
                 letter_units: vec![],
+                apartment: None,
+                other_units: vec![],
                 suffix: None,
                 has_flats: false,
                 lon: 0.0,

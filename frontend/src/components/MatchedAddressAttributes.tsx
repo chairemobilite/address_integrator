@@ -155,8 +155,9 @@ export const useMatchedAddressSources = (
     const [sources, setSources] = React.useState<MatchedAddressSources>();
     // The request is made again when one of the addresses changes
     const keys = JSON.stringify(
-        addresses.map(({ id_provinc, numero, odonyme, odonyme_rqa }) => [
+        addresses.map(({ id_provinc, id_provinc_meme_adresse, numero, odonyme, odonyme_rqa }) => [
             id_provinc,
+            id_provinc_meme_adresse,
             numero,
             odonyme,
             odonyme_rqa,

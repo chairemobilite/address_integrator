@@ -38,6 +38,8 @@ use crate::utils::street_names::{discriminator, parse_street};
 pub struct MatchedAddress {
     /// Property registry unit, none for a RQA address without property registry address
     pub id_provinc: Option<String>,
+    /// Other property registry units with the same address, combined with it
+    pub id_provinc_meme_adresse: Option<Vec<String>>,
     /// Municipality code
     pub code: i32,
     pub numero: i32,
@@ -88,7 +90,8 @@ fn rows_sql(from: &str, columns: &str) -> String {
 }
 
 /// Combined street of the RQA street name (corrected, i.e. homogenized, and normalized names), rows of the
-/// property registry unit, of its addresses with the civic number (or a civic number range containing it), and of the RQA and DGEQ
+/// property registry units (`id_provinc` and those with the same address, `id_provinc_meme_adresse`), of their
+/// addresses with the civic number (or a civic number range containing it), and of the RQA and DGEQ
 /// addresses with the civic number on the street (the DGEQ on the name without discriminator), with the
 /// parsed name of the combined street, and the rows of the OSM addresses with the civic number on the street and of
 /// its matched OSM address (`osm_id`). The RQA street name is `odonyme`
@@ -122,7 +125,7 @@ pub async fn get_matched_address_attributes(
     );
     // Without property registry unit, the units of the matricules of the RQA addresses, without their point
     let is_rqa_unit = format!(
-        "$1::text IS NULL AND code_int = $3 AND right(id_provinc, {MATRICULE_LENGTH}) IN ({rqa_matricules})"
+        "$1::text[] IS NULL AND code_int = $3 AND right(id_provinc, {MATRICULE_LENGTH}) IN ({rqa_matricules})"
     );
     let queries = [
         (
@@ -141,7 +144,7 @@ pub async fn get_matched_address_attributes(
             "pr",
             rows_sql(
                 &format!(
-                    "{} t WHERE id_provinc = $1",
+                    "{} t WHERE id_provinc = ANY($1)",
                     get_full_property_registry_table()
                 ),
                 POINT_COLUMNS,
@@ -151,7 +154,7 @@ pub async fn get_matched_address_attributes(
             "pr_address",
             rows_sql(
                 &format!(
-                    "{} t WHERE id_provinc = $1 AND $2 BETWEEN address_civic_number_start \
+                    "{} t WHERE id_provinc = ANY($1) AND $2 BETWEEN address_civic_number_start \
                      AND GREATEST(address_civic_number_start, address_civic_number_end)",
                     get_full_pr_addresses_table()
                 ),
@@ -193,7 +196,7 @@ pub async fn get_matched_address_attributes(
                      {section} WHERE {name} = $4) t \
                      WHERE municipality_code = $3 AND numero_municipal = $2 AND NOT {ended} \
                      AND NOT EXISTS (SELECT 1 FROM {pr_addresses} o WHERE o.code_int = $3 \
-                         AND o.id_provinc <> $1 \
+                         AND o.id_provinc <> ALL($1) \
                          AND right(o.id_provinc, {MATRICULE_LENGTH}) = t.matricule_unite_evaluation \
                          AND $2 BETWEEN o.address_civic_number_start \
                              AND GREATEST(o.address_civic_number_start, o.address_civic_number_end))",
@@ -225,13 +228,18 @@ pub async fn get_matched_address_attributes(
             ),
         ),
     ];
+    let unit_ids: Option<Vec<&String>> = address.id_provinc.as_ref().map(|id| {
+        std::iter::once(id)
+            .chain(address.id_provinc_meme_adresse.iter().flatten())
+            .collect()
+    });
     let name = rqa_name.unwrap_or(&address.odonyme);
     let base = name.split(" (").next().unwrap_or(name);
     let key = street_key(base, code);
     let mut rows = Vec::new();
     for (source, query) in queries {
         for row in sqlx::query(&query)
-            .bind(&address.id_provinc)
+            .bind(&unit_ids)
             .bind(address.numero)
             .bind(code)
             .bind(rqa_name)

@@ -74,7 +74,7 @@ pub(in crate::db::combined) type KeysByUnit = HashMap<(String, i32), Vec<String>
 /// office and the telecommunication equipment of its building, 4 m apart at 399 Route 199): the RQA address of one
 /// is then the address of both. Chosen by us: the points of the units of a building are within a few metres, those
 /// of two buildings of a lot (a house and a campground) are farther.
-const MAX_SAME_BUILDING_DISTANCE_M: f64 = 10.0;
+pub(super) const MAX_SAME_BUILDING_DISTANCE_M: f64 = 10.0;
 
 /// (`id_provinc`, longitude, latitude) of the property registry units with an address at a civic number which are
 /// the matricule of a RQA address, by the street key and civic number of this RQA address
@@ -83,7 +83,8 @@ type LinkedUnits<'a> = HashMap<(String, i32), Vec<(&'a str, f64, f64)>>;
 /// Property registry unit with an address at a civic number of a street, whose RQA addresses are looked for (see
 /// `UnitLinks`)
 pub(super) struct PrUnit<'a> {
-    pub(super) id_provinc: &'a str,
+    /// `id_provinc` of the unit and of those of its building merged with it (see `PrAddress::unit_ids`)
+    pub(super) ids: Vec<&'a str>,
     /// (longitude, latitude)
     pub(super) point: (f64, f64),
     /// OSM has the address on the point of the unit: the address is the one of its building too, whatever the unit of
@@ -111,10 +112,9 @@ impl<'a> UnitLinks<'a> {
     ) -> Self {
         let mut linked = LinkedUnits::new();
         for address in addresses.iter().filter(|a| a.rqa_id.is_none()) {
-            let matricule = pr_matricule(&address.id_provinc).to_string();
-            for key in keys_by_unit
-                .get(&(matricule, address.civic))
-                .into_iter()
+            for key in address
+                .unit_ids()
+                .filter_map(|id| keys_by_unit.get(&(pr_matricule(id).to_string(), address.civic)))
                 .flatten()
             {
                 linked
@@ -131,18 +131,18 @@ impl<'a> UnitLinks<'a> {
     }
 
     /// Whether the RQA addresses at `civic` on the street `key` have the matricules of other property registry
-    /// units than `id_provinc`: each one has a matricule, none is the one of this unit, and one is the one of
+    /// units than `ids`: each one has a matricule, none is the one of these units, and one is the one of
     /// another unit with an address at this civic number. Without matricule in the RQA, or when none is one of these
     /// units (the RQA can keep the matricules of a previous roll), the unit of the RQA addresses is unknown: false.
-    fn linked_to_other_units(&self, key: &str, civic: i32, id_provinc: &str) -> bool {
+    fn linked_to_other_units(&self, key: &str, civic: i32, ids: &[&str]) -> bool {
         let at = (key.to_string(), civic);
-        let matricule = pr_matricule(id_provinc).to_string();
         !self.without_matricule.contains(&at)
             && self.linked.contains_key(&at)
-            && !self
-                .keys_by_unit
-                .get(&(matricule, civic))
-                .is_some_and(|keys| keys.iter().any(|unit_key| unit_key == key))
+            && !ids.iter().any(|id| {
+                self.keys_by_unit
+                    .get(&(pr_matricule(id).to_string(), civic))
+                    .is_some_and(|keys| keys.iter().any(|unit_key| unit_key == key))
+            })
     }
 
     /// Other property registry unit (`id_provinc`) with the same address as `unit`, whose RQA addresses at `civic` on
@@ -156,7 +156,7 @@ impl<'a> UnitLinks<'a> {
         civic: i32,
         unit: &PrUnit,
     ) -> Option<&'a str> {
-        if !self.linked_to_other_units(key, civic, unit.id_provinc) {
+        if !self.linked_to_other_units(key, civic, &unit.ids) {
             return None;
         }
         let (lon, lat) = unit.point;
@@ -174,7 +174,7 @@ impl<'a> UnitLinks<'a> {
     /// Whether the RQA addresses at `civic` on the street `key` are those of other property registry units than
     /// `unit` (see `linked_to_other_units`), none of them with the same address (see `same_address_unit`)
     pub(super) fn of_other_units(&self, key: &str, civic: i32, unit: &PrUnit) -> bool {
-        self.linked_to_other_units(key, civic, unit.id_provinc)
+        self.linked_to_other_units(key, civic, &unit.ids)
             && self.same_address_unit(key, civic, unit).is_none()
     }
 }
@@ -800,7 +800,7 @@ mod tests {
                 .collect();
             let links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
             let pr_unit = |id_provinc, point, in_osm| PrUnit {
-                id_provinc,
+                ids: vec![id_provinc],
                 point,
                 in_osm,
             };
