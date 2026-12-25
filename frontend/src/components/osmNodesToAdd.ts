@@ -50,9 +50,9 @@ const NODE_SPACING_M = 1;
  * matched_addresses/osm.rs). */
 export const COPY_POSTCODES = true;
 
-/** Whether the copies for iD include the units of the addresses in `addr:flats`: the units are not added to OSM for
- * now, the tag to use being an open question of the OSM wiki page of the Quebec validation (see `CHECK_UNITS` in
- * matched_addresses/osm.rs). */
+/** Whether the copies for iD include the units of the addresses in `addr:flats`: the units are not added to OSM, as
+ * decided with the OSM community of Quebec, those of a residential tower being too many to list (see `CHECK_UNITS`
+ * in matched_addresses/osm.rs). */
 export const COPY_UNITS = false;
 
 /** Why a combined address to add as a node is not copied: its tags would be incomplete or ambiguous (its

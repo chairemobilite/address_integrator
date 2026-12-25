@@ -143,13 +143,11 @@ Grenville-sur-la-Rouge and Métis-sur-Mer.
 - [ ] While validating a borough, still detect the street names to split because they are also in another borough or
       former municipality (e.g. Montréal)
 
-## Units of the addresses added to OSM (proposed on the forum, 2026-11-26)
+## Units of the addresses in OSM
 
-- [ ] Add the units to OSM again once their tag is chosen on the OSM wiki page of the Quebec validation (open
-      question): `CHECK_UNITS` (matched_addresses/osm.rs) and `COPY_UNITS` (`osmNodesToAdd.ts`)
-- [ ] Write the units of `addr:flats` as ranges where their numbers follow each other (`101-103;105-109`), a
-      missing number splitting the range; the tool reads the ranges but writes explicit lists
-      (`unitListElements`, `tagValueLists` in `osmNodesToAdd.ts`)
-- [ ] Put the units on the entrance serving them when a building has several, instead of one list
-- [ ] Compare `building:flats` of the OSM building with the number of dwellings of the property registry, and
-      with the units of `addr:flats`
+The units are not added to OSM, as decided with the community (see `Methodology-Addresses.md`).
+
+- [ ] Remove the code comparing and copying them, off with `CHECK_UNITS` (matched_addresses/osm.rs) and `COPY_UNITS`
+      (`osmNodesToAdd.ts`), and `osm-unit-lists-change`; keep reading the `addr:flats` already in OSM, used to match
+      the OSM addresses
+- [ ] Compare `building:flats` of the OSM building with the number of dwellings of the property registry
