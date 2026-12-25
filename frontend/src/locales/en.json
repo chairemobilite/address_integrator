@@ -471,7 +471,7 @@
         "none": "No address to add in the view.",
         "toAdd_one": "{{count}} address will be added to OSM.",
         "toAdd_other": "{{count}} addresses will be added to OSM.",
-        "leftOut": "Left out: to put by hand on an entrance of the building: {{onEntrance}}, without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, list of numbers longer than 255 characters: {{listTooLong}}",
+        "leftOut": "Left out: to put by hand on an entrance of the building: {{onEntrance}}, without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers longer than 255 characters: {{listTooLong}}",
         "saved_one": "{{count}} address added to OSM:",
         "saved_other": "{{count}} addresses added to OSM:",
         "alreadyInOsm": "Already in OSM, not added: {{list}}",
@@ -562,8 +562,8 @@
         "skip": "Skip"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
         "title": "Addresses of {{municipality}} ({{code}})",
         "complete": "No address to validate in the municipality",
         "nextTitle": "Next address not combined and without decision, or to correct in OSM, in the view",
@@ -602,6 +602,8 @@
         "osmMenu": "Is the OSM address of {{label}} the right one?",
         "samePoint": "On the same point:",
         "notCombined": "(not combined)",
+        "doorsToCheck": "Doors to check: each of these units can have its own door. If so, move their points on their doors in the reference property registry",
+        "distinctDoors": "One of the distinct doors of this civic number",
         "sameAddressUnits_one": "Also the address of {{count}} other property registry unit",
         "sameAddressUnits_other": "Also the address of {{count}} other property registry units",
         "sourceRows": "Source records ({{count}})",

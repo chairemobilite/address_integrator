@@ -1,11 +1,16 @@
-//! Property registry units with the same civic number, merged in one address per building (e.g. the condominiums of a
-//! tower)
+//! Property registry units with the same civic number, merged in one address per door or per building (e.g. the
+//! condominiums of a tower)
 
-use super::pr::OtherUnit;
+use super::pr::{OtherUnit, PhysicalLink};
 use super::rqa::MAX_SAME_BUILDING_DISTANCE_M;
 use super::*;
 use crate::db::combined::address_decisions::PrAddressDecisions;
 use std::collections::BTreeMap;
+
+/// Largest distance, in metres, between the points of two property registry units on the same door: the points moved
+/// by hand on their door are less than 1 m apart when they are put on the same one, by the developer moving them in
+/// the reference property registry
+const MAX_SAME_DOOR_DISTANCE_M: f64 = 1.0;
 
 /// Whether the address is the one of its civic number, which the other units of its building can have too: not a
 /// civic number of a range, nor an address with a civic suffix or with units in its civic letters, which can be
@@ -17,21 +22,129 @@ fn has_civic_number_only(address: &PrAddress) -> bool {
         && address.letter_units.is_empty()
 }
 
-/// Units in groups by building, each unit being within `MAX_SAME_BUILDING_DISTANCE_M` of another one of its group
-fn by_building(units: Vec<PrAddress>) -> Vec<Vec<PrAddress>> {
-    let mut buildings: Vec<Vec<PrAddress>> = Vec::new();
+/// Whether the point of the unit is on its door: moved by hand in the reference property registry, or on a copy of it
+fn is_on_door(unit: &PrAddress) -> bool {
+    unit.entrance_aligned || unit.moved
+}
+
+/// Whether the unit has its own door, not on its point: with an apartment number in a detached building
+fn has_door_to_place(unit: &PrAddress) -> bool {
+    unit.apartment.is_some()
+        && !is_on_door(unit)
+        && unit.physical_link == Some(PhysicalLink::Detached)
+}
+
+/// Distance between the points of two units, in metres
+fn distance_between(a: &PrAddress, b: &PrAddress) -> f64 {
+    distance_meters(a.lat, a.lon, b.lat, b.lon)
+}
+
+/// Units in groups, each unit being linked (see `are_linked`) to another one of its group
+fn grouped(
+    units: Vec<PrAddress>,
+    are_linked: impl Fn(&PrAddress, &PrAddress) -> bool,
+) -> Vec<Vec<PrAddress>> {
+    let mut groups: Vec<Vec<PrAddress>> = Vec::new();
     for unit in units {
-        // The unit joins the buildings of the units beside it, which are then a single one
-        let (beside, mut others): (Vec<_>, Vec<_>) = buildings.into_iter().partition(|building| {
-            building.iter().any(|other| {
-                distance_meters(other.lat, other.lon, unit.lat, unit.lon)
-                    <= MAX_SAME_BUILDING_DISTANCE_M
-            })
-        });
-        others.push(beside.into_iter().flatten().chain([unit]).collect());
-        buildings = others;
+        // The unit joins the groups of the units linked to it, which are then a single one
+        let (linked, mut others): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|group| group.iter().any(|other| are_linked(other, &unit)));
+        others.push(linked.into_iter().flatten().chain([unit]).collect());
+        groups = others;
     }
-    buildings
+    groups
+}
+
+/// Index of the group of units closest to a unit, none farther than `max_distance` metres
+fn closest_group(unit: &PrAddress, groups: &[Vec<PrAddress>], max_distance: f64) -> Option<usize> {
+    groups
+        .iter()
+        .enumerate()
+        .flat_map(|(index, group)| group.iter().map(move |other| (index, other)))
+        .map(|(index, other)| (index, distance_between(unit, other)))
+        .filter(|(_, distance)| *distance <= max_distance)
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(index, _)| index)
+}
+
+/// Units added to their group: each one with the index of its group in `groups`
+fn add_to_groups(groups: &mut [Vec<PrAddress>], units: Vec<(usize, PrAddress)>) {
+    for (index, unit) in units {
+        groups[index].push(unit);
+    }
+}
+
+/// Whether a door is the one of a single unit, which has one address row per dwelling
+fn is_single_unit(door: &[PrAddress]) -> bool {
+    door.iter()
+        .all(|unit| unit.id_provinc == door[0].id_provinc)
+}
+
+/// Units on their doors, by door (see `MAX_SAME_DOOR_DISTANCE_M`). An integrated unit alone on its point beside the
+/// door of several units, within the tolerance of an OSM address on its point, is behind this door: in some towers,
+/// a single unit was moved on the OSM address, 1 to 3 m from the point of the other ones.
+fn by_door(units: Vec<PrAddress>) -> Vec<Vec<PrAddress>> {
+    let on_same_point = grouped(units, |a, b| {
+        distance_between(a, b) <= MAX_SAME_DOOR_DISTANCE_M
+    });
+    let (alone, mut doors): (Vec<_>, Vec<_>) = on_same_point
+        .into_iter()
+        .partition(|door| is_single_unit(door));
+    let mut behind_doors = Vec::new();
+    let mut other_doors = Vec::new();
+    for door in alone {
+        let closest = (door[0].physical_link == Some(PhysicalLink::Integrated))
+            .then(|| closest_group(&door[0], &doors, MAX_OSM_DISTANCE_M))
+            .flatten();
+        match closest {
+            Some(index) => behind_doors.extend(door.into_iter().map(|unit| (index, unit))),
+            None => other_doors.push(door),
+        }
+    }
+    add_to_groups(&mut doors, behind_doors);
+    doors.extend(other_doors);
+    doors
+}
+
+/// Units at a civic number of a street in groups having the same address (see `merge_building_units`)
+fn by_address(units: Vec<PrAddress>) -> Vec<Vec<PrAddress>> {
+    let (on_door, others): (Vec<_>, Vec<_>) = units
+        .into_iter()
+        .partition(|unit| is_on_door(unit) && unit.apartment.is_some());
+    let (door_to_place, others): (Vec<_>, Vec<_>) = others.into_iter().partition(has_door_to_place);
+    let mut doors = by_door(on_door);
+    // The other units of the building of a door are behind the closest one
+    let mut behind_doors = Vec::new();
+    let mut without_door = Vec::new();
+    for unit in others {
+        match closest_group(&unit, &doors, MAX_SAME_BUILDING_DISTANCE_M) {
+            Some(index) => behind_doors.push((index, unit)),
+            None => without_door.push(unit),
+        }
+    }
+    add_to_groups(&mut doors, behind_doors);
+    doors.extend(grouped(without_door, |a, b| {
+        distance_between(a, b) <= MAX_SAME_BUILDING_DISTANCE_M
+    }));
+    // A unit has one address row per dwelling
+    doors.extend(grouped(door_to_place, |a, b| a.id_provinc == b.id_provinc));
+    doors
+}
+
+/// Whether the units of an address, more than one, can have distinct doors: they are not all on the same door, and one
+/// of them is neither on its door with its apartment number nor integrated in its building
+fn are_doors_to_check(units: &[PrAddress]) -> bool {
+    let first = &units[0];
+    let is_same_door = units
+        .iter()
+        .all(|unit| is_on_door(unit) && distance_between(first, unit) <= MAX_SAME_DOOR_DISTANCE_M);
+    units.iter().any(|unit| unit.id_provinc != first.id_provinc)
+        && !is_same_door
+        && units.iter().any(|unit| {
+            !(is_on_door(unit) && unit.apartment.is_some())
+                && unit.physical_link != Some(PhysicalLink::Integrated)
+        })
 }
 
 /// Address of units, on the first one having a decision, else on the first one by `id_provinc`: the decisions are
@@ -63,6 +176,10 @@ fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<P
         .collect();
     sort_units(&mut address.letter_units);
     address.apartment = address.letter_units.first().cloned();
+    address.is_door = units
+        .iter()
+        .any(|unit| unit.apartment.is_some() && is_on_door(unit) || has_door_to_place(unit));
+    address.doors_to_check = are_doors_to_check(&units);
     address.has_flats = units.iter().any(|unit| unit.has_flats);
     address.entrance_aligned = units.iter().any(|unit| unit.entrance_aligned);
     address.in_bounds = units.iter().any(|unit| unit.in_bounds);
@@ -71,9 +188,16 @@ fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<P
 }
 
 /// Property registry addresses with those of the units at the same civic number of a street (see
-/// `has_civic_number_only`) merged in one per building: each condominium is a unit of the property registry, with or
-/// without its apartment number, but the units of a building have a single address. The units farther than
-/// `MAX_SAME_BUILDING_DISTANCE_M` from each other unit are in another building.
+/// `has_civic_number_only`) merged in one per door or building: each condominium is a unit of the property registry,
+/// with or without its apartment number, but the units behind a door have a single address.
+///
+/// - The units with an apartment number moved by hand on their door: one address per door (see `by_door`).
+/// - Those not moved, in a detached building: one address each, its door being to place. Of the units moved by hand on
+///   their door in the reference property registry (December 2026), about 89 % of the detached ones are alone on it,
+///   38 % of the semi-detached and row ones, and 0.7 % of the integrated ones.
+/// - The other ones: one address per building, the units farther than `MAX_SAME_BUILDING_DISTANCE_M` from each other
+///   unit being in another building, or the one of the closest door within this distance. Their doors are to check
+///   (`PrAddress::doors_to_check`) when they are not known to be integrated in it.
 ///
 /// * `addresses` - Property registry addresses of a municipality
 /// * `decisions` - Decisions on the property registry addresses of the municipality
@@ -93,7 +217,7 @@ pub(in crate::db::combined) fn merge_building_units(
     merged_addresses.extend(
         by_civic
             .into_values()
-            .flat_map(by_building)
+            .flat_map(by_address)
             .filter_map(|units| merged(units, decisions)),
     );
     merged_addresses
@@ -271,6 +395,153 @@ mod tests {
                 })
                 .collect();
             assert_eq!(units, expected, "{description}");
+        }
+    }
+
+    #[test]
+    fn test_merge_building_units_by_door() {
+        use PhysicalLink::{Attached, Detached, Integrated};
+        // Unit with its physical link, moved by hand on its door or not
+        let linked = |id: &str, apartment: Option<&str>, north: f64, on_door, link| {
+            let mut address = unit(id, apartment, north);
+            address.entrance_aligned = on_door;
+            address.physical_link = link;
+            address
+        };
+        // (description, addresses, `id_provinc`, `is_door` and `doors_to_check` of each expected address)
+        type Case<'a> = (&'a str, Vec<PrAddress>, Vec<(Vec<&'a str>, bool, bool)>);
+        let cases: Vec<Case> = vec![
+            (
+                "on distinct doors, whatever the physical link",
+                vec![
+                    linked("a", Some("1"), 0.0, true, Some(Integrated)),
+                    linked("b", Some("2"), 1.5, true, Some(Integrated)),
+                ],
+                vec![(vec!["a"], true, false), (vec!["b"], true, false)],
+            ),
+            (
+                "on the same door",
+                vec![
+                    linked("a", Some("1"), 0.0, true, Some(Attached)),
+                    linked("b", Some("2"), 0.9, true, Some(Attached)),
+                ],
+                vec![(vec!["a", "b"], true, false)],
+            ),
+            (
+                "less doors than units",
+                vec![
+                    linked("a", Some("1"), 0.0, true, None),
+                    linked("b", Some("2"), 0.0, true, None),
+                    linked("c", Some("3"), 6.0, true, None),
+                ],
+                vec![(vec!["a", "b"], true, false), (vec!["c"], true, false)],
+            ),
+            (
+                "integrated, one alone 3 m from the door of the others, another one 6 m away",
+                vec![
+                    linked("a", Some("1"), 0.0, true, Some(Integrated)),
+                    linked("b", Some("2"), 0.0, true, Some(Integrated)),
+                    linked("c", Some("3"), 3.0, true, Some(Integrated)),
+                    linked("d", Some("4"), 6.0, true, Some(Integrated)),
+                ],
+                vec![(vec!["a", "b", "c"], true, false), (vec!["d"], true, false)],
+            ),
+            (
+                "attached, one alone 3 m from the door of the others",
+                vec![
+                    linked("a", Some("1"), 0.0, true, Some(Attached)),
+                    linked("b", Some("2"), 0.0, true, Some(Attached)),
+                    linked("c", Some("3"), 3.0, true, Some(Attached)),
+                ],
+                vec![(vec!["a", "b"], true, false), (vec!["c"], true, false)],
+            ),
+            (
+                "on doors without apartment number: the units are not told apart",
+                vec![
+                    linked("a", None, 0.0, true, Some(Attached)),
+                    linked("b", None, 5.0, true, Some(Attached)),
+                ],
+                vec![(vec!["a", "b"], false, true)],
+            ),
+            (
+                "on the same door without apartment number",
+                vec![
+                    linked("a", None, 0.0, true, Some(Attached)),
+                    linked("b", None, 0.0, true, Some(Attached)),
+                ],
+                vec![(vec!["a", "b"], false, false)],
+            ),
+            (
+                "detached, not moved: a door each, on the same point",
+                vec![
+                    linked("a", Some("1"), 0.0, false, Some(Detached)),
+                    linked("b", Some("2"), 0.0, false, Some(Detached)),
+                ],
+                vec![(vec!["a"], true, false), (vec!["b"], true, false)],
+            ),
+            (
+                "detached, with several dwellings in a unit",
+                vec![
+                    linked("a", Some("1"), 0.0, false, Some(Detached)),
+                    linked("a", Some("2"), 0.0, false, Some(Detached)),
+                ],
+                vec![(vec!["a"], true, false)],
+            ),
+            (
+                "integrated, not moved",
+                vec![
+                    linked("a", Some("1"), 0.0, false, Some(Integrated)),
+                    linked("b", Some("2"), 4.0, false, Some(Integrated)),
+                ],
+                vec![(vec!["a", "b"], false, false)],
+            ),
+            (
+                "attached, not moved: doors to check",
+                vec![
+                    linked("a", Some("1"), 0.0, false, Some(Attached)),
+                    linked("b", Some("2"), 0.0, false, Some(Attached)),
+                ],
+                vec![(vec!["a", "b"], false, true)],
+            ),
+            (
+                "unknown physical link, not moved: doors to check",
+                vec![
+                    linked("a", Some("1"), 0.0, false, None),
+                    linked("b", Some("2"), 0.0, false, None),
+                ],
+                vec![(vec!["a", "b"], false, true)],
+            ),
+            (
+                "single unit: nothing to check",
+                vec![linked("a", Some("1"), 0.0, false, Some(Attached))],
+                vec![(vec!["a"], false, false)],
+            ),
+            (
+                "not moved, behind the closest door of the building or in another one",
+                vec![
+                    linked("a", Some("1"), 0.0, true, Some(Integrated)),
+                    linked("b", Some("2"), 8.0, true, Some(Integrated)),
+                    linked("c", Some("3"), 6.0, false, Some(Integrated)),
+                    linked("d", Some("4"), 30.0, false, Some(Integrated)),
+                ],
+                vec![
+                    (vec!["a"], true, false),
+                    (vec!["b", "c"], true, false),
+                    (vec!["d"], false, false),
+                ],
+            ),
+        ];
+        for (description, addresses, expected) in cases {
+            let mut merged = merge_building_units(addresses, &PrAddressDecisions::new());
+            merged.sort_by(|a, b| a.id_provinc.cmp(&b.id_provinc));
+            let doors: Vec<(Vec<&str>, bool, bool)> = merged
+                .iter()
+                .map(|address| {
+                    let ids = address.unit_ids().collect();
+                    (ids, address.is_door, address.doors_to_check)
+                })
+                .collect();
+            assert_eq!(doors, expected, "{description}");
         }
     }
 

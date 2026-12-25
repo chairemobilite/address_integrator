@@ -180,6 +180,7 @@ const OsmMissingAddresses = ({
                         severalPostcodes: skipped.plusieurs_codes_postaux,
                         cityToChoose: skipped.ville_a_choisir,
                         severalPoints: skipped.plusieurs_points,
+                        distinctDoors: skipped.portes_distinctes,
                         listTooLong: skipped.liste_trop_longue,
                     })}
                 </p>

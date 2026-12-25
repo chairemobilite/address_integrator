@@ -2,9 +2,10 @@ mod common;
 
 // Condominiums of a building: three property registry units with the same civic number (7) and their own apartment
 // number, on two points 2 m apart. They are a single combined address with the RQA units of the civic number, on the
-// point of its OSM address when it is within the tolerance of the closest unit (see `merge_building_units`). The test
-// combined street, RQA addresses, OSM address, property registry units and addresses are deleted before and after, the
-// property registry street names being refreshed.
+// point of its OSM address when it is within the tolerance of the closest unit, or one per door when the units have
+// distinct doors (see `merge_building_units`). The test combined street, RQA
+// addresses, OSM address, property registry units and addresses are deleted before and after, the property registry
+// street names being refreshed.
 // Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test pr_units_of_building_integration_tests
 
@@ -37,6 +38,10 @@ const NEAR_LATITUDE: f64 = 47.50002;
 const FAR_LATITUDE: f64 = 47.501;
 /// Latitude of the RQA unit 105, with its own point
 const LATITUDE_105: f64 = 47.5005;
+/// `code_lien_physique` of a detached building, a row one and an integrated unit
+const DETACHED: i16 = 1;
+const IN_ROW: i16 = 4;
+const INTEGRATED: i16 = 5;
 /// (RQA id, unit, property registry unit of its matricule) of the RQA addresses at the civic number 7: the
 /// property registry has no apartment 104, and the RQA no unit 103
 const RQA_ADDRESSES: [(&str, Option<&str>, Option<&str>); 4] = [
@@ -101,7 +106,7 @@ async fn refresh_street_names(pool: &Pool<Postgres>) {
 }
 
 /// Insert the combined street and the RQA addresses, and allow the use code, one of a used unit (see `pr_used_units`),
-/// kept in the lookup table
+/// and the physical links of the units, kept in the lookup tables
 async fn insert_street_and_rqa(pool: &Pool<Postgres>) {
     sqlx::query(&format!(
         "INSERT INTO {} (municipality_code, normalized, corrected, rqa_name, pr_name, is_complete) \
@@ -125,6 +130,20 @@ async fn insert_street_and_rqa(pool: &Pool<Postgres>) {
     .execute(pool)
     .await
     .unwrap();
+    for code in [DETACHED, IN_ROW, INTEGRATED] {
+        sqlx::query(&format!(
+            "INSERT INTO \"{}\".\"{}_code_lien_physique\" (code) VALUES ($1) ON CONFLICT DO NOTHING",
+            shared::config::get_env_value("DB_PROPERTY_REGISTRY_SCHEMA", "property_registry_2026"),
+            shared::config::get_env_value(
+                "DB_PROPERTY_REGISTRY_TABLE_LOOKUPS_PREFIX",
+                "property_registry_lookups"
+            ),
+        ))
+        .bind(code)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
     for (id, unit, pr_unit) in RQA_ADDRESSES {
         sqlx::query(&format!(
             "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, numero_unite, \
@@ -146,7 +165,16 @@ async fn insert_street_and_rqa(pool: &Pool<Postgres>) {
 }
 
 /// Insert the units 101 and 102 at `LATITUDE`, the unit 103 at `latitude_103` and the OSM address, if any
-async fn insert_units(pool: &Pool<Postgres>, latitude_103: f64, osm_latitude: Option<f64>) {
+///
+/// * `on_doors` - Whether the units were moved by hand on their door
+/// * `physical_link` - `code_lien_physique` of the units
+async fn insert_units(
+    pool: &Pool<Postgres>,
+    latitude_103: f64,
+    osm_latitude: Option<f64>,
+    on_doors: bool,
+    physical_link: i16,
+) {
     for (id_provinc, apartment, latitude) in [
         (UNIT_101, "101", LATITUDE),
         (UNIT_102, "102", LATITUDE),
@@ -154,8 +182,8 @@ async fn insert_units(pool: &Pool<Postgres>, latitude_103: f64, osm_latitude: Op
     ] {
         for sql in [
             format!(
-                "INSERT INTO {} (id_provinc, code_int, code_utilisation, geog) \
-                 VALUES ('{id_provinc}', {MUNICIPALITY_CODE}, 1000, \
+                "INSERT INTO {} (id_provinc, code_int, code_utilisation, code_lien_physique, geog) \
+                 VALUES ('{id_provinc}', {MUNICIPALITY_CODE}, 1000, {physical_link}, \
                  ST_Point({LONGITUDE}, {latitude}, 4326)::geography)",
                 get_full_property_registry_table()
             ),
@@ -167,6 +195,17 @@ async fn insert_units(pool: &Pool<Postgres>, latitude_103: f64, osm_latitude: Op
         ] {
             sqlx::query(&sql).execute(pool).await.unwrap();
         }
+    }
+    // A trigger sets it to true when a point is inserted
+    if !on_doors {
+        sqlx::query(&format!(
+            "UPDATE {} SET geog_changed_entrance_aligned = NULL WHERE code_int = $1",
+            get_full_property_registry_table()
+        ))
+        .bind(MUNICIPALITY_CODE)
+        .execute(pool)
+        .await
+        .unwrap();
     }
     refresh_street_names(pool).await;
     if let Some(osm_latitude) = osm_latitude {
@@ -302,7 +341,7 @@ async fn test_units_of_a_building_are_a_single_address() {
     ];
     for (description, latitude_103, osm_latitude, expected) in cases {
         delete_units(&pool).await;
-        insert_units(&pool, latitude_103, osm_latitude).await;
+        insert_units(&pool, latitude_103, osm_latitude, false, INTEGRATED).await;
         let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
             .await
             .unwrap();
@@ -364,6 +403,136 @@ async fn test_units_of_a_building_are_a_single_address() {
         })
         .collect();
     assert_eq!(unit_105, [json!([UNIT_101, [UNIT_102], LATITUDE_105])]);
+
+    cleanup(&pool).await;
+}
+
+#[tokio::test]
+async fn test_units_with_distinct_doors() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    cleanup(&pool).await;
+    common::ensure_test_municipality_exists(&pool, MUNICIPALITY_CODE)
+        .await
+        .unwrap();
+    insert_street_and_rqa(&pool).await;
+
+    // An address: its units, those of the RQA, its label and OSM status, whether its doors are to check and distinct
+    // (none for a single unit).
+    let address = |ids: [Value; 2], unites: Value, label: &str, osm: &str, doors: [bool; 2]| {
+        let [id_provinc, id_provinc_meme_adresse] = ids;
+        let [to_check, portes_distinctes] = doors;
+        let portes_a_verifier = (!id_provinc_meme_adresse.is_null()).then_some(to_check);
+        json!({
+            "id_provinc": id_provinc,
+            "id_provinc_meme_adresse": id_provinc_meme_adresse,
+            "unites": unites,
+            "etiquette": label,
+            "osm": osm,
+            "portes_a_verifier": portes_a_verifier,
+            "portes_distinctes": portes_distinctes,
+        })
+    };
+    let building = |to_check: bool| {
+        vec![address(
+            [json!(UNIT_101), json!([UNIT_102, UNIT_103])],
+            json!("101, 102, 104"),
+            "7",
+            "a_completer",
+            [to_check, false],
+        )]
+    };
+    // (description, whether the units were moved on their door, physical link, expected addresses), the OSM address
+    // being on the point of the unit 103
+    let cases = [
+        (
+            "in a row, 101 and 102 on the same door, 103 on another one 2 m apart: the OSM address is the one of 103",
+            true,
+            IN_ROW,
+            vec![
+                address(
+                    [json!(UNIT_101), json!([UNIT_102])],
+                    json!("101, 102, 104"),
+                    "7",
+                    "absente",
+                    [false, true],
+                ),
+                address(
+                    [json!(UNIT_103), Value::Null],
+                    Value::Null,
+                    "103-7",
+                    "a_completer",
+                    [false, true],
+                ),
+            ],
+        ),
+        (
+            "detached, not moved: a door each",
+            false,
+            DETACHED,
+            vec![
+                address(
+                    [json!(UNIT_101), Value::Null],
+                    json!("101, 104"),
+                    "101-7",
+                    "absente",
+                    [false, true],
+                ),
+                address(
+                    [json!(UNIT_102), Value::Null],
+                    json!("102"),
+                    "102-7",
+                    "absente",
+                    [false, true],
+                ),
+                address(
+                    [json!(UNIT_103), Value::Null],
+                    Value::Null,
+                    "103-7",
+                    "a_completer",
+                    [false, true],
+                ),
+            ],
+        ),
+        ("integrated, not moved", false, INTEGRATED, building(false)),
+        (
+            "integrated, 103 alone 2 m from the door of 101 and 102: behind this door",
+            true,
+            INTEGRATED,
+            building(false),
+        ),
+        ("in a row, not moved: doors to check", false, IN_ROW, building(true)),
+    ];
+    for (description, on_doors, physical_link, expected) in cases {
+        delete_units(&pool).await;
+        insert_units(
+            &pool,
+            NEAR_LATITUDE,
+            Some(NEAR_LATITUDE),
+            on_doors,
+            physical_link,
+        )
+        .await;
+        let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
+            .await
+            .unwrap();
+        let mut found: Vec<Value> = geojson["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|feature| {
+                let properties = &feature["properties"];
+                assert_eq!(properties["combinee"], true, "{description}");
+                let mut address = json!({});
+                for key in expected[0].as_object().unwrap().keys() {
+                    address[key] = properties[key].clone();
+                }
+                address
+            })
+            .collect();
+        found.sort_by_key(|address| address["id_provinc"].as_str().map(String::from));
+        assert_eq!(found, expected, "{description}");
+    }
 
     cleanup(&pool).await;
 }

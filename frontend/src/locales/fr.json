@@ -471,7 +471,7 @@
         "none": "Aucune adresse à ajouter dans la vue.",
         "toAdd_one": "{{count}} adresse sera ajoutée dans OSM.",
         "toAdd_other": "{{count}} adresses seront ajoutées dans OSM.",
-        "leftOut": "Laissées de côté: à mettre à la main sur une entrée du bâtiment: {{onEntrance}}, sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, liste de numéros de plus de 255 caractères: {{listTooLong}}",
+        "leftOut": "Laissées de côté: à mettre à la main sur une entrée du bâtiment: {{onEntrance}}, sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, portes distinctes du même numéro: {{distinctDoors}}, liste de numéros de plus de 255 caractères: {{listTooLong}}",
         "saved_one": "{{count}} adresse ajoutée dans OSM:",
         "saved_other": "{{count}} adresses ajoutées dans OSM:",
         "alreadyInOsm": "Déjà dans OSM, non ajoutées: {{list}}",
@@ -562,8 +562,8 @@
         "skip": "Passer"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} adresse copiée; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, portes distinctes du même numéro: {{distinctDoors}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} adresses copiées; sans code postal: {{noPostcode}}, plusieurs codes postaux: {{severalPostcodes}}, addr:city à choisir: {{cityToChoose}}, sur plusieurs points: {{severalPoints}}, portes distinctes du même numéro: {{distinctDoors}}, liste de numéros ou d'unités de plus de 255 caractères, à ajouter à la main: {{listTooLong}}",
         "title": "Adresses de {{municipality}} ({{code}})",
         "complete": "Aucune adresse à valider dans la municipalité",
         "nextTitle": "Prochaine adresse non combinée et sans décision, ou à corriger dans OSM, dans la vue",
@@ -602,6 +602,8 @@
         "osmMenu": "L’adresse OSM du {{label}} est-elle la bonne?",
         "samePoint": "Au même point:",
         "notCombined": "(non combinée)",
+        "doorsToCheck": "Portes à vérifier: ces unités peuvent avoir chacune leur porte. Si c’est le cas, déplacer leurs points sur leurs portes dans le rôle foncier de référence",
+        "distinctDoors": "Une des portes distinctes de ce numéro civique",
         "sameAddressUnits_one": "Aussi l’adresse de {{count}} autre unité du rôle foncier",
         "sameAddressUnits_other": "Aussi l’adresse de {{count}} autres unités du rôle foncier",
         "sourceRows": "Enregistrements des sources ({{count}})",

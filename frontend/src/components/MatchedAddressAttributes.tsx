@@ -44,6 +44,11 @@ export type MatchedAddress = OsmAddressStatus & {
     id_provinc_meme_adresse?: string[] | null;
     /** Those of `id_provinc_meme_adresse` in its building, moved with it (e.g. its condominiums) */
     id_provinc_meme_batiment?: string[] | null;
+    /** Its units can have distinct doors, to check by hand: not all on the same door, nor integrated in the building
+     * by the property registry (see `merge_building_units` in matched_addresses/same_building.rs) */
+    portes_a_verifier?: boolean;
+    /** Other addresses with apartment numbers have its civic number: its units have their own door or building */
+    portes_distinctes?: boolean;
     /** Id of a RQA address without property registry address */
     identifiant_unique_adresse?: string;
     numero: number;
@@ -398,6 +403,10 @@ const MatchedAddressAttributes = ({
     // The other addresses on the point not in the title, e.g. a property registry range not combined
     const others = samePoint.filter((other) => !combined.includes(other));
     const unitSources = sourcesByUnit(sources?.rows ?? []);
+    const units = address.unites?.split(', ') ?? [];
+    // The property registry address, without unit, is combined with the units, except on one of the distinct doors
+    // of a civic number, whose address without unit is on another one
+    const combinedUnits = address.portes_distinctes && !address.sans_unite ? units : ['', ...units];
     const postalCodes = rqaPostalCodesByUnit(sources?.rows ?? []);
     // Menu of the decisions on the OSM address of a combined address of the point: the clicked one gets the saved
     // decision back, the others are loaded again. The action of the address, taken in another menu, is kept. The
@@ -568,16 +577,19 @@ const MatchedAddressAttributes = ({
                     {address.id_provinc_meme_adresse.join(', ')}
                 </details>
             )}
+            {address.portes_a_verifier && (
+                <p className="warning">{t('matchedAddressAttributes.doorsToCheck')}</p>
+            )}
+            {address.portes_distinctes && <p>{t('matchedAddressAttributes.distinctDoors')}</p>}
             {address.unites && (
                 <details open>
-                    {/* The property registry address, without unit, is combined with the units */}
                     <summary>
                         {t('matchedAddressAttributes.combinedAddresses', {
-                            count: address.unites.split(', ').length + 1,
+                            count: combinedUnits.length,
                         })}
                     </summary>
                     <ul>
-                        {['', ...address.unites.split(', ')].map((unit) => (
+                        {combinedUnits.map((unit) => (
                             <li key={unit}>
                                 {unit && `${unit}-`}
                                 {address.numero} {street} {postalCodes.get(unit)}{' '}

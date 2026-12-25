@@ -36,6 +36,29 @@ impl CivicRange {
     }
 }
 
+/// Physical link of the building of a property registry unit with the ones beside it (`code_lien_physique`)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PhysicalLink {
+    /// `Détaché`
+    Detached,
+    /// `Jumelé`, or `En rangée` on one side or more
+    Attached,
+    /// `Intégré`: in a building with other units, e.g. a condominium of a tower
+    Integrated,
+}
+
+impl PhysicalLink {
+    /// Physical link of a `code_lien_physique` of the property registry (see its lookup table), none for another code
+    fn from_code(code: i16) -> Option<Self> {
+        match code {
+            1 => Some(Self::Detached),
+            2..=4 => Some(Self::Attached),
+            5 => Some(Self::Integrated),
+            _ => None,
+        }
+    }
+}
+
 /// Property registry address of a unit, on one of the full street names of the unit
 #[derive(Clone)]
 pub(in crate::db::combined) struct PrAddress {
@@ -51,6 +74,13 @@ pub(in crate::db::combined) struct PrAddress {
     pub(super) apartment: Option<String>,
     /// Other units of its building with the same address, merged with it (see `merge_building_units`)
     pub(in crate::db::combined) other_units: Vec<OtherUnit>,
+    pub(super) physical_link: Option<PhysicalLink>,
+    /// Whether it is the address of a door, with the apartment numbers behind it, another door of its civic number
+    /// being another address (see `merge_building_units`)
+    pub(super) is_door: bool,
+    /// Whether its units, merged in one address, can have distinct doors, to check by hand (see
+    /// `merge_building_units`)
+    pub(super) doors_to_check: bool,
     /// Civic letter which is not a unit (e.g. A)
     suffix: Option<String>,
     /// The unit has dwellings (`building_flats`)
@@ -103,6 +133,9 @@ impl PrAddress {
             letter_units: vec![],
             apartment: None,
             other_units: vec![],
+            physical_link: None,
+            is_door: false,
+            doors_to_check: false,
             suffix: suffix.map(String::from),
             // Unknown without property registry unit: not shown as an address without dwellings
             has_flats: true,
@@ -174,6 +207,9 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         letter_units: vec![],
         apartment: None,
         other_units: vec![],
+        physical_link: None,
+        is_door: false,
+        doors_to_check: false,
         suffix: None,
         has_flats: false,
         lon: 0.0,
@@ -415,7 +451,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                 AND COALESCE(a.address_civic_letter_end, '1') ~ '^([0-9]+|[A-Za-z])$' AS lettered,
             a.address_app_number IS NULL AND (a.address_civic_number_end IS NULL
                 OR a.address_civic_number_end = a.address_civic_number_start) AS single_civic,
-            COALESCE(p.building_flats, 0) > 0 AS has_flats,
+            COALESCE(p.building_flats, 0) > 0 AS has_flats, p.code_lien_physique AS physical_link,
             ST_X(p.geog::geometry) AS lon, ST_Y(p.geog::geometry) AS lat,
             COALESCE(p.geog_changed_entrance_aligned, false) AS entrance_aligned,
             {in_bounds} AS in_bounds
@@ -568,6 +604,11 @@ pub(in crate::db::combined) async fn pr_addresses(
                         .get::<Option<String>, _>("apartment")
                         .map(|apartment| without_leading_zeros(&apartment).to_string()),
                     other_units: vec![],
+                    physical_link: row
+                        .get::<Option<i16>, _>("physical_link")
+                        .and_then(PhysicalLink::from_code),
+                    is_door: false,
+                    doors_to_check: false,
                     has_flats: row.get("has_flats"),
                     lon: row.get("lon"),
                     lat: row.get("lat"),
@@ -809,6 +850,9 @@ mod tests {
                 letter_units: units.into_iter().map(String::from).collect(),
                 apartment: None,
                 other_units: vec![],
+                physical_link: None,
+                is_door: false,
+                doors_to_check: false,
                 suffix: suffix.map(String::from),
                 has_flats: false,
                 lon: 0.0,
@@ -873,6 +917,9 @@ mod tests {
                 letter_units: vec![],
                 apartment: None,
                 other_units: vec![],
+                physical_link: None,
+                is_door: false,
+                doors_to_check: false,
                 suffix: None,
                 has_flats: false,
                 lon: 0.0,

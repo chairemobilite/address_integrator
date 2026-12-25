@@ -378,7 +378,7 @@ fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] 
 
 /// Set the other units of the building of an address, merged with it (see `merge_building_units`), on its feature:
 /// among the units with the same address (`id_provinc_meme_adresse`), and those moved with it
-/// (`id_provinc_meme_batiment`)
+/// (`id_provinc_meme_batiment`), with whether their doors are to check (`portes_a_verifier`)
 fn set_other_units(feature: &mut Value, address: &PrAddress) {
     if address.other_units.is_empty() {
         return;
@@ -386,6 +386,7 @@ fn set_other_units(feature: &mut Value, address: &PrAddress) {
     let ids = json!(address.unit_ids().skip(1).collect::<Vec<_>>());
     feature["properties"]["id_provinc_meme_adresse"] = ids.clone();
     feature["properties"]["id_provinc_meme_batiment"] = ids;
+    feature["properties"]["portes_a_verifier"] = json!(address.doors_to_check);
 }
 
 /// Whether the RQA point of a civic number on a street is farther than `NEIGHBOUR_DISTANCE_M` from a point (see
@@ -978,7 +979,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
         let mut largest_buildings: HashMap<(&String, i32), (Reverse<usize>, &String)> =
             HashMap::new();
         // Property registry addresses with apartment numbers at each street key and civic number: several when the
-        // units are in distinct buildings (see `merge_building_units`)
+        // units have distinct doors or are in distinct buildings (see `merge_building_units`)
         let mut with_apartments: HashMap<(&String, i32), Vec<&PrAddress>> = HashMap::new();
         for (address, keyed) in addresses.iter().zip(&pr) {
             let units = &address.letter_units;
@@ -1068,6 +1069,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     ids: address.unit_ids().collect(),
                     point,
                     in_osm: on_point && !kept,
+                    is_distinct_door: address.is_door && !other_doors(key).is_empty(),
                 }
             };
             let of_other_units = |key: &str| {
@@ -1324,10 +1326,19 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                             .get(&(&key, address.civic))
                             .is_some_and(|units| units.contains(unit))
             };
+            // The unit of a door is on it, not on its own RQA point
+            let is_behind_door =
+                |unit: &String| address.is_door && address.letter_units.contains(unit);
+            let horizontal_behind_door = horizontal
+                .into_iter()
+                .flatten()
+                .map(|(unit, ..)| unit)
+                .filter(|unit| is_behind_door(unit));
             let mut units: Vec<String> = own_units
                 .into_iter()
                 .flatten()
                 .filter(|unit| is_own_unit(unit))
+                .chain(horizontal_behind_door)
                 .chain(osm_units)
                 .cloned()
                 .collect();
@@ -1342,7 +1353,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             };
             // With units, the address without unit is an address too when the RQA has it, unless it is the one of
             // another unit of the property registry (a house, besides the building with the units), or of the
-            // building with the most apartment numbers
+            // building or door with the most apartment numbers
             let without_unit = units.is_some()
                 && suffix.is_none()
                 && rqa_plain.contains(&(key.clone(), address.civic))
@@ -1525,6 +1536,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             set_other_units(&mut feature, address);
+            feature["properties"]["portes_distinctes"] = json!(!other_doors.is_empty());
+            // The doors of a civic number are told apart by their unit
+            if let ([unit], false) = (address.letter_units.as_slice(), other_doors.is_empty()) {
+                feature["properties"]["etiquette"] = json!(format!("{unit}-{}", address.civic));
+            }
             feature["properties"]["suffixe"] = json!(suffix);
             feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
             feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
@@ -1543,7 +1559,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             for (unit, lon, lat) in horizontal
                 .into_iter()
                 .flatten()
-                .filter(|(unit, ..)| is_own_unit(unit))
+                .filter(|(unit, ..)| is_own_unit(unit) && !is_behind_door(unit))
             {
                 let mut feature = json!({
                     "type": "Feature",

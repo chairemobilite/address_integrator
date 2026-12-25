@@ -90,6 +90,9 @@ pub(super) struct PrUnit<'a> {
     /// OSM has the address on the point of the unit: the address is the one of its building too, whatever the unit of
     /// the matricule of its RQA addresses (e.g. the reception of a campground, with the address of the house)
     pub(super) in_osm: bool,
+    /// The units have their own door, among several at the civic number (see `merge_building_units`): their address is
+    /// not the one of another unit
+    pub(super) is_distinct_door: bool,
 }
 
 /// Links by matricule between the RQA addresses and the property registry units of a municipality: which unit a
@@ -149,14 +152,14 @@ impl<'a> UnitLinks<'a> {
     /// the street `key` are then also those of `unit`: the RQA addresses have the matricules of other units only (see
     /// `linked_to_other_units`), one of them in the same building, within `MAX_SAME_BUILDING_DISTANCE_M`, or at any
     /// distance when OSM has the address on the point of `unit` (see `PrUnit::in_osm`). The closest one, none
-    /// otherwise.
+    /// otherwise, nor for a distinct door (see `PrUnit::is_distinct_door`).
     pub(super) fn same_address_unit(
         &self,
         key: &str,
         civic: i32,
         unit: &PrUnit,
     ) -> Option<&'a str> {
-        if !self.linked_to_other_units(key, civic, &unit.ids) {
+        if unit.is_distinct_door || !self.linked_to_other_units(key, civic, &unit.ids) {
             return None;
         }
         let (lon, lat) = unit.point;
@@ -803,6 +806,7 @@ mod tests {
                 ids: vec![id_provinc],
                 point,
                 in_osm,
+                is_distinct_door: false,
             };
             let house_unit = pr_unit(HOUSE, HOUSE_POINT, false);
             let campground_unit = pr_unit(CAMPGROUND, campground_point, false);

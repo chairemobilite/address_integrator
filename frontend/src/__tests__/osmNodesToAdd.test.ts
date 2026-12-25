@@ -38,6 +38,7 @@ const NONE_SKIPPED = {
     plusieurs_codes_postaux: 0,
     ville_a_choisir: 0,
     plusieurs_points: 0,
+    portes_distinctes: 0,
     liste_trop_longue: 0,
 };
 
@@ -69,6 +70,12 @@ describe('osmNodesToAdd', () => {
             { ville: 'Montréal', arrondissement: 'Lachine' },
             { ...tags, 'addr:city': 'Montréal', 'addr:borough': 'Lachine' },
             undefined,
+        ],
+        [
+            'one of the distinct doors of its civic number',
+            { portes_distinctes: true },
+            undefined,
+            'portes_distinctes',
         ],
         [
             'without city',
