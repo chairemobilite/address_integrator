@@ -347,10 +347,13 @@ fn ensure_point((lon, lat): (f64, f64)) -> Result<()> {
 /// the corrections to apply to the reference (see `pr_reports`).
 ///
 /// * `address` - Property registry address
+/// * `building_units` - `id_provinc` of the other units of its building with the same address, moved with it (see
+///   `merge_building_units`)
 /// * `(lon, lat)` - Moved point, in WGS84 degrees
 /// * `reference` - Whether the property registry read is the reference one
 pub async fn move_pr_address(
     address: &PrAddressKey,
+    building_units: &[String],
     (lon, lat): (f64, f64),
     reference: bool,
 ) -> Result<()> {
@@ -358,34 +361,39 @@ pub async fn move_pr_address(
     let sql = if reference {
         format!(
             "UPDATE {} SET geog = ST_Point($2, $3, 4326)::geography, geog_changed_entrance_aligned = true \
-             WHERE id_provinc = $1 AND $4::int IS NOT NULL AND $5::text IS NOT NULL",
+             WHERE id_provinc = ANY($1::text[]) AND $4::int IS NOT NULL AND $5::text IS NOT NULL",
             get_full_property_registry_table()
         )
     } else {
         format!(
             "INSERT INTO {table} AS t (source, source_id, civic_number, source_street_name, municipality_code, \
              moved_geog, source_version) \
-             SELECT 'pr', $1, $4, $5, code_int, ST_Point($2, $3, 4326)::geography, {version} FROM {units} \
-             WHERE id_provinc = $1 \
+             SELECT 'pr', u.id_provinc, $4, $5, u.code_int, ST_Point($2, $3, 4326)::geography, {version} \
+             FROM {units} u WHERE u.id_provinc = ANY($1::text[]) \
              ON CONFLICT (source, source_id, civic_number, source_street_name) DO UPDATE \
              SET moved_geog = EXCLUDED.moved_geog, source_version = EXCLUDED.source_version",
             table = get_full_combined_address_decisions_table(),
             units = get_full_property_registry_table(),
-            version = source_version_sql("'pr'", "$1::text"),
+            version = source_version_sql("'pr'", "u.id_provinc"),
         )
     };
+    let ids: Vec<&String> = std::iter::once(&address.id_provinc)
+        .chain(building_units)
+        .collect();
+    let mut transaction = get_shared_pool().await.begin().await?;
     let saved = sqlx::query(&sql)
-        .bind(&address.id_provinc)
+        .bind(&ids)
         .bind(lon)
         .bind(lat)
         .bind(address.numero)
         .bind(&address.odonyme)
-        .execute(&get_shared_pool().await)
+        .execute(&mut *transaction)
         .await?;
     ensure!(
-        saved.rows_affected() == 1,
+        saved.rows_affected() == ids.len() as u64,
         "Property registry unit not found"
     );
+    transaction.commit().await?;
     if reference {
         // The point of the unit changed: the streets near it are to search again
         forget_nearby_streets();

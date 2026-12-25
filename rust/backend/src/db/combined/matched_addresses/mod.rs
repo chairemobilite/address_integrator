@@ -377,13 +377,15 @@ fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] 
 }
 
 /// Set the other units of the building of an address, merged with it (see `merge_building_units`), on its feature:
-/// they are the units with the same address (`id_provinc_meme_adresse`)
+/// among the units with the same address (`id_provinc_meme_adresse`), and those moved with it
+/// (`id_provinc_meme_batiment`)
 fn set_other_units(feature: &mut Value, address: &PrAddress) {
     if address.other_units.is_empty() {
         return;
     }
-    let ids: Vec<&str> = address.unit_ids().skip(1).collect();
-    feature["properties"]["id_provinc_meme_adresse"] = json!(ids);
+    let ids = json!(address.unit_ids().skip(1).collect::<Vec<_>>());
+    feature["properties"]["id_provinc_meme_adresse"] = ids.clone();
+    feature["properties"]["id_provinc_meme_batiment"] = ids;
 }
 
 /// Whether the RQA point of a civic number on a street is farther than `NEIGHBOUR_DISTANCE_M` from a point (see
@@ -558,8 +560,8 @@ fn match_address(
 /// `id_provinc_meme_adresse` of the combined address of the other unit (see `UnitLinks::same_address_unit`).
 /// The units of a building with the same civic number (e.g. its condominiums) have a single address (see
 /// `merge_building_units`), on its OSM address or on the closest unit to it, with the other units in
-/// `id_provinc_meme_adresse`: `unites` are the RQA units, the apartment numbers of the property registry missing in
-/// the RQA being in `unites_manquantes_rqa`.
+/// `id_provinc_meme_adresse` and `id_provinc_meme_batiment`: `unites` are the RQA units, the apartment numbers of
+/// the property registry missing in the RQA being in `unites_manquantes_rqa`.
 /// An address whose civic number is out of the sequence of its street (see `sequence`) is not combined, with the
 /// RQA street name of the suggested street (`rue_suggeree`), unless accepted by hand (see
 /// `AddressAction::AcceptOutOfSequence`).
@@ -572,9 +574,9 @@ fn match_address(
 /// in the property registry: its point cannot be moved by hand (`deplacable`).
 /// With a civic suffix of one letter and no unit (`suffixe`, see `letter_suffix`), it is a distinct combined address
 /// (1B), in OSM with its suffix in the housenumber, whatever the other RQA addresses at its civic number.
-/// The point of an address can be moved by hand (`deplacable`): the one of a property registry unit is then
-/// corrected in the reference property registry, or on its moved point (`deplacee`) on a copy of it (see
-/// `move_pr_address`).
+/// The point of an address can be moved by hand (`deplacable`): the one of a property registry unit, and of the units
+/// of its building with the same address (`id_provinc_meme_batiment`), is then corrected in the reference property
+/// registry, or on its moved point (`deplacee`) on a copy of it (see `move_pr_address`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))

@@ -15,14 +15,22 @@ export type MovableAddress = {
           /** Whether moving it also accepts it without property registry address: it has none */
           accept: boolean;
       }
-    | { source: 'pr'; id_provinc: string; numero: number; odonyme: string }
+    | {
+          source: 'pr';
+          id_provinc: string;
+          /** Other units of its building with the same address, moved with it */
+          id_provinc_meme_batiment: string[];
+          numero: number;
+          odonyme: string;
+      }
 );
 
 /**
  * Marker of the open address of the address validation, dragged to move its point on its door: the point of a
  * RQA address without property registry address is saved with its decision (see `move_rqa_address` in the
- * api-server); the one of a property registry unit is corrected in the reference property registry, or saved
- * apart on a copy of it (see `move_pr_address`). Must be a child of the react-map-gl `Map`.
+ * api-server); the one of a property registry unit, and of the units of its building with the same address, is
+ * corrected in the reference property registry, or saved apart on a copy of it (see `move_pr_address`). Must be a
+ * child of the react-map-gl `Map`.
  * @param props.address Address to move
  * @param props.onMoved Called after the point is saved
  * @param props.onPressedChange Called with whether the marker is pressed, from the press to the release: while it is
@@ -48,6 +56,7 @@ const MovableAddressMarker = ({
             address.source === 'pr'
                 ? request('addresses.movePr', {
                       id_provinc: address.id_provinc,
+                      id_provinc_meme_batiment: address.id_provinc_meme_batiment,
                       numero: address.numero,
                       odonyme: address.odonyme,
                       lon,

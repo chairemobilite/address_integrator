@@ -249,7 +249,7 @@ async fn test_move_pr_address() {
     // Unknown unit, in the reference property registry and in a copy
     for reference in [true, false] {
         assert!(
-            move_pr_address(&pr_address(), (-61.5, 47.5), reference)
+            move_pr_address(&pr_address(), &[], (-61.5, 47.5), reference)
                 .await
                 .is_err(),
             "reference: {reference}"
@@ -273,12 +273,12 @@ async fn test_move_pr_address() {
     .execute(&pool)
     .await
     .unwrap();
-    assert!(move_pr_address(&pr_address(), (-61.5, 91.0), true)
+    assert!(move_pr_address(&pr_address(), &[], (-61.5, 91.0), true)
         .await
         .is_err());
 
     // A copy of the property registry: the unit is not changed, its moved point is saved apart
-    move_pr_address(&pr_address(), (-61.5001, 47.5001), false)
+    move_pr_address(&pr_address(), &[], (-61.5001, 47.5001), false)
         .await
         .unwrap();
     assert_eq!(
@@ -294,7 +294,7 @@ async fn test_move_pr_address() {
     delete_address_decision(&DecidedAddress::Pr(pr_address()))
         .await
         .unwrap();
-    move_pr_address(&pr_address(), (-61.5002, 47.5002), true)
+    move_pr_address(&pr_address(), &[], (-61.5002, 47.5002), true)
         .await
         .unwrap();
     assert_eq!(
@@ -303,4 +303,105 @@ async fn test_move_pr_address() {
     );
 
     cleanup_pr(&pool).await;
+}
+
+/// Two units of a building, with the same address
+const BUILDING_ID: &str = "98758000000000000003";
+const BUILDING_UNIT: &str = "98758000000000000004";
+
+/// Points (WKT) of the units of the test municipality, and their points moved in the decisions table (WKT), by id
+async fn unit_points(pool: &Pool<Postgres>) -> Vec<(String, Option<String>)> {
+    sqlx::query_as(&format!(
+        "SELECT ST_AsText(p.geog), (SELECT ST_AsText(d.moved_geog) FROM {} d \
+         WHERE d.source = 'pr' AND d.source_id = p.id_provinc) FROM {} p WHERE p.id_provinc IN ($1, $2) \
+         ORDER BY p.id_provinc",
+        get_full_combined_address_decisions_table(),
+        get_full_property_registry_table()
+    ))
+    .bind(BUILDING_ID)
+    .bind(BUILDING_UNIT)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Delete the units of the test building and their decisions
+async fn cleanup_building(pool: &Pool<Postgres>) {
+    for (table, column) in [
+        (get_full_combined_address_decisions_table(), "source_id"),
+        (get_full_property_registry_table(), "id_provinc"),
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE {column} IN ($1, $2)"))
+            .bind(BUILDING_ID)
+            .bind(BUILDING_UNIT)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn test_move_pr_address_with_the_units_of_its_building() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    cleanup_building(&pool).await;
+    let address = PrAddressKey {
+        id_provinc: BUILDING_ID.to_string(),
+        numero: 12,
+        odonyme: "CHEMIN DU TEST".to_string(),
+    };
+    let units = [BUILDING_UNIT.to_string()];
+    let insert = async |id: &str| {
+        sqlx::query(&format!(
+            "INSERT INTO {} (id_provinc, code_int, geog) \
+             VALUES ($1, $2, ST_GeogFromText('POINT(-61.5 47.5)'))",
+            get_full_property_registry_table()
+        ))
+        .bind(id)
+        .bind(MUNICIPALITY_CODE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let at = |point: &str, moved: Option<&str>| {
+        let unit = (point.to_string(), moved.map(String::from));
+        vec![unit.clone(), unit]
+    };
+
+    // One of the units is unknown: none is moved
+    insert(BUILDING_ID).await;
+    for reference in [true, false] {
+        assert!(
+            move_pr_address(&address, &units, (-61.5001, 47.5001), reference)
+                .await
+                .is_err(),
+            "reference: {reference}"
+        );
+        assert_eq!(
+            unit_points(&pool).await,
+            vec![("POINT(-61.5 47.5)".to_string(), None)],
+            "reference: {reference}"
+        );
+    }
+
+    insert(BUILDING_UNIT).await;
+    move_pr_address(&address, &units, (-61.5001, 47.5001), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        unit_points(&pool).await,
+        at("POINT(-61.5 47.5)", Some("POINT(-61.5001 47.5001)")),
+        "copy of the property registry"
+    );
+
+    move_pr_address(&address, &units, (-61.5002, 47.5002), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        unit_points(&pool).await,
+        at("POINT(-61.5002 47.5002)", Some("POINT(-61.5001 47.5001)")),
+        "reference property registry"
+    );
+
+    cleanup_building(&pool).await;
 }

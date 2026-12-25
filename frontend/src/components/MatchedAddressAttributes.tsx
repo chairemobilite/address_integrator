@@ -42,6 +42,8 @@ export type MatchedAddress = OsmAddressStatus & {
      * the address in OSM on their point
      */
     id_provinc_meme_adresse?: string[] | null;
+    /** Those of `id_provinc_meme_adresse` in its building, moved with it (e.g. its condominiums) */
+    id_provinc_meme_batiment?: string[] | null;
     /** Id of a RQA address without property registry address */
     identifiant_unique_adresse?: string;
     numero: number;

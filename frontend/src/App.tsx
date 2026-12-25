@@ -119,7 +119,15 @@ const App = (): JSX.Element => {
         // A civic suffix on its own RQA point is the address of its RQA address, already combined
         if (id_provinc && !suffixe) {
             const odonyme = matchedAddress.odonyme_pr ?? matchedAddress.odonyme;
-            return { source: 'pr', coordinates, id_provinc, numero, odonyme };
+            const id_provinc_meme_batiment = matchedAddress.id_provinc_meme_batiment ?? [];
+            return {
+                source: 'pr',
+                coordinates,
+                id_provinc,
+                id_provinc_meme_batiment,
+                numero,
+                odonyme,
+            };
         }
         return identifiant_unique_adresse
             ? // Without property registry address: accepted by its move

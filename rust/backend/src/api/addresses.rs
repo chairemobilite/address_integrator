@@ -71,6 +71,8 @@ struct MovedAddress {
 struct MovedPrAddress {
     #[serde(flatten)]
     address: PrAddressKey,
+    /// `id_provinc` of the other units of its building with the same address, moved with it
+    id_provinc_meme_batiment: Vec<String>,
     /// Moved point, in WGS84 degrees
     lon: f64,
     lat: f64,
@@ -134,8 +136,13 @@ pub fn register(socket: &SocketRef) {
     socket.on(
         "addresses.movePr",
         async |Payload(moved): Payload<MovedPrAddress>, ack: AckSender| {
-            let result =
-                move_pr_address(&moved.address, (moved.lon, moved.lat), is_reference()).await;
+            let result = move_pr_address(
+                &moved.address,
+                &moved.id_provinc_meme_batiment,
+                (moved.lon, moved.lat),
+                is_reference(),
+            )
+            .await;
             ack.send(&Status::from(result)).ok();
         },
     );
