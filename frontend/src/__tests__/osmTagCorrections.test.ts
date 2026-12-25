@@ -52,6 +52,13 @@ describe('osmTagCorrections', () => {
             0,
         ],
         [
+            'missing borough only',
+            { osm_tags_manquants: ['addr:borough'], arrondissement: 'Lachine' },
+            true,
+            { osm_id: 'node/1', 'addr:borough': 'Lachine' },
+            0,
+        ],
+        [
             'missing postal code, former municipality already in OSM',
             { osm_tags_manquants: ['addr:postcode'], ancienne_municipalite: 'Chomedey' },
             true,

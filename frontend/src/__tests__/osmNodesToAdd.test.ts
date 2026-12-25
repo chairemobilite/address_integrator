@@ -65,6 +65,12 @@ describe('osmNodesToAdd', () => {
             undefined,
         ],
         [
+            'in a borough',
+            { ville: 'Montréal', arrondissement: 'Lachine' },
+            { ...tags, 'addr:city': 'Montréal', 'addr:borough': 'Lachine' },
+            undefined,
+        ],
+        [
             'without city',
             { ville: null },
             {

@@ -36,6 +36,7 @@ describe('elementsToComplete', () => {
         postcode: 'G4T 6A6',
         city: 'Grosse-Île',
         suburb: null,
+        borough: null,
         otherStreet: null,
     };
     const poiElement = { ...element, osmId: 'node/2', city: null, labels: ['2 Chemin Head'] };
@@ -60,6 +61,32 @@ describe('elementsToComplete', () => {
             description: 'former municipality missing',
             features: [address('2', suburbMissing)],
             elements: [{ ...suburbOnly, labels: ['2 Chemin Head'] }],
+        },
+        {
+            description: 'borough missing',
+            features: [
+                address('2', { osm_tags_manquants: ['addr:borough'], arrondissement: 'Lachine' }),
+            ],
+            elements: [
+                {
+                    ...element,
+                    postcode: null,
+                    city: null,
+                    borough: 'Lachine',
+                    labels: ['2 Chemin Head'],
+                },
+            ],
+        },
+        {
+            description: 'another borough in OSM, postal code missing: an error',
+            features: [
+                address('2', {
+                    osm_tags_manquants: ['addr:postcode'],
+                    arrondissement: 'Lachine',
+                    osm_arrondissement: 'Verdun',
+                }),
+            ],
+            elements: [],
         },
         {
             description: 'several addresses on the element, in two former municipalities',

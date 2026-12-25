@@ -209,6 +209,9 @@ export const osmNodesToAdd = (
         if (properties.ancienne_municipalite) {
             tags['addr:suburb'] = properties.ancienne_municipalite;
         }
+        if (properties.arrondissement) {
+            tags['addr:borough'] = properties.arrondissement;
+        }
         const key = JSON.stringify(tags);
         byAddress.set(key, [
             ...(byAddress.get(key) ?? []),

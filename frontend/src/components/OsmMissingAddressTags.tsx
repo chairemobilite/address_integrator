@@ -38,21 +38,22 @@ type Props = {
 };
 
 /** Tags to add, e.g. `addr:postcode=G4T 1A1, addr:city=Fatima` */
-const describeTags = ({ postcode, city, suburb }: MissingAddressTags): string =>
+const describeTags = ({ postcode, city, suburb, borough }: MissingAddressTags): string =>
     [
         postcode && `addr:postcode=${postcode}`,
         city && `addr:city=${city}`,
         suburb && `addr:suburb=${suburb}`,
+        borough && `addr:borough=${borough}`,
     ]
         .filter(Boolean)
         .join(', ');
 
 /**
- * Button adding in OSM the missing `addr:postcode`, `addr:city` and `addr:suburb` of the OSM addresses of the map
- * view and of the other OSM elements with the same addresses (see `elementsToComplete`): the elements are listed
- * first, all checked, each with a checkbox and one for all of them, then the checked ones are sent in one changeset. Those the api-server left out are then listed with the
- * reason. Until the user authorized the OSM edits, a link to the OSM page authorizing them is shown instead of the
- * button sending them.
+ * Button adding in OSM the missing `addr:postcode`, `addr:city`, `addr:suburb` and `addr:borough` of the OSM
+ * addresses of the map view and of the other OSM elements with the same addresses (see `elementsToComplete`): the
+ * elements are listed first, all checked, each with a checkbox and one for all of them, then the checked ones are sent
+ * in one changeset. Those the api-server left out are then listed with the reason. Until the user authorized the OSM
+ * edits, a link to the OSM page authorizing them is shown instead of the button sending them.
  * @param props.addresses Addresses of the municipality in the map view
  * @param props.onSaved Called once the tags are in OSM
  * @param props.onError Called with the server error message
@@ -83,7 +84,13 @@ const OsmMissingAddressTags = ({ addresses, onSaved, onError }: Props): React.JS
             'osm.addMissingAddressTags',
             elements
                 .filter(({ osmId }) => checkedIds.has(osmId))
-                .map(({ osmId, postcode, city, suburb }) => ({ osmId, postcode, city, suburb }))
+                .map(({ osmId, postcode, city, suburb, borough }) => ({
+                    osmId,
+                    postcode,
+                    city,
+                    suburb,
+                    borough,
+                }))
         )
             .then((result) => {
                 setListed(undefined);

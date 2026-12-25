@@ -59,8 +59,15 @@ const TAGS_2 = {
     postcode: 'G4T 6A6',
     city: 'Grosse-Île',
     suburb: 'Chomedey',
+    borough: null,
 };
-const TAGS_4 = { osmId: 'way/4', postcode: null, city: 'Grosse-Île', suburb: null };
+const TAGS_4 = {
+    osmId: 'way/4',
+    postcode: null,
+    city: 'Grosse-Île',
+    suburb: null,
+    borough: null,
+};
 
 /** Answer the authorization with `authorizationUrl`, and the save with `saved` */
 const mockRequests = (authorizationUrl: string | null, saved?: unknown) =>

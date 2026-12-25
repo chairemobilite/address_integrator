@@ -24,6 +24,9 @@ const SOURCE: &str = "RQA;Rôle d'évaluation foncière";
 /// backend/src/db/quebecMunicipalities/README.md)
 const SOURCE_WITH_SUBURB: &str =
     "RQA;Rôle d'évaluation foncière;Données Québec (limites des anciennes municipalités)";
+/// Sources of the addresses, `addr:borough` among their tags (see the arrondissements in
+/// backend/src/db/quebecMunicipalities/README.md)
+const SOURCE_WITH_BOROUGH: &str = "RQA;Rôle d'évaluation foncière;MRNF (découpages administratifs)";
 
 /// Largest number of changes in a changeset (`changesets.maximum_elements` of
 /// <https://api.openstreetmap.org/api/capabilities>)
@@ -178,6 +181,8 @@ pub async fn add_address_nodes(nodes: Vec<AddressNode>) -> Result<AddedAddressNo
     }
     let source = if to_add.iter().any(|node| has_tag(node, "addr:suburb")) {
         SOURCE_WITH_SUBURB
+    } else if to_add.iter().any(|node| has_tag(node, "addr:borough")) {
+        SOURCE_WITH_BOROUGH
     } else {
         SOURCE
     };

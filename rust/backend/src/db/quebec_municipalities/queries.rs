@@ -210,14 +210,71 @@ pub async fn former_municipality_names(
     code: i32,
     points: &[(f64, f64)],
 ) -> Result<Vec<Option<String>>> {
+    let areas = format!(
+        "SELECT name, geog FROM {} WHERE municipality_code = $1 AND kind = 'former_municipality'",
+        get_full_districts_table()
+    );
+    area_names(&areas, code, points).await
+}
+
+/// Name in OSM (see `osm_borough_name`) of the borough (arrondissement) of each point, none outside the boroughs or
+/// without any in the municipality. A point on a limit is in the first one in alphabetical order.
+///
+/// * `code` - Municipality code (`code_int`)
+/// * `points` - (longitude, latitude) points
+pub async fn borough_names(code: i32, points: &[(f64, f64)]) -> Result<Vec<Option<String>>> {
+    let areas = format!(
+        "SELECT name, geog FROM {} WHERE municipality_code::int = $1",
+        get_full_boroughs_table()
+    );
+    let names = area_names(&areas, code, points).await?;
+    Ok(names
+        .into_iter()
+        .map(|name| name.map(|name| osm_borough_name(&name)))
+        .collect())
+}
+
+/// Boroughs whose name in OSM is not the one of the arrondissements table with en dashes, and their name in OSM (see
+/// `osm_borough_name`)
+const OTHER_OSM_BOROUGH_NAMES: [(&str, &str); 2] = [
+    ("Pierrefonds - Roxboro", "Pierrefonds-Roxboro"),
+    ("des Nations", "Les Nations"),
+];
+
+/// Name of a borough as the OSM boundaries have it (`boundary=administrative`, read on 2026-12-25): an en dash
+/// between its parts, which the arrondissements table separates by a spaced or a double hyphen
+/// (`Rosemont–La Petite-Patrie`), and the apostrophe missing in the table (`L'Île-Bizard`)
+///
+/// * `name` - Name of the arrondissements table
+fn osm_borough_name(name: &str) -> String {
+    OTHER_OSM_BOROUGH_NAMES
+        .iter()
+        .find(|(in_table, _)| *in_table == name)
+        .map_or_else(
+            || {
+                name.replace(" - ", "–")
+                    .replace("--", "–")
+                    .replace("LÎle", "L'Île")
+            },
+            |(_, in_osm)| in_osm.to_string(),
+        )
+}
+
+/// Name of the area of each point, none outside the areas. A point on a limit is in the first one in alphabetical
+/// order.
+///
+/// * `areas` - SQL of the `name` and `geog` of the areas of the municipality, whose code is `$1`
+/// * `code` - Municipality code (`code_int`)
+/// * `points` - (longitude, latitude) points
+async fn area_names(areas: &str, code: i32, points: &[(f64, f64)]) -> Result<Vec<Option<String>>> {
     let (lons, lats): (Vec<f64>, Vec<f64>) = points.iter().copied().unzip();
     // As geometries: ST_Covers is about 30 times slower on geographies
     let names = sqlx::query_scalar(&format!(
-        "SELECT (SELECT d.name FROM {} d WHERE d.municipality_code = $1 AND d.kind = 'former_municipality' \
-         AND ST_Covers(d.geog::geometry, ST_Point(p.lon, p.lat, 4326)) ORDER BY d.name LIMIT 1) \
+        "WITH areas AS MATERIALIZED (SELECT name, geog::geometry AS geom FROM ({areas}) AS a) \
+         SELECT (SELECT a.name FROM areas a WHERE ST_Covers(a.geom, ST_Point(p.lon, p.lat, 4326)) \
+         ORDER BY a.name LIMIT 1) \
          FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, index) \
-         ORDER BY p.index",
-        get_full_districts_table()
+         ORDER BY p.index"
     ))
     .bind(code)
     .bind(&lons)
@@ -274,6 +331,28 @@ pub async fn get_all_municipalities(pool: &sqlx::PgPool) -> Result<Vec<Municipal
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_osm_borough_name() {
+        // (name of the arrondissements table, expected name)
+        let cases = [
+            ("Ville-Marie", "Ville-Marie"),
+            ("Rosemont - La Petite-Patrie", "Rosemont–La Petite-Patrie"),
+            (
+                "Brompton--Rock Forest--Saint-Élie--Deauville",
+                "Brompton–Rock Forest–Saint-Élie–Deauville",
+            ),
+            (
+                "LÎle-Bizard - Sainte-Geneviève",
+                "L'Île-Bizard–Sainte-Geneviève",
+            ),
+            ("Pierrefonds - Roxboro", "Pierrefonds-Roxboro"),
+            ("des Nations", "Les Nations"),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(osm_borough_name(name), expected);
+        }
+    }
 
     #[tokio::test]
     async fn test_search_municipalities_empty_term() {

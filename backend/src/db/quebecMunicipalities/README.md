@@ -36,7 +36,7 @@ Without argument, the latest GPKG is downloaded. The script ([`importBoundaries.
 
     - Names, MRC links and boundaries are updated, and new territories are added. A territory spanning several rows in a layer is merged into one multipolygon (holes are kept).
     - Territories absent from the GPKG (ex: merged municipalities) are deleted. The deletion is refused while combined streets still reference them (foreign keys `ON DELETE RESTRICT`).
-    - Each arrondissement is linked to the municipality containing it.
+    - Each arrondissement is linked to the municipality containing it. The one of an address is its `addr:borough` in OSM, with the name of the OSM boundaries (`osm_borough_name` in `rust/backend/src/db/quebec_municipalities/queries.rs`).
 
 3. Checks boundaries: municipalities dissolved by MRC are compared with the MRC boundary. Differences above 100 m² point to municipal boundaries to fix.
 

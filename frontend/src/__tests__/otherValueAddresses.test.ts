@@ -33,6 +33,11 @@ describe('otherValueAddresses', () => {
             properties: { osm_ancienne_municipalite: 'Pont-Viau' },
             isError: true,
         },
+        {
+            description: 'another borough',
+            properties: { osm_arrondissement: 'Verdun' },
+            isError: true,
+        },
         { description: 'another city', properties: { osm_ville: 'Fatima' }, isError: true },
         {
             description: 'another city, farther than the tolerance',

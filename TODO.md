@@ -127,10 +127,8 @@ The boundaries are already imported: the `arrondissements` table (`importBoundar
 of 8 municipalities, all with their polygon (2026-12-24): Montréal, Québec, Sherbrooke, Longueuil, Lévis, Saguenay,
 Grenville-sur-la-Rouge and Métis-sur-Mer.
 
-- [ ] Add `addr:borough` with the name of the borough to the addresses added to or completed in OSM
-- [ ] Before writing them in OSM, compare the borough names with those of the OSM boundaries: the MRNF ones have
-      a spaced or double hyphen between their parts (`Rosemont - La Petite-Patrie`,
-      `Brompton--Rock Forest--Saint-Élie--Deauville`) and one lacks its apostrophe (`LÎle-Bizard`)
+- [ ] Check the names of the boroughs without a boundary in OSM (2026-12-25) before adding them as `addr:borough`:
+      MacNider (Métis-sur-Mer), Calumet and Grenville (Grenville-sur-la-Rouge)
 - [ ] Validate the streets and the addresses of these municipalities one borough at a time
 - [ ] While validating a borough, still detect the street names to split because they are also in another borough or
       former municipality (e.g. Montréal)

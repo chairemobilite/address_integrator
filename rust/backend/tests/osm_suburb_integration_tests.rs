@@ -1,10 +1,11 @@
 mod common;
 
-// Former municipality of the combined addresses (`ancienne_municipalite`, their `addr:suburb` in OSM) from their point
-// in the districts of the municipality, and their `addr:city` (`ville`): the name of the municipality in a former
-// municipality, else the discriminator of their street. The test combined street, RQA addresses, OSM address and
-// street, property registry unit and address, postal code and district are deleted before and after, the property registry
-// street names being refreshed. Run with:
+// Former municipality and borough of the combined addresses (`ancienne_municipalite` and `arrondissement`, their
+// `addr:suburb` and `addr:borough` in OSM) from their point in the districts and boroughs of the municipality, and
+// their `addr:city` (`ville`): the name of the municipality in a former municipality or a borough, else the
+// discriminator of their street. The test combined street, RQA addresses, OSM address and street, property registry
+// unit and address, postal code, district and borough are deleted before and after, the property registry street names
+// being refreshed. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_suburb_integration_tests
 
 use backend::db::combined::connection::get_full_combined_streets_table;
@@ -18,7 +19,9 @@ use backend::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_street_names_view,
     get_full_property_registry_table,
 };
-use backend::db::quebec_municipalities::connection::get_full_districts_table;
+use backend::db::quebec_municipalities::connection::{
+    get_full_boroughs_table, get_full_districts_table,
+};
 use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use backend::utils::street_names::parse_street;
 use serde_json::{json, Value};
@@ -47,6 +50,18 @@ async fn execute(pool: &Pool<Postgres>, sql: String) {
     sqlx::query(&sql).execute(pool).await.unwrap();
 }
 
+/// Delete the test borough
+async fn delete_boroughs(pool: &Pool<Postgres>) {
+    execute(
+        pool,
+        format!(
+            "DELETE FROM {} WHERE municipality_code = '{MUNICIPALITY_CODE}'",
+            get_full_boroughs_table()
+        ),
+    )
+    .await;
+}
+
 /// Delete the test rows, except the municipality
 async fn cleanup(pool: &Pool<Postgres>) {
     for table in [
@@ -62,6 +77,7 @@ async fn cleanup(pool: &Pool<Postgres>) {
         )
         .await;
     }
+    delete_boroughs(pool).await;
     for table in [
         get_full_pr_addresses_table(),
         get_full_property_registry_table(),
@@ -160,20 +176,22 @@ async fn insert_address(pool: &Pool<Postgres>) {
     refresh_street_names(pool).await;
 }
 
-/// A case of `test_former_municipality`
+/// A case of `test_former_municipality_and_borough`
 struct Case {
     description: &'static str,
     /// Districts of the municipality: kind, name and polygon
     districts: &'static [(&'static str, &'static str, &'static str)],
-    /// Expected `ancienne_municipalite`, `ville`, `ville_a_choisir`, `osm`, `osm_ville` and `osm_tags_manquants`
-    /// of 7
+    /// Name and polygon of the borough of the municipality, as in the arrondissements table
+    borough: Option<(&'static str, &'static str)>,
+    /// Expected `ancienne_municipalite`, `arrondissement`, `ville`, `ville_a_choisir`, `osm`, `osm_ville` and
+    /// `osm_tags_manquants` of 7
     expected: Value,
     /// Expected `ancienne_municipalite` of 7A
     suffix_suburb: Option<&'static str>,
 }
 
 #[tokio::test]
-async fn test_former_municipality() {
+async fn test_former_municipality_and_borough() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
     cleanup(&pool).await;
@@ -182,6 +200,7 @@ async fn test_former_municipality() {
     // street and its Canada Post name
     let without_former_municipality = json!({
         "ancienne_municipalite": null,
+        "arrondissement": null,
         "ville": DISCRIMINATOR,
         "ville_a_choisir": [POSTAL_CITY],
         "osm": "a_completer",
@@ -195,8 +214,10 @@ async fn test_former_municipality() {
                 ("former_municipality", "Sainte-Rose", AROUND),
                 ("former_municipality", "Duvernay", ELSEWHERE),
             ],
+            borough: None,
             expected: json!({
                 "ancienne_municipalite": "Sainte-Rose",
+                "arrondissement": null,
                 "ville": MUNICIPALITY,
                 "ville_a_choisir": null,
                 "osm": "a_completer",
@@ -208,18 +229,43 @@ async fn test_former_municipality() {
         Case {
             description: "outside the former municipalities",
             districts: &[("former_municipality", "Duvernay", ELSEWHERE)],
+            borough: None,
             expected: without_former_municipality.clone(),
             suffix_suburb: Some("Duvernay"),
         },
         Case {
             description: "in a district of another kind",
             districts: &[("arrondissement", "Sainte-Rose", AROUND)],
+            borough: None,
+            expected: without_former_municipality.clone(),
+            suffix_suburb: None,
+        },
+        Case {
+            description: "in a borough",
+            districts: &[],
+            borough: Some(("Rosemont - La Petite-Patrie", AROUND)),
+            expected: json!({
+                "ancienne_municipalite": null,
+                "arrondissement": "Rosemont–La Petite-Patrie",
+                "ville": MUNICIPALITY,
+                "ville_a_choisir": null,
+                "osm": "a_completer",
+                "osm_ville": null,
+                "osm_tags_manquants": ["addr:borough"],
+            }),
+            suffix_suburb: None,
+        },
+        Case {
+            description: "outside the borough",
+            districts: &[],
+            borough: Some(("Verdun", ELSEWHERE)),
             expected: without_former_municipality.clone(),
             suffix_suburb: None,
         },
         Case {
             description: "municipality without districts",
             districts: &[],
+            borough: None,
             expected: without_former_municipality,
             suffix_suburb: None,
         },
@@ -240,6 +286,18 @@ async fn test_former_municipality() {
                     "INSERT INTO {} (municipality_code, kind, name, source, geog) \
                      VALUES ({MUNICIPALITY_CODE}, '{kind}', '{name}', 'test', ST_GeogFromText('{polygon}'))",
                     get_full_districts_table()
+                ),
+            )
+            .await;
+        }
+        delete_boroughs(&pool).await;
+        if let Some((name, polygon)) = case.borough {
+            execute(
+                &pool,
+                format!(
+                    "INSERT INTO {} (code, name, municipality_name, municipality_code, geog) VALUES ('TEST98776', \
+                     '{name}', '{MUNICIPALITY}', '{MUNICIPALITY_CODE}', ST_GeogFromText('{polygon}'))",
+                    get_full_boroughs_table()
                 ),
             )
             .await;

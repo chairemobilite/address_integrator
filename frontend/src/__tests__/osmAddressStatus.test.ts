@@ -149,6 +149,30 @@ describe('osmStatusText', () => {
             'À compléter: addr:suburb Pont-Viau au lieu de Chomedey (nœud node/18, à 0.1 m)',
         ],
         [
+            'borough missing',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/20',
+                osm_type: 'node',
+                distance_osm_m: 0.1,
+                arrondissement: 'Lachine',
+                osm_tags_manquants: ['addr:borough'],
+            },
+            'À compléter: manque l’arrondissement Lachine (nœud node/20, à 0.1 m)',
+        ],
+        [
+            'other borough',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/20',
+                osm_type: 'node',
+                distance_osm_m: 0.1,
+                arrondissement: 'Lachine',
+                osm_arrondissement: 'Verdun',
+            },
+            'À compléter: addr:borough Verdun au lieu de Lachine (nœud node/20, à 0.1 m)',
+        ],
+        [
             'accepted by hand',
             {
                 osm: 'presente',

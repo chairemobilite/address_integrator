@@ -7,7 +7,11 @@ import i18n from '../i18n.js';
  * matched_addresses/osm_status.rs), its differences being those of `OsmAddressStatus` */
 export type OtherOsmElement = Pick<
     OsmAddressStatus,
-    'osm_tags_manquants' | 'osm_code_postal' | 'osm_ville' | 'osm_ancienne_municipalite'
+    | 'osm_tags_manquants'
+    | 'osm_code_postal'
+    | 'osm_ville'
+    | 'osm_ancienne_municipalite'
+    | 'osm_arrondissement'
 > & {
     osm_id: string;
     /** Its `addr:street`, when it is not the one of the OSM address */
@@ -78,6 +82,10 @@ export type OsmAddressStatus = {
     ancienne_municipalite?: string | null;
     /** `addr:suburb` of the OSM address, when it is not `ancienne_municipalite` */
     osm_ancienne_municipalite?: string | null;
+    /** Borough of the combined address, its `addr:borough` in OSM, none outside the boroughs */
+    arrondissement?: string | null;
+    /** `addr:borough` of the OSM address, when it is not `arrondissement` */
+    osm_arrondissement?: string | null;
     /** OSM id of the OSM address accepted by hand: the point of the property registry unit is to correct */
     osm_accepte?: string | null;
     /** Status the OSM address would have, when it is accepted as it is by hand (`force_osm` decision) and unchanged
@@ -202,8 +210,8 @@ const streetNameText = ({ addr_street, rue }: { addr_street: string; rue: string
     i18n.t('osmAddressStatus.streetName', { addrStreet: addr_street, street: rue });
 
 /**
- * Text of the `addr:postcode`, `addr:city` and `addr:suburb` of the OSM address which are not those of the combined
- * address: errors to correct by hand, unlike the missing tags
+ * Text of the `addr:postcode`, `addr:city`, `addr:suburb` and `addr:borough` of the OSM address which are not those of
+ * the combined address: errors to correct by hand, unlike the missing tags
  * @param status OSM status of the address
  * @returns The text, empty when none is different
  */
@@ -215,6 +223,8 @@ export const otherValuesText = ({
     osm_ville_corrigee,
     ancienne_municipalite,
     osm_ancienne_municipalite,
+    arrondissement,
+    osm_arrondissement,
 }: OsmAddressStatus): string =>
     [
         osm_code_postal
@@ -230,13 +240,19 @@ export const otherValuesText = ({
                   expected: ancienne_municipalite,
               })
             : undefined,
+        osm_arrondissement
+            ? i18n.t('osmAddressStatus.boroughInsteadOf', {
+                  borough: osm_arrondissement,
+                  expected: arrondissement,
+              })
+            : undefined,
     ]
         .filter(Boolean)
         .join('; ');
 
 /**
- * Text of the `addr:postcode`, `addr:city` and `addr:suburb` missing on the OSM address, each with its value on the
- * combined address when known (the city is not when it is to choose by hand)
+ * Text of the `addr:postcode`, `addr:city`, `addr:suburb` and `addr:borough` missing on the OSM address, each with its
+ * value on the combined address when known (the city is not when it is to choose by hand)
  * @param status OSM status of the address
  * @returns The text, undefined without missing tag
  */
@@ -246,6 +262,7 @@ const missingTagsText = ({
     ville,
     ville_a_choisir,
     ancienne_municipalite,
+    arrondissement,
 }: OsmAddressStatus): string | undefined => {
     if (!osm_tags_manquants?.length) {
         return undefined;
@@ -255,6 +272,7 @@ const missingTagsText = ({
         'addr:postcode': i18n.t('osmAddressStatus.postcode', { postcode: code_postal ?? '' }),
         'addr:city': i18n.t('osmAddressStatus.city', { city: city ?? '' }),
         'addr:suburb': i18n.t('osmAddressStatus.suburb', { suburb: ancienne_municipalite ?? '' }),
+        'addr:borough': i18n.t('osmAddressStatus.borough', { borough: arrondissement ?? '' }),
     };
     return i18n.t('osmAddressStatus.missingTags', {
         tags: osm_tags_manquants.map((tag) => names[tag].trim()).join(', '),
