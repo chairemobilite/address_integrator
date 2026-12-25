@@ -387,6 +387,9 @@
         "missingWithoutUnitLong": "manque l’adresse sans unité: « ; » au début de addr:flats",
         "streetName": "addr:street « {{addrStreet}} » pour l’adresse, « {{street}} » pour la rue la plus proche",
         "missingTags": "manque {{tags}}",
+        "postcode": "le code postal {{postcode}}",
+        "city": "la ville {{city}}",
+        "suburb": "l’ancienne municipalité {{suburb}}",
         "streetNameToCorrect": "nom de rue à corriger: {{names}}",
         "postcodeInsteadOf": "addr:postcode {{postcode}} au lieu de {{expected}}",
         "duplicates": "Plusieurs points OSM avec cette adresse, sans entrée: à corriger ({{ids}})",
@@ -404,7 +407,7 @@
         "element": "{{type}} {{id}}, à {{distance}} m",
         "streetNameInOsm": "Nom de rue à corriger dans OSM: {{names}} ({{element}})",
         "otherSection": "Sur une autre section de la rue, à vérifier ({{element}})",
-        "toComplete": "À compléter ({{element}})",
+        "toComplete": "À compléter: {{differences}} ({{element}})",
         "present": "Présente ({{element}})",
         "tooFar": "Point OSM trop loin du point de l’adresse: à corriger ou confirmer ({{element}})"
     },

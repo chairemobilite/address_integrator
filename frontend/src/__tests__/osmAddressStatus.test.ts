@@ -54,10 +54,11 @@ describe('osmStatusText', () => {
                 osm_type: 'node',
                 distance_osm_m: 0.3,
                 code_postal: 'G4T 6A8',
+                ville: 'Cap-aux-Meules',
                 osm_tags_manquants: ['addr:city'],
                 osm_code_postal: 'G4T 6B5',
             },
-            'À compléter (nœud node/8, à 0.3 m; manque addr:city; addr:postcode G4T 6B5 au lieu de G4T 6A8)',
+            'À compléter: manque la ville Cap-aux-Meules; addr:postcode G4T 6B5 au lieu de G4T 6A8 (nœud node/8, à 0.3 m)',
         ],
         [
             'farther, without postcode',
@@ -68,7 +69,47 @@ describe('osmStatusText', () => {
                 distance_osm_m: 3,
                 osm_tags_manquants: ['addr:postcode'],
             },
-            'Point OSM trop loin du point de l’adresse: à corriger ou confirmer (nœud node/9, à 3 m; manque addr:postcode)',
+            'Point OSM trop loin du point de l’adresse: à corriger ou confirmer (nœud node/9, à 3 m; manque le code postal)',
+        ],
+        [
+            'every address tag missing',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/19',
+                osm_type: 'node',
+                distance_osm_m: 0.3,
+                code_postal: 'G4T 3L8',
+                ville: 'Fatima',
+                ancienne_municipalite: 'Chomedey',
+                osm_tags_manquants: ['addr:postcode', 'addr:city', 'addr:suburb'],
+            },
+            'À compléter: manque le code postal G4T 3L8, la ville Fatima, l’ancienne municipalité Chomedey (nœud node/19, à 0.3 m)',
+        ],
+        [
+            'city missing, to choose by hand',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/20',
+                osm_type: 'node',
+                distance_osm_m: 0.3,
+                ville: 'Fatima',
+                ville_a_choisir: ['Cap-aux-Meules'],
+                osm_tags_manquants: ['addr:city'],
+            },
+            'À compléter: manque la ville (nœud node/20, à 0.3 m)',
+        ],
+        [
+            'accepted as it is by hand, without postcode',
+            {
+                osm: 'a_completer',
+                osm_force: 'a_corriger',
+                osm_id: 'node/21',
+                osm_type: 'node',
+                distance_osm_m: 65.8,
+                code_postal: 'G4T 3L8',
+                osm_tags_manquants: ['addr:postcode'],
+            },
+            'À compléter: manque le code postal G4T 3L8 (nœud node/21, à 65.8 m; accepté tel quel à la main)',
         ],
         [
             'city typo',
@@ -81,7 +122,7 @@ describe('osmStatusText', () => {
                 osm_ville: 'Cap-aux-Meiles',
                 osm_ville_corrigee: 'Cap-aux-Meules',
             },
-            'À compléter (nœud node/10, à 0.1 m; addr:city Cap-aux-Meiles: faute, Cap-aux-Meules)',
+            'À compléter: addr:city Cap-aux-Meiles: faute, Cap-aux-Meules (nœud node/10, à 0.1 m)',
         ],
         [
             'other city',
@@ -93,7 +134,7 @@ describe('osmStatusText', () => {
                 ville: 'Cap-aux-Meules',
                 osm_ville: 'Les Îles-de-la-Madeleine',
             },
-            'À compléter (nœud node/11, à 0.1 m; addr:city Les Îles-de-la-Madeleine au lieu de Cap-aux-Meules)',
+            'À compléter: addr:city Les Îles-de-la-Madeleine au lieu de Cap-aux-Meules (nœud node/11, à 0.1 m)',
         ],
         [
             'other former municipality',
@@ -105,7 +146,7 @@ describe('osmStatusText', () => {
                 ancienne_municipalite: 'Chomedey',
                 osm_ancienne_municipalite: 'Pont-Viau',
             },
-            'À compléter (nœud node/18, à 0.1 m; addr:suburb Pont-Viau au lieu de Chomedey)',
+            'À compléter: addr:suburb Pont-Viau au lieu de Chomedey (nœud node/18, à 0.1 m)',
         ],
         [
             'accepted by hand',
@@ -144,7 +185,7 @@ describe('osmStatusText', () => {
                     rue: 'Chemin des Chalets',
                 },
             },
-            'À compléter (nœud node/16, à 1 m; nom de rue à corriger: addr:street « Chemin des CHALETS » pour l’adresse, « Chemin des Chalets » pour la rue la plus proche)',
+            'À compléter: nom de rue à corriger: addr:street « Chemin des CHALETS » pour l’adresse, « Chemin des Chalets » pour la rue la plus proche (nœud node/16, à 1 m)',
         ],
         [
             'units missing in OSM',
@@ -156,7 +197,7 @@ describe('osmStatusText', () => {
                 distance_osm_m: 0,
                 osm_unites_manquantes: ['1', '2'],
             },
-            'À compléter (nœud node/14, à 0 m; manque addr:flats 1;2)',
+            'À compléter: manque addr:flats 1;2 (nœud node/14, à 0 m)',
         ],
         [
             'every unit missing in OSM, with the address without unit',
@@ -170,7 +211,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_manquantes: ['1', '2'],
             },
-            'À compléter (nœud node/14, à 0 m; manque addr:flats ;1;2)',
+            'À compléter: manque addr:flats ;1;2 (nœud node/14, à 0 m)',
         ],
         [
             'a unit missing in OSM, with the address without unit',
@@ -184,7 +225,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_manquantes: ['2'],
             },
-            'À compléter (nœud node/14, à 0 m; manque addr:flats 2)',
+            'À compléter: manque addr:flats 2 (nœud node/14, à 0 m)',
         ],
         [
             'address without unit missing in OSM',
@@ -198,7 +239,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_avec_sans_unite: ';1;2',
             },
-            'À compléter (nœud node/14, à 0 m; manque l’adresse sans unité: addr:flats ;1;2)',
+            'À compléter: manque l’adresse sans unité: addr:flats ;1;2 (nœud node/14, à 0 m)',
         ],
         [
             'address without unit missing in OSM, list too long for one tag',
@@ -211,7 +252,7 @@ describe('osmStatusText', () => {
                 sans_unite: true,
                 osm_unites_avec_sans_unite: `;${Array.from({ length: 100 }, (_, index) => `L${100 + index}`).join(';')}`,
             },
-            'À compléter (nœud node/14, à 0 m; manque l’adresse sans unité: « ; » au début de addr:flats)',
+            'À compléter: manque l’adresse sans unité: « ; » au début de addr:flats (nœud node/14, à 0 m)',
         ],
         [
             'units missing in OSM, too many for one tag',
@@ -223,7 +264,7 @@ describe('osmStatusText', () => {
                 distance_osm_m: 0,
                 osm_unites_manquantes: Array.from({ length: 100 }, (_, index) => `L${100 + index}`),
             },
-            'À compléter (nœud node/14, à 0 m; manque 100 unités dans addr:flats)',
+            'À compléter: manque 100 unités dans addr:flats (nœud node/14, à 0 m)',
         ],
         [
             'accepted as it is by hand',

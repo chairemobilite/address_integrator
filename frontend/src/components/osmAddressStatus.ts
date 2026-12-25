@@ -235,16 +235,40 @@ export const otherValuesText = ({
         .join('; ');
 
 /**
+ * Text of the `addr:postcode`, `addr:city` and `addr:suburb` missing on the OSM address, each with its value on the
+ * combined address when known (the city is not when it is to choose by hand)
+ * @param status OSM status of the address
+ * @returns The text, undefined without missing tag
+ */
+const missingTagsText = ({
+    osm_tags_manquants,
+    code_postal,
+    ville,
+    ville_a_choisir,
+    ancienne_municipalite,
+}: OsmAddressStatus): string | undefined => {
+    if (!osm_tags_manquants?.length) {
+        return undefined;
+    }
+    const city = ville_a_choisir?.length ? undefined : ville;
+    const names: Record<string, string> = {
+        'addr:postcode': i18n.t('osmAddressStatus.postcode', { postcode: code_postal ?? '' }),
+        'addr:city': i18n.t('osmAddressStatus.city', { city: city ?? '' }),
+        'addr:suburb': i18n.t('osmAddressStatus.suburb', { suburb: ancienne_municipalite ?? '' }),
+    };
+    return i18n.t('osmAddressStatus.missingTags', {
+        tags: osm_tags_manquants.map((tag) => names[tag].trim()).join(', '),
+    });
+};
+
+/**
  * Text of the differences of the address tags of the OSM address with the combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
  */
-const tagDifferencesText = (status: OsmAddressStatus): string => {
-    const { osm_tags_manquants } = status;
-    return [
-        osm_tags_manquants?.length
-            ? i18n.t('osmAddressStatus.missingTags', { tags: osm_tags_manquants.join(', ') })
-            : undefined,
+const tagDifferencesText = (status: OsmAddressStatus): string =>
+    [
+        missingTagsText(status),
         missingUnitsText(status),
         missingAddressWithoutUnitText(status.osm_unites_avec_sans_unite),
         status.osm_nom_rue_different
@@ -256,7 +280,6 @@ const tagDifferencesText = (status: OsmAddressStatus): string => {
     ]
         .filter(Boolean)
         .join('; ');
-};
 
 /**
  * Text of the OSM status of a combined address
@@ -301,12 +324,14 @@ export const osmStatusText = (status: OsmAddressStatus): string | undefined => {
             }),
         });
     }
-    const element = `${i18n.t('osmAddressStatus.element', { type, id: osm_id, distance: distance_osm_m })}${accepted}${forced}${differences ? `; ${differences}` : ''}`;
+    const elementOnly = `${i18n.t('osmAddressStatus.element', { type, id: osm_id, distance: distance_osm_m })}${accepted}${forced}`;
+    // To complete: what is missing or different comes first, it is what is left to do
+    if (osm === 'a_completer') {
+        return i18n.t('osmAddressStatus.toComplete', { differences, element: elementOnly });
+    }
+    const element = `${elementOnly}${differences ? `; ${differences}` : ''}`;
     if (osm === 'autre_section') {
         return i18n.t('osmAddressStatus.otherSection', { element });
-    }
-    if (osm === 'a_completer') {
-        return i18n.t('osmAddressStatus.toComplete', { element });
     }
     // To correct: only its point differs, farther from the point of the address than the tolerance
     return osm === 'presente'
