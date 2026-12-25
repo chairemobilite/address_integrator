@@ -467,6 +467,73 @@ const MatchedAddressAttributes = ({
             />
         );
     };
+    // The combined street is in its own table
+    const sourceRows = sortedSourceRows(
+        (sources?.rows ?? []).filter((row) => row.source !== 'combined'),
+        street
+    ).map(({ row, summary }, index) => (
+        <React.Fragment key={index}>
+            <AttributesTable
+                summary={
+                    <>
+                        {summary} <small>{sourceRowLabel(row, address.id_provinc)}</small>
+                        {sourceRowDescription(row) && (
+                            <small className="source-row-description">
+                                {sourceRowDescription(row)}
+                            </small>
+                        )}
+                        {sourceRowDates(row) && (
+                            <small className="source-row-description">{sourceRowDates(row)}</small>
+                        )}
+                        {row.source === 'rqa' && rqaCorrection(row) && (
+                            <>
+                                {' '}
+                                <em className="original-address">
+                                    {t('matchedAddressAttributes.original')}{' '}
+                                    {rowValue(row, 'numero_municipal')}{' '}
+                                    {rowValue(row, 'numero_municipal_suffixe')}{' '}
+                                    {rowValue(row, 'odonyme_recompose_normal')}
+                                </em>
+                            </>
+                        )}
+                    </>
+                }
+                attributes={row.attributes}
+                open={false}
+            />
+            {/* The RQA address of a property registry address is reported to the RQA here: a RQA address
+                without property registry address is reported in its own menu */}
+            {row.source === 'rqa' && (rqaCorrection(row) || address.id_provinc) && (
+                <AddressDecisionMenu
+                    address={{
+                        source: 'rqa',
+                        identifiant_unique_adresse: rowValue(row, 'identifiant_unique_adresse'),
+                    }}
+                    title={
+                        rqaCorrection(row)
+                            ? t('matchedAddressAttributes.rqaSuffix', {
+                                  suffix: rowValue(row, 'numero_municipal_suffixe'),
+                              })
+                            : t('matchedAddressAttributes.rqaError')
+                    }
+                    actions={
+                        rqaCorrection(row) === 'invalid'
+                            ? ['unit', 'suffix', 'postpone', 'report']
+                            : ['report']
+                    }
+                    saved={savedDecision(
+                        rowValue(row, 'decision'),
+                        rowValue(row, 'signalee'),
+                        rowValue(row, 'raison_decision'),
+                        false,
+                        { report: rowValue(row, 'raison_signalement') }
+                    )}
+                    onChange={() => onDecision()}
+                    onError={onError}
+                />
+            )}
+        </React.Fragment>
+    ));
     return (
         <div className="matched-address">
             <h3>
@@ -492,11 +559,14 @@ const MatchedAddressAttributes = ({
                 </p>
             )}
             {address.id_provinc_meme_adresse?.length && (
-                <p>
-                    {t('matchedAddressAttributes.sameAddressUnits', {
-                        units: address.id_provinc_meme_adresse.join(', '),
-                    })}
-                </p>
+                <details>
+                    <summary>
+                        {t('matchedAddressAttributes.sameAddressUnits', {
+                            count: address.id_provinc_meme_adresse.length,
+                        })}
+                    </summary>
+                    {address.id_provinc_meme_adresse.join(', ')}
+                </details>
             )}
             {address.unites && (
                 <details open>
@@ -924,78 +994,17 @@ const MatchedAddressAttributes = ({
                     onOpen={() => onOpenStreet(address)}
                 />
             )}
-            {/* The combined street is in the table above */}
-            {sortedSourceRows(
-                (sources?.rows ?? []).filter((row) => row.source !== 'combined'),
-                street
-            ).map(({ row, summary }, index) => (
-                <React.Fragment key={index}>
-                    <AttributesTable
-                        summary={
-                            <>
-                                {summary} <small>{sourceRowLabel(row, address.id_provinc)}</small>
-                                {sourceRowDescription(row) && (
-                                    <small className="source-row-description">
-                                        {sourceRowDescription(row)}
-                                    </small>
-                                )}
-                                {sourceRowDates(row) && (
-                                    <small className="source-row-description">
-                                        {sourceRowDates(row)}
-                                    </small>
-                                )}
-                                {row.source === 'rqa' && rqaCorrection(row) && (
-                                    <>
-                                        {' '}
-                                        <em className="original-address">
-                                            {t('matchedAddressAttributes.original')}{' '}
-                                            {rowValue(row, 'numero_municipal')}{' '}
-                                            {rowValue(row, 'numero_municipal_suffixe')}{' '}
-                                            {rowValue(row, 'odonyme_recompose_normal')}
-                                        </em>
-                                    </>
-                                )}
-                            </>
-                        }
-                        attributes={row.attributes}
-                        open={false}
-                    />
-                    {/* The RQA address of a property registry address is reported to the RQA here: a RQA address
-                        without property registry address is reported in its own menu */}
-                    {row.source === 'rqa' && (rqaCorrection(row) || address.id_provinc) && (
-                        <AddressDecisionMenu
-                            address={{
-                                source: 'rqa',
-                                identifiant_unique_adresse: rowValue(
-                                    row,
-                                    'identifiant_unique_adresse'
-                                ),
-                            }}
-                            title={
-                                rqaCorrection(row)
-                                    ? t('matchedAddressAttributes.rqaSuffix', {
-                                          suffix: rowValue(row, 'numero_municipal_suffixe'),
-                                      })
-                                    : t('matchedAddressAttributes.rqaError')
-                            }
-                            actions={
-                                rqaCorrection(row) === 'invalid'
-                                    ? ['unit', 'suffix', 'postpone', 'report']
-                                    : ['report']
-                            }
-                            saved={savedDecision(
-                                rowValue(row, 'decision'),
-                                rowValue(row, 'signalee'),
-                                rowValue(row, 'raison_decision'),
-                                false,
-                                { report: rowValue(row, 'raison_signalement') }
-                            )}
-                            onChange={() => onDecision()}
-                            onError={onError}
-                        />
-                    )}
-                </React.Fragment>
-            ))}
+            {/* One row of each source per unit of a building: a long list */}
+            {address.id_provinc_meme_batiment?.length ? (
+                <details>
+                    <summary>
+                        {t('matchedAddressAttributes.sourceRows', { count: sourceRows.length })}
+                    </summary>
+                    {sourceRows}
+                </details>
+            ) : (
+                sourceRows
+            )}
         </div>
     );
 };
