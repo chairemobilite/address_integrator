@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 /** Largest distance, in metres, between the points of the same address to add a single node, as the tolerance of
  * a combined address on its OSM address (`MAX_OSM_DISTANCE_M` in matched_addresses/osm.rs); farther, the points are
  * of distinct properties of the property registry with the same address, to validate by hand */
-const MAX_SAME_POINT_M = 3;
+const MAX_SAME_POINT_M = 5;
 
 /** Longest value of an OSM tag, in characters (limit of the OSM API): a longer list of housenumbers is not copied,
  * its civic numbers being added by hand (a large complex, often with several entrances or buildings) */
