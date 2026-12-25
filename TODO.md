@@ -82,6 +82,16 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] Raise `MAX_LETTER_UNITS` (100) in `matched_addresses/pr.rs` if longer unit ranges exist
 - [ ] Accept an address without street: several houses on islands have the name of the island instead of a street (e.g. L'Île-d'Anticosti, 98020). Handle them apart from the combined streets, with a combined place (`addr:place` in OSM) instead of a combined street, so that the address is compared with OSM and exported without a complete street
 
+## Buildings with several doors in OSM
+
+A large building, e.g. a seniors' residence, often has several doors with the same address in OSM (`entrance=home`
+or `main`) for a single property registry point. The closest one is compared with this point, which is enough for
+the validation.
+
+- [ ] For the population synthesis, distribute the number of dwellings of the building over all its `home` and
+      `main` doors, more realistic than a single origin or destination point: read them directly from OSM by their
+      address
+
 ## Addresses found in the DGEQ only
 
 Civic numbers of the DGEQ on a street, absent from the RQA and from the property registry on that street. Not

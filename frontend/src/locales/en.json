@@ -381,6 +381,8 @@
         "cityInsteadOf": "addr:city {{city}} instead of {{expected}}",
         "suburbInsteadOf": "addr:suburb {{suburb}} instead of {{expected}}",
         "boroughInsteadOf": "addr:borough {{borough}} instead of {{expected}}",
+        "otherDoors_one": "other door {{ids}}: {{differences}}",
+        "otherDoors_other": "{{count}} other doors ({{ids}}): {{differences}}",
         "missingFlats": "missing addr:flats {{list}}",
         "missingUnits_one": "{{count}} unit missing in addr:flats",
         "missingUnits_other": "{{count}} units missing in addr:flats",

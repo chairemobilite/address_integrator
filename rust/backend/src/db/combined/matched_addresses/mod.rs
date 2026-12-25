@@ -548,7 +548,8 @@ fn match_address(
 /// address tags have a known value (`osm_tags_a_ajouter`), with in `osm_force` the status it would have otherwise and
 /// in `raison_osm_force` its optional reason. The other OSM elements with the address of a combined address on its
 /// point or accepted, e.g. the points of interest behind its door, are in `osm_autres_elements` when their address
-/// tags are to complete or correct (see `other_elements`). A plain property registry civic number range is expanded in its
+/// tags are to complete or correct (see `other_elements`); with an entrance among them, another door of its building,
+/// it is `a_completer`. A plain property registry civic number range is expanded in its
 /// civic numbers (see `expand_ranges`), each one combined when in the RQA; the others in the DGEQ or OSM, its
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).

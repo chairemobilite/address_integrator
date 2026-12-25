@@ -14,6 +14,8 @@ export type OtherOsmElement = Pick<
     | 'osm_arrondissement'
 > & {
     osm_id: string;
+    /** It is an entrance: another door of the building with the address, to complete */
+    osm_entree: boolean;
     /** Its `addr:street`, when it is not the one of the OSM address */
     addr_street: string | null;
 };
@@ -280,7 +282,38 @@ const missingTagsText = ({
 };
 
 /**
- * Text of the differences of the address tags of the OSM address with the combined address
+ * Text of the differences of the other doors with the address (`osm_autres_elements` which are entrances), those with
+ * the same differences together: a large building can have tens of doors
+ * @param status OSM status of the address
+ * @returns The text, undefined when each door has the whole address
+ */
+const otherDoorsText = (status: OsmAddressStatus): string | undefined => {
+    const idsByDifferences = new Map<string, string[]>();
+    for (const door of status.osm_autres_elements ?? []) {
+        if (door.osm_entree) {
+            const doorStatus = { ...status, osm_ville_corrigee: null, ...door };
+            const differences = [missingTagsText(doorStatus), otherValuesText(doorStatus)]
+                .filter(Boolean)
+                .join(', ');
+            idsByDifferences.set(differences, [
+                ...(idsByDifferences.get(differences) ?? []),
+                door.osm_id,
+            ]);
+        }
+    }
+    const texts = [...idsByDifferences].map(([differences, ids]) =>
+        i18n.t('osmAddressStatus.otherDoors', {
+            count: ids.length,
+            ids: ids.join(', '),
+            differences,
+        })
+    );
+    return texts.length ? texts.join('; ') : undefined;
+};
+
+/**
+ * Text of the differences of the address tags of the OSM address, and of the other doors with the address, with the
+ * combined address
  * @param status OSM status of the address
  * @returns The text, empty without differences
  */
@@ -295,6 +328,7 @@ const tagDifferencesText = (status: OsmAddressStatus): string =>
               })
             : undefined,
         otherValuesText(status),
+        otherDoorsText(status),
     ]
         .filter(Boolean)
         .join('; ');

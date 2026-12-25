@@ -63,8 +63,8 @@ pub(in crate::db::combined) enum OsmStatus {
     /// whole address
     #[serde(rename = "presente")]
     Present,
-    /// On its point, with units missing, a street name to correct or differences of its address tags (see
-    /// `osm_tag_differences`)
+    /// On its point, with units missing, a street name to correct or differences of its address tags, or of those of
+    /// another door with its address (see `osm_tag_differences`)
     #[serde(rename = "a_completer")]
     ToComplete,
     /// Farther than the tolerance
@@ -88,7 +88,8 @@ pub(super) struct ComparedAddress<'a> {
     duplicate_ids: Vec<&'a String>,
     /// Differences of the address tags of its OSM address
     differences: OsmTagDifferences<'a>,
-    /// Whether some of the tags missing from its OSM address have a known value (see `has_tags_to_add`)
+    /// Whether some of the tags missing from its OSM address, or from another door with its address, have a known
+    /// value (see `has_tags_to_add`)
     tags_to_add: bool,
     /// Its OSM address far from its RQA point not moved on its door: to check
     to_check: bool,
@@ -114,6 +115,7 @@ impl OtherElement<'_> {
         let differences = &self.differences;
         json!({
             "osm_id": self.osm.osm_id,
+            "osm_entree": self.osm.entrance,
             "osm_tags_manquants": (!differences.missing.is_empty()).then_some(&differences.missing),
             "osm_code_postal": differences.other_postcode,
             "osm_ville": differences.other_city.as_ref().map(|other| other.city),
@@ -280,12 +282,21 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
     let to_check = comparison.on_rqa_point
         && address_on_point(status, address)
             .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
-    let forced = (status != OsmStatus::Present || to_check)
-        && address.is_some_and(|(osm, _)| is_forced(osm, comparison.forced_osm));
-    let others = address
-        .filter(|_| forced || address_on_point(status, address).is_some())
+    let mut others = address
         .map(|(osm, _)| other_elements(osm, comparison.same_address, tag_differences))
         .unwrap_or_default();
+    // A large building has several doors with its address: each one must have the whole address
+    let status = match status {
+        OsmStatus::Present if others.iter().any(|other| other.osm.entrance) => {
+            OsmStatus::ToComplete
+        }
+        _ => status,
+    };
+    let forced = (status != OsmStatus::Present || to_check)
+        && address.is_some_and(|(osm, _)| is_forced(osm, comparison.forced_osm));
+    if !forced && address_on_point(status, address).is_none() {
+        others.clear();
+    }
     let differences = address
         .map(|(osm, _)| tag_differences(osm))
         .unwrap_or_default();
@@ -293,7 +304,10 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
         status,
         address,
         duplicate_ids,
-        tags_to_add: has_tags_to_add(&differences, comparison),
+        tags_to_add: has_tags_to_add(&differences, comparison)
+            || others
+                .iter()
+                .any(|other| other.osm.entrance && has_tags_to_add(&other.differences, comparison)),
         differences,
         to_check,
         forced,
@@ -721,6 +735,7 @@ mod tests {
                 ],
                 json!([{
                     "osm_id": "node/2",
+                    "osm_entree": false,
                     "osm_tags_manquants": ["addr:postcode"],
                     "osm_code_postal": null,
                     "osm_ville": null,
@@ -742,6 +757,7 @@ mod tests {
                     .to_vec(),
                 json!([{
                     "osm_id": "node/2",
+                    "osm_entree": false,
                     "osm_tags_manquants": null,
                     "osm_code_postal": null,
                     "osm_ville": "Bassin",
@@ -777,6 +793,7 @@ mod tests {
                 vec![without_postcode("node/2", 1.0)],
                 json!([{
                     "osm_id": "node/2",
+                    "osm_entree": false,
                     "osm_tags_manquants": ["addr:postcode"],
                     "osm_code_postal": null,
                     "osm_ville": null,
@@ -803,6 +820,105 @@ mod tests {
             status.set_properties(&mut feature);
             assert_eq!(
                 feature["properties"]["osm_autres_elements"], expected,
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_doors_with_the_address() {
+        let codes = ["G4T 1A1".to_string()];
+        let cities = ["Fatima".to_string()];
+        let forced = ForcedOsm {
+            osm_id: "node/1".to_string(),
+            version: "v1".to_string(),
+        };
+        let door = |osm_id: &str, postcode: Option<&str>, city: &str| OsmAddress {
+            entrance: true,
+            postcode: postcode.map(str::to_string),
+            city: Some(city.to_string()),
+            ..osm_address(osm_id, 60.0)
+        };
+        let point_of_interest = OsmAddress {
+            entrance: false,
+            ..door("node/2", None, "Fatima")
+        };
+        // (description, distance of the closest door, other element with the address, closest door accepted as it is,
+        // expected `osm`, `osm_force` and `osm_tags_a_ajouter`)
+        let cases = [
+            (
+                "each door with the whole address",
+                1.0,
+                door("node/2", Some("G4T 1A1"), "Fatima"),
+                false,
+                ("presente", None, false),
+            ),
+            (
+                "postal code missing on the other door",
+                1.0,
+                door("node/2", None, "Fatima"),
+                false,
+                ("a_completer", None, true),
+            ),
+            (
+                "another city on the other door",
+                1.0,
+                door("node/2", Some("G4T 1A1"), "Bassin"),
+                false,
+                ("a_completer", None, false),
+            ),
+            (
+                "postal code missing on a point of interest",
+                1.0,
+                point_of_interest,
+                false,
+                ("presente", None, false),
+            ),
+            (
+                "another city on the other door, accepted",
+                1.0,
+                door("node/2", Some("G4T 1A1"), "Bassin"),
+                true,
+                ("presente", Some("a_completer"), false),
+            ),
+            (
+                "postal code missing on the other door, accepted",
+                1.0,
+                door("node/2", None, "Fatima"),
+                true,
+                ("a_completer", Some("a_completer"), true),
+            ),
+            (
+                "closest door too far: its point first",
+                10.0,
+                door("node/2", None, "Fatima"),
+                false,
+                ("a_corriger", None, false),
+            ),
+        ];
+        for (description, metres, other, is_accepted, (status, osm_force, to_add)) in cases {
+            let closest = OsmAddress {
+                entrance: true,
+                ..osm_address("node/1", metres)
+            };
+            let found = vec![closest, other];
+            let compared = compare_with_osm(&OsmComparison {
+                same_address: Some(&found),
+                postal_codes: &codes,
+                cities: &cities,
+                forced_osm: is_accepted.then_some(&forced),
+                ..comparison(Some(&found))
+            });
+            let mut feature = json!({ "properties": {} });
+            compared.set_properties(&mut feature);
+            let properties = &feature["properties"];
+            assert_eq!(
+                (
+                    &properties["osm"],
+                    &properties["osm_force"],
+                    &properties["osm_tags_a_ajouter"]
+                ),
+                (&json!(status), &json!(osm_force), &json!(to_add)),
                 "{description}"
             );
         }

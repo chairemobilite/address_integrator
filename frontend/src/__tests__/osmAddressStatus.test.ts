@@ -2,6 +2,9 @@ import { describe, expect, test } from 'vitest';
 
 import { osmStatusText, type OsmAddressStatus } from '../components/osmAddressStatus.js';
 
+/** Differences of another OSM element with the address, without postal code */
+const withoutPostcode = { osm_tags_manquants: ['addr:postcode'], addr_street: null };
+
 describe('osmStatusText', () => {
     test.each<[string, OsmAddressStatus, string | undefined]>([
         [
@@ -171,6 +174,32 @@ describe('osmStatusText', () => {
                 osm_arrondissement: 'Verdun',
             },
             'À compléter: addr:borough Verdun au lieu de Lachine (nœud node/20, à 0.1 m)',
+        ],
+        [
+            'other doors to complete, not the point of interest',
+            {
+                osm: 'a_completer',
+                osm_id: 'node/21',
+                osm_type: 'node',
+                osm_entree: true,
+                distance_osm_m: 0.1,
+                code_postal: 'H9X 1A1',
+                ville: 'Montréal',
+                arrondissement: 'Lachine',
+                osm_autres_elements: [
+                    { osm_id: 'node/22', osm_entree: true, ...withoutPostcode },
+                    { osm_id: 'node/23', osm_entree: true, ...withoutPostcode },
+                    {
+                        osm_id: 'node/24',
+                        osm_entree: true,
+                        addr_street: null,
+                        osm_tags_manquants: ['addr:borough'],
+                        osm_ville: 'Lachine',
+                    },
+                    { osm_id: 'node/25', osm_entree: false, ...withoutPostcode },
+                ],
+            },
+            'À compléter: 2 autres portes (node/22, node/23): manque le code postal H9X 1A1; autre porte node/24: manque l’arrondissement Lachine, addr:city Lachine au lieu de Montréal (entrée node/21, à 0.1 m)',
         ],
         [
             'accepted by hand',

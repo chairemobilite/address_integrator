@@ -89,6 +89,11 @@ describe('elementsToComplete', () => {
             elements: [],
         },
         {
+            description: 'only another door to complete',
+            features: [address('2', { osm_autres_elements: [{ ...poi, osm_entree: true }] })],
+            elements: [poiElement],
+        },
+        {
             description: 'several addresses on the element, in two former municipalities',
             features: [
                 address('2', suburbMissing),
