@@ -90,7 +90,7 @@ const App = (): JSX.Element => {
     const samePoint = matchedAddress
         ? (samePointAddresses(viewAddresses, matchedAddress) as MatchedAddress[])
         : [];
-    // The sources of a combined address with those of the other combined addresses on its point
+    // The sources of a combined address with those of the other combined addresses of its street on its point
     const matchedAddressSources = useMatchedAddressSources(
         combinedOnPoint(matchedAddress, samePoint),
         addressesVersion,

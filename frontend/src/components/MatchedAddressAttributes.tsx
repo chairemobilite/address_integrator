@@ -149,8 +149,8 @@ export type MatchedAddressSources = {
  * Combined street name and rows of the sources of matched addresses, undefined while loading: the street of the
  * first one, and the distinct rows of all of them (e.g. the RQA addresses of the civic numbers of a property
  * registry range combined on the point of its unit)
- * @param addresses Matched address clicked on the map, with the other combined addresses on its point, none when no
- * address is selected
+ * @param addresses Matched address clicked on the map, with the other combined addresses of its street on its point
+ * (see `combinedOnPoint`), none when no address is selected
  * @param version Incremented after a decision on an address, to load the sources again
  * @param onError Called with the message of a failed request
  */
@@ -400,7 +400,8 @@ const MatchedAddressAttributes = ({
         (a, b) => a.numero - b.numero || label(a).localeCompare(label(b))
     );
     const civics = combined.map(label);
-    // The other addresses on the point not in the title, e.g. a property registry range not combined
+    // The other addresses on the point not in the title, e.g. a property registry range not combined, or an address
+    // on another street
     const others = samePoint.filter((other) => !combined.includes(other));
     const unitSources = sourcesByUnit(sources?.rows ?? []);
     const units = address.unites?.split(', ') ?? [];
@@ -556,12 +557,12 @@ const MatchedAddressAttributes = ({
                     {t('matchedAddressAttributes.samePoint')}{' '}
                     {others.map((other) => (
                         <WaButton
-                            key={`${other.etiquette}-${other.combinee}`}
+                            key={`${other.etiquette}-${other.odonyme}-${other.combinee}`}
                             size="s"
                             appearance="outlined"
                             onClick={() => onSelect(other)}
                         >
-                            {other.etiquette ?? other.numero}
+                            {label(other)} {other.odonyme}
                             {!other.combinee && ` ${t('matchedAddressAttributes.notCombined')}`}
                         </WaButton>
                     ))}

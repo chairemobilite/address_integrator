@@ -55,19 +55,25 @@ export const samePointAddresses = (
 };
 
 /**
- * A combined address with the other combined addresses on its point (see `samePointAddresses`), shown together
+ * A combined address with the other combined addresses of its street on its point (see `samePointAddresses`), shown
+ * together: a property registry unit can have addresses on several streets, all on its point
  * @param address Properties of the address, none when no address is selected
  * @param samePoint Other addresses on its point
  * @returns The address first, then the others when it is combined; empty without address
  */
-export const combinedOnPoint = <T extends { combinee: boolean }>(
+export const combinedOnPoint = <T extends { combinee: boolean; odonyme: string }>(
     address: T | undefined,
     samePoint: T[]
 ): T[] => {
     if (!address) {
         return [];
     }
-    return [address, ...samePoint.filter((other) => address.combinee && other.combinee)];
+    return [
+        address,
+        ...samePoint.filter(
+            (other) => address.combinee && other.combinee && other.odonyme === address.odonyme
+        ),
+    ];
 };
 
 /**

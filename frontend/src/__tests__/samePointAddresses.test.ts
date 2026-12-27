@@ -87,13 +87,19 @@ describe('samePointAddresses', () => {
 });
 
 describe('combinedOnPoint', () => {
+    const odonyme = 'Rue les Pins';
     const others = [
-        { numero: 9, combinee: true },
-        { numero: 7, combinee: false },
+        { numero: 9, odonyme, combinee: true },
+        { numero: 7, odonyme, combinee: false },
+        { numero: 355, odonyme: 'Rue les Érables', combinee: true },
     ];
     test.each([
-        ['combined, with the other combined ones', { numero: 7, combinee: true }, [7, 9]],
-        ['not combined, alone', { numero: 7, combinee: false }, [7]],
+        [
+            'combined, with the other combined ones of its street',
+            { numero: 7, odonyme, combinee: true },
+            [7, 9],
+        ],
+        ['not combined, alone', { numero: 7, odonyme, combinee: false }, [7]],
         ['no address', undefined, []],
     ])('%s', (_, address, expected) => {
         expect(combinedOnPoint(address, others).map(({ numero }) => numero)).toEqual(expected);
