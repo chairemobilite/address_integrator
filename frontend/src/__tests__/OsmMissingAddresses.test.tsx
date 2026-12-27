@@ -177,6 +177,14 @@ describe('OsmMissingAddresses', () => {
         expect(screen.queryByText(/^Envoyer/)).toBeNull();
     });
 
+    test('asks to add by hand the addresses of a unit on several streets', async () => {
+        mockRequests(null);
+        await openList(missingAddresses(1, { plusieurs_rues: true }, { plusieurs_rues: true }));
+        screen.getByText(/^2 adresses non ajoutées: .*plusieurs rues/);
+        screen.getByText('Envoyer 1 adresse à OSM');
+        expect(screen.queryByText(/^Laissées de côté/)).toBeNull();
+    });
+
     test('tells the addresses already in OSM and the failed download', async () => {
         mockRequests(null, {
             changeset_id: null,

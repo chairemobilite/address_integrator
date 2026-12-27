@@ -31,9 +31,10 @@ pub(super) struct OsmComparison<'a> {
     pub(super) same_address: Option<&'a Vec<OsmAddress>>,
     /// Largest distance, in metres, of its OSM address on its point
     pub(super) tolerance: f64,
-    /// A civic number of an expanded range with one of its civic numbers on the point: the property registry has
-    /// a single point for the range, the others being split on their own points in OSM
-    pub(super) range_on_point: bool,
+    /// A civic number of an expanded range with one of its civic numbers on the point, or an address of a unit on
+    /// several streets with one of its addresses on the point: the property registry has a single point for them,
+    /// the others being split on their own points in OSM
+    pub(super) unit_on_point: bool,
     /// Whether none of the OSM addresses has some of its units, or its address without unit
     pub(super) units_missing: bool,
     /// On its RQA point, not moved by hand on its door: the RQA points are not on the doors
@@ -59,8 +60,8 @@ pub(in crate::db::combined) enum OsmStatus {
     /// Several OSM points have the address, without entrance
     #[serde(rename = "doublon_osm")]
     Duplicates,
-    /// On its point (within the tolerance, accepted by hand, or a civic number of a range on the point), with the
-    /// whole address
+    /// On its point (within the tolerance, accepted by hand, or a civic number of a range or an address of a unit on
+    /// several streets on the point), with the whole address
     #[serde(rename = "presente")]
     Present,
     /// On its point, with units missing, a street name to correct or differences of its address tags, or of those of
@@ -249,7 +250,7 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
     };
     let is_on_point = |(_, distance): OsmDistance| {
         comparison.accepted.is_some()
-            || comparison.range_on_point
+            || comparison.unit_on_point
             || distance <= comparison.tolerance
     };
     let mut duplicate_ids: Vec<&String> = Vec::new();
@@ -355,7 +356,7 @@ mod tests {
             on_any_section: None,
             same_address: None,
             tolerance: MAX_OSM_DISTANCE_M,
-            range_on_point: false,
+            unit_on_point: false,
             units_missing: false,
             on_rqa_point: false,
             forced_osm: None,
@@ -480,7 +481,7 @@ mod tests {
             Case {
                 description: "farther than the tolerance, civic number of a range on the point",
                 comparison: OsmComparison {
-                    range_on_point: true,
+                    unit_on_point: true,
                     ..comparison(Some(&far))
                 },
                 osm: "presente",

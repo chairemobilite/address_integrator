@@ -48,4 +48,36 @@ describe('MatchedAddressAttributes', () => {
         fireEvent.click(screen.getByText('355 Rue les Érables'));
         expect(onSelect).toHaveBeenCalledWith(otherStreet);
     });
+
+    test.each([
+        {
+            description: 'missing from OSM',
+            osm: 'absente' as const,
+            plusieurs_rues: true,
+            errors: 1,
+        },
+        { description: 'in OSM', osm: 'presente' as const, plusieurs_rues: true, errors: 0 },
+        {
+            description: 'missing from OSM, unit on one street',
+            osm: 'absente' as const,
+            plusieurs_rues: false,
+            errors: 0,
+        },
+    ])(
+        'asks to add an address of a unit on several streets by hand: $description',
+        ({ osm, plusieurs_rues, errors }) => {
+            render(
+                <MatchedAddressAttributes
+                    address={{ ...address(355, 'Rue les Érables'), osm, plusieurs_rues }}
+                    samePoint={[]}
+                    onSelect={vi.fn()}
+                    onOpenStreet={vi.fn()}
+                    sources={undefined}
+                    onDecision={vi.fn()}
+                    onError={vi.fn()}
+                />
+            );
+            expect(screen.queryAllByText(/séparément dans OSM/)).toHaveLength(errors);
+        }
+    );
 });

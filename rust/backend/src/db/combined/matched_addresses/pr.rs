@@ -103,6 +103,8 @@ pub(in crate::db::combined) struct PrAddress {
     pub(super) moved: bool,
     /// Whether the point, the one of a unit of the address, is not on its door yet (see `closest_unit_point`)
     pub(super) to_place: bool,
+    /// Whether one of its units has addresses on several streets (see `set_on_several_streets`)
+    pub(super) on_several_streets: bool,
 }
 
 /// Unit of a building merged with another one with the same address
@@ -152,6 +154,7 @@ impl PrAddress {
             rqa_id: Some(id.to_string()),
             moved: moved.is_some(),
             to_place: false,
+            on_several_streets: false,
         }
     }
 
@@ -232,6 +235,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         rqa_id: None,
         moved: false,
         to_place: false,
+        on_several_streets: false,
     }
 }
 
@@ -294,6 +298,25 @@ pub(super) fn expand_ranges(addresses: Vec<PrAddress>) -> Vec<PrAddress> {
             _ => vec![address],
         })
         .collect()
+}
+
+/// Set whether one of the units of each property registry address has addresses on several streets (e.g. 8 Rue les
+/// Pins and 355 Rue les Érables, two buildings of a unit): the property registry has a single point for them, each
+/// one having its own door
+pub(super) fn set_on_several_streets(addresses: &mut [PrAddress]) {
+    let mut streets_by_unit: HashMap<String, HashSet<String>> = HashMap::new();
+    for address in addresses.iter() {
+        for id in address.unit_ids() {
+            streets_by_unit
+                .entry(id.to_string())
+                .or_default()
+                .insert(address.street_name.clone());
+        }
+    }
+    for address in addresses {
+        let on_several_streets = address.unit_ids().any(|id| streets_by_unit[id].len() > 1);
+        address.on_several_streets = on_several_streets;
+    }
 }
 
 /// Apartment number without its leading zeros (0004 is 4), as is when it has only zeros
@@ -625,6 +648,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                     rqa_id: None,
                     moved: false,
                     to_place: false,
+                    on_several_streets: false,
                 });
             }
         }
@@ -871,8 +895,43 @@ mod tests {
                 rqa_id: None,
                 moved: false,
                 to_place: false,
+                on_several_streets: false,
             };
             assert_eq!(address_label(&address), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_set_on_several_streets() {
+        // (description, unit, other units merged with it, street name, expected)
+        let cases = [
+            ("first street of a unit", "1", vec![], "rue A", true),
+            ("other street of the unit", "1", vec![], "rue B", true),
+            ("unit with one address", "2", vec![], "rue A", false),
+            ("unit with two addresses", "3", vec![], "rue A", false),
+            ("on the same street", "3", vec![], "rue A", false),
+            ("first unit of a building", "4", vec!["5"], "rue A", true),
+            ("street of its other unit", "5", vec![], "rue B", true),
+        ];
+        let mut addresses: Vec<PrAddress> = cases
+            .iter()
+            .map(|(_, unit, other_units, street, _)| PrAddress {
+                id_provinc: unit.to_string(),
+                street_name: street.to_string(),
+                other_units: other_units
+                    .iter()
+                    .map(|other| OtherUnit {
+                        id_provinc: other.to_string(),
+                        point: (0.0, 0.0),
+                        on_door: false,
+                    })
+                    .collect(),
+                ..range_address(8, 8)
+            })
+            .collect();
+        set_on_several_streets(&mut addresses);
+        for (address, (description, _, _, _, expected)) in addresses.iter().zip(cases) {
+            assert_eq!(address.on_several_streets, expected, "{description}");
         }
     }
 
@@ -939,6 +998,7 @@ mod tests {
                 rqa_id: None,
                 moved: false,
                 to_place: false,
+                on_several_streets: false,
             };
             let expanded = expand_ranges(vec![address]);
             let civics: Vec<i32> = expanded.iter().map(|address| address.civic).collect();

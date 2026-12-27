@@ -59,8 +59,9 @@ export const COPY_UNITS = false;
  * `addr:city` to choose by hand, see `ville_a_choisir`), it is on several points (property registry units with the
  * same address farther than `MAX_SAME_POINT_M`), it is one of the distinct doors of its civic number
  * (`portes_distinctes`), which its tags do not tell apart, the units not being in OSM, its point is not placed by
- * hand on its door yet (`a_placer`, see `placedOnly` in `osmNodesToAdd`), or the list of its units, or of the civic
- * numbers of its point (see `nodesOfPoint`), is longer than `MAX_TAG_LENGTH` */
+ * hand on its door yet (`a_placer`, see `placedOnly` in `osmNodesToAdd`), it is of a property registry unit on several
+ * streets (`plusieurs_rues`, see `placedOnly` too), whose single point is not on the door of each address, or the list
+ * of its units, or of the civic numbers of its point (see `nodesOfPoint`), is longer than `MAX_TAG_LENGTH` */
 export type SkippedReason =
     | 'sans_code_postal'
     | 'plusieurs_codes_postaux'
@@ -68,6 +69,7 @@ export type SkippedReason =
     | 'plusieurs_points'
     | 'portes_distinctes'
     | 'a_placer'
+    | 'plusieurs_rues'
     | 'liste_trop_longue';
 
 /** Address nodes to add in OSM, see `osmNodesToAdd` */
@@ -153,8 +155,9 @@ const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooL
  * @param addresses Addresses of the map view (see `get_matched_addresses_geojson`)
  * @param options.withPostcode Whether to add `addr:postcode` (see `COPY_POSTCODES`)
  * @param options.withUnits Whether to add `addr:flats` (see `COPY_UNITS`)
- * @param options.placedOnly Whether to leave out the addresses whose point is not placed by hand on their door yet: the
- * nodes sent to OSM as they are, unlike those copied for iD, placed there before they are sent
+ * @param options.placedOnly Whether to leave out the addresses whose point is not placed by hand on their door yet, or
+ * is the one of a property registry unit on several streets: the nodes sent to OSM as they are, unlike those copied
+ * for iD, placed there before they are sent
  * @returns The nodes and the numbers of addresses left out
  */
 export const osmNodesToAdd = (
@@ -168,6 +171,7 @@ export const osmNodesToAdd = (
         plusieurs_points: 0,
         portes_distinctes: 0,
         a_placer: 0,
+        plusieurs_rues: 0,
         liste_trop_longue: 0,
     };
     // Points of each address, by its tags
@@ -195,6 +199,10 @@ export const osmNodesToAdd = (
         }
         if (properties.portes_distinctes) {
             skipped.portes_distinctes++;
+            continue;
+        }
+        if (placedOnly && properties.plusieurs_rues) {
+            skipped.plusieurs_rues++;
             continue;
         }
         const tags: Record<string, string> = {

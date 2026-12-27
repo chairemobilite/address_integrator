@@ -156,7 +156,9 @@ const OsmMissingAddresses = ({
         ({ properties }) =>
             properties?.combinee && properties.osm === 'absente' && properties.ajout_osm === 'porte'
     ).length;
-    const leftOut = onEntrance + Object.values(skipped).reduce((sum, count) => sum + count, 0);
+    // Told apart, as an error: to add by hand on their own doors
+    const { plusieurs_rues: onSeveralStreets, ...otherSkipped } = skipped;
+    const leftOut = onEntrance + Object.values(otherSkipped).reduce((sum, count) => sum + count, 0);
     return (
         <OsmEditConfirmation
             edits={nodes.features.map(describeNode).map((label) => ({ id: label, label }))}
@@ -170,6 +172,11 @@ const OsmMissingAddresses = ({
             onSave={save}
             onCancel={() => setAuthorizationUrl(undefined)}
         >
+            {onSeveralStreets > 0 && (
+                <p className="error">
+                    {t('osmMissingAddresses.onSeveralStreets', { count: onSeveralStreets })}
+                </p>
+            )}
             {leftOut > 0 && (
                 <p>
                     {t('osmMissingAddresses.leftOut', {

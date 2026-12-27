@@ -49,6 +49,9 @@ export type MatchedAddress = OsmAddressStatus & {
     portes_a_verifier?: boolean;
     /** Other addresses with apartment numbers have its civic number: its units have their own door or building */
     portes_distinctes?: boolean;
+    /** On the point of a property registry unit with addresses on several streets, which is not on the door of each one
+     * (see `set_on_several_streets` in matched_addresses/pr.rs) */
+    plusieurs_rues?: boolean;
     /** Id of a RQA address without property registry address */
     identifiant_unique_adresse?: string;
     numero: number;
@@ -671,6 +674,9 @@ const MatchedAddressAttributes = ({
                         onError={onError}
                     />
                 </>
+            )}
+            {address.plusieurs_rues && address.osm === 'absente' && (
+                <p className="error">{t('matchedAddressAttributes.onSeveralStreets')}</p>
             )}
             {address.combinee && address.ville_a_choisir?.length ? (
                 <p className="error">
