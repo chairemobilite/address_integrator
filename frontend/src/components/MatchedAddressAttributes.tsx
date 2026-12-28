@@ -52,6 +52,8 @@ export type MatchedAddress = OsmAddressStatus & {
     /** On the point of a property registry unit with addresses on several streets, which is not on the door of each one
      * (see `set_on_several_streets` in matched_addresses/pr.rs) */
     plusieurs_rues?: boolean;
+    /** Its point is not the one of a property registry unit: on its RQA point, or on its own point moved by hand */
+    point_hors_role?: boolean;
     /** Id of a RQA address without property registry address */
     identifiant_unique_adresse?: string;
     numero: number;
@@ -677,6 +679,9 @@ const MatchedAddressAttributes = ({
             )}
             {address.plusieurs_rues && address.osm === 'absente' && (
                 <p className="error">{t('matchedAddressAttributes.onSeveralStreets')}</p>
+            )}
+            {address.point_hors_role && address.osm === 'absente' && (
+                <p className="error">{t('matchedAddressAttributes.notOnUnitPoint')}</p>
             )}
             {address.combinee && address.ville_a_choisir?.length ? (
                 <p className="error">

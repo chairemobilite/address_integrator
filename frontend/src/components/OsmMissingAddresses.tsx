@@ -46,9 +46,9 @@ const describeNode = ({ properties }: Feature<Point>): string => {
 
 /**
  * Button adding in OSM, as nodes in one changeset, the addresses of the map view missing from it (see
- * `osmNodesToAdd`) whose point was placed by hand on their door: they are first listed, all checked, or only counted
- * from `MIN_UNLISTED_ADDRESSES`, the list following the map until it is sent. The api-server leaves out those added
- * in OSM since its last download, listed after.
+ * `osmNodesToAdd`) on the point of a property registry unit placed by hand on their door: they are first listed, all
+ * checked, or only counted from `MIN_UNLISTED_ADDRESSES`, the list following the map until it is sent. The api-server
+ * leaves out those added in OSM since its last download, listed after.
  * @param props.municipalityCode Code of the municipality
  * @param props.addresses Addresses of the municipality in the map view
  * @param props.isViewLoading Whether the map moved since the addresses were loaded
@@ -157,7 +157,11 @@ const OsmMissingAddresses = ({
             properties?.combinee && properties.osm === 'absente' && properties.ajout_osm === 'porte'
     ).length;
     // Told apart, as an error: to add by hand on their own doors
-    const { plusieurs_rues: onSeveralStreets, ...otherSkipped } = skipped;
+    const {
+        plusieurs_rues: onSeveralStreets,
+        point_hors_role: notOnUnitPoint,
+        ...otherSkipped
+    } = skipped;
     const leftOut = onEntrance + Object.values(otherSkipped).reduce((sum, count) => sum + count, 0);
     return (
         <OsmEditConfirmation
@@ -175,6 +179,11 @@ const OsmMissingAddresses = ({
             {onSeveralStreets > 0 && (
                 <p className="error">
                     {t('osmMissingAddresses.onSeveralStreets', { count: onSeveralStreets })}
+                </p>
+            )}
+            {notOnUnitPoint > 0 && (
+                <p className="error">
+                    {t('osmMissingAddresses.notOnUnitPoint', { count: notOnUnitPoint })}
                 </p>
             )}
             {leftOut > 0 && (

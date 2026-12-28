@@ -185,6 +185,14 @@ describe('OsmMissingAddresses', () => {
         expect(screen.queryByText(/^Laissées de côté/)).toBeNull();
     });
 
+    test('asks to add by hand the addresses not on the point of a unit', async () => {
+        mockRequests(null);
+        await openList(missingAddresses(1, { point_hors_role: true }, { point_hors_role: true }));
+        screen.getByText(/^2 adresses non ajoutées: .*pas celui d’une unité du rôle foncier/);
+        screen.getByText('Envoyer 1 adresse à OSM');
+        expect(screen.queryByText(/^Laissées de côté/)).toBeNull();
+    });
+
     test('tells the addresses already in OSM and the failed download', async () => {
         mockRequests(null, {
             changeset_id: null,

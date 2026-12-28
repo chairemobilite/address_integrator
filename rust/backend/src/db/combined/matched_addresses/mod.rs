@@ -587,7 +587,9 @@ fn match_address(
 /// of its building with the same address (`id_provinc_meme_batiment`), is then corrected in the reference property
 /// registry, or on its moved point (`deplacee`) on a copy of it (see `move_pr_address`). A combined address shown on
 /// the point of its property registry unit or on its RQA point has `a_placer` until this point is moved by hand on its
-/// door (see `PrAddress::to_place`).
+/// door (see `PrAddress::to_place`). One whose point is not the one of a unit has `point_hors_role`: a RQA address
+/// accepted without property registry address, or with a civic suffix on its own point, moved by hand or not. Missing
+/// from OSM, it is to add there by hand.
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -1568,6 +1570,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 json!(address.to_place && !(is_on_osm_point(address) && on_osm_point.is_some()));
             feature["properties"]["portes_distinctes"] = json!(!other_doors.is_empty());
             feature["properties"]["plusieurs_rues"] = json!(address.on_several_streets);
+            feature["properties"]["point_hors_role"] = json!(address.rqa_id.is_some());
             // The doors of a civic number are told apart by their unit
             if let ([unit], false) = (address.letter_units.as_slice(), other_doors.is_empty()) {
                 feature["properties"]["etiquette"] = json!(format!("{unit}-{}", address.civic));
@@ -1716,6 +1719,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 // Only on the point of the unit, not on its own point
                 feature["properties"]["plusieurs_rues"] =
                     json!(address.on_several_streets && own_point.is_none() && moved.is_none());
+                feature["properties"]["point_hors_role"] =
+                    json!(address.rqa_id.is_some() || own_point.is_some() || moved.is_some());
                 feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
                 feature["properties"]["arrondissement"] = json!(borough);
                 let units_missing_in_osm = if CHECK_UNITS {

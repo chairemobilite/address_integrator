@@ -51,24 +51,36 @@ describe('MatchedAddressAttributes', () => {
 
     test.each([
         {
-            description: 'missing from OSM',
-            osm: 'absente' as const,
-            plusieurs_rues: true,
+            description: 'missing from OSM, unit on several streets',
+            properties: { osm: 'absente' as const, plusieurs_rues: true },
             errors: 1,
         },
-        { description: 'in OSM', osm: 'presente' as const, plusieurs_rues: true, errors: 0 },
         {
-            description: 'missing from OSM, unit on one street',
-            osm: 'absente' as const,
-            plusieurs_rues: false,
+            description: 'missing from OSM, not on the point of a unit',
+            properties: { osm: 'absente' as const, point_hors_role: true },
+            errors: 1,
+        },
+        {
+            description: 'in OSM, unit on several streets',
+            properties: { osm: 'presente' as const, plusieurs_rues: true },
+            errors: 0,
+        },
+        {
+            description: 'in OSM, not on the point of a unit',
+            properties: { osm: 'presente' as const, point_hors_role: true },
+            errors: 0,
+        },
+        {
+            description: 'missing from OSM, on the point of a unit on one street',
+            properties: { osm: 'absente' as const, plusieurs_rues: false, point_hors_role: false },
             errors: 0,
         },
     ])(
-        'asks to add an address of a unit on several streets by hand: $description',
-        ({ osm, plusieurs_rues, errors }) => {
+        'asks to add by hand an address without its own point in the property registry: $description',
+        ({ properties, errors }) => {
             render(
                 <MatchedAddressAttributes
-                    address={{ ...address(355, 'Rue les Érables'), osm, plusieurs_rues }}
+                    address={{ ...address(355, 'Rue les Érables'), ...properties }}
                     samePoint={[]}
                     onSelect={vi.fn()}
                     onOpenStreet={vi.fn()}
@@ -77,7 +89,7 @@ describe('MatchedAddressAttributes', () => {
                     onError={vi.fn()}
                 />
             );
-            expect(screen.queryAllByText(/séparément dans OSM/)).toHaveLength(errors);
+            expect(screen.queryAllByText(/^Non envoyée à OSM/)).toHaveLength(errors);
         }
     );
 });

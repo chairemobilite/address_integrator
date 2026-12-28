@@ -213,8 +213,8 @@ async fn insert_address(pool: &Pool<Postgres>, address: &UnitAddress) {
     .unwrap();
 }
 
-/// Label, OSM status, point, and whether they can be moved and are of a unit on several streets, of the combined
-/// addresses of the municipality, sorted by label
+/// Label, OSM status, point, and whether they can be moved, are of a unit on several streets and are not on the point
+/// of a unit, of the combined addresses of the municipality, sorted by label
 async fn features() -> Vec<Value> {
     let geojson = get_municipality_addresses_geojson(MUNICIPALITY_CODE)
         .await
@@ -231,6 +231,7 @@ async fn features() -> Vec<Value> {
                 "osm": properties["osm"],
                 "deplacable": properties["deplacable"],
                 "plusieurs_rues": properties["plusieurs_rues"],
+                "point_hors_role": properties["point_hors_role"],
                 "point": feature["geometry"]["coordinates"],
             })
         })
@@ -247,6 +248,7 @@ fn feature(label: &str, osm: &str, movable: bool, point: (f64, f64)) -> Value {
         "osm": osm,
         "deplacable": movable,
         "plusieurs_rues": true,
+        "point_hors_role": false,
         "point": [point.0, point.1],
     })
 }
@@ -300,6 +302,7 @@ async fn test_pr_unit_on_several_streets() {
     move_rqa_address(RQA_8A, POINT_8A, false).await.unwrap();
     let mut on_own_point = feature("8A", "absente", true, POINT_8A);
     on_own_point["plusieurs_rues"] = json!(false);
+    on_own_point["point_hors_role"] = json!(true);
     assert_eq!(
         features().await[2],
         on_own_point,
