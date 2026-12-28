@@ -374,6 +374,19 @@ Each selected municipality has a « Rues combinées » section. Its « Valider l
 
 The selected street shows its RQA address points (dark purple) and the points of its property registry units (pink). The left panel gives the number of addresses of its combined street in DGEQ, PR (units), RQA and ODA, or « ? » when the combined street has no name in the source (not matched yet, so the count is unknown rather than 0).
 
+### Address Validation in iD
+
+The [iD fork of the maintainer](https://github.com/kaligrafy/iD) shows the addresses to validate over the OSM data, to decide on them and to place the missing ones where they are edited. It talks to the same `api-server` as the web interface:
+
+1. Start the server: `yarn start:api`. Restart it after each update: without the OSM tags it computes, no address can be added from iD.
+2. When iD is not served from this computer, add its exact origin to `API_ALLOWED_ORIGINS` (see above), then restart the server.
+3. In iD, « Map data » pane, « Addresses to validate » section, enter the address of the server, e.g. `http://127.0.0.1:3001`. Only an address of this computer is accepted. iD remembers it and connects by itself; an empty one turns the validation off. The browser can ask to allow the page to reach the local network.
+4. Zoom in on the area to validate, then « Load the addresses of the sector ». Nothing is loaded when the map moves. A dense area can take a minute or more: load a smaller one.
+
+A point or a ring opens the addresses of its place: their status in OSM, their sources and the decisions, saved in the same tables as those of the web interface. « Place in OSM » adds the address at the clicked place, with the tags computed by the server: on a building outline, the node is on the outline; on a street or a fence, it is a separate node. Nothing is sent to OSM before the changes are saved in iD, as any other edit.
+
+An address placed from iD stays missing in the combined addresses until the OSM addresses are downloaded again, and its property registry point is still moved in the web interface.
+
 ### CLI Tools Reference
 
 | Tool                        | Purpose                                                       | Example Usage                                                        |
