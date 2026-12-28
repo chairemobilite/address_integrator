@@ -481,6 +481,7 @@
         "saved_one": "{{count}} adresse ajoutée dans OSM:",
         "saved_other": "{{count}} adresses ajoutées dans OSM:",
         "alreadyInOsm": "Déjà dans OSM, non ajoutées: {{list}}",
+        "notOnDoor": "Refusées par le serveur, n’étant plus à ajouter sur le point d’une unité du rôle foncier placé sur leur porte: {{list}}",
         "notDownloaded": "Le téléchargement d’OSM a échoué: télécharger de nouveau OSM dans la vue pour mettre à jour les adresses."
     },
     "nextStreetToCorrect": {

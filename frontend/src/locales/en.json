@@ -481,6 +481,7 @@
         "saved_one": "{{count}} address added to OSM:",
         "saved_other": "{{count}} addresses added to OSM:",
         "alreadyInOsm": "Already in OSM, not added: {{list}}",
+        "notOnDoor": "Refused by the server, no longer to add on the point of a property registry unit placed on their door: {{list}}",
         "notDownloaded": "The OSM download failed: download OSM in the view again to update the addresses."
     },
     "nextStreetToCorrect": {

@@ -55,7 +55,13 @@ const node = (numero: number) => ({
         'addr:city': 'Laval',
     },
 });
-const SAVED = { changeset_id: 4500, added: 2, already_in_osm: [], is_downloaded: true };
+const SAVED = {
+    changeset_id: 4500,
+    added: 2,
+    already_in_osm: [],
+    not_on_door: [],
+    is_downloaded: true,
+};
 
 /** Answer the authorization with `authorizationUrl`, and the save with `saved` */
 const mockRequests = (authorizationUrl: string | null, saved?: unknown) =>
@@ -193,11 +199,20 @@ describe('OsmMissingAddresses', () => {
         expect(screen.queryByText(/^Laissées de côté/)).toBeNull();
     });
 
+    test('tells the addresses refused by the server', async () => {
+        mockRequests(null, { ...SAVED, added: 1, not_on_door: ['2 Rue A'] });
+        await openList(missingAddresses(2));
+        fireEvent.click(screen.getByText('Envoyer 2 adresses à OSM'));
+        const refused = await screen.findByText(/^Refusées par le serveur, .*: 2 Rue A$/);
+        expect(refused.className).toBe('error');
+    });
+
     test('tells the addresses already in OSM and the failed download', async () => {
         mockRequests(null, {
             changeset_id: null,
             added: 0,
             already_in_osm: ['1 Rue A', '2 Rue A'],
+            not_on_door: [],
             is_downloaded: false,
         });
         await openList(missingAddresses(2));

@@ -1,6 +1,6 @@
 //! Add to OSM the combined addresses missing from it, as nodes: the user confirms them, they are sent in one
-//! changeset (see `osm_changeset`). The OSM addresses table can be older than OSM: the area is read again first, not
-//! to add an address already added there since.
+//! changeset (see `osm_changeset`), without those which are not on their doors (see `nodes_on_door`). The OSM addresses
+//! table can be older than OSM: the area is read again first, not to add an address already added there since.
 
 use anyhow::{bail, ensure, Result};
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::address_tags::tag_housenumbers;
 use super::interpolations_import::parse_interpolations;
+use super::nodes_on_door::separate_nodes_on_door;
 use super::osm_api::{addresses_as_overpass, fetch_map_in_bounds, interpolations_as_overpass};
 use super::osm_authorization::get_access_token;
 use super::osm_changeset::{get_api_url, upload_elements, Element, Node};
@@ -18,7 +19,7 @@ use crate::cli::osm::addresses_import::{address_elements, element_records};
 
 /// Comment of the changesets adding addresses
 const COMMENT: &str = "#ChaireMobilite add missing addresses";
-/// Sources of the addresses: the RQA, and the property registry for most of the points
+/// Sources of the addresses: the RQA, and the property registry for their points
 const SOURCE: &str = "RQA;Rôle d'évaluation foncière";
 /// Sources of the addresses, `addr:suburb` among their tags (see the districts in
 /// backend/src/db/quebecMunicipalities/README.md)
@@ -61,12 +62,36 @@ pub struct AddedAddressNodes {
     pub added: usize,
     /// Addresses left out, one of their civic numbers being already in OSM, e.g. `12 Rue A`
     pub already_in_osm: Vec<String>,
+    /// Addresses left out, not on their doors (see `separate_nodes_on_door`), e.g. `12 Rue A`
+    pub not_on_door: Vec<String>,
 }
 
-/// Bounds of the nodes with a margin (see `BOUNDS_MARGIN_DEGREES`)
+/// Housenumbers and street of the nodes, e.g. `12 Rue A`
+///
+/// * `nodes` - Nodes with an `addr:housenumber` and an `addr:street`
+fn labels(nodes: &[AddressNode]) -> Vec<String> {
+    nodes
+        .iter()
+        .map(|node| {
+            format!(
+                "{} {}",
+                node.tags["addr:housenumber"], node.tags["addr:street"]
+            )
+        })
+        .collect()
+}
+
+/// Bounds of the nodes with the margin to read the OSM addresses around them (see `BOUNDS_MARGIN_DEGREES`)
 ///
 /// * `nodes` - At least one node
 pub fn bounds_around(nodes: &[AddressNode]) -> Bounds {
+    bounds_with_margin(nodes, BOUNDS_MARGIN_DEGREES)
+}
+
+/// Bounds of the nodes with a margin on each side, in degrees
+///
+/// * `nodes` - At least one node
+pub(super) fn bounds_with_margin(nodes: &[AddressNode], margin: f64) -> Bounds {
     let [west, south, east, north] = nodes.iter().fold(
         [
             f64::INFINITY,
@@ -83,12 +108,7 @@ pub fn bounds_around(nodes: &[AddressNode]) -> Bounds {
             ]
         },
     );
-    [
-        west - BOUNDS_MARGIN_DEGREES,
-        south - BOUNDS_MARGIN_DEGREES,
-        east + BOUNDS_MARGIN_DEGREES,
-        north + BOUNDS_MARGIN_DEGREES,
-    ]
+    [west - margin, south - margin, east + margin, north + margin]
 }
 
 /// Points (longitude, latitude) of the OSM addresses, by housenumber and lowercase street
@@ -132,9 +152,9 @@ fn is_in_osm(node: &AddressNode, points: &OsmPoints) -> bool {
         .any(|&(lon, lat)| distance_meters(node.lat, node.lon, lat, lon) <= SAME_ADDRESS_DISTANCE_M)
 }
 
-/// Add the addresses to OSM as nodes, in one changeset, except those already in OSM. The OSM addresses table is not
-/// changed: the area is to download again (see `replace_osm_in_bounds`). Nothing is added when the API refuses the
-/// changeset.
+/// Add the addresses to OSM as nodes, in one changeset, except those not on their doors (see `separate_nodes_on_door`)
+/// or already in OSM. The OSM addresses table is not changed: the area is to download again (see
+/// `replace_osm_in_bounds`). Nothing is added when the API refuses the changeset.
 ///
 /// * `nodes` - Addresses to add
 pub async fn add_address_nodes(nodes: Vec<AddressNode>) -> Result<AddedAddressNodes> {
@@ -158,25 +178,28 @@ pub async fn add_address_nodes(nodes: Vec<AddressNode>) -> Result<AddedAddressNo
             .all(|node| has_tag(node, "addr:housenumber") && has_tag(node, "addr:street")),
         "An address has no civic number or street"
     );
+    let (nodes, not_on_door) = separate_nodes_on_door(nodes).await?;
+    let not_on_door = labels(&not_on_door);
+    if nodes.is_empty() {
+        return Ok(AddedAddressNodes {
+            changeset_id: None,
+            added: 0,
+            already_in_osm: vec![],
+            not_on_door,
+        });
+    }
     let client = overpass_client(OSM_API_TIMEOUT_SECONDS)?;
     let points = osm_points(&fetch_map_in_bounds(&client, bounds_around(&nodes)).await?)?;
     let (in_osm, to_add): (Vec<AddressNode>, Vec<AddressNode>) =
         nodes.into_iter().partition(|node| is_in_osm(node, &points));
-    let already_in_osm = in_osm
-        .iter()
-        .map(|node| {
-            format!(
-                "{} {}",
-                node.tags["addr:housenumber"], node.tags["addr:street"]
-            )
-        })
-        .collect();
+    let already_in_osm = labels(&in_osm);
     let added = to_add.len();
     if added == 0 {
         return Ok(AddedAddressNodes {
             changeset_id: None,
             added,
             already_in_osm,
+            not_on_door,
         });
     }
     let source = if to_add.iter().any(|node| has_tag(node, "addr:suburb")) {
@@ -204,6 +227,7 @@ pub async fn add_address_nodes(nodes: Vec<AddressNode>) -> Result<AddedAddressNo
         changeset_id: Some(changeset_id),
         added,
         already_in_osm,
+        not_on_door,
     })
 }
 

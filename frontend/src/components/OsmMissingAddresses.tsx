@@ -18,6 +18,8 @@ type AddedAddresses = {
     added: number;
     /** Addresses left out, already in OSM, e.g. `12 Chemin Head` */
     already_in_osm: string[];
+    /** Addresses left out by the api-server, not on their doors, e.g. `12 Chemin Head` */
+    not_on_door: string[];
     /** Whether the OSM elements around the addresses were downloaded again */
     is_downloaded: boolean;
 };
@@ -48,7 +50,7 @@ const describeNode = ({ properties }: Feature<Point>): string => {
  * Button adding in OSM, as nodes in one changeset, the addresses of the map view missing from it (see
  * `osmNodesToAdd`) on the point of a property registry unit placed by hand on their door: they are first listed, all
  * checked, or only counted from `MIN_UNLISTED_ADDRESSES`, the list following the map until it is sent. The api-server
- * leaves out those added in OSM since its last download, listed after.
+ * leaves out those added in OSM since its last download, and those no longer on their door, listed after.
  * @param props.municipalityCode Code of the municipality
  * @param props.addresses Addresses of the municipality in the map view
  * @param props.isViewLoading Whether the map moved since the addresses were loaded
@@ -133,6 +135,13 @@ const OsmMissingAddresses = ({
                     <p>
                         {t('osmMissingAddresses.alreadyInOsm', {
                             list: saved.already_in_osm.join(', '),
+                        })}
+                    </p>
+                )}
+                {saved && saved.not_on_door.length > 0 && (
+                    <p className="error">
+                        {t('osmMissingAddresses.notOnDoor', {
+                            list: saved.not_on_door.join(', '),
                         })}
                     </p>
                 )}

@@ -40,6 +40,7 @@ pub mod openstreetmap {
     pub mod municipality_polygon;
     pub mod name_fixes;
     pub mod named_streets;
+    pub mod nodes_on_door;
     pub mod osm_api;
     pub mod osm_authorization;
     pub mod osm_changeset;

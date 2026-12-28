@@ -50,13 +50,14 @@ mod to_validate;
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
 pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
+pub(in crate::db) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, address_postal_names, closest_street_names, in_buildings_with_entrance,
     is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match, own_osm_addresses,
     spaced_key, unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex,
     CHECK_UNITS, MAX_UNMOVED_OSM_DISTANCE_M,
 };
-pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names, MAX_OSM_DISTANCE_M};
+pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names};
 pub(in crate::db::combined) use osm_status::OsmStatus;
 use osm_status::{compare_with_osm, OsmComparison};
 use pr::{
