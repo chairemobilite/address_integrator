@@ -351,6 +351,8 @@ Each component is normalized for consistent comparison and matching across data 
 
 The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it. The server listens on `127.0.0.1` and refuses the requests of web pages not served from this computer (`Origin` other than `localhost` or a loopback address).
 
+`API_ALLOWED_ORIGINS` (`.env`, empty by default) lists the origins of other pages to accept, e.g. an online iD editor with the address validation. Every page of a listed origin can write in the databases while the server runs: never add an origin shared with other people's pages.
+
 ```bash
 yarn start:api  # terminal 1: Rust api-server
 yarn build:dev  # terminal 2: Vite dev server, then open the URL it prints
