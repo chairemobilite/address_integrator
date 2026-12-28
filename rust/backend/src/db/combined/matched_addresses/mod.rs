@@ -41,6 +41,7 @@ mod homonyms;
 mod ignored;
 mod osm;
 mod osm_status;
+mod osm_tags;
 mod pr;
 mod rqa;
 mod same_building;
@@ -61,6 +62,7 @@ use osm::{
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names};
 pub(in crate::db::combined) use osm_status::OsmStatus;
 use osm_status::{compare_with_osm, OsmComparison};
+use osm_tags::set_osm_tags;
 use pr::{
     address_label, expand_ranges, pr_suffix_addresses, set_on_several_streets, CivicRange,
     PrAddress,
@@ -591,7 +593,8 @@ fn match_address(
 /// the point of its property registry unit or on its RQA point has `a_placer` until this point is moved by hand on its
 /// door (see `PrAddress::to_place`). One whose point is not the one of a unit has `point_hors_role`: a RQA address
 /// accepted without property registry address, or with a civic suffix on its own point, moved by hand or not. Missing
-/// from OSM, it is to add there by hand.
+/// from OSM, it is to add there by hand. The address tags of its OSM element are in `etiquettes_osm`, null for an address
+/// not combined (see `osm_tags`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -1784,6 +1787,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
         }
     }
     set_rqa_candidates(&mut features).await?;
+    set_osm_tags(&mut features);
     Ok(features)
 }
 
