@@ -83,15 +83,6 @@ export type OsmNodesToAdd = {
 };
 
 /**
- * Street name of an OSM address: the combined street name without its discriminator (e.g. `Chemin Central` for
- * `Chemin Central (Havre-aux-Maisons)`), which goes in the `official_name` of the OSM street, the `addr:street`
- * matching its `name` (as `osm_addresses` in matched_addresses/osm.rs)
- * @param street Corrected combined street name
- * @returns The street name for `addr:street`
- */
-const addrStreet = (street: string): string => street.split(' (')[0];
-
-/**
  * Nodes of the distinct civic numbers combined on the same point (the property registry has one point for them,
  * e.g. 1062 and 1062A, or the civic numbers of a range). Those with the same other tags go on one node, their
  * housenumbers in one `addr:housenumber`, separated by semicolons in numeric order (`1062;1062A`): they are moved
@@ -186,7 +177,7 @@ export const osmNodesToAdd = (
             !properties?.combinee ||
             properties.osm !== 'absente' ||
             properties.ajout_osm !== 'noeud' ||
-            !properties.rue ||
+            !properties.etiquettes_osm ||
             geometry.type !== 'Point'
         ) {
             continue;
@@ -212,11 +203,10 @@ export const osmNodesToAdd = (
             skipped.point_hors_role++;
             continue;
         }
-        const tags: Record<string, string> = {
-            // With its civic suffix, a distinct address (1062A)
-            'addr:housenumber': `${properties.numero}${properties.suffixe ?? ''}`,
-            'addr:street': addrStreet(properties.rue),
-        };
+        const tags: Record<string, string> = { ...properties.etiquettes_osm };
+        if (!withPostcode) {
+            delete tags['addr:postcode'];
+        }
         if (withUnits && properties.unites) {
             tags['addr:flats'] = unitListElements(
                 properties.unites.split(', '),
@@ -226,20 +216,6 @@ export const osmNodesToAdd = (
                 skipped.liste_trop_longue++;
                 continue;
             }
-        }
-        if (withPostcode) {
-            tags['addr:postcode'] = postalCodes[0];
-        }
-        // Discriminator of its street, otherwise the name of its municipality (see `osm_cities` in
-        // matched_addresses/osm.rs)
-        if (properties.ville) {
-            tags['addr:city'] = properties.ville;
-        }
-        if (properties.ancienne_municipalite) {
-            tags['addr:suburb'] = properties.ancienne_municipalite;
-        }
-        if (properties.arrondissement) {
-            tags['addr:borough'] = properties.arrondissement;
         }
         const key = JSON.stringify(tags);
         if (properties.a_placer) {
