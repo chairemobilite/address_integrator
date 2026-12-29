@@ -10,6 +10,9 @@ use backend::db::combined::connection::{
     get_full_combined_street_source_links_table, get_full_combined_streets_table,
 };
 use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
+use backend::db::combined::registry_alignment::details::{
+    address_details, AddressDetails, DgeqAddressDetails,
+};
 use backend::db::combined::registry_alignment::points::{
     save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
 };
@@ -21,7 +24,8 @@ use backend::db::combined::registry_alignment::warnings::{
     check_warning, sector_warnings, Warning, WarningKind, WarningSource,
 };
 use backend::db::dgeq::connection::{
-    get_full_addresses_table as get_full_dgeq_table, get_schema as get_dgeq_schema,
+    get_full_addresses_table as get_full_dgeq_table, get_full_element_code_values_table,
+    get_schema as get_dgeq_schema,
 };
 use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_table;
 use backend::db::property_registry::connection::{
@@ -900,6 +904,148 @@ async fn test_registry_tile_address_names_and_sources() {
             "text": "12 Rue A", "street": "Rue A", "civics": ["12"], "sources": ["PR", "RQA", "DGEQ"]
         })
     );
+    delete_streets(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// Ids of test units or RQA addresses
+fn ids_of(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect()
+}
+
+fn strings(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(|text| text.to_string()).collect()
+}
+
+#[tokio::test]
+async fn test_address_details_rqa() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    let all = "numero_municipal_suffixe = 'a', type_unite = 'Étalement Vertical', numero_unite = '101', \
+               code_postal = 'G4T6A6', nom_municipalite = 'Merged City', nom_arrondissement = 'West', \
+               etat = 'Certifiée', code_utilisation = '1000', nombre_unite = 4, \
+               qualite_positionnement_geometrique = 'Géocodée', caracteristique_adresse = 'Isolée', \
+               numero_lot = '1234567,1234568', matricule_unite_evaluation = '804847398510000000', \
+               date_creation = '2020-01-31 12:00', date_modification = '2026-02-01 12:00'";
+    let none =
+        "numero_municipal = NULL, odonyme_recompose_normal = '', categorie = ' ', type_unite = ''";
+    for (id, changes) in [
+        ("none", none),
+        ("all", all),
+        ("unit-10", "numero_unite = '10'"),
+        ("unit-9", "numero_unite = '9'"),
+        ("other", "id = id"),
+    ] {
+        add_rqa_address(&pool, id, (1.0, 1.0), changes).await;
+    }
+    let ids = ids_of(&["none", "all", "unit-10", "unit-9", "unknown"]);
+    let AddressDetails { rqa, dgeq } = address_details(&[], &ids, &strings(&["12"])).await.unwrap();
+    assert_eq!(dgeq, []);
+    assert_eq!(
+        Vec::from_iter(rqa.iter().map(|address| address.id.clone())),
+        ids_of(&["all", "unit-9", "unit-10", "none"])
+    );
+    assert_eq!(
+        serde_json::to_value(&rqa[0]).unwrap(),
+        serde_json::json!({
+            "id": format!("{ID_PREFIX}all"), "civic": "12A", "street": "Rue A", "unitType": "Étalement Vertical",
+            "unitNumber": "101", "postalCode": "G4T6A6", "municipality": "Merged City", "borough": "West",
+            "state": "Certifiée", "category": "RESI", "useCode": "1000", "unitCount": 4,
+            "positioning": "Géocodée", "characteristic": "Isolée", "lots": "1234567,1234568",
+            "assessmentId": "804847398510000000", "createdOn": "2020-01-31", "modifiedOn": "2026-02-01"
+        })
+    );
+    let empty = &rqa[3];
+    assert_eq!(
+        [
+            &empty.civic,
+            &empty.street,
+            &empty.category,
+            &empty.unit_type
+        ],
+        [&None; 4]
+    );
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_address_details_dgeq() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_streets(&pool).await;
+    let code = format!("code_int = {MERGED_CITY}");
+    for (id, street) in [("range", "Rue de l'' ILE"), ("not-combined", "Rue NEUVE")] {
+        add_unit(&pool, id, (1.0, 1.0), &code).await;
+        let columns = "civic_number_start, civic_number_end, street_name";
+        add_unit_address(&pool, id, columns, &format!("12, 16, '{street}'")).await;
+    }
+    let of_city = |street: &str| {
+        format!("municipality_code = {MERGED_CITY}, odonyme_recompose_normal = '{street}'")
+    };
+    add_rqa_address(&pool, "island", (1.0, 1.0), &of_city("Rue de L''île")).await;
+    add_rqa_address(&pool, "first", (1.0, 1.0), &of_city("1re Rue")).await;
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET {code} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
+             INSERT INTO {dgeq} (no_sequence, no_sequence_odonym, civic_number, unit_number, unit_number_suffix, \
+                 postal_code, address_category, last_update) \
+             VALUES ({DGEQ_ID} + 3, {DGEQ_ID}, '12', '10', NULL, 'G4T6A6', 'C', '2026-01-31'), \
+                 ({DGEQ_ID} + 4, {DGEQ_ID}, '12', '9', 'A', '', '', NULL)",
+            get_full_pr_addresses_table(),
+            dgeq = get_full_dgeq_table()
+        ),
+    )
+    .await;
+    let description: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT description FROM {} WHERE shortname = 'CO_CATGR_ADRS' AND value = 'C'",
+        get_full_element_code_values_table()
+    ))
+    .fetch_optional(&pool)
+    .await
+    .unwrap();
+    let details = |id: i32, civic: &str| DgeqAddressDetails {
+        id: DGEQ_ID + id,
+        civic: civic.to_string(),
+        unit_number: None,
+        postal_code: None,
+        category: None,
+        category_description: None,
+        modified_on: None,
+    };
+    let twelve = [
+        DgeqAddressDetails {
+            unit_number: Some("9A".to_string()),
+            ..details(4, "12")
+        },
+        DgeqAddressDetails {
+            unit_number: Some("10".to_string()),
+            postal_code: Some("G4T6A6".to_string()),
+            category: Some("C".to_string()),
+            category_description: description,
+            modified_on: Some("2026-01-31".to_string()),
+            ..details(3, "12")
+        },
+        details(0, "12"),
+    ];
+    let with_suffix = [details(1, "14B")];
+    type Ids<'a> = &'a [&'a str];
+    // (description, units, RQA addresses, civic numbers, expected)
+    let cases: [(&str, Ids, Ids, Ids, &[DgeqAddressDetails]); 7] = [
+        ("street of a unit", &["range"], &[], &["12"], &twelve),
+        ("street of an address", &[], &["island"], &["12"], &twelve),
+        ("suffix", &["range"], &["island"], &["14B"], &with_suffix),
+        ("number not in the DGEQ", &["range"], &[], &["14"], &[]),
+        ("street not combined", &["not-combined"], &[], &["12"], &[]),
+        ("street not in the DGEQ", &[], &["first"], &["12"], &[]),
+        ("no number", &["range"], &["island"], &[], &[]),
+    ];
+    for (description, units, rqa, civics, expected) in cases {
+        let details = address_details(&ids_of(units), &ids_of(rqa), &strings(civics)).await;
+        assert_eq!(details.unwrap().dgeq, expected, "{description}");
+    }
     delete_streets(&pool).await;
     delete_units(&pool).await;
     delete_municipalities(&pool).await;

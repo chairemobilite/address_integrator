@@ -195,28 +195,33 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
     Ok(units)
 }
 
-/// Addresses of the units in the bounds, with their street name in the property registry
-async fn unit_addresses_in_bounds(
-    [west, south, east, north]: Bounds,
-) -> Result<Vec<SourceAddress>> {
+/// SQL of the `SourceAddress` of units, with their street name in the property registry
+///
+/// * `condition` - SQL condition on the units `u`
+pub(super) fn unit_addresses_sql(condition: &str) -> String {
     let (street, street_joins) = unit_street_sql("a");
-    let addresses = sqlx::query_as(&format!(
+    format!(
         "SELECT a.id_provinc::text AS id, a.code_int AS municipality_code, {} AS number, {} AS civics, \
          {street} AS street \
          FROM ({}) AS u JOIN {} a ON a.id_provinc = u.id_provinc {street_joins} \
-         WHERE {} ORDER BY a.id_provinc, a.id",
+         WHERE {condition} ORDER BY a.id_provinc, a.id",
         unit_number_text_sql("a"),
         unit_civics_sql("a"),
         alignable_units_sql(),
-        get_full_pr_addresses_table(),
-        in_bounds_sql("u.geog")
-    ))
-    .bind(west)
-    .bind(south)
-    .bind(east)
-    .bind(north)
-    .fetch_all(&get_shared_pool().await)
-    .await?;
+        get_full_pr_addresses_table()
+    )
+}
+
+async fn unit_addresses_in_bounds(
+    [west, south, east, north]: Bounds,
+) -> Result<Vec<SourceAddress>> {
+    let addresses = sqlx::query_as(&unit_addresses_sql(&in_bounds_sql("u.geog")))
+        .bind(west)
+        .bind(south)
+        .bind(east)
+        .bind(north)
+        .fetch_all(&get_shared_pool().await)
+        .await?;
     Ok(addresses)
 }
 

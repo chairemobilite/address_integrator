@@ -3,6 +3,7 @@
 
 pub mod addresses;
 mod civics;
+pub mod details;
 pub mod points;
 pub mod sector;
 pub mod tile;

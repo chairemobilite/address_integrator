@@ -134,21 +134,48 @@ impl Streets {
     }
 }
 
-/// Addresses of units and of RQA points with the names of their combined streets and their sources, in the same order
-pub(super) async fn named_addresses(
+/// Combined streets of units and of RQA addresses, by municipality
+async fn streets_by_municipality(
     units: &[SourceAddress],
     rqa: &[SourceAddress],
-) -> Result<(Vec<Address>, Vec<Address>)> {
+) -> Result<HashMap<Option<i32>, Streets>> {
     let codes: HashSet<i32> = (units.iter().chain(rqa))
         .filter_map(|address| address.municipality_code)
         .collect();
-    let mut streets: HashMap<Option<i32>, Streets> = HashMap::new();
+    let mut streets = HashMap::new();
     for code in codes {
         let is_there = |address: &&SourceAddress| address.municipality_code == Some(code);
         let units = Vec::from_iter(units.iter().filter(is_there));
         let rqa = Vec::from_iter(rqa.iter().filter(is_there));
         streets.insert(Some(code), streets_of(code, &units, &rqa).await?);
     }
+    Ok(streets)
+}
+
+/// Ids of the combined streets of units and of RQA addresses
+pub(super) async fn combined_street_ids(
+    units: &[SourceAddress],
+    rqa: &[SourceAddress],
+) -> Result<Vec<i32>> {
+    let streets = streets_by_municipality(units, rqa).await?;
+    let units = units.iter().map(|address| (address, AddressSource::Pr));
+    let rqa = rqa.iter().map(|address| (address, AddressSource::Rqa));
+    let ids: BTreeSet<i32> = (units.chain(rqa))
+        .filter_map(|(address, source)| {
+            Some(streets.get(&address.municipality_code)?.of(address, source))
+        })
+        .flatten()
+        .map(|street| street.id)
+        .collect();
+    Ok(Vec::from_iter(ids))
+}
+
+/// Addresses of units and of RQA points with the names of their combined streets and their sources, in the same order
+pub(super) async fn named_addresses(
+    units: &[SourceAddress],
+    rqa: &[SourceAddress],
+) -> Result<(Vec<Address>, Vec<Address>)> {
+    let streets = streets_by_municipality(units, rqa).await?;
     let named = |addresses: &[SourceAddress], source| {
         (addresses.iter())
             .map(|address| match streets.get(&address.municipality_code) {
