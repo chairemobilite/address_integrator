@@ -1,14 +1,21 @@
 //! Content of a map tile: lots of the cadastre, property registry units and RQA addresses, as they are in the database
 
 use anyhow::Result;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sqlx::Row;
 
+use super::civics::{rqa_civic_sql, unit_civic_sql};
 use crate::db::cadastre::connection::former_year;
-use crate::db::cadastre::lots::{lots_in_bounds, Bounds, Lot};
+use crate::db::cadastre::lots::{listed_lot_numbers, lots_in_bounds, Bounds, Lot};
+use crate::db::combined::connection::get_full_combined_separated_units_table;
 use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
-use crate::db::property_registry::connection::get_full_pr_used_units_view;
-use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use crate::db::property_registry::connection::{
+    get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_used_units_view,
+};
+use crate::db::rqa::connection::{
+    get_full_addresses_table as get_full_rqa_table, get_full_moved_points_table,
+};
 
 /// Property registry unit
 #[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
@@ -21,6 +28,8 @@ pub struct RegistryUnit {
     pub lat: f64,
     /// `geog_changed_entrance_aligned` as it is, null included: an undone move puts it back
     pub aligned: Option<bool>,
+    /// Whether it was separated by hand from its OSM door
+    pub separated: bool,
     /// Whether its original point is approximate
     pub approximate: bool,
     pub flats: Option<i16>,
@@ -37,21 +46,44 @@ pub struct RegistryUnit {
     pub building_value: Option<i64>,
     pub use_code: Option<i16>,
     pub use_description: Option<String>,
-    /// Ex: `3095 - 3105 Rue EDOUARD-MONTPETIT`
+    /// Ex: `3095 - 3105 Rue EDOUARD-MONTPETIT`, or `407 575 Rue ROBERT-ELIE` for the apartment 407
     pub addresses: Vec<String>,
+    /// Civic number of its addresses with its suffix, ex: `12A`, None without one, or when they have several. The
+    /// second street of a house on a corner often has no number: it does not count.
+    pub civic: Option<String>,
+}
+
+/// What a RQA point was placed with
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RqaLink {
+    /// Property registry unit (`id_provinc`)
+    pub unit_id: String,
+    /// Number of the lot
+    pub lot: String,
+    /// Door, None without one in OSM, or when its node was not sent to OSM yet
+    pub osm_node_id: Option<i64>,
 }
 
 /// Current RQA addresses with the same point, civic number and street name: the units of a building
-#[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RqaPoint {
+    /// `identifiant_unique_adresse` of the addresses, sorted
+    pub ids: Vec<String>,
     /// WGS84 degrees
     pub lon: f64,
     pub lat: f64,
+    /// Civic number with its suffix, ex: `12A`
+    pub civic: Option<String>,
     /// Civic number, its suffix and street name
     pub text: String,
     /// Most frequent category of the addresses, ex: `RESI`
     pub category: Option<String>,
+    /// Numbers of the lots the RQA gives to the addresses, sorted: their point can be in another lot
+    pub declared_lots: Vec<String>,
+    /// For a point placed by hand, None at the point of the RQA
+    pub link: Option<RqaLink>,
 }
 
 #[derive(Debug, Serialize)]
@@ -94,9 +126,15 @@ pub(super) fn alignable_units_sql() -> String {
 
 /// SQL condition true when `geog` is in the bounds $1 to $4 (west, south, east, north), without the east and north
 /// limits
-const IN_BOUNDS_SQL: &str = "geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography \
-     AND ST_X(geog::geometry) >= $1 AND ST_X(geog::geometry) < $3 \
-     AND ST_Y(geog::geometry) >= $2 AND ST_Y(geog::geometry) < $4";
+///
+/// * `geog` - Column, ex: `u.geog`
+fn in_bounds_sql(geog: &str) -> String {
+    format!(
+        "{geog} && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography \
+         AND ST_X({geog}::geometry) >= $1 AND ST_X({geog}::geometry) < $3 \
+         AND ST_Y({geog}::geometry) >= $2 AND ST_Y({geog}::geometry) < $4"
+    )
+}
 
 async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<RegistryUnit>> {
     let units = sqlx::query_as(&format!(
@@ -107,9 +145,17 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
          building_levels_area_sq_m::float8 AS levels_area_m2, land_area_sq_m::float8 AS land_area_m2, \
          value_building AS building_value, code_utilisation AS use_code, \
          code_utilisation_description AS use_description, \
-         COALESCE(string_to_array(addresses_text, '|'), ARRAY[]::text[]) AS addresses \
-         FROM ({}) AS units WHERE {IN_BOUNDS_SQL} ORDER BY id_provinc",
-        alignable_units_sql()
+         COALESCE(string_to_array(addresses_text, '|'), ARRAY[]::text[]) AS addresses, \
+         id_provinc IN (SELECT id_provinc FROM {}) AS separated, \
+         (SELECT CASE WHEN count(DISTINCT civic) = 1 AND bool_and(civic IS NOT NULL) THEN min(civic) END \
+             FROM (SELECT {} AS civic FROM {} a \
+                 WHERE a.id_provinc = units.id_provinc AND a.address_civic_number_start > 0) AS c) AS civic \
+         FROM ({}) AS units WHERE {} ORDER BY id_provinc",
+        get_full_combined_separated_units_table(),
+        unit_civic_sql("a"),
+        get_full_pr_addresses_table(),
+        alignable_units_sql(),
+        in_bounds_sql("geog")
     ))
     .bind(west)
     .bind(south)
@@ -121,13 +167,29 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
 }
 
 async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<RqaPoint>> {
-    let points = sqlx::query_as(&format!(
-        "SELECT lon, lat, text, mode() WITHIN GROUP (ORDER BY categorie) AS category \
-         FROM (SELECT ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, categorie, \
-             concat_ws(' ', numero_municipal, numero_municipal_suffixe, odonyme_recompose_normal) AS text \
-             FROM {} WHERE {IN_BOUNDS_SQL} AND NOT {}) AS addresses \
-         GROUP BY lon, lat, text",
-        get_full_rqa_table(),
+    let (addresses, moved) = (get_full_rqa_table(), get_full_moved_points_table());
+    // The addresses at the point of the RQA and the moved ones apart: each search uses the index of its points
+    let rows = sqlx::query(&format!(
+        "SELECT array_agg(id ORDER BY id) AS ids, lon, lat, civic, text, \
+         mode() WITHIN GROUP (ORDER BY categorie) AS category, \
+         COALESCE(string_agg(DISTINCT numero_lot, ','), '') AS lots, unit_id, lot, osm_node_id \
+         FROM (SELECT identifiant_unique_adresse::text AS id, \
+                 ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_lot, \
+                 {} AS civic, \
+                 concat_ws(' ', numero_municipal, numero_municipal_suffixe, odonyme_recompose_normal) AS text, \
+                 unit_id::text, lot::text, osm_node_id \
+             FROM (SELECT a.*, a.geog AS place, NULL AS unit_id, NULL AS lot, NULL::bigint AS osm_node_id \
+                     FROM {addresses} a WHERE {} \
+                     AND NOT EXISTS (SELECT 1 FROM {moved} m \
+                         WHERE m.identifiant_unique_adresse = a.identifiant_unique_adresse) \
+                 UNION ALL \
+                 SELECT a.*, m.geog, m.id_provinc, m.no_lot, m.osm_node_id \
+                     FROM {moved} m JOIN {addresses} a USING (identifiant_unique_adresse) WHERE {}) AS placed \
+             WHERE NOT {}) AS current \
+         GROUP BY lon, lat, civic, text, unit_id, lot, osm_node_id",
+        rqa_civic_sql("placed"),
+        in_bounds_sql("a.geog"),
+        in_bounds_sql("m.geog"),
         is_ended_sql("date_fin")
     ))
     .bind(west)
@@ -136,5 +198,23 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
     .bind(north)
     .fetch_all(&get_shared_pool().await)
     .await?;
-    Ok(points)
+    Ok(rows
+        .into_iter()
+        .map(|row| RqaPoint {
+            ids: row.get("ids"),
+            lon: row.get("lon"),
+            lat: row.get("lat"),
+            civic: row.get("civic"),
+            text: row.get("text"),
+            category: row.get("category"),
+            declared_lots: listed_lot_numbers(row.get("lots")),
+            link: row
+                .get::<Option<String>, _>("unit_id")
+                .map(|unit_id| RqaLink {
+                    unit_id,
+                    lot: row.get("lot"),
+                    osm_node_id: row.get("osm_node_id"),
+                }),
+        })
+        .collect())
 }
