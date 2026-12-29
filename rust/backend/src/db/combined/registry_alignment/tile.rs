@@ -167,8 +167,6 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
 }
 
 async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<RqaPoint>> {
-    let (addresses, moved) = (get_full_rqa_table(), get_full_moved_points_table());
-    // The addresses at the point of the RQA and the moved ones apart: each search uses the index of its points
     let rows = sqlx::query(&format!(
         "SELECT array_agg(id ORDER BY id) AS ids, lon, lat, civic, text, \
          mode() WITHIN GROUP (ORDER BY categorie) AS category, \
@@ -178,19 +176,10 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
                  {} AS civic, \
                  concat_ws(' ', numero_municipal, numero_municipal_suffixe, odonyme_recompose_normal) AS text, \
                  unit_id::text, lot::text, osm_node_id \
-             FROM (SELECT a.*, a.geog AS place, NULL AS unit_id, NULL AS lot, NULL::bigint AS osm_node_id \
-                     FROM {addresses} a WHERE {} \
-                     AND NOT EXISTS (SELECT 1 FROM {moved} m \
-                         WHERE m.identifiant_unique_adresse = a.identifiant_unique_adresse) \
-                 UNION ALL \
-                 SELECT a.*, m.geog, m.id_provinc, m.no_lot, m.osm_node_id \
-                     FROM {moved} m JOIN {addresses} a USING (identifiant_unique_adresse) WHERE {}) AS placed \
-             WHERE NOT {}) AS current \
+             FROM ({}) AS placed) AS current \
          GROUP BY lon, lat, civic, text, unit_id, lot, osm_node_id",
         rqa_civic_sql("placed"),
-        in_bounds_sql("a.geog"),
-        in_bounds_sql("m.geog"),
-        is_ended_sql("date_fin")
+        placed_rqa_sql("", in_bounds_sql)
     ))
     .bind(west)
     .bind(south)
@@ -217,4 +206,27 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
                 }),
         })
         .collect())
+}
+
+/// SQL of the current RQA addresses of an area, with their point in `place`: the one placed by hand, with its `unit_id`,
+/// `lot` and `osm_node_id` (see `RqaLink`), or the one of the RQA
+///
+/// * `from` - Tables of the area, ex: `parts, `, empty without any
+/// * `is_in_area_sql` - SQL condition true when a column is in the area
+pub(super) fn placed_rqa_sql(from: &str, is_in_area_sql: impl Fn(&str) -> String) -> String {
+    let (addresses, moved) = (get_full_rqa_table(), get_full_moved_points_table());
+    let is_ended = is_ended_sql("a.date_fin");
+    // The addresses at the point of the RQA and the moved ones apart: each search uses the index of its points
+    format!(
+        "SELECT a.*, a.geog AS place, NULL AS unit_id, NULL AS lot, NULL::bigint AS osm_node_id \
+             FROM {from}{addresses} a WHERE {} AND NOT {is_ended} \
+             AND NOT EXISTS (SELECT 1 FROM {moved} m \
+                 WHERE m.identifiant_unique_adresse = a.identifiant_unique_adresse) \
+         UNION ALL \
+         SELECT a.*, m.geog, m.id_provinc, m.no_lot, m.osm_node_id \
+             FROM {from}{moved} m, {addresses} a \
+             WHERE {} AND a.identifiant_unique_adresse = m.identifiant_unique_adresse AND NOT {is_ended}",
+        is_in_area_sql("a.geog"),
+        is_in_area_sql("m.geog")
+    )
 }

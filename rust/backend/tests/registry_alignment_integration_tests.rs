@@ -5,7 +5,9 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test registry_alignment_integration_tests -- --test-threads=1
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
-use backend::db::combined::connection::get_full_combined_separated_units_table;
+use backend::db::combined::connection::{
+    get_full_combined_checked_warnings_table, get_full_combined_separated_units_table,
+};
 use backend::db::combined::registry_alignment::points::{
     save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
 };
@@ -13,6 +15,10 @@ use backend::db::combined::registry_alignment::sector::{sector_at, sector_named,
 use backend::db::combined::registry_alignment::tile::{
     registry_tile, RegistryUnit, RqaLink, RqaPoint,
 };
+use backend::db::combined::registry_alignment::warnings::{
+    check_warning, sector_warnings, Warning, WarningKind, WarningSource,
+};
+use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_table;
 use backend::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
     get_schema as get_property_registry_schema,
@@ -41,6 +47,8 @@ const BOUNDS: Bounds = [
 
 /// Start of the `id_provinc` of the test units and of the ids of the test RQA addresses
 const ID_PREFIX: &str = "test-align-";
+/// Code of the generic `Rue` added by the tests
+const STREET_CODE: &str = "ZZ";
 /// Description of the use codes added by the tests
 const TEST_USE: &str = "test-align";
 
@@ -85,6 +93,13 @@ fn use_codes_table() -> String {
     )
 }
 
+fn generics_table() -> String {
+    format!(
+        "{}.property_registry_lookups_code_generique_adresse",
+        get_property_registry_schema()
+    )
+}
+
 async fn delete_units(pool: &Pool<Postgres>) {
     execute(
         pool,
@@ -94,12 +109,18 @@ async fn delete_units(pool: &Pool<Postgres>) {
              DELETE FROM {rqa} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
              DELETE FROM {moved} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
              DELETE FROM {separated} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {osm} WHERE osm_id LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {checked} WHERE source_id LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {generics} WHERE code = '{STREET_CODE}'; \
              DELETE FROM {codes} WHERE descriptio = '{TEST_USE}'",
             units = get_full_property_registry_table(),
             unit_addresses = get_full_pr_addresses_table(),
             rqa = get_full_rqa_table(),
             moved = get_full_moved_points_table(),
             separated = get_full_combined_separated_units_table(),
+            osm = get_full_osm_table(),
+            checked = get_full_combined_checked_warnings_table(),
+            generics = generics_table(),
             codes = use_codes_table(),
         ),
     )
@@ -1311,5 +1332,384 @@ async fn test_sector_area() {
         .unwrap();
         assert_eq!(is_in_area, expected, "{description}");
     }
+    delete_municipalities(&pool).await;
+}
+
+/// Lots of the warnings: the first one, its neighbour, one more than 100 m north of them, and one on each side of the
+/// limit of the West and East Towns
+const WARNING_LOTS: [(&str, Rectangle); 5] = [
+    ("1 000 001", (1.0, 1.0, 0.4, 0.4)),
+    ("1 000 002", (1.4, 1.0, 0.4, 0.4)),
+    ("1 000 003", (1.0, 3.0, 0.4, 0.4)),
+    ("1 000 004", (9.6, 1.0, 0.4, 0.4)),
+    ("1 000 005", (10.0, 1.0, 0.4, 0.4)),
+];
+const FIRST_LOT: Place = (1.1, 1.2);
+const NEIGHBOUR_LOT: Place = (1.7, 1.2);
+const FAR_LOT: Place = (1.2, 3.2);
+
+/// Add a house of the Rue A to the property registry
+///
+/// * `number` - SQL values of its first and last civic numbers and of its first civic letter
+async fn add_house(pool: &Pool<Postgres>, id: &str, place: Place, number: &str) {
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {} (code, descriptio) VALUES ('{STREET_CODE}', 'Rue') ON CONFLICT DO NOTHING",
+            generics_table()
+        ),
+    )
+    .await;
+    add_unit(pool, id, place, "code_utilisation = 1000").await;
+    add_unit_address(
+        pool,
+        id,
+        "civic_number_start, civic_number_end, civic_letter_start, street_name",
+        &format!("{number}, 'A'"),
+    )
+    .await;
+    execute(
+        pool,
+        &format!(
+            "UPDATE {} SET code_generique_adresse = '{STREET_CODE}' WHERE id_provinc = '{ID_PREFIX}{id}'",
+            get_full_pr_addresses_table()
+        ),
+    )
+    .await;
+}
+
+/// Add an address of the Rue A to OSM
+///
+/// * `element_type` - ex: `node`
+async fn add_osm_address(
+    pool: &Pool<Postgres>,
+    id: &str,
+    element_type: &str,
+    place: Place,
+    housenumber: &str,
+) {
+    let (lon, lat) = lon_lat(place);
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {} (osm_id, element_type, element_id, housenumber, street, geog) \
+             VALUES ('{ID_PREFIX}{id}', '{element_type}', -1, '{housenumber}', 'Rue A', \
+                 ST_Point({lon}, {lat}, 4326)::geography)",
+            get_full_osm_table()
+        ),
+    )
+    .await;
+}
+
+/// Warnings of the West Town
+async fn west_town_warnings() -> Vec<Warning> {
+    sector_warnings(MERGED_CITY, "West Town")
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn test_sector_warnings() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_cadastre(&pool, &WARNING_LOTS, None).await;
+    enum Point {
+        /// Place, and changes of the 12, Rue A
+        Rqa(Place, &'static str),
+        /// Place in the RQA and moved place of the 14, Rue A
+        MovedRqa(Place, Place),
+        /// Type of its element, place and civic number
+        Osm(&'static str, Place, &'static str),
+    }
+    let number_14 = "numero_municipal = 14";
+    let first = ("first", (1.2, 1.2), "12, NULL, NULL");
+    let neighbour = ("neighbour", (1.6, 1.2), "14, NULL, NULL");
+    /// Id, place and civic numbers of a house
+    type House = (&'static str, Place, &'static str);
+    // (description, point, houses, expected house)
+    let cases: [(&str, Point, Vec<House>, Option<&str>); 15] = [
+        (
+            "RQA address in the lot of its neighbour",
+            Point::Rqa(FIRST_LOT, number_14),
+            vec![first, neighbour],
+            Some("neighbour"),
+        ),
+        (
+            "OSM address in the lot of its neighbour",
+            Point::Osm("node", FIRST_LOT, "14"),
+            vec![first, neighbour],
+            Some("neighbour"),
+        ),
+        (
+            "lot without house",
+            Point::Rqa(FIRST_LOT, number_14),
+            vec![neighbour],
+            Some("neighbour"),
+        ),
+        (
+            "nearest of the houses with its number",
+            Point::Rqa(FIRST_LOT, number_14),
+            vec![("farther", NEIGHBOUR_LOT, "14, NULL, NULL"), neighbour],
+            Some("neighbour"),
+        ),
+        (
+            "with a suffix",
+            Point::Osm("node", FIRST_LOT, "14 a"),
+            vec![neighbour, ("suffix", NEIGHBOUR_LOT, "14, NULL, 'A'")],
+            Some("suffix"),
+        ),
+        (
+            "range of the other parity in its lot",
+            Point::Rqa(FIRST_LOT, number_14),
+            vec![("range", (1.2, 1.2), "11, 17, NULL"), neighbour],
+            Some("neighbour"),
+        ),
+        (
+            "range with its number in its lot",
+            Point::Rqa(FIRST_LOT, number_14),
+            vec![("range", (1.2, 1.2), "12, 16, NULL"), neighbour],
+            None,
+        ),
+        (
+            "in its lot",
+            Point::Rqa(NEIGHBOUR_LOT, number_14),
+            vec![first, neighbour],
+            None,
+        ),
+        (
+            "same number on another street",
+            Point::Rqa(
+                FIRST_LOT,
+                "numero_municipal = 14, odonyme_recompose_normal = 'Rue B'",
+            ),
+            vec![first, neighbour],
+            None,
+        ),
+        (
+            "farther than 100 m",
+            Point::Rqa(FAR_LOT, number_14),
+            vec![first, neighbour],
+            None,
+        ),
+        (
+            "ended RQA address",
+            Point::Rqa(FIRST_LOT, "numero_municipal = 14, date_fin = '2026-01-01'"),
+            vec![first, neighbour],
+            None,
+        ),
+        (
+            "RQA address moved to its lot",
+            Point::MovedRqa(FIRST_LOT, NEIGHBOUR_LOT),
+            vec![first, neighbour],
+            None,
+        ),
+        (
+            "RQA address moved to the lot of its neighbour",
+            Point::MovedRqa(NEIGHBOUR_LOT, FIRST_LOT),
+            vec![first, neighbour],
+            Some("neighbour"),
+        ),
+        (
+            "OSM building",
+            Point::Osm("way", FIRST_LOT, "14"),
+            vec![first, neighbour],
+            None,
+        ),
+        (
+            "outside any lot",
+            Point::Rqa((0.9, 1.2), number_14),
+            vec![first, neighbour],
+            None,
+        ),
+    ];
+    for (description, point, houses, expected) in cases {
+        for (id, place, number) in houses {
+            add_house(&pool, id, place, number).await;
+        }
+        match point {
+            Point::Rqa(place, changes) => add_rqa_address(&pool, "point", place, changes).await,
+            Point::MovedRqa(place, moved) => {
+                add_rqa_address(&pool, "point", place, number_14).await;
+                move_rqa_address(&pool, "point", moved).await;
+            }
+            Point::Osm(element_type, place, housenumber) => {
+                add_osm_address(&pool, "point", element_type, place, housenumber).await
+            }
+        }
+        let units: Vec<String> = west_town_warnings()
+            .await
+            .into_iter()
+            .map(|warning| warning.unit_id.replace(ID_PREFIX, ""))
+            .collect();
+        assert_eq!(units, Vec::from_iter(expected), "{description}");
+        delete_units(&pool).await;
+    }
+    delete_cadastre(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_sector_warnings_of_limit() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_cadastre(&pool, &WARNING_LOTS, None).await;
+    // The address is in the East Town, its house in the West Town
+    add_house(&pool, "neighbour", (9.9, 1.2), "14, NULL, NULL").await;
+    add_rqa_address(&pool, "point", (10.1, 1.2), "numero_municipal = 14").await;
+    for (name, expected) in [("East Town", 1), ("West Town", 0)] {
+        let warnings = sector_warnings(MERGED_CITY, name).await.unwrap().unwrap();
+        assert_eq!(warnings.len(), expected, "{name}");
+    }
+    delete_cadastre(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// Three apartments of the RQA and an OSM node in the lot of their neighbour, from south to north
+async fn add_misplaced_addresses(pool: &Pool<Postgres>) {
+    create_municipalities(pool).await;
+    create_cadastre(pool, &WARNING_LOTS, None).await;
+    add_house(pool, "neighbour", (1.6, 1.2), "14, NULL, NULL").await;
+    for id in ["c", "a", "b"] {
+        add_rqa_address(pool, id, FIRST_LOT, "numero_municipal = 14").await;
+    }
+    add_osm_address(pool, "node", "node", (1.1, 1.1), "14").await;
+}
+
+#[tokio::test]
+async fn test_sector_warnings_content() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_misplaced_addresses(&pool).await;
+    let warning = |source, ids: &[&str], place| {
+        let (lon, lat) = lon_lat(place);
+        Warning {
+            kind: WarningKind::OtherLot,
+            source,
+            ids: ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect(),
+            lon,
+            lat,
+            text: "14 Rue A".to_string(),
+            unit_id: format!("{ID_PREFIX}neighbour"),
+        }
+    };
+    let expected = [
+        warning(WarningSource::Osm, &["node"], (1.1, 1.1)),
+        warning(WarningSource::Rqa, &["a", "b", "c"], FIRST_LOT),
+    ];
+    assert_eq!(west_town_warnings().await, expected);
+    assert_eq!(
+        serde_json::to_value(&expected[0]).unwrap(),
+        serde_json::json!({
+            "kind": "other_lot", "source": "osm", "ids": ["test-align-node"], "lon": -49.9989, "lat": 47.0011,
+            "text": "14 Rue A", "unitId": "test-align-neighbour"
+        })
+    );
+    assert_eq!(
+        sector_warnings(MERGED_CITY, "East Town").await.unwrap(),
+        Some(vec![])
+    );
+    assert_eq!(sector_warnings(MERGED_CITY, "Unknown").await.unwrap(), None);
+    delete_cadastre(&pool).await;
+    assert_eq!(west_town_warnings().await, [], "without cadastre");
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// Mark the warnings of test addresses as checked, or to check again
+async fn check_other_lot(source: WarningSource, ids: &[&str], checked: bool) -> anyhow::Result<()> {
+    let ids: Vec<String> = ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect();
+    check_warning(WarningKind::OtherLot, source, &ids, checked, true).await
+}
+
+#[tokio::test]
+async fn test_check_warning() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_misplaced_addresses(&pool).await;
+    let sources = || async {
+        let warnings = west_town_warnings().await;
+        Vec::from_iter(warnings.into_iter().map(|warning| warning.source))
+    };
+    use WarningSource::{Osm, Rqa};
+    let apartments = ["a", "b", "c"];
+
+    check_other_lot(Rqa, &apartments, true).await.unwrap();
+    assert_eq!(sources().await, [Osm], "RQA checked");
+    check_other_lot(Osm, &["node"], true).await.unwrap();
+    check_other_lot(Osm, &["node"], true).await.unwrap();
+    assert_eq!(sources().await, [], "both checked, one twice");
+    check_other_lot(Osm, &["node"], false).await.unwrap();
+    assert_eq!(sources().await, [Osm], "OSM to check again");
+    check_other_lot(Osm, &["node"], true).await.unwrap();
+
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET date_modification = '2026-12-01' WHERE identifiant_unique_adresse = '{ID_PREFIX}b'; \
+             UPDATE {} SET postcode = 'H0H 0H0' WHERE osm_id = '{ID_PREFIX}node'",
+            get_full_rqa_table(),
+            get_full_osm_table()
+        ),
+    )
+    .await;
+    assert_eq!(sources().await, [Osm, Rqa], "changed since");
+    check_other_lot(Rqa, &apartments, true).await.unwrap();
+    add_rqa_address(&pool, "d", FIRST_LOT, "numero_municipal = 14").await;
+    assert_eq!(sources().await, [Osm, Rqa], "new apartment");
+
+    delete_cadastre(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_check_warning_refused() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_misplaced_addresses(&pool).await;
+    use WarningSource::{Osm, Rqa};
+    // (description, source, ids, reference, text of the error)
+    let cases: [(&str, WarningSource, &[&str], bool, &str); 4] = [
+        (
+            "unknown RQA address",
+            Rqa,
+            &["a", "unknown"],
+            true,
+            "not found",
+        ),
+        ("unknown OSM node", Osm, &["unknown"], true, "not found"),
+        ("without address", Rqa, &[], true, "without address"),
+        (
+            "copy of the property registry",
+            Rqa,
+            &["a", "b", "c"],
+            false,
+            "DB_PROPERTY_REGISTRY_IS_REFERENCE",
+        ),
+    ];
+    for (description, source, ids, reference, expected) in cases {
+        let ids: Vec<String> = ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect();
+        let error = check_warning(WarningKind::OtherLot, source, &ids, true, reference)
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains(expected),
+            "{description}: {error}"
+        );
+    }
+    let checked: i64 = sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM {} WHERE source_id LIKE '{ID_PREFIX}%'",
+        get_full_combined_checked_warnings_table()
+    ))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(checked, 0);
+    delete_cadastre(&pool).await;
+    delete_units(&pool).await;
     delete_municipalities(&pool).await;
 }

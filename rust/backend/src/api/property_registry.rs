@@ -7,6 +7,9 @@ use crate::db::cadastre::lots::Bounds;
 use crate::db::combined::registry_alignment::points::{save_points, RqaPointMove, UnitsPoint};
 use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
+use crate::db::combined::registry_alignment::warnings::{
+    check_warning, sector_warnings, WarningKind, WarningSource,
+};
 use crate::db::property_registry::connection::is_reference;
 use crate::db::property_registry::street_addresses::{
     get_named_street_addresses_geojson, get_street_addresses_geojson,
@@ -40,6 +43,15 @@ struct Location {
 struct SectorName {
     municipality_code: i32,
     name: String,
+}
+
+/// Warning marked as checked by hand, or as to check again
+#[derive(Deserialize)]
+struct CheckedWarning {
+    kind: WarningKind,
+    source: WarningSource,
+    ids: Vec<String>,
+    checked: bool,
 }
 
 /// Register the property registry socket events on a connected socket
@@ -85,6 +97,30 @@ pub fn register(socket: &SocketRef) {
         async |Payload(sector): Payload<SectorName>, ack: AckSender| {
             ack.send(&Status::from(
                 sector_named(sector.municipality_code, &sector.name).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.warnings",
+        async |Payload(sector): Payload<SectorName>, ack: AckSender| {
+            ack.send(&Status::from(
+                sector_warnings(sector.municipality_code, &sector.name).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.checkWarning",
+        async |Payload(warning): Payload<CheckedWarning>, ack: AckSender| {
+            let CheckedWarning {
+                kind,
+                source,
+                ids,
+                checked,
+            } = warning;
+            ack.send(&Status::from(
+                check_warning(kind, source, &ids, checked, is_reference()).await,
             ))
             .ok();
         },
