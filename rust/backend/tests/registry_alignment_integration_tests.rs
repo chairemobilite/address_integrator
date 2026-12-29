@@ -6,9 +6,13 @@ mod common;
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
 use backend::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
+use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
 use backend::db::combined::registry_alignment::tile::{registry_tile, RegistryUnit, RqaPoint};
 use backend::db::property_registry::connection::{
     get_full_property_registry_table, get_schema as get_property_registry_schema,
+};
+use backend::db::quebec_municipalities::connection::{
+    get_full_boroughs_table, get_full_districts_table, get_full_municipalities_table,
 };
 use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use sqlx::{Pool, Postgres};
@@ -35,7 +39,8 @@ const TEST_USE: &str = "test-align";
 /// Rectangle: west and south from `ORIGIN`, width and height, in thousandths of a degree
 type Rectangle = (f64, f64, f64, f64);
 
-/// Test database, with the names of the test cadastre, without any test lot, unit or RQA address
+/// Test database, with the names of the test cadastre, without any test lot, unit, RQA address or
+/// municipality
 async fn test_pool() -> Pool<Postgres> {
     for (key, value) in [
         ("TEST_DB_CADASTRE_SCHEMA", CADASTRE_SCHEMA),
@@ -49,6 +54,7 @@ async fn test_pool() -> Pool<Postgres> {
     let pool = common::create_test_pool().await;
     delete_cadastre(&pool).await;
     delete_units(&pool).await;
+    delete_municipalities(&pool).await;
     pool
 }
 
@@ -662,4 +668,266 @@ async fn test_save_unit_points_of_tower() {
         TOWER_UNITS as i64
     );
     delete_units(&pool).await;
+}
+
+/// Municipality of two former ones, side by side
+const MERGED_CITY: i32 = 98701;
+/// Municipality whose only borough covers its west half
+const BOROUGH_CITY: i32 = 98702;
+/// Municipality without borough or former municipality, a circle with enough vertices to be subdivided
+const ROUND_CITY: i32 = 98703;
+/// Center of `ROUND_CITY`
+const ROUND_CENTER: Place = (5.0, 45.0);
+/// Radius of `ROUND_CITY`, in thousandths of a degree
+const ROUND_RADIUS: f64 = 4.0;
+
+async fn delete_municipalities(pool: &Pool<Postgres>) {
+    let codes = format!("{MERGED_CITY}, {BOROUGH_CITY}, {ROUND_CITY}");
+    execute(
+        pool,
+        &format!(
+            "DELETE FROM {} WHERE municipality_code IN ({codes}); \
+             DELETE FROM {} WHERE municipality_code::int IN ({codes}); \
+             DELETE FROM {} WHERE code_int IN ({codes})",
+            get_full_districts_table(),
+            get_full_boroughs_table(),
+            get_full_municipalities_table()
+        ),
+    )
+    .await;
+}
+
+async fn create_municipalities(pool: &Pool<Postgres>) {
+    let (lon, lat) = lon_lat(ROUND_CENTER);
+    let circle = format!(
+        "ST_Multi(ST_Buffer(ST_Point({lon}, {lat}, 4326), {}, 50))",
+        ROUND_RADIUS / 1000.0
+    );
+    let rectangle = |rectangle| format!("'{}'::geometry", multi_polygon(rectangle));
+    for (code, name, shape) in [
+        (
+            MERGED_CITY,
+            "Merged City",
+            rectangle((0.0, 0.0, 20.0, 10.0)),
+        ),
+        (
+            BOROUGH_CITY,
+            "Borough City",
+            rectangle((0.0, 20.0, 20.0, 10.0)),
+        ),
+        (ROUND_CITY, "Round City", circle),
+    ] {
+        execute(
+            pool,
+            &format!(
+                "INSERT INTO {} (code, code_int, name, geog) VALUES ('{code}', {code}, '{name}', ({shape})::geography)",
+                get_full_municipalities_table()
+            ),
+        )
+        .await;
+    }
+    for (name, west) in [("West Town", 0.0), ("East Town", 10.0)] {
+        execute(
+            pool,
+            &format!(
+                "INSERT INTO {} (municipality_code, kind, name, source, geog) \
+                 VALUES ({MERGED_CITY}, 'former_municipality', '{name}', 'test', ({})::geography)",
+                get_full_districts_table(),
+                rectangle((west, 0.0, 10.0, 10.0))
+            ),
+        )
+        .await;
+    }
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {} (code, name, municipality_code, geog) \
+             VALUES ('test-align', 'West Borough', '{BOROUGH_CITY}', ({})::geography)",
+            get_full_boroughs_table(),
+            rectangle((0.0, 20.0, 10.0, 10.0))
+        ),
+    )
+    .await;
+}
+
+async fn sector_at_place(place: Place) -> Option<Sector> {
+    let (lon, lat) = lon_lat(place);
+    sector_at(lon, lat).await.unwrap()
+}
+
+#[tokio::test]
+async fn test_sector_at() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    /// Municipality, name and other names of a sector
+    type ExpectedSector = (i32, &'static str, &'static [&'static str]);
+    let cases: [(&str, Place, Option<ExpectedSector>); 5] = [
+        (
+            "former municipality",
+            (5.0, 5.0),
+            Some((MERGED_CITY, "West Town", &["East Town"])),
+        ),
+        (
+            "borough",
+            (5.0, 25.0),
+            Some((BOROUGH_CITY, "West Borough", &[])),
+        ),
+        (
+            "outside the borough of the municipality",
+            (15.0, 25.0),
+            Some((BOROUGH_CITY, "Borough City", &["West Borough"])),
+        ),
+        (
+            "municipality without division",
+            ROUND_CENTER,
+            Some((ROUND_CITY, "Round City", &[])),
+        ),
+        ("outside Quebec", (50.0, 50.0), None),
+    ];
+    for (description, place, expected) in cases {
+        let sector = sector_at_place(place).await.map(|sector| {
+            (
+                sector.municipality_code,
+                sector.name.clone(),
+                sector.others.clone(),
+            )
+        });
+        assert_eq!(
+            sector,
+            expected.map(|(code, name, others)| (
+                code,
+                name.to_string(),
+                others.iter().map(|other| other.to_string()).collect()
+            )),
+            "{description}"
+        );
+    }
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_sector_named() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    // (municipality, name, expected other names)
+    let cases: [(i32, &str, Option<&[&str]>); 4] = [
+        (MERGED_CITY, "East Town", Some(&["West Town"])),
+        (BOROUGH_CITY, "Borough City", Some(&["West Borough"])),
+        (ROUND_CITY, "East Town", None),
+        (MERGED_CITY, "Unknown", None),
+    ];
+    for (code, name, expected) in cases {
+        let sector = sector_named(code, name).await.unwrap();
+        assert_eq!(
+            sector.map(|sector| (sector.name.clone(), sector.others.clone())),
+            expected.map(|others| (
+                name.to_string(),
+                others.iter().map(|other| other.to_string()).collect()
+            )),
+            "{code} {name}"
+        );
+    }
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_sector_units() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    let house = "code_utilisation = 1000";
+    for (id, place, changes) in [
+        ("north", (5.0, 9.0), house),
+        ("south", (6.0, 1.0), "geog_changed_entrance_aligned = false"),
+        ("middle-b", (5.0, 5.0), house),
+        ("middle-a", (7.0, 5.0), house),
+        ("on-limit", (5.0, 0.0), house),
+        (
+            "aligned",
+            (5.0, 2.0),
+            "geog_changed_entrance_aligned = true",
+        ),
+        ("vacant-land", (5.0, 3.0), "code_utilisation = 9100"),
+        ("neighbour", (15.0, 5.0), house),
+        ("center", ROUND_CENTER, house),
+    ] {
+        add_unit(&pool, id, place, changes).await;
+    }
+    let units = |sector: Option<Sector>| -> Vec<(String, f64, f64)> { sector.unwrap().units };
+    let expected = |ids: &[(&str, Place)]| -> Vec<(String, f64, f64)> {
+        ids.iter()
+            .map(|(id, place)| {
+                let (lon, lat) = lon_lat(*place);
+                (format!("{ID_PREFIX}{id}"), lon, lat)
+            })
+            .collect()
+    };
+    let west_town = expected(&[
+        ("on-limit", (5.0, 0.0)),
+        ("south", (6.0, 1.0)),
+        ("middle-a", (7.0, 5.0)),
+        ("middle-b", (5.0, 5.0)),
+        ("north", (5.0, 9.0)),
+    ]);
+    assert_eq!(units(sector_at_place((5.0, 5.0)).await), west_town);
+    assert_eq!(
+        units(sector_named(MERGED_CITY, "West Town").await.unwrap()),
+        west_town
+    );
+    // On the limit of the parts of the circle: once
+    assert_eq!(
+        units(sector_at_place(ROUND_CENTER).await),
+        expected(&[("center", ROUND_CENTER)])
+    );
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_sector_area() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    let (west_town, north_limit) = ((5.0, 5.0), (5.0, 10.0));
+    let outside_boroughs = (15.0, 25.0);
+    // (description, place of the sector, place and meters to its north, whether the sector is still the active one there)
+    let cases: [(&str, Place, Place, f64, bool); 5] = [
+        ("in the sector", west_town, north_limit, -100.0, true),
+        ("near the sector", west_town, north_limit, 150.0, true),
+        ("far from the sector", west_town, north_limit, 400.0, false),
+        (
+            "outside the boroughs",
+            outside_boroughs,
+            outside_boroughs,
+            0.0,
+            true,
+        ),
+        (
+            "back in a borough",
+            outside_boroughs,
+            (5.0, 25.0),
+            0.0,
+            false,
+        ),
+    ];
+    for (description, sector_place, place, meters, expected) in cases {
+        let area = sector_at_place(sector_place).await.unwrap().area;
+        let (lon, lat) = lon_lat(place);
+        let is_in_area: bool = sqlx::query_scalar(
+            "SELECT ST_Intersects(ST_SetSRID(ST_GeomFromGeoJSON( \
+             json_build_object('type', 'MultiPolygon', 'coordinates', $1::json)::text), 4326), \
+             ST_Project(ST_Point($2, $3, 4326)::geography, $4, 0)::geometry)",
+        )
+        .bind(area.to_string())
+        .bind(lon)
+        .bind(lat)
+        .bind(meters)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(is_in_area, expected, "{description}");
+    }
+    delete_municipalities(&pool).await;
 }
