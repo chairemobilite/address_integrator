@@ -7,7 +7,7 @@ use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use shared::types::address_validation::distance_meters;
 
-use super::civics::{rqa_civic_sql, unit_civic_sql};
+use super::civics::{rqa_civic_sql, unit_numbers_columns, unit_street_sql, UnitNumbers};
 use super::points::ensure_reference;
 use super::sector::{in_part_sql, parts_sql, sector_key, SectorKey};
 use super::tile::{alignable_units_sql, placed_rqa_sql};
@@ -16,9 +16,7 @@ use crate::db::combined::connection::get_full_combined_checked_warnings_table;
 use crate::db::combined::decision_versions::{osm_version_sql, source_version_sql};
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_table;
-use crate::db::property_registry::connection::{
-    get_full_addresses_table as get_full_pr_addresses_table, get_schema as get_pr_schema,
-};
+use crate::db::property_registry::connection::get_full_addresses_table as get_full_pr_addresses_table;
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Farthest unit with the number and street of an address where the address can belong, in meters. Chosen by us: a few
@@ -84,27 +82,10 @@ struct UnitAddress {
     id: String,
     lon: f64,
     lat: f64,
-    /// As the one of an address, None for several ones
-    civic: Option<String>,
-    first_number: i32,
-    last_number: i32,
+    #[sqlx(flatten)]
+    numbers: UnitNumbers,
     street: String,
     lots: Vec<String>,
-}
-
-impl UnitAddress {
-    /// Whether the civic number is one of this address. The numbers of a range have the parity of its start, as in
-    /// `matched_addresses::CivicRange`.
-    fn has(&self, civic: &str) -> bool {
-        if let Some(own) = &self.civic {
-            return own == civic;
-        }
-        let digits = civic.trim_end_matches(|character: char| !character.is_ascii_digit());
-        digits.parse::<i32>().is_ok_and(|number| {
-            (self.first_number..=self.last_number).contains(&number)
-                && (number - self.first_number) % 2 == 0
-        })
-    }
 }
 
 /// Warnings of a sector left to check, from south to north, None when the sector does not exist
@@ -139,7 +120,7 @@ fn misplaced_addresses(
         for lot in &unit.lots {
             by_lot.entry(lot).or_default().push(unit);
         }
-        if let Some(civic) = &unit.civic {
+        if let Some(civic) = &unit.numbers.civic {
             by_civic.entry(civic).or_default().push(unit);
         }
     }
@@ -154,7 +135,7 @@ fn misplaced_addresses(
         let is_in_its_lot = (point.lots.iter())
             .filter_map(|lot| by_lot.get(lot.as_str()))
             .flatten()
-            .any(|unit| unit.has(&point.civic));
+            .any(|unit| unit.numbers.has(&point.civic));
         if is_in_its_lot {
             continue;
         }
@@ -234,24 +215,19 @@ async fn address_points((code, kind, name): &SectorKey) -> Result<Vec<AddressPoi
 
 /// Addresses with a civic number of the units in a sector and around it, which are in a lot
 async fn unit_addresses((code, kind, name): &SectorKey) -> Result<Vec<UnitAddress>> {
-    let lookups = format!("{}.property_registry_lookups_code", get_pr_schema());
+    let (street, street_joins) = unit_street_sql("a");
     let units = sqlx::query_as(&format!(
         "WITH {parts}, \
          units AS (SELECT DISTINCT u.id_provinc, u.geog FROM parts JOIN ({alignable}) AS u \
              ON u.geog && ST_Expand(parts.shape, {MARGIN_DEGREES})::geography) \
          SELECT u.id_provinc::text AS id, ST_X(u.geog::geometry) AS lon, ST_Y(u.geog::geometry) AS lat, \
-         {civic} AS civic, a.address_civic_number_start AS first_number, \
-         GREATEST(a.address_civic_number_start, a.address_civic_number_end) AS last_number, \
-         concat_ws(' ', g.descriptio, l.descriptio, a.address_street_name, o.descriptio) AS street, u.lots \
+         {numbers}, {street} AS street, u.lots \
          FROM (SELECT units.*, {lots} AS lots FROM units) AS u \
-         JOIN {addresses} a ON a.id_provinc = u.id_provinc \
-         LEFT JOIN {lookups}_generique_adresse g ON g.code = a.code_generique_adresse \
-         LEFT JOIN {lookups}_lien_adresse l ON l.code = a.code_lien_adresse \
-         LEFT JOIN {lookups}_orientation_adresse o ON o.code = a.code_orientation_adresse \
+         JOIN {addresses} a ON a.id_provinc = u.id_provinc {street_joins} \
          WHERE u.lots <> '{{}}' AND a.address_civic_number_start > 0",
         parts = parts_sql(),
         alignable = alignable_units_sql(),
-        civic = unit_civic_sql("a"),
+        numbers = unit_numbers_columns("a"),
         lots = lots_sql("units.geog"),
         addresses = get_full_pr_addresses_table(),
     ))

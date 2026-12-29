@@ -7,7 +7,9 @@ mod common;
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
 use backend::db::combined::connection::{
     get_full_combined_checked_warnings_table, get_full_combined_separated_units_table,
+    get_full_combined_street_source_links_table, get_full_combined_streets_table,
 };
+use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
 use backend::db::combined::registry_alignment::points::{
     save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
 };
@@ -17,6 +19,9 @@ use backend::db::combined::registry_alignment::tile::{
 };
 use backend::db::combined::registry_alignment::warnings::{
     check_warning, sector_warnings, Warning, WarningKind, WarningSource,
+};
+use backend::db::dgeq::connection::{
+    get_full_addresses_table as get_full_dgeq_table, get_schema as get_dgeq_schema,
 };
 use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_table;
 use backend::db::property_registry::connection::{
@@ -55,8 +60,8 @@ const TEST_USE: &str = "test-align";
 /// Rectangle: west and south from `ORIGIN`, width and height, in thousandths of a degree
 type Rectangle = (f64, f64, f64, f64);
 
-/// Test database, with the names of the test cadastre, without any test lot, unit, RQA address or
-/// municipality
+/// Test database, with the names of the test cadastre, without any test lot, unit, RQA address,
+/// street or municipality
 async fn test_pool() -> Pool<Postgres> {
     for (key, value) in [
         ("TEST_DB_CADASTRE_SCHEMA", CADASTRE_SCHEMA),
@@ -70,6 +75,7 @@ async fn test_pool() -> Pool<Postgres> {
     let pool = common::create_test_pool().await;
     delete_cadastre(&pool).await;
     delete_units(&pool).await;
+    delete_streets(&pool).await;
     delete_municipalities(&pool).await;
     pool
 }
@@ -514,9 +520,13 @@ async fn test_registry_tile_unit_attributes() {
         (1.0, 1.0),
         "building_flats = 6, building_rental_rooms = 2, building_non_flats_spaces = 1, building_levels = 3, \
          building_start_date = 1965, building_levels_area_sq_m = 812.4, land_area_sq_m = 1010.25, \
-         code_utilisation_description = 'Logement', geog_approximate = true, addresses_text = '1 Rue A|3 Rue A'",
+         code_utilisation_description = 'Logement', geog_approximate = true",
     )
     .await;
+    for number in [3, 1, 3] {
+        let values = format!("{number}, 'RUE A'");
+        add_unit_address(&pool, "all", "civic_number_start, street_name", &values).await;
+    }
     add_unit(&pool, "none", (2.0, 1.0), "value_building = NULL").await;
     let (lon, lat) = lon_lat((1.0, 1.0));
     let (other_lon, other_lat) = lon_lat((2.0, 1.0));
@@ -540,7 +550,10 @@ async fn test_registry_tile_unit_attributes() {
                 building_value: Some(250000),
                 use_code: Some(1000),
                 use_description: Some("Logement".to_string()),
-                addresses: vec!["1 Rue A".to_string(), "3 Rue A".to_string()],
+                addresses: vec![
+                    address("3 RUE A", None, &["3"], &[]),
+                    address("1 RUE A", None, &["1"], &[]),
+                ],
                 civic: None,
             },
             RegistryUnit {
@@ -588,7 +601,7 @@ async fn test_registry_tile_rqa_points() {
             (1.0, 1.0),
             "numero_unite = '3', categorie = 'COMM'",
         ),
-        ("suffix", (2.0, 1.0), "numero_municipal_suffixe = 'A'"),
+        ("suffix", (2.0, 1.0), "numero_municipal_suffixe = 'a'"),
         ("number", (3.5, 1.0), "numero_municipal_suffixe = '1'"),
         (
             "no-number",
@@ -607,7 +620,7 @@ async fn test_registry_tile_rqa_points() {
             lon,
             lat,
             civic: civic.map(str::to_string),
-            text: text.to_string(),
+            address: address(text, None, civic.as_slice(), &[]),
             category: Some("RESI".to_string()),
             declared_lots: lots.iter().map(|lot| lot.to_string()).collect(),
             link: None,
@@ -623,12 +636,272 @@ async fn test_registry_tile_rqa_points() {
                 "12 Rue A",
                 &["1 234 567", "1 234 568", "234 569"]
             ),
-            point(&["suffix"], (2.0, 1.0), Some("12A"), "12 A Rue A", &[]),
+            point(&["suffix"], (2.0, 1.0), Some("12A"), "12A Rue A", &[]),
             point(&["number"], (3.5, 1.0), Some("12 1"), "12 1 Rue A", &[]),
             point(&["no-number"], (4.0, 1.0), None, "Rue A", &[]),
         ]
     );
     delete_units(&pool).await;
+}
+
+/// Address of a unit or of a RQA point, see `Address`
+fn address(
+    text: &str,
+    street: Option<&str>,
+    civics: &[&str],
+    sources: &[AddressSource],
+) -> Address {
+    Address {
+        text: text.to_string(),
+        street: street.map(str::to_string),
+        civics: civics.iter().map(|civic| civic.to_string()).collect(),
+        sources: sources.to_vec(),
+    }
+}
+
+/// Ids of the DGEQ odonym and addresses added by the tests start with it
+const DGEQ_ID: i32 = 987_000_000;
+
+async fn delete_streets(pool: &Pool<Postgres>) {
+    let ids = format!("BETWEEN {DGEQ_ID} AND {DGEQ_ID} + 9");
+    execute(
+        pool,
+        &format!(
+            "DELETE FROM {} WHERE municipality_code = {MERGED_CITY}; \
+             DELETE FROM {} WHERE no_sequence {ids}; DELETE FROM {}.odonyms WHERE no_sequence {ids}",
+            get_full_combined_streets_table(),
+            get_full_dgeq_table(),
+            get_dgeq_schema()
+        ),
+    )
+    .await;
+}
+
+/// Combined streets of `MERGED_CITY`: `Rue de l'Île`, in the DGEQ with the numbers 12, 14B and 16, and the sections
+/// `1re Rue (Est)` and `1re Rue (Ouest)`, sharing their names in the property registry and in the RQA
+async fn create_streets(pool: &Pool<Postgres>) {
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {dgeq}.odonyms (no_sequence) VALUES ({DGEQ_ID}); \
+             INSERT INTO {addresses} (no_sequence, no_sequence_odonym, civic_number, civic_number_suffix) \
+             VALUES ({DGEQ_ID}, {DGEQ_ID}, '12', NULL), ({DGEQ_ID} + 1, {DGEQ_ID}, '14', 'B'), \
+                 ({DGEQ_ID} + 2, {DGEQ_ID}, '16', NULL); \
+             INSERT INTO {streets} (municipality_code, normalized, corrected, pr_name, rqa_name, \
+                 dgeq_odonym_no_sequence, discriminator, proposed_rqrr_discriminator) \
+             VALUES ({MERGED_CITY}, 'rue de l''ile', 'Rue de l''Île', 'Rue de l''ILE', 'Rue de L''île', {DGEQ_ID}, \
+                     NULL, false), \
+                 ({MERGED_CITY}, '1re rue (est)', '1re Rue (Est)', 'Rue 1RE', '1re Rue', NULL, 'Est', true), \
+                 ({MERGED_CITY}, '1re rue (ouest)', '1re Rue (Ouest)', 'Rue 1RE', '1re Rue', NULL, 'Ouest', true)",
+            dgeq = get_dgeq_schema(),
+            addresses = get_full_dgeq_table(),
+            streets = get_full_combined_streets_table()
+        ),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_address_names_and_sources() {
+    skip_if_no_integration_tests!();
+    use AddressSource::{Dgeq, Pr, Rqa};
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_streets(&pool).await;
+    let (island, first) = ("'Rue de l'' ILE'", "'Rue 1RE'");
+    let island_name = Some("Rue de l'Île");
+    // (id, civic number, its letter, last number, its letter, apartment, street, expected address)
+    let units = [
+        (
+            "all-sources",
+            "12, NULL, NULL, NULL, NULL",
+            island,
+            address("12 Rue de l'Île", island_name, &["12"], &[Pr, Rqa, Dgeq]),
+        ),
+        (
+            "typographic",
+            "18, NULL, NULL, NULL, NULL",
+            "'Rue de l’ILE'",
+            address("18 Rue de l'Île", island_name, &["18"], &[Pr, Rqa]),
+        ),
+        (
+            "alone",
+            "99, NULL, NULL, NULL, NULL",
+            island,
+            address("99 Rue de l'Île", island_name, &["99"], &[Pr]),
+        ),
+        (
+            "apartment",
+            "12, NULL, NULL, NULL, '407'",
+            island,
+            address(
+                "407 12 Rue de l'Île",
+                island_name,
+                &["12"],
+                &[Pr, Rqa, Dgeq],
+            ),
+        ),
+        (
+            "suffix",
+            "14, '-b', NULL, NULL, NULL",
+            island,
+            address("14B Rue de l'Île", island_name, &["14B"], &[Pr, Dgeq]),
+        ),
+        (
+            "units",
+            "12, '1', 12, '4', NULL",
+            island,
+            address(
+                "12-1 - 12-4 Rue de l'Île",
+                island_name,
+                &["12"],
+                &[Pr, Rqa, Dgeq],
+            ),
+        ),
+        (
+            "range",
+            "12, NULL, 16, NULL, NULL",
+            island,
+            address(
+                "12 - 16 Rue de l'Île",
+                island_name,
+                &["12", "16"],
+                &[Pr, Dgeq],
+            ),
+        ),
+        (
+            "letters",
+            "14, NULL, 14, 'B', NULL",
+            island,
+            address("14 - 14B Rue de l'Île", island_name, &["14", "14B"], &[Pr]),
+        ),
+        (
+            "no-number",
+            "NULL, NULL, NULL, NULL, NULL",
+            island,
+            address("Rue de l'Île", island_name, &[], &[Pr]),
+        ),
+        (
+            "not-combined",
+            "12, NULL, NULL, NULL, NULL",
+            "'Rue NEUVE'",
+            address("12 Rue NEUVE", None, &["12"], &[]),
+        ),
+        (
+            "east",
+            "3, NULL, NULL, NULL, NULL",
+            first,
+            address("3 1re Rue (Est)", Some("1re Rue (Est)"), &["3"], &[Pr, Rqa]),
+        ),
+        (
+            "west",
+            "3, NULL, NULL, NULL, NULL",
+            first,
+            address("3 1re Rue (Ouest)", Some("1re Rue (Ouest)"), &["3"], &[Pr]),
+        ),
+        (
+            "which",
+            "3, NULL, NULL, NULL, NULL",
+            first,
+            address("3 1re Rue", Some("1re Rue"), &["3"], &[Pr, Rqa]),
+        ),
+    ];
+    let code = format!("code_int = {MERGED_CITY}");
+    for (index, (id, numbers, street, _)) in units.iter().enumerate() {
+        add_unit(&pool, id, (1.0 + index as f64 / 10.0, 1.0), &code).await;
+        let columns = "civic_number_start, civic_letter_start, civic_number_end, civic_letter_end, app_number, \
+                       street_name";
+        add_unit_address(&pool, id, columns, &format!("{numbers}, {street}")).await;
+    }
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET {code} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
+             INSERT INTO {} (source, source_id, source_street_name, combined_street_id, method) \
+             SELECT 'pr', '{ID_PREFIX}' || side, 'Rue 1RE', id, 'auto' \
+             FROM (VALUES ('east', 'Est'), ('west', 'Ouest')) AS sides (side, name) \
+             JOIN {} c ON c.municipality_code = {MERGED_CITY} AND c.discriminator = name; \
+             UPDATE {} SET rqrr_segment_ids = ARRAY[{DGEQ_ID}], rqrr_name = corrected \
+             WHERE municipality_code = {MERGED_CITY} AND discriminator = 'Est'",
+            get_full_pr_addresses_table(),
+            get_full_combined_street_source_links_table(),
+            get_full_combined_streets_table(),
+            get_full_combined_streets_table()
+        ),
+    )
+    .await;
+    let island = "odonyme_recompose_normal = 'Rue de L''île'";
+    let section =
+        format!("odonyme_recompose_normal = '1re Rue', identifiant_reseau_routier = {DGEQ_ID}");
+    let rqa = [
+        (
+            "b-pr-dgeq",
+            island,
+            address("12 Rue de l'Île", island_name, &["12"], &[Pr, Rqa, Dgeq]),
+        ),
+        (
+            "c-range",
+            "odonyme_recompose_normal = 'Rue de L''île', numero_municipal = 14",
+            address("14 Rue de l'Île", island_name, &["14"], &[Pr, Rqa]),
+        ),
+        (
+            "d-pr",
+            "odonyme_recompose_normal = 'Rue de L''île', numero_municipal = 18",
+            address("18 Rue de l'Île", island_name, &["18"], &[Pr, Rqa]),
+        ),
+        (
+            "e-odd",
+            "odonyme_recompose_normal = 'Rue de L''île', numero_municipal = 13",
+            address("13 Rue de l'Île", island_name, &["13"], &[Rqa]),
+        ),
+        (
+            "f-section",
+            &format!("{section}, numero_municipal = 3"),
+            address("3 1re Rue (Est)", Some("1re Rue (Est)"), &["3"], &[Pr, Rqa]),
+        ),
+        (
+            "g-not-combined",
+            "odonyme_recompose_normal = 'Rue Neuve'",
+            address("12 Rue Neuve", None, &["12"], &[]),
+        ),
+    ];
+    for (index, (id, changes, _)) in rqa.iter().enumerate() {
+        let changes = format!("{changes}, municipality_code = {MERGED_CITY}");
+        add_rqa_address(&pool, id, (1.0 + index as f64 / 10.0, 2.0), &changes).await;
+    }
+    let ended = format!("{island}, numero_municipal = 99, municipality_code = {MERGED_CITY}, date_fin = '2026-01-01'");
+    add_rqa_address(&pool, "ended", (3.0, 2.0), &ended).await;
+
+    let tile = registry_tile(BOUNDS).await.unwrap();
+    for (id, _, _, expected) in units {
+        let unit_id = format!("{ID_PREFIX}{id}");
+        let unit = tile.units.iter().find(|unit| unit.id == unit_id).unwrap();
+        assert_eq!(unit.addresses, [expected], "{id}");
+    }
+    for (id, _, expected) in rqa {
+        let ids = [format!("{ID_PREFIX}{id}")];
+        let point = tile
+            .rqa_points
+            .iter()
+            .find(|point| point.ids == ids)
+            .unwrap();
+        assert_eq!(point.address, expected, "{id}");
+    }
+    assert_eq!(
+        serde_json::to_value(address(
+            "12 Rue A",
+            Some("Rue A"),
+            &["12"],
+            &[Pr, Rqa, Dgeq]
+        ))
+        .unwrap(),
+        serde_json::json!({
+            "text": "12 Rue A", "street": "Rue A", "civics": ["12"], "sources": ["PR", "RQA", "DGEQ"]
+        })
+    );
+    delete_streets(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
 }
 
 /// RQA points of the test area, from west to east
