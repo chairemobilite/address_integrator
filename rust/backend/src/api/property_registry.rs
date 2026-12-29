@@ -1,11 +1,20 @@
 use anyhow::Context;
+use serde::Deserialize;
 use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
+use crate::db::cadastre::lots::Bounds;
+use crate::db::combined::registry_alignment::tile::registry_tile;
 use crate::db::property_registry::street_addresses::{
     get_named_street_addresses_geojson, get_street_addresses_geojson,
 };
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
+
+/// Area of a map tile
+#[derive(Deserialize)]
+struct TileArea {
+    bounds: Bounds,
+}
 
 /// Register the property registry socket events on a connected socket
 pub fn register(socket: &SocketRef) {
@@ -19,6 +28,13 @@ pub fn register(socket: &SocketRef) {
         "propertyRegistry.namedStreetAddresses",
         async |Payload(street): Payload<NamedStreet>, ack: AckSender| {
             ack.send(&Status::from(named_street_addresses(street).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.tile",
+        async |Payload(tile): Payload<TileArea>, ack: AckSender| {
+            ack.send(&Status::from(registry_tile(tile.bounds).await))
                 .ok();
         },
     );
