@@ -624,6 +624,7 @@ async fn test_registry_tile_rqa_points() {
             category: Some("RESI".to_string()),
             declared_lots: lots.iter().map(|lot| lot.to_string()).collect(),
             link: None,
+            osm_tags: None,
         }
     };
     assert_eq!(
@@ -898,6 +899,50 @@ async fn test_registry_tile_address_names_and_sources() {
         serde_json::json!({
             "text": "12 Rue A", "street": "Rue A", "civics": ["12"], "sources": ["PR", "RQA", "DGEQ"]
         })
+    );
+    delete_streets(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_osm_tags() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_streets(&pool).await;
+    let (combined, code) = (
+        "odonyme_recompose_normal = 'Rue de L''île'",
+        "code_postal = 'G4T6A6'",
+    );
+    // (id, place, changes, whether it has tags)
+    let cases = [
+        ("a-whole", 1.0, format!("{combined}, {code}"), true),
+        ("b-no-postal-code", 2.0, combined.to_string(), false),
+        ("c-not-combined", 3.0, code.to_string(), false),
+    ];
+    for (id, x, changes, _) in &cases {
+        let changes = format!("{changes}, municipality_code = {MERGED_CITY}");
+        add_rqa_address(&pool, id, (*x, 1.0), &changes).await;
+    }
+    // Units of a building with other postal codes than the one of their point
+    for (id, postal_code) in [("d-unit-1", "G4T6A6"), ("d-unit-2", "G4T6A7")] {
+        let changes =
+            format!("{combined}, code_postal = '{postal_code}', municipality_code = {MERGED_CITY}");
+        add_rqa_address(&pool, id, (4.0, 1.0), &changes).await;
+    }
+    let tags = serde_json::json!({
+        "addr:housenumber": "12", "addr:street": "Rue de l'Île", "addr:postcode": "G4T 6A6",
+        "addr:city": "Merged City", "addr:suburb": "West Town"
+    });
+    let expected: Vec<_> = (cases.iter())
+        .map(|(_, _, _, has_tags)| has_tags.then(|| tags.clone()))
+        .chain([None])
+        .collect();
+    let points = rqa_points_from_west().await;
+    assert_eq!(
+        Vec::from_iter(points.into_iter().map(|point| point.osm_tags)),
+        expected
     );
     delete_streets(&pool).await;
     delete_units(&pool).await;

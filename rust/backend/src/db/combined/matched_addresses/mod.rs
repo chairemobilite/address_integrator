@@ -44,6 +44,7 @@ mod osm_status;
 mod osm_tags;
 mod pr;
 mod rqa;
+mod rqa_osm_tags;
 mod same_building;
 mod sequence;
 mod to_validate;
@@ -75,6 +76,7 @@ use rqa::{
 };
 pub(super) use rqa::{all_units, rqa_addresses, RqaAddresses};
 use rqa::{with_matricule_keys, PrUnit, RqaPoints, UnitLinks};
+pub(in crate::db::combined) use rqa_osm_tags::{rqa_osm_tags, RqaAddress};
 use same_building::closest_unit_point;
 pub(super) use same_building::merge_building_units;
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
