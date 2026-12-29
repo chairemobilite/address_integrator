@@ -1,0 +1,81 @@
+//! Points of the property registry units placed on their doors, saved together
+
+use std::collections::HashSet;
+
+use anyhow::{ensure, Result};
+use serde::Deserialize;
+
+use crate::db::combined::address_decisions::ensure_point;
+use crate::db::get_shared_pool;
+use crate::db::property_registry::connection::get_full_property_registry_table;
+use crate::db::property_registry::nearby_streets::forget_nearby_streets;
+
+/// Units moved to the same point
+#[derive(Debug, Deserialize)]
+pub struct UnitsPoint {
+    /// `id_provinc` of the units
+    pub ids: Vec<String>,
+    /// WGS84 degrees
+    pub lon: f64,
+    pub lat: f64,
+    /// `geog_changed_entrance_aligned` of the units: true for a point placed on its door, its former value for an
+    /// undone move
+    pub aligned: Option<bool>,
+}
+
+/// Save the points of units in the property registry: all of them, or none when it fails
+///
+/// * `reference` - Whether the property registry read is the reference one (see
+///   `property_registry::connection::is_reference`)
+///
+/// # Errors
+///
+/// When the property registry is a copy, where nothing is written, when a unit is unknown or on two points, or when a
+/// point is not in WGS84 degrees
+pub async fn save_unit_points(points: &[UnitsPoint], reference: bool) -> Result<()> {
+    ensure!(
+        reference,
+        "The property registry is a copy: its points are not saved (DB_PROPERTY_REGISTRY_IS_REFERENCE is not true)"
+    );
+    let mut ids: HashSet<&str> = HashSet::new();
+    for point in points {
+        ensure_point((point.lon, point.lat))?;
+        ensure!(!point.ids.is_empty(), "Point without unit");
+        for id in &point.ids {
+            ensure!(ids.insert(id), "Property registry unit moved twice");
+        }
+    }
+    let table = get_full_property_registry_table();
+    let mut transaction = get_shared_pool().await.begin().await?;
+    // One query by point: joined to a list of points, the remote property registry (postgres_fdw) would be read and
+    // locked whole
+    for point in points {
+        let saved = sqlx::query(&format!(
+            "UPDATE {table} SET geog = ST_Point($2, $3, 4326)::geography, geog_changed_entrance_aligned = true \
+             WHERE id_provinc = ANY($1::text[])"
+        ))
+        .bind(&point.ids)
+        .bind(point.lon)
+        .bind(point.lat)
+        .execute(&mut *transaction)
+        .await?;
+        ensure!(
+            saved.rows_affected() == point.ids.len() as u64,
+            "Property registry unit not found"
+        );
+        if point.aligned != Some(true) {
+            // Apart: a trigger flags as aligned the units whose point changes
+            sqlx::query(&format!(
+                "UPDATE {table} SET geog_changed_entrance_aligned = $2 WHERE id_provinc = ANY($1::text[])"
+            ))
+            .bind(&point.ids)
+            .bind(point.aligned)
+            .execute(&mut *transaction)
+            .await?;
+        }
+    }
+    transaction.commit().await?;
+    // The points of the units changed: the streets near them are to search again
+    forget_nearby_streets();
+    Ok(())
+}
