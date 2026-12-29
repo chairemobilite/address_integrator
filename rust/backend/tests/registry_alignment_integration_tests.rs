@@ -5,6 +5,11 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test registry_alignment_integration_tests -- --test-threads=1
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
+use backend::db::combined::registry_alignment::tile::{registry_tile, RegistryUnit, RqaPoint};
+use backend::db::property_registry::connection::{
+    get_full_property_registry_table, get_schema as get_property_registry_schema,
+};
+use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 use sqlx::{Pool, Postgres};
 
 /// Schema of the test cadastre, created and deleted by the tests
@@ -21,10 +26,15 @@ const BOUNDS: Bounds = [
     ORIGIN.1 + AREA_SIDE / 1000.0,
 ];
 
+/// Start of the `id_provinc` of the test units and of the ids of the test RQA addresses
+const ID_PREFIX: &str = "test-align-";
+/// Description of the use codes added by the tests
+const TEST_USE: &str = "test-align";
+
 /// Rectangle: west and south from `ORIGIN`, width and height, in thousandths of a degree
 type Rectangle = (f64, f64, f64, f64);
 
-/// Test database, with the names of the test cadastre, whose tables are deleted
+/// Test database, with the names of the test cadastre, without any test lot, unit or RQA address
 async fn test_pool() -> Pool<Postgres> {
     for (key, value) in [
         ("TEST_DB_CADASTRE_SCHEMA", CADASTRE_SCHEMA),
@@ -37,6 +47,7 @@ async fn test_pool() -> Pool<Postgres> {
     }
     let pool = common::create_test_pool().await;
     delete_cadastre(&pool).await;
+    delete_units(&pool).await;
     pool
 }
 
@@ -48,6 +59,79 @@ async fn delete_cadastre(pool: &Pool<Postgres>) {
     execute(
         pool,
         &format!("DROP SCHEMA IF EXISTS {CADASTRE_SCHEMA} CASCADE"),
+    )
+    .await;
+}
+
+fn use_codes_table() -> String {
+    format!(
+        "{}.property_registry_lookups_code_utilisation",
+        get_property_registry_schema()
+    )
+}
+
+async fn delete_units(pool: &Pool<Postgres>) {
+    execute(
+        pool,
+        &format!(
+            "DELETE FROM {units} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {rqa} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {codes} WHERE descriptio = '{TEST_USE}'",
+            units = get_full_property_registry_table(),
+            rqa = get_full_rqa_table(),
+            codes = use_codes_table(),
+        ),
+    )
+    .await;
+}
+
+/// Location, in thousandths of a degree from `ORIGIN`
+type Place = (f64, f64);
+
+fn lon_lat((x, y): Place) -> (f64, f64) {
+    (ORIGIN.0 + x / 1000.0, ORIGIN.1 + y / 1000.0)
+}
+
+/// Add a house to the property registry
+///
+/// * `id` - `id_provinc` after `ID_PREFIX`
+/// * `changes` - SQL assignments of its other columns, ex: `code_utilisation = 4500`, applied after its insertion
+async fn add_unit(pool: &Pool<Postgres>, id: &str, place: Place, changes: &str) {
+    let (lon, lat) = lon_lat(place);
+    let codes = use_codes_table();
+    let units = get_full_property_registry_table();
+    // The insertion of a unit flags it as aligned (a trigger): not flagged at first
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {codes} (code, descriptio) \
+             SELECT c, '{TEST_USE}' \
+             FROM unnest(ARRAY[1000, 4111, 4215, 4499, 4500, 4599, 4600, 9100, 9900]) AS c \
+             WHERE c NOT IN (SELECT code FROM {codes}); \
+             INSERT INTO {units} (id_provinc, code_utilisation, value_building, geog) \
+             VALUES ('{ID_PREFIX}{id}', 1000, 250000, ST_Point({lon}, {lat}, 4326)::geography); \
+             UPDATE {units} SET geog_changed_entrance_aligned = NULL WHERE id_provinc = '{ID_PREFIX}{id}'; \
+             UPDATE {units} SET {changes} WHERE id_provinc = '{ID_PREFIX}{id}'"
+        ),
+    )
+    .await;
+}
+
+/// Add an address to the RQA
+///
+/// * `id` - Id after `ID_PREFIX`
+/// * `changes` - SQL assignments of its other columns, applied after its insertion
+async fn add_rqa_address(pool: &Pool<Postgres>, id: &str, place: Place, changes: &str) {
+    let (lon, lat) = lon_lat(place);
+    let table = get_full_rqa_table();
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {table} (identifiant_unique_adresse, numero_municipal, odonyme_recompose_normal, \
+             categorie, geog) \
+             VALUES ('{ID_PREFIX}{id}', 12, 'Rue A', 'RESI', ST_Point({lon}, {lat}, 4326)::geography); \
+             UPDATE {table} SET {changes} WHERE identifiant_unique_adresse = '{ID_PREFIX}{id}'"
+        ),
     )
     .await;
 }
@@ -237,4 +321,169 @@ async fn test_lots_in_bounds_shape() {
         ]]])
     );
     delete_cadastre(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_units() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    // (id, changes of a house, sent)
+    let cases = [
+        ("house", "code_utilisation = 1000", true),
+        ("parking", "code_utilisation = 4215", false),
+        ("railway", "code_utilisation = 4111", false),
+        ("vacant", "code_utilisation = 9100", false),
+        ("vacant-other", "code_utilisation = 9900", false),
+        ("road-first", "code_utilisation = 4500", false),
+        ("road-last", "code_utilisation = 4599", false),
+        ("before-roads", "code_utilisation = 4499", true),
+        ("after-roads", "code_utilisation = 4600", true),
+        ("ignored", "is_ignored = true", false),
+        (
+            "no-building",
+            "code_utilisation = 4600, value_building = 0, building_flats = NULL",
+            false,
+        ),
+        ("aligned", "geog_changed_entrance_aligned = true", true),
+        ("not-aligned", "geog_changed_entrance_aligned = false", true),
+    ];
+    for (index, (id, changes, _)) in cases.iter().enumerate() {
+        add_unit(&pool, id, (1.0 + index as f64 / 10.0, 1.0), changes).await;
+    }
+    add_unit(&pool, "outside", (20.0, 1.0), "code_utilisation = 1000").await;
+    let units = registry_tile(BOUNDS).await.unwrap().units;
+    let mut expected: Vec<String> = cases
+        .iter()
+        .filter(|(_, _, sent)| *sent)
+        .map(|(id, _, _)| format!("{ID_PREFIX}{id}"))
+        .collect();
+    expected.sort();
+    let ids: Vec<&String> = units.iter().map(|unit| &unit.id).collect();
+    assert_eq!(ids, expected.iter().collect::<Vec<_>>());
+    for (id, aligned) in [
+        ("house", None),
+        ("aligned", Some(true)),
+        ("not-aligned", Some(false)),
+    ] {
+        let id = format!("{ID_PREFIX}{id}");
+        let unit = units.iter().find(|unit| unit.id == id).unwrap();
+        assert_eq!(unit.aligned, aligned, "{id}");
+    }
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_unit_attributes() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_unit(
+        &pool,
+        "all",
+        (1.0, 1.0),
+        "building_flats = 6, building_rental_rooms = 2, building_non_flats_spaces = 1, building_levels = 3, \
+         building_start_date = 1965, building_levels_area_sq_m = 812.4, land_area_sq_m = 1010.25, \
+         code_utilisation_description = 'Logement', geog_approximate = true, addresses_text = '1 Rue A|3 Rue A'",
+    )
+    .await;
+    add_unit(&pool, "none", (2.0, 1.0), "value_building = NULL").await;
+    let (lon, lat) = lon_lat((1.0, 1.0));
+    let (other_lon, other_lat) = lon_lat((2.0, 1.0));
+    assert_eq!(
+        registry_tile(BOUNDS).await.unwrap().units,
+        [
+            RegistryUnit {
+                id: format!("{ID_PREFIX}all"),
+                lon,
+                lat,
+                aligned: None,
+                approximate: true,
+                flats: Some(6),
+                rental_rooms: Some(2),
+                other_spaces: Some(1),
+                levels: Some(3),
+                built_year: Some(1965),
+                levels_area_m2: Some(812.4),
+                land_area_m2: Some(1010.25),
+                building_value: Some(250000),
+                use_code: Some(1000),
+                use_description: Some("Logement".to_string()),
+                addresses: vec!["1 Rue A".to_string(), "3 Rue A".to_string()],
+            },
+            RegistryUnit {
+                id: format!("{ID_PREFIX}none"),
+                lon: other_lon,
+                lat: other_lat,
+                aligned: None,
+                approximate: false,
+                flats: None,
+                rental_rooms: None,
+                other_spaces: None,
+                levels: None,
+                built_year: None,
+                levels_area_m2: None,
+                land_area_m2: None,
+                building_value: None,
+                use_code: Some(1000),
+                use_description: None,
+                addresses: vec![],
+            },
+        ]
+    );
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_rqa_points() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    for (id, place, changes) in [
+        ("unit-1", (1.0, 1.0), "numero_unite = '1'"),
+        ("unit-2", (1.0, 1.0), "numero_unite = '2'"),
+        (
+            "unit-3",
+            (1.0, 1.0),
+            "numero_unite = '3', categorie = 'COMM'",
+        ),
+        ("suffix", (2.0, 1.0), "numero_municipal_suffixe = 'A'"),
+        ("ended", (3.0, 1.0), "date_fin = '2026-01-01'"),
+        ("outside", (20.0, 1.0), "numero_municipal = 99"),
+    ] {
+        add_rqa_address(&pool, id, place, changes).await;
+    }
+    let point = |place, text: &str| {
+        let (lon, lat) = lon_lat(place);
+        RqaPoint {
+            lon,
+            lat,
+            text: text.to_string(),
+            category: Some("RESI".to_string()),
+        }
+    };
+    let mut points = registry_tile(BOUNDS).await.unwrap().rqa_points;
+    points.sort_by(|a, b| a.lon.total_cmp(&b.lon));
+    assert_eq!(
+        points,
+        [
+            point((1.0, 1.0), "12 Rue A"),
+            point((2.0, 1.0), "12 A Rue A")
+        ]
+    );
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_cadastre() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_unit(&pool, "house", (1.0, 1.0), "code_utilisation = 1000").await;
+    let tile = registry_tile(BOUNDS).await.unwrap();
+    assert_eq!(tile.lots, None, "without cadastre");
+    assert_eq!(tile.units.len(), 1);
+
+    create_cadastre(&pool, &[("1", (0.5, 0.5, 1.0, 1.0))], None).await;
+    let tile = registry_tile(BOUNDS).await.unwrap();
+    assert_eq!(tile.lots.unwrap().len(), 1);
+    assert_eq!(tile.former_year, Some(2025));
+    delete_cadastre(&pool).await;
+    delete_units(&pool).await;
 }
