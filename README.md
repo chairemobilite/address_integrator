@@ -93,6 +93,19 @@ The [Open Database of Addresses](https://www.statcan.gc.ca/en/lode/databases/oda
 
 Contains property assessment information including addresses for properties in Quebec municipalities (no postal code). Available for free at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/roles-d-evaluation-fonciere-du-quebec)
 
+### Quebec Cadastre (optional)
+
+The lots and their owners help to place the property registry points on the doors, in the [address validation in iD](#address-validation-in-id). The other tools do not use them.
+
+**These data are licensed and name the owners. They stay in the local database: never publish them, commit them, nor copy them to OSM.**
+
+They are read from two tables, set by the `DB_CADASTRE_*` variables of `.env`:
+
+- `DB_CADASTRE_TABLE_LOTS`, the most recent lots: `no_lot` (lot number) and `shape` (MultiPolygon, SRID 4326)
+- `DB_CADASTRE_FORMER_TABLE_LOTS`, the last lots with their owners: the same columns, and `proprios` (names separated by `|`). It can be missing. A lot with a new number gets the owners of the former lots it replaces.
+
+Each table needs an index on `no_lot` and a GiST index on `shape`. Without the first table, the lots are not shown.
+
 ### Référentiel québécois des adresses (RQA)
 
 Official provincial address-point database (MRNF), published monthly as a GPKG/CSV flat file on [Données Québec](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses). Each row is a complete address with odonym components already split. Import with `import-rqa` after `yarn migrate:rqa`.
