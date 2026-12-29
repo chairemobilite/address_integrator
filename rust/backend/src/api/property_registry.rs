@@ -5,6 +5,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::cadastre::lots::Bounds;
 use crate::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
+use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
 use crate::db::property_registry::connection::is_reference;
 use crate::db::property_registry::street_addresses::{
@@ -22,6 +23,21 @@ struct TileArea {
 #[derive(Deserialize)]
 struct MovedPoints {
     points: Vec<UnitsPoint>,
+}
+
+/// Location in WGS84 degrees
+#[derive(Deserialize)]
+struct Location {
+    lon: f64,
+    lat: f64,
+}
+
+/// Name of a sector of a municipality
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SectorName {
+    municipality_code: i32,
+    name: String,
 }
 
 /// Register the property registry socket events on a connected socket
@@ -51,6 +67,22 @@ pub fn register(socket: &SocketRef) {
         async |Payload(moved): Payload<MovedPoints>, ack: AckSender| {
             ack.send(&Status::from(
                 save_unit_points(&moved.points, is_reference()).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.sectorAt",
+        async |Payload(location): Payload<Location>, ack: AckSender| {
+            ack.send(&Status::from(sector_at(location.lon, location.lat).await))
+                .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.sector",
+        async |Payload(sector): Payload<SectorName>, ack: AckSender| {
+            ack.send(&Status::from(
+                sector_named(sector.municipality_code, &sector.name).await,
             ))
             .ok();
         },

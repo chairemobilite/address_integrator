@@ -43,6 +43,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Combined addresses on the map, PR units and ranges                          | `rust/backend/src/db/combined/matched_addresses/`, `missing_rqa_units.rs`                                 |
 | OSM tags of a combined address (`etiquettes_osm`)                           | `rust/backend/src/db/combined/matched_addresses/osm_tags.rs`                                              |
 | Address decisions (ignore, postpone, report)                                | `rust/backend/src/db/combined/address_decisions.rs`, `decision_versions.rs`, UI `AddressDecisionMenu.tsx` |
+| Alignment of the property registry units in iD: tile, sector, saved points  | `rust/backend/src/db/combined/registry_alignment/`                                                        |
 | Report of a municipality (counts and lists of its streets and addresses)    | `rust/backend/src/db/combined/municipality_report/`, UI `MunicipalityReport.tsx`, `reportMarkdown.ts`     |
 | Ignored addresses, source fingerprints to validate them again               | `rust/backend/src/db/combined/matched_addresses/ignored.rs`                                               |
 | OSM address interpolation lines (import, state, lines to delete)            | `rust/backend/src/db/openstreetmap/interpolations_import.rs`, `db/combined/interpolation_lines.rs`        |
