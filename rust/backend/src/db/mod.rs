@@ -9,6 +9,7 @@ use tokio::sync::OnceCell;
 pub(crate) mod env_names;
 mod end_dates;
 
+pub mod cadastre;
 pub mod stat_can_oda {
     pub mod connection;
     pub mod queries;

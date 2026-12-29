@@ -36,6 +36,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Parse, correct, normalize a street name                                     | `rust/backend/src/utils/street_names.rs` (`parse_street`, `correct_street_name`, `normalize_street_name`) |
 | Database pool                                                               | `db::get_shared_pool` (`rust/backend/src/db/mod.rs`), honours `TEST_MODE`                                 |
 | Schema and table names from the environment, schema-qualified names         | `rust/backend/src/db/env_names.rs` (`env_names!`, `qualified_table`)                                      |
+| Cadastre lots and their owners (licensed, never published)                  | `rust/backend/src/db/cadastre/lots.rs` (`lots_in_bounds`)                                                 |
 | Municipality codes                                                          | `rust/backend/src/utils/municipality.rs`                                                                  |
 | Postal code, full address text                                              | `rust/shared/src/utils.rs`                                                                                |
 | Versions of the RQA and history of its addresses                            | `rust/backend/src/db/rqa/address_versions.rs`, `address_history.rs`, `rust/backend/src/cli/update_rqa.rs` |
