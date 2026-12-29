@@ -1,10 +1,16 @@
 //! Content of a map tile: lots of the cadastre, property registry units and RQA addresses, as they are in the database
 
+use std::collections::HashMap;
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
+use sqlx::postgres::PgRow;
+use sqlx::{FromRow, Row};
 
-use super::civics::{rqa_civic_sql, unit_civic_sql};
+use super::addresses::{named_addresses, Address, SourceAddress};
+use super::civics::{
+    rqa_civic_sql, unit_civic_sql, unit_civics_sql, unit_number_text_sql, unit_street_sql,
+};
 use crate::db::cadastre::connection::former_year;
 use crate::db::cadastre::lots::{listed_lot_numbers, lots_in_bounds, Bounds, Lot};
 use crate::db::combined::connection::get_full_combined_separated_units_table;
@@ -46,8 +52,9 @@ pub struct RegistryUnit {
     pub building_value: Option<i64>,
     pub use_code: Option<i16>,
     pub use_description: Option<String>,
-    /// Ex: `3095 - 3105 Rue EDOUARD-MONTPETIT`, or `407 575 Rue ROBERT-ELIE` for the apartment 407
-    pub addresses: Vec<String>,
+    /// Once each
+    #[sqlx(skip)]
+    pub addresses: Vec<Address>,
     /// Civic number of its addresses with its suffix, ex: `12A`, None without one, or when they have several. The
     /// second street of a house on a corner often has no number: it does not count.
     pub civic: Option<String>,
@@ -76,8 +83,7 @@ pub struct RqaPoint {
     pub lat: f64,
     /// Civic number with its suffix, ex: `12A`
     pub civic: Option<String>,
-    /// Civic number, its suffix and street name
-    pub text: String,
+    pub address: Address,
     /// Most frequent category of the addresses, ex: `RESI`
     pub category: Option<String>,
     /// Numbers of the lots the RQA gives to the addresses, sorted: their point can be in another lot
@@ -101,16 +107,33 @@ pub struct RegistryTile {
 /// Lots, units and RQA addresses in these bounds. A lot can be larger than the bounds; a unit or an address on the
 /// east or north limit is in the next tile only.
 pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
-    let (lots, units, rqa_points) = tokio::try_join!(
+    let (lots, mut units, unit_addresses, rqa_rows) = tokio::try_join!(
         lots_in_bounds(bounds),
         units_in_bounds(bounds),
+        unit_addresses_in_bounds(bounds),
         rqa_points_in_bounds(bounds)
     )?;
+    let rqa_addresses = (rqa_rows.iter())
+        .map(SourceAddress::from_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    let (named, rqa_named) = named_addresses(&unit_addresses, &rqa_addresses).await?;
+    let mut by_unit: HashMap<&str, Vec<Address>> = HashMap::new();
+    for (SourceAddress { id, .. }, address) in unit_addresses.iter().zip(named) {
+        let addresses = by_unit.entry(id).or_default();
+        if !addresses.contains(&address) {
+            addresses.push(address);
+        }
+    }
+    for unit in &mut units {
+        unit.addresses = by_unit.remove(unit.id.as_str()).unwrap_or_default();
+    }
     Ok(RegistryTile {
         lots,
         former_year: former_year(),
         units,
-        rqa_points,
+        rqa_points: (rqa_rows.iter().zip(rqa_named))
+            .map(|(row, address)| rqa_point(row, address))
+            .collect(),
     })
 }
 
@@ -145,7 +168,6 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
          building_levels_area_sq_m::float8 AS levels_area_m2, land_area_sq_m::float8 AS land_area_m2, \
          value_building AS building_value, code_utilisation AS use_code, \
          code_utilisation_description AS use_description, \
-         COALESCE(string_to_array(addresses_text, '|'), ARRAY[]::text[]) AS addresses, \
          id_provinc IN (SELECT id_provinc FROM {}) AS separated, \
          (SELECT CASE WHEN count(DISTINCT civic) = 1 AND bool_and(civic IS NOT NULL) THEN min(civic) END \
              FROM (SELECT {} AS civic FROM {} a \
@@ -166,18 +188,45 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
     Ok(units)
 }
 
-async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<RqaPoint>> {
+/// Addresses of the units in the bounds, with their street name in the property registry
+async fn unit_addresses_in_bounds(
+    [west, south, east, north]: Bounds,
+) -> Result<Vec<SourceAddress>> {
+    let (street, street_joins) = unit_street_sql("a");
+    let addresses = sqlx::query_as(&format!(
+        "SELECT a.id_provinc::text AS id, a.code_int AS municipality_code, {} AS number, {} AS civics, \
+         {street} AS street \
+         FROM ({}) AS u JOIN {} a ON a.id_provinc = u.id_provinc {street_joins} \
+         WHERE {} ORDER BY a.id_provinc, a.id",
+        unit_number_text_sql("a"),
+        unit_civics_sql("a"),
+        alignable_units_sql(),
+        get_full_pr_addresses_table(),
+        in_bounds_sql("u.geog")
+    ))
+    .bind(west)
+    .bind(south)
+    .bind(east)
+    .bind(north)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(addresses)
+}
+
+/// Rows of the RQA points in the bounds, see `rqa_point`, with the columns of the `SourceAddress` of their first
+/// address
+async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<PgRow>> {
     let rows = sqlx::query(&format!(
-        "SELECT array_agg(id ORDER BY id) AS ids, lon, lat, civic, text, \
+        "SELECT min(id) AS id, array_agg(id ORDER BY id) AS ids, lon, lat, civic, municipality_code, street, \
+         COALESCE(civic, '') AS number, array_remove(ARRAY[civic], NULL) AS civics, \
          mode() WITHIN GROUP (ORDER BY categorie) AS category, \
          COALESCE(string_agg(DISTINCT numero_lot, ','), '') AS lots, unit_id, lot, osm_node_id \
-         FROM (SELECT identifiant_unique_adresse::text AS id, \
+         FROM (SELECT identifiant_unique_adresse::text AS id, municipality_code, \
                  ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_lot, \
-                 {} AS civic, \
-                 concat_ws(' ', numero_municipal, numero_municipal_suffixe, odonyme_recompose_normal) AS text, \
+                 {} AS civic, odonyme_recompose_normal::text AS street, \
                  unit_id::text, lot::text, osm_node_id \
              FROM ({}) AS placed) AS current \
-         GROUP BY lon, lat, civic, text, unit_id, lot, osm_node_id",
+         GROUP BY lon, lat, civic, municipality_code, street, unit_id, lot, osm_node_id",
         rqa_civic_sql("placed"),
         placed_rqa_sql("", in_bounds_sql)
     ))
@@ -187,25 +236,25 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
     .bind(north)
     .fetch_all(&get_shared_pool().await)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| RqaPoint {
-            ids: row.get("ids"),
-            lon: row.get("lon"),
-            lat: row.get("lat"),
-            civic: row.get("civic"),
-            text: row.get("text"),
-            category: row.get("category"),
-            declared_lots: listed_lot_numbers(row.get("lots")),
-            link: row
-                .get::<Option<String>, _>("unit_id")
-                .map(|unit_id| RqaLink {
-                    unit_id,
-                    lot: row.get("lot"),
-                    osm_node_id: row.get("osm_node_id"),
-                }),
-        })
-        .collect())
+    Ok(rows)
+}
+
+fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
+    let unit_id: Option<String> = row.get("unit_id");
+    RqaPoint {
+        ids: row.get("ids"),
+        lon: row.get("lon"),
+        lat: row.get("lat"),
+        civic: row.get("civic"),
+        address,
+        category: row.get("category"),
+        declared_lots: listed_lot_numbers(row.get("lots")),
+        link: unit_id.map(|unit_id| RqaLink {
+            unit_id,
+            lot: row.get("lot"),
+            osm_node_id: row.get("osm_node_id"),
+        }),
+    }
 }
 
 /// SQL of the current RQA addresses of an area, with their point in `place`: the one placed by hand, with its `unit_id`,
