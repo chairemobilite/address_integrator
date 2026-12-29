@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use shared::utils::format_postal_code_with_space;
 use sqlx::postgres::PgRow;
 use sqlx::{FromRow, Row};
 
@@ -14,6 +16,7 @@ use super::civics::{
 use crate::db::cadastre::connection::former_year;
 use crate::db::cadastre::lots::{listed_lot_numbers, lots_in_bounds, Bounds, Lot};
 use crate::db::combined::connection::get_full_combined_separated_units_table;
+use crate::db::combined::matched_addresses::{rqa_osm_tags, RqaAddress};
 use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::{
@@ -90,6 +93,8 @@ pub struct RqaPoint {
     pub declared_lots: Vec<String>,
     /// For a point placed by hand, None at the point of the RQA
     pub link: Option<RqaLink>,
+    /// Tags of its address when it is added to OSM, None when it is not to add as it is (see `rqa_osm_tags`)
+    pub osm_tags: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -117,6 +122,10 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
         .map(SourceAddress::from_row)
         .collect::<Result<Vec<_>, _>>()?;
     let (named, rqa_named) = named_addresses(&unit_addresses, &rqa_addresses).await?;
+    let mut rqa_points: Vec<RqaPoint> = (rqa_rows.iter().zip(rqa_named))
+        .map(|(row, address)| rqa_point(row, address))
+        .collect();
+    set_osm_tags(&mut rqa_points, &rqa_rows).await?;
     let mut by_unit: HashMap<&str, Vec<Address>> = HashMap::new();
     for (SourceAddress { id, .. }, address) in unit_addresses.iter().zip(named) {
         let addresses = by_unit.entry(id).or_default();
@@ -131,9 +140,7 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
         lots,
         former_year: former_year(),
         units,
-        rqa_points: (rqa_rows.iter().zip(rqa_named))
-            .map(|(row, address)| rqa_point(row, address))
-            .collect(),
+        rqa_points,
     })
 }
 
@@ -220,9 +227,10 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
         "SELECT min(id) AS id, array_agg(id ORDER BY id) AS ids, lon, lat, civic, municipality_code, street, \
          COALESCE(civic, '') AS number, array_remove(ARRAY[civic], NULL) AS civics, \
          mode() WITHIN GROUP (ORDER BY categorie) AS category, \
+         array_remove(array_agg(DISTINCT NULLIF(code_postal, '')), NULL) AS postal_codes, \
          COALESCE(string_agg(DISTINCT numero_lot, ','), '') AS lots, unit_id, lot, osm_node_id \
          FROM (SELECT identifiant_unique_adresse::text AS id, municipality_code, \
-                 ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_lot, \
+                 ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_lot, code_postal, \
                  {} AS civic, odonyme_recompose_normal::text AS street, \
                  unit_id::text, lot::text, osm_node_id \
              FROM ({}) AS placed) AS current \
@@ -254,7 +262,35 @@ fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
             lot: row.get("lot"),
             osm_node_id: row.get("osm_node_id"),
         }),
+        osm_tags: None,
     }
+}
+
+/// Set the OSM tags of RQA points, from their rows, in the same order
+async fn set_osm_tags(points: &mut [RqaPoint], rows: &[PgRow]) -> Result<()> {
+    let mut by_municipality: HashMap<i32, Vec<usize>> = HashMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        if let Some(code) = row.get("municipality_code") {
+            by_municipality.entry(code).or_default().push(index);
+        }
+    }
+    let postal_codes = Vec::from_iter(rows.iter().map(|row| {
+        let codes: Vec<String> = row.get("postal_codes");
+        Vec::from_iter((codes.iter()).map(|code| format_postal_code_with_space(code)))
+    }));
+    for (code, indexes) in by_municipality {
+        let addresses = Vec::from_iter(indexes.iter().map(|&index| RqaAddress {
+            civic: points[index].civic.as_deref(),
+            street: points[index].address.street.as_deref(),
+            postal_codes: &postal_codes[index],
+            point: (points[index].lon, points[index].lat),
+        }));
+        let tags = rqa_osm_tags(code, &addresses).await?;
+        for (index, tags) in indexes.into_iter().zip(tags) {
+            points[index].osm_tags = tags;
+        }
+    }
+    Ok(())
 }
 
 /// SQL of the current RQA addresses of an area, with their point in `place`: the one placed by hand, with its `unit_id`,

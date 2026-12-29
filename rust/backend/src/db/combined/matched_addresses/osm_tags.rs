@@ -9,7 +9,7 @@ use super::*;
 /// community of Quebec.
 ///
 /// * `properties` - Properties of the address (see `get_matched_addresses_geojson`)
-fn osm_tags(properties: &Value) -> Option<Value> {
+pub(super) fn osm_tags(properties: &Value) -> Option<Value> {
     if properties["combinee"] != true {
         return None;
     }
