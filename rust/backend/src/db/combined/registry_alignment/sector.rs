@@ -32,7 +32,7 @@ pub struct Sector {
 }
 
 /// Columns identifying a sector: municipality code, kind and name
-type SectorKey = (i32, String, String);
+pub(super) type SectorKey = (i32, String, String);
 
 /// Smallest sector where this location is, None outside Quebec
 pub async fn sector_at(lon: f64, lat: f64) -> Result<Option<Sector>> {
@@ -58,7 +58,15 @@ pub async fn sector_at(lon: f64, lat: f64) -> Result<Option<Sector>> {
 /// * `municipality_code` - Municipality code (`code_int`)
 /// * `name` - Name of the municipality, or of one of its boroughs or former municipalities, as in `Sector`
 pub async fn sector_named(municipality_code: i32, name: &str) -> Result<Option<Sector>> {
-    let key: Option<SectorKey> = sqlx::query_as(&format!(
+    match sector_key(municipality_code, name).await? {
+        Some(key) => sector(key).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Key of the sector of a municipality with this name (see `sector_named`)
+pub(super) async fn sector_key(municipality_code: i32, name: &str) -> Result<Option<SectorKey>> {
+    let key = sqlx::query_as(&format!(
         "SELECT municipality_code, kind, name FROM ({}) AS s \
          WHERE municipality_code = $1 AND name = $2 ORDER BY ST_Area(geog::geometry) LIMIT 1",
         sectors_sql()
@@ -67,10 +75,28 @@ pub async fn sector_named(municipality_code: i32, name: &str) -> Result<Option<S
     .bind(name)
     .fetch_optional(&get_shared_pool().await)
     .await?;
-    match key {
-        Some(key) => sector(key).await.map(Some),
-        None => Ok(None),
-    }
+    Ok(key)
+}
+
+/// SQL of the common table expression `parts`, with the parts (`shape`) of the area of the sector $1, $2, $3 (see
+/// `SectorKey`)
+pub(super) fn parts_sql() -> String {
+    format!(
+        "parts AS MATERIALIZED ( \
+             SELECT ST_Subdivide(geog::geometry, {MAX_PART_VERTICES}) AS shape FROM ({}) AS s \
+             WHERE municipality_code = $1 AND kind = $2 AND name = $3)",
+        sectors_sql()
+    )
+}
+
+/// SQL condition true when `geog` is in the row of `parts` (see `parts_sql`)
+///
+/// * `geog` - Column, ex: `u.geog`
+pub(super) fn in_part_sql(geog: &str) -> String {
+    // The boxes are expanded by about 10 m: the sides of a geography follow great circles, not parallels
+    format!(
+        "{geog} && ST_Expand(parts.shape, 0.0001)::geography AND ST_Intersects({geog}::geometry, parts.shape)"
+    )
 }
 
 /// SQL of the municipalities and of their divisions, with the columns of `districts_query`, to use as a subquery
@@ -123,18 +149,15 @@ async fn area_and_others((code, kind, name): &SectorKey) -> Result<(String, Vec<
 
 /// Units of a sector not aligned yet, from south to north: id, longitude and latitude
 async fn units_to_align((code, kind, name): &SectorKey) -> Result<Vec<(String, f64, f64)>> {
-    // The boxes are expanded by about 10 m: the sides of a geography follow great circles, not parallels
     let units = sqlx::query_as(&format!(
-        "WITH parts AS MATERIALIZED ( \
-             SELECT ST_Subdivide(geog::geometry, {MAX_PART_VERTICES}) AS shape FROM ({}) AS s \
-             WHERE municipality_code = $1 AND kind = $2 AND name = $3) \
+        "WITH {} \
          SELECT DISTINCT u.id_provinc::text, ST_X(u.geog::geometry), ST_Y(u.geog::geometry) AS lat \
-         FROM parts JOIN ({}) AS u ON u.geog && ST_Expand(parts.shape, 0.0001)::geography \
-             AND ST_Intersects(u.geog::geometry, parts.shape) \
+         FROM parts JOIN ({}) AS u ON {} \
          WHERE u.geog_changed_entrance_aligned IS DISTINCT FROM true \
          ORDER BY lat, id_provinc",
-        sectors_sql(),
-        alignable_units_sql()
+        parts_sql(),
+        alignable_units_sql(),
+        in_part_sql("u.geog")
     ))
     .bind(code)
     .bind(kind)

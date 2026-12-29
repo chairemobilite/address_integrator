@@ -49,6 +49,15 @@ pub struct MovedRqaPoint {
     pub link: RqaLink,
 }
 
+/// Refuse to save anything of the alignment with a copy of the property registry
+pub(super) fn ensure_reference(reference: bool) -> Result<()> {
+    ensure!(
+        reference,
+        "The property registry is a copy: nothing is saved (DB_PROPERTY_REGISTRY_IS_REFERENCE is not true)"
+    );
+    Ok(())
+}
+
 /// Save the points of units in the property registry and the ones of RQA addresses in the moved points of the RQA: all
 /// of them, or none when it fails
 ///
@@ -64,10 +73,7 @@ pub async fn save_points(
     rqa_points: &[RqaPointMove],
     reference: bool,
 ) -> Result<()> {
-    ensure!(
-        reference,
-        "The property registry is a copy: its points are not saved (DB_PROPERTY_REGISTRY_IS_REFERENCE is not true)"
-    );
+    ensure_reference(reference)?;
     let mut ids: HashSet<&str> = HashSet::new();
     for point in points {
         ensure_point((point.lon, point.lat))?;
