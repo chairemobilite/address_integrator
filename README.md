@@ -384,16 +384,26 @@ The selected street shows its RQA address points (dark purple) and the points of
 
 ### Address Validation in iD
 
-The [iD fork of the maintainer](https://github.com/kaligrafy/iD) shows the addresses to validate over the OSM data, to decide on them and to place the missing ones where they are edited. It talks to the same `api-server` as the web interface:
+The [iD fork of the maintainer](https://github.com/kaligrafy/iD) shows the property registry units, the lots of the [cadastre](#quebec-cadastre-optional) and the RQA points over the OSM data, to put the point of each unit on its door. It talks to the same `api-server` as the web interface:
 
-1. Start the server: `yarn start:api`. Restart it after each update: without the OSM tags it computes, no address can be added from iD.
+1. Start the server: `yarn start:api`. Restart it after each update. The points can only be saved when `DB_PROPERTY_REGISTRY_IS_REFERENCE=true` (see above).
 2. When iD is not served from this computer, add its exact origin to `API_ALLOWED_ORIGINS` (see above), then restart the server.
-3. In iD, « Map data » pane, « Addresses to validate » section, enter the address of the server, e.g. `http://127.0.0.1:3001`. Only an address of this computer is accepted. iD remembers it and connects by itself; an empty one turns the validation off. The browser can ask to allow the page to reach the local network.
-4. Zoom in on the area to validate, then « Load the addresses of the sector ». Nothing is loaded when the map moves. A dense area can take a minute or more: load a smaller one.
+3. In iD, « Map data » pane, « Property registry points » section, enter the address of the server, e.g. `http://127.0.0.1:3001`. Only an address of this computer is accepted. iD remembers it and connects by itself. Once connected, another address, or an empty one to turn the validation off, is used after the page is reloaded. The browser can ask to allow the page to reach the local network.
 
-A point or a ring opens the addresses of its place: their status in OSM, their sources and the decisions, saved in the same tables as those of the web interface. « Place in OSM » adds the address at the clicked place, with the tags computed by the server: on a building outline, the node is on the outline; on a street or a fence, it is a separate node. Nothing is sent to OSM before the changes are saved in iD, as any other edit.
+The units are loaded with the map, at the zoom levels where iD shows the OSM data. A thick ring is around the units to align. Then:
 
-An address placed from iD stays missing in the combined addresses until the OSM addresses are downloaded again, and its property registry point is still moved in the web interface.
+| Gesture            | Effect                                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shift+click        | Puts the units of the clicked lot there, when they are all at the same place. Without cadastre, it selects as in iD.                                        |
+| Drag a point       | Moves the units of this point only, for the lots with several of them                                                                                       |
+| Click on a point   | Shows its units and the owners of the lot in the side panel                                                                                                 |
+| `+`                | Saves the points, then goes to the next unit to align, from south to north, in the borough or former municipality of the map, otherwise in its municipality |
+| Ctrl+Z / ⌘Z        | Undoes a move, with the OSM edits, in their order                                                                                                           |
+| Ctrl+Shift+S / ⌘⇧S | Saves the points in the property registry only, nothing is sent to OSM                                                                                      |
+
+The bar over the map gives the active sector, how many units are left to align there, and the points to save. Another sector of the municipality can be chosen in it. With OSM elements selected, Shift+click and `+` typed with Shift keep their effect in iD; `+` of the numeric pad does not. A moved unit is marked as aligned on its door (`geog_changed_entrance_aligned`). The moves stay in the page until they are saved: with the shortcut, the button of the bar, `+`, or after the OSM edits are saved. When a save fails, they stay to be saved. Neither the units, the lots nor the owners are ever sent to OSM.
+
+The addresses are still combined, decided on and added to OSM in the web interface.
 
 ### CLI Tools Reference
 
