@@ -4,7 +4,9 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::cadastre::lots::Bounds;
+use crate::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
 use crate::db::combined::registry_alignment::tile::registry_tile;
+use crate::db::property_registry::connection::is_reference;
 use crate::db::property_registry::street_addresses::{
     get_named_street_addresses_geojson, get_street_addresses_geojson,
 };
@@ -14,6 +16,12 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 #[derive(Deserialize)]
 struct TileArea {
     bounds: Bounds,
+}
+
+/// Units to save on their moved points
+#[derive(Deserialize)]
+struct MovedPoints {
+    points: Vec<UnitsPoint>,
 }
 
 /// Register the property registry socket events on a connected socket
@@ -36,6 +44,15 @@ pub fn register(socket: &SocketRef) {
         async |Payload(tile): Payload<TileArea>, ack: AckSender| {
             ack.send(&Status::from(registry_tile(tile.bounds).await))
                 .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.savePoints",
+        async |Payload(moved): Payload<MovedPoints>, ack: AckSender| {
+            ack.send(&Status::from(
+                save_unit_points(&moved.points, is_reference()).await,
+            ))
+            .ok();
         },
     );
 }

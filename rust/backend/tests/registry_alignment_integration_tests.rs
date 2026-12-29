@@ -5,6 +5,7 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test registry_alignment_integration_tests -- --test-threads=1
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
+use backend::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
 use backend::db::combined::registry_alignment::tile::{registry_tile, RegistryUnit, RqaPoint};
 use backend::db::property_registry::connection::{
     get_full_property_registry_table, get_schema as get_property_registry_schema,
@@ -485,5 +486,180 @@ async fn test_registry_tile_cadastre() {
     assert_eq!(tile.lots.unwrap().len(), 1);
     assert_eq!(tile.former_year, Some(2025));
     delete_cadastre(&pool).await;
+    delete_units(&pool).await;
+}
+
+/// Point to save for the units with these ids after `ID_PREFIX`
+fn units_point(ids: &[&str], place: Place, aligned: Option<bool>) -> UnitsPoint {
+    let (lon, lat) = lon_lat(place);
+    UnitsPoint {
+        ids: ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect(),
+        lon,
+        lat,
+        aligned,
+    }
+}
+
+/// Number of test units on this place with this alignment
+async fn count_units(pool: &Pool<Postgres>, place: Place, aligned: Option<bool>) -> i64 {
+    let (lon, lat) = lon_lat(place);
+    sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM {} WHERE id_provinc LIKE '{ID_PREFIX}%' \
+         AND ST_Equals(geog::geometry, ST_Point($1, $2, 4326)) \
+         AND geog_changed_entrance_aligned IS NOT DISTINCT FROM $3",
+        get_full_property_registry_table()
+    ))
+    .bind(lon)
+    .bind(lat)
+    .bind(aligned)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+const FIRST_PLACE: Place = (1.0, 1.0);
+const DOOR: Place = (2.0, 2.0);
+const OTHER_DOOR: Place = (3.0, 3.0);
+
+#[tokio::test]
+async fn test_save_unit_points() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    for id in ["a", "b", "c", "d"] {
+        add_unit(&pool, id, FIRST_PLACE, "code_utilisation = 1000").await;
+    }
+
+    // Two points, one with three units
+    save_unit_points(
+        &[
+            units_point(&["a", "b", "c"], DOOR, Some(true)),
+            units_point(&["d"], OTHER_DOOR, Some(true)),
+        ],
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(count_units(&pool, DOOR, Some(true)).await, 3);
+    assert_eq!(count_units(&pool, OTHER_DOOR, Some(true)).await, 1);
+
+    // Undone moves: the former value is back, although a trigger flags the moved units as aligned
+    save_unit_points(
+        &[
+            units_point(&["a", "b", "c"], FIRST_PLACE, None),
+            units_point(&["d"], FIRST_PLACE, Some(false)),
+        ],
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(count_units(&pool, FIRST_PLACE, None).await, 3);
+    assert_eq!(count_units(&pool, FIRST_PLACE, Some(false)).await, 1);
+
+    // Nothing to save
+    save_unit_points(&[], true).await.unwrap();
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_save_unit_points_refused() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    for id in ["a", "b"] {
+        add_unit(&pool, id, FIRST_PLACE, "code_utilisation = 1000").await;
+    }
+    let point = |ids: &[&str]| units_point(ids, DOOR, Some(true));
+    // (description, points, reference, text of the error)
+    let cases = [
+        (
+            "unknown unit among three",
+            vec![point(&["a", "unknown", "b"])],
+            true,
+            "not found",
+        ),
+        (
+            "unknown unit of another point",
+            vec![point(&["a", "b"]), point(&["unknown"])],
+            true,
+            "not found",
+        ),
+        (
+            "unit on two points",
+            vec![point(&["a"]), point(&["b", "a"])],
+            true,
+            "twice",
+        ),
+        (
+            "point without unit",
+            vec![point(&["a"]), point(&[])],
+            true,
+            "without unit",
+        ),
+        (
+            "longitude out of range",
+            vec![UnitsPoint {
+                lon: -181.0,
+                ..point(&["a"])
+            }],
+            true,
+            "Invalid moved point",
+        ),
+        (
+            "latitude not a number",
+            vec![UnitsPoint {
+                lat: f64::NAN,
+                ..point(&["a"])
+            }],
+            true,
+            "Invalid moved point",
+        ),
+        (
+            "copy of the property registry",
+            vec![point(&["a", "b"])],
+            false,
+            "DB_PROPERTY_REGISTRY_IS_REFERENCE",
+        ),
+    ];
+    for (description, points, reference, expected) in cases {
+        let error = save_unit_points(&points, reference).await.unwrap_err();
+        assert!(
+            error.to_string().contains(expected),
+            "{description}: {error}"
+        );
+        assert_eq!(
+            count_units(&pool, FIRST_PLACE, None).await,
+            2,
+            "{description}"
+        );
+    }
+    delete_units(&pool).await;
+}
+
+/// Units of the largest tower of the Montréal area on a single point, on 2026-12-28
+const TOWER_UNITS: usize = 1172;
+
+#[tokio::test]
+async fn test_save_unit_points_of_tower() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_unit(&pool, "1", FIRST_PLACE, "code_utilisation = 1000").await;
+    let units = get_full_property_registry_table();
+    execute(
+        &pool,
+        &format!(
+            "INSERT INTO {units} (id_provinc, code_utilisation, geog) \
+             SELECT '{ID_PREFIX}' || n, code_utilisation, geog FROM {units}, generate_series(2, {TOWER_UNITS}) AS n \
+             WHERE id_provinc = '{ID_PREFIX}1'"
+        ),
+    )
+    .await;
+    let ids: Vec<String> = (1..=TOWER_UNITS).map(|n| n.to_string()).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    save_unit_points(&[units_point(&ids, DOOR, Some(true))], true)
+        .await
+        .unwrap();
+    assert_eq!(
+        count_units(&pool, DOOR, Some(true)).await,
+        TOWER_UNITS as i64
+    );
     delete_units(&pool).await;
 }

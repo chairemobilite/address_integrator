@@ -330,7 +330,7 @@ async fn delete_outdated_rqa_decisions(id: &str) -> Result<()> {
 }
 
 /// Fail when a moved point is not a point in WGS84 degrees
-fn ensure_point((lon, lat): (f64, f64)) -> Result<()> {
+pub(crate) fn ensure_point((lon, lat): (f64, f64)) -> Result<()> {
     ensure!(
         (-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat),
         "Invalid moved point: {lon}, {lat}"
