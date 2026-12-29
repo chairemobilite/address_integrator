@@ -4,7 +4,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::cadastre::lots::Bounds;
-use crate::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
+use crate::db::combined::registry_alignment::points::{save_points, RqaPointMove, UnitsPoint};
 use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
 use crate::db::property_registry::connection::is_reference;
@@ -19,10 +19,12 @@ struct TileArea {
     bounds: Bounds,
 }
 
-/// Units to save on their moved points
+/// Units and RQA addresses to save on their moved points
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MovedPoints {
     points: Vec<UnitsPoint>,
+    rqa_points: Vec<RqaPointMove>,
 }
 
 /// Location in WGS84 degrees
@@ -66,7 +68,7 @@ pub fn register(socket: &SocketRef) {
         "propertyRegistry.savePoints",
         async |Payload(moved): Payload<MovedPoints>, ack: AckSender| {
             ack.send(&Status::from(
-                save_unit_points(&moved.points, is_reference()).await,
+                save_points(&moved.points, &moved.rqa_points, is_reference()).await,
             ))
             .ok();
         },

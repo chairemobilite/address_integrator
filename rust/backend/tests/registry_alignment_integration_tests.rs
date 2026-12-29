@@ -6,7 +6,9 @@ mod common;
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
 use backend::db::combined::connection::get_full_combined_separated_units_table;
-use backend::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
+use backend::db::combined::registry_alignment::points::{
+    save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
+};
 use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
 use backend::db::combined::registry_alignment::tile::{
     registry_tile, RegistryUnit, RqaLink, RqaPoint,
@@ -695,6 +697,7 @@ fn units_point(ids: &[&str], place: Place, aligned: Option<bool>) -> UnitsPoint 
         lon,
         lat,
         aligned,
+        separated: false,
     }
 }
 
@@ -720,7 +723,7 @@ const DOOR: Place = (2.0, 2.0);
 const OTHER_DOOR: Place = (3.0, 3.0);
 
 #[tokio::test]
-async fn test_save_unit_points() {
+async fn test_save_points() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;
     for id in ["a", "b", "c", "d"] {
@@ -728,11 +731,12 @@ async fn test_save_unit_points() {
     }
 
     // Two points, one with three units
-    save_unit_points(
+    save_points(
         &[
             units_point(&["a", "b", "c"], DOOR, Some(true)),
             units_point(&["d"], OTHER_DOOR, Some(true)),
         ],
+        &[],
         true,
     )
     .await
@@ -741,11 +745,12 @@ async fn test_save_unit_points() {
     assert_eq!(count_units(&pool, OTHER_DOOR, Some(true)).await, 1);
 
     // Undone moves: the former value is back, although a trigger flags the moved units as aligned
-    save_unit_points(
+    save_points(
         &[
             units_point(&["a", "b", "c"], FIRST_PLACE, None),
             units_point(&["d"], FIRST_PLACE, Some(false)),
         ],
+        &[],
         true,
     )
     .await
@@ -754,71 +759,116 @@ async fn test_save_unit_points() {
     assert_eq!(count_units(&pool, FIRST_PLACE, Some(false)).await, 1);
 
     // Nothing to save
-    save_unit_points(&[], true).await.unwrap();
+    save_points(&[], &[], true).await.unwrap();
     delete_units(&pool).await;
 }
 
 #[tokio::test]
-async fn test_save_unit_points_refused() {
+async fn test_save_points_refused() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;
     for id in ["a", "b"] {
         add_unit(&pool, id, FIRST_PLACE, "code_utilisation = 1000").await;
+        add_rqa_address(&pool, id, FIRST_PLACE, "categorie = 'RESI'").await;
     }
     let point = |ids: &[&str]| units_point(ids, DOOR, Some(true));
+    let separated = |ids: &[&str]| UnitsPoint {
+        separated: true,
+        ..point(ids)
+    };
+    let rqa = |ids: &[&str]| rqa_move(ids, Some((DOOR, None)));
+    let back = |ids: &[&str]| rqa_move(ids, None);
+    let far = (300_000.0, 0.0);
+    /// Units and RQA points to save
+    type Points = (Vec<UnitsPoint>, Vec<RqaPointMove>);
     // (description, points, reference, text of the error)
-    let cases = [
+    let cases: [(&str, Points, bool, &str); 12] = [
         (
             "unknown unit among three",
-            vec![point(&["a", "unknown", "b"])],
+            (vec![point(&["a", "unknown", "b"])], vec![]),
             true,
             "not found",
         ),
         (
             "unknown unit of another point",
-            vec![point(&["a", "b"]), point(&["unknown"])],
+            (vec![separated(&["a", "b"]), point(&["unknown"])], vec![]),
             true,
             "not found",
         ),
         (
             "unit on two points",
-            vec![point(&["a"]), point(&["b", "a"])],
+            (vec![point(&["a"]), point(&["b", "a"])], vec![]),
             true,
             "twice",
         ),
         (
             "point without unit",
-            vec![point(&["a"]), point(&[])],
+            (vec![point(&["a"]), point(&[])], vec![]),
             true,
             "without unit",
         ),
         (
             "longitude out of range",
-            vec![UnitsPoint {
-                lon: -181.0,
-                ..point(&["a"])
-            }],
+            (vec![units_point(&["a"], far, Some(true))], vec![]),
             true,
             "Invalid moved point",
         ),
         (
             "latitude not a number",
-            vec![UnitsPoint {
-                lat: f64::NAN,
-                ..point(&["a"])
-            }],
+            (
+                vec![UnitsPoint {
+                    lat: f64::NAN,
+                    ..point(&["a"])
+                }],
+                vec![],
+            ),
+            true,
+            "Invalid moved point",
+        ),
+        (
+            "unknown RQA address",
+            (vec![separated(&["a"])], vec![rqa(&["a", "unknown"])]),
+            true,
+            "RQA address not found",
+        ),
+        (
+            "RQA address on two points",
+            (vec![separated(&["a"])], vec![rqa(&["a"]), back(&["a"])]),
+            true,
+            "RQA address moved twice",
+        ),
+        (
+            "same RQA address twice in a point",
+            (vec![separated(&["a"])], vec![rqa(&["a", "a"])]),
+            true,
+            "RQA address moved twice",
+        ),
+        (
+            "point without RQA address",
+            (vec![separated(&["a"])], vec![rqa(&[])]),
+            true,
+            "without RQA address",
+        ),
+        (
+            "RQA point out of range",
+            (
+                vec![separated(&["a"])],
+                vec![rqa_move(&["a"], Some((far, None)))],
+            ),
             true,
             "Invalid moved point",
         ),
         (
             "copy of the property registry",
-            vec![point(&["a", "b"])],
+            (vec![separated(&["a", "b"])], vec![rqa(&["a"])]),
             false,
             "DB_PROPERTY_REGISTRY_IS_REFERENCE",
         ),
     ];
-    for (description, points, reference, expected) in cases {
-        let error = save_unit_points(&points, reference).await.unwrap_err();
+    for (description, (points, rqa_points), reference, expected) in cases {
+        let error = save_points(&points, &rqa_points, reference)
+            .await
+            .unwrap_err();
         assert!(
             error.to_string().contains(expected),
             "{description}: {error}"
@@ -828,7 +878,147 @@ async fn test_save_unit_points_refused() {
             2,
             "{description}"
         );
+        assert_eq!(separated_units(&pool).await, [""; 0], "{description}");
+        assert_eq!(moved_rqa_points(&pool).await, [], "{description}");
     }
+    delete_units(&pool).await;
+}
+
+/// Ids after `ID_PREFIX` of the test units separated from their OSM door
+async fn separated_units(pool: &Pool<Postgres>) -> Vec<String> {
+    sqlx::query_scalar(&format!(
+        "SELECT replace(id_provinc, '{ID_PREFIX}', '') FROM {} WHERE id_provinc LIKE '{ID_PREFIX}%' ORDER BY 1",
+        get_full_combined_separated_units_table()
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn test_save_points_separated() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    for id in ["a", "b", "c"] {
+        add_unit(&pool, id, FIRST_PLACE, "code_utilisation = 1000").await;
+    }
+    // (units to save, whether they are separated, expected separated units), one after the other
+    let steps: [(&[&str], bool, &[&str]); 4] = [
+        (&["a", "b"], true, &["a", "b"]),
+        (&["b", "c"], true, &["a", "b", "c"]),
+        (&["a", "b"], false, &["c"]),
+        (&["a"], false, &["c"]),
+    ];
+    for (ids, separated, expected) in steps {
+        let point = UnitsPoint {
+            separated,
+            ..units_point(ids, DOOR, Some(true))
+        };
+        save_points(&[point], &[], true).await.unwrap();
+        assert_eq!(separated_units(&pool).await, expected);
+    }
+    delete_units(&pool).await;
+}
+
+/// Move of the RQA addresses with these ids after `ID_PREFIX`
+///
+/// * `moved` - Their new place and OSM door, None to put them back at the point of the RQA
+fn rqa_move(ids: &[&str], moved: Option<(Place, Option<i64>)>) -> RqaPointMove {
+    RqaPointMove {
+        ids: ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect(),
+        moved: moved.map(|(place, osm_node_id)| {
+            let (lon, lat) = lon_lat(place);
+            let (unit_id, lot) = ("unit".to_string(), "1 234 567".to_string());
+            MovedRqaPoint {
+                lon,
+                lat,
+                link: RqaLink {
+                    unit_id,
+                    lot,
+                    osm_node_id,
+                },
+            }
+        }),
+    }
+}
+
+/// Id after `ID_PREFIX`, longitude, latitude, unit, lot and OSM door of the moved test RQA addresses, by id
+type MovedRqaRow = (String, f64, f64, String, String, Option<i64>);
+
+async fn moved_rqa_points(pool: &Pool<Postgres>) -> Vec<MovedRqaRow> {
+    sqlx::query_as(&format!(
+        "SELECT replace(identifiant_unique_adresse, '{ID_PREFIX}', '') AS id, ST_X(geog::geometry), \
+         ST_Y(geog::geometry), id_provinc::text, no_lot::text, osm_node_id \
+         FROM {} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%' ORDER BY id",
+        get_full_moved_points_table()
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn test_save_points_rqa() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    for id in ["a", "b", "c"] {
+        add_rqa_address(&pool, id, FIRST_PLACE, "categorie = 'RESI'").await;
+    }
+    let row = |id: &str, place, osm_node_id| {
+        let (lon, lat) = lon_lat(place);
+        let (unit, lot) = ("unit".to_string(), "1 234 567".to_string());
+        (id.to_string(), lon, lat, unit, lot, osm_node_id)
+    };
+    // (description, moves, expected moved addresses), one after the other
+    let steps = [
+        (
+            "moved, one without OSM door",
+            vec![
+                rqa_move(&["a", "b"], Some((DOOR, Some(42)))),
+                rqa_move(&["c"], Some((OTHER_DOOR, None))),
+            ],
+            vec![
+                row("a", DOOR, Some(42)),
+                row("b", DOOR, Some(42)),
+                row("c", OTHER_DOOR, None),
+            ],
+        ),
+        (
+            "moved again, its door now in OSM",
+            vec![rqa_move(&["c"], Some((DOOR, Some(43))))],
+            vec![
+                row("a", DOOR, Some(42)),
+                row("b", DOOR, Some(42)),
+                row("c", DOOR, Some(43)),
+            ],
+        ),
+        (
+            "back at the point of the RQA",
+            vec![rqa_move(&["a"], None)],
+            vec![row("b", DOOR, Some(42)), row("c", DOOR, Some(43))],
+        ),
+        (
+            "back although it was not moved",
+            vec![rqa_move(&["a"], None)],
+            vec![row("b", DOOR, Some(42)), row("c", DOOR, Some(43))],
+        ),
+    ];
+    for (description, moves, expected) in steps {
+        save_points(&[], &moves, true).await.unwrap();
+        assert_eq!(moved_rqa_points(&pool).await, expected, "{description}");
+    }
+    let (lon, lat) = lon_lat(FIRST_PLACE);
+    let at_first_place: i64 = sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM {} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%' \
+         AND ST_Equals(geog::geometry, ST_Point($1, $2, 4326))",
+        get_full_rqa_table()
+    ))
+    .bind(lon)
+    .bind(lat)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(at_first_place, 3, "the points of the RQA stay as imported");
     delete_units(&pool).await;
 }
 
@@ -836,7 +1026,7 @@ async fn test_save_unit_points_refused() {
 const TOWER_UNITS: usize = 1172;
 
 #[tokio::test]
-async fn test_save_unit_points_of_tower() {
+async fn test_save_points_of_tower() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;
     add_unit(&pool, "1", FIRST_PLACE, "code_utilisation = 1000").await;
@@ -852,7 +1042,7 @@ async fn test_save_unit_points_of_tower() {
     .await;
     let ids: Vec<String> = (1..=TOWER_UNITS).map(|n| n.to_string()).collect();
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    save_unit_points(&[units_point(&ids, DOOR, Some(true))], true)
+    save_points(&[units_point(&ids, DOOR, Some(true))], &[], true)
         .await
         .unwrap();
     assert_eq!(

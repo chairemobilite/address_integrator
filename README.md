@@ -408,6 +408,8 @@ The units are loaded with the map, at the zoom levels where iD shows the OSM dat
 
 The bar over the map gives the active sector, how many units are left to align there, and the points to save. Another sector of the municipality can be chosen in it. With OSM elements selected, Shift+click and `+` typed with Shift keep their effect in iD; `+` of the numeric pad does not. A moved unit is marked as aligned on its door (`geog_changed_entrance_aligned`). The moves stay in the page until they are saved: with the shortcut, the button of the bar, `+`, or after the OSM edits are saved. When a save fails, they stay to be saved. Neither the units, the lots nor the owners are ever sent to OSM.
 
+Two tables are saved with the points, in the same transaction: `moved_points` (RQA schema) has the new points of the RQA addresses, each with the unit, the lot and the OSM node it was placed with, and `combined_separated_units` the units which do not follow their OSM door. The RQA itself stays as imported, and the combination of the addresses does not read these new points.
+
 The addresses are still combined, decided on and added to OSM in the web interface.
 
 ### CLI Tools Reference
