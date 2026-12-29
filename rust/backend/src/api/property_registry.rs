@@ -4,6 +4,7 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::cadastre::lots::Bounds;
+use crate::db::combined::registry_alignment::details::address_details;
 use crate::db::combined::registry_alignment::points::{save_points, RqaPointMove, UnitsPoint};
 use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
@@ -20,6 +21,15 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 #[derive(Deserialize)]
 struct TileArea {
     bounds: Bounds,
+}
+
+/// Units and RQA addresses whose details are wanted
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DetailedAddresses {
+    unit_ids: Vec<String>,
+    rqa_ids: Vec<String>,
+    civics: Vec<String>,
 }
 
 /// Units and RQA addresses to save on their moved points
@@ -74,6 +84,20 @@ pub fn register(socket: &SocketRef) {
         async |Payload(tile): Payload<TileArea>, ack: AckSender| {
             ack.send(&Status::from(registry_tile(tile.bounds).await))
                 .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.addressDetails",
+        async |Payload(addresses): Payload<DetailedAddresses>, ack: AckSender| {
+            let DetailedAddresses {
+                unit_ids,
+                rqa_ids,
+                civics,
+            } = addresses;
+            ack.send(&Status::from(
+                address_details(&unit_ids, &rqa_ids, &civics).await,
+            ))
+            .ok();
         },
     );
     socket.on(
