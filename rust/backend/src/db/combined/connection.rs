@@ -69,6 +69,17 @@ pub fn get_full_combined_action_timings_table() -> String {
     )
 }
 
+/// Get the full table name of the property registry units separated by hand from their OSM door
+pub fn get_full_combined_separated_units_table() -> String {
+    qualified_table(
+        get_schema(),
+        &config::get_env_value(
+            "DB_COMBINED_TABLE_SEPARATED_UNITS",
+            "combined_separated_units",
+        ),
+    )
+}
+
 /// Get the full table name of the last street validation summary of each municipality
 pub fn get_full_combined_street_validation_summaries_table() -> String {
     qualified_table(

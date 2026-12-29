@@ -5,16 +5,22 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test registry_alignment_integration_tests -- --test-threads=1
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
+use backend::db::combined::connection::get_full_combined_separated_units_table;
 use backend::db::combined::registry_alignment::points::{save_unit_points, UnitsPoint};
 use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
-use backend::db::combined::registry_alignment::tile::{registry_tile, RegistryUnit, RqaPoint};
+use backend::db::combined::registry_alignment::tile::{
+    registry_tile, RegistryUnit, RqaLink, RqaPoint,
+};
 use backend::db::property_registry::connection::{
-    get_full_property_registry_table, get_schema as get_property_registry_schema,
+    get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
+    get_schema as get_property_registry_schema,
 };
 use backend::db::quebec_municipalities::connection::{
     get_full_boroughs_table, get_full_districts_table, get_full_municipalities_table,
 };
-use backend::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use backend::db::rqa::connection::{
+    get_full_addresses_table as get_full_rqa_table, get_full_moved_points_table,
+};
 use sqlx::{Pool, Postgres};
 
 /// Schema of the test cadastre, created and deleted by the tests
@@ -81,11 +87,17 @@ async fn delete_units(pool: &Pool<Postgres>) {
     execute(
         pool,
         &format!(
-            "DELETE FROM {units} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
+            "DELETE FROM {unit_addresses} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {units} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
              DELETE FROM {rqa} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {moved} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {separated} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
              DELETE FROM {codes} WHERE descriptio = '{TEST_USE}'",
             units = get_full_property_registry_table(),
+            unit_addresses = get_full_pr_addresses_table(),
             rqa = get_full_rqa_table(),
+            moved = get_full_moved_points_table(),
+            separated = get_full_combined_separated_units_table(),
             codes = use_codes_table(),
         ),
     )
@@ -124,6 +136,26 @@ async fn add_unit(pool: &Pool<Postgres>, id: &str, place: Place, changes: &str) 
     .await;
 }
 
+/// Add an address to a unit
+///
+/// * `columns` - Names of its columns after `address_`, ex: `civic_number_start, app_number`
+/// * `values` - Their SQL values
+async fn add_unit_address(pool: &Pool<Postgres>, id: &str, columns: &str, values: &str) {
+    let columns: Vec<String> = columns
+        .split(", ")
+        .map(|column| format!("address_{column}"))
+        .collect();
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {} (id_provinc, {}) VALUES ('{ID_PREFIX}{id}', {values})",
+            get_full_pr_addresses_table(),
+            columns.join(", ")
+        ),
+    )
+    .await;
+}
+
 /// Add an address to the RQA
 ///
 /// * `id` - Id after `ID_PREFIX`
@@ -138,6 +170,20 @@ async fn add_rqa_address(pool: &Pool<Postgres>, id: &str, place: Place, changes:
              categorie, geog) \
              VALUES ('{ID_PREFIX}{id}', 12, 'Rue A', 'RESI', ST_Point({lon}, {lat}, 4326)::geography); \
              UPDATE {table} SET {changes} WHERE identifiant_unique_adresse = '{ID_PREFIX}{id}'"
+        ),
+    )
+    .await;
+}
+
+/// Move a RQA address to another point, linked to the unit `unit`, the lot `1 234 567` and the OSM node 42
+async fn move_rqa_address(pool: &Pool<Postgres>, id: &str, place: Place) {
+    let (lon, lat) = lon_lat(place);
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {} (identifiant_unique_adresse, geog, id_provinc, no_lot, osm_node_id) \
+             VALUES ('{ID_PREFIX}{id}', ST_Point({lon}, {lat}, 4326)::geography, 'unit', '1 234 567', 42)",
+            get_full_moved_points_table()
         ),
     )
     .await;
@@ -358,6 +404,14 @@ async fn test_registry_tile_units() {
         add_unit(&pool, id, (1.0 + index as f64 / 10.0, 1.0), changes).await;
     }
     add_unit(&pool, "outside", (20.0, 1.0), "code_utilisation = 1000").await;
+    execute(
+        &pool,
+        &format!(
+            "INSERT INTO {} (id_provinc) VALUES ('{ID_PREFIX}aligned')",
+            get_full_combined_separated_units_table()
+        ),
+    )
+    .await;
     let units = registry_tile(BOUNDS).await.unwrap().units;
     let mut expected: Vec<String> = cases
         .iter()
@@ -367,14 +421,62 @@ async fn test_registry_tile_units() {
     expected.sort();
     let ids: Vec<&String> = units.iter().map(|unit| &unit.id).collect();
     assert_eq!(ids, expected.iter().collect::<Vec<_>>());
-    for (id, aligned) in [
-        ("house", None),
-        ("aligned", Some(true)),
-        ("not-aligned", Some(false)),
+    for (id, aligned, separated) in [
+        ("house", None, false),
+        ("aligned", Some(true), true),
+        ("not-aligned", Some(false), false),
     ] {
         let id = format!("{ID_PREFIX}{id}");
         let unit = units.iter().find(|unit| unit.id == id).unwrap();
-        assert_eq!(unit.aligned, aligned, "{id}");
+        assert_eq!((unit.aligned, unit.separated), (aligned, separated), "{id}");
+    }
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_unit_civics() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    let number = "civic_number_start";
+    let range = "civic_number_start, civic_letter_start, civic_number_end, civic_letter_end";
+    /// Columns and values of an address
+    type Address = (&'static str, &'static str);
+    // (id, its addresses, expected civic number)
+    let cases: [(&str, &[Address], Option<&str>); 13] = [
+        ("number", &[(number, "12")], Some("12")),
+        (
+            "apartment",
+            &[("civic_number_start, app_number", "12, '407'")],
+            Some("12"),
+        ),
+        ("suffix", &[(range, "12, 'a', NULL, NULL")], Some("12A")),
+        ("dash-suffix", &[(range, "12, '-A', 12, '-A'")], Some("12A")),
+        ("numeric", &[(range, "12, '1', 12, '4'")], Some("12")),
+        ("same-end", &[(range, "12, NULL, 12, NULL")], Some("12")),
+        ("range", &[(range, "12, NULL, 14, NULL")], None),
+        ("letter-range", &[(range, "12, NULL, 12, 'B'")], None),
+        ("same-twice", &[(number, "12"), (number, "12")], Some("12")),
+        ("two-numbers", &[(number, "12"), (number, "14")], None),
+        ("corner", &[(number, "NULL"), (number, "12")], Some("12")),
+        (
+            "corner-range",
+            &[(range, "12, NULL, 14, NULL"), (number, "0")],
+            None,
+        ),
+        ("none", &[], None),
+    ];
+    for (index, (id, addresses, _)) in cases.iter().enumerate() {
+        let place = (1.0 + index as f64 / 10.0, 1.0);
+        add_unit(&pool, id, place, "code_utilisation = 1000").await;
+        for (columns, values) in *addresses {
+            add_unit_address(&pool, id, columns, values).await;
+        }
+    }
+    let units = registry_tile(BOUNDS).await.unwrap().units;
+    for (id, _, expected) in cases {
+        let unit_id = format!("{ID_PREFIX}{id}");
+        let unit = units.iter().find(|unit| unit.id == unit_id).unwrap();
+        assert_eq!(unit.civic.as_deref(), expected, "{id}");
     }
     delete_units(&pool).await;
 }
@@ -403,6 +505,7 @@ async fn test_registry_tile_unit_attributes() {
                 lon,
                 lat,
                 aligned: None,
+                separated: false,
                 approximate: true,
                 flats: Some(6),
                 rental_rooms: Some(2),
@@ -415,12 +518,14 @@ async fn test_registry_tile_unit_attributes() {
                 use_code: Some(1000),
                 use_description: Some("Logement".to_string()),
                 addresses: vec!["1 Rue A".to_string(), "3 Rue A".to_string()],
+                civic: None,
             },
             RegistryUnit {
                 id: format!("{ID_PREFIX}none"),
                 lon: other_lon,
                 lat: other_lat,
                 aligned: None,
+                separated: false,
                 approximate: false,
                 flats: None,
                 rental_rooms: None,
@@ -433,6 +538,7 @@ async fn test_registry_tile_unit_attributes() {
                 use_code: Some(1000),
                 use_description: None,
                 addresses: vec![],
+                civic: None,
             },
         ]
     );
@@ -444,37 +550,123 @@ async fn test_registry_tile_rqa_points() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;
     for (id, place, changes) in [
-        ("unit-1", (1.0, 1.0), "numero_unite = '1'"),
-        ("unit-2", (1.0, 1.0), "numero_unite = '2'"),
+        (
+            "unit-2",
+            (1.0, 1.0),
+            "numero_unite = '2', numero_lot = '1234567,1234568,'",
+        ),
+        (
+            "unit-1",
+            (1.0, 1.0),
+            "numero_unite = '1', numero_lot = '1234567;234569'",
+        ),
         (
             "unit-3",
             (1.0, 1.0),
             "numero_unite = '3', categorie = 'COMM'",
         ),
         ("suffix", (2.0, 1.0), "numero_municipal_suffixe = 'A'"),
+        ("number", (3.5, 1.0), "numero_municipal_suffixe = '1'"),
+        (
+            "no-number",
+            (4.0, 1.0),
+            "numero_municipal = NULL, numero_lot = ''",
+        ),
         ("ended", (3.0, 1.0), "date_fin = '2026-01-01'"),
         ("outside", (20.0, 1.0), "numero_municipal = 99"),
     ] {
         add_rqa_address(&pool, id, place, changes).await;
     }
-    let point = |place, text: &str| {
+    let point = |ids: &[&str], place, civic: Option<&str>, text: &str, lots: &[&str]| {
         let (lon, lat) = lon_lat(place);
         RqaPoint {
+            ids: ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect(),
             lon,
             lat,
+            civic: civic.map(str::to_string),
             text: text.to_string(),
             category: Some("RESI".to_string()),
+            declared_lots: lots.iter().map(|lot| lot.to_string()).collect(),
+            link: None,
         }
     };
-    let mut points = registry_tile(BOUNDS).await.unwrap().rqa_points;
-    points.sort_by(|a, b| a.lon.total_cmp(&b.lon));
     assert_eq!(
-        points,
+        rqa_points_from_west().await,
         [
-            point((1.0, 1.0), "12 Rue A"),
-            point((2.0, 1.0), "12 A Rue A")
+            point(
+                &["unit-1", "unit-2", "unit-3"],
+                (1.0, 1.0),
+                Some("12"),
+                "12 Rue A",
+                &["1 234 567", "1 234 568", "234 569"]
+            ),
+            point(&["suffix"], (2.0, 1.0), Some("12A"), "12 A Rue A", &[]),
+            point(&["number"], (3.5, 1.0), Some("12 1"), "12 1 Rue A", &[]),
+            point(&["no-number"], (4.0, 1.0), None, "Rue A", &[]),
         ]
     );
+    delete_units(&pool).await;
+}
+
+/// RQA points of the test area, from west to east
+async fn rqa_points_from_west() -> Vec<RqaPoint> {
+    let mut points = registry_tile(BOUNDS).await.unwrap().rqa_points;
+    points.sort_by(|a, b| a.lon.total_cmp(&b.lon));
+    points
+}
+
+#[tokio::test]
+async fn test_registry_tile_moved_rqa_points() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    let outside = (20.0, 1.0);
+    let (current, ended) = ("date_fin = NULL", "date_fin = '2026-01-01'");
+    // (id, point of the RQA, moved point, changes, expected point)
+    let cases = [
+        (
+            "moved",
+            (1.0, 1.0),
+            Some((2.0, 2.0)),
+            current,
+            Some((2.0, 2.0)),
+        ),
+        ("moved-out", (1.0, 1.0), Some(outside), current, None),
+        (
+            "moved-in",
+            outside,
+            Some((3.0, 1.0)),
+            current,
+            Some((3.0, 1.0)),
+        ),
+        ("not-moved", (4.0, 1.0), None, current, Some((4.0, 1.0))),
+        ("ended", (5.0, 1.0), Some((5.0, 2.0)), ended, None),
+    ];
+    for (id, place, moved, changes, _) in cases {
+        add_rqa_address(&pool, id, place, changes).await;
+        if let Some(moved) = moved {
+            move_rqa_address(&pool, id, moved).await;
+        }
+    }
+    let points: Vec<_> = rqa_points_from_west()
+        .await
+        .into_iter()
+        .map(|point| (point.ids, (point.lon, point.lat), point.link))
+        .collect();
+    let expected: Vec<_> = cases
+        .into_iter()
+        .filter_map(|(id, _, moved, _, expected)| {
+            Some((
+                vec![format!("{ID_PREFIX}{id}")],
+                lon_lat(expected?),
+                moved.map(|_| RqaLink {
+                    unit_id: "unit".to_string(),
+                    lot: "1 234 567".to_string(),
+                    osm_node_id: Some(42),
+                }),
+            ))
+        })
+        .collect();
+    assert_eq!(points, expected);
     delete_units(&pool).await;
 }
 

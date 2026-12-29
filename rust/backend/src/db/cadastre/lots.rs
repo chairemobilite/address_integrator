@@ -1,6 +1,8 @@
 //! Lots of an area with their owners. The most recent cadastre has no owners: they come from the former one, by lot
 //! number, or for a lot with a new number, from the former lots it replaces.
 
+use std::collections::BTreeSet;
+
 use anyhow::{Context, Result};
 use serde::Serialize;
 use sqlx::Row;
@@ -113,6 +115,31 @@ fn compared_lots_sql(lots: &str, former_lots: &str) -> String {
     )
 }
 
+/// Distinct lot numbers of a list of the RQA, sorted and written as in the cadastre
+///
+/// * `list` - Numbers separated by `,` or `;`, ex: `1234567,234568,` for `1 234 567` and `234 568`
+pub fn listed_lot_numbers(list: &str) -> Vec<String> {
+    list.split([',', ';'])
+        .map(str::trim)
+        .filter(|number| !number.is_empty())
+        .map(|number| {
+            if !number.bytes().all(|byte| byte.is_ascii_digit()) {
+                return number.to_string();
+            }
+            let mut spaced = String::new();
+            for (index, digit) in number.chars().enumerate() {
+                if index > 0 && (number.len() - index) % 3 == 0 {
+                    spaced.push(' ');
+                }
+                spaced.push(digit);
+            }
+            spaced
+        })
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect()
+}
+
 /// Distinct names of owners texts, in the order of the texts
 ///
 /// * `texts` - Names separated by `|`, ex: `Name A|Name B`
@@ -129,6 +156,33 @@ fn owner_names(texts: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_listed_lot_numbers() {
+        // (description, list, expected)
+        let cases: [(&str, &str, &[&str]); 5] = [
+            ("empty", "", &[]),
+            ("one", "1234567", &["1 234 567"]),
+            (
+                "several, with an ending separator",
+                "2234567, 1234567,",
+                &["1 234 567", "2 234 567"],
+            ),
+            (
+                "semicolon, and the same number twice",
+                "1234567;1234567",
+                &["1 234 567"],
+            ),
+            (
+                "other lengths",
+                "567,12345,PC-19088",
+                &["12 345", "567", "PC-19088"],
+            ),
+        ];
+        for (description, list, expected) in cases {
+            assert_eq!(listed_lot_numbers(list), expected, "{description}");
+        }
+    }
 
     #[test]
     fn test_owner_names() {
