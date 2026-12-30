@@ -339,8 +339,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   `index()` sur la même colonne.
 - `yarn migrate` ne compile pas: une nouvelle migration `.ts` n'est pas appliquée avant
   `yarn compile`.
-- `backend/package.json`: `build` désigne un `tsconfig.build.json` absent; `knex-postgis`, `ts-node` et
-  `ts-node-dev` ne sont pas importés.
+- `backend/package.json`: `build` désigne un `tsconfig.build.json` absent.
 - `PORT` de `.env.example` n'est lu par aucun code.
 
 ### 4.9 Code mort
