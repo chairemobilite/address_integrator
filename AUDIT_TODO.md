@@ -345,7 +345,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 
 ### 4.9 Code mort
 
-- Interface: `ReportToMinistry.tsx`; les neuf `frontend/src/images/poi_*.png`; `setAnimationEnabled`,
+- Interface: les neuf `frontend/src/images/poi_*.png`; `setAnimationEnabled`,
   `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`; `@vitest/coverage-v8`.
 - Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`),
   `streetValidation.search`; les variantes `Future`, `Edit`, `IgnoreAll`, `IgnoreBoundary`, `Error` et

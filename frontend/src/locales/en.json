@@ -332,19 +332,7 @@
         "no": "no"
     },
     "reportToMinistry": {
-        "kinds": {
-            "removed": "Road segment does not exist",
-            "geometry": "Geometry to correct (partly gone or misplaced)",
-            "missing": "Road segment missing in RQRR"
-        },
-        "buttons": {
-            "rqrr": "Report this road segment to the MTMD",
-            "osm": "Report to the MTMD: road segment missing in RQRR"
-        },
-        "reported": "Reported to the MTMD: {{kind}}",
-        "remove": "Remove the report",
-        "note": "Note, e.g. end of street eroded by the shore",
-        "report": "Report"
+        "note": "Note, e.g. end of street eroded by the shore"
     },
     "osmDownloadControl": {
         "all": "Download (or download again) the OSM streets, addresses and buildings of the selected municipalities",
