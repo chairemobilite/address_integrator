@@ -332,19 +332,7 @@
         "no": "non"
     },
     "reportToMinistry": {
-        "kinds": {
-            "removed": "Tronçon inexistant",
-            "geometry": "Géométrie à corriger (en partie disparu ou mal placé)",
-            "missing": "Tronçon manquant dans le RQRR"
-        },
-        "buttons": {
-            "rqrr": "Signaler ce tronçon au MTMD",
-            "osm": "Signaler au MTMD: tronçon manquant dans le RQRR"
-        },
-        "reported": "Signalé au MTMD: {{kind}}",
-        "remove": "Retirer le signalement",
-        "note": "Note, ex. bout de rue érodé par le littoral",
-        "report": "Signaler"
+        "note": "Note, ex. bout de rue érodé par le littoral"
     },
     "osmDownloadControl": {
         "all": "Télécharger (ou retélécharger) les rues, adresses et bâtiments OSM des municipalités sélectionnées",

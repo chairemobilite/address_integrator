@@ -26,11 +26,6 @@ env_names! {
     get_schema = ("DB_DGEQ_SCHEMA", "public");
 }
 
-/// Get the full municipalities table name with schema prefix
-pub fn get_full_municipalities_table() -> String {
-    qualified_table(get_schema(), get_municipalities_table())
-}
-
 /// Get the full addresses table name with schema prefix
 pub fn get_full_addresses_table() -> String {
     qualified_table(get_schema(), get_addresses_table())

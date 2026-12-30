@@ -1,4 +1,3 @@
-use once_cell::sync::Lazy;
 use std::collections::HashMap;
 
 use crate::db::dgeq::queries::DgeqStreet;
@@ -60,19 +59,6 @@ pub const DATA_SOURCES: &[DataSourceNames] = &[
 pub const REQUIRED_SOURCES: [&str; 3] = ["RQRR", PROPERTY_REGISTRY_SOURCE, "OpenStreetMap"];
 /// Name of the property registry source, not required for a place (see `in_required_sources`)
 pub const PROPERTY_REGISTRY_SOURCE: &str = "Property Registry";
-
-// Legacy constants (kept for backward compatibility)
-pub static DATA_SOURCE_ABBREVIATIONS: Lazy<HashMap<&str, &str>> = Lazy::new(|| {
-    HashMap::from([
-        ("Property Registry", "PR"),
-        ("Quebec Odonyms", "QO"),
-        ("OpenStreetMap", "OSM"),
-        ("Statistics Canada ODA", "ODA"),
-        ("DGEQ", "DGEQ"),
-        ("RQA", "RQA"),
-        ("RQRR", "RQRR"),
-    ])
-});
 
 #[derive(Default)]
 pub struct AllStreetsByDataSource {

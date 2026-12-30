@@ -68,9 +68,7 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 2.2 Hygiène
 
-- Dépendances apparemment inutilisées (par grep, `cargo machete` n'est pas installé): `hex`, `wkb`,
-  `geo-postgis`, `console`, `tower-http`, `testcontainers`, `tokio-test` dans backend, `uuid` dans
-  shared. `tempfile` est déclaré deux fois.
+- Dépendance inutilisée: `geo-postgis` dans backend (à utiliser ou à retirer, voir `TODO.md`).
 - Fichiers suivis par git qui ne devraient pas l'être:
     - `rust/renamed.csv`, contre la règle d'`AGENTS.md`;
     - `rust/backend/tmp/66023_*.csv`;
@@ -80,8 +78,6 @@ distinctes (`quebec_odonyms` et `rqrr`).
       vérifier (deux thèses, trois communications de conférence, un article de l'IJEECS et un
       document de travail de la Banque du Canada); ce qui n'est pas à distribuer va dans
       `references/not_distributed/`, ignoré par git.
-- `.env.example`: `PORT`, `LOCALE` et `DB_COMBINED_TABLE_STREETS_IGNORED`, `_ERRORED` et
-  `_WITH_MISSING_DISCRIMINATOR` ne sont lus nulle part.
 - Variables manquantes: Rust prend une valeur par défaut là où les migrations lèvent une erreur.
 - Postes Canada: un `reqwest::Client` neuf à chaque appel, sans timeout
   (`utils/canada_post/mod.rs`).
@@ -327,24 +323,17 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   `index()` sur la même colonne.
 - `yarn migrate` ne compile pas: une nouvelle migration `.ts` n'est pas appliquée avant
   `yarn compile`.
-- `backend/package.json`: `build` désigne un `tsconfig.build.json` absent; `knex-postgis`, `ts-node` et
-  `ts-node-dev` ne sont pas importés.
-- `PORT` de `.env.example` n'est lu par aucun code.
+- `backend/package.json`: `build` désigne un `tsconfig.build.json` absent.
 
 ### 4.9 Code mort
 
-- Interface: `ReportToMinistry.tsx`; les neuf `frontend/src/images/poi_*.png`; `setAnimationEnabled`,
-  `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`; `@vitest/coverage-v8`.
+- Interface: `setAnimationEnabled`, `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`.
 - Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`),
   `streetValidation.search`; les variantes `Future`, `Edit`, `IgnoreAll`, `IgnoreBoundary`, `Error` et
   `MissingDiscriminator` de `StreetAction`, et `viaSearch`, toujours `false`. `TODO.md` prévoit
   d'ajouter `edit`, `future`, `error` et `ignoreAll` à l'interface.
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
-- Rust: les 11 constantes `ACTION_*` et `DATA_SOURCE_ABBREVIATIONS` (`street_validation/models.rs`),
-  `CANADA_POST_STREET_GENERIC_EXPANSIONS`,
-  `RetrieveAddressResponse`, `format_municipality_code`, et dans `db/dgeq/queries.rs`
-  `search_municipalities` et `get_municipality_by_code`.
 - Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et
   `dgeq_addresses_formatted`.
 

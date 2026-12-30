@@ -6,7 +6,6 @@ edition = "2021"
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 chrono = { version = "0.4.45", features = ["serde"] }
-uuid = { version = "1.29.0", features = ["serde", "v4"] }
 geo-types = "0.7.20"
 geo = "0.33.1"
 geojson = "1.0.0"

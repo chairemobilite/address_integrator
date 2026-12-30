@@ -35,24 +35,6 @@ pub fn parse_municipality_code(input: &str) -> Result<i32> {
     Ok(trimmed.parse::<i32>()?)
 }
 
-/// Convert integer municipality code to string with optional zero padding
-///
-/// # Examples
-/// ```
-/// use backend::utils::municipality::format_municipality_code;
-///
-/// assert_eq!(format_municipality_code(1234, false), "1234");
-/// assert_eq!(format_municipality_code(1234, true), "01234");
-/// assert_eq!(format_municipality_code(1, true), "00001");
-/// ```
-pub fn format_municipality_code(code: i32, pad_zeros: bool) -> String {
-    if pad_zeros {
-        format!("{:05}", code)
-    } else {
-        code.to_string()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,18 +77,5 @@ mod tests {
         assert!(parse_municipality_code("").is_err()); // Empty
         assert!(parse_municipality_code("0").is_err()); // Zero
         assert!(parse_municipality_code("00000").is_err()); // All zeros
-    }
-
-    #[test]
-    fn test_format_municipality_code() {
-        // Without padding
-        assert_eq!(format_municipality_code(1234, false), "1234");
-        assert_eq!(format_municipality_code(1, false), "1");
-        assert_eq!(format_municipality_code(12345, false), "12345");
-
-        // With padding
-        assert_eq!(format_municipality_code(1234, true), "01234");
-        assert_eq!(format_municipality_code(1, true), "00001");
-        assert_eq!(format_municipality_code(12345, true), "12345");
     }
 }

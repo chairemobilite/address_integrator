@@ -11,14 +11,12 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 chrono = { version = "0.4.45", features = ["serde"] }
 uuid = { version = "1.29.0", features = ["serde", "v4"] }
-tower-http = { version = "0.7.1", features = ["cors"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 geo-types = "0.7.20"
 geo = "0.33.1"
 hex = "0.4.3"
 md-5 = "0.10.6"
-wkb = "0.9.3"
 sqlx = { version = "0.8.6", features = ["runtime-tokio", "postgres", "macros", "chrono"] }
 dotenv = "0.15"
 clap = { version = "4.6.7", features = ["derive"] }
@@ -36,18 +34,14 @@ geo-postgis = "0.2.2"
 regex = "1.13.1"
 strsim = "0.11.1"
 futures = "0.3.34"
-console = "0.16.6"
 urlencoding = "2.1.3"
 socketioxide = "0.18.7"
 
 
 [dev-dependencies]
-tempfile = "3.27.0"
 mockall = "0.15.0"
 serde-saphyr = "2.0.0"
-testcontainers = "0.28.0"
 pretty_assertions = "1.4.1"
-tokio-test = "0.4.6"
 
 [[bin]]
 name = "import-statcan-oda"
