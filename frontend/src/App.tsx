@@ -445,8 +445,16 @@ const App = (): JSX.Element => {
 
     React.useEffect(() => localStorage.setItem(MODE_KEY, mode), [mode]);
 
-    const removeMunicipality = (code: number) =>
+    // What is open of the municipality is closed with it
+    const removeMunicipality = (code: number) => {
         setMunicipalities((current) => current.filter((m) => m.code_int !== code));
+        setReportOf((current) => (current?.code_int === code ? undefined : current));
+        if (matchedAddress?.code === code) {
+            // Its street is not selected either when its answer arrives after
+            ++lastStreetRequest.current;
+            setMatchedAddress(undefined);
+        }
+    };
 
     /**
      * On the map, as in QGIS: a click selects only this municipality, a shift-click adds it to the selection
@@ -465,6 +473,11 @@ const App = (): JSX.Element => {
 
     // Municipality whose report is shown in place of the map
     const [reportOf, setReportOf] = React.useState<Municipality>();
+    // The whole download is kept for `CombinedStreets`: another array would be a new download, after which the
+    // streets are combined again
+    const shownDownloads = (osmDownloaded ?? []).filter(({ municipalityCode }) =>
+        municipalities.some((m) => m.code_int === municipalityCode)
+    );
     return (
         <WaSplitPanel
             className="app"
@@ -623,10 +636,10 @@ const App = (): JSX.Element => {
                         onError={setError}
                     />
                 )}
-                {osmDownloaded && (
+                {shownDownloads.length > 0 && (
                     <p>
                         {t('app.osmDownloaded', {
-                            counts: osmDownloaded.map(replacedOsmText).join(', '),
+                            counts: shownDownloads.map(replacedOsmText).join(', '),
                         })}
                     </p>
                 )}
