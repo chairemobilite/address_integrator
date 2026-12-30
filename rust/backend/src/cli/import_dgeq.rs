@@ -2,7 +2,7 @@ use crate::cli::import_common::{format_time, test_database_connection, truncate_
 use anyhow::{Context, Result};
 use colored::Colorize;
 use futures::future::LocalBoxFuture;
-use sqlx::{Pool, Postgres};
+use sqlx::{Postgres, Transaction};
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -50,14 +50,13 @@ struct DgeqFile<'a> {
     import: ImportFn,
 }
 
-/// Import of a file: path, batch size, dry run, table, schema and pool, as in [`process_dgeq_file`]
+/// Import of a file: path, batch size, table, schema and transaction, as in [`process_dgeq_file`]
 type ImportFn = for<'b> fn(
     &'b str,
     usize,
-    bool,
     &'b str,
     &'b str,
-    Option<&'b Pool<Postgres>>,
+    Option<&'b mut Transaction<'static, Postgres>>,
 ) -> LocalBoxFuture<'b, Result<(usize, usize)>>;
 
 /// File of the records of type `T`, imported into `table`
@@ -66,9 +65,13 @@ fn dgeq_file<'a, T: DgeqCsvTable + 'static>(path: &'a str, table: &'static str) 
         label: T::PROGRESS_LABEL,
         path,
         table,
-        import: |path, batch_size, dry_run, table, schema, pool| {
+        import: |path, batch_size, table, schema, transaction| {
             Box::pin(process_dgeq_file::<T>(
-                path, batch_size, dry_run, table, schema, pool,
+                path,
+                batch_size,
+                table,
+                schema,
+                transaction,
             ))
         },
     }
@@ -120,11 +123,19 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
         println!("Establishing database connection...");
         let pool = get_shared_pool().await;
         test_database_connection(&pool, schema, &tables).await?;
-        if options.truncate && !options.dry_run {
-            truncate_tables(&pool, schema, &tables).await?;
-        }
         Some(pool)
     };
+    // One transaction for the truncation and all the files: a failed import keeps the previous data
+    let mut transaction = match &db_pool {
+        Some(pool) if !options.dry_run => {
+            Some(pool.begin().await.context("Failed to start transaction")?)
+        }
+        _ => None,
+    };
+
+    if let (true, Some(tx)) = (options.truncate, transaction.as_mut()) {
+        truncate_tables(&mut **tx, schema, &tables).await?;
+    }
 
     let start_time = Instant::now();
     // Processed and inserted records of each file
@@ -135,15 +146,16 @@ pub async fn import_dgeq(options: ImportDgeqOptions) -> Result<()> {
             (file.import)(
                 file.path,
                 options.batch_size,
-                options.dry_run || options.skip_db,
                 file.table,
                 schema,
-                db_pool.as_ref(),
+                transaction.as_mut(),
             )
             .await?,
         );
     }
-    if let Some(pool) = db_pool.as_ref().filter(|_| !options.dry_run) {
+    if let (Some(tx), Some(pool)) = (transaction, &db_pool) {
+        println!("Committing transaction...");
+        tx.commit().await.context("Failed to commit transaction")?;
         // The street validation reads the DGEQ street names from this view
         let view = get_full_dgeq_street_names_view();
         println!("Refreshing {view}...");

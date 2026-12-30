@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use sqlx::query_builder::Separated;
-use sqlx::{Pool, Postgres, QueryBuilder, Transaction};
+use sqlx::{Postgres, QueryBuilder, Transaction};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::time::Instant;
@@ -17,16 +17,16 @@ pub trait DgeqCsvTable: DeserializeOwned {
     const PROGRESS_LABEL: &'static str;
     /// Plural noun used in messages, e.g. `"odonym components"`
     const PLURAL: &'static str;
-    /// Singular noun used in the commit summary, e.g. `"odonym component"`
+    /// Singular noun used in the total of the table, e.g. `"odonym component"`
     const SINGULAR: &'static str;
     /// Header line expected in the CSV file; a mismatch only prints a warning
     const EXPECTED_HEADERS: &'static str;
     /// Table columns, in the order of the values bound by [`DgeqCsvTable::bind_values`]
     const COLUMNS: &'static [&'static str];
-    /// Set the transaction to `session_replication_role = 'replica'` (constraints ignored until commit)
+    /// Import the file with `session_replication_role = 'replica'` (constraints ignored)
     const REPLICA_MODE: bool = true;
-    /// Count the table rows after the commit and print the total
-    const VERIFY_COMMIT_COUNT: bool = true;
+    /// Count the table rows after the import of the file and print the total
+    const PRINT_TABLE_COUNT: bool = true;
     /// In dry run mode, report the processed records as inserted
     const DRY_RUN_COUNTS_AS_INSERTED: bool = false;
 
@@ -40,25 +40,23 @@ pub trait DgeqCsvTable: DeserializeOwned {
     ) -> Result<()>;
 }
 
-/// Import a DGEQ CSV file into its table, in batches, within one transaction.
+/// Import a DGEQ CSV file into its table, in batches.
 ///
 /// # Arguments
 /// * `file_path` - Path of the CSV file
 /// * `batch_size` - Number of records per multi-row insert
-/// * `dry_run` - Parse the file without writing to the database
 /// * `table_name` - Target table
 /// * `schema` - Schema of the target table
-/// * `pool` - Database pool; nothing is written when `None`
+/// * `transaction` - Transaction of the import, left open; `None` in dry run mode (file only parsed)
 ///
 /// # Returns
 /// The numbers of processed and inserted records
 pub async fn process_dgeq_file<T: DgeqCsvTable>(
     file_path: &str,
     batch_size: usize,
-    dry_run: bool,
     table_name: &str,
     schema: &str,
-    pool: Option<&Pool<Postgres>>,
+    mut transaction: Option<&mut Transaction<'_, Postgres>>,
 ) -> Result<(usize, usize)> {
     let start_time = Instant::now();
     let mut total_processed = 0;
@@ -94,23 +92,18 @@ pub async fn process_dgeq_file<T: DgeqCsvTable>(
         .from_path(file_path)
         .context("Failed to create CSV reader")?;
 
-    // Begin transaction if not in dry run mode
-    let mut transaction = match pool {
-        Some(p) if !dry_run => {
-            let mut tx = p.begin().await.context("Failed to start transaction")?;
-            if T::REPLICA_MODE {
-                // Constraints ignored until the commit or rollback, on the connection of the transaction
-                sqlx::query("SET LOCAL session_replication_role = 'replica'")
-                    .execute(&mut *tx)
-                    .await
-                    .context(
-                        "Failed to set the transaction to replica mode (disables constraints)",
-                    )?;
-            }
-            Some(tx)
-        }
-        _ => None,
-    };
+    if let Some(tx) = transaction.as_deref_mut() {
+        // Set for each file: the role set for the previous file lasts until the end of the transaction
+        let role = if T::REPLICA_MODE {
+            "'replica'"
+        } else {
+            "DEFAULT"
+        };
+        sqlx::query(&format!("SET LOCAL session_replication_role = {role}"))
+            .execute(&mut **tx)
+            .await
+            .context("Failed to set the replication role (replica mode disables constraints)")?;
+    }
 
     let mut records: Vec<T> = Vec::with_capacity(batch_size);
     let mut rows = reader.deserialize::<T>();
@@ -135,12 +128,10 @@ pub async fn process_dgeq_file<T: DgeqCsvTable>(
 
         // Insert batch when it reaches the batch size, and the remaining records at the end
         if records.len() >= batch_size || (is_last && !records.is_empty()) {
-            if dry_run {
-                if T::DRY_RUN_COUNTS_AS_INSERTED {
-                    total_inserted += records.len();
-                }
-            } else if let Some(tx) = transaction.as_mut() {
+            if let Some(tx) = transaction.as_deref_mut() {
                 total_inserted += insert_dgeq_batch(&records, table_name, schema, tx).await?;
+            } else if T::DRY_RUN_COUNTS_AS_INSERTED {
+                total_inserted += records.len();
             }
             records.clear();
         }
@@ -149,23 +140,15 @@ pub async fn process_dgeq_file<T: DgeqCsvTable>(
         }
     }
 
-    // Commit transaction
-    if let Some(tx) = transaction {
-        println!("Committing transaction for {}...", T::PLURAL);
-        tx.commit().await.context("Failed to commit transaction")?;
-
-        if let (true, Some(p)) = (T::VERIFY_COMMIT_COUNT, pool) {
-            // First verify the transaction was committed successfully
-            println!("Validating all data was successfully committed...");
-            let count: i64 = sqlx::query_scalar(&format!(
-                "SELECT COUNT(*) FROM \"{}\".\"{}\"",
-                schema, table_name
-            ))
-            .fetch_one(p)
-            .await
-            .with_context(|| format!("Failed to count {}", T::PLURAL))?;
-            println!("Successfully committed {} {} records", count, T::SINGULAR);
-        }
+    if let (true, Some(tx)) = (T::PRINT_TABLE_COUNT, transaction) {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM \"{}\".\"{}\"",
+            schema, table_name
+        ))
+        .fetch_one(&mut **tx)
+        .await
+        .with_context(|| format!("Failed to count {}", T::PLURAL))?;
+        println!("{} {} records in the table", count, T::SINGULAR);
     }
 
     // Finalize progress bar

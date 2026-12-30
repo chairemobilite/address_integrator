@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use chrono::NaiveDate;
 use shared::types::dgeq::AddressDbRecord;
 use sqlx::query_builder::Separated;
-use sqlx::{Pool, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 
 use super::table_import::{insert_dgeq_batch, process_dgeq_file, DgeqCsvTable};
 
@@ -25,7 +25,7 @@ impl DgeqCsvTable for AddressDbRecord {
         "address_validity",
     ];
     const REPLICA_MODE: bool = false;
-    const VERIFY_COMMIT_COUNT: bool = false;
+    const PRINT_TABLE_COUNT: bool = false;
     const DRY_RUN_COUNTS_AS_INSERTED: bool = true;
 
     fn bind_values<'args>(
@@ -55,12 +55,11 @@ impl DgeqCsvTable for AddressDbRecord {
 pub async fn process_addresses_file(
     file_path: &str,
     batch_size: usize,
-    dry_run: bool,
     table_name: &str,
     schema: &str,
-    pool: Option<&Pool<Postgres>>,
+    transaction: Option<&mut Transaction<'_, Postgres>>,
 ) -> Result<(usize, usize)> {
-    process_dgeq_file::<AddressDbRecord>(file_path, batch_size, dry_run, table_name, schema, pool)
+    process_dgeq_file::<AddressDbRecord>(file_path, batch_size, table_name, schema, transaction)
         .await
 }
 

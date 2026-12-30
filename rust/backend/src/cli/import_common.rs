@@ -3,7 +3,7 @@
 use anyhow::{Context, Result};
 use colored::Colorize;
 use indicatif::{ProgressBar, ProgressStyle};
-use sqlx::{Pool, Postgres};
+use sqlx::{PgExecutor, Pool, Postgres};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::time::Duration;
@@ -97,7 +97,15 @@ pub async fn test_database_connection(
 }
 
 /// Truncate the specified tables
-pub async fn truncate_tables(pool: &Pool<Postgres>, schema: &str, tables: &[&str]) -> Result<()> {
+///
+/// * `executor` - Transaction of the import, for the tables to keep their rows when it fails, or a pool
+/// * `schema` - Schema of the tables
+/// * `tables` - Names of the tables
+pub async fn truncate_tables(
+    executor: impl PgExecutor<'_>,
+    schema: &str,
+    tables: &[&str],
+) -> Result<()> {
     println!(
         "{}",
         format!("Truncating {} tables as requested", tables.len()).red()
@@ -123,7 +131,12 @@ pub async fn truncate_tables(pool: &Pool<Postgres>, schema: &str, tables: &[&str
     // Print the actual SQL query for debugging
     println!("Executing SQL: {}", query);
 
-    match tokio::time::timeout(Duration::from_secs(30), sqlx::query(&query).execute(pool)).await {
+    match tokio::time::timeout(
+        Duration::from_secs(30),
+        sqlx::query(&query).execute(executor),
+    )
+    .await
+    {
         Ok(result) => match result {
             Ok(_) => {
                 println!("Tables truncated successfully");

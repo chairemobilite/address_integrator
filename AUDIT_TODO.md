@@ -304,7 +304,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   foncier seulement, toutes deux graphies de la même rue (« chemin de la Vernière » et « chemin de La
   Vernière », « rue Saint-Jacques » et « rue St-Jacques »).
 - Imports qui vident avant de valider: `import_rqa` (`TRUNCATE … CASCADE` avant `ogr2ogr`),
-  `import_quebec_odonyms`, `import_dgeq`, `import_osm`. `import_quebec_toponyms` est le modèle à suivre.
+  `import_osm`, `import_stat_can_oda`. `import_quebec_toponyms` est le modèle à suivre.
 - `import_stat_can_oda`: une coordonnée illisible devient 0, donc un point à (0, 0), et un champ vide
   devient `''` plutôt que NULL.
 - `import_dgeq`: `DISABLE TRIGGER ALL` à chaque lot désactive aussi les clés étrangères.

@@ -10,7 +10,7 @@ use shared::types::quebec_odonyms::{
     OfficialOdonymCsvRecord,
 };
 use sqlx::query_builder::Separated;
-use sqlx::{Pool, Postgres, QueryBuilder, Transaction};
+use sqlx::{Postgres, QueryBuilder, Transaction};
 use std::path::Path;
 use std::time::Instant;
 
@@ -70,7 +70,8 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         return Err(anyhow::anyhow!(err));
     }
 
-    let db_pool = if skip_db {
+    // The truncation and both files share one transaction: the previous odonyms stay when the import fails
+    let mut transaction = if skip_db {
         println!("{}", "SKIP_DB: Skipping all database operations".yellow());
         None
     } else {
@@ -78,10 +79,15 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         let pool = get_shared_pool().await;
         let tables = [official_table.as_str(), desofficialized_table.as_str()];
         test_database_connection(&pool, &schema, &tables).await?;
-        if truncate && !dry_run {
-            truncate_tables(&pool, &schema, &tables).await?;
+        if dry_run {
+            None
+        } else {
+            let mut transaction = pool.begin().await.context("Failed to start transaction")?;
+            if truncate {
+                truncate_tables(&mut *transaction, &schema, &tables).await?;
+            }
+            Some(transaction)
         }
-        Some(pool)
     };
 
     // Start timer
@@ -112,10 +118,9 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
         official_file_path,
         batch_size,
         Some(official_progress_bar.clone()),
-        dry_run || skip_db,
         &official_table,
         &schema,
-        db_pool.as_ref(),
+        transaction.as_mut(),
     )
     .await?;
 
@@ -139,12 +144,18 @@ pub async fn import_quebec_odonyms(options: ImportQuebecOdonymsOptions) -> Resul
             desofficialized_file_path,
             batch_size,
             Some(desofficialized_progress_bar.clone()),
-            dry_run || skip_db,
             &desofficialized_table,
             &schema,
-            db_pool.as_ref(),
+            transaction.as_mut(),
         )
         .await?;
+
+    if let Some(transaction) = transaction {
+        transaction
+            .commit()
+            .await
+            .context("Failed to commit transaction")?;
+    }
 
     // Display summary
     let elapsed_seconds = start_time.elapsed().as_secs_f64();
@@ -327,25 +338,23 @@ impl OdonymTable for DbDesofficializedOdonymRecord {
     }
 }
 
-/// Import an odonyms CSV file into its table, in batches, within one transaction
+/// Import an odonyms CSV file into its table, in batches
 ///
 /// * `file_path` - Path of the CSV file
 /// * `batch_size` - Number of records per multi-row insert
 /// * `progress_bar` - Progress bar advanced at each record
-/// * `dry_run` - Parse the file without writing to the database
 /// * `table_name` - Target table
 /// * `schema` - Schema of the target table
-/// * `pool` - Database pool; nothing is written when `None`
+/// * `transaction` - Transaction of the import, left open; the file is only parsed when `None`
 ///
 /// Returns the numbers of processed and inserted records.
 async fn process_csv_file<T: OdonymTable>(
     file_path: &str,
     batch_size: usize,
     progress_bar: Option<ProgressBar>,
-    dry_run: bool,
     table_name: &str,
     schema: &str,
-    pool: Option<&Pool<Postgres>>,
+    mut transaction: Option<&mut Transaction<'_, Postgres>>,
 ) -> Result<(usize, usize)> {
     let start_time = Instant::now();
     let mut total_processed = 0;
@@ -354,11 +363,6 @@ async fn process_csv_file<T: OdonymTable>(
     let mut reader = csv::ReaderBuilder::new()
         .from_path(file_path)
         .context("Failed to create CSV reader")?;
-
-    let mut transaction = match pool {
-        Some(pool) if !dry_run => Some(pool.begin().await.context("Failed to start transaction")?),
-        _ => None,
-    };
 
     let mut records: Vec<T> = Vec::with_capacity(batch_size);
     for result in reader.deserialize::<T::Csv>() {
@@ -370,18 +374,14 @@ async fn process_csv_file<T: OdonymTable>(
         }
 
         if records.len() >= batch_size {
-            if let Some(tx) = transaction.as_mut() {
+            if let Some(tx) = transaction.as_deref_mut() {
                 total_inserted += insert_batch(&records, table_name, schema, tx).await?;
             }
             records.clear();
         }
     }
-    if let Some(tx) = transaction.as_mut() {
-        total_inserted += insert_batch(&records, table_name, schema, tx).await?;
-    }
-
     if let Some(tx) = transaction {
-        tx.commit().await.context("Failed to commit transaction")?;
+        total_inserted += insert_batch(&records, table_name, schema, tx).await?;
     }
 
     if let Some(pb) = progress_bar {
