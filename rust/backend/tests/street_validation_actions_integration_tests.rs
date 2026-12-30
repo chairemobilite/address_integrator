@@ -14,6 +14,7 @@ mod common;
 // - test_attach_to_osm_street: 98721
 // - test_attach_from_a_section: 98722
 // - test_edit_to_the_name_of_a_street: 98728, and 98729 (other municipality)
+// - test_delete_error: 98707 to 98709
 // The validate_later action saves nothing (the street comes back in the next session).
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test street_validation_actions_integration_tests
@@ -32,7 +33,9 @@ use backend::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
 };
 use backend::db::combined::split_streets::{get_split_section, get_split_streets};
-use backend::db::combined::street_status_queries::remove_ignore_status;
+use backend::db::combined::street_status_queries::{
+    delete_error, get_errored_streets, remove_ignore_status, ErroredStreet,
+};
 use backend::db::combined::streets_crud::get_combined_streets_by_municipality;
 use backend::db::combined::validations_queries::{
     delete_confirmation, get_validations_by_old_normalized_by_municipality,
@@ -1202,6 +1205,107 @@ async fn test_errored_and_missing_discriminator_statuses() {
         );
         assert_eq!(street.is_missing_discriminator, !errored, "{status}");
         assert!(!street.is_ignored, "{status}");
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn test_delete_error() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+
+    struct Case {
+        description: &'static str,
+        code: i32,
+        name: &'static str,
+        reason: Option<&'static str>,
+        /// Confirmed before the error: its combined street and its validation stay
+        is_confirmed: bool,
+    }
+    let cases = [
+        Case {
+            description: "only errored",
+            code: 98707,
+            name: "Rue du Moulin",
+            reason: Some("Wrong name in the RQA"),
+            is_confirmed: false,
+        },
+        Case {
+            // A combined street which is not errored cannot have this name
+            description: "unknown parentheses, without reason",
+            code: 98708,
+            name: "Rue du Moulin (Non-divisée)",
+            reason: None,
+            is_confirmed: false,
+        },
+        Case {
+            description: "confirmed before",
+            code: 98709,
+            name: "Rue du Moulin",
+            reason: Some("Wrong name in the RQA"),
+            is_confirmed: true,
+        },
+    ];
+    for case in cases {
+        let (code, description) = (case.code, case.description);
+        reset_municipality(&pool, code).await;
+        let moulin = normalized(case.name, code);
+        let pins = normalized("Rue des Pins", code);
+        if case.is_confirmed {
+            let parsed = parsed_streets(code, &[("OpenStreetMap", case.name)]);
+            let data = ValidationData {
+                municipality_code: code,
+                existing_data: &CombinedStreetGroup::new(code),
+                all_streets_by_data_source: &AllStreetsByDataSource::default(),
+                all_parsed_streets_by_data_source: &parsed,
+            };
+            data.keep(&moulin).await.unwrap();
+        }
+        save_errored_street(case.name, &moulin, code, case.reason)
+            .await
+            .unwrap();
+        // Another errored street, whose error is not undone
+        save_errored_street("Rue des Pins", &pins, code, None)
+            .await
+            .unwrap();
+
+        let errored_before = get_errored_streets(code).await.unwrap();
+        let undone = delete_error(code, &moulin).await.unwrap();
+        let undone_again = delete_error(code, &moulin).await.unwrap();
+
+        let errored_after = get_errored_streets(code).await.unwrap();
+        let street = combined_streets(code).await.remove(&moulin);
+        let validations = validations(code).await;
+        delete_municipality(&pool, code).await;
+
+        let other = ErroredStreet {
+            normalized: pins,
+            name: "Rue des Pins".to_string(),
+            reason: None,
+        };
+        let errored = ErroredStreet {
+            normalized: moulin.clone(),
+            name: case.name.to_string(),
+            reason: case.reason.map(str::to_string),
+        };
+        assert_eq!(
+            errored_before,
+            vec![other.clone(), errored],
+            "{description}"
+        );
+        assert_eq!((undone, undone_again), (true, false), "{description}");
+        assert_eq!(errored_after, vec![other], "{description}");
+        // Without its combined street, the street is to validate again
+        assert_eq!(
+            street.map(|street| (street.is_errored, street.error_reason)),
+            case.is_confirmed.then_some((false, None)),
+            "{description}"
+        );
+        assert_eq!(
+            validations.contains_key(&moulin),
+            case.is_confirmed,
+            "{description}"
+        );
     }
     pool.close().await;
 }
