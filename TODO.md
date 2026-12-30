@@ -42,7 +42,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 - [ ] To decide: save "validate later" in the database (the terminal validator did; skipping a street in the UI is not saved)
 - [ ] To decide: CSV export of the streets of each source (removed with the terminal validator)
 - [ ] After an OSM download, the UI only runs `refresh_completeness`; the terminal validator ran `update_osm_names_in_combined_streets` and `cleanup_obsolete_osm_validations` (`db/combined/osm_sync_queries.rs`, kept without caller). Verified on 2026-12-08 in 1023, 1042 and 98020: no effect on the results, the differences between the RQRR and OSM being computed from the OSM streets themselves. `osm_name` keeps the spelling of the validation for 8 streets of 1023 corrected in OSM since (`Chemin Noel` for `Chemin Noël`), and `is_in_osm` is false for 11 ignored streets now in OSM. Call the first query after a download or remove both (the cleanup deletes streets still in the RQRR: it does not read `is_in_rqrr`)
-- [ ] To decide: Canada Post AddressComplete validation of the addresses, with its 30-day cache (`utils/canada_post`, `canada_post_cache_queries.rs`), kept without caller since the terminal address validator was removed
 - [ ] Add a button in the UI to fill the `combined_addresses` table of a municipality once its addresses are validated, from the addresses matched on the map (`matched_addresses/`). The table is empty for now, even for the completed municipalities (1023, 1042, 98020): its writer (`combined_addresses_queries.rs`) is kept without caller, and `survey-address-matcher` reads it, so the survey mailings cannot be checked against it
 - [ ] Link by hand (`method = manual`) the doubtful source links, listed as « Section douteuse » in the address validation (e.g. 371 Route 199 in 1023, 204 m from Route 199 (Fatima)): the manual links are read (`source_links`) but nothing writes them; a RQA address with the same civic number near the unit could suggest the section
 
@@ -84,13 +83,9 @@ numbers with at least 2 units, 31 852 of them with at least 10 (2026-12-25). In 
 exists on paper only: the mail carrier puts each envelope in the mailbox of a unit, so the letters of the OD
 survey sent to the address without unit are refused or lost.
 
-- [ ] Check systematically these addresses with the Canada Post API (AddressComplete, `utils/canada_post`), the
-      largest buildings first: is the address without unit a delivery address, or only the building of its units?
-      `Find` returns the next step of each result (`Next`): `Retrieve` for an address, `Find` for a list to search
-      with its `LastId`. `AddressItem` has it, but the client only reads the text of the first result, and the
-      cache does not keep it. The documentation does not say that a building is a `Find`: try it first on known
-      addresses (1000, 1100, 1200 and 1300 Rue les Érables in Laval, and a house with a second dwelling, whose
-      address without unit is a real one). Too many `Find` without `Retrieve` are refused (error 14)
+- [ ] Tell from the sources themselves (RQA, DGEQ, property registry), the largest buildings first, whether the
+      address without unit is a delivery address, or only the building of its units: a house with a second dwelling
+      has a real one
 - [ ] Keep the result and its date with the address without unit in `combined_addresses`, and leave out of the
       survey mailings the ones which are not a delivery address; the ones not checked yet are listed apart
 

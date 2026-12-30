@@ -1,5 +1,4 @@
 pub mod address_validation;
-pub mod canada_post_cache;
 pub mod combined_addresses;
 pub mod combined_street_validations;
 pub mod combined_streets;
@@ -16,7 +15,6 @@ pub mod survey_address_matcher;
 
 // Re-export all types
 pub use address_validation::*;
-pub use canada_post_cache::*;
 pub use combined_addresses::*;
 pub use combined_street_validations::*;
 pub use combined_streets::*;

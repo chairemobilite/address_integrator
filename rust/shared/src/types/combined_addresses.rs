@@ -21,15 +21,10 @@ pub struct CombinedAddress {
     pub is_in_osm: bool,
     pub is_in_rqa: bool,
     pub is_in_oda: bool,
-    pub is_in_cp: bool,
 
     // Foreign key references
     pub dgeq_no_sequence: Option<i32>,
     pub stat_can_oda_original_id: Option<String>,
-
-    // Canada Post data
-    pub canada_post_id: Option<String>,
-    pub canada_post_full_address: Option<String>,
 
     // Geographic data
     pub geog: Option<String>, // PostGIS geography as WKT string
@@ -44,11 +39,7 @@ pub struct CombinedAddress {
 
 impl CombinedAddress {
     /// Create a new CombinedAddress from validation results
-    pub fn from_validation_result(
-        combined_street_id: i32,
-        unique_address: &UniqueAddress,
-        canada_post_response: Option<String>,
-    ) -> Self {
+    pub fn from_validation_result(combined_street_id: i32, unique_address: &UniqueAddress) -> Self {
         Self {
             id: None,
             uuid: None,
@@ -71,15 +62,10 @@ impl CombinedAddress {
             is_in_oda: unique_address
                 .data_sources
                 .contains("Statistics Canada ODA"),
-            is_in_cp: canada_post_response.is_some(),
 
             // Foreign key references from the original data sources
             dgeq_no_sequence: unique_address.dgeq_no_sequence,
             stat_can_oda_original_id: unique_address.stat_can_oda_original_id.clone(),
-
-            // Canada Post data
-            canada_post_id: None, // Would need to be extracted from Canada Post API if available
-            canada_post_full_address: canada_post_response,
 
             geog: unique_address.pr_geog_wkt(),
             geog_entrance_aligned: unique_address.pr_geog_changed_entrance_aligned,
@@ -119,7 +105,6 @@ pub struct DbCombinedAddress {
     pub is_in_osm: bool,
     pub is_in_rqa: bool,
     pub is_in_oda: bool,
-    pub is_in_cp: bool,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
 }
@@ -181,7 +166,7 @@ mod tests {
         address.pr_latitude = Some(47.4);
         address.pr_longitude = Some(-61.8);
         address.add_rqa_id("RQA-1".into());
-        let combined = CombinedAddress::from_validation_result(1, &address, None);
+        let combined = CombinedAddress::from_validation_result(1, &address);
         assert_eq!(combined.geog.as_deref(), Some("POINT(-61.8 47.4)"));
         assert_eq!(combined.rqa_id.as_deref(), Some("RQA-1"));
     }
@@ -192,7 +177,7 @@ mod tests {
         for aligned in [Some(true), Some(false), None] {
             let mut address = UniqueAddress::new(12, None, None, "rue test".to_string(), 98799);
             address.pr_geog_changed_entrance_aligned = aligned;
-            let combined = CombinedAddress::from_validation_result(1, &address, None);
+            let combined = CombinedAddress::from_validation_result(1, &address);
             assert_eq!(combined.geog_entrance_aligned, aligned, "{aligned:?}");
         }
     }

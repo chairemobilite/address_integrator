@@ -69,8 +69,6 @@ distinctes (`quebec_odonyms` et `rqrr`).
 ### 2.2 Hygiène
 
 - Variables manquantes: Rust prend une valeur par défaut là où les migrations lèvent une erreur.
-- Postes Canada: un `reqwest::Client` neuf à chaque appel, sans timeout
-  (`utils/canada_post/mod.rs`).
 - Chaînes en français codées en dur, dans l'UI et dans le Rust (`ABORTED_MESSAGE`, messages de
   progression): une décision à prendre plutôt qu'un bogue.
 - Modules non-React dans `frontend/src/components/`: une vingtaine de fichiers `.ts`.
@@ -280,8 +278,8 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
       RQRR;
     - `save_validated_addresses` continue sur une transaction en échec, puis annonce des adresses
       enregistrées qui ne le sont pas;
-    - le cache de Postes Canada garde les échecs 30 jours, et son `INSERT` sans `ON CONFLICT` échoue
-      une fois l'entrée expirée.
+    - `get_existing_combined_addresses_for_street` échoue dès qu'une rue a une adresse enregistrée: elle
+      lit la colonne `uuid` comme du texte.
 
 ### 4.7 Noms de rue, CLI et imports
 
@@ -350,7 +348,6 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   `export`), la plupart de `shared/src/types`, les corps des tests, la comparaison colonne par colonne
   des tables des sources avec leurs structs Rust.
 - Validateurs en terminal retirés (question de la section 3.2). Restent sans appelant, à garder ou à
-  retirer: le client de Postes Canada et son cache (`utils/canada_post`,
-  `cli/address_validation/canada_post_formatting.rs`, `canada_post_cache_queries.rs`), l'enregistrement
-  des adresses combinées (`combined_addresses_queries.rs`, `address_queries.rs`, les types de
-  `shared/src/types/address_validation.rs`), `osm_sync_queries.rs`, et la dépendance `crossterm`.
+  retirer: l'enregistrement des adresses combinées (`combined_addresses_queries.rs`,
+  `address_queries.rs`, les types de `shared/src/types/address_validation.rs`), `osm_sync_queries.rs`,
+  et la dépendance `crossterm`.
