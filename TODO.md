@@ -37,8 +37,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 - [ ] Once a street name is corrected in OSM, update its adjacent sidewalks (`footway=sidewalk`) and separate cycleways (`highway=cycleway`) too (see Methodology-StreetNames.md)
 
-- [ ] Single mapping of the OSM name keys to the streets table columns (`bridge:name` -> `bridge_name`, `name:left` -> `name_left`, etc.), used by the import (`create_street_record`), the API (`NAME_TAGS`) and a future changeset export, instead of the three copies of today (the `serde(rename)` of `DbOpenStreetMapStreetRecord` included)
-
 ## Street validation UI
 
 - [ ] Add the validation actions still missing in the UI, already accepted by `streetValidation.action`: `edit` (field for the corrected name), `future`, `error` (with its reason) and `ignoreAll`

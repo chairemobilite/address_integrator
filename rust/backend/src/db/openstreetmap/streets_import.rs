@@ -437,6 +437,16 @@ const STREET_TAGS: &[(&str, &str, Change)] = &[
     ("official_name:right", "official_name_right", Distinct),
 ];
 
+/// Column of the streets table with the value of an OSM tag, `None` for a tag not saved in the table
+///
+/// * `key` - OSM key, e.g. `name:left`
+pub(crate) fn get_street_tag_column(key: &str) -> Option<&'static str> {
+    STREET_TAGS
+        .iter()
+        .find(|(tag, ..)| *tag == key)
+        .map(|&(_, column, _)| column)
+}
+
 /// Columns written by the import, in the order of the values of `insert_streets_batch`: `STREET_COLUMNS`, then
 /// those of `STREET_TAGS`
 fn written_columns() -> impl Iterator<Item = (&'static str, Change)> {

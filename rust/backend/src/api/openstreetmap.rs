@@ -23,7 +23,7 @@ use crate::db::openstreetmap::queries::{get_osm_street_attributes_json, get_osm_
 use crate::db::openstreetmap::replace_osm::{
     replace_osm, replace_osm_addresses_and_interpolations, replace_osm_in_bounds, ReplacedOsm,
 };
-use crate::db::openstreetmap::streets_import::Bounds;
+use crate::db::openstreetmap::streets_import::{get_street_tag_column, Bounds};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::parse_street;
 
@@ -189,12 +189,8 @@ struct OsmStreet {
     streets: Vec<TaggedStreet>,
 }
 
-/// Name tags of an OSM way parsed for display, with their column in the OSM streets table
-const NAME_TAGS: [(&str, &str); 3] = [
-    ("name", "name"),
-    ("name:left", "name_left"),
-    ("name:right", "name_right"),
-];
+/// Name tags of an OSM way parsed for display
+const NAME_TAGS: [&str; 3] = ["name", "name:left", "name:right"];
 
 /// Parsed name tags (see `NAME_TAGS`) of an OSM street, from its `[column, value]` attributes
 fn parse_name_tags(
@@ -210,8 +206,11 @@ fn parse_name_tags(
         .and_then(|v| v.as_i64())
         .unwrap_or_default() as i32;
     let mut streets = Vec::new();
-    for (tag, column) in NAME_TAGS {
-        if let Some(name) = attribute(column).and_then(|v| v.as_str()) {
+    for tag in NAME_TAGS {
+        let name = get_street_tag_column(tag)
+            .and_then(attribute)
+            .and_then(|v| v.as_str());
+        if let Some(name) = name {
             streets.push(TaggedStreet {
                 tag,
                 street: parse_street(name, code)?,
