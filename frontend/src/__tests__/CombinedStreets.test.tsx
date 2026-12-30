@@ -14,6 +14,22 @@ vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
         default: ({ onClick, children }: Props) => createElement('button', { onClick }, children),
     };
 });
+vi.mock('@awesome.me/webawesome/dist/react/dialog/index.js', async () => {
+    const { createElement } = await import('react');
+    type Props = { label: string; open: boolean; children?: React.ReactNode };
+    return {
+        default: ({ label, open, children }: Props) =>
+            open && createElement('div', { role: 'dialog', 'aria-label': label }, children),
+    };
+});
+vi.mock('@awesome.me/webawesome/dist/react/input/index.js', async () => {
+    const { createElement } = await import('react');
+    type Props = Pick<React.ComponentProps<'input'>, 'value' | 'onInput'> & { label: string };
+    return {
+        default: ({ label, value, onInput }: Props) =>
+            createElement('input', { 'aria-label': label, value, onInput, readOnly: true }),
+    };
+});
 vi.mock('../components/QoReportDialog.js', () => ({ default: () => null }));
 vi.mock('../components/ResetCombinedStreets.js', () => ({ default: () => null }));
 vi.mock('../socket.js', () => ({
@@ -410,6 +426,39 @@ describe('CombinedStreets after an OSM download', () => {
             })
         );
         expect(screen.queryByRole('button', { name: 'Confirmer' })).toBeNull();
+    });
+
+    test.each([
+        { description: 'to check', list: 'to_check' },
+        { description: 'missing from a required source', list: 'queue' },
+    ])('corrects by hand the name of a street $description', async ({ list }) => {
+        const misspelled = {
+            name: 'Rue St Jean Batiste',
+            rqrr_name: null,
+            normalized: 'rue saint jean batiste',
+            sources: ['PR'],
+        };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            if (event === 'streetValidation.summary') {
+                return { ...SUMMARY, [list]: [misspelled], saved_perfect_matches: 0 };
+            }
+            return event === 'streetValidation.action' ? SUMMARY : [];
+        });
+        render(renderPanel(undefined));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Corriger le nom…' }));
+        const field = screen.getByLabelText<HTMLInputElement>('Nom corrigé');
+        expect(field.value).toEqual(misspelled.name);
+        fireEvent.input(field, { target: { value: 'Rue Saint-Jean-Baptiste' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(request).toHaveBeenCalledWith('streetValidation.action', {
+            municipalityCode: MUNICIPALITY_CODE,
+            normalized: misspelled.normalized,
+            action: 'edit',
+            name: 'Rue Saint-Jean-Baptiste',
+        });
     });
 
     test('confirms in the left panel the street to confirm selected on the map', async () => {

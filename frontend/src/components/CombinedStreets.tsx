@@ -9,6 +9,7 @@ import type { FeatureCollection } from 'geojson';
 import SplitStreet from './SplitStreet.js';
 import StreetCandidates, { type CandidateLink, type StreetCandidate } from './StreetCandidates.js';
 import StreetLanguageSelect from './StreetLanguageSelect.js';
+import StreetTextDialog from './StreetTextDialog.js';
 import StreetList, {
     type KeyAddressCounts,
     type ListedStreet,
@@ -144,6 +145,8 @@ const CombinedStreets = ({
     // Odonymie Québec odonyms reported to the Commission de toponymie, and the one being reported
     const [qoReports, setQoReports] = React.useState<string[]>([]);
     const [reportingQo, setReportingQo] = React.useState<QoMissingDiscriminator>();
+    // Street whose name is being corrected by hand
+    const [editing, setEditing] = React.useState<ListedStreet>();
     // Street of the "À vérifier" or "Absentes d’une source requise" list clicked, with its reason in the left
     // panel
     const [checkingKey, setCheckingKey] = React.useState<string>();
@@ -463,6 +466,17 @@ const CombinedStreets = ({
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
 
+    // Action with a text entered in a `StreetTextDialog`, which shows the server error
+    const saveWithText = (
+        street: ListedStreet | undefined,
+        action: { action: 'edit'; name: string }
+    ) =>
+        request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
+            municipalityCode,
+            normalized: street?.key,
+            ...action,
+        }).then(updateSummary);
+
     // The street is combined with the chosen candidate: replaced by it, or added as its alternate name
     const linkToCandidate = (
         street: StreetSummary,
@@ -571,6 +585,11 @@ const CombinedStreets = ({
             .then((difference) => (difference ? onSelectDifference(difference) : select(street)))
             .catch((e: Error) => onError(e.message));
 
+    // The street is combined with the name corrected by hand, whatever its sources
+    const editAction: StreetAction = {
+        label: t('combinedStreets.actions.edit'),
+        onClick: setEditing,
+    };
     // Actions of a street to check, in its list and in the left panel
     const toCheckActions: StreetAction[] = [
         {
@@ -597,6 +616,7 @@ const CombinedStreets = ({
             onClick: postpone,
             when: (street) => !!street.hasInvalidParentheses,
         },
+        editAction,
     ];
     // A RQRR street missing from a source, e.g. the property registry, is combined once confirmed
     const missingActions: StreetAction[] = [
@@ -615,6 +635,7 @@ const CombinedStreets = ({
             onClick: postpone,
             when: (street) => !street.rqrrName || !!street.hasInvalidParentheses,
         },
+        editAction,
     ];
     // Actions of a street missing from a required source in the left panel: a reported one is only confirmed,
     // as in the list of the reported streets
@@ -755,6 +776,19 @@ const CombinedStreets = ({
                 }}
                 onClose={() => setReportingQo(undefined)}
                 onError={onError}
+            />
+            <StreetTextDialog
+                street={editing}
+                title={t('combinedStreets.edit.title')}
+                description={t('combinedStreets.edit.description')}
+                label={t('combinedStreets.edit.name')}
+                initialText={editing?.name}
+                onSave={(name) =>
+                    saveWithText(editing, { action: 'edit', name }).then(() =>
+                        setEditing(undefined)
+                    )
+                }
+                onClose={() => setEditing(undefined)}
             />
             <ResetCombinedStreets
                 municipalityCode={municipalityCode}

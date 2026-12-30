@@ -348,9 +348,9 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - Interface: `ReportToMinistry.tsx`; les neuf `frontend/src/images/poi_*.png`; `setAnimationEnabled`,
   `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`; `@vitest/coverage-v8`.
 - Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`),
-  `streetValidation.search`; les variantes `Future`, `Edit`, `IgnoreAll`, `IgnoreBoundary`, `Error` et
-  `MissingDiscriminator` de `StreetAction`, et `viaSearch`, toujours `false`. `TODO.md` prévoit
-  d'ajouter `edit`, `future`, `error` et `ignoreAll` à l'interface.
+  `streetValidation.search`; les variantes `IgnoreAll`, `IgnoreBoundary`, `Error` et
+  `MissingDiscriminator` de `StreetAction`, et `viaSearch`, toujours `false`. L'ajout de ces
+  actions à l'interface est dans `TODO.md`.
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
 - Rust: les 11 constantes `ACTION_*` et `DATA_SOURCE_ABBREVIATIONS` (`street_validation/models.rs`),

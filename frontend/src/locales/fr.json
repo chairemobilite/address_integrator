@@ -248,7 +248,13 @@
             "unconfirm": "Annuler la confirmation",
             "undo": "Défaire",
             "ignore": "Ignorer",
-            "postpone": "Reporter"
+            "postpone": "Reporter",
+            "edit": "Corriger le nom…"
+        },
+        "edit": {
+            "title": "Corriger le nom de la rue",
+            "description": "La rue est combinée avec le nom corrigé. Pour le nom d’une rue déjà combinée, choisir « Remplacer par » dans les rues proposées.",
+            "name": "Nom corrigé"
         },
         "browseSeveralParts": "Parcourir les rues en plusieurs parties ({{count}})",
         "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire, sauf remplacer le nom par celui d’une rue proposée",
