@@ -196,13 +196,10 @@ const NAME_TAGS: [(&str, &str); 3] = [
     ("name:right", "name_right"),
 ];
 
-/// OSM street with its `name`, `name:left` and `name:right` parsed, `None` when the id is unknown
-async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
-    let Some(json) = get_osm_street_attributes_json(id).await? else {
-        return Ok(None);
-    };
-    let attributes: Vec<(String, serde_json::Value)> =
-        serde_json::from_str(&json).context("Invalid OSM street JSON")?;
+/// Parsed name tags (see `NAME_TAGS`) of an OSM street, from its `[column, value]` attributes
+fn parse_name_tags(
+    attributes: &[(String, serde_json::Value)],
+) -> anyhow::Result<Vec<TaggedStreet>> {
     let attribute = |column: &str| {
         attributes
             .iter()
@@ -221,6 +218,17 @@ async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
             });
         }
     }
+    Ok(streets)
+}
+
+/// OSM street with its `name`, `name:left` and `name:right` parsed, `None` when the id is unknown
+async fn street(id: i32) -> anyhow::Result<Option<OsmStreet>> {
+    let Some(json) = get_osm_street_attributes_json(id).await? else {
+        return Ok(None);
+    };
+    let attributes: Vec<(String, serde_json::Value)> =
+        serde_json::from_str(&json).context("Invalid OSM street JSON")?;
+    let streets = parse_name_tags(&attributes)?;
     Ok(Some(OsmStreet {
         attributes,
         streets,
@@ -323,4 +331,27 @@ async fn add_addresses(missing: MissingAddresses) -> anyhow::Result<AddedAddress
 struct OsmArea {
     municipality_codes: Vec<i32>,
     bounds: Bounds,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn test_parse_name_tags() {
+        // (column of the street, its value, expected tag of the parsed name)
+        let cases = [
+            ("name", json!("Rue A"), Some("name")),
+            ("name_left", json!("Rue A"), Some("name:left")),
+            ("name_right", json!("Rue A"), Some("name:right")),
+            ("name_right", json!(null), None),
+            ("official_name", json!("Rue A"), None),
+        ];
+        for (column, value, expected) in cases {
+            let streets = parse_name_tags(&[(column.to_string(), value)]).unwrap();
+            let tag = streets.first().map(|street| street.tag);
+            assert_eq!(tag, expected, "{column}");
+        }
+    }
 }

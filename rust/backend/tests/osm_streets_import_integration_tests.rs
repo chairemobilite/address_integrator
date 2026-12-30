@@ -1,14 +1,14 @@
 mod common;
 
-// OSM ids of the test, deleted with their localized tags before and after: way/990000000001 and
-// way/990000000002. Run with:
+// Each test has its own OSM ids, deleted with their localized tags before and after: way/990000000001 and
+// way/990000000002, way/990000000011 and way/990000000012. Run with:
 // RUN_INTEGRATION_TESTS=true cargo test --test osm_streets_import_integration_tests
 
 use backend::db::openstreetmap::connection::{
     get_full_localized_tags_table, get_full_streets_table,
 };
 use backend::db::openstreetmap::streets_import::{insert_streets, parse_streets};
-use serde_json::json;
+use serde_json::{json, Map, Value};
 use sqlx::{Pool, Postgres};
 
 const OSM_IDS: [&str; 2] = ["way/990000000001", "way/990000000002"];
@@ -23,13 +23,13 @@ type StreetRow = (
     Option<String>,
 );
 
-/// Delete the test streets, with their localized tags (cascade)
-async fn cleanup(pool: &Pool<Postgres>) {
+/// Delete the streets of a test, with their localized tags (cascade)
+async fn cleanup(pool: &Pool<Postgres>, osm_ids: [&str; 2]) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE osm_id = ANY($1)",
         get_full_streets_table()
     ))
-    .bind(OSM_IDS)
+    .bind(osm_ids)
     .execute(pool)
     .await
     .unwrap();
@@ -60,7 +60,7 @@ async fn insert(pool: &Pool<Postgres>, response: &str) -> usize {
 async fn test_insert_streets() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
-    cleanup(&pool).await;
+    cleanup(&pool, OSM_IDS).await;
 
     // (first name, expected rows inserted or changed): unchanged streets are not updated
     let cases = [("Rue A", 2), ("Rue A", 0), ("Rue A2", 1)];
@@ -106,5 +106,77 @@ async fn test_insert_streets() {
         ]
     );
 
-    cleanup(&pool).await;
+    cleanup(&pool, OSM_IDS).await;
+}
+
+#[tokio::test]
+async fn test_insert_streets_tag_columns() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let osm_ids = ["way/990000000011", "way/990000000012"];
+    cleanup(&pool, osm_ids).await;
+
+    // (OSM key, expected column): the value of each tag is its key
+    let tag_columns = [
+        ("highway", "highway"),
+        ("name", "name"),
+        ("name:left", "name_left"),
+        ("name:right", "name_right"),
+        ("int_name", "int_name"),
+        ("loc_name", "loc_name"),
+        ("nat_name", "nat_name"),
+        ("official_name", "official_name"),
+        ("old_name", "old_name"),
+        ("ref_name", "ref_name"),
+        ("reg_name", "reg_name"),
+        ("short_name", "short_name"),
+        ("sorting_name", "sorting_name"),
+        ("alt_name", "alt_name"),
+        ("nickname", "nickname"),
+        ("proposed:name", "proposed_name"),
+        ("full_name", "full_name"),
+        ("bridge:name", "bridge_name"),
+        ("tunnel:name", "tunnel_name"),
+        ("ref", "ref"),
+    ];
+    let tags: Map<String, Value> = tag_columns
+        .iter()
+        .map(|(key, _)| (key.to_string(), json!(key)))
+        .collect();
+    // A street has either one official name or one per side
+    let side_tag_columns = [
+        ("official_name:left", "official_name_left"),
+        ("official_name:right", "official_name_right"),
+    ];
+    let side_tags = json!({
+        "name": "name",
+        "official_name": "official_name:left;official_name:right",
+        "official_name:left": "official_name:left",
+        "official_name:right": "official_name:right",
+    });
+    let response = json!({"elements": [
+        {"type": "way", "id": 990000000011_i64, "tags": tags},
+        {"type": "way", "id": 990000000012_i64, "tags": side_tags},
+    ]});
+    assert_eq!(insert(&pool, &response.to_string()).await, 2);
+
+    for (osm_id, tag_columns) in osm_ids
+        .into_iter()
+        .zip([&tag_columns[..], &side_tag_columns[..]])
+    {
+        let street: String = sqlx::query_scalar(&format!(
+            "SELECT row_to_json(s)::text FROM {} s WHERE osm_id = $1",
+            get_full_streets_table()
+        ))
+        .bind(osm_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let columns: Value = serde_json::from_str(&street).unwrap();
+        for (key, column) in tag_columns {
+            assert_eq!(columns[*column], json!(key), "{osm_id} {column}");
+        }
+    }
+
+    cleanup(&pool, osm_ids).await;
 }
