@@ -351,8 +351,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   d'ajouter `edit`, `future`, `error` et `ignoreAll` à l'interface.
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
-- Rust: `CANADA_POST_STREET_GENERIC_EXPANSIONS`,
-  `RetrieveAddressResponse`, `format_municipality_code`, et dans `db/dgeq/queries.rs`
+- Rust: `RetrieveAddressResponse`, `format_municipality_code`, et dans `db/dgeq/queries.rs`
   `search_municipalities` et `get_municipality_by_code`.
 - Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et
   `dgeq_addresses_formatted`.
