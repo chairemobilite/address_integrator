@@ -68,7 +68,6 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 2.2 Hygiène
 
-- Dépendance inutilisée: `geo-postgis` dans backend (à utiliser ou à retirer, voir `TODO.md`).
 - Fichiers suivis par git qui ne devraient pas l'être:
     - `rust/renamed.csv`, contre la règle d'`AGENTS.md`;
     - `rust/backend/tmp/66023_*.csv`;
