@@ -156,7 +156,7 @@ rust/tmp/*
 # Files kept locally, not distributed: DGEQ documents and extracts, Canada Post data and documents,
 # copyrighted literature, local street renaming list
 references/dgeq/
-rust/backend/tmp/66023_streets_dgeq.csv
+rust/backend/tmp/
 old/
 references/litterature/
 rust/renamed.csv
