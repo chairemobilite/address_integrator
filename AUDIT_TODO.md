@@ -68,15 +68,6 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 2.2 Hygiène
 
-- Fichiers suivis par git qui ne devraient pas l'être:
-    - `rust/renamed.csv`, contre la règle d'`AGENTS.md`;
-    - `rust/backend/tmp/66023_*.csv`;
-    - `old/`, du JS de mars 2025;
-    - `backups/ODA_QC_v1.zip`, 37 Mo;
-    - `references/litterature/`: sept documents dont les droits de redistribution restent à
-      vérifier (deux thèses, trois communications de conférence, un article de l'IJEECS et un
-      document de travail de la Banque du Canada); ce qui n'est pas à distribuer va dans
-      `references/not_distributed/`, ignoré par git.
 - Variables manquantes: Rust prend une valeur par défaut là où les migrations lèvent une erreur.
 - Postes Canada: un `reqwest::Client` neuf à chaque appel, sans timeout
   (`utils/canada_post/mod.rs`).
