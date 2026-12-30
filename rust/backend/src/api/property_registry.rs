@@ -6,6 +6,7 @@ use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::cadastre::lots::Bounds;
 use crate::db::combined::registry_alignment::details::address_details;
 use crate::db::combined::registry_alignment::points::{save_points, RqaPointMove, UnitsPoint};
+use crate::db::combined::registry_alignment::postponed::{postpone_units, undo_postponed_units};
 use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
 use crate::db::combined::registry_alignment::warnings::{
@@ -62,6 +63,19 @@ struct CheckedWarning {
     source: WarningSource,
     ids: Vec<String>,
     checked: bool,
+}
+
+/// Units whose addresses are to validate again later
+#[derive(Deserialize)]
+struct UnitsToPostpone {
+    ids: Vec<String>,
+    reason: Option<String>,
+}
+
+/// Units whose addresses are no longer postponed
+#[derive(Deserialize)]
+struct PostponedUnits {
+    ids: Vec<String>,
 }
 
 /// Register the property registry socket events on a connected socket
@@ -145,6 +159,25 @@ pub fn register(socket: &SocketRef) {
             } = warning;
             ack.send(&Status::from(
                 check_warning(kind, source, &ids, checked, is_reference()).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.postpone",
+        async |Payload(units): Payload<UnitsToPostpone>, ack: AckSender| {
+            let UnitsToPostpone { ids, reason } = units;
+            ack.send(&Status::from(
+                postpone_units(&ids, reason.as_deref(), is_reference()).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.undoPostpone",
+        async |Payload(units): Payload<PostponedUnits>, ack: AckSender| {
+            ack.send(&Status::from(
+                undo_postponed_units(&units.ids, is_reference()).await,
             ))
             .ok();
         },

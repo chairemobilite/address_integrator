@@ -13,6 +13,7 @@ use super::addresses::{named_addresses, Address, SourceAddress};
 use super::civics::{
     rqa_civic_sql, unit_civic_sql, unit_civics_sql, unit_number_text_sql, unit_street_sql,
 };
+use super::postponed::{postponed_units, Postponed};
 use crate::db::cadastre::connection::former_year;
 use crate::db::cadastre::lots::{listed_lot_numbers, lots_in_bounds, Bounds, Lot};
 use crate::db::combined::connection::get_full_combined_separated_units_table;
@@ -61,6 +62,9 @@ pub struct RegistryUnit {
     /// Civic number of its addresses with its suffix, ex: `12A`, None without one, or when they have several. The
     /// second street of a house on a corner often has no number: it does not count.
     pub civic: Option<String>,
+    /// None when its addresses are not postponed
+    #[sqlx(skip)]
+    pub postponed: Option<Postponed>,
 }
 
 /// What a RQA point was placed with
@@ -152,7 +156,10 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
             addresses.push(address);
         }
     }
+    let ids = Vec::from_iter(units.iter().map(|unit| unit.id.as_str()));
+    let mut postponed = postponed_units(&ids).await?;
     for unit in &mut units {
+        unit.postponed = postponed.remove(&unit.id);
         unit.addresses = by_unit.remove(unit.id.as_str()).unwrap_or_default();
     }
     Ok(RegistryTile {

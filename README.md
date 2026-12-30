@@ -417,6 +417,8 @@ An address which is in the property registry but not in the RQA is added by hand
 
 The RQA addresses whose building was destroyed, unless the RQA still has them elsewhere, are a red cross with their date from zoom 18, and are named in the panel of the units of their lot. The RQA only gives the ones of the year before its publication: an older one is simply missing.
 
+An address which cannot be settled yet is postponed, as in the web interface: « Postpone », or « Building probably demolished », which is saved as the reason, in the right click menu of the address, and in its panel when the RQA does not have it. All the addresses of the units at this point are postponed, once their moves are saved. They have no dashed red ring, are not added to OSM, no longer count in the units to align, and their texts give the reason. Once the property registry changes one of these units (its point, use, building value, flats or addresses), it is to validate again, in orange. This includes a point moved afterwards in iD.
+
 The changesets of iD adding or correcting addresses have their sources: `RQA;MRNF` when the RQA has one of these addresses or gave their missing tags, `MAMH;Rôle d'évaluation foncière` when the property registry has one. They can be changed in the panel to save.
 
 Each address, on the map and in the side panel, has the corrected name of its combined street, then its sources: `12 Rue Bach · OSM PR RQA DGEQ` (PR: property registry). A source is there when it has the civic number on this street, both ends for a range. OSM is as edited in iD, within 150 m, without the address interpolation lines. An address without sources is on a street which is not combined: it keeps the name of its source. An OSM address different from the one of the units or RQA points at its place is written too, with `OSM` only. The RQA points which are not on a ring are small dots, except the only one of a lot whose unit already has its address with `RQA` in its texts: it is hidden.
@@ -427,7 +429,7 @@ The bar over the map gives the active sector, how many units are left to align a
 
 Two tables are saved with the points, in the same transaction: `moved_points` (RQA schema) has the new points of the RQA addresses, each with the unit, the lot and the OSM node it was placed with, and `combined_separated_units` the units which do not follow their OSM door. The RQA itself stays as imported, and the combination of the addresses does not read these new points.
 
-The addresses are still combined, decided on and added to OSM in the web interface.
+The addresses are still combined in the web interface, which also has the other decisions.
 
 ### CLI Tools Reference
 

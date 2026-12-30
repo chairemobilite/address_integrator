@@ -5,9 +5,13 @@ mod common;
 // RUN_INTEGRATION_TESTS=true cargo test --test registry_alignment_integration_tests -- --test-threads=1
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
+use backend::db::combined::address_decisions::{
+    decide_address, get_pr_address_decisions, AddressAction, DecidedAddress, PrAddressKey,
+};
 use backend::db::combined::connection::{
-    get_full_combined_checked_warnings_table, get_full_combined_separated_units_table,
-    get_full_combined_street_source_links_table, get_full_combined_streets_table,
+    get_full_combined_address_decisions_table, get_full_combined_checked_warnings_table,
+    get_full_combined_separated_units_table, get_full_combined_street_source_links_table,
+    get_full_combined_streets_table,
 };
 use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
 use backend::db::combined::registry_alignment::details::{
@@ -15,6 +19,9 @@ use backend::db::combined::registry_alignment::details::{
 };
 use backend::db::combined::registry_alignment::points::{
     save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
+};
+use backend::db::combined::registry_alignment::postponed::{
+    postpone_units, undo_postponed_units, Postponed,
 };
 use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
 use backend::db::combined::registry_alignment::tile::{
@@ -121,6 +128,7 @@ async fn delete_units(pool: &Pool<Postgres>) {
              DELETE FROM {separated} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
              DELETE FROM {osm} WHERE osm_id LIKE '{ID_PREFIX}%'; \
              DELETE FROM {checked} WHERE source_id LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {decisions} WHERE source_id LIKE '{ID_PREFIX}%'; \
              DELETE FROM {generics} WHERE code = '{STREET_CODE}'; \
              DELETE FROM {codes} WHERE descriptio = '{TEST_USE}'",
             units = get_full_property_registry_table(),
@@ -130,6 +138,7 @@ async fn delete_units(pool: &Pool<Postgres>) {
             separated = get_full_combined_separated_units_table(),
             osm = get_full_osm_table(),
             checked = get_full_combined_checked_warnings_table(),
+            decisions = get_full_combined_address_decisions_table(),
             generics = generics_table(),
             codes = use_codes_table(),
         ),
@@ -559,6 +568,7 @@ async fn test_registry_tile_unit_attributes() {
                     address("1 RUE A", None, &["1"], &[]),
                 ],
                 civic: None,
+                postponed: None,
             },
             RegistryUnit {
                 id: format!("{ID_PREFIX}none"),
@@ -579,6 +589,7 @@ async fn test_registry_tile_unit_attributes() {
                 use_description: None,
                 addresses: vec![],
                 civic: None,
+                postponed: None,
             },
         ]
     );
@@ -2327,6 +2338,180 @@ async fn test_check_warning_refused() {
     .unwrap();
     assert_eq!(checked, 0);
     delete_cadastre(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// Add units of `MERGED_CITY` not aligned, on the same street: a house, a range of civic numbers, and one without number
+async fn add_postponable_units(pool: &Pool<Postgres>) {
+    create_municipalities(pool).await;
+    let code = format!("code_int = {MERGED_CITY}");
+    for (id, place, numbers) in [
+        ("house", (1.0, 1.0), "12, NULL"),
+        ("range", (2.0, 1.0), "14, 18"),
+        ("no-number", (3.0, 1.0), "NULL, NULL"),
+    ] {
+        add_unit(pool, id, place, &code).await;
+        add_unit_address(
+            pool,
+            id,
+            "civic_number_start, civic_number_end, street_name",
+            &format!("{numbers}, 'Rue NEUVE'"),
+        )
+        .await;
+    }
+}
+
+/// Id of the units postponed, with their reason and whether they are to validate again
+async fn postponed_units() -> Vec<(String, Option<String>, bool)> {
+    let units = registry_tile(BOUNDS).await.unwrap().units;
+    let postponed = units.into_iter().filter_map(|unit| {
+        let Postponed { reason, revalidate } = unit.postponed?;
+        Some((unit.id.replace(ID_PREFIX, ""), reason, revalidate))
+    });
+    postponed.collect()
+}
+
+/// Ids of the units to align of the sector `West Town`
+async fn west_town_units() -> Vec<String> {
+    let sector = sector_named(MERGED_CITY, "West Town").await.unwrap();
+    let ids = (sector.unwrap().units.into_iter()).map(|(id, _, _)| id.replace(ID_PREFIX, ""));
+    ids.collect()
+}
+
+#[tokio::test]
+async fn test_postpone_units() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_postponable_units(&pool).await;
+    let demolished = || Some("Probably demolished".to_string());
+    let postponed = |id: &str, reason, revalidate| (id.to_string(), reason, revalidate);
+    let units = ids_of(&["house", "range"]);
+
+    postpone_units(&units, None, true).await.unwrap();
+    postpone_units(&units[..1], demolished().as_deref(), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        postponed_units().await,
+        [
+            postponed("house", demolished(), false),
+            postponed("range", None, false)
+        ]
+    );
+    assert_eq!(west_town_units().await, ["no-number"], "not to align");
+    // As the address validation finds them: by the first number and the name of the street
+    let decisions = get_pr_address_decisions(MERGED_CITY).await.unwrap();
+    for (id, civic) in [("house", 12), ("range", 14)] {
+        let key = (format!("{ID_PREFIX}{id}"), civic, "Rue NEUVE".to_string());
+        assert_eq!(
+            decisions[&key].action,
+            Some(AddressAction::Postpone),
+            "{id}"
+        );
+    }
+
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET code_utilisation = 4600 WHERE id_provinc = '{ID_PREFIX}house'",
+            get_full_property_registry_table()
+        ),
+    )
+    .await;
+    assert_eq!(
+        postponed_units().await,
+        [
+            postponed("house", demolished(), true),
+            postponed("range", None, false)
+        ],
+        "changed since"
+    );
+    assert_eq!(west_town_units().await, ["house", "no-number"]);
+
+    postpone_units(&units[..1], None, true).await.unwrap();
+    undo_postponed_units(&units[1..], true).await.unwrap();
+    assert_eq!(
+        postponed_units().await,
+        [postponed("house", demolished(), false)],
+        "again, and undone"
+    );
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_undo_postponed_units_keeps_other_decisions() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_postponable_units(&pool).await;
+    let units = ids_of(&["house"]);
+    let decide = async |action| {
+        let address = DecidedAddress::Pr(PrAddressKey {
+            id_provinc: units[0].clone(),
+            numero: 12,
+            odonyme: "Rue NEUVE".to_string(),
+        });
+        decide_address(&address, action, None, None, None)
+            .await
+            .unwrap();
+    };
+    let decision = async || {
+        let decisions = get_pr_address_decisions(MERGED_CITY).await.unwrap();
+        let decision = decisions.into_values().next().unwrap();
+        (decision.action, decision.report)
+    };
+
+    decide(AddressAction::Report).await;
+    postpone_units(&units, None, true).await.unwrap();
+    assert_eq!(decision().await, (Some(AddressAction::Postpone), true));
+    undo_postponed_units(&units, true).await.unwrap();
+    assert_eq!(decision().await, (None, true), "report");
+
+    decide(AddressAction::Keep).await;
+    undo_postponed_units(&units, true).await.unwrap();
+    assert_eq!(decision().await, (Some(AddressAction::Keep), true), "kept");
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_postpone_units_refused() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_postponable_units(&pool).await;
+    let copy = "DB_PROPERTY_REGISTRY_IS_REFERENCE";
+    // (description, units, reference, text of the error)
+    let cases: [(&str, &[&str], bool, &str); 4] = [
+        ("copy of the property registry", &["house"], false, copy),
+        ("without unit", &[], true, "Address not found"),
+        ("unknown unit", &["unknown"], true, "Address not found"),
+        (
+            "without civic number",
+            &["no-number"],
+            true,
+            "Address not found",
+        ),
+    ];
+    for (description, ids, reference, expected) in cases {
+        let error = postpone_units(&ids_of(ids), None, reference)
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains(expected),
+            "{description}: {error}"
+        );
+    }
+    assert_eq!(postponed_units().await, []);
+
+    postpone_units(&ids_of(&["house"]), None, true)
+        .await
+        .unwrap();
+    let error = undo_postponed_units(&ids_of(&["house"]), false)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains(copy), "undone: {error}");
+    assert_eq!(postponed_units().await.len(), 1);
     delete_units(&pool).await;
     delete_municipalities(&pool).await;
 }
