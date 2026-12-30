@@ -41,6 +41,7 @@ import {
 } from './components/samePointAddresses.js';
 import type { ReplacedOsm } from './components/OsmDownloadControl.js';
 import { replacedOsmText } from './components/replacedOsmText.js';
+import { streetMunicipalityCodes } from './components/streetMapLocation.js';
 import StreetSearch, { type StreetNameLocation } from './components/StreetSearch.js';
 import { usePanelWidth } from './components/usePanelWidth.js';
 import type { ValidationMode } from './components/ValidationModeControl.js';
@@ -205,8 +206,11 @@ const App = (): JSX.Element => {
     const [splitSections, setSplitSections] = React.useState<FeatureCollection>();
     // Left panel element for the details of the street to check clicked in the streets panel
     const [toCheckElement, setToCheckElement] = React.useState<HTMLDivElement | null>(null);
-    // Property registry points of the street without RQRR segment shown from the streets panel
-    const [namedPrAddresses, setNamedPrAddresses] = React.useState<FeatureCollection>();
+    // Property registry points of the street without RQRR segment shown from the streets panel of a municipality
+    const [namedPrAddresses, setNamedPrAddresses] = React.useState<{
+        municipalityCode: number;
+        addresses: FeatureCollection;
+    }>();
     // Streets to correct of the selected municipalities, found by the map, undefined while they are compared
     const [streetsToCorrect, setStreetsToCorrect] = React.useState<StreetDifference[]>();
     const [streetBounds, setStreetBounds] = React.useState<StreetNameLocation['bounds']>();
@@ -229,6 +233,9 @@ const App = (): JSX.Element => {
                   : undefined,
         [segmentId, osmStreetId]
     );
+    // Read by an answer received after the selection changed
+    const latestSelection = React.useRef({ municipalities, selectedStreet });
+    latestSelection.current = { municipalities, selectedStreet };
     React.useEffect(() => {
         setGroupIds([]);
         setIsGrouped(false);
@@ -335,14 +342,17 @@ const App = (): JSX.Element => {
     };
 
     // Select the OSM street and show the property registry points of a street without RQRR segment
-    const locateStreet = ({ osmId, prAddresses, bounds }: StreetLocation) => {
+    const locateStreet = (
+        { osmId, prAddresses, bounds }: StreetLocation,
+        municipalityCode: number
+    ) => {
         if (osmId === undefined) {
             setSegmentId(undefined);
             setOsmStreetId(undefined);
         } else {
             selectOsmStreet(osmId);
         }
-        setNamedPrAddresses(prAddresses);
+        setNamedPrAddresses({ municipalityCode, addresses: prAddresses });
         setStreetBounds(bounds);
     };
 
@@ -445,9 +455,32 @@ const App = (): JSX.Element => {
 
     React.useEffect(() => localStorage.setItem(MODE_KEY, mode), [mode]);
 
+    // Deselect the street of a removed municipality, except a RQRR segment whose other side is in a municipality
+    // still selected: it stays on the map
+    const deselectStreetOf = (code: number) => {
+        if (selectedStreet === undefined) {
+            return;
+        }
+        streetMunicipalityCodes(selectedStreet)
+            .then((codes) => {
+                const latest = latestSelection.current;
+                const isOnMap = latest.municipalities.some(
+                    (m) => m.code_int !== code && codes.includes(m.code_int)
+                );
+                if (latest.selectedStreet === selectedStreet && codes.includes(code) && !isOnMap) {
+                    deselect();
+                }
+            })
+            .catch((e: Error) => setError(e.message));
+    };
+
     // What is open of the municipality is closed with it
     const removeMunicipality = (code: number) => {
         setMunicipalities((current) => current.filter((m) => m.code_int !== code));
+        deselectStreetOf(code);
+        setNamedPrAddresses((current) =>
+            current?.municipalityCode === code ? undefined : current
+        );
         setReportOf((current) => (current?.code_int === code ? undefined : current));
         if (matchedAddress?.code === code) {
             // Its street is not selected either when its answer arrives after
@@ -682,7 +715,7 @@ const App = (): JSX.Element => {
                         focusBounds={streetBounds}
                         focusPoint={focusPoint}
                         splitSections={splitSections}
-                        namedPrAddresses={namedPrAddresses}
+                        namedPrAddresses={namedPrAddresses?.addresses}
                         onOsmDownloaded={(replaced) => {
                             setError(undefined);
                             setOsmDownloaded(replaced);
@@ -758,7 +791,7 @@ const App = (): JSX.Element => {
                                 municipalityName={m.name}
                                 onSelect={selectStreet}
                                 onSelectDifference={selectDifference}
-                                onLocate={locateStreet}
+                                onLocate={(location) => locateStreet(location, m.code_int)}
                                 onSectionsChange={setSplitSections}
                                 ignoredVersion={ignoredVersion}
                                 osmDownloaded={osmDownloaded}

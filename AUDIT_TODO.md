@@ -225,7 +225,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 4.3 Carte et coquille de l'interface
 
-- La rue sélectionnée le reste au retrait de sa municipalité.
 - `error` n'est effacé que par quatre actions (dont un téléchargement OSM réussi): l'erreur d'une autre
   action reste après sa reprise réussie.
 - Un clic sans majuscule sur un point non validable désélectionne le tronçon RQRR, mais pas une rue

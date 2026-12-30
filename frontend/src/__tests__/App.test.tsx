@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { screen } from '@testing-library/dom';
 import type { Geometry } from 'geojson';
 import App from '../App.js';
+import type CombinedStreets from '../components/CombinedStreets.js';
 import type MunicipalityMap from '../components/MunicipalityMap.js';
 import type { Municipality } from '../components/MunicipalitySearch.js';
 import type { MatchedAddress } from '../components/MatchedAddressAttributes.js';
@@ -11,6 +12,10 @@ import { request } from '../socket.js';
 
 /** Properties given to the map at its last render, to read what it shows and to act on it */
 const map = vi.hoisted(() => ({ props: {} as React.ComponentProps<typeof MunicipalityMap> }));
+/** Properties given to the streets panel of each municipality at its last render, by municipality code */
+const panels = vi.hoisted(
+    () => ({}) as Record<number, React.ComponentProps<typeof CombinedStreets>>
+);
 
 // jsdom provides neither WebGL (MapLibre) nor ElementInternals (Web Awesome form controls)
 vi.mock('../components/MunicipalityMap.js', () => ({
@@ -21,7 +26,12 @@ vi.mock('../components/MunicipalityMap.js', () => ({
 }));
 vi.mock('../components/MunicipalitySearch.js', () => ({ default: () => null }));
 vi.mock('../components/StreetSearch.js', () => ({ default: () => null }));
-vi.mock('../components/CombinedStreets.js', () => ({ default: () => null }));
+vi.mock('../components/CombinedStreets.js', () => ({
+    default: (props: (typeof panels)[number]) => {
+        panels[props.municipalityCode] = props;
+        return null;
+    },
+}));
 vi.mock('../components/AddressValidation.js', () => ({ default: () => null }));
 vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
     const { createElement } = await import('react');
@@ -114,6 +124,74 @@ describe('App', () => {
                 await remove(removed);
 
                 expect(screen.queryByText('Rue les Pins', { exact: false }) !== null).toBe(isKept);
+            }
+        );
+
+        test.each([
+            { street: 'segment of Granby', codes: [47017, 47017], removed: GRANBY, isKept: false },
+            { street: 'segment of Granby', codes: [47017, 47017], removed: BROMONT, isKept: true },
+            { street: 'segment of both', codes: [47017, 46078], removed: GRANBY, isKept: true },
+            // Street of an address of the map view, whose municipality may not be selected
+            { street: 'segment of Waterloo', codes: [47025, 47025], removed: GRANBY, isKept: true },
+            { street: 'OSM street of Granby', codes: [47017], removed: GRANBY, isKept: false },
+            { street: 'OSM street of Granby', codes: [47017], removed: BROMONT, isKept: true },
+        ])(
+            'the $street selected is kept when $removed.name is removed: $isKept',
+            async ({ codes, removed, isKept }) => {
+                const isOsm = codes.length === 1;
+                const columns = isOsm
+                    ? ['municipality_code']
+                    : ['municipality_code_gauche', 'municipality_code_droite'];
+                const attributes = [['id', 12], ...columns.map((column, i) => [column, codes[i]])];
+                vi.mocked(request).mockImplementation((event) =>
+                    event === (isOsm ? 'osm.street' : 'rqrr.roadSegment')
+                        ? Promise.resolve({ attributes, streets: [] })
+                        : new Promise(() => {})
+                );
+                openPage();
+                const { onOsmStreetClick, onSegmentClick } = map.props;
+                await act(async () => (isOsm ? onOsmStreetClick : onSegmentClick)(12, false));
+                await remove(removed);
+
+                const { selectedOsmStreetId, selectedSegmentId } = map.props;
+                expect(isOsm ? selectedOsmStreetId : selectedSegmentId).toBe(
+                    isKept ? 12 : undefined
+                );
+            }
+        );
+
+        test('a street selected after the removal is kept', async () => {
+            let sendSegment: (segment: unknown) => void = () => {};
+            openPage();
+            await act(async () => map.props.onSegmentClick(12, false));
+            vi.mocked(request).mockImplementation((_event, id) =>
+                id === 12
+                    ? new Promise((resolve) => {
+                          sendSegment = resolve as typeof sendSegment;
+                      })
+                    : new Promise(() => {})
+            );
+            await remove(GRANBY);
+            await act(async () => map.props.onSegmentClick(13, false));
+            await act(async () =>
+                sendSegment({ attributes: [['municipality_code_gauche', 47017]], streets: [] })
+            );
+
+            expect(map.props.selectedSegmentId).toBe(13);
+        });
+
+        test.each(REMOVALS)(
+            'the property registry points of a street of Granby are kept when $removed.name is removed: $isKept',
+            async ({ removed, isKept }) => {
+                openPage();
+                const prAddresses = { type: 'FeatureCollection' as const, features: [] };
+                act(() =>
+                    panels[GRANBY.code_int].onLocate({ prAddresses, bounds: [-73, 45, -72, 46] })
+                );
+                expect(map.props.namedPrAddresses).toBe(prAddresses);
+                await remove(removed);
+
+                expect(map.props.namedPrAddresses).toBe(isKept ? prAddresses : undefined);
             }
         );
 
