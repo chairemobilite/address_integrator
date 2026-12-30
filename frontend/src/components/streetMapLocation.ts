@@ -95,3 +95,26 @@ export const locateStreet = async (
     }
     return { osmId: osmStreets[0]?.id, prAddresses, bounds: unionBounds(all) };
 };
+
+/** Columns of the municipality of an OSM street, and of each side of a RQRR segment */
+const MUNICIPALITY_COLUMNS = [
+    'municipality_code',
+    'municipality_code_gauche',
+    'municipality_code_droite',
+];
+
+/**
+ * Codes of the municipalities of an OSM street or of both sides of a RQRR segment
+ * @param street Source and id of the street
+ * @returns The codes, none when the street no longer exists, e.g. an OSM street replaced by a download
+ */
+export const streetMunicipalityCodes = async ({
+    source,
+    id,
+}: Pick<MismatchedStreet, 'source' | 'id'>): Promise<unknown[]> => {
+    const event = source === 'rqrr' ? 'rqrr.roadSegment' : 'osm.street';
+    const street = await request<{ attributes: [string, unknown][] } | null>(event, id);
+    return (street?.attributes ?? [])
+        .filter(([column]) => MUNICIPALITY_COLUMNS.includes(column))
+        .map(([, code]) => code);
+};

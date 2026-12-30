@@ -1,6 +1,8 @@
-import { describe, expect, test } from 'vitest';
+import { createElement } from 'react';
+import { describe, expect, test, vi } from 'vitest';
+import { act, render } from '@testing-library/react';
 
-import {
+import SplitStreet, {
     areDiscriminatorsValid,
     matchingQoName,
     mergedSections,
@@ -10,6 +12,42 @@ import {
     qoOnlyDiscriminators,
     uniqueSuggestions,
 } from '../components/SplitStreet.js';
+import { request } from '../socket.js';
+
+// jsdom does not provide ElementInternals (Web Awesome form controls)
+vi.mock('@awesome.me/webawesome/dist/react/button/index.js', () => ({ default: () => null }));
+vi.mock('../socket.js', () => ({ request: vi.fn() }));
+
+describe('SplitStreet', () => {
+    test('does not show on the map the sections received after the form closed', async () => {
+        let sendSections: (sections: unknown) => void = () => {};
+        vi.mocked(request).mockImplementation((event) =>
+            event === 'rqrr.streetSections'
+                ? new Promise((resolve) => {
+                      sendSections = resolve as typeof sendSections;
+                  })
+                : Promise.resolve([])
+        );
+        const onSectionsChange = vi.fn();
+        const { unmount } = render(
+            createElement(SplitStreet, {
+                municipalityCode: 1023,
+                normalized: 'route 199',
+                rqrrName: 'Route 199',
+                onSectionsChange,
+                onSplit: vi.fn(),
+                onKeep: vi.fn(),
+                onCancel: vi.fn(),
+                onError: vi.fn(),
+            })
+        );
+        unmount();
+        await act(async () => sendSections([]));
+
+        // Emptied when the form closes
+        expect(onSectionsChange.mock.calls).toEqual([[undefined]]);
+    });
+});
 
 describe('areDiscriminatorsValid', () => {
     test.each([
