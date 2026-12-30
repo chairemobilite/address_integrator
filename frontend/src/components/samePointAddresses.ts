@@ -23,7 +23,10 @@ const ADDRESS_KEYS = [
  * @param address Properties of the address
  * @returns Whether they are the same address
  */
-export const isSameAddress = (feature: Feature, address: Record<string, unknown>): boolean =>
+export const isSameAddress = (
+    feature: Pick<Feature, 'properties'>,
+    address: Record<string, unknown>
+): boolean =>
     ADDRESS_KEYS.every((key) => (feature.properties?.[key] ?? null) === (address[key] ?? null));
 
 /**

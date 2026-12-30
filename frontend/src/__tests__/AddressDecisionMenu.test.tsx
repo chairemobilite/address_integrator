@@ -47,7 +47,7 @@ describe('AddressDecisionMenu with other units', () => {
             <AddressDecisionMenu
                 address={rqaAddress('6')}
                 title="Que faire de cette adresse ?"
-                actions={['accept_without_pr', 'postpone']}
+                actions={['accept_without_pr', 'ignore', 'postpone']}
                 otherUnits={[rqaAddress('1'), rqaAddress('2')]}
                 onChange={onChange}
                 onError={vi.fn()}
@@ -74,14 +74,17 @@ describe('AddressDecisionMenu with other units', () => {
         ]);
     });
 
-    test('does not save accept_without_pr on the other units', async () => {
-        fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'accept_without_pr' } });
-        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(request).mock.calls).toEqual([
-            ['addresses.decide', { ...rqaAddress('6'), action: 'accept_without_pr', reason: '' }],
-        ]);
-    });
+    test.each(['accept_without_pr', 'ignore'])(
+        'does not save %s on the other units, which it already covers',
+        async (action) => {
+            fireEvent.click(screen.getByRole('checkbox'));
+            fireEvent.change(screen.getByRole('combobox'), { target: { value: action } });
+            await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+            expect(vi.mocked(request).mock.calls).toEqual([
+                ['addresses.decide', { ...rqaAddress('6'), action, reason: '' }],
+            ]);
+        }
+    );
 });
 
 describe('AddressDecisionMenu with a saved action', () => {

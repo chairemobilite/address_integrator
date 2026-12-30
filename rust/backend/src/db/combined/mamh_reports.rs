@@ -3,10 +3,13 @@
 //! street (see `matched_addresses::sequence`), or address of the RQA which the property registry lacks.
 
 use anyhow::{Context, Result};
+use serde::Deserialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use crate::db::combined::address_decisions::DecidedAddress;
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
+use crate::db::combined::matched_addresses::set_ignored_decisions;
 use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_property_registry_table;
@@ -69,5 +72,13 @@ pub async fn get_mamh_reports_geojson(municipality_code: i32) -> Result<Value> {
     .bind(REPORTS_NAME)
     .fetch_one(&get_shared_pool().await)
     .await?;
-    serde_json::from_str(row.get(0)).context("Invalid MAMH reports GeoJSON")
+    let mut geojson: Value =
+        serde_json::from_str(row.get(0)).context("Invalid MAMH reports GeoJSON")?;
+    if let Some(features) = geojson["features"].as_array_mut() {
+        set_ignored_decisions(municipality_code, features, |report| {
+            DecidedAddress::deserialize(report).ok()
+        })
+        .await?;
+    }
+    Ok(geojson)
 }

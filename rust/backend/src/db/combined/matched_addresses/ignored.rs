@@ -435,6 +435,47 @@ pub(in crate::db::combined) async fn unignore_address(address: &DecidedAddress) 
     Ok(())
 }
 
+/// Give the reports on source addresses ignored by hand their decision (`decision`) and its reason
+/// (`raison_decision`): the decision saved on the source address has no action, an ignored address being saved
+/// apart (see `ignore_address`)
+///
+/// * `code` - Municipality of the reports
+/// * `reports` - GeoJSON features of the reports
+/// * `reported_address` - Source address of a report from its properties, none for a report without decision
+pub(in crate::db) async fn set_ignored_decisions(
+    code: i32,
+    reports: &mut [Value],
+    reported_address: impl Fn(&Value) -> Option<DecidedAddress>,
+) -> Result<()> {
+    let ignored: Vec<(String, i32, Option<String>)> = sqlx::query_as(&format!(
+        "SELECT street_name, civic_number, reason FROM {} WHERE municipality_code = $1",
+        get_full_combined_ignored_addresses_table()
+    ))
+    .bind(code)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    if ignored.is_empty() {
+        return Ok(());
+    }
+    for report in reports {
+        let properties = &mut report["properties"];
+        let Some(address) = reported_address(properties) else {
+            continue;
+        };
+        let Some((_, name, civic)) = ignored_key(&address).await? else {
+            continue;
+        };
+        let found = ignored.iter().find(|(ignored_name, ignored_civic, _)| {
+            *ignored_civic == civic && is_same_ignored_street(&name, ignored_name, code)
+        });
+        if let Some((.., reason)) = found {
+            properties["decision"] = json!(AddressAction::Ignore);
+            properties["raison_decision"] = json!(reason);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

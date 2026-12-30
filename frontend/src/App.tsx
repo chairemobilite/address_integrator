@@ -663,7 +663,12 @@ const App = (): JSX.Element => {
                         sources={matchedAddressSources}
                         onDecision={(decision) => {
                             setError(undefined);
-                            setMatchedAddress((address) => address && { ...address, ...decision });
+                            // Another address may have been opened before the answer
+                            setMatchedAddress((address) =>
+                                address && isSameAddress({ properties: address }, matchedAddress)
+                                    ? { ...address, ...decision }
+                                    : address
+                            );
                             incrementAddressesVersion();
                         }}
                         onError={setError}
