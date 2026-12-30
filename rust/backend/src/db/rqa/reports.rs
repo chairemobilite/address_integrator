@@ -8,7 +8,9 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use sqlx::Row;
 
+use crate::db::combined::address_decisions::DecidedAddress;
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
+use crate::db::combined::matched_addresses::set_ignored_decisions;
 use crate::db::combined::missing_rqa_units::get_missing_units_features;
 use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
@@ -69,6 +71,14 @@ pub async fn get_reports_geojson(municipality_code: i32) -> Result<Value> {
         features.extend(get_missing_units_features(municipality_code).await?);
         features.extend(kept_addresses_features(municipality_code).await?);
         features.extend(reported_addresses_features(municipality_code).await?);
+        set_ignored_decisions(municipality_code, features, |report| {
+            Some(DecidedAddress::Rqa {
+                identifiant_unique_adresse: report["identifiant_unique_adresse"]
+                    .as_str()?
+                    .to_string(),
+            })
+        })
+        .await?;
     }
     Ok(geojson)
 }

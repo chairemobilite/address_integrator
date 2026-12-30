@@ -48,6 +48,7 @@ mod sequence;
 mod to_validate;
 
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
+pub(in crate::db) use ignored::set_ignored_decisions;
 pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
 use ignored::{ignored_addresses, IgnoredAddresses};
 pub(in crate::db) use osm::MAX_OSM_DISTANCE_M;
