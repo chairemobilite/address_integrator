@@ -18,7 +18,7 @@ use backend::db::combined::registry_alignment::points::{
 };
 use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
 use backend::db::combined::registry_alignment::tile::{
-    registry_tile, RegistryUnit, RqaLink, RqaPoint,
+    registry_tile, DestroyedAddress, RegistryUnit, RqaLink, RqaPoint,
 };
 use backend::db::combined::registry_alignment::warnings::{
     check_warning, sector_warnings, Warning, WarningKind, WarningSource,
@@ -644,6 +644,52 @@ async fn test_registry_tile_rqa_points() {
             point(&["suffix"], (2.0, 1.0), Some("12A"), "12A Rue A", &[]),
             point(&["number"], (3.5, 1.0), Some("12 1"), "12 1 Rue A", &[]),
             point(&["no-number"], (4.0, 1.0), None, "Rue A", &[]),
+        ]
+    );
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_destroyed_addresses() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    let destroyed = "etat = 'Détruite', date_fin";
+    for (id, place, changes) in [
+        ("unit-2", (1.0, 1.0), format!("{destroyed} = '2026-02-01', numero_unite = '2'")),
+        ("unit-1", (1.0, 1.0), format!("{destroyed} = '2026-01-01', numero_unite = '1'")),
+        ("suffix", (2.0, 1.0), format!("{destroyed} = '2026-02-01', numero_municipal_suffixe = 'A'")),
+        // The RQA still has this address, at another point
+        ("replaced", (3.0, 1.0), format!("{destroyed} = '2026-02-01', numero_municipal = 14")),
+        ("current", (3.5, 1.0), "numero_municipal = 14".to_string()),
+        // The other street, municipality and suffix of the current addresses are other addresses
+        ("other-street", (4.0, 1.0), format!("{destroyed} = '2026-02-01', numero_municipal = 14, odonyme_recompose_normal = 'Rue B'")),
+        ("other-city", (5.0, 1.0), format!("{destroyed} = '2026-02-01', numero_municipal = 14, municipality_code = {MERGED_CITY}")),
+        ("later", (6.0, 1.0), format!("{destroyed} = now() + interval '1 day', numero_municipal = 16")),
+        ("out", (10.0, 1.0), format!("{destroyed} = '2026-02-01', numero_municipal = 18")),
+    ] {
+        add_rqa_address(&pool, id, place, &changes).await;
+    }
+
+    let mut tile = registry_tile(BOUNDS).await.unwrap();
+    tile.destroyed_addresses
+        .sort_by(|a, b| a.lon.total_cmp(&b.lon));
+    let address = |id: &str, place: Place, text: &str| {
+        let (lon, lat) = lon_lat(place);
+        DestroyedAddress {
+            id: format!("{ID_PREFIX}{id}"),
+            lon,
+            lat,
+            text: text.to_string(),
+            destroyed_on: "2026-02-01".to_string(),
+        }
+    };
+    assert_eq!(
+        tile.destroyed_addresses,
+        [
+            address("unit-1", (1.0, 1.0), "12 Rue A"),
+            address("suffix", (2.0, 1.0), "12A Rue A"),
+            address("other-street", (4.0, 1.0), "14 Rue B"),
+            address("other-city", (5.0, 1.0), "14 Rue A"),
         ]
     );
     delete_units(&pool).await;

@@ -97,6 +97,22 @@ pub struct RqaPoint {
     pub osm_tags: Option<Value>,
 }
 
+/// RQA addresses with the same point, civic number and street name whose building was destroyed. The RQA only has the
+/// ones destroyed in the year before its publication.
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct DestroyedAddress {
+    /// First `identifiant_unique_adresse` of the addresses
+    pub id: String,
+    /// WGS84 degrees
+    pub lon: f64,
+    pub lat: f64,
+    /// Civic number and street name in the RQA
+    pub text: String,
+    /// End date of the last one, ex: `2026-01-31`
+    pub destroyed_on: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryTile {
@@ -107,16 +123,19 @@ pub struct RegistryTile {
     /// By id
     pub units: Vec<RegistryUnit>,
     pub rqa_points: Vec<RqaPoint>,
+    /// Without those whose civic number and street name are still in the RQA
+    pub destroyed_addresses: Vec<DestroyedAddress>,
 }
 
 /// Lots, units and RQA addresses in these bounds. A lot can be larger than the bounds; a unit or an address on the
 /// east or north limit is in the next tile only.
 pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
-    let (lots, mut units, unit_addresses, rqa_rows) = tokio::try_join!(
+    let (lots, mut units, unit_addresses, rqa_rows, destroyed_addresses) = tokio::try_join!(
         lots_in_bounds(bounds),
         units_in_bounds(bounds),
         unit_addresses_in_bounds(bounds),
-        rqa_points_in_bounds(bounds)
+        rqa_points_in_bounds(bounds),
+        destroyed_addresses_in_bounds(bounds)
     )?;
     let rqa_addresses = (rqa_rows.iter())
         .map(SourceAddress::from_row)
@@ -141,6 +160,7 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
         former_year: former_year(),
         units,
         rqa_points,
+        destroyed_addresses,
     })
 }
 
@@ -250,6 +270,35 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
     .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(rows)
+}
+
+async fn destroyed_addresses_in_bounds(
+    [west, south, east, north]: Bounds,
+) -> Result<Vec<DestroyedAddress>> {
+    let (table, civic) = (get_full_rqa_table(), rqa_civic_sql("a"));
+    let addresses = sqlx::query_as(&format!(
+        "SELECT min(a.identifiant_unique_adresse)::text AS id, \
+         ST_X(a.geog::geometry) AS lon, ST_Y(a.geog::geometry) AS lat, \
+         concat_ws(' ', {civic}, a.odonyme_recompose_normal) AS text, \
+         max(a.date_fin)::date::text AS destroyed_on \
+         FROM {table} a WHERE {} AND a.etat = 'Détruite' AND {} \
+         AND NOT EXISTS (SELECT 1 FROM {table} c \
+             WHERE c.odonyme_recompose_normal = a.odonyme_recompose_normal \
+             AND c.municipality_code IS NOT DISTINCT FROM a.municipality_code \
+             AND {} = {civic} AND NOT {}) \
+         GROUP BY lon, lat, text",
+        in_bounds_sql("a.geog"),
+        is_ended_sql("a.date_fin"),
+        rqa_civic_sql("c"),
+        is_ended_sql("c.date_fin")
+    ))
+    .bind(west)
+    .bind(south)
+    .bind(east)
+    .bind(north)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(addresses)
 }
 
 fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
