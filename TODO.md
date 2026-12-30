@@ -2,7 +2,7 @@
 
 ## Imports, tests and street names
 
-- [ ] Add an integration test for `import-quebec-toponyms`, the only import CLI without one (see stat_can_oda integration tests)
+- [x] Add an integration test for `import-quebec-toponyms`, the only import CLI without one (see stat_can_oda integration tests)
 - [ ] fix rust tests to be able to remove --tests -- --test-threads=1 from command line (make them parallelizable)
 - [ ] Convert the geo types to PostGIS with `geo-postgis`, a dependency of the backend not used yet, instead of the WKT written by hand in the OSM imports (`addresses_import.rs`, `streets_import.rs`, `buildings_import.rs`, `places_import.rs`, `municipality_polygon.rs`), or remove the dependency
 - [x] Some street names in property registry has latin accents, others not (latin characters are correctly dealt with already). Street name is usually in uppercase and the generic with numbers can be reversed (Avenue 3e instead or 3e Avenue). We need to be able to deal with these issues
