@@ -225,8 +225,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 4.3 Carte et coquille de l'interface
 
-- La vue de l'URL est perdue au rechargement avec deux municipalités sauvegardées ou plus
-  (`keepUrlView` ne couvre que le premier contour, `MunicipalityMap.tsx`).
 - Le contour d'une municipalité retirée revient quand sa réponse arrive après le retrait (`App.tsx`).
 - Rien n'est réinitialisé au retrait d'une municipalité: rue ou adresse sélectionnée, sections,
   rapport ouvert, date du téléchargement OSM.

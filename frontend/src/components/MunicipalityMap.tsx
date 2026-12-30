@@ -282,13 +282,21 @@ const MunicipalityMap: React.FC<Props> = ({
         [boundaries]
     );
 
-    // The view of the URL is kept when the selected municipalities are loaded at startup
+    // The view of the URL is kept when the selected municipalities are loaded at startup, their outlines arriving
+    // one after the other, until the selection changes
     const keepUrlView = React.useRef(URL_VIEW !== undefined);
+    const codesKey = municipalityCodes.join(',');
+    React.useEffect(
+        () => () => {
+            if (codesKey !== '') {
+                keepUrlView.current = false;
+            }
+        },
+        [codesKey]
+    );
     // No fit while selecting on the map: it would zoom out of the municipalities being clicked
     React.useEffect(() => {
-        if (boundaries.length > 0 && keepUrlView.current) {
-            keepUrlView.current = false;
-        } else if (boundaries.length > 0 && !selectable) {
+        if (boundaries.length > 0 && !keepUrlView.current && !selectable) {
             mapRef.current?.fitBounds(getBounds(boundaries), { padding: 40 });
         }
     }, [boundaries.length]);
