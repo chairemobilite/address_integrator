@@ -339,15 +339,16 @@ async fn test_process_addresses_file_integration() {
     fs::write(temp_file.path(), csv_content).expect("Failed to write test CSV");
 
     // Test CSV file processing
+    let mut transaction = pool.begin().await.unwrap();
     let result = process_addresses_file(
         temp_file.path().to_str().unwrap(),
-        10,    // batch_size
-        false, // dry_run
+        10, // batch_size
         table_name,
         schema,
-        Some(&pool),
+        Some(&mut transaction),
     )
     .await;
+    transaction.commit().await.unwrap();
 
     // Cleanup test data
     cleanup_test_data_range(&pool, base_id, base_id + 999, municipality_id)
@@ -399,15 +400,16 @@ async fn test_address_csv_parsing_with_custom_deserializers() {
     fs::write(temp_file.path(), csv_content).expect("Failed to write test CSV");
 
     // Process the CSV file
+    let mut transaction = pool.begin().await.unwrap();
     let result = process_addresses_file(
         temp_file.path().to_str().unwrap(),
         10,
-        false,
         table_name,
         schema,
-        Some(&pool),
+        Some(&mut transaction),
     )
     .await;
+    transaction.commit().await.unwrap();
 
     // Assertions
     assert!(result.is_ok(), "CSV processing should succeed");
@@ -529,10 +531,9 @@ async fn test_process_addresses_file_dry_run() {
     let result = process_addresses_file(
         temp_file.path().to_str().unwrap(),
         10,
-        true, // dry_run = true
         table_name,
         schema,
-        Some(&pool),
+        None, // dry run
     )
     .await;
 
@@ -647,15 +648,16 @@ async fn test_address_datetime_parsing_fix() {
     fs::write(temp_file.path(), csv_content).expect("Failed to write test CSV");
 
     // Test CSV file processing with datetime formats
+    let mut transaction = pool.begin().await.unwrap();
     let result = process_addresses_file(
         temp_file.path().to_str().unwrap(),
-        10,    // batch_size
-        false, // dry_run
+        10, // batch_size
         table_name,
         schema,
-        Some(&pool),
+        Some(&mut transaction),
     )
     .await;
+    transaction.commit().await.unwrap();
 
     // Assertions
     assert!(
