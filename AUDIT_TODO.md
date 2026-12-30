@@ -78,8 +78,6 @@ distinctes (`quebec_odonyms` et `rqrr`).
       vérifier (deux thèses, trois communications de conférence, un article de l'IJEECS et un
       document de travail de la Banque du Canada); ce qui n'est pas à distribuer va dans
       `references/not_distributed/`, ignoré par git.
-- `.env.example`: `PORT`, `LOCALE` et `DB_COMBINED_TABLE_STREETS_IGNORED`, `_ERRORED` et
-  `_WITH_MISSING_DISCRIMINATOR` ne sont lus nulle part.
 - Variables manquantes: Rust prend une valeur par défaut là où les migrations lèvent une erreur.
 - Postes Canada: un `reqwest::Client` neuf à chaque appel, sans timeout
   (`utils/canada_post/mod.rs`).
@@ -338,7 +336,6 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 - `yarn migrate` ne compile pas: une nouvelle migration `.ts` n'est pas appliquée avant
   `yarn compile`.
 - `backend/package.json`: `build` désigne un `tsconfig.build.json` absent.
-- `PORT` de `.env.example` n'est lu par aucun code.
 
 ### 4.9 Code mort
 
