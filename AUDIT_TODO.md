@@ -210,8 +210,6 @@ Les constats corrigés depuis sont retirés de cette section.
 
 ### 4.2 Validation des adresses (interface)
 
-- `RangeCandidates` annule `keep` avec `undoDecision`, qui supprime toute la décision (signalement au
-  MAMH, point déplacé), alors que le menu n'annule que l'action et son signalement au RQA.
 - « Toutes les unités » avec « ignorer » envoie N `ignore_address` sur la même clé, alors qu'une adresse
   ignorée couvre déjà le numéro civique.
 - « Suivante » rouvre des adresses déjà décidées une fois la liste parcourue, et « Suivante dans la

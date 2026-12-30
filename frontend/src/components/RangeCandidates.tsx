@@ -24,7 +24,8 @@ export const rangeWarningText = (warning: string): string =>
 
 /**
  * Checkboxes of the civic numbers of a property registry range missing in the RQA: a checked one is kept as a
- * combined address and reported to the RQA (`keep` decision)
+ * combined address and reported to the RQA (`keep` decision); once unchecked, its other decisions (e.g. its report
+ * to the MAMH or its moved point) stay
  * @param props.idProvinc Property registry unit of the range
  * @param props.street Property registry street name of the range
  * @param props.candidates Civic numbers to keep
@@ -48,7 +49,7 @@ const RangeCandidates = ({
     const toggle = (numero: number, keep: boolean) => {
         const address = { source: 'pr', id_provinc: idProvinc, numero, odonyme: street };
         request(
-            keep ? 'addresses.decide' : 'addresses.undoDecision',
+            keep ? 'addresses.decide' : 'addresses.undoAction',
             keep ? { ...address, action: 'keep' } : address
         )
             .then(onChange)
