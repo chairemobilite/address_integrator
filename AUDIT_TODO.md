@@ -68,9 +68,7 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 2.2 Hygiène
 
-- Dépendances apparemment inutilisées (par grep, `cargo machete` n'est pas installé): `hex`, `wkb`,
-  `geo-postgis`, `console`, `tower-http`, `testcontainers`, `tokio-test` dans backend, `uuid` dans
-  shared. `tempfile` est déclaré deux fois.
+- Dépendance inutilisée: `geo-postgis` dans backend (à utiliser ou à retirer, voir `TODO.md`).
 - Fichiers suivis par git qui ne devraient pas l'être:
     - `rust/renamed.csv`, contre la règle d'`AGENTS.md`;
     - `rust/backend/tmp/66023_*.csv`;
