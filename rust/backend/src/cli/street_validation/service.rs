@@ -471,10 +471,21 @@ impl ValidationData<'_> {
     }
 
     /// Save a manually corrected name for the street
-    /// Returns the combined street id
+    /// Returns the combined street id, an error when the corrected name is the one of another combined street of
+    /// the municipality, whose source names would be replaced by those of the corrected street (see `link` to
+    /// replace a street by another one). An ignored street of this name is no longer ignored.
     pub async fn edit(&self, normalized: &str, corrected_name: &str) -> Result<i32> {
         let corrected_name = corrected_name.trim();
         let corrected = parse_street(corrected_name, self.municipality_code)?;
+        let is_other_street = corrected.normalized != normalized
+            && self
+                .existing_data
+                .get_combined_street(&corrected.normalized)
+                .is_some_and(|street| !street.is_ignored);
+        ensure!(
+            !is_other_street,
+            "Already a street of the municipality: {corrected_name}"
+        );
         let old_name = &self.parsed_street(normalized)?.original;
 
         let mut tx = get_shared_pool().await.begin().await?;
