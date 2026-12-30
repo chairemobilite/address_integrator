@@ -621,6 +621,7 @@ async fn test_registry_tile_rqa_points() {
             (1.0, 1.0),
             "numero_unite = '3', categorie = 'COMM'",
         ),
+        ("without-unit", (1.0, 1.0), "numero_unite = NULL"),
         ("suffix", (2.0, 1.0), "numero_municipal_suffixe = 'a'"),
         ("number", (3.5, 1.0), "numero_municipal_suffixe = '1'"),
         (
@@ -642,6 +643,7 @@ async fn test_registry_tile_rqa_points() {
             civic: civic.map(str::to_string),
             address: address(text, None, civic.as_slice(), &[]),
             category: Some("RESI".to_string()),
+            unit_count: 0,
             declared_lots: lots.iter().map(|lot| lot.to_string()).collect(),
             link: None,
             osm_tags: None,
@@ -651,13 +653,16 @@ async fn test_registry_tile_rqa_points() {
     assert_eq!(
         rqa_points_from_west().await,
         [
-            point(
-                &["unit-1", "unit-2", "unit-3"],
-                (1.0, 1.0),
-                Some("12"),
-                "12 Rue A",
-                &["1 234 567", "1 234 568", "234 569"]
-            ),
+            RqaPoint {
+                unit_count: 3,
+                ..point(
+                    &["unit-1", "unit-2", "unit-3", "without-unit"],
+                    (1.0, 1.0),
+                    Some("12"),
+                    "12 Rue A",
+                    &["1 234 567", "1 234 568", "234 569"]
+                )
+            },
             point(&["suffix"], (2.0, 1.0), Some("12A"), "12A Rue A", &[]),
             point(&["number"], (3.5, 1.0), Some("12 1"), "12 1 Rue A", &[]),
             point(&["no-number"], (4.0, 1.0), None, "Rue A", &[]),

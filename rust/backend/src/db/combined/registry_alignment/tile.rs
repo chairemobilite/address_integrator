@@ -96,6 +96,8 @@ pub struct RqaPoint {
     pub address: Address,
     /// Most frequent category of the addresses, ex: `RESI`
     pub category: Option<String>,
+    /// Number of distinct unit numbers of the addresses, without the address without unit
+    pub unit_count: i64,
     /// Numbers of the lots the RQA gives to the addresses, sorted: their point can be in another lot
     pub declared_lots: Vec<String>,
     /// For a point placed by hand, None at the point of the RQA
@@ -274,12 +276,12 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
     let rows = sqlx::query(&format!(
         "SELECT min(id) AS id, array_agg(id ORDER BY id) AS ids, lon, lat, civic, municipality_code, street, \
          COALESCE(civic, '') AS number, array_remove(ARRAY[civic], NULL) AS civics, \
-         mode() WITHIN GROUP (ORDER BY categorie) AS category, \
+         mode() WITHIN GROUP (ORDER BY categorie) AS category, count(DISTINCT numero_unite) AS unit_count, \
          array_remove(array_agg(DISTINCT NULLIF(code_postal, '')), NULL) AS postal_codes, \
          COALESCE(string_agg(DISTINCT numero_lot, ','), '') AS lots, unit_id, lot, osm_node_id \
          FROM (SELECT identifiant_unique_adresse::text AS id, municipality_code, \
-                 ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_lot, code_postal, \
-                 {} AS civic, odonyme_recompose_normal::text AS street, \
+                 ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_unite, numero_lot, \
+                 code_postal, {} AS civic, odonyme_recompose_normal::text AS street, \
                  unit_id::text, lot::text, osm_node_id \
              FROM ({}) AS placed) AS current \
          GROUP BY lon, lat, civic, municipality_code, street, unit_id, lot, osm_node_id",
@@ -333,6 +335,7 @@ fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
         civic: row.get("civic"),
         address,
         category: row.get("category"),
+        unit_count: row.get("unit_count"),
         declared_lots: listed_lot_numbers(row.get("lots")),
         link: unit_id.map(|unit_id| RqaLink {
             unit_id,
