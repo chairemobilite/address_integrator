@@ -44,6 +44,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Report of a municipality (counts and lists of its streets and addresses)    | `rust/backend/src/db/combined/municipality_report/`, UI `MunicipalityReport.tsx`, `reportMarkdown.ts`     |
 | Ignored addresses, source fingerprints to validate them again               | `rust/backend/src/db/combined/matched_addresses/ignored.rs`                                               |
 | OSM address interpolation lines (import, state, lines to delete)            | `rust/backend/src/db/openstreetmap/interpolations_import.rs`, `db/combined/interpolation_lines.rs`        |
+| OSM tags of a street and their columns in the streets table                 | `rust/backend/src/db/openstreetmap/streets_import.rs` (`STREET_TAGS`)                                     |
 | OSM edits from the UI (changeset, OAuth, street name fixes)                 | `rust/backend/src/db/openstreetmap/name_fixes.rs`, `osm_changeset.rs`, `osm_authorization.rs`             |
 | Missing postal codes, cities, suburbs, boroughs added to OSM from the UI    | `rust/backend/src/db/openstreetmap/address_tags.rs`, UI `OsmMissingAddressTags.tsx`                       |
 | Missing addresses added to OSM as nodes from the UI                         | `rust/backend/src/db/openstreetmap/address_nodes.rs`, `nodes_on_door.rs`, UI `OsmMissingAddresses.tsx`    |

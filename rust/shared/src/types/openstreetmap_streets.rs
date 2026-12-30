@@ -13,9 +13,7 @@ use sqlx::FromRow;
 use std::collections::HashMap;
 
 /// Database representation of an OpenStreetMap street record
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde_as]
-#[skip_serializing_none]
+#[derive(Debug, Clone)]
 pub struct DbOpenStreetMapStreetRecord {
     pub osm_id: String,
     pub element_type: String,
@@ -24,60 +22,10 @@ pub struct DbOpenStreetMapStreetRecord {
     // Municipality code
     pub municipality_code: Option<i32>,
 
-    // Highway type
-    #[serde(rename = "highway")]
-    pub highway: Option<String>,
-
-    // Standard name
-    #[serde(rename = "name")]
-    pub name: Option<String>,
-
-    // Internationalized names
-    #[serde(rename = "name:left")]
-    pub name_left: Option<String>,
-    #[serde(rename = "name:right")]
-    pub name_right: Option<String>,
-    #[serde(rename = "int_name")]
-    pub int_name: Option<String>,
-    #[serde(rename = "loc_name")]
-    pub loc_name: Option<String>,
-    #[serde(rename = "nat_name")]
-    pub nat_name: Option<String>,
-    #[serde(rename = "official_name")]
-    pub official_name: Option<String>,
-    #[serde(rename = "old_name")]
-    pub old_name: Option<String>,
-    #[serde(rename = "ref_name")]
-    pub ref_name: Option<String>,
-    #[serde(rename = "reg_name")]
-    pub reg_name: Option<String>,
-    #[serde(rename = "short_name")]
-    pub short_name: Option<String>,
-    #[serde(rename = "sorting_name")]
-    pub sorting_name: Option<String>,
-    #[serde(rename = "alt_name")]
-    pub alt_name: Option<String>,
-    #[serde(rename = "nickname")]
-    pub nickname: Option<String>,
-    #[serde(rename = "proposed:name")]
-    pub proposed_name: Option<String>,
-    #[serde(rename = "full_name")]
-    pub full_name: Option<String>,
-    #[serde(rename = "bridge:name")]
-    pub bridge_name: Option<String>,
-    #[serde(rename = "tunnel:name")]
-    pub tunnel_name: Option<String>,
-    /// Route number, e.g. `344` for `Route 344`
-    #[serde(rename = "ref")]
-    pub r#ref: Option<String>,
-    /// `official_name` of each side of the way, when its sides have another discriminator
-    #[serde(rename = "official_name:left")]
-    pub official_name_left: Option<String>,
-    #[serde(rename = "official_name:right")]
-    pub official_name_right: Option<String>,
+    /// Value of each column read from an OSM tag, e.g. `name_left` for `name:left`: none for a tag missing in OSM
+    pub tags: HashMap<&'static str, String>,
     /// Whether the `official_name`, `official_name:left` and `official_name:right` tags were refused because
     /// they do not agree: the street then has no official name
-    #[serde(default)]
     pub official_names_disagree: bool,
 }
 
@@ -122,7 +70,6 @@ pub struct OsmStreetWithIdAndTags {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json;
 
     #[test]
     fn test_db_openstreetmap_street_record() {
@@ -131,28 +78,10 @@ mod tests {
             element_type: "way".to_string(),
             element_id: 12345,
             municipality_code: Some(66023),
-            highway: Some("residential".to_string()),
-            name: Some("Rue Sainte-Catherine".to_string()),
-            name_left: None,
-            name_right: None,
-            int_name: None,
-            loc_name: None,
-            nat_name: None,
-            official_name: None,
-            old_name: None,
-            ref_name: None,
-            reg_name: None,
-            short_name: None,
-            sorting_name: None,
-            alt_name: None,
-            nickname: None,
-            proposed_name: None,
-            full_name: None,
-            bridge_name: None,
-            tunnel_name: None,
-            r#ref: None,
-            official_name_left: None,
-            official_name_right: None,
+            tags: HashMap::from([
+                ("highway", "residential".to_string()),
+                ("name", "Rue Sainte-Catherine".to_string()),
+            ]),
             official_names_disagree: false,
         };
 
@@ -160,25 +89,8 @@ mod tests {
         assert_eq!(db_record.element_type, "way");
         assert_eq!(db_record.element_id, 12345);
         assert_eq!(db_record.municipality_code, Some(66023));
-        assert_eq!(db_record.highway, Some("residential".to_string()));
-        assert_eq!(db_record.name, Some("Rue Sainte-Catherine".to_string()));
-    }
-
-    #[test]
-    fn test_json_deserialization() {
-        // Records coming from the Overpass client no longer carry any geometry field
-        let json = r#"{
-            "osm_id": "way/12345",
-            "element_type": "way",
-            "element_id": 12345,
-            "highway": "residential",
-            "name": "Rue Sainte-Catherine"
-        }"#;
-
-        let record: DbOpenStreetMapStreetRecord = serde_json::from_str(json).unwrap();
-
-        assert_eq!(record.osm_id, "way/12345");
-        assert_eq!(record.name, Some("Rue Sainte-Catherine".to_string()));
+        assert_eq!(db_record.tags["highway"], "residential");
+        assert_eq!(db_record.tags["name"], "Rue Sainte-Catherine");
     }
 
     #[test]

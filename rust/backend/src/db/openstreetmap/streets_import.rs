@@ -397,45 +397,68 @@ enum Change {
 
 use Change::{Distinct, Key, NullAs};
 
-/// Columns of the streets table written by the import, in the order of the values of
+/// Columns of the streets table written by the import and not read from one tag, in the order of the values of
 /// `insert_streets_batch`
 const STREET_COLUMNS: &[(&str, Change)] = &[
     ("osm_id", Key),
     ("element_type", Key),
     ("element_id", Key),
     ("municipality_code", NullAs("0")),
-    ("highway", NullAs("''")),
-    ("name", NullAs("''")),
-    ("name_left", NullAs("''")),
-    ("name_right", NullAs("''")),
-    ("int_name", NullAs("''")),
-    ("loc_name", NullAs("''")),
-    ("nat_name", NullAs("''")),
-    ("official_name", NullAs("''")),
-    ("old_name", NullAs("''")),
-    ("ref_name", NullAs("''")),
-    ("reg_name", NullAs("''")),
-    ("short_name", NullAs("''")),
-    ("sorting_name", NullAs("''")),
-    ("alt_name", NullAs("''")),
-    ("nickname", NullAs("''")),
-    ("proposed_name", NullAs("''")),
-    ("full_name", Distinct),
-    ("bridge_name", Distinct),
-    ("tunnel_name", Distinct),
-    ("ref", Distinct),
-    ("official_name_left", Distinct),
-    ("official_name_right", Distinct),
     ("official_names_disagree", Distinct),
     ("geog", Distinct),
     ("oneway", Distinct),
 ];
 
+/// Tags of a street saved in the streets table: OSM key, column and how its update detects a change
+const STREET_TAGS: &[(&str, &str, Change)] = &[
+    ("highway", "highway", NullAs("''")),
+    ("name", "name", NullAs("''")),
+    ("name:left", "name_left", NullAs("''")),
+    ("name:right", "name_right", NullAs("''")),
+    ("int_name", "int_name", NullAs("''")),
+    ("loc_name", "loc_name", NullAs("''")),
+    ("nat_name", "nat_name", NullAs("''")),
+    ("official_name", "official_name", NullAs("''")),
+    ("old_name", "old_name", NullAs("''")),
+    ("ref_name", "ref_name", NullAs("''")),
+    ("reg_name", "reg_name", NullAs("''")),
+    ("short_name", "short_name", NullAs("''")),
+    ("sorting_name", "sorting_name", NullAs("''")),
+    ("alt_name", "alt_name", NullAs("''")),
+    ("nickname", "nickname", NullAs("''")),
+    ("proposed:name", "proposed_name", NullAs("''")),
+    ("full_name", "full_name", Distinct),
+    ("bridge:name", "bridge_name", Distinct),
+    ("tunnel:name", "tunnel_name", Distinct),
+    // Route number, e.g. `344` for `Route 344`
+    ("ref", "ref", Distinct),
+    // `official_name` of each side of the way, when its sides have another discriminator
+    ("official_name:left", "official_name_left", Distinct),
+    ("official_name:right", "official_name_right", Distinct),
+];
+
+/// Column of the streets table with the value of an OSM tag, `None` for a tag not saved in the table
+///
+/// * `key` - OSM key, e.g. `name:left`
+pub(crate) fn get_street_tag_column(key: &str) -> Option<&'static str> {
+    STREET_TAGS
+        .iter()
+        .find(|(tag, ..)| *tag == key)
+        .map(|&(_, column, _)| column)
+}
+
+/// Columns written by the import, in the order of the values of `insert_streets_batch`: `STREET_COLUMNS`, then
+/// those of `STREET_TAGS`
+fn written_columns() -> impl Iterator<Item = (&'static str, Change)> {
+    let tag_columns = STREET_TAGS
+        .iter()
+        .map(|&(_, column, change)| (column, change));
+    STREET_COLUMNS.iter().copied().chain(tag_columns)
+}
+
 /// `ON CONFLICT` clause updating an existing street of `table_name` only when a column changed
 fn street_upsert_sql(table_name: &str) -> String {
-    let updated: Vec<(&str, Change)> = STREET_COLUMNS
-        .iter()
-        .copied()
+    let updated: Vec<(&str, Change)> = written_columns()
         .filter(|(_, change)| !matches!(change, Key))
         .collect();
     let set: Vec<String> = updated
@@ -467,7 +490,7 @@ async fn insert_streets_batch(
         return Ok(0);
     }
     let table_name = get_streets_table();
-    let columns: Vec<&str> = STREET_COLUMNS.iter().map(|(column, _)| *column).collect();
+    let columns: Vec<&str> = written_columns().map(|(column, _)| column).collect();
     let mut query = QueryBuilder::<Postgres>::new(format!(
         r#"INSERT INTO "{}"."{}" ({}) "#,
         get_schema(),
@@ -480,33 +503,14 @@ async fn insert_streets_batch(
             .push_bind(&record.element_type)
             .push_bind(record.element_id)
             .push_bind(record.municipality_code)
-            .push_bind(&record.highway)
-            .push_bind(&record.name)
-            .push_bind(&record.name_left)
-            .push_bind(&record.name_right)
-            .push_bind(&record.int_name)
-            .push_bind(&record.loc_name)
-            .push_bind(&record.nat_name)
-            .push_bind(&record.official_name)
-            .push_bind(&record.old_name)
-            .push_bind(&record.ref_name)
-            .push_bind(&record.reg_name)
-            .push_bind(&record.short_name)
-            .push_bind(&record.sorting_name)
-            .push_bind(&record.alt_name)
-            .push_bind(&record.nickname)
-            .push_bind(&record.proposed_name)
-            .push_bind(&record.full_name)
-            .push_bind(&record.bridge_name)
-            .push_bind(&record.tunnel_name)
-            .push_bind(&record.r#ref)
-            .push_bind(&record.official_name_left)
-            .push_bind(&record.official_name_right)
             .push_bind(record.official_names_disagree)
             .push("ST_GeomFromText(")
             .push_bind_unseparated(&street.wkt)
             .push_unseparated(", 4326)")
             .push_bind(street.oneway);
+        for (_, column, _) in STREET_TAGS {
+            row.push_bind(record.tags.get(column));
+        }
     });
     query.push(street_upsert_sql(table_name));
     let result = query.build().execute(&mut **transaction).await?;
@@ -556,33 +560,25 @@ fn create_street_record(
     let official_names_disagree =
         official_tags.iter().any(Option::is_some) && official_names.iter().all(Option::is_none);
     let [official_name, official_name_left, official_name_right] = official_names;
+    let saved_tags = STREET_TAGS
+        .iter()
+        .filter_map(|&(key, column, _)| {
+            let value = match key {
+                "official_name" => official_name.clone(),
+                "official_name:left" => official_name_left.clone(),
+                "official_name:right" => official_name_right.clone(),
+                "proposed:name" => tag(key).or_else(|| tag("proposed_name")),
+                _ => tag(key),
+            };
+            Some((column, value?))
+        })
+        .collect();
     DbOpenStreetMapStreetRecord {
         osm_id: osm_id.to_string(),
         element_type: element_type.to_string(),
         element_id,
         municipality_code,
-        highway: tag("highway"),
-        name: tag("name"),
-        name_left: tag("name:left"),
-        name_right: tag("name:right"),
-        int_name: tag("int_name"),
-        loc_name: tag("loc_name"),
-        nat_name: tag("nat_name"),
-        official_name,
-        old_name: tag("old_name"),
-        ref_name: tag("ref_name"),
-        reg_name: tag("reg_name"),
-        short_name: tag("short_name"),
-        sorting_name: tag("sorting_name"),
-        alt_name: tag("alt_name"),
-        nickname: tag("nickname"),
-        proposed_name: tag("proposed:name").or_else(|| tag("proposed_name")),
-        full_name: tag("full_name"),
-        bridge_name: tag("bridge:name"),
-        tunnel_name: tag("tunnel:name"),
-        r#ref: tag("ref"),
-        official_name_left,
-        official_name_right,
+        tags: saved_tags,
         official_names_disagree,
     }
 }
@@ -674,33 +670,28 @@ mod tests {
             "official_name:right": "Boulevard des Laurentides (Vimont)",
         });
         let record = create_street_record("way/1", "way", 1, tags.as_object().unwrap(), None);
-        for (field, actual, expected) in [
-            ("ref", &record.r#ref, Some("344")),
-            (
-                "ref_name",
-                &record.ref_name,
-                Some("Boulevard des Laurentides (Chomedey)"),
-            ),
-            ("proposed_name", &record.proposed_name, Some("Rue B")),
-            ("bridge_name", &record.bridge_name, Some("Pont Pie-IX")),
-            ("tunnel_name", &record.tunnel_name, None),
+        for (column, expected) in [
+            ("ref", Some("344")),
+            ("ref_name", Some("Boulevard des Laurentides (Chomedey)")),
+            ("proposed_name", Some("Rue B")),
+            ("bridge_name", Some("Pont Pie-IX")),
+            ("tunnel_name", None),
             (
                 "official_name_left",
-                &record.official_name_left,
                 Some("Boulevard des Laurentides (Chomedey)"),
             ),
             (
                 "official_name_right",
-                &record.official_name_right,
                 Some("Boulevard des Laurentides (Vimont)"),
             ),
-            ("official_name", &record.official_name, None),
+            ("official_name", None),
         ] {
-            assert_eq!(actual.as_deref(), expected, "{field}");
+            let actual = record.tags.get(column).map(String::as_str);
+            assert_eq!(actual, expected, "{column}");
         }
         let both = json!({"proposed:name": "Rue A", "proposed_name": "Rue B"});
         let record = create_street_record("way/1", "way", 1, both.as_object().unwrap(), None);
-        assert_eq!(record.proposed_name.as_deref(), Some("Rue A"));
+        assert_eq!(record.tags["proposed_name"], "Rue A");
     }
 
     #[test]
@@ -802,8 +793,8 @@ mod tests {
         assert_eq!(record.osm_id, "way/3000000000");
         assert_eq!(record.element_id, 3000000000);
         assert_eq!(record.municipality_code, Some(66023));
-        assert_eq!(record.name.as_deref(), Some("Rue A"));
-        assert_eq!(record.highway.as_deref(), Some("residential"));
+        assert_eq!(record.tags["name"], "Rue A");
+        assert_eq!(record.tags["highway"], "residential");
         assert_eq!(streets[0].localized_tags.len(), 1);
     }
 
