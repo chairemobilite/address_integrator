@@ -32,6 +32,9 @@ use crate::db::rqrr::osm_mismatches::{get_keys_with_near_osm_base, get_osm_misma
 /// Maximum number of potential matches sent for a street
 const MAX_CANDIDATES: usize = 25;
 
+/// Maximum number of streets found by a search. Chosen by us: a longer search term finds the others.
+const MAX_SEARCH_RESULTS: usize = 25;
+
 /// Street of the validation queue or of a search result
 #[derive(Debug, Serialize)]
 pub struct StreetSummary {
@@ -325,12 +328,14 @@ impl ValidationSession {
         Ok(saved)
     }
 
-    /// Streets whose name in any source contains `query`, among the possible match targets
+    /// Streets whose name in any source contains `query`, among the possible match targets, up to
+    /// `MAX_SEARCH_RESULTS`
     pub fn search(&self, query: &str) -> Vec<StreetSummary> {
         search_streets_by_name(
             query,
             &self.all_parsed_streets_by_data_source,
             Some(&self.categories().to_match_with),
+            MAX_SEARCH_RESULTS,
         )
         .iter()
         .map(|result| self.summary_of(&result.normalized))
