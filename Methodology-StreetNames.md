@@ -104,6 +104,7 @@ Users can choose from the following actions when resolving street name discrepan
 - **Add alternate**: Add as an alternate name to an existing street
 - **Correct the name**: Enter by hand the right name, when no other source has it; the street is combined with
   it. The name of another combined street is refused: replace the street by it instead
+- **Mark as errored**: Leave out a street whose name is to correct in its source, with the reason listed with it
 - **Ignore**: Ignore the street name in this municipality only
 - **Split**: Give a discriminator to each part of a street in several parts of the municipality (see
   Segments and sections)
@@ -113,8 +114,8 @@ Users can choose from the following actions when resolving street name discrepan
   left without segment is deleted
 - **Postpone**: Leave a street in several parts to check later
 
-A confirmation, a replacement, an alternate name, a correction, a split and an attachment can be undone: the
-street is then to check again. Undoing a confirmation deletes the combined street, with its combined
+A confirmation, a replacement, an alternate name, a correction, an error, a split and an attachment can be
+undone: the street is then to check again. Undoing a confirmation deletes the combined street, with its combined
 addresses, unless another street is replaced by it.
 
 ### Combined Street Records
