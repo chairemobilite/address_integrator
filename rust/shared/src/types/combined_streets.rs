@@ -190,10 +190,4 @@ impl CombinedStreet {
         self.error_reason = reason.map(|s| s.to_string());
         self
     }
-
-    /// Set status flag for missing discriminator
-    pub fn with_missing_discriminator(mut self, is_missing: bool) -> Self {
-        self.is_missing_discriminator = is_missing;
-        self
-    }
 }

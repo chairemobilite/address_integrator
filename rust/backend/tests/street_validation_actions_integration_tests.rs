@@ -10,7 +10,7 @@ mod common;
 // - test_ignore_actions: 98716, and a global ignore of a street name only used by this test
 // - test_perfect_match: 98717
 // - test_split_in_sections: 98718
-// - test_errored_and_missing_discriminator_statuses: 98719 (errored), 98720 (missing discriminator)
+// - test_errored_status: 98719
 // - test_attach_to_osm_street: 98721
 // - test_attach_from_a_section: 98722
 // - test_edit_to_the_name_of_a_street: 98728, and 98729 (other municipality)
@@ -23,7 +23,7 @@ use std::collections::HashMap;
 
 use backend::cli::street_validation::combine_data_manager::{
     get_combined_group_for_municipality, save_errored_street, save_ignored_street,
-    save_missing_discriminator_street, CombinedStreetGroup,
+    CombinedStreetGroup,
 };
 use backend::cli::street_validation::models::{
     AllParsedStreetsByDataSource, AllStreetsByDataSource,
@@ -1175,37 +1175,26 @@ async fn test_attach_from_a_section() {
 }
 
 #[tokio::test]
-async fn test_errored_and_missing_discriminator_statuses() {
+async fn test_errored_status() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
+    let code = 98719;
+    reset_municipality(&pool, code).await;
+    let name = "Rue du Moulin";
+    let moulin = normalized(name, code);
 
-    // (municipality code, status saved)
-    let cases = [(98719, "errored"), (98720, "missing discriminator")];
-    for (code, status) in cases {
-        reset_municipality(&pool, code).await;
-        let name = "Rue du Moulin";
-        let moulin = normalized(name, code);
-        match status {
-            "errored" => save_errored_street(name, &moulin, code, Some("Wrong name in the RQA"))
-                .await
-                .unwrap(),
-            _ => save_missing_discriminator_street(name, &moulin, code)
-                .await
-                .unwrap(),
-        }
-        let street = combined_streets(code).await.remove(&moulin).unwrap();
-        delete_municipality(&pool, code).await;
+    save_errored_street(name, &moulin, code, Some("Wrong name in the RQA"))
+        .await
+        .unwrap();
 
-        let errored = status == "errored";
-        assert_eq!(street.is_errored, errored, "{status}");
-        assert_eq!(
-            street.error_reason.as_deref(),
-            errored.then_some("Wrong name in the RQA"),
-            "{status}"
-        );
-        assert_eq!(street.is_missing_discriminator, !errored, "{status}");
-        assert!(!street.is_ignored, "{status}");
-    }
+    let street = combined_streets(code).await.remove(&moulin).unwrap();
+    delete_municipality(&pool, code).await;
+    assert!(street.is_errored);
+    assert_eq!(
+        street.error_reason.as_deref(),
+        Some("Wrong name in the RQA")
+    );
+    assert!(!street.is_ignored);
     pool.close().await;
 }
 

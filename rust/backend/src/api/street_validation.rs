@@ -9,8 +9,7 @@ use tokio::task::AbortHandle;
 
 use super::{Payload, SelectedStreet, Status};
 use crate::cli::street_validation::combine_data_manager::{
-    save_errored_street, save_ignored_street, save_missing_discriminator_street,
-    BOUNDARY_IGNORE_REASON, DEFAULT_IGNORE_REASON,
+    save_errored_street, save_ignored_street, DEFAULT_IGNORE_REASON,
 };
 use crate::cli::street_validation::service::LinkKind;
 use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
@@ -113,11 +112,9 @@ pub enum StreetAction {
     },
     IgnoreAll,
     IgnoreMunicipality,
-    IgnoreBoundary,
     Error {
         reason: Option<String>,
     },
-    MissingDiscriminator,
     /// One combined street per section of a street in several parts, with a discriminator entered by hand
     Split {
         sections: Vec<SplitSection>,
@@ -665,15 +662,9 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         StreetAction::IgnoreMunicipality => {
             save_ignored_street(&name, normalized, Some(code), Some(DEFAULT_IGNORE_REASON)).await?
         }
-        StreetAction::IgnoreBoundary => {
-            save_ignored_street(&name, normalized, Some(code), Some(BOUNDARY_IGNORE_REASON)).await?
-        }
         StreetAction::Error { reason } => {
             let reason = reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
             save_errored_street(&name, normalized, code, reason).await?
-        }
-        StreetAction::MissingDiscriminator => {
-            save_missing_discriminator_street(&name, normalized, code).await?
         }
         StreetAction::Split { sections } => {
             let sections: Vec<(String, Vec<String>, Option<String>)> = sections
