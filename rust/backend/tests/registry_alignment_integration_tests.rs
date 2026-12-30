@@ -2015,6 +2015,113 @@ async fn test_sector_warnings() {
 }
 
 #[tokio::test]
+async fn test_sector_warnings_of_same_owners() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    let first = ("first", (1.2, 1.2), "12, NULL, NULL");
+    let neighbour = ("neighbour", (1.6, 1.2), "14, NULL, NULL");
+    let without_number = ("no-number", (1.2, 1.2), "NULL, NULL, NULL");
+    let [first_lot, neighbour_lot] = [WARNING_LOTS[0].1, WARNING_LOTS[1].1];
+    // Same lots, with a street of about 8 m between them
+    let across_street = [
+        (WARNING_LOTS[0].0, (1.0, 1.0, 0.3, 0.4)),
+        (WARNING_LOTS[1].0, neighbour_lot),
+    ];
+    let same_numbers = |owners: &'static str, neighbour_owners: &'static str| {
+        vec![
+            (WARNING_LOTS[0].0, Some(first_lot), owners),
+            (WARNING_LOTS[1].0, Some(neighbour_lot), neighbour_owners),
+        ]
+    };
+    type FormerLots = Vec<(&'static str, Option<Rectangle>, &'static str)>;
+    struct Case {
+        description: &'static str,
+        /// Lot of the address, then the one of the 14, Rue A
+        lots: Vec<(&'static str, Rectangle)>,
+        former_lots: FormerLots,
+        /// Id, place and civic numbers of the houses
+        houses: Vec<(&'static str, Place, &'static str)>,
+        has_warning: bool,
+    }
+    let lots = WARNING_LOTS[..2].to_vec();
+    let cases = [
+        Case {
+            description: "same owner",
+            lots: lots.clone(),
+            former_lots: same_numbers("Proprio A", "Proprio A"),
+            houses: vec![neighbour],
+            has_warning: false,
+        },
+        Case {
+            description: "same owners in another order",
+            lots: lots.clone(),
+            former_lots: same_numbers("Proprio A|Proprio B", "Proprio B | Proprio A"),
+            houses: vec![neighbour],
+            has_warning: false,
+        },
+        Case {
+            description: "divided lot",
+            lots: lots.clone(),
+            former_lots: vec![("1 000 009", Some((1.0, 1.0, 0.8, 0.4)), "Proprio A")],
+            houses: vec![neighbour],
+            has_warning: false,
+        },
+        Case {
+            description: "unit without civic number in the lot of the address",
+            lots: lots.clone(),
+            former_lots: same_numbers("Proprio A", "Proprio A"),
+            houses: vec![without_number, neighbour],
+            has_warning: false,
+        },
+        Case {
+            description: "house with another number in the lot of the address",
+            lots: lots.clone(),
+            former_lots: same_numbers("Proprio A", "Proprio A"),
+            houses: vec![first, neighbour],
+            has_warning: true,
+        },
+        Case {
+            description: "one of the owners only",
+            lots: lots.clone(),
+            former_lots: same_numbers("Proprio A|Proprio B", "Proprio A"),
+            houses: vec![neighbour],
+            has_warning: true,
+        },
+        Case {
+            description: "no known owner",
+            lots: lots.clone(),
+            former_lots: same_numbers("", " | "),
+            houses: vec![neighbour],
+            has_warning: true,
+        },
+        Case {
+            description: "same owner across a street",
+            lots: across_street.to_vec(),
+            former_lots: same_numbers("Proprio A", "Proprio A"),
+            houses: vec![neighbour],
+            has_warning: true,
+        },
+    ];
+    for case in cases {
+        create_cadastre(&pool, &case.lots, Some(&case.former_lots)).await;
+        for (id, place, number) in case.houses {
+            add_house(&pool, id, place, number).await;
+        }
+        add_rqa_address(&pool, "point", FIRST_LOT, "numero_municipal = 14").await;
+        assert_eq!(
+            west_town_warnings().await.len(),
+            usize::from(case.has_warning),
+            "{}",
+            case.description
+        );
+        delete_units(&pool).await;
+    }
+    delete_cadastre(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
 async fn test_sector_warnings_of_limit() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;

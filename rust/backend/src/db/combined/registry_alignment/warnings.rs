@@ -12,6 +12,7 @@ use super::points::ensure_reference;
 use super::sector::{in_part_sql, parts_sql, sector_key, SectorKey};
 use super::tile::{alignable_units_sql, placed_rqa_sql};
 use crate::db::cadastre::connection::get_full_lots_table;
+use crate::db::cadastre::lots::same_owner_neighbours;
 use crate::db::combined::connection::get_full_combined_checked_warnings_table;
 use crate::db::combined::decision_versions::{osm_version_sql, source_version_sql};
 use crate::db::get_shared_pool;
@@ -31,7 +32,9 @@ const MARGIN_DEGREES: f64 = 0.003;
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum WarningKind {
-    /// The lot of the address has no unit with its number, and another lot near it has one, on the same street
+    /// The lot of the address has no unit with its number, and another lot near it has one, on the same street. Not when
+    /// both lots touch and have the same owners, the one of the address having no civic number: they are the property
+    /// of a single house.
     OtherLot,
 }
 
@@ -103,17 +106,25 @@ pub async fn sector_warnings(municipality_code: i32, name: &str) -> Result<Optio
         return Ok(Some(vec![]));
     }
     let (points, units) = tokio::try_join!(address_points(&key), unit_addresses(&key))?;
-    without_checked(misplaced_addresses(points, &units, municipality_code))
+    let misplaced = misplaced_addresses(points, &units, municipality_code);
+    without_checked(without_same_owners(misplaced).await?)
         .await
         .map(Some)
 }
 
-/// Warnings of the addresses in the lot of another number
+/// Address which is not in the lot of its number
+struct MisplacedAddress {
+    warning: Warning,
+    /// Each lot of the address without any civic number, with each lot of its unit
+    lot_pairs: Vec<(String, String)>,
+}
+
+/// Addresses without a unit with their number in their lot, with the nearest one elsewhere
 fn misplaced_addresses(
     points: Vec<AddressPoint>,
     units: &[UnitAddress],
     municipality_code: i32,
-) -> Vec<Warning> {
+) -> Vec<MisplacedAddress> {
     let mut by_lot: HashMap<&str, Vec<&UnitAddress>> = HashMap::new();
     let mut by_civic: HashMap<&str, Vec<&UnitAddress>> = HashMap::new();
     for unit in units {
@@ -130,7 +141,7 @@ fn misplaced_addresses(
             .or_insert_with_key(|street| street_key(street, municipality_code))
             .clone()
     };
-    let mut warnings = Vec::new();
+    let mut misplaced = Vec::new();
     for point in points {
         let is_in_its_lot = (point.lots.iter())
             .filter_map(|lot| by_lot.get(lot.as_str()))
@@ -153,7 +164,11 @@ fn misplaced_addresses(
                 a.total_cmp(b).then_with(|| unit_a.id.cmp(&unit_b.id))
             });
         if let Some((_, unit)) = nearest {
-            warnings.push(Warning {
+            let lot_pairs = (point.lots.iter())
+                .filter(|lot| !by_lot.contains_key(lot.as_str()))
+                .flat_map(|lot| (unit.lots.iter()).map(|unit_lot| (lot.clone(), unit_lot.clone())))
+                .collect();
+            let warning = Warning {
                 kind: WarningKind::OtherLot,
                 source: point.source,
                 ids: point.ids,
@@ -161,10 +176,24 @@ fn misplaced_addresses(
                 lat: point.lat,
                 text: point.text,
                 unit_id: unit.id.clone(),
-            });
+            };
+            misplaced.push(MisplacedAddress { warning, lot_pairs });
         }
     }
-    warnings
+    misplaced
+}
+
+/// Leave out the addresses in a lot without any civic number, touching the one of their unit and with the same owners
+async fn without_same_owners(misplaced: Vec<MisplacedAddress>) -> Result<Vec<Warning>> {
+    let pairs = (misplaced.iter())
+        .flat_map(|address| address.lot_pairs.iter().cloned())
+        .collect();
+    let same_owners = same_owner_neighbours(&pairs).await?;
+    Ok(misplaced
+        .into_iter()
+        .filter(|address| !(address.lot_pairs.iter()).any(|pair| same_owners.contains(pair)))
+        .map(|address| address.warning)
+        .collect())
 }
 
 /// SQL of the numbers of the lots where `geog` is, as an array, empty outside any lot
