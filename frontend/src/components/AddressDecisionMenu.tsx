@@ -256,8 +256,9 @@ const AddressDecisionMenu = ({
         // The reason of the previous action is not the one of this action
         const reason = '';
         // A RQA address accepted without property registry address is combined with all the units of its civic
-        // number: the decision is not saved on them
-        const units = allUnits && action !== 'accept_without_pr' ? otherUnits : [];
+        // number, and an ignored address is ignored with them: the decision is not saved on them
+        const coversUnits = action === 'accept_without_pr' || action === 'ignore';
+        const units = allUnits && !coversUnits ? otherUnits : [];
         return change(
             'addresses.decide',
             { ...address, ...acceptedId(action), action, reason },
