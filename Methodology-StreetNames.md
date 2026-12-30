@@ -101,7 +101,9 @@ Users can choose from the following actions when resolving street name discrepan
 - **Confirm**: Keep the street name as is as a separate entry
 - **Replace**: Replace with a similar name found in other sources; the combined street of that name is then
   also in the sources of the replaced name (e.g. in the RQRR when only the replaced name is in the RQRR)
-- **Add alternate**: Add as an alternate name to an existing street
+- **Add alternate**: Add as an alternate name to an existing street. As for a replacement, the street is one
+  of the proposed similar names, or any other street of the municipality that is not ignored, searched by its
+  name
 - **Correct the name**: Enter by hand the right name, when no other source has it; the street is combined with
   it. The name of another combined street is refused: replace the street by it instead
 - **Mark as errored**: Leave out a street whose name is to correct in its source, with the reason listed with it

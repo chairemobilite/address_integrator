@@ -746,6 +746,23 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn test_action_request_deserialization_of_searched_street() {
+        let request: ActionRequest = serde_json::from_value(serde_json::json!({
+            "municipalityCode": 1023,
+            "normalized": "chemin des caps",
+            "action": "addAlternate",
+            "target": "chemin du cap",
+            "viaSearch": true,
+        }))
+        .unwrap();
+        assert!(matches!(
+            request.action,
+            StreetAction::AddAlternate { target, similarity: None, via_search: true }
+                if target == "chemin du cap"
+        ));
+    }
+
     #[tokio::test]
     async fn test_lock_municipality() {
         // Codes of no municipality, not to wait for another test

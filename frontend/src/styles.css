@@ -413,6 +413,11 @@ body,
     flex: 1;
 }
 
+/* Street found by its name: its name on its own line, above its buttons */
+.street-candidates .search-results li > span {
+    flex-basis: 100%;
+}
+
 .street-candidates small {
     color: var(--wa-color-text-quiet);
 }

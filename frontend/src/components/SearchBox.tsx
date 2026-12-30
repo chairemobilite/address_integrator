@@ -10,11 +10,14 @@ type Props<T> = {
     search: (query: string) => Promise<T[]>;
     resultKey: (result: T) => React.Key;
     renderResult: (result: T) => React.ReactNode;
-    /** Called with the clicked result, the query is then cleared */
-    onSelect: (result: T) => void;
+    /** Called with the clicked result, the query is then cleared. Without it, the results are not clickable
+     * themselves: `renderResult` has their buttons */
+    onSelect?: (result: T) => void;
+    /** Text shown when nothing is found */
+    noResult?: string;
 };
 
-/** Debounced search box with a list of clickable results */
+/** Debounced search box with a list of results, clickable with `onSelect` */
 const SearchBox = <T,>({
     label,
     placeholder,
@@ -22,14 +25,16 @@ const SearchBox = <T,>({
     resultKey,
     renderResult,
     onSelect,
+    noResult,
 }: Props<T>): React.JSX.Element => {
     const [query, setQuery] = React.useState('');
-    const [results, setResults] = React.useState<T[]>([]);
+    // Undefined without a query or before the first answer
+    const [results, setResults] = React.useState<T[]>();
     const [error, setError] = React.useState<string>();
 
     React.useEffect(() => {
         if (query.trim() === '') {
-            setResults([]);
+            setResults(undefined);
             return;
         }
         // Ignore responses of queries replaced by a newer one
@@ -46,7 +51,7 @@ const SearchBox = <T,>({
     }, [query, search]);
 
     const select = (result: T) => {
-        onSelect(result);
+        onSelect?.(result);
         setQuery('');
     };
 
@@ -61,12 +66,17 @@ const SearchBox = <T,>({
                 onWaClear={() => setQuery('')}
             />
             {error && <p className="error">{error}</p>}
+            {noResult && !error && results?.length === 0 && <p>{noResult}</p>}
             <ul className="search-results">
-                {results.map((result) => (
+                {results?.map((result) => (
                     <li key={resultKey(result)}>
-                        <button type="button" onClick={() => select(result)}>
-                            {renderResult(result)}
-                        </button>
+                        {onSelect ? (
+                            <button type="button" onClick={() => select(result)}>
+                                {renderResult(result)}
+                            </button>
+                        ) : (
+                            renderResult(result)
+                        )}
                     </li>
                 ))}
             </ul>
