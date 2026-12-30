@@ -307,8 +307,13 @@ const SplitStreet = ({
     const qoChoice = (index: number) => matchingQoName(qoNames, discriminators[index]);
 
     React.useEffect(() => {
+        // Ignore the sections of a street replaced by another one, or received after the form closed
+        let current = true;
         request<StreetSection[]>('rqrr.streetSections', { municipalityCode, name: rqrrName })
             .then((found) => {
+                if (!current) {
+                    return;
+                }
                 const proposed = proposedDiscriminators(found);
                 setSections(found);
                 setDiscriminators(proposed);
@@ -323,7 +328,10 @@ const SplitStreet = ({
                 onSectionsChange(sectionsCollection(found));
             })
             .catch((e: Error) => onError(e.message));
-        return () => onSectionsChange(undefined);
+        return () => {
+            current = false;
+            onSectionsChange(undefined);
+        };
     }, [municipalityCode, rqrrName]);
 
     const split = () => {
