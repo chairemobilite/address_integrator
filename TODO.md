@@ -39,7 +39,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 ## Street validation UI
 
 - [ ] To decide: add a button for the `ignoreAll` action, accepted by `streetValidation.action`, or remove it from the API: it ignores the name in the whole province, including the municipalities already validated (see `AUDIT_TODO.md`, section 4.6)
-- [ ] To decide: free search of the street to replace with or to add an alternate name to, the UI only proposing the computed candidates (`streetValidation.search` has no caller in the UI, `viaSearch` is always false)
 - [ ] To decide: save "validate later" in the database (the terminal validator did; skipping a street in the UI is not saved)
 - [ ] To decide: CSV export of the streets of each source (removed with the terminal validator)
 - [ ] After an OSM download, the UI only runs `refresh_completeness`; the terminal validator ran `update_osm_names_in_combined_streets` and `cleanup_obsolete_osm_validations` (`db/combined/osm_sync_queries.rs`, kept without caller). Verified on 2026-12-08 in 1023, 1042 and 98020: no effect on the results, the differences between the RQRR and OSM being computed from the OSM streets themselves. `osm_name` keeps the spelling of the validation for 8 streets of 1023 corrected in OSM since (`Chemin Noel` for `Chemin Noël`), and `is_in_osm` is false for 11 ignored streets now in OSM. Call the first query after a download or remove both (the cleanup deletes streets still in the RQRR: it does not read `is_in_rqrr`)

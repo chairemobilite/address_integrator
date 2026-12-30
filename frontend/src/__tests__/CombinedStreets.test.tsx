@@ -22,12 +22,13 @@ vi.mock('@awesome.me/webawesome/dist/react/dialog/index.js', async () => {
             open && createElement('div', { role: 'dialog', 'aria-label': label }, children),
     };
 });
+// jsdom does not provide ElementInternals (Web Awesome form controls): a plain element instead
 vi.mock('@awesome.me/webawesome/dist/react/input/index.js', async () => {
     const { createElement } = await import('react');
     type Props = Pick<React.ComponentProps<'input'>, 'value' | 'onInput'> & { label: string };
     return {
         default: ({ label, value, onInput }: Props) =>
-            createElement('input', { 'aria-label': label, value, onInput, readOnly: true }),
+            createElement('input', { 'aria-label': label, value, onChange: onInput }),
     };
 });
 vi.mock('../components/QoReportDialog.js', () => ({ default: () => null }));
@@ -396,6 +397,42 @@ describe('CombinedStreets after an OSM download', () => {
                 viaSearch: false,
             })
         );
+    });
+
+    test('replaces the name of a street by a street found by its name', async () => {
+        const found = { name: 'Rue des Pins', normalized: 'rue des pins', sources: ['PR'] };
+        vi.mocked(request).mockImplementation(async (event: string) => {
+            switch (event) {
+                case 'streetValidation.summary':
+                    return { ...SUMMARY, queue: [TO_CONFIRM], saved_perfect_matches: 0 };
+                case 'streetValidation.street':
+                    return { candidates: [] };
+                case 'streetValidation.search':
+                    return [found];
+                default:
+                    return event === 'streetValidation.action' ? SUMMARY : [];
+            }
+        });
+        const detailsElement = document.body.appendChild(document.createElement('div'));
+        const selected = { key: TO_CONFIRM.normalized, detailsElement };
+        render(renderPanel(undefined, vi.fn(), TWO_DIFFERING, selected));
+
+        const details = within(detailsElement);
+        fireEvent.change(await details.findByLabelText('Chercher une autre rue'), {
+            target: { value: 'pins' },
+        });
+        fireEvent.click(await details.findByRole('button', { name: 'Remplacer par' }));
+
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledWith('streetValidation.action', {
+                municipalityCode: MUNICIPALITY_CODE,
+                normalized: TO_CONFIRM.normalized,
+                action: 'replace',
+                target: found.normalized,
+                viaSearch: true,
+            })
+        );
+        detailsElement.remove();
     });
 
     test.each([

@@ -105,7 +105,9 @@ L'utilisateur peut choisir parmi les actions suivantes pour résoudre les diverg
 - **Confirmer**: conserver le nom tel quel, comme entrée distincte
 - **Remplacer**: remplacer par un nom semblable trouvé dans d'autres sources; la rue combinée de ce nom est
   alors aussi dans les sources du nom remplacé (p. ex. dans le RQRR quand seul le nom remplacé y est)
-- **Ajouter un alternatif**: ajouter comme nom alternatif d'une rue existante
+- **Ajouter un alternatif**: ajouter comme nom alternatif d'une rue existante. Comme pour un remplacement,
+  la rue est l'un des noms semblables proposés, ou toute autre rue non ignorée de la municipalité, cherchée
+  par son nom
 - **Corriger le nom**: saisir le bon nom, quand aucune autre source ne l'a; la rue est combinée avec ce nom. Le
   nom d'une autre rue combinée est refusé: remplacer plutôt la rue par elle
 - **Mettre en erreur**: écarter une rue dont le nom est à corriger dans sa source, avec la raison, listée avec elle

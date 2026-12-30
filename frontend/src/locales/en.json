@@ -200,7 +200,9 @@
         "title": "Proposed streets",
         "similarity": "Similarity of the specific / of the full name",
         "replace": "Replace with",
-        "addAlternate": "Alternate name"
+        "addAlternate": "Alternate name",
+        "search": "Search another street",
+        "noResult": "No other street found"
     },
     "combinedStreets": {
         "linkLabels": {
@@ -264,7 +266,7 @@
             "reason": "Reason"
         },
         "browseSeveralParts": "Browse the streets in several parts ({{count}})",
-        "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do, besides replacing the name by the one of a proposed street",
+        "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do, besides replacing the name by the one of another street",
         "postponedNothingElse": "Postponed road segments: street to check again later, without combining it",
         "qoOnly": "Only in OQ: ignored automatically, without being saved",
         "rqrrNotFound": "RQRR street not found: {{name}}"

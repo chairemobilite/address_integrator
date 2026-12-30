@@ -7,7 +7,7 @@ import { request, socket } from '../socket.js';
 import type { FeatureCollection } from 'geojson';
 
 import SplitStreet from './SplitStreet.js';
-import StreetCandidates, { type CandidateLink, type StreetCandidate } from './StreetCandidates.js';
+import StreetCandidates, { type CandidateLink } from './StreetCandidates.js';
 import StreetLanguageSelect from './StreetLanguageSelect.js';
 import StreetTextDialog from './StreetTextDialog.js';
 import StreetList, {
@@ -489,15 +489,17 @@ const CombinedStreets = ({
     const linkToCandidate = (
         street: StreetSummary,
         kind: CandidateLink,
-        candidate: StreetCandidate
+        target: string,
+        similarity?: [number, number]
     ) =>
         request<Omit<StartSummary, 'saved_perfect_matches'>>('streetValidation.action', {
             municipalityCode,
             normalized: street.normalized,
             action: kind,
-            target: candidate.normalized,
-            similarity: [candidate.core_similarity, candidate.global_similarity],
-            viaSearch: false,
+            target,
+            similarity,
+            // A street found by its name has no similarity
+            viaSearch: !similarity,
         })
             .then(updateSummary)
             .catch((e: Error) => onError(e.message));
@@ -943,7 +945,7 @@ const CombinedStreets = ({
                         <StreetCandidates
                             municipalityCode={municipalityCode}
                             normalized={queued.normalized}
-                            onLink={(kind, candidate) => linkToCandidate(queued, kind, candidate)}
+                            onLink={(...link) => linkToCandidate(queued, ...link)}
                             onError={onError}
                         />
                     </>,

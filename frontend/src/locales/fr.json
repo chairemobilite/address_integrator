@@ -200,7 +200,9 @@
         "title": "Rues proposées",
         "similarity": "Similarité du spécifique / du nom complet",
         "replace": "Remplacer par",
-        "addAlternate": "Nom alternatif"
+        "addAlternate": "Nom alternatif",
+        "search": "Chercher une autre rue",
+        "noResult": "Aucune autre rue trouvée"
     },
     "combinedStreets": {
         "linkLabels": {
@@ -264,7 +266,7 @@
             "reason": "Raison"
         },
         "browseSeveralParts": "Parcourir les rues en plusieurs parties ({{count}})",
-        "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire, sauf remplacer le nom par celui d’une rue proposée",
+        "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire, sauf remplacer le nom par celui d’une autre rue",
         "postponedNothingElse": "Tronçons reportés: rue à revérifier plus tard, sans la combiner",
         "qoOnly": "Seulement dans OQ: ignorée automatiquement, sans être enregistrée",
         "rqrrNotFound": "Rue RQRR introuvable: {{name}}"
