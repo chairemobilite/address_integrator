@@ -39,7 +39,7 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 ## Street validation UI
 
-- [ ] Add the validation actions still missing in the UI, already accepted by `streetValidation.action`: `edit` (field for the corrected name), `future`, `error` (with its reason) and `ignoreAll`
+- [ ] To decide: add a button for the `ignoreAll` action, accepted by `streetValidation.action`, or remove it from the API: it ignores the name in the whole province, including the municipalities already validated (see `AUDIT_TODO.md`, section 4.6)
 - [ ] To decide: add a button for the `ignoreBoundary` (street touching the boundary without being in the municipality) and `missingDiscriminator` actions, accepted by `streetValidation.action` too, or remove them from the API
 - [ ] To decide: free search of the street to replace with or to add an alternate name to, the UI only proposing the computed candidates (`streetValidation.search` has no caller in the UI, `viaSearch` is always false)
 - [ ] To decide: save "validate later" in the database (the terminal validator did; skipping a street in the UI is not saved)

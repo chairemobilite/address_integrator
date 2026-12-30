@@ -241,6 +241,7 @@
             "reported": "Signalées au MTMD",
             "postponed": "Reportées",
             "ignored": "Rues ignorées",
+            "errored": "Rues en erreur",
             "linked": "Rues remplacées ou corrigées"
         },
         "actions": {
@@ -248,7 +249,19 @@
             "unconfirm": "Annuler la confirmation",
             "undo": "Défaire",
             "ignore": "Ignorer",
-            "postpone": "Reporter"
+            "postpone": "Reporter",
+            "edit": "Corriger le nom…",
+            "error": "Mettre en erreur…"
+        },
+        "edit": {
+            "title": "Corriger le nom de la rue",
+            "description": "La rue est combinée avec le nom corrigé. Pour le nom d’une rue déjà combinée, choisir « Remplacer par » dans les rues proposées.",
+            "name": "Nom corrigé"
+        },
+        "error": {
+            "title": "Mettre la rue en erreur",
+            "description": "Pour un nom à corriger dans sa source. La rue passe dans la liste « Rues en erreur », où l’erreur peut être annulée.",
+            "reason": "Raison"
         },
         "browseSeveralParts": "Parcourir les rues en plusieurs parties ({{count}})",
         "reportedNothingElse": "Tronçons signalés au MTMD: rien d’autre à faire, sauf remplacer le nom par celui d’une rue proposée",

@@ -146,3 +146,10 @@ export type LinkedStreet = {
     /** Combined street of the target (or of the correction) */
     combined_street_id: number | null;
 };
+
+/** Street marked as errored by the user (`combinedStreets.errored`) */
+export type ErroredStreet = {
+    normalized: string;
+    name: string;
+    reason: string | null;
+};

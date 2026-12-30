@@ -241,6 +241,7 @@
             "reported": "Reported to the MTMD",
             "postponed": "Postponed",
             "ignored": "Ignored streets",
+            "errored": "Errored streets",
             "linked": "Replaced or corrected streets"
         },
         "actions": {
@@ -248,7 +249,19 @@
             "unconfirm": "Undo the confirmation",
             "undo": "Undo",
             "ignore": "Ignore",
-            "postpone": "Postpone"
+            "postpone": "Postpone",
+            "edit": "Correct the name…",
+            "error": "Mark as errored…"
+        },
+        "edit": {
+            "title": "Correct the street name",
+            "description": "The street is combined with the corrected name. For the name of a street already combined, choose “Replace with” in the proposed streets.",
+            "name": "Corrected name"
+        },
+        "error": {
+            "title": "Mark the street as errored",
+            "description": "For a name to correct in its source. The street moves to the list “Errored streets”, where the error can be undone.",
+            "reason": "Reason"
         },
         "browseSeveralParts": "Browse the streets in several parts ({{count}})",
         "reportedNothingElse": "Road segments reported to the MTMD: nothing else to do, besides replacing the name by the one of a proposed street",
