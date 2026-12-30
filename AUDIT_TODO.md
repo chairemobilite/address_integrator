@@ -216,8 +216,6 @@ Les constats corrigés depuis sont retirés de cette section.
 - `rqaId` (`MatchedAddressAttributes.tsx`) est la première ligne RQA du numéro civique, sans filtre
   sur l'unité ni le suffixe, dans un ordre non défini.
 - Toute décision sur une unité annule l'ignoré de tout le numéro civique (`decide_address`).
-- À vérifier: `onDecision` applique sa réponse à l'adresse ouverte à l'arrivée de l'accusé, pas à celle
-  de la décision.
 
 ### 4.3 Carte et coquille de l'interface
 
