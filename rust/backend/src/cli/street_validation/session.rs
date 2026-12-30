@@ -102,8 +102,16 @@ pub struct SessionSummary {
     pub queue: Vec<StreetSummary>,
     /// Whether the whole validation ran, all its steps included, and nothing changed the streets since: set
     /// by the validation started by the user only, not by the one following an OSM download or a decision,
-    /// which skips steps, nor by an action. The municipality is shown as complete only with it.
+    /// which skips steps and only keeps it when it changes nothing, nor by an action. The municipality is
+    /// shown as complete only with it.
     pub fully_validated: bool,
+}
+
+/// Numbers of combined streets written by `ValidationSession::save_perfect_matches`
+pub struct SavedStreets {
+    pub perfect_matches: usize,
+    /// Streets already combined which are in more sources
+    pub with_new_sources: usize,
 }
 
 /// Source data and saved decisions of one municipality, kept while it is validated
@@ -295,8 +303,7 @@ impl ValidationSession {
     /// Save the streets present in all the required sources (keep), as the CLI does at start, after
     /// deleting the perfect matches saved automatically that are now to check, then add their new sources to
     /// the streets already combined (see `ValidationData::add_new_sources`)
-    /// Returns the number of streets saved
-    pub async fn save_perfect_matches(&mut self) -> Result<usize> {
+    pub async fn save_perfect_matches(&mut self) -> Result<SavedStreets> {
         let keys_to_check: Vec<String> = self.keys_to_check.iter().cloned().collect();
         delete_automatic_combined(
             self.municipality_code,
@@ -309,7 +316,7 @@ impl ValidationSession {
             .perfect_matches_to_save(&self.categories())
             .into_iter()
             .collect();
-        let saved = process_perfect_matches(
+        let perfect_matches = process_perfect_matches(
             &to_save,
             &self.all_parsed_streets_by_data_source,
             &self.all_streets_by_data_source,
@@ -323,9 +330,12 @@ impl ValidationSession {
         )
         .await?;
         self.reload().await?;
-        self.data().add_new_sources().await?;
+        let with_new_sources = self.data().add_new_sources().await?;
         self.reload().await?;
-        Ok(saved)
+        Ok(SavedStreets {
+            perfect_matches,
+            with_new_sources,
+        })
     }
 
     /// Streets whose name in any source contains `query`, among the possible match targets, up to
