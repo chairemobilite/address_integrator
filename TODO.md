@@ -6,7 +6,7 @@
 - [ ] fix rust tests to be able to remove --tests -- --test-threads=1 from command line (make them parallelizable)
 - [x] Some street names in property registry has latin accents, others not (latin characters are correctly dealt with already). Street name is usually in uppercase and the generic with numbers can be reversed (Avenue 3e instead or 3e Avenue). We need to be able to deal with these issues
 - [ ] Property registry numbered streets still not matched to the other sources, to validate by hand for now. Measured on 2026-12-08 in 8 municipalities (2005, 2028, 63060, 96040, 36033, 5032, 94068, 29073): another orientation or discriminator (`Rang 2 Sud` for `2e Rang`), another generic (`Rang 10E Est` for `Chemin du 10e-Rang Est`), several spellings of the number in the other sources (`Rue 1E` with `1re Rue` in Saguenay, 94068), and free text (`1 ERE AVE DOMAINE PATRY` for `1re avenue du Domaine-Patry`: 379 of the 880 names of Sainte-Julienne, 63060). A number without suffix after its generic (`Rang 2` for `2e Rang`) and a reversed one with its suffix (`AVENUE 3E`) are matched
-- [ ] Deal with street names that are different left and right on municipal boundaries (RQA is address-centric; reassess with points rather than left/right route sides)
+- [ ] Deal with street names that are different left and right on municipal boundaries (RQA is address-centric; reassess with points rather than left/right route sides). Once the OSM streets are cut at the boundaries, also handle the streets with a distinct name on each side which are near the boundary or only approximately on it
 - [ ] Remove created_at and updated_at from the types and mappers still having them (Quebec odonyms, StatCan ODA)
 - [ ] Use the alt_names array in combined streets table and deal with osm alt names (separately or they must match, trigger warning/error if they do not?)
 - [x] test edit action/validation/combined
@@ -39,7 +39,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 ## Street validation UI
 
 - [ ] To decide: add a button for the `ignoreAll` action, accepted by `streetValidation.action`, or remove it from the API: it ignores the name in the whole province, including the municipalities already validated (see `AUDIT_TODO.md`, section 4.6)
-- [ ] To decide: add a button for the `ignoreBoundary` (street touching the boundary without being in the municipality) and `missingDiscriminator` actions, accepted by `streetValidation.action` too, or remove them from the API
 - [ ] To decide: free search of the street to replace with or to add an alternate name to, the UI only proposing the computed candidates (`streetValidation.search` has no caller in the UI, `viaSearch` is always false)
 - [ ] To decide: save "validate later" in the database (the terminal validator did; skipping a street in the UI is not saved)
 - [ ] To decide: CSV export of the streets of each source (removed with the terminal validator)

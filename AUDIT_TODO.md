@@ -319,9 +319,8 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 
 - Interface: `setAnimationEnabled`, `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`.
 - Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`),
-  `streetValidation.search`; les variantes `IgnoreAll`, `IgnoreBoundary` et
-  `MissingDiscriminator` de `StreetAction`, et `viaSearch`, toujours `false`. L'ajout de ces
-  actions à l'interface est dans `TODO.md`.
+  `streetValidation.search`; la variante `IgnoreAll` de `StreetAction`, et `viaSearch`, toujours
+  `false`. L'ajout de cette action à l'interface est dans `TODO.md`.
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
 - Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et

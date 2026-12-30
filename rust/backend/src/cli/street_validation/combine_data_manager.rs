@@ -12,8 +12,6 @@ use crate::db::combined::validations_queries::get_validations_simplified_by_old_
 use crate::db::rqrr::queries::get_place_normalizeds;
 use crate::utils::street_names::parse_street;
 
-/// Ignore reason of a street touching the municipality boundary without being in the municipality
-pub const BOUNDARY_IGNORE_REASON: &str = "Street touches boundary but not in municipality";
 /// Ignore reason when the user gives none
 pub const DEFAULT_IGNORE_REASON: &str = "User selected to ignore this street name";
 
@@ -278,37 +276,6 @@ pub async fn save_errored_street(
         "insert" => "created and marked as errored",
         "update" => "updated and marked as errored",
         _ => "processed and marked as errored",
-    };
-
-    println!(
-        "  {} Street '{}' {} for municipality {} (ID: {})",
-        "✓".green(),
-        street_name,
-        operation_verb,
-        municipality_code,
-        combined_id
-    );
-
-    Ok(())
-}
-
-/// Save a street as missing discriminator (needs discriminator to be added)
-pub async fn save_missing_discriminator_street(
-    street_name: &str,
-    _normalized: &str,
-    municipality_code: i32,
-) -> Result<()> {
-    // Ensure the combined_streets record exists first
-    let parsed_street = parse_street(street_name, municipality_code)?;
-    let new_combined = CombinedStreet::new(&parsed_street).with_missing_discriminator(true);
-
-    // Insert or update the street
-    let (combined_id, query_operation) = upsert_combined(&new_combined).await?;
-
-    let operation_verb = match query_operation {
-        "insert" => "created and marked as missing discriminator",
-        "update" => "updated and marked as missing discriminator",
-        _ => "processed and marked as missing discriminator",
     };
 
     println!(
