@@ -13,7 +13,7 @@ use super::addresses::{named_addresses, Address, SourceAddress};
 use super::civics::{
     rqa_civic_sql, unit_civic_sql, unit_civics_sql, unit_number_text_sql, unit_street_sql,
 };
-use super::postponed::{postponed_units, Postponed};
+use super::decisions::{saved_decisions, Postponed, Remark};
 use crate::db::cadastre::connection::former_year;
 use crate::db::cadastre::lots::{listed_lot_numbers, lots_in_bounds, Bounds, Lot};
 use crate::db::combined::connection::get_full_combined_separated_units_table;
@@ -65,6 +65,9 @@ pub struct RegistryUnit {
     /// None when its addresses are not postponed
     #[sqlx(skip)]
     pub postponed: Option<Postponed>,
+    /// Reports and notes on its addresses
+    #[sqlx(skip)]
+    pub remarks: Vec<Remark>,
 }
 
 /// What a RQA point was placed with
@@ -99,6 +102,8 @@ pub struct RqaPoint {
     pub link: Option<RqaLink>,
     /// Tags of its address when it is added to OSM, None when it is not to add as it is (see `rqa_osm_tags`)
     pub osm_tags: Option<Value>,
+    /// Reports and notes on its addresses, once each
+    pub remarks: Vec<Remark>,
 }
 
 /// RQA addresses with the same point, civic number and street name whose building was destroyed. The RQA only has the
@@ -156,11 +161,22 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
             addresses.push(address);
         }
     }
-    let ids = Vec::from_iter(units.iter().map(|unit| unit.id.as_str()));
-    let mut postponed = postponed_units(&ids).await?;
+    let unit_ids = Vec::from_iter(units.iter().map(|unit| unit.id.clone()));
+    let rqa_ids = Vec::from_iter(rqa_points.iter().flat_map(|point| point.ids.clone()));
+    let mut decisions = saved_decisions(&unit_ids, &rqa_ids).await?;
     for unit in &mut units {
-        unit.postponed = postponed.remove(&unit.id);
+        let of_unit = decisions.units.remove(&unit.id).unwrap_or_default();
+        unit.postponed = of_unit.postponed;
+        unit.remarks = of_unit.remarks;
         unit.addresses = by_unit.remove(unit.id.as_str()).unwrap_or_default();
+    }
+    for point in &mut rqa_points {
+        for remark in (point.ids.iter()).flat_map(|id| decisions.rqa.remove(id).unwrap_or_default())
+        {
+            if !point.remarks.contains(&remark) {
+                point.remarks.push(remark);
+            }
+        }
     }
     Ok(RegistryTile {
         lots,
@@ -324,6 +340,7 @@ fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
             osm_node_id: row.get("osm_node_id"),
         }),
         osm_tags: None,
+        remarks: vec![],
     }
 }
 

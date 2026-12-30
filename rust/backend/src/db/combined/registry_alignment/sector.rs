@@ -4,7 +4,7 @@
 use anyhow::{Context, Result};
 use serde::Serialize;
 
-use super::postponed::postponed_ids_sql;
+use super::decisions::postponed_ids_sql;
 use super::tile::alignable_units_sql;
 use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::connection::get_full_municipalities_table;

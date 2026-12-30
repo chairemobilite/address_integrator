@@ -6,7 +6,8 @@ mod common;
 
 use backend::db::cadastre::lots::{lots_in_bounds, Bounds, LotState};
 use backend::db::combined::address_decisions::{
-    decide_address, get_pr_address_decisions, AddressAction, DecidedAddress, PrAddressKey,
+    decide_address, get_pr_address_decisions, unaccept_osm_address, undo_address_action,
+    undo_address_report, unforce_osm_address, AddressAction, DecidedAddress, PrAddressKey,
 };
 use backend::db::combined::connection::{
     get_full_combined_address_decisions_table, get_full_combined_checked_warnings_table,
@@ -14,14 +15,14 @@ use backend::db::combined::connection::{
     get_full_combined_streets_table,
 };
 use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
+use backend::db::combined::registry_alignment::decisions::{
+    decide, undo_decision, DoorAddresses, DoorDecision, Postponed, Remark,
+};
 use backend::db::combined::registry_alignment::details::{
     address_details, AddressDetails, DgeqAddressDetails,
 };
 use backend::db::combined::registry_alignment::points::{
     save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
-};
-use backend::db::combined::registry_alignment::postponed::{
-    postpone_units, undo_postponed_units, Postponed,
 };
 use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
 use backend::db::combined::registry_alignment::tile::{
@@ -45,6 +46,8 @@ use backend::db::quebec_municipalities::connection::{
 use backend::db::rqa::connection::{
     get_full_addresses_table as get_full_rqa_table, get_full_moved_points_table,
 };
+use backend::db::rqa::reports::get_reports_geojson;
+use serde_json::json;
 use sqlx::{Pool, Postgres};
 
 /// Schema of the test cadastre, created and deleted by the tests
@@ -569,6 +572,7 @@ async fn test_registry_tile_unit_attributes() {
                 ],
                 civic: None,
                 postponed: None,
+                remarks: vec![],
             },
             RegistryUnit {
                 id: format!("{ID_PREFIX}none"),
@@ -590,6 +594,7 @@ async fn test_registry_tile_unit_attributes() {
                 addresses: vec![],
                 civic: None,
                 postponed: None,
+                remarks: vec![],
             },
         ]
     );
@@ -640,6 +645,7 @@ async fn test_registry_tile_rqa_points() {
             declared_lots: lots.iter().map(|lot| lot.to_string()).collect(),
             link: None,
             osm_tags: None,
+            remarks: vec![],
         }
     };
     assert_eq!(
@@ -2342,8 +2348,11 @@ async fn test_check_warning_refused() {
     delete_municipalities(&pool).await;
 }
 
-/// Add units of `MERGED_CITY` not aligned, on the same street: a house, a range of civic numbers, and one without number
-async fn add_postponable_units(pool: &Pool<Postgres>) {
+/// Add units of `MERGED_CITY` not aligned, on the same street, without any other unit: a house, a range of civic numbers,
+/// and one without number
+async fn add_decidable_units(pool: &Pool<Postgres>) {
+    delete_units(pool).await;
+    delete_municipalities(pool).await;
     create_municipalities(pool).await;
     let code = format!("code_int = {MERGED_CITY}");
     for (id, place, numbers) in [
@@ -2362,6 +2371,14 @@ async fn add_postponable_units(pool: &Pool<Postgres>) {
     }
 }
 
+/// Units and RQA addresses of a door, by their id after `ID_PREFIX`
+fn door(unit_ids: &[&str], rqa_ids: &[&str]) -> DoorAddresses {
+    DoorAddresses {
+        unit_ids: ids_of(unit_ids),
+        rqa_ids: ids_of(rqa_ids),
+    }
+}
+
 /// Id of the units postponed, with their reason and whether they are to validate again
 async fn postponed_units() -> Vec<(String, Option<String>, bool)> {
     let units = registry_tile(BOUNDS).await.unwrap().units;
@@ -2370,6 +2387,25 @@ async fn postponed_units() -> Vec<(String, Option<String>, bool)> {
         Some((unit.id.replace(ID_PREFIX, ""), reason, revalidate))
     });
     postponed.collect()
+}
+
+/// Reports and notes of the units and of the RQA points of the tile, with their first id
+async fn remarks() -> Vec<(String, Vec<Remark>)> {
+    let tile = registry_tile(BOUNDS).await.unwrap();
+    let of_units = tile.units.into_iter().map(|unit| (unit.id, unit.remarks));
+    let of_points =
+        (tile.rqa_points.into_iter()).map(|point| (point.ids[0].clone(), point.remarks));
+    (of_units.chain(of_points))
+        .filter(|(_, remarks)| !remarks.is_empty())
+        .map(|(id, remarks)| (id.replace(ID_PREFIX, ""), remarks))
+        .collect()
+}
+
+fn remark(kind: DoorDecision, text: Option<&str>) -> Remark {
+    Remark {
+        kind,
+        text: text.map(str::to_string),
+    }
 }
 
 /// Ids of the units to align of the sector `West Town`
@@ -2383,15 +2419,19 @@ async fn west_town_units() -> Vec<String> {
 async fn test_postpone_units() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;
-    add_postponable_units(&pool).await;
+    add_decidable_units(&pool).await;
     let demolished = || Some("Probably demolished".to_string());
     let postponed = |id: &str, reason, revalidate| (id.to_string(), reason, revalidate);
-    let units = ids_of(&["house", "range"]);
+    let postpone = async |ids: &[&str], reason: Option<&str>| {
+        decide(&door(ids, &[]), DoorDecision::Postpone, reason, true)
+            .await
+            .unwrap()
+    };
 
-    postpone_units(&units, None, true).await.unwrap();
-    postpone_units(&units[..1], demolished().as_deref(), true)
-        .await
-        .unwrap();
+    postpone(&["house", "range"], None).await;
+    let saved = postpone(&["house"], demolished().as_deref()).await;
+    let house = &saved.units[&format!("{ID_PREFIX}house")];
+    assert_eq!(house.postponed.as_ref().unwrap().reason, demolished());
     assert_eq!(
         postponed_units().await,
         [
@@ -2429,8 +2469,11 @@ async fn test_postpone_units() {
     );
     assert_eq!(west_town_units().await, ["house", "no-number"]);
 
-    postpone_units(&units[..1], None, true).await.unwrap();
-    undo_postponed_units(&units[1..], true).await.unwrap();
+    postpone(&["house"], None).await;
+    let saved = undo_decision(&door(&["range"], &[]), DoorDecision::Postpone, true)
+        .await
+        .unwrap();
+    assert!(saved.units.is_empty());
     assert_eq!(
         postponed_units().await,
         [postponed("house", demolished(), false)],
@@ -2441,60 +2484,310 @@ async fn test_postpone_units() {
 }
 
 #[tokio::test]
-async fn test_undo_postponed_units_keeps_other_decisions() {
+async fn test_decide_reports_and_notes() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{Note, Report, ReportMamh};
+    let pool = test_pool().await;
+    let text = Some("A text");
+
+    struct Case {
+        description: &'static str,
+        kind: DoorDecision,
+        units: &'static [&'static str],
+        rqa: &'static [&'static str],
+        /// Ids having it
+        expected: &'static [&'static str],
+        /// Whether its RQA report is the one of an address missing in the RQA
+        is_kept: bool,
+    }
+    let cases = [
+        Case {
+            description: "RQA report of its addresses",
+            kind: Report,
+            units: &["house"],
+            rqa: &["12-1", "12-2"],
+            expected: &["12-1", "12-2"],
+            is_kept: false,
+        },
+        Case {
+            description: "RQA report of the address it does not have",
+            kind: Report,
+            units: &["house"],
+            rqa: &[],
+            expected: &["house"],
+            is_kept: true,
+        },
+        Case {
+            description: "MAMH report of the units",
+            kind: ReportMamh,
+            units: &["house", "range"],
+            rqa: &["12-1"],
+            expected: &["house", "range"],
+            is_kept: false,
+        },
+        Case {
+            description: "MAMH report of the address without unit",
+            kind: ReportMamh,
+            units: &[],
+            rqa: &["12-1"],
+            expected: &["12-1"],
+            is_kept: false,
+        },
+        Case {
+            description: "note of the units",
+            kind: Note,
+            units: &["house"],
+            rqa: &["12-1"],
+            expected: &["house"],
+            is_kept: false,
+        },
+        Case {
+            description: "note of a unit without civic number",
+            kind: Note,
+            units: &["no-number"],
+            rqa: &["12-1"],
+            expected: &["12-1"],
+            is_kept: false,
+        },
+        Case {
+            description: "note of the RQA addresses",
+            kind: Note,
+            units: &[],
+            rqa: &["12-1"],
+            expected: &["12-1"],
+            is_kept: false,
+        },
+    ];
+    for Case {
+        description,
+        kind,
+        units,
+        rqa,
+        expected,
+        is_kept,
+    } in cases
+    {
+        add_decidable_units(&pool).await;
+        for (id, x) in [("12-1", 5.0), ("12-2", 6.0)] {
+            let code = format!("municipality_code = {MERGED_CITY}");
+            add_rqa_address(&pool, id, (x, 1.0), &code).await;
+        }
+        let door = door(units, rqa);
+        let saved = decide(&door, kind, text, true).await.unwrap();
+        let expected_remarks =
+            Vec::from_iter((expected.iter()).map(|id| (id.to_string(), vec![remark(kind, text)])));
+        assert_eq!(remarks().await, expected_remarks, "{description}");
+        let mut answered = Vec::from_iter(
+            (saved.units.into_iter().map(|(id, unit)| (id, unit.remarks)))
+                .chain(saved.rqa)
+                .map(|(id, remarks)| (id.replace(ID_PREFIX, ""), remarks)),
+        );
+        answered.sort_by(|(a, _), (b, _)| a.cmp(b));
+        assert_eq!(answered, expected_remarks, "{description}: answer");
+
+        let reports = get_reports_geojson(MERGED_CITY).await.unwrap();
+        let reports = Vec::from_iter((reports["features"].as_array().unwrap().iter()).map(
+            |feature| {
+                let properties = &feature["properties"];
+                let reason = if is_kept {
+                    "raison_decision"
+                } else {
+                    "raison_signalement"
+                };
+                (properties["correction"].clone(), properties[reason].clone())
+            },
+        ));
+        let correction = if is_kept {
+            "adresse_manquante"
+        } else {
+            "adresse_signalee"
+        };
+        let expected_reports = if kind == Report {
+            vec![(json!(correction), json!(text)); expected.len()]
+        } else {
+            vec![]
+        };
+        assert_eq!(reports, expected_reports, "{description}: RQA reports");
+
+        // Saved again without text: the former one is kept
+        if kind != Note {
+            decide(&door, kind, None, true).await.unwrap();
+            assert_eq!(remarks().await, expected_remarks, "{description}: again");
+        }
+        let saved = undo_decision(&door, kind, true).await.unwrap();
+        assert!(
+            saved.units.is_empty() && saved.rqa.is_empty(),
+            "{description}: undone"
+        );
+        assert_eq!(remarks().await, [], "{description}: undone");
+    }
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// The decisions of an address do not undo each other, except the one keeping an address the RQA does not have, which
+/// is no longer postponed
+#[tokio::test]
+async fn test_undo_decision_keeps_the_others() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{Note, Postpone, Report, ReportMamh};
+    let pool = test_pool().await;
+    // (decisions, undone one, whether it is still postponed, reports and note left)
+    let cases: [(&[DoorDecision], DoorDecision, bool, &[DoorDecision]); 9] = [
+        (&[Note, Postpone], Postpone, false, &[Note]),
+        (&[Note, Postpone], Note, true, &[]),
+        (&[Note, Report], Report, false, &[Note]),
+        (&[Note, ReportMamh], ReportMamh, false, &[Note]),
+        (&[Note, ReportMamh], Note, false, &[ReportMamh]),
+        (&[Report, Note], Note, false, &[Report]),
+        (&[Report, Postpone], Report, true, &[]),
+        (&[Postpone, Report], Postpone, false, &[Report]),
+        (&[Note], Report, false, &[Note]),
+    ];
+    for (decisions, undone, is_postponed, kinds) in cases {
+        let description = format!("{decisions:?}, {undone:?} undone");
+        add_decidable_units(&pool).await;
+        let house = door(&["house"], &[]);
+        for decision in decisions {
+            decide(&house, *decision, Some("A text"), true)
+                .await
+                .unwrap();
+        }
+        undo_decision(&house, undone, true).await.unwrap();
+        assert_eq!(
+            !postponed_units().await.is_empty(),
+            is_postponed,
+            "{description}"
+        );
+        let left = Vec::from_iter((remarks().await.into_iter()).flat_map(|(_, remarks)| remarks));
+        let left = Vec::from_iter(left.into_iter().map(|remark| remark.kind));
+        assert_eq!(left, kinds, "{description}");
+    }
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// A note is kept when a decision taken in the address validation is undone
+#[tokio::test]
+async fn test_note_kept_without_the_decisions_of_the_address_validation() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;
-    add_postponable_units(&pool).await;
-    let units = ids_of(&["house"]);
-    let decide = async |action| {
+    for (action, osm_id) in [
+        (AddressAction::Ignore, None),
+        (AddressAction::Keep, None),
+        (AddressAction::Report, None),
+        (AddressAction::AcceptOsmButUpdatePr, Some("osm")),
+        (AddressAction::ForceOsm, Some("osm")),
+    ] {
+        add_decidable_units(&pool).await;
+        add_osm_address(&pool, "osm", "node", (1.0, 1.0), "12").await;
+        let house = door(&["house"], &[]);
+        decide(&house, DoorDecision::Note, Some("A text"), true)
+            .await
+            .unwrap();
         let address = DecidedAddress::Pr(PrAddressKey {
-            id_provinc: units[0].clone(),
+            id_provinc: house.unit_ids[0].clone(),
             numero: 12,
             odonyme: "Rue NEUVE".to_string(),
         });
-        decide_address(&address, action, None, None, None)
+        let osm_id = osm_id.map(|id| format!("{ID_PREFIX}{id}"));
+        decide_address(&address, action, None, osm_id.as_deref(), None)
             .await
             .unwrap();
-    };
-    let decision = async || {
-        let decisions = get_pr_address_decisions(MERGED_CITY).await.unwrap();
-        let decision = decisions.into_values().next().unwrap();
-        (decision.action, decision.report)
-    };
-
-    decide(AddressAction::Report).await;
-    postpone_units(&units, None, true).await.unwrap();
-    assert_eq!(decision().await, (Some(AddressAction::Postpone), true));
-    undo_postponed_units(&units, true).await.unwrap();
-    assert_eq!(decision().await, (None, true), "report");
-
-    decide(AddressAction::Keep).await;
-    undo_postponed_units(&units, true).await.unwrap();
-    assert_eq!(decision().await, (Some(AddressAction::Keep), true), "kept");
+        match action {
+            AddressAction::Report => undo_address_report(&address, action).await,
+            AddressAction::AcceptOsmButUpdatePr => unaccept_osm_address(&address).await,
+            AddressAction::ForceOsm => unforce_osm_address(&address).await,
+            _ => undo_address_action(&address).await,
+        }
+        .unwrap();
+        let note = remark(DoorDecision::Note, Some("A text"));
+        assert_eq!(
+            remarks().await,
+            [("house".to_string(), vec![note])],
+            "{action:?}"
+        );
+    }
     delete_units(&pool).await;
     delete_municipalities(&pool).await;
 }
 
 #[tokio::test]
-async fn test_postpone_units_refused() {
+async fn test_decisions_refused() {
     skip_if_no_integration_tests!();
+    use DoorDecision::{Note, Postpone, Report};
     let pool = test_pool().await;
-    add_postponable_units(&pool).await;
+    add_decidable_units(&pool).await;
     let copy = "DB_PROPERTY_REGISTRY_IS_REFERENCE";
-    // (description, units, reference, text of the error)
-    let cases: [(&str, &[&str], bool, &str); 4] = [
-        ("copy of the property registry", &["house"], false, copy),
-        ("without unit", &[], true, "Address not found"),
-        ("unknown unit", &["unknown"], true, "Address not found"),
+    // (description, units, decision, text, reference, text of the error)
+    type Case = (
+        &'static str,
+        &'static [&'static str],
+        DoorDecision,
+        Option<&'static str>,
+        bool,
+        &'static str,
+    );
+    let cases: [Case; 7] = [
         (
-            "without civic number",
-            &["no-number"],
+            "copy of the property registry",
+            &["house"],
+            Postpone,
+            None,
+            false,
+            copy,
+        ),
+        (
+            "without address",
+            &[],
+            Postpone,
+            None,
             true,
             "Address not found",
         ),
+        (
+            "unknown unit",
+            &["unknown"],
+            Report,
+            None,
+            true,
+            "Address not found",
+        ),
+        (
+            "without civic number",
+            &["no-number"],
+            Postpone,
+            None,
+            true,
+            "Address not found",
+        ),
+        (
+            "without civic number",
+            &["no-number"],
+            Note,
+            Some("A text"),
+            true,
+            "Address not found",
+        ),
+        (
+            "note without text",
+            &["house"],
+            Note,
+            None,
+            true,
+            "without text",
+        ),
+        (
+            "empty note",
+            &["house"],
+            Note,
+            Some(" "),
+            true,
+            "without text",
+        ),
     ];
-    for (description, ids, reference, expected) in cases {
-        let error = postpone_units(&ids_of(ids), None, reference)
+    for (description, units, decision, text, reference, expected) in cases {
+        let error = decide(&door(units, &[]), decision, text, reference)
             .await
             .unwrap_err();
         assert!(
@@ -2503,13 +2796,11 @@ async fn test_postpone_units_refused() {
         );
     }
     assert_eq!(postponed_units().await, []);
+    assert_eq!(remarks().await, []);
 
-    postpone_units(&ids_of(&["house"]), None, true)
-        .await
-        .unwrap();
-    let error = undo_postponed_units(&ids_of(&["house"]), false)
-        .await
-        .unwrap_err();
+    let house = door(&["house"], &[]);
+    decide(&house, Postpone, None, true).await.unwrap();
+    let error = undo_decision(&house, Postpone, false).await.unwrap_err();
     assert!(error.to_string().contains(copy), "undone: {error}");
     assert_eq!(postponed_units().await.len(), 1);
     delete_units(&pool).await;

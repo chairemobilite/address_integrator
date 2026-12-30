@@ -4,9 +4,11 @@ use socketioxide::extract::{AckSender, SocketRef};
 
 use super::{NamedStreet, Payload, SelectedStreet, Status};
 use crate::db::cadastre::lots::Bounds;
+use crate::db::combined::registry_alignment::decisions::{
+    decide, undo_decision, DoorAddresses, DoorDecision,
+};
 use crate::db::combined::registry_alignment::details::address_details;
 use crate::db::combined::registry_alignment::points::{save_points, RqaPointMove, UnitsPoint};
-use crate::db::combined::registry_alignment::postponed::{postpone_units, undo_postponed_units};
 use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
 use crate::db::combined::registry_alignment::warnings::{
@@ -65,17 +67,21 @@ struct CheckedWarning {
     checked: bool,
 }
 
-/// Units whose addresses are to validate again later
+/// Decision on the addresses of a door
 #[derive(Deserialize)]
-struct UnitsToPostpone {
-    ids: Vec<String>,
-    reason: Option<String>,
+struct TakenDecision {
+    #[serde(flatten)]
+    door: DoorAddresses,
+    decision: DoorDecision,
+    text: Option<String>,
 }
 
-/// Units whose addresses are no longer postponed
+/// Decision on the addresses of a door to undo
 #[derive(Deserialize)]
-struct PostponedUnits {
-    ids: Vec<String>,
+struct UndoneDecision {
+    #[serde(flatten)]
+    door: DoorAddresses,
+    decision: DoorDecision,
 }
 
 /// Register the property registry socket events on a connected socket
@@ -164,20 +170,25 @@ pub fn register(socket: &SocketRef) {
         },
     );
     socket.on(
-        "propertyRegistry.postpone",
-        async |Payload(units): Payload<UnitsToPostpone>, ack: AckSender| {
-            let UnitsToPostpone { ids, reason } = units;
+        "propertyRegistry.decide",
+        async |Payload(taken): Payload<TakenDecision>, ack: AckSender| {
+            let TakenDecision {
+                door,
+                decision,
+                text,
+            } = taken;
             ack.send(&Status::from(
-                postpone_units(&ids, reason.as_deref(), is_reference()).await,
+                decide(&door, decision, text.as_deref(), is_reference()).await,
             ))
             .ok();
         },
     );
     socket.on(
-        "propertyRegistry.undoPostpone",
-        async |Payload(units): Payload<PostponedUnits>, ack: AckSender| {
+        "propertyRegistry.undoDecision",
+        async |Payload(undone): Payload<UndoneDecision>, ack: AckSender| {
+            let UndoneDecision { door, decision } = undone;
             ack.send(&Status::from(
-                undo_postponed_units(&units.ids, is_reference()).await,
+                undo_decision(&door, decision, is_reference()).await,
             ))
             .ok();
         },
