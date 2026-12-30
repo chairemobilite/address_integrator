@@ -6,6 +6,7 @@ mod common;
 // - test_fetch_streets_by_municipality_code: 98731, and 98734 for an odonym of another municipality
 // - test_reported_differences: 98733
 // - test_import_quebec_odonyms: 98741 (import), 98742 (dry run)
+// - test_failed_import_keeps_previous_odonyms: 98743
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test quebec_odonyms_integration_tests
 
@@ -276,4 +277,106 @@ async fn test_import_quebec_odonyms() {
         }
     }
     pool.close().await;
+}
+
+/// Import the rows of an official and of a desofficialized odonyms CSV file, one row per batch
+async fn import_rows(
+    official_rows: &[String],
+    desofficialized_rows: &[String],
+    truncate: bool,
+) -> anyhow::Result<()> {
+    let csv_file = |header: &str, rows: &[String]| {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), format!("{header}\n{}\n", rows.join("\n"))).unwrap();
+        file
+    };
+    let official = csv_file(OFFICIAL_CSV_HEADER, official_rows);
+    let desofficialized = csv_file(DESOFFICIALIZED_CSV_HEADER, desofficialized_rows);
+    import_quebec_odonyms(ImportQuebecOdonymsOptions {
+        official_file: official.path().to_str().unwrap().to_string(),
+        desofficialized_file: desofficialized.path().to_str().unwrap().to_string(),
+        batch_size: 1,
+        dry_run: false,
+        truncate,
+        skip_db: false,
+    })
+    .await
+}
+
+#[tokio::test]
+async fn test_failed_import_keeps_previous_odonyms() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98743;
+    let previous_id = (code * 100).to_string();
+    let next_id = (code * 100 + 1).to_string();
+
+    let official = |id: &str, specific: &str| {
+        format!("{id},Rue {specific},,Rue,{code},Test,Municipalité,,,,2001-02-03,,,{specific},Rue,")
+    };
+    let desofficialized = |id: &str, specific: &str| {
+        format!("{id},Rue {specific},,,Rue,{code},Test,Municipalité,,,,1999-01-02,,{specific},Rue,")
+    };
+
+    // (label, truncate, official rows, desofficialized rows): the last row of one of the files has an
+    // invalid identifier. The official odonym has the identifier of the previous one when the tables are
+    // emptied: it is a duplicate otherwise.
+    let cases = [
+        (
+            "invalid official file",
+            true,
+            vec![official(&previous_id, "New"), official("invalid", "New")],
+            vec![desofficialized(&previous_id, "New former")],
+        ),
+        (
+            "invalid desofficialized file",
+            true,
+            vec![official(&previous_id, "New")],
+            vec![
+                desofficialized(&previous_id, "New former"),
+                desofficialized("invalid", "New former"),
+            ],
+        ),
+        (
+            "invalid desofficialized file, rows added to the previous ones",
+            false,
+            vec![official(&next_id, "New")],
+            vec![desofficialized("invalid", "New former")],
+        ),
+    ];
+    let mut results = Vec::new();
+    for (label, truncate, official_rows, desofficialized_rows) in cases {
+        delete_odonyms(&pool, code).await;
+        import_rows(
+            &[official(&previous_id, "Previous")],
+            &[desofficialized(&previous_id, "Previous former")],
+            false,
+        )
+        .await
+        .unwrap();
+
+        let result = import_rows(&official_rows, &desofficialized_rows, truncate).await;
+        let names: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT name FROM {} WHERE code_int = $1 \
+             UNION ALL SELECT former_official_name FROM {} WHERE code_int = $1 ORDER BY 1",
+            get_full_official_table(),
+            get_full_desofficialized_table()
+        ))
+        .bind(code)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        results.push((label, result, names));
+    }
+    delete_odonyms(&pool, code).await;
+    pool.close().await;
+
+    for (label, result, names) in results {
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "Failed to deserialize CSV record",
+            "{label}"
+        );
+        assert_eq!(names, ["Rue Previous", "Rue Previous former"], "{label}");
+    }
 }
