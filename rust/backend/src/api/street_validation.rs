@@ -23,6 +23,7 @@ use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::{get_section_ids, link_sources};
 use crate::db::combined::split_streets::{delete_split, get_split_section, get_split_streets};
 use crate::db::combined::street_languages::{fill_street_languages, set_street_language};
+use crate::db::combined::street_status_queries::{delete_error, get_errored_streets};
 use crate::db::combined::streets_crud::get_combined_streets_by_municipality;
 use crate::db::combined::validation_summaries::{
     get_validation_summary, save_validation_summary, update_validation_summary,
@@ -132,6 +133,8 @@ pub enum StreetAction {
     Unlink,
     /// Undo the confirmation of the street, which is to confirm or correct again
     Unconfirm,
+    /// Undo the error of the street, which is to validate again
+    UndoError,
     /// Validate later or keep the current status: hidden until the session ends, nothing saved
     Postpone,
 }
@@ -256,6 +259,13 @@ pub fn register(socket: &SocketRef) {
         "combinedStreets.linked",
         async |Payload(code): Payload<i32>, ack: AckSender| {
             ack.send(&Status::from(get_linked_streets(code).await)).ok();
+        },
+    );
+    socket.on(
+        "combinedStreets.errored",
+        async |Payload(code): Payload<i32>, ack: AckSender| {
+            ack.send(&Status::from(get_errored_streets(code).await))
+                .ok();
         },
     );
     socket.on(
@@ -590,15 +600,20 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         .map_or(request.normalized.as_str(), |section| {
             &section.split_normalized
         });
-    let name = session.street(normalized)?.street.name;
+    let name = match request.action {
+        // Once corrected in its source, the name of an errored street is in no source
+        StreetAction::UndoError => normalized.to_string(),
+        _ => session.street(normalized)?.street.name,
+    };
     let data = session.data();
-    // An unsplit, unlinked or unconfirmed street is to check again, as a street with road segments attached to
-    // another one, for its other road segments: it stays in the lists
+    // An unsplit, unlinked, unconfirmed or no longer errored street is to check again, as a street with road
+    // segments attached to another one, for its other road segments: it stays in the lists
     let undone = matches!(
         request.action,
         StreetAction::Unsplit
             | StreetAction::Unlink
             | StreetAction::Unconfirm
+            | StreetAction::UndoError
             | StreetAction::Attach { .. }
     );
 
@@ -696,6 +711,9 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         }
         StreetAction::Unconfirm => {
             delete_confirmation(code, normalized).await?;
+        }
+        StreetAction::UndoError => {
+            delete_error(code, normalized).await?;
         }
         StreetAction::Postpone => {}
     }
