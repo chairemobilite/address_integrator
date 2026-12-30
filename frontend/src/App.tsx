@@ -66,7 +66,8 @@ const App = (): JSX.Element => {
         DEFAULT_SIDE_PANEL_WIDTH
     );
     const [municipalities, setMunicipalities] = React.useState<Municipality[]>([]);
-    // Boundaries of the selected municipalities, by municipality code
+    // Boundaries of the municipalities selected since the page opened, by municipality code: an answer can arrive
+    // after its municipality is removed
     const [boundaries, setBoundaries] = React.useState<Record<number, Geometry>>({});
     const [error, setError] = React.useState<string>();
     // Validation of the street names or of the addresses, switched from the map
@@ -444,14 +445,8 @@ const App = (): JSX.Element => {
 
     React.useEffect(() => localStorage.setItem(MODE_KEY, mode), [mode]);
 
-    const removeMunicipality = (code: number) => {
+    const removeMunicipality = (code: number) =>
         setMunicipalities((current) => current.filter((m) => m.code_int !== code));
-        setBoundaries((current) => {
-            const others = { ...current };
-            delete others[code];
-            return others;
-        });
-    };
 
     /**
      * On the map, as in QGIS: a click selects only this municipality, a shift-click adds it to the selection
@@ -657,7 +652,7 @@ const App = (): JSX.Element => {
                     )}
                     <MunicipalityMap
                         municipalityCodes={municipalities.map((m) => m.code_int)}
-                        boundaries={Object.values(boundaries)}
+                        boundaries={municipalities.flatMap((m) => boundaries[m.code_int] ?? [])}
                         selectable={selectingOnMap && canSelectOnMap}
                         onMunicipalityClick={clickMunicipality}
                         onZoomChange={setZoom}
