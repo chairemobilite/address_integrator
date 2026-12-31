@@ -12,6 +12,8 @@ import { request } from '../socket.js';
 
 /** Properties given to the map at its last render, to read what it shows and to act on it */
 const map = vi.hoisted(() => ({ props: {} as React.ComponentProps<typeof MunicipalityMap> }));
+/** Codes of the municipalities given to the map at each render */
+const renderedCodes = vi.hoisted((): number[][] => []);
 /** Properties given to the streets panel of each municipality at its last render, by municipality code */
 const panels = vi.hoisted(
     () => ({}) as Record<number, React.ComponentProps<typeof CombinedStreets>>
@@ -21,6 +23,7 @@ const panels = vi.hoisted(
 vi.mock('../components/MunicipalityMap.js', () => ({
     default: (props: typeof map.props) => {
         map.props = props;
+        renderedCodes.push(props.municipalityCodes);
         return null;
     },
 }));
@@ -50,12 +53,32 @@ describe('App', () => {
     beforeEach(() => {
         vi.mocked(request).mockReset();
         localStorage.clear();
+        renderedCodes.length = 0;
     });
     afterEach(cleanup);
 
     test('renders without crashing', () => {
         render(<App />);
         expect(screen.getByText(/Validateur d'odonymes et d'adresses/i)).toBeDefined();
+    });
+
+    test.each([
+        {
+            description: 'saved',
+            saved: JSON.stringify([GRANBY, BROMONT]),
+            expected: [47017, 46078],
+        },
+        { description: 'none saved', saved: undefined, expected: [] },
+        { description: 'not a list', saved: '{}', expected: [] },
+        { description: 'not JSON', saved: '[', expected: [] },
+    ])('the map is opened with the saved municipalities: $description', ({ saved, expected }) => {
+        vi.mocked(request).mockImplementation(() => new Promise(() => {}));
+        if (saved !== undefined) {
+            localStorage.setItem('selectedMunicipalities', saved);
+        }
+        render(<App />);
+
+        expect(renderedCodes[0]).toEqual(expected);
     });
 
     test('the message of an error is shown until it is closed', () => {

@@ -68,11 +68,10 @@ const mapOf = (municipalityCodes: number[], boundaries: Geometry[]) => (
 );
 
 describe('MunicipalityMap opened with a view in the URL', () => {
-    // Two municipalities saved, selected after the first render, whose outlines arrive one after the other
+    // Two municipalities saved, whose outlines arrive one after the other
     let rerender: (map: React.JSX.Element) => void;
     beforeEach(() => {
-        ({ rerender } = render(mapOf([], [])));
-        rerender(mapOf([1, 2], []));
+        ({ rerender } = render(mapOf([1, 2], []), { reactStrictMode: true }));
         rerender(mapOf([1, 2], [outline(-73)]));
         rerender(mapOf([1, 2], [outline(-73), outline(-72)]));
     });
@@ -105,5 +104,16 @@ describe('MunicipalityMap opened with a view in the URL', () => {
         expect(fitBounds).toHaveBeenCalledTimes(1);
         const [bounds] = fitBounds.mock.calls[0];
         expect(bounds.toArray().flat()).toEqual(expected);
+    });
+
+    test('fits the outline of the first municipality selected when none was saved', () => {
+        cleanup();
+        ({ rerender } = render(mapOf([], [])));
+        rerender(mapOf([1], []));
+        rerender(mapOf([1], [outline(-73)]));
+
+        expect(fitBounds).toHaveBeenCalledTimes(1);
+        const [bounds] = fitBounds.mock.calls[0];
+        expect(bounds.toArray().flat()).toEqual([-73, 45, -72, 46]);
     });
 });

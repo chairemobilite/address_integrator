@@ -56,6 +56,19 @@ const MUNICIPALITIES_KEY = 'selectedMunicipalities';
 /** localStorage key of the validation mode (streets or addresses), switched to again when the page opens */
 const MODE_KEY = 'validationMode';
 
+/**
+ * Municipalities selected when the page was last open, none when the saved value is not a list (e.g. edited by
+ * hand): the page would not load
+ */
+const savedMunicipalities = (): Municipality[] => {
+    try {
+        const saved: unknown = JSON.parse(localStorage.getItem(MUNICIPALITIES_KEY) ?? '[]');
+        return Array.isArray(saved) ? saved : [];
+    } catch {
+        return [];
+    }
+};
+
 const App = (): JSX.Element => {
     const { t } = useTranslation();
     const [sidePanelWidth, onSidePanelReposition] = usePanelWidth(
@@ -66,7 +79,7 @@ const App = (): JSX.Element => {
         STREETS_PANEL_WIDTH_KEY,
         DEFAULT_SIDE_PANEL_WIDTH
     );
-    const [municipalities, setMunicipalities] = React.useState<Municipality[]>([]);
+    const [municipalities, setMunicipalities] = React.useState(savedMunicipalities);
     // Boundaries of the municipalities selected since the page opened, by municipality code: an answer can arrive
     // after its municipality is removed
     const [boundaries, setBoundaries] = React.useState<Record<number, Geometry>>({});
@@ -415,15 +428,7 @@ const App = (): JSX.Element => {
         setStreetBounds(bounds);
     };
 
-    const addMunicipality = (selected: Municipality) => {
-        if (municipalities.some((m) => m.code_int === selected.code_int)) {
-            return;
-        }
-        // Checked again on the current state: the saved municipalities are added before the first render
-        setMunicipalities((current) =>
-            current.some((m) => m.code_int === selected.code_int) ? current : [...current, selected]
-        );
-        setError(undefined);
+    const loadBoundary = (selected: Municipality) => {
         request<Geometry | null>('municipalities.boundary', selected.code_int)
             .then((geometry) => {
                 if (geometry) {
@@ -435,20 +440,17 @@ const App = (): JSX.Element => {
             .catch((e: Error) => setError(e.message));
     };
 
-    React.useEffect(() => {
-        // A saved value which is not a list (e.g. edited by hand) is dropped: the page would not load
-        let saved: unknown;
-        try {
-            saved = JSON.parse(localStorage.getItem(MUNICIPALITIES_KEY) ?? '[]');
-        } catch {
-            saved = undefined;
+    const addMunicipality = (selected: Municipality) => {
+        if (municipalities.some((m) => m.code_int === selected.code_int)) {
+            return;
         }
-        if (Array.isArray(saved)) {
-            (saved as Municipality[]).forEach(addMunicipality);
-        }
-    }, []);
+        setMunicipalities((current) => [...current, selected]);
+        setError(undefined);
+        loadBoundary(selected);
+    };
 
-    // After the restore above, which reads the saved municipalities before this first save
+    React.useEffect(() => municipalities.forEach(loadBoundary), []);
+
     React.useEffect(() => {
         localStorage.setItem(MUNICIPALITIES_KEY, JSON.stringify(municipalities));
     }, [municipalities]);

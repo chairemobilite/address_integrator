@@ -284,18 +284,16 @@ const MunicipalityMap: React.FC<Props> = ({
         [boundaries]
     );
 
-    // The view of the URL is kept when the selected municipalities are loaded at startup, their outlines arriving
+    // The view of the URL is kept when the municipalities selected at startup are loaded, their outlines arriving
     // one after the other, until the selection changes
-    const keepUrlView = React.useRef(URL_VIEW !== undefined);
     const codesKey = municipalityCodes.join(',');
-    React.useEffect(
-        () => () => {
-            if (codesKey !== '') {
-                keepUrlView.current = false;
-            }
-        },
-        [codesKey]
-    );
+    const [startupCodesKey] = React.useState(codesKey);
+    const keepUrlView = React.useRef(URL_VIEW !== undefined);
+    React.useEffect(() => {
+        if (codesKey !== startupCodesKey) {
+            keepUrlView.current = false;
+        }
+    }, [codesKey]);
     // No fit while selecting on the map: it would zoom out of the municipalities being clicked
     React.useEffect(() => {
         if (boundaries.length > 0 && !keepUrlView.current && !selectable) {
