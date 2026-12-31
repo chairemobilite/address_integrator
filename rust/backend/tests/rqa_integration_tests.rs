@@ -15,7 +15,9 @@ fn ogr2ogr_available() -> bool {
 }
 
 /// Write a one-address RQA GPKG in a temporary folder of its own: the tests run in parallel, and
-/// ogr2ogr fails when two of them write the same file
+/// ogr2ogr fails when two of them write the same file.
+/// Its dates and numbers all have a value: GDAL would make a text column from null values only, unlike the
+/// published file.
 fn write_tiny_gpkg(test_name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("rqa_test_{}_{test_name}", std::process::id()));
     fs::create_dir_all(&dir).expect("temp dir");
@@ -32,7 +34,7 @@ fn write_tiny_gpkg(test_name: &str) -> std::path::PathBuf {
             "date_diffusion_version": "2026-09-01T00:00:00",
             "date_creation": "2024-01-24T14:19:25",
             "date_modification": "2025-10-02T17:31:41",
-            "date_fin": null,
+            "date_fin": "2026-08-15T09:30:00",
             "numero_municipal": 472,
             "numero_municipal_suffixe": null,
             "numero_unite": null,
@@ -50,7 +52,7 @@ fn write_tiny_gpkg(test_name: &str) -> std::path::PathBuf {
             "odonyme_specifique_tri": "GRANDEGRILLADE",
             "discriminant_odonyme": null,
             "odonyme_officiel_ctop": "O",
-            "renvoi_seqodo": null,
+            "renvoi_seqodo": 15881,
             "renvoi_specifique_odonyme": null,
             "adresse_formatee": "472 Chemin de la Grande-Grillade, Saint-Henri G0R3E0",
             "qualite_positionnement_geometrique": "Bâtiment",
@@ -131,7 +133,8 @@ async fn test_import_tiny_gpkg() {
     let schema = get_schema();
     let table = get_addresses_table();
     let row = sqlx::query(&format!(
-        r#"SELECT identifiant_unique_adresse, municipality_code, odonyme_recompose_normal,
+        r#"SELECT identifiant_unique_adresse, municipality_code, odonyme_recompose_normal, renvoi_seqodo,
+                  (date_fin AT TIME ZONE 'America/Toronto')::text AS date_fin,
                   ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat
            FROM "{}"."{}"
            WHERE identifiant_unique_adresse = $1"#,
@@ -147,6 +150,8 @@ async fn test_import_tiny_gpkg() {
         row.get::<String, _>("odonyme_recompose_normal"),
         "Chemin de la Grande-Grillade"
     );
+    assert_eq!(row.get::<String, _>("date_fin"), "2026-08-15 09:30:00");
+    assert_eq!(row.get::<i32, _>("renvoi_seqodo"), 15881);
     let lon: f64 = row.get("lon");
     let lat: f64 = row.get("lat");
     assert!((lon + 71.0040796184552).abs() < 0.0001);
