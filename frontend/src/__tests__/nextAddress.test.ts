@@ -16,12 +16,11 @@ describe('nextAddress', () => {
     test.each([
         ['the first one when none is open', list, undefined, 7],
         ['the one after the open one', list, address(7).properties, 9],
-        ['back to the first one after the last', list, address(11).properties, 7],
+        ['none after the last one', list, address(11).properties, undefined],
         ['the first one when the open one is not in the list', list, address(13).properties, 7],
         ['none in an empty list', [], address(7).properties, undefined],
         ['the one after the done one', list, address(7).properties, 11, [9]],
-        ['the first one not done after the last', list, address(11).properties, 9, [7]],
-        ['none when all are done', list, address(7).properties, undefined, [7, 9, 11]],
+        ['none when the ones after are done', list, address(7).properties, undefined, [9, 11]],
     ])('%s', (_, addresses, open, expected, done: number[] = []) => {
         const isDone = (feature: Feature<Point>) => done.includes(feature.properties?.numero);
         expect(nextAddress(addresses, open ?? undefined, isDone)?.properties?.numero).toEqual(

@@ -305,4 +305,39 @@ describe('AddressValidation: lists of the addresses in view', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Prochaine adresse à valider' }));
         expect(onOpen.mock.calls).toEqual(opened ? [[combined]] : []);
     });
+
+    test('next address to validate: from those of the view again after the last one', () => {
+        const onOpen = vi.fn();
+        const [south, middle, north] = [1, 3, 5].map((numero) => ({
+            ...address(numero, { decision: null }),
+            geometry: { type: 'Point' as const, coordinates: [-61.5, 47.6 + numero / 1000] },
+        }));
+        const validation = (inView: Feature<Point>[], open?: Feature<Point>) => (
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                isViewLoading={false}
+                addresses={{ type: 'FeatureCollection', features: inView }}
+                onLocate={vi.fn()}
+                openAddress={open?.properties ?? undefined}
+                onOpen={onOpen}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        // The view zooms in on each opened address: the first one, out of it, may have got a decision since
+        const { rerender } = render(validation([south, middle, north]));
+        const steps = [
+            { inView: [south, middle, north], open: undefined, expected: south },
+            { inView: [south, middle], open: south, expected: middle },
+            { inView: [middle, north], open: middle, expected: north },
+            { inView: [middle, north], open: north, expected: middle },
+        ];
+        for (const { inView, open, expected } of steps) {
+            rerender(validation(inView, open));
+            fireEvent.click(screen.getByRole('button', { name: 'Prochaine adresse à valider' }));
+            expect(onOpen).toHaveBeenLastCalledWith(expected);
+        }
+    });
 });

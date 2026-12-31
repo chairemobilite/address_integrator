@@ -195,20 +195,23 @@ const AddressValidation = ({
         [lists, addresses, municipalityCode]
     );
     // Addresses to validate when the button was first clicked, from south to north, browsed by the next clicks while
-    // the open address is one of them: opening an address zooms in, and the view then holds only its neighbours
+    // the open address is one of them: opening an address zooms in, and the view then holds only its neighbours. After
+    // the last one, those of the view again: the first ones, out of the view, may have a decision since.
     const [toValidate, setToValidate] = React.useState<Feature<Point>[]>([]);
     const openNext = () => {
-        const list =
-            openAddress && toValidate.some((feature) => isSameAddress(feature, openAddress))
-                ? toValidate
-                : southToNorth(toValidateInView);
-        setToValidate(list);
         // An address in view no longer among those to validate got a decision, or was corrected in OSM, since
         const isDone = (address: Feature<Point>) =>
             !!address.properties &&
             !!addresses?.features.some((feature) => isSameAddress(feature, address.properties!)) &&
             !toValidateInView.some((feature) => isSameAddress(feature, address.properties!));
-        const next = nextAddress(list, openAddress, isDone);
+        const isBrowsed =
+            !!openAddress && toValidate.some((feature) => isSameAddress(feature, openAddress));
+        let next = isBrowsed ? nextAddress(toValidate, openAddress, isDone) : undefined;
+        if (!next) {
+            const inView = southToNorth(toValidateInView);
+            setToValidate(inView);
+            next = nextAddress(inView, openAddress) ?? inView[0];
+        }
         if (next) {
             onOpen(next);
         }

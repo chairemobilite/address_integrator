@@ -3,12 +3,12 @@ import type { Feature, Point } from 'geojson';
 import { isSameAddress } from './samePointAddresses.js';
 
 /**
- * Next address of a list after the open one, the first one when none is open or it is not in the list, and back to
- * the first one after the last, skipping the addresses done
+ * Next address of a list after the open one, the first one when none is open or it is not in the list, skipping the
+ * addresses done
  * @param addresses Addresses of the list, in its order
  * @param open Properties of the open address, if any
  * @param isDone Whether an address of the list is done since the list was made (e.g. it has a decision)
- * @returns The next address, none when the list is empty or all its addresses are done
+ * @returns The next address, none after the last one
  */
 export const nextAddress = (
     addresses: Feature<Point>[],
@@ -16,10 +16,7 @@ export const nextAddress = (
     isDone: (address: Feature<Point>) => boolean = () => false
 ): Feature<Point> | undefined => {
     const index = open ? addresses.findIndex((feature) => isSameAddress(feature, open)) : -1;
-    return Array.from(
-        addresses,
-        (_, step) => addresses[(index + 1 + step) % addresses.length]
-    ).find((address) => !isDone(address));
+    return addresses.slice(index + 1).find((address) => !isDone(address));
 };
 
 /**
