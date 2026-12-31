@@ -6,7 +6,7 @@ use tokio::sync::OnceCell;
 
 // Declared first: the macros are used by the connection modules declared after
 #[macro_use]
-mod env_names;
+pub(crate) mod env_names;
 mod end_dates;
 
 pub mod stat_can_oda {
@@ -50,6 +50,8 @@ pub mod openstreetmap {
     pub mod streets_import;
 }
 pub mod rqa {
+    pub mod address_history;
+    pub mod address_versions;
     pub mod connection;
     pub mod corrected_units;
     pub mod queries;

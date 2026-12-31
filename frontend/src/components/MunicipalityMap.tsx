@@ -41,6 +41,7 @@ import MatchedAddresses, {
 } from './MatchedAddresses.js';
 import type { MatchedAddress, SourceRow } from './MatchedAddressAttributes.js';
 import MatchedAddressLinks from './MatchedAddressLinks.js';
+import RemovedRqaAddresses, { REMOVED_RQA_ADDRESSES_ID } from './RemovedRqaAddresses.js';
 import UnmatchedAddressesControl from './UnmatchedAddressesControl.js';
 import { formatUrlView, parseUrlView } from '../map/urlView.js';
 
@@ -52,6 +53,7 @@ const ADDRESS_LAYERS: Record<string, ClickedAddress['source']> = {
     [`${MATCHED_ADDRESSES_ID}-points`]: 'matched',
     [`${UNMATCHED_ADDRESSES_ID}-points`]: 'unmatched',
     [`${OSM_ADDRESSES_ID}-points`]: 'osm',
+    [`${REMOVED_RQA_ADDRESSES_ID}-points`]: 'rqa_removed',
 };
 
 /** Whether the address points of the source are those of the address validation, combined or not */
@@ -569,6 +571,9 @@ const MunicipalityMap: React.FC<Props> = ({
             />
             {mode === 'addresses' && (
                 <UnmatchedAddressesControl shown={showUnmatched} onChange={setShowUnmatched} />
+            )}
+            {mode === 'addresses' && (
+                <RemovedRqaAddresses municipalityCodes={municipalityCodes} onError={onError} />
             )}
             {mode === 'addresses' && (
                 <MatchedAddresses

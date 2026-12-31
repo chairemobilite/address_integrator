@@ -13,6 +13,7 @@ pub mod cli {
     pub mod qo_renamed_streets;
     pub mod street_validation;
     pub mod survey_address_matcher;
+    pub mod update_rqa;
 }
 
 pub mod api;

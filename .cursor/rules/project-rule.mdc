@@ -221,6 +221,7 @@ cargo run --bin parse-street
 - `import-dgeq` - Electoral addresses
 - `import-osm` - OpenStreetMap data
 - `import-rqa` - Référentiel québécois des adresses (GPKG)
+- `update-rqa` - New versions of the RQA and history of its addresses
 
 ## Key Source Code Files
 

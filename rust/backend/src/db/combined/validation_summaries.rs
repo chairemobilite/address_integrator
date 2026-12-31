@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use serde::Serialize;
-use sqlx::Row;
+use sqlx::{PgExecutor, Row};
 
 use crate::db::combined::connection::get_full_combined_street_validation_summaries_table;
 use crate::db::get_shared_pool;
@@ -53,4 +53,22 @@ pub async fn get_validation_summary(municipality_code: i32) -> Result<Option<ser
     .await?;
     row.map(|row| Ok(serde_json::from_str(row.get::<&str, _>(0))?))
         .transpose()
+}
+
+/// Delete the saved summaries of the municipalities, for their street names to be validated again: their combined
+/// streets and the decisions taken on them are kept
+/// Returns the codes of the municipalities which had one, sorted
+pub async fn delete_validation_summaries(
+    municipality_codes: &[i32],
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<i32>> {
+    let mut deleted: Vec<i32> = sqlx::query_scalar(&format!(
+        "DELETE FROM {} WHERE municipality_code IN (SELECT unnest($1::int[])) RETURNING municipality_code",
+        get_full_combined_street_validation_summaries_table()
+    ))
+    .bind(municipality_codes)
+    .fetch_all(executor)
+    .await?;
+    deleted.sort_unstable();
+    Ok(deleted)
 }

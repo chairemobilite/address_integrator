@@ -54,6 +54,43 @@ describe('sourceRowDates', () => {
             expected: 'créée 2016-09-02',
         },
         {
+            description: 'RQA address added since the first version of the history',
+            sourceRow: row('rqa', [
+                ['date_creation', '2026-02-11T18:43:38-05:00'],
+                ['premiere_version', '2026-03-01'],
+                ['version_precedente', '2026-02-01'],
+            ]),
+            expected: 'créée 2026-02-11 · ajoutée au RQA entre février 2026 et mars 2026',
+        },
+        {
+            description: 'RQA address of the first version of the history',
+            sourceRow: row('rqa', [
+                ['premiere_version', '2025-10-01'],
+                ['version_precedente', null],
+            ]),
+            expected: '',
+        },
+        {
+            description: 'address removed from the RQA without end date',
+            sourceRow: row('rqa_removed', [
+                ['date_creation', '2016-04-02'],
+                ['date_fin', null],
+                ['last_version', '2026-02-01'],
+                ['version_suivante', '2026-03-01'],
+            ]),
+            expected: 'créée 2016-04-02 · retirée du RQA entre février 2026 et mars 2026',
+        },
+        {
+            description: 'address with an end date, still in the latest version of the RQA',
+            sourceRow: row('rqa_removed', [
+                ['date_creation', null],
+                ['date_fin', '2026-07-12'],
+                ['last_version', null],
+                ['version_suivante', null],
+            ]),
+            expected: 'date de fin 2026-07-12',
+        },
+        {
             description: 'RQA address without date',
             sourceRow: row('rqa', [['date_creation', null]]),
             expected: '',

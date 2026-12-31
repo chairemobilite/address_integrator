@@ -28,7 +28,10 @@ use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_o
 use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
 };
-use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
+use crate::db::rqa::address_history::{is_removed_sql, next_version_sql, previous_version_sql};
+use crate::db::rqa::connection::{
+    get_full_address_history_table, get_full_addresses_table as get_full_rqa_table,
+};
 use crate::db::rqa::corrected_units::{invalid_suffix_sql, shown_suffix_sql, unit_sql};
 use crate::db::rqrr::osm_endpoint_gaps::street_key;
 use crate::utils::street_names::{discriminator, parse_street};
@@ -58,7 +61,7 @@ pub struct MatchedAddress {
 /// Database row of a source of a matched address
 #[derive(Debug, Serialize)]
 pub struct SourceRow {
-    /// `combined` (street), `pr`, `pr_address`, `rqa`, `dgeq` or `osm`
+    /// `combined` (street), `pr`, `pr_address`, `rqa`, `rqa_removed`, `dgeq` or `osm`
     pub source: &'static str,
     /// `[column, value]` pairs in the table column order, without the geometries
     pub attributes: Value,
@@ -100,7 +103,8 @@ fn rows_sql(from: &str, columns: &str) -> String {
 /// `matched_addresses::Unmatched::RqaOfOtherUnit`): it is left out. A RQA address without property registry
 /// address has the rows of the property registry unit of its matricule and of its addresses with the civic number,
 /// if any, without the point of the unit: a unit which is not used (see `pr_used_units`), e.g. a vacant lot, shown
-/// with its attributes only.
+/// with its attributes only. An address without current RQA address has the rows of the addresses removed from the RQA
+/// with the civic number on the street (`rqa_removed`, see `address_history`): the RQA had it.
 pub async fn get_matched_address_attributes(
     address: &MatchedAddress,
 ) -> Result<MatchedAddressSources> {
@@ -191,7 +195,9 @@ pub async fn get_matched_address_attributes(
                      CASE WHEN {revalidate} THEN NULL ELSE d.action::text END AS decision, \
                      {revalidate} AS a_revalider, \
                      COALESCE(d.report, false) AS signalee, d.reason AS raison_decision, \
-                     d.report_reason AS raison_signalement FROM {table} r \
+                     d.report_reason AS raison_signalement, \
+                     h.first_version AS premiere_version, {previous_version} AS version_precedente \
+                     FROM {table} r LEFT JOIN {history} h USING (identifiant_unique_adresse) \
                      LEFT JOIN {decisions} d ON d.source = 'rqa' AND d.source_id = r.identifiant_unique_adresse \
                      {section} WHERE {name} = $4) t \
                      WHERE municipality_code = $3 AND numero_municipal = $2 AND NOT {ended} \
@@ -210,6 +216,8 @@ pub async fn get_matched_address_attributes(
                     table = get_full_rqa_table(),
                     decisions = get_full_combined_address_decisions_table(),
                     revalidate = revalidate_sql("d"),
+                    previous_version = previous_version_sql("h"),
+                    history = get_full_address_history_table(),
                 ),
                 POINT_COLUMNS,
             ),
@@ -260,6 +268,34 @@ pub async fn get_matched_address_attributes(
                 coordinates: lon.zip(lat).map(|(lon, lat)| [lon, lat]),
             });
         }
+    }
+    // The RQA street name is compared as is: the history does not tell the section of a street in sections
+    let removed = rows_sql(
+        &format!(
+            "(SELECT h.*, {next_version} AS version_suivante FROM {history} h WHERE h.municipality_code = $1 \
+             AND h.odonyme_recompose_normal = $2 AND h.numero_municipal = $3 AND {removed} \
+             AND NOT EXISTS (SELECT 1 FROM {rqa} r WHERE r.municipality_code = $1 \
+                 AND r.odonyme_recompose_normal = $2 AND r.numero_municipal = $3 AND NOT {ended})) t",
+            next_version = next_version_sql("h"),
+            history = get_full_address_history_table(),
+            removed = is_removed_sql("h"),
+            rqa = get_full_rqa_table(),
+            ended = is_ended_sql("r.date_fin"),
+        ),
+        NO_POINT_COLUMNS,
+    );
+    for row in sqlx::query(&removed)
+        .bind(code)
+        .bind(name)
+        .bind(address.numero)
+        .fetch_all(&pool)
+        .await?
+    {
+        rows.push(SourceRow {
+            source: "rqa_removed",
+            attributes: serde_json::from_str(row.get("attributes"))?,
+            coordinates: None,
+        });
     }
     // Canada Post municipality names of the postal codes of the RQA addresses of the address
     let postal_codes: Vec<String> = rows

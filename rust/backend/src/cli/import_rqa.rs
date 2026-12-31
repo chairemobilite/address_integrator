@@ -2,7 +2,7 @@ use crate::utils::interactive::confirm;
 use anyhow::{Context, Result};
 use colored::Colorize;
 use serde::Deserialize;
-use sqlx::{Pool, Postgres};
+use sqlx::{PgExecutor, Pool, Postgres};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
@@ -13,7 +13,7 @@ use crate::db::rqa::connection::{get_addresses_table, get_full_street_names_view
 use shared::config;
 
 /// Official RQA GPKG attribute columns, in destination-table order.
-const RQA_SOURCE_COLUMNS: &[&str] = &[
+pub(crate) const RQA_SOURCE_COLUMNS: &[&str] = &[
     "identifiant_unique_adresse",
     "date_diffusion_version",
     "date_creation",
@@ -68,6 +68,10 @@ const RQA_SOURCE_COLUMNS: &[&str] = &[
 /// `matricule_unite_evaluation` of the RQA addresses whose assessment unit is unknown, imported as NULL
 const UNKNOWN_ASSESSMENT_UNIT: &str = "Inconnu";
 
+/// Extension of the official GPKG file
+pub(crate) const GPKG_EXTENSION: &str = "gpkg";
+/// Time zone of the dates of the RQA files, which do not have it
+pub(crate) const RQA_TIME_ZONE: &str = "America/Toronto";
 const DEFAULT_LAYER: &str = "RQA";
 const STAGING_SUFFIX: &str = "_ogr_import";
 
@@ -117,7 +121,7 @@ pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
         return Err(anyhow::anyhow!(err));
     }
 
-    let (gpkg_path, _temp_dir) = resolve_gpkg_path(input_path)?;
+    let (gpkg_path, _temp_dir) = resolve_source_path(input_path, &[GPKG_EXTENSION])?;
     let layer_info = inspect_gpkg(&gpkg_path, &layer)?;
     println!(
         "GPKG layer `{}`: {} features",
@@ -162,7 +166,7 @@ pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
     }
 
     let staging_table = staging_table_name(&table_name);
-    run_ogr2ogr(&gpkg_path, &layer, &schema, &staging_table)?;
+    run_ogr2ogr(&gpkg_path, Some(&layer), &schema, &staging_table)?;
     copy_staging_into_addresses(
         &pool,
         &schema,
@@ -173,13 +177,7 @@ pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
     .await?;
     drop_staging_table(&pool, &schema, &staging_table).await?;
 
-    let view = get_full_street_names_view();
-    println!("Refreshing {}...", view);
-    let refresh_sql = format!("REFRESH MATERIALIZED VIEW {}", view);
-    sqlx::query(&refresh_sql)
-        .execute(&pool)
-        .await
-        .context("Failed to refresh RQA street names view")?;
+    refresh_street_names(&pool).await?;
 
     let count: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM \"{}\".\"{}\"",
@@ -193,21 +191,30 @@ pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
     Ok(())
 }
 
-/// Accept a `.gpkg` or a `.zip` that contains one `.gpkg`.
-pub fn resolve_gpkg_path(input: &Path) -> Result<(PathBuf, Option<TempDir>)> {
-    let ext = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
+/// Whether the file has one of the extensions, in any case
+pub(crate) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extensions.iter().any(|e| e.eq_ignore_ascii_case(extension)))
+}
 
-    if ext == "gpkg" {
+/// Accept a file with one of the extensions, or a `.zip` that contains one. The file of a zip is extracted in the
+/// returned temporary directory, deleted when it is dropped.
+///
+/// * `input` - Path of the file
+/// * `extensions` - Accepted extensions, without dot, e.g. `gpkg`
+pub fn resolve_source_path(
+    input: &Path,
+    extensions: &[&str],
+) -> Result<(PathBuf, Option<TempDir>)> {
+    if has_extension(input, extensions) {
         return Ok((input.to_path_buf(), None));
     }
 
-    if ext != "zip" {
+    if !has_extension(input, &["zip"]) {
         return Err(anyhow::anyhow!(
-            "Expected a .gpkg or .zip file, got {}",
+            "Expected a .{} or .zip file, got {}",
+            extensions.join(", ."),
             input.display()
         ));
     }
@@ -224,37 +231,35 @@ pub fn resolve_gpkg_path(input: &Path) -> Result<(PathBuf, Option<TempDir>)> {
         return Err(anyhow::anyhow!("unzip failed for {}", input.display()));
     }
 
-    let gpkg = find_gpkg_in_dir(temp_dir.path())?;
-    Ok((gpkg, Some(temp_dir)))
+    let file = find_file_in_dir(temp_dir.path(), extensions)?;
+    Ok((file, Some(temp_dir)))
 }
 
-fn find_gpkg_in_dir(dir: &Path) -> Result<PathBuf> {
+fn find_file_in_dir(dir: &Path, extensions: &[&str]) -> Result<PathBuf> {
     let mut matches = Vec::new();
-    visit_gpkg_files(dir, &mut matches)?;
+    visit_files(dir, extensions, &mut matches)?;
     match matches.len() {
         0 => Err(anyhow::anyhow!(
-            "No .gpkg file found inside {}",
+            "No .{} file found inside {}",
+            extensions.join(", ."),
             dir.display()
         )),
         1 => Ok(matches.remove(0)),
         n => Err(anyhow::anyhow!(
-            "Found {} .gpkg files in the zip; expected exactly one",
-            n
+            "Found {} .{} files in the zip; expected exactly one",
+            n,
+            extensions.join(", .")
         )),
     }
 }
 
-fn visit_gpkg_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+fn visit_files(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>) -> Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
         if path.is_dir() {
-            visit_gpkg_files(&path, out)?;
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
-        {
+            visit_files(&path, extensions, out)?;
+        } else if has_extension(&path, extensions) {
             out.push(path);
         }
     }
@@ -320,7 +325,19 @@ pub fn build_pg_connection_string(
     format!("PG:{}", parts.join(" "))
 }
 
-fn run_ogr2ogr(gpkg_path: &Path, layer: &str, schema: &str, staging_table: &str) -> Result<()> {
+/// Load a RQA file in a staging table, replaced when it exists: the typed columns and points of a GPKG, its dates in
+/// `RQA_TIME_ZONE`, or the columns of a CSV file as text, without points
+///
+/// * `source_path` - `.gpkg` or `.csv` file
+/// * `layer` - Layer to load, the only one of the file when `None`
+/// * `schema` - Schema of the staging table
+/// * `staging_table` - Name of the staging table
+pub(crate) fn run_ogr2ogr(
+    source_path: &Path,
+    layer: Option<&str>,
+    schema: &str,
+    staging_table: &str,
+) -> Result<()> {
     let host = config::get_env_value("DB_HOST", "localhost");
     let port = config::get_env_value("DB_PORT", "5432");
     let user = config::get_env_value("DB_USER", "postgres");
@@ -328,25 +345,31 @@ fn run_ogr2ogr(gpkg_path: &Path, layer: &str, schema: &str, staging_table: &str)
     let dbname = config::get_env_value("DB_NAME", "postgres");
     let pg = build_pg_connection_string(&host, &port, &user, &dbname, schema, &password);
 
-    println!(
-        "Running ogr2ogr → {}.{} (EPSG:4326, 2D points)...",
-        schema, staging_table
-    );
+    println!("Running ogr2ogr → {}.{}...", schema, staging_table);
     let started = Instant::now();
     let mut command = Command::new("ogr2ogr");
     command
+        .env("PGTZ", RQA_TIME_ZONE)
         .arg("-f")
         .arg("PostgreSQL")
         .arg(&pg)
-        .arg(gpkg_path)
-        .arg(layer)
-        .args(["-t_srs", "EPSG:4326"])
+        .arg(source_path)
+        .args(layer)
         .args(["-nln", staging_table])
-        .args(["-nlt", "POINT"])
-        .args(["-dim", "2"])
         .arg("-overwrite")
-        .arg("-progress")
-        .args(["-lco", "GEOMETRY_NAME=wkb_geometry"])
+        .arg("-progress");
+    if has_extension(source_path, &[GPKG_EXTENSION]) {
+        command
+            .args(["-t_srs", "EPSG:4326"])
+            .args(["-nlt", "POINT"])
+            .args(["-dim", "2"])
+            .args(["-lco", "GEOMETRY_NAME=wkb_geometry"]);
+    } else {
+        command.args(["-nlt", "NONE"]);
+    }
+    // Not in the write-ahead log: the table is dropped after its copy, and its first reading is much faster
+    command
+        .args(["-lco", "UNLOGGED=ON"])
         .args(["-lco", "FID=fid"])
         .args(["-lco", "PRECISION=NO"])
         .stdout(Stdio::inherit())
@@ -357,7 +380,7 @@ fn run_ogr2ogr(gpkg_path: &Path, layer: &str, schema: &str, staging_table: &str)
 
     let status = command.status().context("Failed to run ogr2ogr")?;
     if !status.success() {
-        return Err(anyhow::anyhow!("ogr2ogr failed while loading the RQA GPKG"));
+        return Err(anyhow::anyhow!("ogr2ogr failed while loading the RQA file"));
     }
     println!(
         "ogr2ogr finished in {:.1}s",
@@ -366,8 +389,12 @@ fn run_ogr2ogr(gpkg_path: &Path, layer: &str, schema: &str, staging_table: &str)
     Ok(())
 }
 
-async fn copy_staging_into_addresses(
-    pool: &Pool<Postgres>,
+/// Copy the rows of the staging table of a GPKG in the addresses table
+///
+/// * `executor` - Pool, or transaction of the import
+/// * `truncated` - Whether the addresses table is empty; otherwise the addresses it already has are updated
+pub(crate) async fn copy_staging_into_addresses(
+    executor: impl PgExecutor<'_>,
     schema: &str,
     table_name: &str,
     staging_table: &str,
@@ -377,7 +404,7 @@ async fn copy_staging_into_addresses(
     println!("Copying staging rows into {}.{}...", schema, table_name);
     let started = Instant::now();
     sqlx::query(&sql)
-        .execute(pool)
+        .execute(executor)
         .await
         .context("Failed to copy ogr2ogr staging table into RQA addresses")?;
     println!("Copy finished in {:.1}s", started.elapsed().as_secs_f64());
@@ -423,7 +450,7 @@ pub fn build_copy_sql(
     sql
 }
 
-async fn drop_staging_table(
+pub(crate) async fn drop_staging_table(
     pool: &Pool<Postgres>,
     schema: &str,
     staging_table: &str,
@@ -433,6 +460,20 @@ async fn drop_staging_table(
         .execute(pool)
         .await
         .context("Failed to drop ogr2ogr staging table")?;
+    Ok(())
+}
+
+/// Refresh the view of the street names, read by the street validation, from the addresses table
+///
+/// * `executor` - Pool, or transaction of the import
+pub(crate) async fn refresh_street_names(executor: impl PgExecutor<'_>) -> Result<()> {
+    let view = get_full_street_names_view();
+    println!("Refreshing {}...", view);
+    let refresh_sql = format!("REFRESH MATERIALIZED VIEW {}", view);
+    sqlx::query(&refresh_sql)
+        .execute(executor)
+        .await
+        .context("Failed to refresh RQA street names view")?;
     Ok(())
 }
 
@@ -509,8 +550,25 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_gpkg_path_rejects_other_extensions() {
-        let err = resolve_gpkg_path(Path::new("/tmp/rqa.csv")).unwrap_err();
-        assert!(err.to_string().contains("Expected a .gpkg or .zip"));
+    fn test_resolve_source_path_by_extension() {
+        // (path, accepted extensions, whether it is accepted)
+        let cases: [(&str, &[&str], bool); 4] = [
+            ("/tmp/rqa.csv", &["gpkg"], false),
+            ("/tmp/rqa.csv", &["gpkg", "csv"], true),
+            ("/tmp/RQA.GPKG", &["gpkg"], true),
+            ("/tmp/rqa", &["gpkg"], false),
+        ];
+        for (path, extensions, accepted) in cases {
+            match resolve_source_path(Path::new(path), extensions) {
+                Ok((resolved, _)) => {
+                    assert!(accepted, "{path}");
+                    assert_eq!(resolved, Path::new(path));
+                }
+                Err(error) => {
+                    assert!(!accepted, "{path}");
+                    assert!(error.to_string().contains("Expected a .gpkg or .zip"));
+                }
+            }
+        }
     }
 }

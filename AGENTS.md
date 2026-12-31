@@ -38,6 +38,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Schema and table names from the environment, schema-qualified names         | `rust/backend/src/db/env_names.rs` (`env_names!`, `qualified_table`)                                      |
 | Municipality codes                                                          | `rust/backend/src/utils/municipality.rs`                                                                  |
 | Postal code, full address text                                              | `rust/shared/src/utils.rs`                                                                                |
+| Versions of the RQA and history of its addresses                            | `rust/backend/src/db/rqa/address_versions.rs`, `address_history.rs`, `rust/backend/src/cli/update_rqa.rs` |
 | RQA corrected units and suffixes                                            | `rust/backend/src/db/rqa/corrected_units.rs`                                                              |
 | Combined addresses on the map, PR units and ranges                          | `rust/backend/src/db/combined/matched_addresses/`, `missing_rqa_units.rs`                                 |
 | Address decisions (ignore, postpone, report)                                | `rust/backend/src/db/combined/address_decisions.rs`, `decision_versions.rs`, UI `AddressDecisionMenu.tsx` |
@@ -51,6 +52,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Confirmation of the edits sent to OSM (checkboxes, authorization)           | UI `OsmEditConfirmation.tsx`                                                                              |
 | Socket.IO request from the UI                                               | `frontend/src/socket.ts` (`request`, ack `{status, result}`)                                              |
 | Source row text (civic, units, postal codes)                                | `frontend/src/components/sourceRowSummary.ts`                                                             |
+| Toggle button on the map                                                    | `frontend/src/components/MapToggleControl.tsx`                                                            |
 | Base maps, glyphs                                                           | `frontend/src/config/baseMapLayers.ts`                                                                    |
 | Map view in the URL                                                         | `frontend/src/map/urlView.ts`                                                                             |
 | Knex configuration of the migrations of a source (`knexfile.ts`)            | `backend/src/db/knexConfig.ts` (`knexConfig`)                                                             |

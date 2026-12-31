@@ -24,6 +24,10 @@
         "hide": "Hide the addresses not combined",
         "show": "Show the addresses not combined (dark red)"
     },
+    "removedRqaAddresses": {
+        "hide": "Hide the addresses removed from the RQA",
+        "show": "Show the addresses removed from the RQA (purple circles)"
+    },
     "baseMapControl": {
         "title": "Basemap",
         "layerNames": {
@@ -53,7 +57,10 @@
         "noBuildYear": "no year of construction",
         "created": "created {{day}}",
         "modified": "modified {{day}}",
-        "updated": "updated {{day}}"
+        "updated": "updated {{day}}",
+        "addedBetween": "added to the RQA between {{from}} and {{to}}",
+        "ended": "end date {{day}}",
+        "removedBetween": "removed from the RQA between {{from}} and {{to}}"
     },
     "streetLanguageSelect": {
         "label": "Language of the name:",
@@ -305,6 +312,16 @@
                 "code_postal": "Postal code",
                 "identifiant_unique_adresse": "Identifier"
             },
+            "rqa_removed": {
+                "adresse": "Address",
+                "code_postal": "Postal code",
+                "premiere_version": "First version with the address",
+                "derniere_version": "Last version with the address",
+                "version_suivante": "First version without the address",
+                "date_fin": "End date",
+                "remplacee": "Other address at the same number",
+                "identifiant_unique_adresse": "Identifier"
+            },
             "pr": {
                 "adresses": "Addresses",
                 "odonyme": "Street",
@@ -336,6 +353,7 @@
         },
         "titles": {
             "rqa": "RQA address",
+            "rqa_removed": "Address removed from the RQA",
             "pr": "Property registry unit",
             "matched": "Combined address",
             "unmatched": "Address not combined",
@@ -373,6 +391,7 @@
             "pr": "PR point",
             "pr_address": "PR address",
             "rqa": "RQA",
+            "rqa_removed": "RQA (removed)",
             "dgeq": "DGEQ",
             "osm": "OSM"
         },
