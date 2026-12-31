@@ -471,25 +471,40 @@ impl ValidationData<'_> {
     }
 
     /// Save a manually corrected name for the street
-    /// Returns the combined street id, an error when the corrected name is the one of another combined street of
-    /// the municipality, whose source names would be replaced by those of the corrected street (see `link` to
-    /// replace a street by another one). An ignored street of this name is no longer ignored.
+    /// Returns the combined street id, an error when the corrected name is empty, or is the one of another combined
+    /// street of the municipality, whose source names would be replaced by those of the corrected street (see `link`
+    /// to replace a street by another one). When this other street only comes from the correction of another name, in
+    /// no source itself, it takes the sources it lacks. An ignored street of this name is no longer ignored.
     pub async fn edit(&self, normalized: &str, corrected_name: &str) -> Result<i32> {
         let corrected_name = corrected_name.trim();
+        ensure!(!corrected_name.is_empty(), "Empty name");
         let corrected = parse_street(corrected_name, self.municipality_code)?;
-        let is_other_street = corrected.normalized != normalized
+        let other_street = self
+            .existing_data
+            .get_combined_street(&corrected.normalized)
+            .filter(|street| corrected.normalized != normalized && !street.is_ignored);
+        let is_only_a_correction = self.parsed_street(&corrected.normalized).is_err()
             && self
                 .existing_data
-                .get_combined_street(&corrected.normalized)
-                .is_some_and(|street| !street.is_ignored);
+                .validations_simplified_by_old_normalized
+                .values()
+                .flatten()
+                .any(|validation| {
+                    validation.action == CombinedStreetValidationType::Edit.to_str()
+                        && validation.new_normalized.as_ref() == Some(&corrected.normalized)
+                });
         ensure!(
-            !is_other_street,
+            other_street.is_none() || is_only_a_correction,
             "Already a street of the municipality: {corrected_name}"
         );
         let old_name = &self.parsed_street(normalized)?.original;
 
         let mut tx = get_shared_pool().await.begin().await?;
-        let street = self.combined_street(normalized, &corrected);
+        let edited = self.combined_street(normalized, &corrected);
+        let street = match other_street {
+            Some(street) => street.clone().with_missing_sources_of(&edited),
+            None => edited,
+        };
         let (new_id, _) = upsert_combined_with_connection(&street, &mut tx).await?;
         // The validation stays attached to the existing combined street of the old name
         let id = self

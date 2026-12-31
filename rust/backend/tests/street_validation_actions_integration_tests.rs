@@ -510,21 +510,28 @@ async fn test_edit_to_the_name_of_a_street() {
             ("RQRR", misspelled_name),
             ("RQRR", moulin_name),
             ("OpenStreetMap", "Chemin du Village"),
+            ("OpenStreetMap", "Rue des Chennes"),
         ],
     );
     let other_parsed = parsed_streets(other_code, &[("RQRR", moulin_name)]);
     let streets = AllStreetsByDataSource::default();
 
-    // (state of the streets before, corrected name, whether it is refused)
+    let already = format!("Already a street of the municipality: {moulin_name}");
+    let errored = "Already a street of the municipality: Rue des Chênes";
+    // (state of the streets before, corrected name, error)
     let cases = [
-        ("no street of this name", "Rue des Chênes", false),
-        ("own street, other accents", "Rue des Érables", false),
-        ("replaced street", moulin_name, false),
-        ("ignored street", moulin_name, false),
-        ("street of another municipality only", moulin_name, false),
-        ("combined street", moulin_name, true),
+        ("no street of this name", "Rue des Chênes", None),
+        ("street corrected to this name", "Rue des Chênes", None),
+        ("errored street", "Rue des Chênes", Some(errored)),
+        ("own street, other accents", "Rue des Érables", None),
+        ("replaced street", moulin_name, None),
+        ("ignored street", moulin_name, None),
+        ("street of another municipality only", moulin_name, None),
+        ("combined street", moulin_name, Some(already.as_str())),
+        ("empty name", " ", Some("Empty name")),
     ];
-    for (state, corrected_name, is_refused) in cases {
+    for (state, corrected_name, expected_error) in cases {
+        let is_refused = expected_error.is_some();
         reset_municipality(&pool, code).await;
         reset_municipality(&pool, other_code).await;
         let empty_group = CombinedStreetGroup::new(code);
@@ -558,6 +565,17 @@ async fn test_edit_to_the_name_of_a_street() {
             "ignored street" => save_ignored_street(moulin_name, &moulin, Some(code), None)
                 .await
                 .unwrap(),
+            "street corrected to this name" => {
+                data.edit(&normalized("Rue des Chennes", code), corrected_name)
+                    .await
+                    .unwrap();
+            }
+            "errored street" => {
+                let errored = normalized(corrected_name, code);
+                save_errored_street(corrected_name, &errored, code, None)
+                    .await
+                    .unwrap();
+            }
             _ => {}
         }
         let reloaded = group(code).await;
@@ -575,25 +593,10 @@ async fn test_edit_to_the_name_of_a_street() {
         delete_municipality(&pool, other_code).await;
 
         assert_eq!(
-            result.err().map(|error| error.to_string()),
-            is_refused.then(|| format!("Already a street of the municipality: {moulin_name}")),
+            result.err().map(|error| error.to_string()).as_deref(),
+            expected_error,
             "{state}"
         );
-        // The corrected street has the RQRR name of the misspelled one, a street already combined keeps its own
-        let street = combined
-            .remove(&normalized(corrected_name, code))
-            .unwrap_or_else(|| panic!("no street {corrected_name}: {state}"));
-        let expected_rqrr_name = if is_refused {
-            moulin_name
-        } else {
-            misspelled_name
-        };
-        assert_eq!(
-            street.rqrr_name.as_deref(),
-            Some(expected_rqrr_name),
-            "{state}"
-        );
-        assert!(!street.is_ignored, "{state}");
         let is_edited = validations
             .get(&misspelled)
             .is_some_and(|saved| saved.iter().any(|validation| validation.action == "edit"));
@@ -603,6 +606,25 @@ async fn test_edit_to_the_name_of_a_street() {
             Some(moulin_name),
             "{state}"
         );
+        if state == "empty name" {
+            assert!(combined.is_empty(), "{state}");
+            continue;
+        }
+        // The corrected street has the RQRR name of the misspelled one, a street already combined keeps its own
+        let street = combined
+            .remove(&normalized(corrected_name, code))
+            .unwrap_or_else(|| panic!("no street {corrected_name}: {state}"));
+        let expected_rqrr_name = match state {
+            "combined street" => Some(moulin_name),
+            "errored street" => None,
+            _ => Some(misspelled_name),
+        };
+        assert_eq!(street.rqrr_name.as_deref(), expected_rqrr_name, "{state}");
+        // The sources of the first misspelled name are kept
+        let expected_osm_name =
+            (state == "street corrected to this name").then_some("Rue des Chennes");
+        assert_eq!(street.osm_name.as_deref(), expected_osm_name, "{state}");
+        assert!(!street.is_ignored, "{state}");
     }
     pool.close().await;
 }
