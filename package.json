@@ -44,6 +44,7 @@
         "backup:propertyRegistry": "bash backend/src/db/backupDatabase.sh propertyRegistry",
         "backup:rqa": "bash backend/src/db/backupDatabase.sh rqa",
         "backup:others": "bash backend/src/db/backupDatabase.sh others",
+        "backup:cadastre": "bash backend/src/db/backupDatabase.sh cadastre",
         "update:rqa": "cargo run --release --manifest-path rust/Cargo.toml --bin update-rqa --",
         "import:rqrr": "bash backend/src/db/rqrr/importRqrr.sh",
         "import:quebecOdonyms": "bash backend/src/db/quebecOdonyms/importOdonyms.sh",

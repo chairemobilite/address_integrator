@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Back up a part of the database (DB_NAME), or all of them, each one to a zip of one plain-SQL pg_dump file, readable
-# and restorable with psql in an empty database, in this order (the views of the last one read the others):
+# Back up a part of the database (DB_NAME), or the first three (all), each one to a zip of one plain-SQL pg_dump file,
+# readable and restorable with psql in an empty database, in this order (the views of the third one read the others):
 #   - propertyRegistry: the local property registry (DB_PROPERTY_REGISTRY_SCHEMA), with the points moved in it
 #   - rqa: the RQA (DB_RQA_SCHEMA), with the history of its versions
 #   - others: all the other schemas
+#   - cadastre: the lots (schemas cadastre*), dumped alone only, as they are large and only change with a new version
 # The schemas are dumped with their CREATE SCHEMA and the extensions they use, without owner nor privileges. The other
 # property registries are in no part: the previous copies (<schema>_old_*), and the remote one with its postgres_fdw
 # extension and server, and its view created by `yarn link:propertyRegistry` (pr_addresses_remote).
 #
 # Each zip is prepared in backups/, then moved to the output directory once complete: it can be a synchronized folder.
 #
-# Usage: backend/src/db/backupDatabase.sh <propertyRegistry|rqa|others|all> [output directory, default: DB_BACKUP_DIR,
-#        or backups when it is empty]
+# Usage: backend/src/db/backupDatabase.sh <propertyRegistry|rqa|others|cadastre|all> [output directory, default:
+#        DB_BACKUP_DIR, or backups when it is empty]
 set -euo pipefail
 
-USAGE="Usage: $0 <propertyRegistry|rqa|others|all> [output directory]"
+USAGE="Usage: $0 <propertyRegistry|rqa|others|cadastre|all> [output directory]"
 ROOT_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 case "${1:?$USAGE}" in
-propertyRegistry | rqa | others) PARTS=("$1") ;;
+propertyRegistry | rqa | others | cadastre) PARTS=("$1") ;;
 all) PARTS=(propertyRegistry rqa others) ;;
 *) echo "❌ Unknown part: $1. $USAGE" && exit 1 ;;
 esac
@@ -56,9 +57,16 @@ ZIP_FILE=""
 # Neither the dump nor a partial zip is left after an error
 trap 'rm -f "$SQL_FILE" "$ZIP_FILE"' EXIT
 
+# Names of the schemas matching the SQL condition $1
+list_schemas() {
+    "${PSQL[@]}" -c "SELECT nspname FROM pg_namespace WHERE $1 ORDER BY nspname"
+}
+
 # Dump schemas in <DB_NAME>_<name>_<date>.zip
 # $1: name of the part in the file name, $2...: schemas
 dump_schemas() {
+    # Without schema, pg_dump would dump the whole database
+    [ $# -gt 1 ] || { echo "❌ No schema to dump for $1"; exit 1; }
     local name="${DB_NAME}_$1_$TIMESTAMP"
     shift
     local schema schema_options=()
@@ -88,11 +96,15 @@ for part in "${PARTS[@]}"; do
     propertyRegistry) dump_schemas "$REGISTRY_SCHEMA" "$REGISTRY_SCHEMA" ;;
     rqa) dump_schemas "$RQA_SCHEMA" "$RQA_SCHEMA" ;;
     others)
-        OTHER_SCHEMAS="$("${PSQL[@]}" -c "SELECT nspname FROM pg_namespace
-            WHERE nspname !~ '^(pg_|property_registry)' AND nspname NOT IN ('information_schema', '$RQA_SCHEMA')
-            ORDER BY nspname")"
+        SCHEMAS="$(list_schemas "nspname !~ '^(pg_|property_registry|cadastre)'
+            AND nspname NOT IN ('information_schema', '$RQA_SCHEMA')")"
         # shellcheck disable=SC2086
-        dump_schemas others $OTHER_SCHEMAS
+        dump_schemas others $SCHEMAS
+        ;;
+    cadastre)
+        SCHEMAS="$(list_schemas "nspname ~ '^cadastre'")"
+        # shellcheck disable=SC2086
+        dump_schemas cadastre $SCHEMAS
         ;;
     esac
 done
