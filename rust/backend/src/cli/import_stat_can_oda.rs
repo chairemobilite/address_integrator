@@ -7,7 +7,7 @@ use colored::Colorize;
 use csv::ReaderBuilder;
 use indicatif::ProgressBar;
 use shared::types::stat_can_oda::{StatCanOdaCsvRecord, StatCanOdaRecord};
-use sqlx::{Pool, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -55,7 +55,8 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         return Err(anyhow::anyhow!(err));
     }
 
-    let db_pool = if skip_db {
+    // The truncation and the insertions share one transaction: the previous addresses stay when the import fails
+    let mut transaction = if skip_db {
         println!("{}", "SKIP_DB: Skipping all database operations".yellow());
         None
     } else {
@@ -63,10 +64,15 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         let pool = get_shared_pool().await;
         let tables = [table_name.as_str()];
         test_database_connection(&pool, &schema, &tables).await?;
-        if truncate && !dry_run {
-            truncate_tables(&pool, &schema, &tables).await?;
+        if dry_run {
+            None
+        } else {
+            let mut transaction = pool.begin().await.context("Failed to start transaction")?;
+            if truncate {
+                truncate_tables(&mut *transaction, &schema, &tables).await?;
+            }
+            Some(transaction)
         }
-        Some(pool)
     };
 
     println!(
@@ -99,14 +105,17 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
         file_path,
         batch_size,
         Some(progress_bar.clone()), // Wrap in Some() since the function expects Option<ProgressBar>
-        dry_run || skip_db,         // Treat skip_db the same as dry_run
         &table_name,
         &schema,
-        db_pool, // Clone the pool reference to pass ownership
+        transaction.as_mut(),
     )
     .await?;
 
-    if !dry_run && !skip_db {
+    if let Some(transaction) = transaction {
+        transaction
+            .commit()
+            .await
+            .context("Failed to commit transaction")?;
         // The street validation reads the ODA street names from this view
         let view = get_full_oda_street_names_view();
         println!("Refreshing {view}...");
@@ -151,14 +160,15 @@ pub async fn import_stat_can_oda(options: ImportStatCanOdaOptions) -> Result<()>
 }
 
 /// Process the CSV file and insert records into the database
+///
+/// * `transaction` - Transaction of the import, `None` to insert nothing in the database
 async fn process_csv_file(
     file_path: &str,
     batch_size: usize,
     progress_bar: Option<ProgressBar>,
-    dry_run: bool,
     table_name: &str,
     schema: &str,
-    pool: Option<Pool<Postgres>>,
+    mut transaction: Option<&mut Transaction<'_, Postgres>>,
 ) -> Result<(usize, usize)> {
     println!("Opening CSV file...");
     let file = File::open(file_path).context("Failed to open CSV file")?;
@@ -192,9 +202,6 @@ async fn process_csv_file(
     let mut records: Vec<StatCanOdaRecord> = Vec::new();
     let mut total_processed = 0;
     let mut total_inserted = 0;
-
-    // Check if we have database access
-    let has_db_access = !dry_run && pool.is_some();
 
     // Process records
     for (i, raw_result) in csv_reader.records().enumerate() {
@@ -299,10 +306,10 @@ async fn process_csv_file(
                 total_processed += 1;
 
                 // Insert batch if needed
-                if records.len() >= batch_size && has_db_access {
-                    if let Some(ref db_pool) = pool {
+                if records.len() >= batch_size {
+                    if let Some(transaction) = transaction.as_mut() {
                         total_inserted +=
-                            insert_and_commit(db_pool, &records, table_name, schema).await?;
+                            insert_batch(&records, table_name, schema, transaction).await?;
                         records.clear();
                     }
                 }
@@ -327,11 +334,11 @@ async fn process_csv_file(
     }
 
     // Insert any remaining records
-    if !records.is_empty() && has_db_access {
-        if let Some(ref db_pool) = pool {
-            let count = insert_and_commit(db_pool, &records, table_name, schema).await?;
+    if !records.is_empty() {
+        if let Some(transaction) = transaction {
+            let count = insert_batch(&records, table_name, schema, transaction).await?;
             total_inserted += count;
-            println!("Inserted and committed final {} records", count);
+            println!("Inserted final {} records", count);
         }
     }
 
@@ -340,22 +347,6 @@ async fn process_csv_file(
     }
     println!("CSV processing complete");
     Ok((total_processed, total_inserted))
-}
-
-/// Insert a batch of records in its own transaction and commit it. On error, the transaction is
-/// rolled back when dropped and the error stops the import, so no batch is lost silently.
-async fn insert_and_commit(
-    pool: &Pool<Postgres>,
-    records: &[StatCanOdaRecord],
-    table_name: &str,
-    schema: &str,
-) -> Result<usize> {
-    let mut tx = pool.begin().await.context("Failed to begin transaction")?;
-    let count = insert_batch(records, table_name, schema, &mut tx)
-        .await
-        .context("Failed to insert batch")?;
-    tx.commit().await.context("Failed to commit transaction")?;
-    Ok(count)
 }
 
 /// Insert a batch of records into the database
@@ -547,10 +538,9 @@ mod tests {
             &path,
             10,
             None,
-            true, // dry_run
             "test_table",
             "test_schema",
-            None, // no pool needed for dry run
+            None, // no transaction needed for dry run
         )
         .await
         .unwrap();

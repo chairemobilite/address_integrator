@@ -9,6 +9,7 @@ mod common;
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test stat_can_oda_integration_tests
 // Or all tests: RUN_INTEGRATION_TESTS=true cargo test
 
+use backend::cli::import_stat_can_oda::{import_stat_can_oda, ImportStatCanOdaOptions};
 use backend::db::stat_can_oda::connection::{
     get_addresses_table, get_full_addresses_table, get_schema,
 };
@@ -649,4 +650,54 @@ test-import-{}-3,1,2,3,Test Provider,1003,Test CSD 3,,789,Pine Boulevard,Pine,Bo
     println!("   • Verified geometry coordinates are preserved");
     println!("   • Confirmed GeoJSON output is valid");
     println!("   • Tested spatial queries work correctly");
+}
+
+/// The addresses are replaced together: the existing ones are kept when one of the file cannot be inserted, even if
+/// the former batches were
+#[tokio::test]
+async fn test_failed_import_keeps_the_existing_addresses() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let table = get_full_addresses_table();
+    let delete_test_addresses =
+        format!("DELETE FROM {table} WHERE original_id LIKE 'test-failed-import-%'");
+    sqlx::query(&delete_test_addresses)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {table} (original_id) VALUES ('test-failed-import-existing')"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    // The ids are unique in the table
+    std::fs::write(
+        file.path(),
+        "id,latitude,longitude\ntest-failed-import-1,45.5,-73.5\ntest-failed-import-1,45.5,-73.5\n",
+    )
+    .unwrap();
+
+    let import = import_stat_can_oda(ImportStatCanOdaOptions {
+        file: file.path().to_str().unwrap().to_string(),
+        batch_size: 1,
+        dry_run: false,
+        truncate: true,
+        skip_db: false,
+    })
+    .await;
+    let stored: Vec<String> = sqlx::query_scalar(&format!(
+        "SELECT original_id FROM {table} WHERE original_id LIKE 'test-failed-import-%'"
+    ))
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    sqlx::query(&delete_test_addresses)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(import.is_err());
+    assert_eq!(stored, ["test-failed-import-existing"]);
 }

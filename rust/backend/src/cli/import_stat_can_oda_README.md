@@ -35,7 +35,7 @@ Or directly after installation:
 - `-f, --file <path>`: Path to the CSV file (required)
 - `-b, --batch-size <number>`: Number of records to insert in a batch (default: 1000)
 - `--dry-run`: Run without inserting data into the database
-- `-d, --truncate`: Truncate the table before inserting data
+- `-d, --truncate`: Truncate the table before inserting data: the validation interface then waits for it until the end of the import, do not use it meanwhile
 - `--skip-db`: Skip all database operations (useful for testing file processing)
 
 ### Environment Variables
