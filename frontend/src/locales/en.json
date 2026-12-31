@@ -405,11 +405,6 @@
         "boroughInsteadOf": "addr:borough {{borough}} instead of {{expected}}",
         "otherDoors_one": "other door {{ids}}: {{differences}}",
         "otherDoors_other": "{{count}} other doors ({{ids}}): {{differences}}",
-        "missingFlats": "missing addr:flats {{list}}",
-        "missingUnits_one": "{{count}} unit missing in addr:flats",
-        "missingUnits_other": "{{count}} units missing in addr:flats",
-        "missingWithoutUnit": "missing the address without unit: addr:flats {{list}}",
-        "missingWithoutUnitLong": "missing the address without unit: “;” at the start of addr:flats",
         "streetName": "addr:street “{{addrStreet}}” for the address, “{{street}}” for the closest street",
         "missingTags": "missing {{tags}}",
         "postcode": "the postal code {{postcode}}",
@@ -591,8 +586,8 @@
         "skip": "Skip"
     },
     "addressValidation": {
-        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
-        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers or units longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_one": "{{count}} address copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
+        "nodesCopied_other": "{{count}} addresses copied; without postal code: {{noPostcode}}, several postal codes: {{severalPostcodes}}, addr:city to choose: {{cityToChoose}}, on several points: {{severalPoints}}, distinct doors of the same number: {{distinctDoors}}, list of numbers longer than 255 characters, to add by hand: {{listTooLong}}",
         "title": "Addresses of {{municipality}} ({{code}})",
         "complete": "No address to validate in the municipality",
         "nextTitle": "Next address not combined and without decision, or to correct in OSM, in the view",
@@ -627,7 +622,6 @@
         }
     },
     "matchedAddressAttributes": {
-        "missingFlats": "addr:flats missing in OSM",
         "osmMenu": "Is the OSM address of {{label}} the right one?",
         "samePoint": "On the same point:",
         "notCombined": "(not combined)",

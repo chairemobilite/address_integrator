@@ -3,7 +3,7 @@ import type { Feature, GeoJsonProperties } from 'geojson';
 
 import { distance } from '@turf/turf';
 
-import { osmNodesToAdd, tagValueLists } from '../components/osmNodesToAdd.js';
+import { osmNodesToAdd } from '../components/osmNodesToAdd.js';
 
 /** OSM tags of the address of `address` */
 const tags = {
@@ -39,8 +39,8 @@ const OTHER_TAGS = {
     'addr:borough': 'Lachine',
 };
 
-/** Options of `osmNodesToAdd` copying the postal codes and the units */
-const WITH_ALL = { withPostcode: true, withUnits: true };
+/** Options of `osmNodesToAdd` copying the postal codes */
+const WITH_POSTCODES = { withPostcode: true };
 
 /** No address left out */
 const NONE_SKIPPED = {
@@ -62,13 +62,6 @@ describe('osmNodesToAdd', () => {
             'other tags',
             { numero: 50, rue: 'Chemin Principal', etiquettes_osm: OTHER_TAGS },
             OTHER_TAGS,
-            undefined,
-        ],
-        ['units', { unites: '1, 2, 3' }, { ...tags, 'addr:flats': '1;2;3' }, undefined],
-        [
-            'units and the address without unit',
-            { unites: '1, 2, 3', sans_unite: true },
-            { ...tags, 'addr:flats': ';1;2;3' },
             undefined,
         ],
         [
@@ -97,7 +90,7 @@ describe('osmNodesToAdd', () => {
     ])('%s', (_, properties, expectedTags, skippedReason) => {
         const { nodes, skipped } = osmNodesToAdd(
             { type: 'FeatureCollection', features: [address(properties)] },
-            WITH_ALL
+            WITH_POSTCODES
         );
         expect(nodes.features.map((node) => node.properties)).toEqual(
             expectedTags ? [expectedTags] : []
@@ -166,13 +159,13 @@ describe('osmNodesToAdd', () => {
         expect(skipped).toEqual({ ...NONE_SKIPPED, plusieurs_points: 1 });
     });
 
-    test('units: no addr:flats without withUnits', () => {
+    test('units: no addr:flats', () => {
         const { nodes } = osmNodesToAdd(
             {
                 type: 'FeatureCollection',
                 features: [address({ unites: '1, 2', sans_unite: true })],
             },
-            { withPostcode: true }
+            WITH_POSTCODES
         );
         expect(nodes.features.map((node) => node.properties)).toEqual([tags]);
     });
@@ -188,7 +181,7 @@ describe('osmNodesToAdd', () => {
                 type: 'FeatureCollection',
                 features: [address({}), address({ id_provinc: 'other' }, otherCoordinates)],
             },
-            WITH_ALL
+            WITH_POSTCODES
         );
         expect(nodes.features).toHaveLength(nodeCount);
         expect(skipped).toEqual(
@@ -216,7 +209,7 @@ describe('osmNodesToAdd', () => {
                 type: 'FeatureCollection',
                 features: [address({}), ...others.map((properties) => address(properties))],
             },
-            WITH_ALL
+            WITH_POSTCODES
         );
         expect(nodes.features.map((node) => node.properties?.['addr:housenumber'])).toEqual([
             housenumbers,
@@ -227,41 +220,23 @@ describe('osmNodesToAdd', () => {
 
     // Distinct civic numbers on the same point, with other tags: a node each, 1 m apart from west to east, centred
     // on the point
-    test.each([
-        {
-            description: 'units of one of them',
-            other: withTags({ 'addr:housenumber': '50B' }),
-            first: { unites: '1' },
-            expected: [
-                { 'addr:housenumber': '50', 'addr:flats': '1' },
-                { 'addr:housenumber': '50B' },
-            ],
-        },
-        {
-            description: 'another street',
-            other: withTags({
-                'addr:housenumber': '12',
-                'addr:street': 'Chemin Secondaire',
-            }),
-            first: {},
-            expected: [
-                { 'addr:housenumber': '12', 'addr:street': 'Chemin Secondaire' },
-                { 'addr:housenumber': '50', 'addr:street': 'Chemin Principal' },
-            ],
-        },
-    ])('same point, $description: two nodes', ({ other, first, expected }) => {
+    test('same point, another street: two nodes', () => {
+        const other = withTags({
+            'addr:housenumber': '12',
+            'addr:street': 'Chemin Secondaire',
+        });
+        const expected = [
+            { 'addr:housenumber': '12', 'addr:street': 'Chemin Secondaire' },
+            { 'addr:housenumber': '50', 'addr:street': 'Chemin Principal' },
+        ];
         const point = [-61.5, 47.6];
         const { nodes, skipped } = osmNodesToAdd(
-            { type: 'FeatureCollection', features: [address(other), address(first)] },
-            WITH_ALL
+            { type: 'FeatureCollection', features: [address(other), address({})] },
+            WITH_POSTCODES
         );
         expect(nodes.features).toHaveLength(2);
         nodes.features.forEach((node, index) => {
             expect(node.properties).toMatchObject(expected[index]);
-            // The units of a civic number are not on the node of the other one
-            expect(node.properties?.['addr:flats']).toBe(
-                (expected[index] as Record<string, string>)['addr:flats']
-            );
         });
         const [west, east] = nodes.features;
         expect(distance(west, east, { units: 'meters' })).toBeCloseTo(1, 2);
@@ -286,27 +261,12 @@ describe('osmNodesToAdd', () => {
                         address(withTags({ 'addr:housenumber': String(1000 + index) }))
                     ),
                 },
-                WITH_ALL
+                WITH_POSTCODES
             );
             expect(nodes.features).toHaveLength(nodeCount);
             expect(skipped).toEqual({ ...NONE_SKIPPED, liste_trop_longue: skippedCount });
         }
     );
-
-    // Units of 3 digits: 64 make an `addr:flats` of 255 characters with their semicolons, the longest one in an OSM
-    // tag; with one more, the address is not copied
-    test.each([
-        { count: 64, nodeCount: 1, skipped: 0 },
-        { count: 65, nodeCount: 0, skipped: 1 },
-    ])('list of $count units', ({ count, nodeCount, skipped: skippedCount }) => {
-        const unites = Array.from({ length: count }, (_, index) => 100 + index).join(', ');
-        const { nodes, skipped } = osmNodesToAdd(
-            { type: 'FeatureCollection', features: [address({ unites })] },
-            WITH_ALL
-        );
-        expect(nodes.features).toHaveLength(nodeCount);
-        expect(skipped).toEqual({ ...NONE_SKIPPED, liste_trop_longue: skippedCount });
-    });
 
     // Without the postal codes, they neither are copied nor leave addresses out
     test.each<[string, GeoJsonProperties]>([
@@ -322,24 +282,5 @@ describe('osmNodesToAdd', () => {
             { ...tags, 'addr:postcode': undefined },
         ]);
         expect(skipped).toEqual(NONE_SKIPPED);
-    });
-});
-
-describe('tagValueLists', () => {
-    // 100 units of 4 characters: 499 characters in one list
-    const units = Array.from({ length: 100 }, (_, index) => `L${100 + index}`);
-    test.each([
-        { description: 'no value', values: [], expected: [] },
-        { description: 'a short list', values: ['1', '2', '3'], expected: ['1;2;3'] },
-        {
-            description: 'a list too long for one tag, in lists of at most 255 characters',
-            values: units,
-            // 51 units and their 50 separators are 254 characters
-            expected: [units.slice(0, 51).join(';'), units.slice(51).join(';')],
-        },
-    ])('$description', ({ values, expected }) => {
-        const lists = tagValueLists(values);
-        expect(lists).toEqual(expected);
-        expect(lists.every((list) => list.length <= 255)).toBe(true);
     });
 });

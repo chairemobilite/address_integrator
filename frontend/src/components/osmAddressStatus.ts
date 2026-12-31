@@ -1,5 +1,4 @@
 import { ADDRESS_COLORS } from './addressColors.js';
-import { MAX_TAG_LENGTH, tagValueLists, unitListElements } from './osmNodesToAdd.js';
 
 import i18n from '../i18n.js';
 
@@ -54,15 +53,6 @@ export type OsmAddressStatus = {
     osm_tags_manquants?: string[] | null;
     /** Some of `osm_tags_manquants` have a known value: to add, even when the OSM address is accepted as it is */
     osm_tags_a_ajouter?: boolean;
-    /** Units of the combined address which no OSM address of its civic number on its street has in `addr:flats` */
-    osm_unites_manquantes?: string[] | null;
-    /** Units of the combined address, comma separated */
-    unites?: string | null;
-    /** With units: the address without unit is an address too, the RQA having it */
-    sans_unite?: boolean | null;
-    /** When no OSM address of its civic number is without unit while `sans_unite`: the `addr:flats` of its OSM
-     * address with an empty first element for the address without unit (`;1;2`) */
-    osm_unites_avec_sans_unite?: string | null;
     /** `addr:postcode` of the OSM address, when it is not one of the postal codes of the combined address */
     osm_code_postal?: string | null;
     /** `addr:city` of the combined address in OSM: the discriminator of its street, otherwise its single Canada Post
@@ -162,44 +152,6 @@ const cityText = (
     return osm_ville_corrigee
         ? i18n.t('osmAddressStatus.cityTypo', { city: osm_ville, corrected: osm_ville_corrigee })
         : i18n.t('osmAddressStatus.cityInsteadOf', { city: osm_ville, expected: ville });
-};
-
-/**
- * Text of the units missing in OSM: their list as the value of `addr:flats`, or their number when the list is too
- * long for one tag (see `tagValueLists`). When OSM has none of the units, the list is the one to add to the OSM
- * address, with the address without unit (see `unitListElements`).
- * @param status OSM status of the address
- * @returns The text, undefined without missing units
- */
-const missingUnitsText = ({
-    osm_unites_manquantes,
-    unites,
-    sans_unite,
-}: OsmAddressStatus): string | undefined => {
-    const units = osm_unites_manquantes ?? [];
-    const everyUnit = units.length === unites?.split(', ').length;
-    const lists = tagValueLists(unitListElements(units, everyUnit && sans_unite === true));
-    if (lists.length === 0) {
-        return undefined;
-    }
-    return lists.length === 1
-        ? i18n.t('osmAddressStatus.missingFlats', { list: lists[0] })
-        : i18n.t('osmAddressStatus.missingUnits', { count: units.length });
-};
-
-/**
- * Text of the address without unit missing in OSM, its units being in OSM: the `addr:flats` to set on its OSM
- * address, when it fits in one tag
- * @param list `osm_unites_avec_sans_unite`
- * @returns The text, undefined when the address without unit is in OSM or is not an address
- */
-const missingAddressWithoutUnitText = (list: string | null | undefined): string | undefined => {
-    if (!list) {
-        return undefined;
-    }
-    return list.length <= MAX_TAG_LENGTH
-        ? i18n.t('osmAddressStatus.missingWithoutUnit', { list })
-        : i18n.t('osmAddressStatus.missingWithoutUnitLong');
 };
 
 /**
@@ -320,8 +272,6 @@ const otherDoorsText = (status: OsmAddressStatus): string | undefined => {
 const tagDifferencesText = (status: OsmAddressStatus): string =>
     [
         missingTagsText(status),
-        missingUnitsText(status),
-        missingAddressWithoutUnitText(status.osm_unites_avec_sans_unite),
         status.osm_nom_rue_different
             ? i18n.t('osmAddressStatus.streetNameToCorrect', {
                   names: streetNameText(status.osm_nom_rue_different),

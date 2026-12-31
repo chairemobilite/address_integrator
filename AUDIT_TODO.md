@@ -112,15 +112,12 @@ leurs adresses à valider).
   parcourt les adresses. Ses tests unitaires ne couvrent que `match_address` et
   `RangeSummary::add`.
 - Les propriétés d'une adresse sont écrites avec `json!`, sans type: la macro a une limite de
-  clés, donc des propriétés sont ajoutées après coup, et `to_validate.rs`,
-  `municipality_report/addresses.rs` et `cli/osm_unit_lists.rs` les relisent par leur nom. Une
-  struct sérialisée donnerait un contrat vérifié à la compilation, à reprendre dans le type
-  `MatchedAddress` du frontend, écrit à la main.
+  clés, donc des propriétés sont ajoutées après coup, et `to_validate.rs` et
+  `municipality_report/addresses.rs` les relisent par leur nom. Une struct sérialisée
+  donnerait un contrat vérifié à la compilation, à reprendre dans le type `MatchedAddress` du
+  frontend, écrit à la main.
 - Ordre proposé: la struct des propriétés d'abord, puis le contexte d'une municipalité dans une
   struct et une fonction par adresse.
-- À décider: les unités d'une adresse avec suffixe civique (796A) absentes d'OSM sont listées
-  (`osm_unites_manquantes`) sans que son statut passe à `a_completer`, contrairement à une adresse
-  sans suffixe (`units_missing` dans les deux appels de `compare_with_osm`).
 
 ### 3.2 Code sans appelant en production
 

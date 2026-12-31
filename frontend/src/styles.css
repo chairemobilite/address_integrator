@@ -272,16 +272,6 @@ body,
 }
 
 /* Values of `addr:unit` to copy in OSM: a click selects a whole value */
-.osm-missing-units {
-    margin: 0;
-    padding-left: 1rem;
-}
-
-.osm-missing-units code {
-    user-select: all;
-    font-size: 0.8em;
-}
-
 .matched-address small {
     color: var(--wa-color-text-quiet, #666);
 }

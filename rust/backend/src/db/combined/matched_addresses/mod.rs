@@ -56,9 +56,8 @@ use ignored::{ignored_addresses, IgnoredAddresses};
 pub(in crate::db) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, address_postal_names, closest_street_names, in_buildings_with_entrance,
-    is_city_to_choose, missing_osm_units, osm_addresses, osm_cities, osm_match, own_osm_addresses,
-    spaced_key, unit_list_with_address_without_unit, with_distance, OsmDistance, OsmIndex,
-    CHECK_UNITS, MAX_UNMOVED_OSM_DISTANCE_M,
+    is_city_to_choose, osm_addresses, osm_cities, osm_match, own_osm_addresses, spaced_key,
+    with_distance, OsmDistance, OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
 };
 pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names};
 pub(in crate::db::combined) use osm_status::OsmStatus;
@@ -549,8 +548,7 @@ fn match_address(
 /// Post names of `villes`, see `osm_cities`; `ville_a_choisir`, its Canada Post names, when the discriminator of
 /// its street is not one of them, see `is_city_to_choose`), another former municipality
 /// (`osm_ancienne_municipalite`) than `ancienne_municipalite` or another borough (`osm_arrondissement`) than
-/// `arrondissement` (see `former_municipalities_and_boroughs`), units which no OSM address of its civic number has
-/// (`osm_unites_manquantes`, see `missing_osm_units`), `a_corriger` farther, `autre_section` when only on
+/// `arrondissement` (see `former_municipalities_and_boroughs`), `a_corriger` farther, `autre_section` when only on
 /// another section of the street within `MAX_OTHER_SECTION_DISTANCE_M` (the `official_name` of its OSM street has
 /// another discriminator), or `absente`, with
 /// `ajout_osm`: `porte` when it is in an OSM building having an entrance (placed on the entrance in the iD
@@ -1379,12 +1377,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             sort_units(&mut units);
             let units = (!units.is_empty()).then_some(units);
             let units = units.as_ref();
-            // Its units on its point which no OSM address of its civic number has: to complete in OSM
-            let units_missing_in_osm = if CHECK_UNITS {
-                missing_osm_units(units.map(Vec::as_slice).unwrap_or_default(), found)
-            } else {
-                Vec::new()
-            };
             // With units, the address without unit is an address too when the RQA has it, unless it is the one of
             // another unit of the property registry (a house, besides the building with the units), or of the
             // building or door with the most apartment numbers
@@ -1394,11 +1386,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 && (address.apartment.is_none() || is_largest_building)
                 && (address.letter_units.is_empty()
                     || !pr_without_letter_units.contains(&(&key, address.civic)));
-            // None of the OSM addresses of its civic number is without unit: to complete in OSM, on a node of its
-            // own or as the empty first element of a list of units (`;1;2`)
-            let without_unit_missing_in_osm = CHECK_UNITS
-                && without_unit
-                && found.is_some_and(|found| found.iter().all(|osm| osm.unit.is_some()));
             // The DGEQ has the units of a building as distinct addresses
             let in_dgeq = in_dgeq
                 || (units.is_some() || horizontal.is_some()) && {
@@ -1498,7 +1485,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 },
                 tolerance,
                 unit_on_point,
-                units_missing: !units_missing_in_osm.is_empty() || without_unit_missing_in_osm,
                 on_rqa_point,
                 forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
                 postal_codes: codes,
@@ -1586,14 +1572,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
             feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
             feature["properties"]["arrondissement"] = json!(borough);
-            feature["properties"]["osm_unites_manquantes"] = json!(in_osm
-                .map(|_| &units_missing_in_osm)
-                .filter(|units| !units.is_empty()));
             feature["properties"]["sans_unite"] = json!(without_unit);
-            feature["properties"]["osm_unites_avec_sans_unite"] = json!(in_osm
-                .filter(|_| without_unit_missing_in_osm)
-                .zip(found)
-                .map(|((osm, _), found)| unit_list_with_address_without_unit(&osm.osm_id, found)));
             osm_status.set_properties(&mut feature);
             features.push(feature);
             // A unit with its own point is a combined address on its RQA point
@@ -1668,7 +1647,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     same_address: found,
                     tolerance,
                     unit_on_point: false,
-                    units_missing: false,
                     on_rqa_point,
                     forced_osm: forced_osm.as_ref(),
                     postal_codes: codes,
@@ -1718,8 +1696,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     },
                     "geometry": { "type": "Point", "coordinates": suffix_point },
                 });
-                // Apart: the `json!` macro has a limit of keys. Its units which no OSM address with its suffix
-                // has are to complete in OSM
+                // Apart: the `json!` macro has a limit of keys
                 feature["properties"]["unites"] =
                     json!((!units.is_empty()).then(|| units.join(", ")));
                 feature["properties"]["ville_a_choisir"] = json!(city_to_choose);
@@ -1730,14 +1707,6 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     json!(address.rqa_id.is_some() || own_point.is_some() || moved.is_some());
                 feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
                 feature["properties"]["arrondissement"] = json!(borough);
-                let units_missing_in_osm = if CHECK_UNITS {
-                    missing_osm_units(units, found)
-                } else {
-                    Vec::new()
-                };
-                feature["properties"]["osm_unites_manquantes"] = json!(in_osm
-                    .map(|_| &units_missing_in_osm)
-                    .filter(|units| !units.is_empty()));
                 set_other_units(&mut feature, address);
                 osm_status.set_properties(&mut feature);
                 features.push(feature);

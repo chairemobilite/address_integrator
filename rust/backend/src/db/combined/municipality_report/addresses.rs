@@ -240,8 +240,7 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
                 .count(),
         ),
         (
-            "Avec unités et l’adresse sans unité au RQA (addr:flats commençant par « ; »)"
-                .to_string(),
+            "Avec unités et l’adresse sans unité au RQA".to_string(),
             count(&combined, "sans_unite"),
         ),
         (
@@ -509,7 +508,7 @@ mod tests {
                 expected(&[
                     &["Sans adresse du rôle foncier (RQA seulement)", "1"],
                     &[
-                        "Avec unités et l’adresse sans unité au RQA (addr:flats commençant par « ; »)",
+                        "Avec unités et l’adresse sans unité au RQA",
                         "1",
                     ],
                     &["Adresse de plusieurs unités du rôle foncier", "0"],

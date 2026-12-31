@@ -2,7 +2,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import WaButton from '@awesome.me/webawesome/dist/react/button/index.js';
 
-import i18n from '../i18n.js';
 import { request } from '../socket.js';
 import AddressDecisionMenu, {
     type AddressAction,
@@ -15,7 +14,6 @@ import {
     unmatchedReasonText,
 } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
-import { tagValueLists } from './osmNodesToAdd.js';
 import AttributesTable from './AttributesTable.js';
 import { sourceRowDescription } from './sourceRowDescription.js';
 import { sourceRowDates } from './sourceRowDates.js';
@@ -70,6 +68,8 @@ export type MatchedAddress = OsmAddressStatus & {
     odonyme_pr?: string;
     /** RQA units of a combined address, comma separated, each one a combined address on the same point */
     unites?: string;
+    /** With units: the address without unit is an address too, the RQA having it */
+    sans_unite?: boolean | null;
     /** Why the address is not combined (see `UNMATCHED_REASONS`) */
     raison?: string;
     /** Decision taken by hand on an address not combined, with its reason */
@@ -254,31 +254,6 @@ const reportReasons = (address: MatchedAddress) => ({
     report: address.raison_signalement,
     report_mamh: address.raison_signalement_mamh,
 });
-
-/**
- * Units of a combined address missing in OSM whose list is too long for one tag, as the values of `addr:flats` to
- * copy in OSM (see `tagValueLists`): one per line, a click selecting it whole. A list short enough for one tag is
- * in the text of the OSM status.
- * @param address Combined address
- * @returns The list of the values, nothing when the missing units fit in one tag
- */
-const missingOsmUnits = (address: MatchedAddress): React.JSX.Element | false => {
-    const lists = tagValueLists(address.osm_unites_manquantes ?? []);
-    return (
-        lists.length > 1 && (
-            <ul
-                className="osm-missing-units"
-                aria-label={i18n.t('matchedAddressAttributes.missingFlats')}
-            >
-                {lists.map((list) => (
-                    <li key={list}>
-                        <code>{list}</code>
-                    </li>
-                ))}
-            </ul>
-        )
-    );
-};
 
 /**
  * Label of an address: its civic number with its civic suffix (1062A), its units or its range (see `etiquette`)
@@ -695,7 +670,6 @@ const MatchedAddressAttributes = ({
             {address.combinee && combined.length === 1 && osmStatusText(address) && (
                 <p>{t('matchedAddressAttributes.osmStatus', { status: osmStatusText(address) })}</p>
             )}
-            {address.combinee && combined.length === 1 && missingOsmUnits(address)}
             {/* Each combined address on the point has its own OSM status. The open one has the marker to move its
                 point: another one is opened by its button */}
             {address.combinee && combined.length > 1 && (
@@ -719,7 +693,6 @@ const MatchedAddressAttributes = ({
                             {osmStatusText(other) ??
                                 // A unit with its own point (see `RqaHorizontalUnits` in the api-server)
                                 t('matchedAddressAttributes.unitWithOwnPoint')}
-                            {missingOsmUnits(other)}
                             {osmActions(other).length > 0 && osmMenu(other)}
                         </li>
                     ))}

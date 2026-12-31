@@ -40,11 +40,6 @@ pub(super) const MAX_OTHER_SECTION_DISTANCE_M: f64 = 200.0;
 /// them, which Canada Post confirmed on the OSM forum, for Quebec only (see also `COPY_POSTCODES` in the frontend
 /// `osmNodesToAdd.ts`).
 pub(super) const CHECK_POSTCODES: bool = true;
-/// Whether the units of the combined addresses are compared with the `addr:flats` of the OSM addresses (missing
-/// units, or address without unit missing from the list): the units are not added to OSM, as decided with the OSM
-/// community of Quebec, those of a residential tower being too many to list (see also `COPY_UNITS` in the frontend
-/// `osmNodesToAdd.ts`). The `addr:flats` already in OSM are still read, to match the OSM addresses.
-pub(super) const CHECK_UNITS: bool = false;
 /// Largest edit distance between an `addr:city` and an accepted city name, compared without case, accents,
 /// spaces and punctuation, for a typo of this name (e.g. `Cap-aux-Meiles`); farther, it is another city
 const MAX_CITY_TYPO_DISTANCE: usize = 2;
@@ -341,39 +336,6 @@ pub(super) fn own_osm_addresses(
         })
         .cloned()
         .collect()
-}
-
-/// Units of a combined address missing in OSM: those none of the OSM addresses with its civic number on its street
-/// has in its `addr:flats`, on one node per unit or in a list on a node (`1;2`, read as one address per unit, see
-/// `address_records`)
-///
-/// * `units` - Units of the combined address
-/// * `found` - OSM addresses with the same street key and civic number
-pub(super) fn missing_osm_units<'a>(
-    units: &'a [String],
-    found: Option<&Vec<OsmAddress>>,
-) -> Vec<&'a String> {
-    let in_osm: HashSet<&String> = found
-        .into_iter()
-        .flatten()
-        .filter_map(|osm| osm.unit.as_ref())
-        .collect();
-    units.iter().filter(|unit| !in_osm.contains(unit)).collect()
-}
-
-/// `addr:flats` of an OSM element with the address without unit added to its units: the empty first element of the
-/// list (`;1;2`, read as an address without unit and one address per unit, see `address_records`)
-///
-/// * `osm_id` - OSM element
-/// * `found` - OSM addresses with the same street key and civic number, one per unit of each element
-pub(super) fn unit_list_with_address_without_unit(osm_id: &str, found: &[OsmAddress]) -> String {
-    let mut units: Vec<String> = found
-        .iter()
-        .filter(|osm| osm.osm_id == osm_id)
-        .filter_map(|osm| osm.unit.clone())
-        .collect();
-    sort_units(&mut units);
-    format!(";{}", units.join(";"))
 }
 
 /// Whether an OSM address is the one accepted as it is by hand for its combined address (see
@@ -982,114 +944,6 @@ mod tests {
                     other_suburb: None,
                     other_borough: None,
                 },
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_missing_osm_units() {
-        let address = |unit: Option<&str>| OsmAddress {
-            osm_id: "node/1".to_string(),
-            element_type: "node".to_string(),
-            entrance: false,
-            unit: unit.map(str::to_string),
-            street: String::new(),
-            postcode: None,
-            city: None,
-            suburb: None,
-            borough: None,
-            lon: -61.0,
-            lat: 47.0,
-            version: String::new(),
-            street_in_other_case: None,
-        };
-        // (case, units of the combined address, `addr:flats` of each OSM address, none without OSM address; expected)
-        type Osm<'a> = Option<Vec<Option<&'a str>>>;
-        let cases: Vec<(&str, Vec<&str>, Osm, Vec<&str>)> = vec![
-            ("without units", vec![], Some(vec![None]), vec![]),
-            (
-                "OSM address without unit",
-                vec!["1", "2"],
-                Some(vec![None]),
-                vec!["1", "2"],
-            ),
-            (
-                "one OSM address per unit",
-                vec!["1", "2"],
-                Some(vec![Some("1"), Some("2")]),
-                vec![],
-            ),
-            (
-                "a unit missing in OSM",
-                vec!["1", "2", "3"],
-                Some(vec![None, Some("3"), Some("1")]),
-                vec!["2"],
-            ),
-            (
-                "another unit in OSM",
-                vec!["1"],
-                Some(vec![Some("1"), Some("A")]),
-                vec![],
-            ),
-            ("without OSM address", vec!["1"], None, vec!["1"]),
-        ];
-        for (label, units, osm, expected) in cases {
-            let units: Vec<String> = units.into_iter().map(String::from).collect();
-            let found: Option<Vec<OsmAddress>> =
-                osm.map(|units| units.into_iter().map(address).collect());
-            assert_eq!(
-                missing_osm_units(&units, found.as_ref()),
-                expected.iter().collect::<Vec<_>>(),
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_unit_list_with_address_without_unit() {
-        let address = |osm_id: &str, unit: Option<&str>| OsmAddress {
-            osm_id: osm_id.to_string(),
-            element_type: "node".to_string(),
-            entrance: false,
-            unit: unit.map(str::to_string),
-            street: String::new(),
-            postcode: None,
-            city: None,
-            suburb: None,
-            borough: None,
-            lon: -61.0,
-            lat: 47.0,
-            version: String::new(),
-            street_in_other_case: None,
-        };
-        // (case, (OSM element, `addr:flats`) of each OSM address; expected for node/1)
-        type Osm<'a> = Vec<(&'a str, Option<&'a str>)>;
-        let cases: Vec<(&str, Osm, &str)> = vec![
-            ("one unit", vec![("node/1", Some("1"))], ";1"),
-            (
-                "list of units, in order",
-                vec![
-                    ("node/1", Some("10")),
-                    ("node/1", Some("A")),
-                    ("node/1", Some("2")),
-                ],
-                ";2;10;A",
-            ),
-            (
-                "units of another element",
-                vec![("node/1", Some("1")), ("node/2", Some("2"))],
-                ";1",
-            ),
-        ];
-        for (label, osm, expected) in cases {
-            let found: Vec<OsmAddress> = osm
-                .into_iter()
-                .map(|(id, unit)| address(id, unit))
-                .collect();
-            assert_eq!(
-                unit_list_with_address_without_unit("node/1", &found),
-                expected,
                 "{label}"
             );
         }

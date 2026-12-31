@@ -35,8 +35,6 @@ pub(super) struct OsmComparison<'a> {
     /// several streets with one of its addresses on the point: the property registry has a single point for them,
     /// the others being split on their own points in OSM
     pub(super) unit_on_point: bool,
-    /// Whether none of the OSM addresses has some of its units, or its address without unit
-    pub(super) units_missing: bool,
     /// On its RQA point, not moved by hand on its door: the RQA points are not on the doors
     pub(super) on_rqa_point: bool,
     /// OSM address accepted as it is by hand for it (see `AddressAction::ForceOsm`)
@@ -64,7 +62,7 @@ pub(in crate::db::combined) enum OsmStatus {
     /// several streets on the point), with the whole address
     #[serde(rename = "presente")]
     Present,
-    /// On its point, with units missing, a street name to correct or differences of its address tags, or of those of
+    /// On its point, with a street name to correct or differences of its address tags, or of those of
     /// another door with its address (see `osm_tag_differences`)
     #[serde(rename = "a_completer")]
     ToComplete,
@@ -262,7 +260,6 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
         }
         Some(OsmMatch::Found(found))
             if is_on_point(found)
-                && !comparison.units_missing
                 && found.0.street_in_other_case.is_none()
                 && tag_differences(found.0).is_empty() =>
         {
@@ -357,7 +354,6 @@ mod tests {
             same_address: None,
             tolerance: MAX_OSM_DISTANCE_M,
             unit_on_point: false,
-            units_missing: false,
             on_rqa_point: false,
             forced_osm: None,
             postal_codes: &[],
@@ -422,18 +418,6 @@ mod tests {
                 description: "on its point, with the whole address",
                 comparison: comparison(Some(&near)),
                 osm: "presente",
-                osm_force: None,
-                osm_id: Some("node/1"),
-                on_point: true,
-                to_check: false,
-            },
-            Case {
-                description: "units missing",
-                comparison: OsmComparison {
-                    units_missing: true,
-                    ..comparison(Some(&near))
-                },
-                osm: "a_completer",
                 osm_force: None,
                 osm_id: Some("node/1"),
                 on_point: true,

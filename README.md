@@ -466,7 +466,6 @@ The addresses are still combined in the web interface, which also has the other 
 | `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
 | `update-rqa`                | Add RQA versions to the history, replace the RQA addresses    | `yarn update:rqa`                                                    |
 | `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
-| `osm-unit-lists-change`     | osmChange adding the address without unit to OSM unit lists   | `cargo run --bin osm-unit-lists-change -- --municipality-code 1023`  |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.
 

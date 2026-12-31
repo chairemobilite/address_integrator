@@ -115,11 +115,6 @@ describe('elementsToComplete', () => {
         },
         { description: 'nothing missing', features: [address('2')], elements: [] },
         {
-            description: 'only units missing',
-            features: [address('2', { unites: '1', osm_unites_manquantes: ['1'] })],
-            elements: [],
-        },
-        {
             description: 'several addresses on the element, with the same values',
             features: [address('2', bothMissing), address('4', bothMissing)],
             elements: [{ ...element, labels: ['2 Chemin Head', '4 Chemin Head'] }],

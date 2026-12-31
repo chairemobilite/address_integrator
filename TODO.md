@@ -154,7 +154,4 @@ Grenville-sur-la-Rouge and Métis-sur-Mer.
 
 The units are not added to OSM, as decided with the community (see `Methodology-Addresses.md`).
 
-- [ ] Remove the code comparing and copying them, off with `CHECK_UNITS` (matched_addresses/osm.rs) and `COPY_UNITS`
-      (`osmNodesToAdd.ts`), and `osm-unit-lists-change`; keep reading the `addr:flats` already in OSM, used to match
-      the OSM addresses
 - [ ] Compare `building:flats` of the OSM building with the number of dwellings of the property registry
