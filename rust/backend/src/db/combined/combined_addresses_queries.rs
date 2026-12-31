@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use shared::config;
-use shared::types::address_validation::{AddressValidationResult, UniqueAddress};
+use shared::types::address_validation::UniqueAddress;
 use shared::types::combined_addresses::{CombinedAddress, DbCombinedAddress};
 use shared::types::combined_streets::CombinedStreet;
 use sqlx::{Postgres, Row, Transaction};
@@ -23,12 +23,11 @@ pub async fn insert_combined_address_with_transaction(
         INSERT INTO {} (
             combined_street_id, unit_number, civic_number, civic_number_suffix,
             municipality_code, postal_code, postal_municipality_name, is_in_pr, is_in_dgeq, is_in_osm,
-            is_in_rqa, is_in_oda, is_in_cp, dgeq_no_sequence,
-            stat_can_oda_original_id, canada_post_id,
-            canada_post_full_address, geog, updated_at, rqa_id, geog_entrance_aligned
+            is_in_rqa, is_in_oda, dgeq_no_sequence,
+            stat_can_oda_original_id, geog, updated_at, rqa_id, geog_entrance_aligned
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-            ST_GeogFromText($18), NULL, $19, $20
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+            ST_GeogFromText($15), NULL, $16, $17
         )
         RETURNING id
         "#,
@@ -48,11 +47,8 @@ pub async fn insert_combined_address_with_transaction(
         .bind(address.is_in_osm)
         .bind(address.is_in_rqa)
         .bind(address.is_in_oda)
-        .bind(address.is_in_cp)
         .bind(address.dgeq_no_sequence)
         .bind(&address.stat_can_oda_original_id)
-        .bind(&address.canada_post_id)
-        .bind(&address.canada_post_full_address)
         .bind(&address.geog)
         .bind(&address.rqa_id)
         .bind(address.geog_entrance_aligned)
@@ -133,7 +129,7 @@ pub async fn get_existing_combined_addresses_for_street(
         SELECT 
             id, uuid, combined_street_id, unit_number, civic_number,
             civic_number_suffix, municipality_code, postal_code, postal_municipality_name,
-            is_in_pr, is_in_dgeq, is_in_osm, is_in_rqa, is_in_oda, is_in_cp,
+            is_in_pr, is_in_dgeq, is_in_osm, is_in_rqa, is_in_oda,
             ST_Y(geog::geometry) AS latitude,
             ST_X(geog::geometry) AS longitude
         FROM {}
@@ -166,7 +162,6 @@ pub async fn get_existing_combined_addresses_for_street(
             is_in_osm: row.get("is_in_osm"),
             is_in_rqa: row.get("is_in_rqa"),
             is_in_oda: row.get("is_in_oda"),
-            is_in_cp: row.get("is_in_cp"),
             latitude: row.try_get::<Option<f64>, _>("latitude").ok().flatten(),
             longitude: row.try_get::<Option<f64>, _>("longitude").ok().flatten(),
         });
@@ -223,18 +218,12 @@ pub async fn get_existing_high_quality_addresses_for_municipality(
 /// Save addresses that meet validation criteria to combined_addresses table
 pub async fn save_validated_addresses(
     street: &CombinedStreet,
-    validation_results: &[AddressValidationResult],
-    require_canada_post: bool,
+    addresses: &[UniqueAddress],
 ) -> Result<usize> {
     let pool = get_shared_pool().await;
     let mut transaction = pool.begin().await?;
-    let result = save_validated_addresses_with_transaction(
-        street,
-        validation_results,
-        require_canada_post,
-        &mut transaction,
-    )
-    .await?;
+    let result =
+        save_validated_addresses_with_transaction(street, addresses, &mut transaction).await?;
     transaction.commit().await?;
     Ok(result)
 }
@@ -242,8 +231,7 @@ pub async fn save_validated_addresses(
 /// Save addresses that meet validation criteria to combined_addresses table using a transaction
 pub async fn save_validated_addresses_with_transaction(
     street: &CombinedStreet,
-    validation_results: &[AddressValidationResult],
-    require_canada_post: bool,
+    addresses: &[UniqueAddress],
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<usize> {
     let mut saved_count = 0;
@@ -257,24 +245,17 @@ pub async fn save_validated_addresses_with_transaction(
         }
     };
 
-    for result in validation_results {
-        if result
-            .address
-            .meets_save_criteria(require_canada_post, result.is_valid_in_canada_post)
-        {
-            let combined_address = CombinedAddress::from_validation_result(
-                combined_street_id,
-                &result.address,
-                result.canada_post_response.clone(),
-            );
+    for address in addresses {
+        if address.meets_save_criteria() {
+            let combined_address =
+                CombinedAddress::from_validation_result(combined_street_id, address);
 
             match insert_combined_address_with_transaction(&combined_address, transaction).await {
                 Ok(address_id) => {
                     println!(
                         "      ✅ Saved validated address: {} {} (ID: {})",
-                        result.address.civic_number,
-                        result
-                            .address
+                        address.civic_number,
+                        address
                             .unit_number
                             .map(|u| format!("Unit {}", u))
                             .unwrap_or_else(|| "".to_string()),
@@ -285,9 +266,8 @@ pub async fn save_validated_addresses_with_transaction(
                 Err(e) => {
                     println!(
                         "      ⚠️  Failed to save address {} {}: {}",
-                        result.address.civic_number,
-                        result
-                            .address
+                        address.civic_number,
+                        address
                             .unit_number
                             .map(|u| format!("Unit {}", u))
                             .unwrap_or_else(|| "".to_string()),

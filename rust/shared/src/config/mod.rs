@@ -6,12 +6,10 @@ use std::sync::Once;
 
 static INIT: Once = Once::new();
 
-// Street names, Canada Post and RQRR settings, re-exported so that `config::NAME` keeps working
-mod canada_post;
+// Street names and RQRR settings, re-exported so that `config::NAME` keeps working
 mod rqrr;
 mod street_names;
 
-pub use canada_post::*;
 pub use rqrr::*;
 pub use street_names::*;
 

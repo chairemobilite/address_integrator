@@ -27,16 +27,11 @@ OpenStreetMap) sont décrits dans [Methodology-StreetNames.fr.md](Methodology-St
     - Essentielle pour garder les adresses uniques à l'intérieur des limites municipales
     - Une adresse peut se répéter dans plusieurs municipalités, mais avec des codes postaux différents
 
-6. **API de Postes Canada**
-    - Fournit des services de validation et de vérification des adresses postales
-    - Aide à garder la cohérence avec les normes postales nationales
-    - Les adresses postales (avec code postal) et civiques (sans code postal) peuvent différer, quoique rarement
-
-7. **Odonymes de la Commission de toponymie du Québec**
+6. **Odonymes de la Commission de toponymie du Québec**
     - Base de données des odonymes officiels, avec les codes de municipalité (certaines municipalités peuvent choisir un odonyme différent, comme le boulevard Céline-Dion à Charlemagne, que le gouvernement du Québec ne reconnaît pas parce que Céline Dion est toujours vivante: le nom officiel serait Route 344). Les odonymes désofficialisés sont aussi importés pour la validation.
     - Stockée dans PostGIS
 
-8. **Adresses de Statistique Canada**
+7. **Adresses de Statistique Canada**
     - Toutes les adresses du Canada devraient y être, mais aucune analyse de la qualité ou des normes de ces données n'a été faite. TODO: analyser et intégrer ces données
 
 ## Points clés

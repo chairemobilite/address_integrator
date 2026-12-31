@@ -10,7 +10,6 @@ Data sources include:
 - Quebec Municipalities, MRCs, and Arrondissements (Répertoire des municipalités du Québec)
 - OpenStreetMap (OSM)
 - DGEQ addresses file (Directeur général des élections du Québec)
-- Canada Post (Postes Canada)
 
 ## Street Name Components
 
@@ -238,10 +237,6 @@ Crowd-sourced geographic database that includes road networks, address points, a
 ### Fichier d'adresses [Élections Québec (DGEQ)](https://www.electionsquebec.qc.ca/)
 
 Address database maintained by the Quebec Directeur général des élections (not accessible to the public), includes residential and non-residential addresses, elector or not.
-
-### [Canada Post (Postes Canada)](https://www.canadapost-postescanada.ca/)
-
-Postal address data including postal codes and delivery points.
 
 ## Getting Started
 

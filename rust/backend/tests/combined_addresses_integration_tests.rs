@@ -1,25 +1,31 @@
 mod common;
 
-// Municipality code of the test, deleted with its combined streets and addresses before and after:
-// 98751. Run with: RUN_INTEGRATION_TESTS=true cargo test --test combined_addresses_integration_tests
+// Municipality codes of the tests, deleted with their combined streets and addresses before and after:
+// 98750, 98751. Run with: RUN_INTEGRATION_TESTS=true cargo test --test combined_addresses_integration_tests
 
 use backend::db::combined::combined_addresses_queries::{
-    update_combined_address_geogs, GeogUpdate,
+    save_validated_addresses, update_combined_address_geogs, GeogUpdate,
 };
 use backend::db::combined::connection::{
     get_full_combined_addresses_table, get_full_combined_streets_table,
 };
+use backend::db::combined::streets_crud::upsert_combined;
+use serde_json::json;
+use shared::types::address_validation::UniqueAddress;
+use shared::types::combined_streets::CombinedStreet;
 use sqlx::{Pool, Postgres};
 
 const MUNICIPALITY_CODE: i32 = 98751;
+/// Municipality of the saved addresses, apart since the tests can run at the same time
+const SAVED_MUNICIPALITY_CODE: i32 = 98750;
 
-/// Delete the combined streets of the test municipality, with their addresses (cascade)
-async fn cleanup(pool: &Pool<Postgres>) {
+/// Delete the combined streets of a test municipality, with their addresses (cascade)
+async fn cleanup(pool: &Pool<Postgres>, municipality_code: i32) {
     sqlx::query(&format!(
         "DELETE FROM {} WHERE municipality_code = $1",
         get_full_combined_streets_table()
     ))
-    .bind(MUNICIPALITY_CODE)
+    .bind(municipality_code)
     .execute(pool)
     .await
     .unwrap();
@@ -44,7 +50,7 @@ async fn insert_address(pool: &Pool<Postgres>, street_id: i32, civic_number: i32
 async fn test_update_combined_address_geogs() {
     skip_if_no_integration_tests!();
     let pool = common::create_test_pool().await;
-    cleanup(&pool).await;
+    cleanup(&pool, MUNICIPALITY_CODE).await;
     common::ensure_test_municipality_exists(&pool, MUNICIPALITY_CODE)
         .await
         .unwrap();
@@ -98,5 +104,84 @@ async fn test_update_combined_address_geogs() {
         assert_eq!(aligned, entrance_aligned, "{id}");
     }
 
-    cleanup(&pool).await;
+    cleanup(&pool, MUNICIPALITY_CODE).await;
+}
+
+#[tokio::test]
+async fn test_save_validated_addresses() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    cleanup(&pool, SAVED_MUNICIPALITY_CODE).await;
+    common::ensure_test_municipality_exists(&pool, SAVED_MUNICIPALITY_CODE)
+        .await
+        .unwrap();
+    let mut street = CombinedStreet {
+        normalized: "rue du test".to_string(),
+        municipality_code: Some(SAVED_MUNICIPALITY_CODE),
+        ..Default::default()
+    };
+    let (street_id, _) = upsert_combined(&street).await.unwrap();
+    street.id = Some(street_id);
+
+    // Two addresses of the RQA matched with the property registry, the point of the second one not on its entrance
+    let [saved, unaligned] = [(10, true), (12, false)].map(|(civic_number, entrance_aligned)| {
+        let mut address = UniqueAddress::new_with_postal(
+            civic_number,
+            None,
+            Some("A".to_string()),
+            "rue du test".to_string(),
+            SAVED_MUNICIPALITY_CODE,
+            Some("H0H0H0".to_string()),
+            Some("Ville du test".to_string()),
+        );
+        address.add_data_source("RQA");
+        address.add_data_source("Property Registry");
+        address.set_pr_match_type("exact_match");
+        address.add_rqa_id(format!("rqa-{civic_number}"));
+        address.pr_latitude = Some(45.5);
+        address.pr_longitude = Some(-73.5);
+        address.pr_geog_changed_entrance_aligned = Some(entrance_aligned);
+        address
+    });
+    assert_eq!(
+        save_validated_addresses(&street, &[saved, unaligned])
+            .await
+            .unwrap(),
+        1
+    );
+
+    let rows: Vec<serde_json::Value> = sqlx::query_scalar(&format!(
+        "SELECT to_jsonb(address) - 'id' - 'uuid' - 'combined_street_id' - 'created_at' - 'geog'
+             || jsonb_build_object('point', ST_AsText(geog))
+         FROM {} address WHERE combined_street_id = $1",
+        get_full_combined_addresses_table()
+    ))
+    .bind(street_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [json!({
+            "unit_number": null,
+            "civic_number": 10,
+            "civic_number_suffix": "A",
+            "municipality_code": SAVED_MUNICIPALITY_CODE,
+            "postal_code": "H0H 0H0",
+            "postal_municipality_name": "Ville du test",
+            "is_in_pr": true,
+            "is_in_dgeq": false,
+            "is_in_osm": false,
+            "is_in_rqa": true,
+            "is_in_oda": false,
+            "dgeq_no_sequence": null,
+            "stat_can_oda_original_id": null,
+            "rqa_id": "rqa-10",
+            "geog_entrance_aligned": true,
+            "point": "POINT(-73.5 45.5)",
+            "updated_at": null
+        })]
+    );
+
+    cleanup(&pool, SAVED_MUNICIPALITY_CODE).await;
 }

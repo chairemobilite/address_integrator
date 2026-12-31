@@ -11,7 +11,7 @@ pub struct UniqueAddress {
     pub normalized_street_name: String,
     pub municipality_code: i32,
     pub data_sources: HashSet<String>,
-    // Postal information from DGEQ and/or RQA (Canada Post is optional)
+    // Postal information from DGEQ and/or RQA
     pub postal_code: Option<String>,
     pub postal_municipality_name: Option<String>,
     // Property Registry match type (when matched via advanced matching)
@@ -212,11 +212,7 @@ impl UniqueAddress {
     /// Save when the unitless RQA address has an exact PR match whose geog
     /// is entrance-aligned. Distance > 250 m still meets this, but needs a
     /// manual accept. Other sources are informational.
-    pub fn meets_save_criteria(
-        &self,
-        _require_canada_post: bool,
-        _is_valid_in_canada_post: bool,
-    ) -> bool {
+    pub fn meets_save_criteria(&self) -> bool {
         self.is_unitless()
             && self.has_exact_pr_match()
             && self.data_sources.contains("RQA")
@@ -230,18 +226,12 @@ impl UniqueAddress {
         )
     }
 
-    pub fn can_auto_save(&self, require_canada_post: bool, is_valid_in_canada_post: bool) -> bool {
-        self.meets_save_criteria(require_canada_post, is_valid_in_canada_post)
-            && self.is_within_auto_save_distance()
+    pub fn can_auto_save(&self) -> bool {
+        self.meets_save_criteria() && self.is_within_auto_save_distance()
     }
 
-    pub fn needs_save_confirmation(
-        &self,
-        require_canada_post: bool,
-        is_valid_in_canada_post: bool,
-    ) -> bool {
-        self.meets_save_criteria(require_canada_post, is_valid_in_canada_post)
-            && !self.is_within_auto_save_distance()
+    pub fn needs_save_confirmation(&self) -> bool {
+        self.meets_save_criteria() && !self.is_within_auto_save_distance()
     }
 
     /// Merge postal fields from another address.
@@ -321,106 +311,6 @@ impl UniqueAddress {
     }
 }
 
-/// Results from address validation against Canada Post
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AddressValidationResult {
-    pub address: UniqueAddress,
-    pub is_valid_in_canada_post: bool,
-    pub canada_post_response: Option<String>,
-    pub formatted_address_sent: String, // The formatted address sent to Canada Post
-    pub validation_details: Option<String>, // Detailed validation breakdown
-    pub validation_timestamp: chrono::DateTime<chrono::Utc>,
-}
-
-impl AddressValidationResult {
-    pub fn new(
-        address: UniqueAddress,
-        is_valid: bool,
-        response: Option<String>,
-        formatted_address_sent: String,
-    ) -> Self {
-        Self {
-            address,
-            is_valid_in_canada_post: is_valid,
-            canada_post_response: response,
-            formatted_address_sent,
-            validation_details: None,
-            validation_timestamp: chrono::Utc::now(),
-        }
-    }
-
-    pub fn new_with_details(
-        address: UniqueAddress,
-        is_valid: bool,
-        response: Option<String>,
-        formatted_address_sent: String,
-        validation_details: Option<String>,
-    ) -> Self {
-        Self {
-            address,
-            is_valid_in_canada_post: is_valid,
-            canada_post_response: response,
-            formatted_address_sent,
-            validation_details,
-            validation_timestamp: chrono::Utc::now(),
-        }
-    }
-}
-
-/// Summary of validation results for a street
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreetValidationSummary {
-    pub street_name: String,
-    pub normalized_street_name: String,
-    pub municipality_code: i32,
-    pub total_addresses: usize,
-    pub valid_in_canada_post: usize,
-    pub invalid_in_canada_post: usize,
-    pub with_source_postal: usize,
-    pub without_source_postal: usize,
-    pub data_sources: HashSet<String>,
-    pub civic_numbers: HashSet<i32>,
-}
-
-impl StreetValidationSummary {
-    pub fn new(
-        street_name: String,
-        normalized_street_name: String,
-        municipality_code: i32,
-    ) -> Self {
-        Self {
-            street_name,
-            normalized_street_name,
-            municipality_code,
-            total_addresses: 0,
-            valid_in_canada_post: 0,
-            invalid_in_canada_post: 0,
-            with_source_postal: 0,
-            without_source_postal: 0,
-            data_sources: HashSet::new(),
-            civic_numbers: HashSet::new(),
-        }
-    }
-
-    pub fn add_result(&mut self, result: &AddressValidationResult) {
-        self.total_addresses += 1;
-        // Count as "found" if Canada Post returned a response (not actual validation)
-        if result.canada_post_response.is_some() {
-            self.valid_in_canada_post += 1;
-        } else {
-            self.invalid_in_canada_post += 1;
-        }
-        if result.address.has_source_postal_code() {
-            self.with_source_postal += 1;
-        } else {
-            self.without_source_postal += 1;
-        }
-        self.data_sources
-            .extend(result.address.data_sources.clone());
-        self.civic_numbers.insert(result.address.civic_number);
-    }
-}
-
 /// Haversine distance in metres. PR has no postal code; matching never uses it.
 pub fn distance_m(
     lat1: Option<f64>,
@@ -444,14 +334,14 @@ pub fn distance_meters(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     EARTH_M * 2.0 * a.sqrt().asin()
 }
 
-/// Sources required to auto-save. DGEQ, OSM, ODA, and CP are informational only.
+/// Sources required to auto-save. DGEQ, OSM and ODA are informational only.
 pub const REQUIRED_MATCH_SOURCES: [&str; 2] = ["RQA", "Property Registry"];
 
 /// PR↔RQA matches farther than this must be accepted or rejected by the user.
 pub const PR_RQA_AUTO_SAVE_MAX_DISTANCE_M: i32 = 250;
 
 /// Label for the current save criteria (used in CLI prompts and tables).
-pub fn save_criteria_label(_require_canada_post: bool) -> &'static str {
+pub fn save_criteria_label() -> &'static str {
     "RQA + exact PR (entrance-aligned)"
 }
 
@@ -564,7 +454,7 @@ mod tests {
             address.unit_number = unit;
             address.pr_geog_changed_entrance_aligned = aligned;
             assert_eq!(
-                address.meets_save_criteria(false, false),
+                address.meets_save_criteria(),
                 expected,
                 "sources={sources:?} unit={unit:?} aligned={aligned:?}"
             );
@@ -583,13 +473,9 @@ mod tests {
         for (distance, auto_save, confirm) in cases {
             let mut address = address_with_sources(None, &["RQA", "Property Registry"]);
             address.pr_rqa_distance_m = distance;
+            assert_eq!(address.can_auto_save(), auto_save, "distance={distance:?}");
             assert_eq!(
-                address.can_auto_save(false, false),
-                auto_save,
-                "distance={distance:?}"
-            );
-            assert_eq!(
-                address.needs_save_confirmation(false, false),
+                address.needs_save_confirmation(),
                 confirm,
                 "distance={distance:?}"
             );
@@ -612,13 +498,6 @@ mod tests {
 
     #[test]
     fn save_criteria_label_is_rqa_and_pr() {
-        assert_eq!(
-            save_criteria_label(true),
-            "RQA + exact PR (entrance-aligned)"
-        );
-        assert_eq!(
-            save_criteria_label(false),
-            "RQA + exact PR (entrance-aligned)"
-        );
+        assert_eq!(save_criteria_label(), "RQA + exact PR (entrance-aligned)");
     }
 }

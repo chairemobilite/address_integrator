@@ -103,7 +103,7 @@ Each component undergoes systematic normalization:
 
 **The normalized street name serves as the unique key** to link all data sources together during the validation process. Here's how it works:
 
-1. **Data Source Integration**: Before and during validation, each street name from all 8 data sources is normalized using the same standardization rules
+1. **Data Source Integration**: Before and during validation, each street name from all 7 data sources is normalized using the same standardization rules
 2. **Unique Key Matching**: Streets with identical normalized names are grouped together, regardless of their original formatting differences
 3. **Cross-Source Validation**: The validation system uses the normalized name as the primary identifier to:
    - Detect when the same street appears across multiple sources
@@ -147,16 +147,15 @@ This approach ensures that the same physical street is recognized as identical a
 
 ## Data Sources Integration
 
-### Primary Sources (8 total; RQA replaced AQ)
+### Primary Sources (7 total; RQA replaced AQ)
 
 1. DGEQ • **DGEQ (Directeur général des élections)** - Should include all addresses (residential/non-residential), even non-electors
 2. PR • **Rôle foncier (Property Registry)** - Property assessment data via Chaire Mobilité, originally from Government of Quebec (Données Québec)
 3. RQA • **Référentiel québécois des adresses** - Official provincial address points (GPKG)
 4. OSM • **OpenStreetMap** - Crowd-sourced geographic data (entrance addresses only are accepted in this tool for now)
 5. MUN • **Municipality Reference Data** - Official municipal boundaries and codes
-6. CP • **Canada Post API** - Postal address validation services
-7. QO • **Toponymie Québec Odonyms** - Official/desofficialized street names
-8. ODA • **Statistics Canada ODA** - National address database (still incomplete in Quebec)
+6. QO • **Toponymie Québec Odonyms** - Official/desofficialized street names
+7. ODA • **Statistics Canada ODA** - National address database (still incomplete in Quebec)
 
 Reference (not a street name source): **Toponymie Québec** desofficialized toponyms, for the spelling of the former municipality names suggested as discriminators when splitting a street.
 

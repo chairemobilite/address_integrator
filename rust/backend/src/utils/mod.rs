@@ -1,4 +1,3 @@
-pub mod canada_post;
 pub mod colors;
 pub mod interactive;
 pub mod municipality;

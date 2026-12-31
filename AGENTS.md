@@ -12,7 +12,7 @@ rules are in [`.cursor/rules/project-rule.mdc`](.cursor/rules/project-rule.mdc);
 | `rust/backend/src/api`            | Socket.IO handlers of the web UI (`router()` in `api/mod.rs`), one file per namespace  |
 | `rust/backend/src/db`             | sqlx queries, one folder per source; `combined/` holds the cross-source logic          |
 | `rust/backend/src/cli`, `src/bin` | Import tools, street validation of the UI, `parse-street`, `api-server`                |
-| `rust/backend/src/utils`          | `parse_street`, municipality codes, Canada Post client                                 |
+| `rust/backend/src/utils`          | `parse_street`, municipality codes                                                     |
 | `rust/backend/src/mappers`        | CSV and DB conversions (Quebec odonyms, ODA)                                           |
 | `rust/backend/tests`              | Integration tests (database)                                                           |
 | `backend/src/db/<source>`         | Knex migrations (`migrations/YYYY_NNN_*.ts`), `knexfile.ts`, setup and import scripts  |
