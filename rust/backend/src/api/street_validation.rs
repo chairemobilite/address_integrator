@@ -110,7 +110,6 @@ pub enum StreetAction {
     Edit {
         name: String,
     },
-    IgnoreAll,
     IgnoreMunicipality,
     Error {
         reason: Option<String>,
@@ -656,11 +655,8 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
         StreetAction::Edit { name: corrected } => {
             data.edit(normalized, &corrected).await?;
         }
-        StreetAction::IgnoreAll => {
-            save_ignored_street(&name, normalized, None, Some(DEFAULT_IGNORE_REASON)).await?
-        }
         StreetAction::IgnoreMunicipality => {
-            save_ignored_street(&name, normalized, Some(code), Some(DEFAULT_IGNORE_REASON)).await?
+            save_ignored_street(&name, code, Some(DEFAULT_IGNORE_REASON)).await?
         }
         StreetAction::Error { reason } => {
             let reason = reason.as_deref().map(str::trim).filter(|r| !r.is_empty());

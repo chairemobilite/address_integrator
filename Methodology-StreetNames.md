@@ -383,7 +383,7 @@ foncier, DGEQ or ODA, or in Odonymie Québec with one of them, are reviewed manu
 validation actions:
 
 - **keep**: legitimate odonym, to add to OSM if the road exists;
-- **ignore** (globally or for the municipality);
+- **ignore** (for the municipality);
 - **associate** with an odonym already combined (replace);
 - **add as alternate**: the name becomes an `alt_name` of the combined street, and of the OSM way.
 

@@ -7,7 +7,7 @@ mod common;
 // - test_replace_creates_and_keeps_the_target: 98713
 // - test_add_alternate_to_an_existing_street: 98714
 // - test_edit_action: 98715
-// - test_ignore_actions: 98716, and a global ignore of a street name only used by this test
+// - test_ignore_actions: 98716
 // - test_perfect_match: 98717
 // - test_split_in_sections: 98718
 // - test_errored_status: 98719
@@ -562,9 +562,7 @@ async fn test_edit_to_the_name_of_a_street() {
                     .await
                     .unwrap();
             }
-            "ignored street" => save_ignored_street(moulin_name, &moulin, Some(code), None)
-                .await
-                .unwrap(),
+            "ignored street" => save_ignored_street(moulin_name, code, None).await.unwrap(),
             "street corrected to this name" => {
                 data.edit(&normalized("Rue des Chennes", code), corrected_name)
                     .await
@@ -636,52 +634,16 @@ async fn test_ignore_actions() {
     let code = 98716;
     reset_municipality(&pool, code).await;
 
-    // Ignored in the municipality: the combined street is created with the ignored status
+    // The combined street is created with the ignored status
     let local_name = "Rue de la Gare";
     let local = normalized(local_name, code);
-    save_ignored_street(
-        local_name,
-        &local,
-        Some(code),
-        Some("Not in the municipality"),
-    )
-    .await
-    .unwrap();
-    let local_street = combined_streets(code).await.remove(&local).unwrap();
-    remove_ignore_status(&local, Some(code)).await.unwrap();
-    let local_after_removal = combined_streets(code).await.remove(&local).unwrap();
-
-    // Ignored in all municipalities: a record without municipality code
-    let global_name = "Rue Test Ignorée Partout 98716";
-    let global = normalized(global_name, code);
-    let globals_table = get_full_combined_streets_table();
-    let count_global = || {
-        let pool = pool.clone();
-        let global = global.clone();
-        let query = format!(
-            "SELECT COUNT(*) FROM {globals_table} WHERE municipality_code IS NULL AND normalized = $1 AND is_ignored"
-        );
-        async move {
-            sqlx::query_scalar::<_, i64>(&query)
-                .bind(&global)
-                .fetch_one(&pool)
-                .await
-                .unwrap()
-        }
-    };
-    save_ignored_street(global_name, &global, None, Some("Not a street"))
+    save_ignored_street(local_name, code, Some("Not in the municipality"))
         .await
         .unwrap();
-    let global_count = count_global().await;
-    remove_ignore_status(&global, None).await.unwrap();
-    let global_count_after_removal = count_global().await;
-    sqlx::query(&format!(
-        "DELETE FROM {globals_table} WHERE municipality_code IS NULL AND normalized = $1"
-    ))
-    .bind(&global)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let local_street = combined_streets(code).await.remove(&local).unwrap();
+    remove_ignore_status(&local, code).await.unwrap();
+    let local_after_removal = combined_streets(code).await.remove(&local).unwrap();
+
     delete_municipality(&pool, code).await;
     pool.close().await;
 
@@ -691,8 +653,6 @@ async fn test_ignore_actions() {
         Some("Not in the municipality")
     );
     assert!(!local_after_removal.is_ignored);
-    assert_eq!(global_count, 1);
-    assert_eq!(global_count_after_removal, 0);
 }
 
 #[tokio::test]

@@ -284,7 +284,7 @@ fn combination_error(
     }
 }
 
-/// Combined streets of the municipality, and those ignored in all the municipalities
+/// Combined streets of the municipality
 struct CombinedStreets {
     /// Status by street key (see `street_key`): of the normalized name, the RQRR and OSM names, and the
     /// names replaced by the street (see `combined_street_validations`). The streets are read after the
@@ -307,7 +307,7 @@ impl CombinedStreets {
              c.is_in_dgeq, c.is_in_rqa, c.is_complete, c.rqrr_segment_ids, \
              ARRAY(SELECT v.old_normalized FROM {validations} v \
                    WHERE v.combined_street_id = c.id AND v.old_normalized IS NOT NULL) AS replaced \
-             FROM {streets} c WHERE c.municipality_code = $1 OR (c.municipality_code IS NULL AND c.is_ignored) \
+             FROM {streets} c WHERE c.municipality_code = $1 \
              ORDER BY c.rqrr_segment_ids IS NULL",
             validations = get_full_combined_street_validations_table(),
             streets = get_full_combined_streets_table()

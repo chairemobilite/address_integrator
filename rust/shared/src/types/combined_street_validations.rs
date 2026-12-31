@@ -9,9 +9,7 @@ pub enum CombinedStreetValidationType {
     Replace,
     /// Add as an alternate name to another street
     AddAlternate,
-    /// Ignore this street name for all municipalities
-    IgnoreAll,
-    /// Ignore this street name only for the current municipality
+    /// Ignore this street name for the current municipality
     IgnoreMunicipality,
     /// Ignore this street name (street touches boundary but not in municipality)
     IgnoreBoundary,
@@ -32,7 +30,6 @@ impl std::str::FromStr for CombinedStreetValidationType {
             "keep" => Ok(Self::Keep),
             "replace" => Ok(Self::Replace),
             "add_alternate" => Ok(Self::AddAlternate),
-            "ignore_all" => Ok(Self::IgnoreAll),
             "ignore_municipality" => Ok(Self::IgnoreMunicipality),
             "ignore_boundary" => Ok(Self::IgnoreBoundary),
             "validate_later" => Ok(Self::ValidateLater),
@@ -50,7 +47,6 @@ impl CombinedStreetValidationType {
             Self::Keep => "keep",
             Self::Replace => "replace",
             Self::AddAlternate => "add_alternate",
-            Self::IgnoreAll => "ignore_all",
             Self::IgnoreMunicipality => "ignore_municipality",
             Self::IgnoreBoundary => "ignore_boundary",
             Self::ValidateLater => "validate_later",
@@ -191,10 +187,6 @@ mod tests {
             Some(CombinedStreetValidationType::AddAlternate)
         );
         assert_eq!(
-            "ignore_all".parse::<CombinedStreetValidationType>().ok(),
-            Some(CombinedStreetValidationType::IgnoreAll)
-        );
-        assert_eq!(
             "ignore_municipality"
                 .parse::<CombinedStreetValidationType>()
                 .ok(),
@@ -217,10 +209,6 @@ mod tests {
         assert_eq!(
             CombinedStreetValidationType::AddAlternate.to_str(),
             "add_alternate"
-        );
-        assert_eq!(
-            CombinedStreetValidationType::IgnoreAll.to_str(),
-            "ignore_all"
         );
         assert_eq!(
             CombinedStreetValidationType::IgnoreMunicipality.to_str(),

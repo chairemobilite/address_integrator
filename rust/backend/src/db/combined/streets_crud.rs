@@ -228,30 +228,6 @@ pub async fn get_combined_streets_by_municipality(
     Ok(streets)
 }
 
-/// Get all global ignore/error/missing discriminator records (municipality_code IS NULL)
-pub async fn get_global_ignored_combined_streets() -> Result<Vec<CombinedStreet>> {
-    let pool = get_shared_pool().await;
-    let table = get_full_combined_streets_table();
-
-    let query = format!(
-        r#"
-        SELECT {}
-        FROM {}
-        WHERE municipality_code IS NULL
-        AND is_ignored = true
-        ORDER BY normalized
-        "#,
-        combined_street_columns(""),
-        table
-    );
-
-    let streets = sqlx::query_as::<_, CombinedStreet>(&query)
-        .fetch_all(&pool)
-        .await?;
-
-    Ok(streets)
-}
-
 /// Insert or update a combined street record
 pub async fn upsert_combined(street: &CombinedStreet) -> Result<(i32, &'static str)> {
     let mut conn = get_shared_pool().await.acquire().await?;

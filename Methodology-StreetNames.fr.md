@@ -405,7 +405,7 @@ seulement dans le Rôle foncier, le DGEQ ou l'ODA, ou dans Odonymie Québec avec
 manuellement, avec les actions de validation existantes:
 
 - **conserver**: odonyme légitime, à ajouter dans OSM si la route existe;
-- **ignorer** (globalement ou pour la municipalité);
+- **ignorer** (pour la municipalité);
 - **associer** à un odonyme déjà combiné (remplacer);
 - **ajouter comme alternatif**: le nom devient un `alt_name` de la rue combinée, et du way OSM.
 

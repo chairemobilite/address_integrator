@@ -4,10 +4,7 @@ use shared::types::combined_street_validations::CombinedStreetValidationSimplifi
 use shared::types::CombinedStreet;
 use std::collections::{HashMap, HashSet};
 
-use crate::db::combined::street_status_queries::upsert_street_ignored_globally;
-use crate::db::combined::streets_crud::{
-    get_combined_streets_by_municipality, get_global_ignored_combined_streets, upsert_combined,
-};
+use crate::db::combined::streets_crud::{get_combined_streets_by_municipality, upsert_combined};
 use crate::db::combined::validations_queries::get_validations_simplified_by_old_normalized_by_municipality;
 use crate::db::rqrr::queries::get_place_normalizeds;
 use crate::utils::street_names::parse_street;
@@ -109,22 +106,13 @@ pub async fn get_combined_group_for_municipality(
     );
 
     // Fetch combined streets with all status flags
-    let mut combined_streets = get_combined_streets_by_municipality(municipality_code).await?;
-
-    // Also fetch global ignore/error/missing discriminator records
-    let global_ignored_streets = get_global_ignored_combined_streets().await?;
+    let combined_streets = get_combined_streets_by_municipality(municipality_code).await?;
     println!(
-        "  {} existing combined streets loaded ({} municipality-specific + {} global)",
-        combined_streets.len() + global_ignored_streets.len(),
-        combined_streets.len(),
-        global_ignored_streets.len()
+        "  {} existing combined streets loaded",
+        combined_streets.len()
     );
 
-    // Add global streets to the list
-    combined_streets.extend(global_ignored_streets);
-
     // Convert to HashMap by normalized name
-    // Note: Municipality-specific records will override global ones with same normalized name
     let combined_streets_by_normalized: HashMap<String, CombinedStreet> = combined_streets
         .into_iter()
         .map(|street| (street.normalized.clone(), street))
@@ -164,79 +152,50 @@ pub async fn get_combined_group_for_municipality(
     })
 }
 
-/// Save a street as ignored (either globally or for a specific municipality)
+/// Save a street as ignored in a municipality
 pub async fn save_ignored_street(
     street_name: &str,
-    normalized: &str,
-    municipality_code: Option<i32>,
+    municipality_code: i32,
     reason: Option<&str>,
 ) -> Result<()> {
-    if let Some(code) = municipality_code {
-        // Ensure the combined_streets record exists first
-        let parsed_street = parse_street(street_name, code)?;
-        let new_combined = CombinedStreet::new(&parsed_street).with_ignored_status(true, reason);
+    // Ensure the combined_streets record exists first
+    let parsed_street = parse_street(street_name, municipality_code)?;
+    let new_combined = CombinedStreet::new(&parsed_street).with_ignored_status(true, reason);
 
-        // Insert or update the street
-        let (combined_id, query_operation) = upsert_combined(&new_combined).await?;
+    // Insert or update the street
+    let (combined_id, query_operation) = upsert_combined(&new_combined).await?;
 
-        let operation_verb = match query_operation {
-            "insert" => "created and marked as ignored",
-            "update" => "updated and marked as ignored",
-            _ => "processed and marked as ignored",
-        };
+    let operation_verb = match query_operation {
+        "insert" => "created and marked as ignored",
+        "update" => "updated and marked as ignored",
+        _ => "processed and marked as ignored",
+    };
 
-        println!(
-            "  {} Street '{}' {} for municipality {} (ID: {})",
-            "✓".green(),
-            street_name,
-            operation_verb,
-            code,
-            combined_id
-        );
-    } else {
-        // Upsert global ignore (update existing records or create new global record)
-        let rows_affected = upsert_street_ignored_globally(normalized, reason).await?;
-
-        // Log the action
-        if rows_affected == 1 {
-            println!(
-                "  {} Street '{}' created as new global ignore record",
-                "✓".green(),
-                street_name
-            );
-        } else {
-            println!(
-                "  {} Street '{}' marked as globally ignored ({} existing records updated)",
-                "✓".green(),
-                street_name,
-                rows_affected
-            );
-        }
-    }
+    println!(
+        "  {} Street '{}' {} for municipality {} (ID: {})",
+        "✓".green(),
+        street_name,
+        operation_verb,
+        municipality_code,
+        combined_id
+    );
 
     Ok(())
 }
 
-/// Remove ignore status from a street (handles both global and municipality-specific ignores)
-pub async fn remove_ignore_status(normalized: &str, municipality_code: Option<i32>) -> Result<()> {
+/// Remove ignore status from a street
+pub async fn remove_ignore_status(normalized: &str, municipality_code: i32) -> Result<()> {
     use crate::db::combined::street_status_queries::remove_ignore_status as db_remove_ignore_status;
 
     let rows_affected = db_remove_ignore_status(normalized, municipality_code).await?;
 
     if rows_affected > 0 {
-        match municipality_code {
-            None => println!(
-                "  {} Removed global ignore status for street: {}",
-                "✓".green(),
-                normalized
-            ),
-            Some(code) => println!(
-                "  {} Removed ignore status for street: {} (municipality: {})",
-                "✓".green(),
-                normalized,
-                code
-            ),
-        }
+        println!(
+            "  {} Removed ignore status for street: {} (municipality: {})",
+            "✓".green(),
+            normalized,
+            municipality_code
+        );
     }
 
     Ok(())

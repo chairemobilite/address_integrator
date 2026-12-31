@@ -10,7 +10,7 @@ pub struct CombinedStreet {
     pub uuid: Option<String>,
 
     // Regular fields
-    pub municipality_code: Option<i32>, // NULL means global ignore (applies to all municipalities)
+    pub municipality_code: Option<i32>,
     pub borough_code: Option<String>,
     pub corrected: Option<String>, // remove abbreviations like "st/ste" -> "saint/e" and "ième" -> "e" (nullable for status-only records)
     pub normalized: String,

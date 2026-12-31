@@ -267,10 +267,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   dans d'autres.
 - À vérifier: `is_excluded_sql` donne NULL pour un `classification_routiere` NULL, donc le tronçon
   disparaît des requêtes en `NOT`; `upsert_combined` remplace les booléens d'état.
-- Dans du code qui ne servait qu'aux validateurs en terminal, retirés depuis (`ignoreAll` reste accepté par
-  `streetValidation.action`, sans appelant dans l'interface):
-    - `upsert_street_ignored_globally` met `municipality_code` à NULL pour ce nom dans toute la
-      province;
+- Dans du code qui ne servait qu'aux validateurs en terminal, retirés depuis:
     - `cleanup_obsolete_osm_validations` ne teste pas `is_in_rqrr` et supprime des rues présentes au
       RQRR;
     - `save_validated_addresses` continue sur une transaction en échec, puis annonce des adresses
@@ -311,8 +308,7 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 ### 4.9 Code mort
 
 - Interface: `setAnimationEnabled`, `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`.
-- Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`);
-  la variante `IgnoreAll` de `StreetAction`, dont l'ajout à l'interface est dans `TODO.md`.
+- Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`).
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
 - Base: les tables `regions` et `communautes_metropolitaines`, les vues `combined_streets_final` et
