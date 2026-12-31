@@ -1887,10 +1887,12 @@ async fn delete_municipalities(pool: &Pool<Postgres>) {
         &format!(
             "DELETE FROM {} WHERE municipality_code IN ({codes}); \
              DELETE FROM {} WHERE municipality_code::int IN ({codes}); \
-             DELETE FROM {} WHERE code_int IN ({codes})",
+             DELETE FROM {} WHERE code_int IN ({codes}); \
+             DELETE FROM {} WHERE municipality_code IN ({codes})",
             get_full_districts_table(),
             get_full_boroughs_table(),
-            get_full_municipalities_table()
+            get_full_municipalities_table(),
+            get_full_combined_addresses_to_process_table()
         ),
     )
     .await;
@@ -2281,9 +2283,6 @@ async fn test_sector_addresses_to_process() {
         .await
         .unwrap();
     assert_eq!(saved().await, Some(json!([])));
-    let table = get_full_combined_addresses_to_process_table();
-    let clean = format!("DELETE FROM {table} WHERE municipality_code = {MERGED_CITY}");
-    execute(&pool, &clean).await;
     delete_streets(&pool).await;
     execute(&pool, &refresh_names).await;
     delete_municipalities(&pool).await;
