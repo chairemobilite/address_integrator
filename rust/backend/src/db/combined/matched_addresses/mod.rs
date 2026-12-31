@@ -79,7 +79,8 @@ pub(in crate::db::combined) use rqa_osm_tags::{rqa_osm_tags, RqaAddress};
 use same_building::closest_unit_point;
 pub(super) use same_building::merge_building_units;
 use sequence::{out_of_sequence, rqa_neighbours, NEIGHBOUR_DISTANCE_M};
-pub use to_validate::{get_addresses_to_validate, OpenAddress};
+pub(in crate::db::combined) use to_validate::addresses_to_process;
+pub use to_validate::{get_addresses_to_validate, AddressProblem, AddressToProcess, OpenAddress};
 
 /// Address of a source with the street keys it can match
 #[derive(Debug, Clone)]
@@ -596,7 +597,7 @@ fn match_address(
 /// from OSM, it is to add there by hand. The address tags of its OSM element are in `etiquettes_osm`, null for an address
 /// not combined (see `osm_tags`).
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
-    let features = matched_features(Area::Bounds(bounds)).await?;
+    let features = matched_features(Area::Bounds(bounds, None)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 

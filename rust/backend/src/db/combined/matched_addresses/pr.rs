@@ -242,8 +242,8 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
 /// Area of the property registry addresses to get
 #[derive(Clone, Copy)]
 pub(in crate::db::combined) enum Area {
-    /// West, south, east, north
-    Bounds([f64; 4]),
+    /// West, south, east, north, and the only municipality to read there, None for all of them
+    Bounds([f64; 4], Option<i32>),
     /// Municipality code
     Municipality(i32),
 }
@@ -428,7 +428,7 @@ pub(in crate::db::combined) async fn pr_addresses(
     let addresses = get_full_pr_addresses_table();
     // Civic numbers by municipality of the units and RQA addresses in the bounds, none for a municipality
     let civics: Option<HashSet<(i32, i32)>> = match area {
-        Area::Bounds(bounds) => Some(
+        Area::Bounds(bounds, only_code) => Some(
             bounds
                 .into_iter()
                 .fold(
@@ -448,6 +448,7 @@ pub(in crate::db::combined) async fn pr_addresses(
                 .fetch_all(&pool)
                 .await?
                 .into_iter()
+                .filter(|&(code, _): &(i32, i32)| only_code.is_none_or(|only| code == only))
                 .collect(),
         ),
         Area::Municipality(_) => None,
@@ -458,7 +459,7 @@ pub(in crate::db::combined) async fn pr_addresses(
     // a local property registry, the rows of the municipalities are compared to the whole array of civic numbers
     // once the prepared statement has a generic plan: a few seconds in a city
     let (filter, in_bounds) = match area {
-        Area::Bounds(_) => (
+        Area::Bounds(..) => (
             "a.code_int = ANY($5::int[]) AND a.address_civic_number_start = ANY($6::int[])",
             "p.geog && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography",
         ),
@@ -492,7 +493,7 @@ pub(in crate::db::combined) async fn pr_addresses(
     );
     let query = sqlx::query(&sql);
     let query = match area {
-        Area::Bounds(bounds) => {
+        Area::Bounds(bounds, _) => {
             let (codes, numbers): (HashSet<i32>, HashSet<i32>) =
                 civics.iter().flatten().copied().unzip();
             bounds
@@ -515,7 +516,7 @@ pub(in crate::db::combined) async fn pr_addresses(
     // A municipality of the area without property registry address at these civic numbers is kept, without address:
     // its RQA addresses without property registry address are found with it
     let area_codes: HashSet<i32> = match area {
-        Area::Bounds(_) => civics.iter().flatten().map(|(code, _)| *code).collect(),
+        Area::Bounds(..) => civics.iter().flatten().map(|(code, _)| *code).collect(),
         Area::Municipality(code) => HashSet::from([code]),
     };
     for code in area_codes {

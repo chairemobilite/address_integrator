@@ -111,14 +111,106 @@ fn is_to_validate(feature: &Value) -> bool {
         && properties["signalee_mamh"] != true
 }
 
-/// The features left to validate (see `is_to_validate`), and the one after the open address
-fn to_validate(mut features: Vec<Value>, open: Option<&OpenAddress>) -> ToValidate {
+/// Whether an address feature is combined and missing from OSM, without being reported to the RQA or the MAMH
+fn is_to_add_to_osm(feature: &Value) -> bool {
+    let properties = &feature["properties"];
+    OsmStatus::deserialize(&properties["osm"]).is_ok_and(|status| status == OsmStatus::Absent)
+        && properties["signalee"] != true
+        && properties["signalee_mamh"] != true
+}
+
+/// Sort features from south to north, then by street name and civic number
+fn sort_from_south(features: &mut [Value]) {
     features.sort_by(|a, b| {
         latitude(a)
             .partial_cmp(&latitude(b))
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| street_and_civic(a).cmp(&street_and_civic(b)))
     });
+}
+
+/// Why an address is left to process
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AddressProblem {
+    /// See `is_to_add_to_osm`
+    NotInOsm,
+    /// In OSM without some address tags (see `OsmStatus::ToComplete`)
+    ToComplete,
+    /// To validate for another reason (see `is_to_validate`)
+    ToValidate,
+}
+
+impl AddressProblem {
+    /// None when nothing is left to do
+    fn of_feature(feature: &Value) -> Option<Self> {
+        if is_to_add_to_osm(feature) {
+            return Some(Self::NotInOsm);
+        }
+        let properties = &feature["properties"];
+        let is_to_complete = properties["osm_a_verifier"] != true
+            && OsmStatus::deserialize(&properties["osm"])
+                .is_ok_and(|status| status == OsmStatus::ToComplete);
+        is_to_validate(feature).then_some(if is_to_complete {
+            Self::ToComplete
+        } else {
+            Self::ToValidate
+        })
+    }
+}
+
+/// Address left to validate or to add to OSM
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressToProcess {
+    /// Property registry unit (`id_provinc`), None for a RQA address without property registry address
+    pub unit_id: Option<String>,
+    /// `identifiant_unique_adresse`, when the feature has it
+    pub rqa_id: Option<String>,
+    /// WGS84 degrees
+    pub lon: f64,
+    pub lat: f64,
+    pub problem: AddressProblem,
+}
+
+impl AddressToProcess {
+    /// None when nothing is left to do, or for a feature without point
+    fn from_feature(feature: &Value) -> Option<Self> {
+        let properties = &feature["properties"];
+        let text_of = |key: &str| properties[key].as_str().map(str::to_string);
+        let coordinates = &feature["geometry"]["coordinates"];
+        Some(Self {
+            unit_id: text_of("id_provinc"),
+            rqa_id: text_of("identifiant_unique_adresse"),
+            lon: coordinates[0].as_f64()?,
+            lat: coordinates[1].as_f64()?,
+            problem: AddressProblem::of_feature(feature)?,
+        })
+    }
+}
+
+/// Addresses of a municipality left to validate (see `is_to_validate`) or to add to OSM (see `is_to_add_to_osm`) in
+/// these bounds, from south to north. All its addresses there are matched: long in a large sector.
+pub(in crate::db::combined) async fn addresses_to_process(
+    code: i32,
+    bounds: [f64; 4],
+) -> Result<Vec<AddressToProcess>> {
+    Ok(to_process(
+        matched_features(Area::Bounds(bounds, Some(code))).await?,
+    ))
+}
+
+fn to_process(mut features: Vec<Value>) -> Vec<AddressToProcess> {
+    sort_from_south(&mut features);
+    features
+        .iter()
+        .filter_map(AddressToProcess::from_feature)
+        .collect()
+}
+
+/// The features left to validate (see `is_to_validate`), and the one after the open address
+fn to_validate(mut features: Vec<Value>, open: Option<&OpenAddress>) -> ToValidate {
+    sort_from_south(&mut features);
     if let Some(position) = open.and_then(|open| open.position(&features)) {
         features.rotate_left(position + 1);
     }
@@ -247,6 +339,68 @@ mod tests {
                 "{description}"
             );
         }
+    }
+
+    #[test]
+    fn test_to_process() {
+        let with = |street: &str, latitude: f64, properties: Value| {
+            let mut feature = feature(true, None, street, 12, latitude);
+            for (key, value) in properties.as_object().unwrap() {
+                feature["properties"][key] = value.clone();
+            }
+            feature
+        };
+        let features = vec![
+            with(
+                "To Add",
+                47.5,
+                json!({ "osm": "absente", "id_provinc": "1" }),
+            ),
+            with("In OSM", 47.1, json!({ "osm": "presente" })),
+            with(
+                "Without tags",
+                47.4,
+                json!({ "osm": "a_completer", "id_provinc": "2" }),
+            ),
+            with(
+                "Reported",
+                47.1,
+                json!({ "osm": "absente", "signalee": true }),
+            ),
+            with(
+                "Reported",
+                47.1,
+                json!({ "osm": "absente", "signalee_mamh": true }),
+            ),
+            with("Not compared", 47.1, json!({ "osm": "rue_a_valider" })),
+            with("Unit on its own point", 47.1, json!({})),
+            with(
+                "Without unit",
+                47.3,
+                json!({ "combinee": false, "identifiant_unique_adresse": "rqa-1" }),
+            ),
+            with(
+                "Ignored",
+                47.1,
+                json!({ "combinee": false, "decision": "ignore" }),
+            ),
+        ];
+        let address =
+            |unit_id: Option<&str>, rqa_id: Option<&str>, lat, problem| AddressToProcess {
+                unit_id: unit_id.map(str::to_string),
+                rqa_id: rqa_id.map(str::to_string),
+                lon: -61.5,
+                lat,
+                problem,
+            };
+        assert_eq!(
+            to_process(features),
+            vec![
+                address(None, Some("rqa-1"), 47.3, AddressProblem::ToValidate),
+                address(Some("2"), None, 47.4, AddressProblem::ToComplete),
+                address(Some("1"), None, 47.5, AddressProblem::NotInOsm),
+            ]
+        );
     }
 
     #[test]

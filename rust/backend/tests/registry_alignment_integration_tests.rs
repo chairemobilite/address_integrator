@@ -10,10 +10,11 @@ use backend::db::combined::address_decisions::{
     undo_address_report, unforce_osm_address, AddressAction, DecidedAddress, PrAddressKey,
 };
 use backend::db::combined::connection::{
-    get_full_combined_address_decisions_table, get_full_combined_checked_warnings_table,
-    get_full_combined_separated_units_table, get_full_combined_street_source_links_table,
-    get_full_combined_streets_table,
+    get_full_combined_address_decisions_table, get_full_combined_addresses_to_process_table,
+    get_full_combined_checked_warnings_table, get_full_combined_separated_units_table,
+    get_full_combined_street_source_links_table, get_full_combined_streets_table,
 };
+use backend::db::combined::matched_addresses::AddressProblem;
 use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
 use backend::db::combined::registry_alignment::decisions::{
     decide, undo_decision, DoorAddresses, DoorDecision, Postponed, Remark,
@@ -29,6 +30,9 @@ use backend::db::combined::registry_alignment::sector::{sector_at, sector_named,
 use backend::db::combined::registry_alignment::tile::{
     registry_tile, DestroyedAddress, RegistryUnit, RqaLink, RqaPoint,
 };
+use backend::db::combined::registry_alignment::to_process::{
+    saved_addresses_to_process, sector_addresses_to_process,
+};
 use backend::db::combined::registry_alignment::warnings::{
     check_warning, sector_warnings, Warning, WarningKind, WarningSource,
 };
@@ -38,8 +42,8 @@ use backend::db::dgeq::connection::{
 };
 use backend::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_table;
 use backend::db::property_registry::connection::{
-    get_full_addresses_table as get_full_pr_addresses_table, get_full_property_registry_table,
-    get_schema as get_property_registry_schema,
+    get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_street_names_view,
+    get_full_property_registry_table, get_schema as get_property_registry_schema,
 };
 use backend::db::quebec_municipalities::connection::{
     get_full_boroughs_table, get_full_districts_table, get_full_municipalities_table,
@@ -1883,10 +1887,12 @@ async fn delete_municipalities(pool: &Pool<Postgres>) {
         &format!(
             "DELETE FROM {} WHERE municipality_code IN ({codes}); \
              DELETE FROM {} WHERE municipality_code::int IN ({codes}); \
-             DELETE FROM {} WHERE code_int IN ({codes})",
+             DELETE FROM {} WHERE code_int IN ({codes}); \
+             DELETE FROM {} WHERE municipality_code IN ({codes})",
             get_full_districts_table(),
             get_full_boroughs_table(),
-            get_full_municipalities_table()
+            get_full_municipalities_table(),
+            get_full_combined_addresses_to_process_table()
         ),
     )
     .await;
@@ -2199,6 +2205,87 @@ async fn west_town_warnings() -> Vec<Warning> {
         .await
         .unwrap()
         .unwrap()
+}
+
+#[tokio::test]
+async fn test_sector_addresses_to_process() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    execute(
+        &pool,
+        &format!(
+            "INSERT INTO {} (municipality_code, normalized, corrected, rqa_name, is_complete) \
+             VALUES ({MERGED_CITY}, 'rue a', 'Rue A', 'Rue A', true)",
+            get_full_combined_streets_table()
+        ),
+    )
+    .await;
+    // In the property registry and in the RQA, not in OSM
+    for (id, place, civic) in [
+        ("north", (5.0, 9.0), 12),
+        ("south", (6.0, 1.0), 14),
+        ("postponed", (5.0, 5.0), 16),
+        ("other-sector", (15.0, 5.0), 18),
+    ] {
+        add_house(&pool, id, place, &format!("{civic}, NULL, NULL")).await;
+        let changes = format!("municipality_code = {MERGED_CITY}, numero_municipal = {civic}");
+        add_rqa_address(&pool, id, place, &changes).await;
+        for table in [
+            get_full_property_registry_table(),
+            get_full_pr_addresses_table(),
+        ] {
+            execute(
+                &pool,
+                &format!("UPDATE {table} SET code_int = {MERGED_CITY} WHERE id_provinc = '{ID_PREFIX}{id}'"),
+            )
+            .await;
+        }
+    }
+    let refresh_names = format!(
+        "REFRESH MATERIALIZED VIEW {}",
+        get_full_pr_street_names_view()
+    );
+    execute(&pool, &refresh_names).await;
+    decide(
+        &door(&["postponed"], &[]),
+        DoorDecision::Postpone,
+        None,
+        true,
+    )
+    .await
+    .unwrap();
+    let saved = || async { (saved_addresses_to_process(MERGED_CITY, "West Town").await).unwrap() };
+    assert_eq!(saved().await, None);
+    let addresses = (sector_addresses_to_process(MERGED_CITY, "West Town").await)
+        .unwrap()
+        .unwrap();
+    let as_sent = serde_json::to_value(&addresses).unwrap();
+    assert_eq!(saved().await, Some(as_sent));
+    let found = Vec::from_iter(
+        (addresses.into_iter()).map(|address| (address.unit_id.unwrap(), address.problem)),
+    );
+    let expected = ids_of(&["south", "north"]).into_iter();
+    assert_eq!(
+        found,
+        Vec::from_iter(expected.map(|id| (id, AddressProblem::NotInOsm)))
+    );
+    assert_eq!(
+        sector_addresses_to_process(MERGED_CITY, "Unknown")
+            .await
+            .unwrap(),
+        None
+    );
+
+    // Nothing is left to process: the list saved before is replaced
+    delete_units(&pool).await;
+    sector_addresses_to_process(MERGED_CITY, "West Town")
+        .await
+        .unwrap();
+    assert_eq!(saved().await, Some(json!([])));
+    delete_streets(&pool).await;
+    execute(&pool, &refresh_names).await;
+    delete_municipalities(&pool).await;
 }
 
 #[tokio::test]

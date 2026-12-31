@@ -91,6 +91,17 @@ pub fn get_full_combined_checked_warnings_table() -> String {
     )
 }
 
+/// Get the full table name of the last list of the addresses to process of each sector
+pub fn get_full_combined_addresses_to_process_table() -> String {
+    qualified_table(
+        get_schema(),
+        &config::get_env_value(
+            "DB_COMBINED_TABLE_ADDRESSES_TO_PROCESS",
+            "combined_addresses_to_process",
+        ),
+    )
+}
+
 /// Get the full table name of the last street validation summary of each municipality
 pub fn get_full_combined_street_validation_summaries_table() -> String {
     qualified_table(

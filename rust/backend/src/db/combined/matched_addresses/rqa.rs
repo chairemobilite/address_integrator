@@ -539,7 +539,7 @@ pub(super) fn is_ignored_automatically(
 /// decision taken by hand
 pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBounds>> {
     let in_bounds = match area {
-        Area::Bounds(_) => "AND a.geog && ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography",
+        Area::Bounds(..) => "AND a.geog && ST_MakeEnvelope($2, $3, $4, $5, 4326)::geography",
         Area::Municipality(_) => "",
     };
     let sql = format!(
@@ -568,7 +568,7 @@ pub(super) async fn rqa_in_bounds(code: i32, area: Area) -> Result<Vec<RqaInBoun
     );
     let query = sqlx::query(&sql).bind(code);
     let query = match area {
-        Area::Bounds(bounds) => bounds
+        Area::Bounds(bounds, _) => bounds
             .into_iter()
             .fold(query, |query, value| query.bind(value)),
         Area::Municipality(_) => query,
