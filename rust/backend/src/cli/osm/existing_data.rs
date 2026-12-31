@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use colored::Colorize;
+use sqlx::PgConnection;
 
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::{
@@ -51,20 +52,20 @@ pub async fn check_existing_osm_data(municipality_code: i32) -> Result<(usize, u
 /// Delete the OSM streets (with their localized tags) and/or the OSM addresses of a municipality,
 /// those an import replaces
 ///
+/// * `conn` - Transaction of the import
 /// * `municipality_code` - Municipality of the data
 /// * `streets` - Delete the streets and their localized tags
 /// * `addresses` - Delete the addresses
 ///
 /// Returns the numbers of deleted streets and addresses.
 pub async fn delete_existing_osm_data(
+    conn: &mut PgConnection,
     municipality_code: i32,
     streets: bool,
     addresses: bool,
 ) -> Result<(usize, usize)> {
-    let pool = get_shared_pool().await;
     let schema = get_schema();
     let streets_table = get_streets_table();
-    let mut transaction = pool.begin().await?;
 
     let mut localized_tags_deleted = 0;
     let mut streets_deleted = 0;
@@ -76,14 +77,14 @@ pub async fn delete_existing_osm_data(
             get_localized_tags_table()
         ))
         .bind(municipality_code)
-        .execute(&mut *transaction)
+        .execute(&mut *conn)
         .await?
         .rows_affected();
         streets_deleted = sqlx::query(&format!(
             r#"DELETE FROM "{schema}"."{streets_table}" WHERE municipality_code = $1"#
         ))
         .bind(municipality_code)
-        .execute(&mut *transaction)
+        .execute(&mut *conn)
         .await?
         .rows_affected();
     }
@@ -94,12 +95,10 @@ pub async fn delete_existing_osm_data(
             get_addresses_table()
         ))
         .bind(municipality_code)
-        .execute(&mut *transaction)
+        .execute(&mut *conn)
         .await?
         .rows_affected();
     }
-
-    transaction.commit().await?;
 
     println!(
         "Deleted {} streets, {} addresses, and {} localized tags for municipality code {}",

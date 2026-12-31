@@ -4,7 +4,7 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
 use shared::types::openstreetmap_addresses::DbOpenStreetMapAddressRecord;
-use sqlx::{Pool, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 use std::fs::File;
 use std::io::Write;
 
@@ -131,11 +131,12 @@ pub(crate) fn element_records(
 }
 
 /// Process addresses data from OSM Overpass API
+///
+/// * `transaction` - Transaction of the import, `None` to insert nothing in the database
 pub(crate) async fn process_addresses_data(
     response_text: String,
     batch_size: usize,
-    dry_run: bool,
-    pool: Option<&Pool<Postgres>>,
+    mut transaction: Option<&mut Transaction<'_, Postgres>>,
     output_file: Option<String>,
     municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
@@ -193,21 +194,6 @@ pub(crate) async fn process_addresses_data(
     let mut total_inserted = 0;
     let mut db_records: Vec<DbOpenStreetMapAddressRecord> = Vec::new();
 
-    // Begin database transaction if not in dry run mode
-    let mut transaction = if !dry_run && pool.is_some() {
-        if let Some(p) = pool {
-            Some(
-                p.begin()
-                    .await
-                    .context("Failed to start database transaction")?,
-            )
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
     // Replace the existing records of the imported elements, in one query
     if let Some(tx) = transaction.as_mut() {
         let osm_ids: Vec<String> = addresses
@@ -219,7 +205,7 @@ pub(crate) async fn process_addresses_data(
             schema, addresses_table
         ))
         .bind(&osm_ids)
-        .execute(&mut **tx)
+        .execute(&mut ***tx)
         .await
         .context("Failed to delete the existing records of the imported OSM elements")?;
     }
@@ -252,27 +238,20 @@ pub(crate) async fn process_addresses_data(
         // Insert batch if needed
         if db_records.len() >= batch_size {
             if let Some(tx) = transaction.as_mut() {
-                if !dry_run {
-                    let inserted =
-                        insert_addresses_batch(&db_records, addresses_table, schema, tx).await?;
-                    total_inserted += inserted;
-                }
+                let inserted =
+                    insert_addresses_batch(&db_records, addresses_table, schema, tx).await?;
+                total_inserted += inserted;
             }
             db_records.clear();
         }
     }
 
     // Insert any remaining records
-    if !db_records.is_empty() && !dry_run {
+    if !db_records.is_empty() {
         if let Some(tx) = transaction.as_mut() {
             let inserted = insert_addresses_batch(&db_records, addresses_table, schema, tx).await?;
             total_inserted += inserted;
         }
-    }
-
-    // Commit transaction
-    if let Some(tx) = transaction {
-        tx.commit().await.context("Failed to commit transaction")?;
     }
 
     // Finish progress bar

@@ -246,7 +246,8 @@ async fn test_check_existing_osm_data_integration() {
     ];
     for (streets, addresses, expected_left) in cases {
         // Only the data of this test: the other tests of the file run at the same time
-        delete_existing_osm_data(code, true, true)
+        let mut conn = pool.acquire().await.unwrap();
+        delete_existing_osm_data(&mut conn, code, true, true)
             .await
             .expect("Failed to cleanup the test data");
         insert_test_osm_data(&pool, code)
@@ -254,7 +255,7 @@ async fn test_check_existing_osm_data_integration() {
             .expect("Failed to insert test OSM data");
         assert_eq!(check_existing_osm_data(code).await.unwrap(), (1, 1));
 
-        let deleted = delete_existing_osm_data(code, streets, addresses)
+        let deleted = delete_existing_osm_data(&mut conn, code, streets, addresses)
             .await
             .expect("Delete existing data should succeed");
         assert_eq!(
@@ -270,7 +271,9 @@ async fn test_check_existing_osm_data_integration() {
     }
 
     // Test deleting from non-existent municipality (should not error)
-    let result = delete_existing_osm_data(99999, true, true).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let result = delete_existing_osm_data(&mut conn, 99999, true, true).await;
+    drop(conn);
     assert!(
         result.is_ok(),
         "Delete should succeed for non-existent municipality"

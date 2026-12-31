@@ -2,7 +2,7 @@ use crate::cli::import_common::{format_time, test_database_connection, truncate_
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
 use reqwest::Client;
-use sqlx::{Pool, Postgres};
+use sqlx::{PgConnection, Postgres, Transaction};
 use std::fs::File;
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -102,8 +102,17 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         None
     };
 
-    if let Some(pool) = db_pool.as_ref() {
-        if !clear_existing_data(pool, &options, schema, &tables).await? {
+    // The data is replaced in one transaction, so a response which cannot be imported keeps it too
+    let mut transaction = match &db_pool {
+        Some(pool) if !options.dry_run => Some(
+            pool.begin()
+                .await
+                .context("Failed to start database transaction")?,
+        ),
+        _ => None,
+    };
+    if let Some(transaction) = transaction.as_mut() {
+        if !clear_existing_data(transaction, &options, schema, &tables).await? {
             println!("{}", "Import cancelled by user.".yellow());
             return Ok(());
         }
@@ -121,8 +130,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             process_streets_data(
                 response_text,
                 options.batch_size,
-                options.dry_run || options.skip_db,
-                db_pool.as_ref(),
+                transaction.as_mut(),
                 output_file("streets"),
                 options.municipality_code,
             )
@@ -135,8 +143,7 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
             process_addresses_data(
                 response_text,
                 options.batch_size,
-                options.dry_run || options.skip_db,
-                db_pool.as_ref(),
+                transaction.as_mut(),
                 output_file("addresses"),
                 options.municipality_code,
             )
@@ -144,6 +151,12 @@ pub async fn import_osm(options: ImportOsmOptions) -> Result<()> {
         }
         None => (0, 0),
     };
+    if let Some(transaction) = transaction {
+        transaction
+            .commit()
+            .await
+            .context("Failed to commit transaction")?;
+    }
     if options.import_buildings {
         import_buildings(&options).await?;
     }
@@ -271,23 +284,22 @@ async fn build_queries(options: &ImportOsmOptions) -> Result<(String, String)> {
 }
 
 /// Remove the data replaced by the import (the streets with their localized tags, and/or the
-/// addresses), outside a dry run: with `truncate`, that data of the municipality, or its tables
-/// without a municipality; otherwise that data of the municipality, after the user confirms
+/// addresses): with `truncate`, that data of the municipality, or its tables without a municipality;
+/// otherwise that data of the municipality, after the user confirms
+///
+/// * `conn` - Transaction of the import
 ///
 /// Returns `false` when the user refuses to delete the existing data: the import is cancelled.
 async fn clear_existing_data(
-    pool: &Pool<Postgres>,
+    conn: &mut PgConnection,
     options: &ImportOsmOptions,
     schema: &str,
     tables: &[&str],
 ) -> Result<bool> {
-    if options.dry_run {
-        return Ok(true);
-    }
     let (streets, addresses) = (options.import_streets, options.import_addresses);
     match (options.municipality_code, options.truncate) {
         (Some(municipality_code), true) => {
-            delete_existing_osm_data(municipality_code, streets, addresses).await?;
+            delete_existing_osm_data(conn, municipality_code, streets, addresses).await?;
         }
         (None, true) => {
             // The streets table and its localized tags, and/or the addresses table
@@ -302,7 +314,7 @@ async fn clear_existing_data(
                     }
                 })
                 .collect();
-            truncate_tables(pool, schema, &imported).await?;
+            truncate_tables(conn, schema, &imported).await?;
         }
         (Some(municipality_code), false) => {
             let (all_streets, all_addresses) = check_existing_osm_data(municipality_code).await?;
@@ -332,7 +344,7 @@ async fn clear_existing_data(
                 "Deleting existing OSM data for municipality code {}...",
                 municipality_code.to_string().yellow()
             );
-            delete_existing_osm_data(municipality_code, streets, addresses).await?;
+            delete_existing_osm_data(conn, municipality_code, streets, addresses).await?;
         }
         (None, false) => {}
     }
@@ -340,11 +352,12 @@ async fn clear_existing_data(
 }
 
 /// Process streets data from OSM Overpass API
+///
+/// * `transaction` - Transaction of the import, `None` to insert nothing in the database
 async fn process_streets_data(
     response_text: String,
     batch_size: usize,
-    dry_run: bool,
-    pool: Option<&Pool<Postgres>>,
+    transaction: Option<&mut Transaction<'_, Postgres>>,
     output_file: Option<String>,
     municipality_code: Option<i32>,
 ) -> Result<(usize, usize)> {
@@ -368,18 +381,10 @@ async fn process_streets_data(
     }
     println!("Found {} street ways with names", streets.len());
 
-    let mut inserted = 0;
-    if let (false, Some(pool)) = (dry_run, pool) {
-        let mut transaction = pool
-            .begin()
-            .await
-            .context("Failed to start database transaction")?;
-        inserted = insert_streets(&mut transaction, &streets, batch_size).await?;
-        transaction
-            .commit()
-            .await
-            .context("Failed to commit transaction")?;
-    }
+    let inserted = match transaction {
+        Some(transaction) => insert_streets(transaction, &streets, batch_size).await?,
+        None => 0,
+    };
 
     Ok((streets.len(), inserted))
 }
