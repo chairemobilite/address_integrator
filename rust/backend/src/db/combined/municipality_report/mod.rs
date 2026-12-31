@@ -17,6 +17,7 @@ use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 use crate::db::quebec_odonyms::reported_differences::get_reports as get_qo_reports;
 use crate::db::rqa::address_history::{get_address_changes, get_version_change_counts};
+use crate::db::rqa::unit_counts::get_unit_counts;
 use crate::db::rqrr::ignored_differences::get_lapsed_ignored_differences;
 use crate::db::rqrr::reported_differences::{get_intervention_counts, get_reported_rqrr_names};
 
@@ -127,6 +128,7 @@ pub async fn get_municipality_report(municipality_code: i32) -> Result<Municipal
         )),
         None => None,
     };
+    let pool = get_shared_pool().await;
     let mut sections = vec![
         streets::streets_section(
             &combined_streets,
@@ -136,14 +138,13 @@ pub async fn get_municipality_report(municipality_code: i32) -> Result<Municipal
             &get_qo_reports(municipality_code).await?,
             &get_lapsed_ignored_differences(municipality_code).await?,
         ),
-        addresses::addresses_section(features),
+        addresses::addresses_section(features, &get_unit_counts(municipality_code, &pool).await?),
     ];
     sections.extend(interpolations::interpolations_section(
         &lines,
         &line_states(&lines, features, municipality_code),
     ));
     sections.extend(coverage);
-    let pool = get_shared_pool().await;
     sections.extend(rqa_changes::rqa_changes_section(
         &get_version_change_counts(municipality_code, &pool).await?,
         &get_address_changes(municipality_code, &pool).await?,

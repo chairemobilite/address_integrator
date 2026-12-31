@@ -58,6 +58,7 @@ pub mod rqa {
     pub mod queries;
     pub mod reports;
     pub mod street_addresses;
+    pub mod unit_counts;
 }
 pub mod rqrr {
     pub mod connection;

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use super::{ReportSection, ReportTable};
 use crate::db::combined::matched_addresses::OsmStatus;
+use crate::db::rqa::unit_counts::RqaUnitCounts;
 use crate::utils::street_names::discriminator;
 
 /// Labels of the reasons why an address is not combined (see `Unmatched`), as `UNMATCHED_REASONS` in the frontend
@@ -186,12 +187,14 @@ fn address_rows<'a>(
         .collect()
 }
 
-/// Addresses of the report: counts of the combined addresses by type, postal municipality name, discriminator of
-/// their street and OSM status, of the addresses not combined by reason and of the decisions taken by hand, and
-/// the lists of the addresses ignored, postponed, reported, otherwise decided and left to validate
+/// Addresses of the report: counts of the RQA addresses and of their units, of the combined addresses by type,
+/// postal municipality name, discriminator of their street and OSM status, of the addresses not combined by reason and
+/// of the decisions taken by hand, and the lists of the addresses ignored, postponed, reported, otherwise decided and
+/// left to validate
 ///
 /// * `features` - Features of the address validation of the whole municipality
-pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
+/// * `rqa` - Counts of the RQA addresses of the municipality
+pub(super) fn addresses_section(features: &[Value], rqa: &RqaUnitCounts) -> ReportSection {
     let combined: Vec<&Value> = features.iter().filter(|f| is(f, "combinee")).collect();
     let unmatched: Vec<&Value> = features.iter().filter(|f| !is(f, "combinee")).collect();
     let decision = |feature: &Value| text(feature, "decision");
@@ -231,6 +234,15 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
             features.iter().filter(|f| is(f, "signalee_mamh")).count(),
         ),
     ];
+    let rqa_counts = [
+        ("Adresses (numéro civique et suffixe)", rqa.addresses),
+        ("Adresses avec unités", rqa.with_units),
+        ("Unités de ces adresses", rqa.units),
+        (
+            "Adresses avec unités, aussi présentes sans unité",
+            rqa.also_without_unit,
+        ),
+    ];
     let particularities = vec![
         (
             "Sans adresse du rôle foncier (RQA seulement)".to_string(),
@@ -238,10 +250,6 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
                 .iter()
                 .filter(|f| f["properties"]["id_provinc"].is_null())
                 .count(),
-        ),
-        (
-            "Avec unités et l’adresse sans unité au RQA".to_string(),
-            count(&combined, "sans_unite"),
         ),
         (
             "Adresse de plusieurs unités du rôle foncier".to_string(),
@@ -286,6 +294,13 @@ pub(super) fn addresses_section(features: &[Value]) -> ReportSection {
         title: "Adresses".to_string(),
         tables: vec![
             ReportTable::counts("Adresses", "Adresses", summary),
+            ReportTable::counts(
+                "Adresses et unités du RQA",
+                "Adresses",
+                rqa_counts
+                    .map(|(label, count)| (label.to_string(), count as usize))
+                    .to_vec(),
+            ),
             ReportTable::counts(
                 "Types des adresses combinées",
                 "Type",
@@ -445,7 +460,7 @@ mod tests {
             combined(
                 "7",
                 "Rue C (Fatima)",
-                json!({ "unites": "1, 2", "sans_unite": true, "villes": ["Les Îles", "Fatima"],
+                json!({ "unites": "1, 2", "villes": ["Les Îles", "Fatima"],
                     "osm": "a_completer", "deplacee": true }),
             ),
             combined("3-7", "Rue A", json!({ "unites": "3", "osm": null })),
@@ -477,7 +492,13 @@ mod tests {
                 json!({ "signalee": true, "raison_signalement": "Suffixe 0" }),
             ),
         ];
-        let section = addresses_section(&features);
+        let rqa = RqaUnitCounts {
+            addresses: 10,
+            with_units: 4,
+            units: 9,
+            also_without_unit: 3,
+        };
+        let section = addresses_section(&features, &rqa);
         assert_eq!(section.title, "Adresses");
         // (title of the table, expected rows)
         let cases: Vec<(&str, Vec<Vec<String>>)> = vec![
@@ -495,6 +516,15 @@ mod tests {
                 ]),
             ),
             (
+                "Adresses et unités du RQA",
+                expected(&[
+                    &["Adresses (numéro civique et suffixe)", "10"],
+                    &["Adresses avec unités", "4"],
+                    &["Unités de ces adresses", "9"],
+                    &["Adresses avec unités, aussi présentes sans unité", "3"],
+                ]),
+            ),
+            (
                 "Types des adresses combinées",
                 expected(&[
                     &["Numéro civique seul", "2"],
@@ -507,10 +537,6 @@ mod tests {
                 "Particularités des adresses combinées",
                 expected(&[
                     &["Sans adresse du rôle foncier (RQA seulement)", "1"],
-                    &[
-                        "Avec unités et l’adresse sans unité au RQA",
-                        "1",
-                    ],
                     &["Adresse de plusieurs unités du rôle foncier", "0"],
                     &["Dans la DGEQ", "0"],
                     &["Point déplacé à la main", "1"],
