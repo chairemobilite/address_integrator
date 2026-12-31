@@ -3,13 +3,21 @@
 
 mod common;
 
+use backend::cli::import_rqa::staging_table_name;
+use backend::cli::update_rqa::{add_loaded_file, load_file, LoadedFile};
+use backend::db::combined::connection::get_full_combined_street_validation_summaries_table;
 use backend::db::rqa::address_versions::{
-    add_version, check_snapshot, latest_addresses_sql, load_snapshot, AddedVersion,
+    add_version, check_snapshot, has_file, latest_addresses_sql, load_snapshot, AddedVersion,
 };
 use backend::db::rqa::connection::{
-    get_full_address_changes_table, get_full_address_history_table, get_full_address_versions_table,
+    get_addresses_table, get_full_address_changes_table, get_full_address_history_table,
+    get_full_address_versions_table, get_full_addresses_table, get_full_street_names_view,
+    get_schema,
 };
 use sqlx::{PgConnection, Row};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use tokio::sync::Mutex;
 
 /// Address of a RQA file, the fields as text as `ogr2ogr` loads those of a CSV file
 #[derive(Clone)]
@@ -419,6 +427,345 @@ async fn test_check_snapshot() {
         for (problem, part) in problems.iter().zip(expected) {
             assert!(problem.contains(part), "{description}: {problem}");
         }
+        tx.rollback().await.unwrap();
+    }
+}
+
+/// Held by the tests of the files, which share their staging table
+static STAGING_TABLE_LOCK: Mutex<()> = Mutex::const_new(());
+
+/// Staging table of the files, see `load_file`
+fn staging_table() -> String {
+    format!(
+        "\"{}\".\"{}\"",
+        get_schema(),
+        staging_table_name(get_addresses_table())
+    )
+}
+
+#[tokio::test]
+async fn test_add_csv_file() {
+    skip_if_no_integration_tests!();
+    let _lock = STAGING_TABLE_LOCK.lock().await;
+    let pool = common::create_test_pool().await;
+    let directory = tempfile::tempdir().unwrap();
+    let columns = [
+        "identifiant_unique_adresse",
+        "date_diffusion_version",
+        "date_creation",
+        "date_fin",
+        "numero_municipal",
+        "numero_municipal_suffixe",
+        "numero_unite",
+        "odonyme_recompose_normal",
+        "code_postal",
+        "code_municipalite",
+        "numero_lot",
+        "longitude",
+        "latitude",
+    ];
+    let header = |separator: &str, quote: &str| {
+        columns
+            .map(|column| format!("{quote}{column}{quote}"))
+            .join(separator)
+    };
+    // (file name, its contents): the formats of the versions of 2025 and of 2026, whose coordinates can differ in
+    // their last decimals for the same point
+    let cases = [
+        (
+            "RQA.csv",
+            format!(
+                "\u{feff}{}\na1;20251001;20160402;;10;;;Rue de l'Été;A1A1A1;01023;1 000 001;-70.50000000000001;47.50000000000001\n",
+                header(";", "")
+            ),
+        ),
+        (
+            "CSV.csv",
+            format!(
+                "{}\n\"a1\",\"2025-10-01 00:00:00\",\"2016-04-02 00:00:00\",\"\",\"10\",\"\",\"\",\
+                 \"Rue de l'Été\",\"A1A1A1\",\"01023\",\"1 000 001\",\"-70.5\",\"47.5\"\n",
+                header(",", "\"")
+            ),
+        ),
+    ];
+    for (file_name, contents) in cases {
+        let path = directory.path().join(file_name);
+        std::fs::write(&path, contents).unwrap();
+        let file = load_file(&path).unwrap();
+        assert!(!file.is_gpkg);
+        assert!(
+            file.name.ends_with(&format!("/{file_name}")),
+            "{}",
+            file.name
+        );
+
+        let mut tx = pool.begin().await.unwrap();
+        empty_history(&mut tx).await;
+        let update = add_loaded_file(&mut tx, &file, false).await.unwrap();
+        assert_eq!(update.version.to_string(), "2025-10-01");
+        assert_eq!(update.added.unwrap().added, 1);
+        assert!(!update.is_current_replaced);
+        let state: String = sqlx::query_scalar(&format!(
+            "SELECT CONCAT_WS(' | ', date_creation::date, numero_municipal, numero_municipal_suffixe, \
+             numero_unite, odonyme_recompose_normal, code_postal, municipality_code, numero_lot, \
+             ST_AsText(geog)) FROM {}",
+            get_full_address_history_table()
+        ))
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(
+            state, "2016-04-02 | 10 | Rue de l'Été | A1A1A1 | 1023 | 1 000 001 | POINT(-70.5 47.5)",
+            "{file_name}"
+        );
+        tx.rollback().await.unwrap();
+    }
+    sqlx::query(&format!("DROP TABLE {}", staging_table()))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// Write a GPKG with one address of the version of November 2025, which ended on September 30 at the time
+/// `end_time`. As the published file, it has typed dates, without time zone
+fn write_gpkg(directory: &Path, end_time: &str) -> PathBuf {
+    let csv = directory.join("source.csv");
+    std::fs::write(
+        &csv,
+        format!(
+            "identifiant_unique_adresse,date_diffusion_version,date_creation,date_fin,numero_municipal,\
+             numero_municipal_suffixe,numero_unite,odonyme_recompose_normal,code_postal,code_municipalite,\
+             numero_lot,longitude,latitude\n\
+             a1,2025/11/01 00:00:00,2016/04/02 20:15:07,2025/09/30 {end_time},10,,,Rue des Tests,A1A1A1,\
+             98795,1000001,-70.5,47.5\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        directory.join("source.csvt"),
+        "String,DateTime,DateTime,DateTime,Integer,String,String,String,String,String,String,Real,Real",
+    )
+    .unwrap();
+    let gpkg = directory.join("RQA.gpkg");
+    let status = Command::new("ogr2ogr")
+        .args(["-f", "GPKG", "-a_srs", "EPSG:4326"])
+        .args(["-oo", "X_POSSIBLE_NAMES=longitude"])
+        .args(["-oo", "Y_POSSIBLE_NAMES=latitude"])
+        .args(["-oo", "KEEP_GEOM_COLUMNS=YES"])
+        .args([&gpkg, &csv])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    gpkg
+}
+
+/// The same dates are read in the text of a CSV file and in the typed columns of a GPKG
+#[tokio::test]
+async fn test_dates_of_csv_and_gpkg() {
+    skip_if_no_integration_tests!();
+    let _lock = STAGING_TABLE_LOCK.lock().await;
+    let pool = common::create_test_pool().await;
+    let directory = tempfile::tempdir().unwrap();
+    // The day is not the one in UTC
+    let gpkg = load_file(&write_gpkg(directory.path(), "22:16:16")).unwrap();
+    assert!(gpkg.is_gpkg);
+
+    let mut tx = pool.begin().await.unwrap();
+    empty_history(&mut tx).await;
+    let csv_address = FileAddress {
+        end_date: "20250930221616",
+        latitude: "47.5",
+        ..address("a1")
+    };
+    add(&mut tx, "20251001", &[csv_address]).await.unwrap();
+    let version = load_snapshot(&mut tx, &staging_table()).await.unwrap();
+    assert_eq!(version.to_string(), "2025-11-01");
+    add_version(&mut tx, version, &gpkg.name).await.unwrap();
+    assert_eq!(
+        changes(&mut tx).await,
+        ["2025-11 a1 point POINT(-70 47.5) -> POINT(-70.5 47.5)"]
+    );
+    let dates: String = sqlx::query_scalar(&format!(
+        "SELECT CONCAT_WS(' ', date_creation, date_fin) FROM {}",
+        get_full_address_history_table()
+    ))
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(dates, "2016-04-02 2025-09-30");
+    tx.rollback().await.unwrap();
+    sqlx::query(&format!("DROP TABLE {}", staging_table()))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn test_add_file_without_expected_column() {
+    skip_if_no_integration_tests!();
+    let _lock = STAGING_TABLE_LOCK.lock().await;
+    let pool = common::create_test_pool().await;
+    let mut tx = pool.begin().await.unwrap();
+    for query in [
+        format!("DROP TABLE IF EXISTS {}", staging_table()),
+        format!(
+            "CREATE TABLE {} (identifiant_unique_adresse text)",
+            staging_table()
+        ),
+    ] {
+        sqlx::query(&query).execute(&mut *tx).await.unwrap();
+    }
+    let file = LoadedFile {
+        name: "test/RQA.csv".to_string(),
+        is_gpkg: false,
+    };
+    let error = add_loaded_file(&mut tx, &file, false).await.unwrap_err();
+    assert!(error.to_string().contains("numero_lot"), "{error}");
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn test_add_gpkg_replaces_current_addresses() {
+    skip_if_no_integration_tests!();
+    let _lock = STAGING_TABLE_LOCK.lock().await;
+    let pool = common::create_test_pool().await;
+    let mut tx = pool.begin().await.unwrap();
+    empty_history(&mut tx).await;
+    let addresses = get_full_addresses_table();
+    let summaries = get_full_combined_street_validation_summaries_table();
+    // Two municipalities validated on the current version, whose next version renames the street of 98795
+    for query in [
+        // As the connection of ogr2ogr
+        "SET LOCAL TIME ZONE 'America/Toronto'".to_string(),
+        format!("TRUNCATE {addresses}"),
+        format!(
+            "INSERT INTO {addresses} (identifiant_unique_adresse, date_diffusion_version, numero_municipal, \
+             odonyme_recompose_normal, code_municipalite, municipality_code, longitude, latitude, geog) \
+             SELECT code || '-10', '2026-09-01', 10, 'Rue des Tests', code, code::integer, -70, 47, \
+             'POINT(-70 47)' FROM unnest(ARRAY['98795', '98798']) code"
+        ),
+        format!(
+            "REFRESH MATERIALIZED VIEW {}",
+            get_full_street_names_view()
+        ),
+        format!("DELETE FROM {summaries} WHERE municipality_code IN (98795, 98798)"),
+        format!(
+            "INSERT INTO {summaries} (municipality_code, summary) VALUES (98795, '{{}}'), (98798, '{{}}')"
+        ),
+        format!("DROP TABLE IF EXISTS {}", staging_table()),
+        format!(
+            "CREATE TABLE {} AS SELECT *, geog::geometry AS wkb_geometry FROM {addresses}",
+            staging_table()
+        ),
+        format!(
+            "UPDATE {} SET date_diffusion_version = '2027-01-01', odonyme_recompose_normal = \
+             CASE code_municipalite WHEN '98795' THEN 'Rue des Essais' ELSE odonyme_recompose_normal END",
+            staging_table()
+        ),
+    ] {
+        sqlx::query(&query).execute(&mut *tx).await.unwrap();
+    }
+    let gpkg = LoadedFile {
+        name: "2026-12-28/RQA_GPKG.zip".to_string(),
+        is_gpkg: true,
+    };
+
+    // The same version as text does not have all the columns of the addresses table: it only fills the history
+    let csv = LoadedFile {
+        name: "test/RQA_CSV.zip".to_string(),
+        is_gpkg: false,
+    };
+    let update = add_loaded_file(&mut tx, &csv, false).await.unwrap();
+    assert!(update.added.is_some());
+    assert!(!update.is_current_replaced);
+
+    assert!(!has_file(&mut tx, &gpkg.name).await.unwrap());
+    let update = add_loaded_file(&mut tx, &gpkg, false).await.unwrap();
+    assert!(update.added.is_none());
+    assert!(update.is_current_replaced);
+    // The published file is not downloaded and loaded again
+    assert!(has_file(&mut tx, &gpkg.name).await.unwrap());
+    assert_eq!(update.municipalities_to_validate, [98795]);
+    let current: Vec<String> = sqlx::query_scalar(&format!(
+        "SELECT CONCAT_WS(' ', a.municipality_code, date_diffusion_version::date, street_name) FROM {addresses} a \
+         JOIN {} s ON s.municipality_code = a.municipality_code ORDER BY 1",
+        get_full_street_names_view()
+    ))
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        current,
+        [
+            "98795 2027-01-01 Rue des Essais",
+            "98798 2027-01-01 Rue des Tests"
+        ]
+    );
+    let validated: Vec<i32> = sqlx::query_scalar(&format!(
+        "SELECT municipality_code FROM {summaries} WHERE municipality_code IN (98795, 98798)"
+    ))
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(validated, [98798]);
+
+    // The addresses table already has this version
+    let update = add_loaded_file(&mut tx, &gpkg, false).await.unwrap();
+    assert!(update.added.is_none());
+    assert!(!update.is_current_replaced);
+    tx.rollback().await.unwrap();
+}
+
+/// The current addresses are not replaced by a GPKG with fewer addresses, even when the history cannot tell it: an empty
+/// one, or one which has the version from a CSV file
+#[tokio::test]
+async fn test_incomplete_gpkg_does_not_replace_current_addresses() {
+    skip_if_no_integration_tests!();
+    let _lock = STAGING_TABLE_LOCK.lock().await;
+    let pool = common::create_test_pool().await;
+    let addresses = get_full_addresses_table();
+    let file = |is_gpkg: bool| LoadedFile {
+        name: "test/RQA.zip".to_string(),
+        is_gpkg,
+    };
+    for has_version in [false, true] {
+        let mut tx = pool.begin().await.unwrap();
+        empty_history(&mut tx).await;
+        for query in [
+            // As the connection of ogr2ogr
+            "SET LOCAL TIME ZONE 'America/Toronto'".to_string(),
+            format!("TRUNCATE {addresses}"),
+            format!(
+                "INSERT INTO {addresses} (identifiant_unique_adresse, date_diffusion_version, numero_municipal, \
+                 odonyme_recompose_normal, code_municipalite, municipality_code, longitude, latitude, geog) \
+                 SELECT 'a' || civic, '2026-09-01', civic, 'Rue des Tests', '98795', 98795, -70, 47, \
+                 'POINT(-70 47)' FROM generate_series(1, 5) civic"
+            ),
+            format!("DROP TABLE IF EXISTS {}", staging_table()),
+            format!(
+                "CREATE TABLE {} AS SELECT *, geog::geometry AS wkb_geometry FROM {addresses} \
+                 WHERE numero_municipal = 1",
+                staging_table()
+            ),
+            format!(
+                "UPDATE {} SET date_diffusion_version = '2027-01-01'",
+                staging_table()
+            ),
+        ] {
+            sqlx::query(&query).execute(&mut *tx).await.unwrap();
+        }
+        if has_version {
+            add_loaded_file(&mut tx, &file(false), false).await.unwrap();
+        }
+        let error = add_loaded_file(&mut tx, &file(true), false)
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("1 addresses instead of 5"),
+            "version in the history {has_version}: {error}"
+        );
+        let update = add_loaded_file(&mut tx, &file(true), true).await.unwrap();
+        assert!(update.is_current_replaced);
         tx.rollback().await.unwrap();
     }
 }

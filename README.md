@@ -94,7 +94,7 @@ Contains property assessment information including addresses for properties in Q
 
 ### Référentiel québécois des adresses (RQA)
 
-Official provincial address-point database (MRNF), published monthly as a GPKG/CSV flat file on [Données Québec](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses). Each row is a complete address with odonym components already split. Import with `import-rqa` after `yarn migrate:rqa`.
+Official provincial address-point database (MRNF), published monthly as a GPKG/CSV flat file on [Données Québec](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses). Each row is a complete address with odonym components already split. `yarn update:rqa` (after `yarn migrate:rqa`) downloads the published version when it is a new one, replaces the addresses and adds the version to the history of the addresses: when each one appeared, until when it was in the RQA, and what changed in it.
 
 See [import_rqa_README.md](rust/backend/src/cli/import_rqa_README.md).
 
@@ -280,7 +280,7 @@ Address database maintained by the Quebec Directeur général des élections (no
 
 5. Run database migrations (it will setup db too)
 
-    Note that the property assessment roll is not imported by this tool. It is loaded from a `pg_dump` with `yarn replace:propertyRegistry` (see below). RQA is imported with `import-rqa` after `yarn migrate:rqa`.
+    Note that the property assessment roll is not imported by this tool. It is loaded from a `pg_dump` with `yarn replace:propertyRegistry` (see below). RQA is imported with `yarn update:rqa` after `yarn migrate:rqa`.
 
     ```
     yarn migrate
@@ -304,7 +304,7 @@ Address database maintained by the Quebec Directeur général des élections (no
     - [Import Quebec administrative boundaries (regions, MRCs, municipalities, arrondissements, etc.)](backend/src/db/quebecMunicipalities/README.md): `yarn import:quebecMunicipalities:boundaries`
     - [Import DGEQ Addresses](rust/backend/src/cli/import_dgeq_README.md)
     - [Import OSM Streets and addresses](rust/backend/src/cli/import_osm_README.md)
-    - [Import RQA](rust/backend/src/cli/import_rqa_README.md)
+    - [Import RQA](rust/backend/src/cli/import_rqa_README.md): `yarn update:rqa` (downloads the latest version, replaces the table and adds the version to the history)
 
     **Note**: Property Assessment Roll requires separate setup. To load or replace the property registry schema (`DB_PROPERTY_REGISTRY_SCHEMA`) with a newer plain-SQL `pg_dump` (requires `psql`: in `PATH`, or its path in `PSQL_PATH` in `.env`, ex: with Postgres.app on macOS):
 
@@ -377,6 +377,7 @@ The selected street shows its RQA address points (dark purple) and the points of
 | `import-dgeq`               | Import electoral addresses                                    | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                | Import OpenStreetMap data                                     | `cargo run --bin import-osm`                                         |
 | `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
+| `update-rqa`                | Add RQA versions to the history, replace the RQA addresses    | `yarn update:rqa`                                                    |
 | `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
 | `osm-unit-lists-change`     | osmChange adding the address without unit to OSM unit lists   | `cargo run --bin osm-unit-lists-change -- --municipality-code 1023`  |
 

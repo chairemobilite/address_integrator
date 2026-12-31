@@ -41,6 +41,7 @@
         "report:combined:orphanSourceLinks": "bash backend/src/db/combined/reportOrphanSourceLinks.sh",
         "report:combined:actionTimings": "bash backend/src/db/combined/reportActionTimings.sh",
         "backup:db": "bash backend/src/db/backupDatabase.sh",
+        "update:rqa": "cargo run --release --manifest-path rust/Cargo.toml --bin update-rqa --",
         "import:rqrr": "bash backend/src/db/rqrr/importRqrr.sh",
         "import:quebecOdonyms": "bash backend/src/db/quebecOdonyms/importOdonyms.sh",
         "import:quebecToponyms": "bash backend/src/db/quebecToponyms/importToponyms.sh",
