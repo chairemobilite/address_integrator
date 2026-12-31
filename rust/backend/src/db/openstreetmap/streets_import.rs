@@ -5,7 +5,6 @@ use anyhow::{Context, Result};
 use reqwest::Client;
 use serde_json::Value;
 use shared::config;
-use shared::types::openstreetmap_streets::DbOpenStreetMapStreetRecord;
 use sqlx::{Postgres, QueryBuilder, Row, Transaction};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -37,6 +36,23 @@ fn overpass_api_url() -> String {
 /// Overpass request timeout and insert batch size used by `replace_osm_streets`
 const REPLACE_TIMEOUT_SECONDS: u64 = 120;
 const REPLACE_BATCH_SIZE: usize = 1000;
+
+/// Database representation of an OpenStreetMap street record
+#[derive(Debug, Clone)]
+pub struct DbOpenStreetMapStreetRecord {
+    pub osm_id: String,
+    pub element_type: String,
+    pub element_id: i64,
+
+    // Municipality code
+    pub municipality_code: Option<i32>,
+
+    /// Value of each column read from an OSM tag, e.g. `name_left` for `name:left`: none for a tag missing in OSM
+    pub tags: HashMap<&'static str, String>,
+    /// Whether the `official_name`, `official_name:left` and `official_name:right` tags were refused because
+    /// they do not agree: the street then has no official name
+    pub official_names_disagree: bool,
+}
 
 /// A named OSM street way with its localized tags
 pub struct OsmStreet {
@@ -517,7 +533,6 @@ async fn insert_streets_batch(
     Ok(result.rows_affected() as usize)
 }
 
-/// Create a street record from OSM data
 /// `official_name` of a street and of its left and right sides, from the values of its `official_name`,
 /// `official_name:left` and `official_name:right` tags. A street with an official name per side has the three
 /// tags, `official_name` being both names as a `;` list, left side first, for the data consumers not reading
@@ -539,6 +554,7 @@ pub(super) fn get_official_names(
     }
 }
 
+/// Create a street record from OSM data
 fn create_street_record(
     osm_id: &str,
     element_type: &str,
@@ -587,6 +603,28 @@ fn create_street_record(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn test_db_openstreetmap_street_record() {
+        let db_record = DbOpenStreetMapStreetRecord {
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            municipality_code: Some(66023),
+            tags: HashMap::from([
+                ("highway", "residential".to_string()),
+                ("name", "Rue Sainte-Catherine".to_string()),
+            ]),
+            official_names_disagree: false,
+        };
+
+        assert_eq!(db_record.osm_id, "way/12345");
+        assert_eq!(db_record.element_type, "way");
+        assert_eq!(db_record.element_id, 12345);
+        assert_eq!(db_record.municipality_code, Some(66023));
+        assert_eq!(db_record.tags["highway"], "residential");
+        assert_eq!(db_record.tags["name"], "Rue Sainte-Catherine");
+    }
 
     #[test]
     fn test_is_retryable_status() {

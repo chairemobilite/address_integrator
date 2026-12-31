@@ -1,33 +1,14 @@
 //! Rust type definitions for OpenStreetMap streets data
 //!
-//! Street records intentionally have no geometry field: OpenStreetMap remains the source of
-//! truth and can be re-fetched live via Overpass whenever spatial data is needed. Nothing in the
-//! street name validation pipeline consumes street geometry, so it is not persisted. OSM
-//! *addresses*, on the other hand, keep their `geog: Option<Point>` field in
-//! `openstreetmap_addresses.rs`.
+//! These types have no geometry field: they are those of the street name validation, which does not use the
+//! geometry of the streets. The import saves it in the `geog` column of the streets table (see
+//! `db/openstreetmap/streets_import.rs` in the backend).
 
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 #[cfg(feature = "database")]
 use sqlx::FromRow;
 use std::collections::HashMap;
-
-/// Database representation of an OpenStreetMap street record
-#[derive(Debug, Clone)]
-pub struct DbOpenStreetMapStreetRecord {
-    pub osm_id: String,
-    pub element_type: String,
-    pub element_id: i64,
-
-    // Municipality code
-    pub municipality_code: Option<i32>,
-
-    /// Value of each column read from an OSM tag, e.g. `name_left` for `name:left`: none for a tag missing in OSM
-    pub tags: HashMap<&'static str, String>,
-    /// Whether the `official_name`, `official_name:left` and `official_name:right` tags were refused because
-    /// they do not agree: the street then has no official name
-    pub official_names_disagree: bool,
-}
 
 /// Street data from OpenStreetMap with database ID and localized tags
 /// This type includes the database primary key, all street record fields, and associated localized tags
@@ -159,28 +140,6 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_db_openstreetmap_street_record() {
-        let db_record = DbOpenStreetMapStreetRecord {
-            osm_id: "way/12345".to_string(),
-            element_type: "way".to_string(),
-            element_id: 12345,
-            municipality_code: Some(66023),
-            tags: HashMap::from([
-                ("highway", "residential".to_string()),
-                ("name", "Rue Sainte-Catherine".to_string()),
-            ]),
-            official_names_disagree: false,
-        };
-
-        assert_eq!(db_record.osm_id, "way/12345");
-        assert_eq!(db_record.element_type, "way");
-        assert_eq!(db_record.element_id, 12345);
-        assert_eq!(db_record.municipality_code, Some(66023));
-        assert_eq!(db_record.tags["highway"], "residential");
-        assert_eq!(db_record.tags["name"], "Rue Sainte-Catherine");
-    }
 
     #[test]
     fn test_multiple_osm_localized_tags() {
