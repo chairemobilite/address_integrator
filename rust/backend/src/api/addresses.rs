@@ -14,6 +14,7 @@ use crate::db::combined::matched_address_attributes::{
 };
 use crate::db::combined::matched_addresses::{
     get_addresses_to_validate, get_matched_addresses_geojson, get_municipality_addresses_geojson,
+    OpenAddress,
 };
 use crate::db::combined::pr_reports::get_pr_reports_geojson;
 use crate::db::openstreetmap::queries::{
@@ -44,6 +45,14 @@ struct Decision {
     accepted_osm_id: Option<String>,
     /// Id of the accepted RQA address, with the `accept_rqa` decision
     accepted_rqa_id: Option<String>,
+}
+
+/// Next address to validate of a municipality, after the open one (see `get_addresses_to_validate`)
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ToValidateRequest {
+    municipality_code: i32,
+    open: Option<OpenAddress>,
 }
 
 /// Report of a source address to cancel (see `undo_address_report`)
@@ -217,9 +226,9 @@ pub fn register(socket: &SocketRef) {
     );
     socket.on(
         "addresses.toValidate",
-        async |Payload(municipality_code): Payload<i32>, ack: AckSender| {
+        async |Payload(request): Payload<ToValidateRequest>, ack: AckSender| {
             ack.send(&Status::from(
-                get_addresses_to_validate(municipality_code).await,
+                get_addresses_to_validate(request.municipality_code, request.open.as_ref()).await,
             ))
             .ok();
         },

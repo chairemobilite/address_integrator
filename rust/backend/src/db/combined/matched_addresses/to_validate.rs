@@ -8,8 +8,51 @@ use serde::Deserialize;
 pub struct ToValidate {
     /// Number of addresses left to validate (see `is_to_validate`)
     count: usize,
-    /// The first of them from south to north, then by street name and civic number, to open in the UI
-    first: Option<Value>,
+    /// The one after the open address from south to north, then by street name and civic number, to open in the UI: the
+    /// first one after the last, or when no address of the municipality is open
+    next: Option<Value>,
+}
+
+/// Address open in the UI, identified by the properties of its feature
+#[derive(Debug, Deserialize)]
+pub struct OpenAddress {
+    /// Property registry unit, none for a RQA address without property registry address
+    id_provinc: Option<String>,
+    identifiant_unique_adresse: Option<String>,
+    numero: i64,
+    etiquette: Option<String>,
+    odonyme: Option<String>,
+}
+
+impl OpenAddress {
+    /// Position of the open address among the features of its municipality, by its unit (its RQA address when it has
+    /// none) and its civic number. Its label and its street name, which a decision can change, only choose between the
+    /// features of its unit.
+    fn position(&self, features: &[Value]) -> Option<usize> {
+        let has = |feature: &Value, key: &str, value: &Option<String>| {
+            feature["properties"][key].as_str() == value.as_deref()
+        };
+        let (id_key, id) = match self.id_provinc {
+            Some(_) => ("id_provinc", &self.id_provinc),
+            None => (
+                "identifiant_unique_adresse",
+                &self.identifiant_unique_adresse,
+            ),
+        };
+        features
+            .iter()
+            .enumerate()
+            .filter(|(_, feature)| {
+                has(feature, id_key, id) && feature["properties"]["numero"] == self.numero
+            })
+            .max_by_key(|(_, feature)| {
+                (
+                    has(feature, "etiquette", &self.etiquette),
+                    has(feature, "odonyme", &self.odonyme),
+                )
+            })
+            .map(|(position, _)| position)
+    }
 }
 
 /// OSM statuses of a combined address to correct, check or complete by hand in OSM: on several OSM points, on an
@@ -25,18 +68,26 @@ const OSM_STATUSES_TO_CORRECT: [OsmStatus; 4] = [
 /// Addresses of the municipality left to validate (see `is_to_validate`), among its features of the address
 /// validation (see `get_matched_addresses_geojson`). All the addresses of the municipality are matched: long in
 /// a large one.
-pub async fn get_addresses_to_validate(municipality_code: i32) -> Result<ToValidate> {
+///
+/// * `municipality_code` - Code of the municipality
+/// * `open` - Address open in the UI, none when no address is open
+pub async fn get_addresses_to_validate(
+    municipality_code: i32,
+    open: Option<&OpenAddress>,
+) -> Result<ToValidate> {
     Ok(to_validate(
         matched_features(Area::Municipality(municipality_code)).await?,
+        open,
     ))
 }
 
-/// Street name and civic number of an address feature
-fn street_and_civic(feature: &Value) -> (Option<&str>, Option<i64>) {
+/// Street name, civic number and label of an address feature
+fn street_and_civic(feature: &Value) -> (Option<&str>, Option<i64>, Option<&str>) {
     let properties = &feature["properties"];
     (
         properties["odonyme"].as_str(),
         properties["numero"].as_i64(),
+        properties["etiquette"].as_str(),
     )
 }
 
@@ -60,17 +111,20 @@ fn is_to_validate(feature: &Value) -> bool {
         && properties["signalee_mamh"] != true
 }
 
-/// The features left to validate (see `is_to_validate`)
-fn to_validate(features: Vec<Value>) -> ToValidate {
-    let remaining: Vec<Value> = features.into_iter().filter(is_to_validate).collect();
+/// The features left to validate (see `is_to_validate`), and the one after the open address
+fn to_validate(mut features: Vec<Value>, open: Option<&OpenAddress>) -> ToValidate {
+    features.sort_by(|a, b| {
+        latitude(a)
+            .partial_cmp(&latitude(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| street_and_civic(a).cmp(&street_and_civic(b)))
+    });
+    if let Some(position) = open.and_then(|open| open.position(&features)) {
+        features.rotate_left(position + 1);
+    }
     ToValidate {
-        count: remaining.len(),
-        first: remaining.into_iter().min_by(|a, b| {
-            latitude(a)
-                .partial_cmp(&latitude(b))
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| street_and_civic(a).cmp(&street_and_civic(b)))
-        }),
+        count: features.iter().filter(|f| is_to_validate(f)).count(),
+        next: features.into_iter().find(is_to_validate),
     }
 }
 
@@ -185,10 +239,58 @@ mod tests {
         ];
         for (description, features, count, first) in cases {
             assert_eq!(
-                to_validate(features.into_iter().cloned().collect()),
+                to_validate(features.into_iter().cloned().collect(), None),
                 ToValidate {
                     count,
-                    first: first.cloned(),
+                    next: first.cloned(),
+                },
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_to_validate_after_the_open_address() {
+        // (unit, RQA address, civic number, label, street name, latitude, decision)
+        let address =
+            |unit: Option<&str>, rqa: Option<&str>, civic, label, street, latitude, decision| {
+                let mut feature = feature(false, decision, street, civic, latitude);
+                feature["properties"]["id_provinc"] = json!(unit);
+                feature["properties"]["identifiant_unique_adresse"] = json!(rqa);
+                feature["properties"]["etiquette"] = json!(label);
+                feature
+            };
+        let south = address(Some("1"), None, 1, "1", "Rue A", 47.1, None);
+        let apartment_1 = address(Some("2"), None, 3, "1-3", "Rue A", 47.2, None);
+        let apartment_2 = address(Some("2"), None, 3, "2-3", "Rue A", 47.2, None);
+        let ignored = address(Some("3"), None, 5, "5", "Rue A", 47.3, Some("ignore"));
+        let rqa_only = address(None, Some("rqa-7"), 7, "7", "Rue A", 47.4, None);
+        let features = [&rqa_only, &ignored, &apartment_2, &apartment_1, &south];
+        let renamed = address(Some("2"), None, 3, "2-3", "Rue B", 47.2, None);
+        let other_municipality = address(Some("4"), None, 1, "1", "Rue A", 47.1, None);
+        // (description, open address, expected next)
+        let cases = [
+            ("none open", None, &south),
+            ("the first one", Some(&south), &apartment_1),
+            (
+                "another unit of the civic number",
+                Some(&apartment_1),
+                &apartment_2,
+            ),
+            ("decided since", Some(&ignored), &rqa_only),
+            ("street name corrected since", Some(&renamed), &rqa_only),
+            ("the last one, a RQA address alone", Some(&rqa_only), &south),
+            ("not in the municipality", Some(&other_municipality), &south),
+        ];
+        for (description, open, next) in cases {
+            let open = open.map(|feature| {
+                OpenAddress::deserialize(&feature["properties"]).expect("open address")
+            });
+            assert_eq!(
+                to_validate(features.into_iter().cloned().collect(), open.as_ref()),
+                ToValidate {
+                    count: 4,
+                    next: Some(next.clone()),
                 },
                 "{description}"
             );

@@ -45,7 +45,7 @@ type Props = {
 };
 
 /** Addresses of a municipality left to validate (see `ToValidate` in the api-server) */
-type ToValidate = { count: number; first: Feature<Point> | null };
+type ToValidate = { count: number; next: Feature<Point> | null };
 
 /** Lists of the addresses not combined: without decision, then ignored, postponed and only reported (shown when not
  * empty); their titles are the `addressValidation.lists` translations, `unmatched` for the one without decision */
@@ -95,7 +95,8 @@ const osmDuplicateAddresses = (
  * property registry addresses in the map view not combined yet, by street and civic number, and those ignored,
  * postponed or reported in compact lists: by hand, whose decision can be cancelled, or ignored automatically (see
  * `AUTO_IGNORED_REASON`). The whole municipality is checked on demand, whatever the view: its title has a check
- * mark when none of its addresses is left to validate, otherwise their number is shown and the first one opened.
+ * mark when none of its addresses is left to validate, otherwise their number is shown and the one after the open
+ * address opened.
  * The combined addresses on several OSM points (see `osmDuplicateAddresses`) are listed with their OSM points, to
  * correct in OSM: those of the whole municipality once its addresses are loaded, else those of the map view. So are
  * the combined addresses whose OSM address has another postal code, city or former municipality (see
@@ -131,11 +132,11 @@ const AddressValidation = ({
     const toValidateCount = checked?.version === addressesVersion ? checked.count : undefined;
     const checkMunicipality = () => {
         setChecking(true);
-        request<ToValidate>('addresses.toValidate', municipalityCode)
-            .then(({ count, first }) => {
+        request<ToValidate>('addresses.toValidate', { municipalityCode, open: openAddress })
+            .then(({ count, next }) => {
                 setChecked({ version: addressesVersion, count });
-                if (first) {
-                    onOpen(first);
+                if (next) {
+                    onOpen(next);
                 }
             })
             .catch((e: Error) => onError(e.message))

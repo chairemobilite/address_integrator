@@ -25,7 +25,7 @@ const CHECK_MARK_TITLE = 'Aucune adresse à valider dans la municipalité';
 const COUNT_LABEL = /Adresses à valider dans la municipalité/;
 
 /** Address left to validate outside the view */
-const firstToValidate: Feature<Point> = {
+const nextToValidate: Feature<Point> = {
     type: 'Feature',
     properties: { combinee: false, numero: 12, odonyme: 'Chemin Head', code: MUNICIPALITY_CODE },
     geometry: { type: 'Point', coordinates: [-61.5, 47.6] },
@@ -33,13 +33,14 @@ const firstToValidate: Feature<Point> = {
 
 describe('AddressValidation: check of the whole municipality', () => {
     const onOpen = vi.fn();
-    /** The address validation of the municipality on this version of the addresses */
-    const validation = (addressesVersion: number) => (
+    /** The address validation of the municipality on this version of the addresses, with this address open */
+    const validation = (addressesVersion: number, openAddress?: Record<string, unknown>) => (
         <AddressValidation
             municipalityCode={MUNICIPALITY_CODE}
             municipalityName="Grosse-Île"
             isViewLoading={false}
             onLocate={vi.fn()}
+            openAddress={openAddress}
             onOpen={onOpen}
             onDecisionChange={vi.fn()}
             addressesVersion={addressesVersion}
@@ -53,30 +54,34 @@ describe('AddressValidation: check of the whole municipality', () => {
     afterEach(cleanup);
 
     test('shows a check mark when no address is left to validate', async () => {
-        vi.mocked(request).mockResolvedValueOnce({ count: 0, first: null });
+        vi.mocked(request).mockResolvedValueOnce({ count: 0, next: null });
         render(validation(0));
         expect(screen.queryByTitle(CHECK_MARK_TITLE)).toBeNull();
         fireEvent.click(screen.getByText(CHECK_BUTTON));
         expect(await screen.findByTitle(CHECK_MARK_TITLE)).toBeTruthy();
         expect(vi.mocked(request).mock.calls).toEqual([
-            ['addresses.toValidate', MUNICIPALITY_CODE],
+            ['addresses.toValidate', { municipalityCode: MUNICIPALITY_CODE, open: undefined }],
         ]);
         expect(screen.queryByText(COUNT_LABEL)).toBeNull();
         expect(onOpen).not.toHaveBeenCalled();
     });
 
-    test('shows the number of addresses left to validate and opens the first one', async () => {
-        vi.mocked(request).mockResolvedValueOnce({ count: 2, first: firstToValidate });
-        render(validation(0));
+    test('shows the number of addresses left to validate and opens the one after the open one', async () => {
+        vi.mocked(request).mockResolvedValueOnce({ count: 2, next: nextToValidate });
+        const open = { id_provinc: '1', numero: 10, etiquette: '10', odonyme: 'Chemin Head' };
+        render(validation(0, open));
         fireEvent.click(screen.getByText(CHECK_BUTTON));
         const count = await screen.findByText(COUNT_LABEL);
         expect(count.textContent).toEqual('Adresses à valider dans la municipalité: 2');
         expect(screen.queryByTitle(CHECK_MARK_TITLE)).toBeNull();
-        expect(onOpen.mock.calls).toEqual([[firstToValidate]]);
+        expect(onOpen.mock.calls).toEqual([[nextToValidate]]);
+        expect(vi.mocked(request).mock.calls).toEqual([
+            ['addresses.toValidate', { municipalityCode: MUNICIPALITY_CODE, open }],
+        ]);
     });
 
     test('removes the check mark after a decision on an address', async () => {
-        vi.mocked(request).mockResolvedValueOnce({ count: 0, first: null });
+        vi.mocked(request).mockResolvedValueOnce({ count: 0, next: null });
         const { rerender } = render(validation(0));
         fireEvent.click(screen.getByText(CHECK_BUTTON));
         await screen.findByTitle(CHECK_MARK_TITLE);
