@@ -136,10 +136,14 @@ async fn test_pr_on_other_street() {
              VALUES ('{ID_PROVINC}', {MUNICIPALITY_CODE}, 7, 'TEST')",
             get_full_pr_addresses_table()
         ),
+        // The address without unit is the one compared, not the one of its unit 2, on the point of the property
+        // registry unit
         format!(
-            "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, \
+            "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, numero_unite, \
              odonyme_recompose_normal, categorie, matricule_unite_evaluation, geog) \
-             VALUES ('pr-on-other-street-test', {MUNICIPALITY_CODE}, 7, '{STREET}', 'RESI', '{MATRICULE}', \
+             VALUES ('a-pr-on-other-street-test', {MUNICIPALITY_CODE}, 7, '2', '{STREET}', 'RESI', '{MATRICULE}', \
+             ST_GeogFromText('{UNIT_POINT}')), \
+             ('pr-on-other-street-test', {MUNICIPALITY_CODE}, 7, NULL, '{STREET}', 'RESI', '{MATRICULE}', \
              ST_GeogFromText('{RQA_POINT}'))",
             get_full_rqa_table()
         ),
@@ -152,12 +156,16 @@ async fn test_pr_on_other_street() {
         (
             "point of the unit not on its entrance: on the wrong lot",
             None,
-            json!({ "combinee": false, "raison": "pr_on_other_street" }),
+            json!({
+                "combinee": false,
+                "raison": "pr_on_other_street",
+                "rqa_comparee": "pr-on-other-street-test",
+            }),
         ),
         (
             "point of the unit on its entrance: on its lot",
             Some(true),
-            json!({ "combinee": true, "raison": null }),
+            json!({ "combinee": true, "raison": null, "rqa_comparee": null }),
         ),
     ];
     for (description, entrance_aligned, expected) in cases {
@@ -179,7 +187,11 @@ async fn test_pr_on_other_street() {
             .iter()
             .map(|feature| {
                 let properties = &feature["properties"];
-                json!({ "combinee": properties["combinee"], "raison": properties["raison"] })
+                json!({
+                    "combinee": properties["combinee"],
+                    "raison": properties["raison"],
+                    "rqa_comparee": properties["rqa_comparee"],
+                })
             })
             .collect();
         assert_eq!(features, vec![expected], "{description}");

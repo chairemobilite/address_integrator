@@ -5,7 +5,9 @@ import { screen } from '@testing-library/dom';
 
 import MatchedAddressAttributes, {
     type MatchedAddress,
+    type SourceRow,
 } from '../components/MatchedAddressAttributes.js';
+import { request } from '../socket.js';
 
 // jsdom does not provide ElementInternals (Web Awesome form controls): a plain button, no note
 vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
@@ -16,6 +18,7 @@ vi.mock('@awesome.me/webawesome/dist/react/button/index.js', async () => {
     };
 });
 vi.mock('@awesome.me/webawesome/dist/react/textarea/index.js', () => ({ default: () => null }));
+vi.mock('../socket.js', () => ({ request: vi.fn() }));
 
 /** Combined address of the property registry unit 1 */
 const address = (numero: number, odonyme: string): MatchedAddress => ({
@@ -47,6 +50,50 @@ describe('MatchedAddressAttributes', () => {
         expect(screen.getByRole('heading').textContent?.trim()).toBe('8, 12 Rue les Pins');
         fireEvent.click(screen.getByText('355 Rue les Érables'));
         expect(onSelect).toHaveBeenCalledWith(otherStreet);
+    });
+
+    test('accepts the RQA address compared by the server, whatever the other ones of its civic number', () => {
+        vi.mocked(request).mockResolvedValueOnce(undefined);
+        const row = (id: string, unit: string): SourceRow => ({
+            source: 'rqa',
+            attributes: [
+                ['identifiant_unique_adresse', id],
+                ['numero_municipal', 7],
+                ['numero_unite', unit],
+            ],
+            coordinates: null,
+        });
+        render(
+            <MatchedAddressAttributes
+                address={{
+                    ...address(7, 'Rue les Pins'),
+                    combinee: false,
+                    raison: 'pr_on_other_street',
+                    rqa_comparee: 'rqa-7',
+                }}
+                samePoint={[]}
+                onSelect={vi.fn()}
+                onOpenStreet={vi.fn()}
+                sources={{ rows: [row('rqa-2-7', '2'), row('rqa-7', '')], street: null }}
+                onDecision={vi.fn()}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'accept_rqa' } });
+        expect(vi.mocked(request).mock.calls).toEqual([
+            [
+                'addresses.decide',
+                {
+                    source: 'pr',
+                    id_provinc: '1',
+                    numero: 7,
+                    odonyme: 'Rue les Pins',
+                    accepted_rqa_id: 'rqa-7',
+                    action: 'accept_rqa',
+                    reason: '',
+                },
+            ],
+        ]);
     });
 
     test.each([

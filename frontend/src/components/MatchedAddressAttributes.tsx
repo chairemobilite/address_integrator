@@ -81,6 +81,9 @@ export type MatchedAddress = OsmAddressStatus & {
     rqa_candidat?: string | null;
     rue_rqa_candidate?: string | null;
     distance_rqa_candidat_m?: number | null;
+    /** Id of the RQA address whose point was compared with the one of the property registry unit, on the wrong lot
+     * (`pr_on_other_street`), to accept by hand (`accept_rqa` decision) */
+    rqa_comparee?: string | null;
     /** Reason of its report to the RQA (`signalee`) and to the MAMH (`signalee_mamh`) */
     raison_signalement?: string | null;
     raison_signalement_mamh?: string | null;
@@ -366,13 +369,6 @@ const MatchedAddressAttributes = ({
     const { t } = useTranslation();
     const street = sources?.street?.original ?? address.odonyme_section ?? address.odonyme;
     // A combined address with the other combined addresses on its point, side by side
-    // The RQA address with the civic number, without unit: the one to accept when the point of the unit is wrong
-    const rqaId = sources?.rows
-        .filter(
-            (row) =>
-                row.source === 'rqa' && rowValue(row, 'numero_municipal') === String(address.numero)
-        )
-        .map((row) => rowValue(row, 'identifiant_unique_adresse'))[0];
     // By civic number then label: a civic suffix is a distinct address (1062, 1062A)
     // On the point of its RQA address rather than of a property registry unit: without one, or with a civic suffix
     // on its own RQA point
@@ -954,7 +950,7 @@ const MatchedAddressAttributes = ({
                             }}
                             title={t('matchedAddressAttributes.whatToDo')}
                             actions={unmatchedActions(address)}
-                            acceptedRqaId={address.rqa_candidat ?? rqaId}
+                            acceptedRqaId={address.rqa_candidat ?? address.rqa_comparee}
                             saved={savedDecision(
                                 address.decision,
                                 address.signalee,

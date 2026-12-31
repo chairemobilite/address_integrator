@@ -563,8 +563,8 @@ fn match_address(
 /// bounds and those kept by hand are the candidates of a single feature of the range (see `RangeSummary`), a kept
 /// one being combined. A range not expanded has `avertissement_plage` (`suffixe_unite` or `trop_longue`).
 /// An address whose property registry point is on the wrong lot (see `WrongLot`) is not combined (see
-/// `Unmatched::PrOnOtherStreet`), unless its RQA address is accepted by hand (`rqa_accepte`, see
-/// `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
+/// `Unmatched::PrOnOtherStreet`), with the id of the RQA address whose point was compared (`rqa_comparee`), unless
+/// this address is accepted by hand (`rqa_accepte`, see `AddressAction::AcceptRqa`); one whose RQA point is on the wrong lot is combined, with `rqa_autre_terrain`.
 /// An address whose civic number has RQA addresses of other units only, by their matricule (see
 /// `Unmatched::RqaOfOtherUnit`), is not combined, unless kept by hand (see `AddressAction::Keep`). In the building of
 /// one of these units, or with the address in OSM on its point, it has no feature of its own: its unit is in
@@ -706,6 +706,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             addresses: rqa,
             names: rqa_names,
             points: rqa_points,
+            point_ids: rqa_point_ids,
             units: rqa_units,
             horizontal_units,
             postal_codes,
@@ -1242,11 +1243,11 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 ))
                 .is_some_and(|d| d.action == Some(AddressAction::AcceptRqa));
             if wrong_lot == Some(WrongLot::Pr) && !rqa_accepted {
-                features.push(unmatched_feature(
-                    address,
-                    street_keys,
-                    Unmatched::PrOnOtherStreet,
-                ));
+                let mut feature =
+                    unmatched_feature(address, street_keys, Unmatched::PrOnOtherStreet);
+                feature["properties"]["rqa_comparee"] =
+                    json!(rqa_point_ids.get(&(key.clone(), address.civic)));
+                features.push(feature);
                 continue;
             }
             let suggested_street = (address.rqa_id.is_none()

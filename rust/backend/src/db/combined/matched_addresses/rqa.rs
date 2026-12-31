@@ -4,10 +4,14 @@ use super::*;
 use crate::db::combined::address_decisions::ForcedOsm;
 use crate::db::end_dates::is_ended_sql;
 use shared::utils::format_postal_code_with_space;
+use std::collections::hash_map::Entry;
 
 /// (longitude, latitude) of a RQA address, by street key and civic number: the point of the address without unit, else
 /// of its unit with the smallest RQA id (see `rqa_addresses`)
 pub(in crate::db::combined) type RqaPoints = HashMap<(String, i32), (f64, f64)>;
+
+/// `identifiant_unique_adresse` of the RQA address of each point of `RqaPoints`
+pub(in crate::db::combined) type RqaPointIds = HashMap<(String, i32), String>;
 
 /// Sorted RQA unit numbers, by street key and civic number
 pub(in crate::db::combined) type RqaUnits = HashMap<(String, i32), Vec<String>>;
@@ -27,6 +31,7 @@ pub(in crate::db::combined) struct RqaAddresses {
     /// Distinct street names (see `rqa_section_name_sql`)
     pub(in crate::db::combined) names: HashSet<String>,
     pub(in crate::db::combined) points: RqaPoints,
+    pub(in crate::db::combined) point_ids: RqaPointIds,
     /// Units at the same point as their civic number (`Étalement Vertical` or without type), combined on the
     /// property registry point
     pub(in crate::db::combined) units: RqaUnits,
@@ -313,6 +318,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         .collect();
     let key_of = |r: &sqlx::postgres::PgRow| keys[&r.get::<String, _>("name")].clone();
     let mut points = RqaPoints::new();
+    let mut point_ids = RqaPointIds::new();
     let mut units = RqaUnits::new();
     let mut horizontal_units = RqaHorizontalUnits::new();
     let mut postal_codes = RqaPostalCodes::new();
@@ -402,7 +408,10 @@ pub(in crate::db::combined) async fn rqa_addresses(
         }
         if let (Some(lon), Some(lat)) = lon_lat {
             let key = (key_of(r), r.get("civic"));
-            points.entry(key).or_insert((lon, lat));
+            if let Entry::Vacant(point) = points.entry(key) {
+                point_ids.insert(point.key().clone(), r.get("id"));
+                point.insert((lon, lat));
+            }
         }
     }
     let mut suffixes = RqaSuffixes::new();
@@ -461,6 +470,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         addresses,
         names,
         points,
+        point_ids,
         units,
         horizontal_units,
         postal_codes,
