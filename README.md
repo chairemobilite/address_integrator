@@ -463,7 +463,6 @@ The addresses are still combined in the web interface, which also has the other 
 | `import-statcan-oda`        | Import Statistics Canada addresses                            | `cargo run --bin import-statcan-oda`                                 |
 | `import-dgeq`               | Import electoral addresses                                    | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                | Import OpenStreetMap data                                     | `cargo run --bin import-osm`                                         |
-| `import-rqa`                | Import RQA address points from GPKG                           | `cargo run --bin import-rqa -- --file RQA.gpkg --truncate --yes`     |
 | `update-rqa`                | Add RQA versions to the history, replace the RQA addresses    | `yarn update:rqa`                                                    |
 | `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
 

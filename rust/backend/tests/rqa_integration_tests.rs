@@ -1,7 +1,11 @@
 mod common;
 
-use backend::cli::import_rqa::{build_copy_sql, import_rqa, inspect_gpkg, ImportRqaOptions};
-use backend::db::rqa::connection::{get_addresses_table, get_schema};
+use backend::cli::import_rqa::build_copy_sql;
+use backend::cli::update_rqa::{add_loaded_file, load_file};
+use backend::db::rqa::connection::{
+    get_addresses_table, get_full_address_changes_table, get_full_address_history_table,
+    get_full_address_versions_table, get_full_addresses_table, get_schema,
+};
 use sqlx::Row;
 use std::fs;
 use std::process::Command;
@@ -14,12 +18,11 @@ fn ogr2ogr_available() -> bool {
         .unwrap_or(false)
 }
 
-/// Write a one-address RQA GPKG in a temporary folder of its own: the tests run in parallel, and
-/// ogr2ogr fails when two of them write the same file.
+/// Write a one-address RQA GPKG in a temporary folder.
 /// Its dates and numbers all have a value: GDAL would make a text column from null values only, unlike the
 /// published file.
-fn write_tiny_gpkg(test_name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("rqa_test_{}_{test_name}", std::process::id()));
+fn write_tiny_gpkg() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("rqa_test_{}", std::process::id()));
     fs::create_dir_all(&dir).expect("temp dir");
     let geojson_path = dir.join("RQA.geojson");
     let gpkg_path = dir.join("RQA.gpkg");
@@ -98,18 +101,6 @@ fn write_tiny_gpkg(test_name: &str) -> std::path::PathBuf {
 }
 
 #[tokio::test]
-async fn test_inspect_tiny_gpkg() {
-    if !ogr2ogr_available() {
-        println!("Skipping: ogr2ogr is not installed");
-        return;
-    }
-    let gpkg = write_tiny_gpkg("inspect");
-    let info = inspect_gpkg(&gpkg, "RQA").expect("inspect");
-    assert_eq!(info.name, "RQA");
-    assert_eq!(info.feature_count, Some(1));
-}
-
-#[tokio::test]
 async fn test_import_tiny_gpkg() {
     skip_if_no_integration_tests!();
     if !ogr2ogr_available() {
@@ -117,33 +108,36 @@ async fn test_import_tiny_gpkg() {
         return;
     }
 
-    let gpkg = write_tiny_gpkg("import");
-    import_rqa(ImportRqaOptions {
-        file: gpkg.to_string_lossy().into_owned(),
-        layer: "RQA".to_string(),
-        dry_run: false,
-        truncate: true,
-        skip_db: false,
-        yes: true,
-    })
-    .await
-    .expect("import should succeed");
-
+    let file = load_file(&write_tiny_gpkg()).unwrap();
     let pool = common::create_test_pool().await;
-    let schema = get_schema();
-    let table = get_addresses_table();
+    let mut tx = pool.begin().await.unwrap();
+    // An empty addresses table and an empty history, until the end of the transaction
+    sqlx::query(&format!(
+        "TRUNCATE {}, {}, {}, {}",
+        get_full_addresses_table(),
+        get_full_address_changes_table(),
+        get_full_address_history_table(),
+        get_full_address_versions_table()
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let update = add_loaded_file(&mut tx, &file, false).await.unwrap();
+    assert!(update.is_current_replaced);
+
     let row = sqlx::query(&format!(
         r#"SELECT identifiant_unique_adresse, municipality_code, odonyme_recompose_normal, renvoi_seqodo,
                   (date_fin AT TIME ZONE 'America/Toronto')::text AS date_fin,
                   ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat
-           FROM "{}"."{}"
+           FROM {}
            WHERE identifiant_unique_adresse = $1"#,
-        schema, table
+        get_full_addresses_table()
     ))
     .bind("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-    .fetch_one(&pool)
+    .fetch_one(&mut *tx)
     .await
     .expect("imported row");
+    tx.rollback().await.unwrap();
 
     assert_eq!(row.get::<i32, _>("municipality_code"), 19068);
     assert_eq!(
@@ -184,7 +178,7 @@ async fn test_copy_unknown_assessment_unit_as_null() {
     .await
     .unwrap();
 
-    sqlx::raw_sql(&build_copy_sql(schema, "addresses", "staging", true))
+    sqlx::raw_sql(&build_copy_sql(schema, "addresses", "staging"))
         .execute(&mut *tx)
         .await
         .unwrap();

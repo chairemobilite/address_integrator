@@ -220,8 +220,7 @@ cargo run --bin parse-street
 - `import-statcan-oda` - Statistics Canada addresses
 - `import-dgeq` - Electoral addresses
 - `import-osm` - OpenStreetMap data
-- `import-rqa` - Référentiel québécois des adresses (GPKG)
-- `update-rqa` - New versions of the RQA and history of its addresses
+- `update-rqa` - Référentiel québécois des adresses (GPKG): new versions and history of its addresses
 
 ## Key Source Code Files
 

@@ -150,7 +150,6 @@ pub fn load_file(file: &Path) -> Result<LoadedFile> {
     let (source_path, _temp_dir) = resolve_source_path(file, &[GPKG_EXTENSION, "csv"])?;
     run_ogr2ogr(
         &source_path,
-        None,
         get_schema(),
         &staging_table_name(get_addresses_table()),
     )?;
@@ -202,7 +201,7 @@ async fn replace_current_addresses(
     .execute(&mut *conn)
     .await?;
     truncate_tables(&mut *conn, schema, &[table]).await?;
-    copy_staging_into_addresses(&mut *conn, schema, table, staging_table, true).await?;
+    copy_staging_into_addresses(&mut *conn, schema, table, staging_table).await?;
     refresh_street_names(&mut *conn).await?;
     let codes = sqlx::query_scalar(&format!(
         "WITH former AS (SELECT municipality_code, street_name FROM pg_temp.rqa_former_street_names), \

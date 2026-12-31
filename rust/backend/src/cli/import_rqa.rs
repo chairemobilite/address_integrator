@@ -1,15 +1,13 @@
-use crate::utils::interactive::confirm;
+//! Loading of a RQA file in the addresses table through a staging table, for `update-rqa` (see `update_rqa`)
+
 use anyhow::{Context, Result};
-use colored::Colorize;
-use serde::Deserialize;
 use sqlx::{PgExecutor, Pool, Postgres};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 use tempfile::TempDir;
 
-use crate::db::get_shared_pool;
-use crate::db::rqa::connection::{get_addresses_table, get_full_street_names_view, get_schema};
+use crate::db::rqa::connection::get_full_street_names_view;
 use shared::config;
 
 /// Official RQA GPKG attribute columns, in destination-table order.
@@ -72,124 +70,7 @@ const UNKNOWN_ASSESSMENT_UNIT: &str = "Inconnu";
 pub(crate) const GPKG_EXTENSION: &str = "gpkg";
 /// Time zone of the dates of the RQA files, which do not have it
 pub(crate) const RQA_TIME_ZONE: &str = "America/Toronto";
-const DEFAULT_LAYER: &str = "RQA";
 const STAGING_SUFFIX: &str = "_ogr_import";
-
-pub struct ImportRqaOptions {
-    pub file: String,
-    pub layer: String,
-    pub dry_run: bool,
-    pub truncate: bool,
-    pub skip_db: bool,
-    pub yes: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GpkgLayerInfo {
-    pub name: String,
-    pub feature_count: Option<i64>,
-}
-
-#[derive(Deserialize)]
-struct OgrInfoRoot {
-    layers: Vec<OgrInfoLayer>,
-}
-
-#[derive(Deserialize)]
-struct OgrInfoLayer {
-    name: String,
-    #[serde(rename = "featureCount")]
-    feature_count: Option<i64>,
-}
-
-/// Import an RQA GPKG (or a zip containing one) into PostGIS via ogr2ogr.
-pub async fn import_rqa(options: ImportRqaOptions) -> Result<()> {
-    let schema = get_schema().to_string();
-    let table_name = get_addresses_table().to_string();
-    let layer = if options.layer.is_empty() {
-        DEFAULT_LAYER.to_string()
-    } else {
-        options.layer.clone()
-    };
-
-    println!("Using table: {}.{}", schema, table_name);
-
-    let input_path = Path::new(&options.file);
-    if !input_path.exists() {
-        let err = format!("File not found: {}", options.file);
-        println!("{}", err.red());
-        return Err(anyhow::anyhow!(err));
-    }
-
-    let (gpkg_path, _temp_dir) = resolve_source_path(input_path, &[GPKG_EXTENSION])?;
-    let layer_info = inspect_gpkg(&gpkg_path, &layer)?;
-    println!(
-        "GPKG layer `{}`: {} features",
-        layer_info.name,
-        layer_info
-            .feature_count
-            .map(|n| n.to_string())
-            .unwrap_or_else(|| "unknown".to_string())
-    );
-
-    if options.skip_db {
-        println!("{}", "SKIP_DB: Skipping all database operations".yellow());
-        return Ok(());
-    }
-
-    println!("Establishing database connection...");
-    let pool = get_shared_pool().await;
-    sqlx::query("SELECT 1")
-        .execute(&pool)
-        .await
-        .context("Database connection test failed")?;
-    println!("Database connection test successful");
-
-    ensure_table_exists(&pool, &schema, &table_name).await?;
-
-    if options.dry_run {
-        println!("{}", "DRY RUN: no data written".yellow());
-        return Ok(());
-    }
-
-    if options.truncate {
-        confirm_truncate(&schema, &table_name, options.yes)?;
-        // CASCADE: combined_addresses.rqa_id (and any later FKs) reference this table
-        let truncate_sql = format!("TRUNCATE TABLE \"{}\".\"{}\" CASCADE", schema, table_name);
-        sqlx::query(&truncate_sql)
-            .execute(&pool)
-            .await
-            .with_context(|| {
-                format!("Failed to truncate {schema}.{table_name} (TRUNCATE ... CASCADE)")
-            })?;
-        println!("Truncated {}.{}", schema, table_name);
-    }
-
-    let staging_table = staging_table_name(&table_name);
-    run_ogr2ogr(&gpkg_path, Some(&layer), &schema, &staging_table)?;
-    copy_staging_into_addresses(
-        &pool,
-        &schema,
-        &table_name,
-        &staging_table,
-        options.truncate,
-    )
-    .await?;
-    drop_staging_table(&pool, &schema, &staging_table).await?;
-
-    refresh_street_names(&pool).await?;
-
-    let count: i64 = sqlx::query_scalar(&format!(
-        "SELECT COUNT(*) FROM \"{}\".\"{}\"",
-        schema, table_name
-    ))
-    .fetch_one(&pool)
-    .await
-    .context("Failed to count imported addresses")?;
-    println!("{}", format!("Imported {} RQA addresses", count).green());
-
-    Ok(())
-}
 
 /// Whether the file has one of the extensions, in any case
 pub(crate) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
@@ -266,40 +147,6 @@ fn visit_files(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>) -> Resul
     Ok(())
 }
 
-/// Read layer name and feature count with `ogrinfo -json`.
-pub fn inspect_gpkg(gpkg_path: &Path, expected_layer: &str) -> Result<GpkgLayerInfo> {
-    let output = Command::new("ogrinfo")
-        .args(["-so", "-json"])
-        .arg(gpkg_path)
-        .output()
-        .context("Failed to run ogrinfo (is GDAL/ogrinfo installed?)")?;
-    if !output.status.success() {
-        return Err(anyhow::anyhow!(
-            "ogrinfo failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-
-    let parsed: OgrInfoRoot =
-        serde_json::from_slice(&output.stdout).context("Failed to parse ogrinfo JSON")?;
-    let layer = parsed
-        .layers
-        .into_iter()
-        .find(|l| l.name == expected_layer)
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "Layer `{}` not found in {}",
-                expected_layer,
-                gpkg_path.display()
-            )
-        })?;
-
-    Ok(GpkgLayerInfo {
-        name: layer.name,
-        feature_count: layer.feature_count,
-    })
-}
-
 pub fn staging_table_name(table_name: &str) -> String {
     format!("{}{}", table_name, STAGING_SUFFIX)
 }
@@ -329,15 +176,9 @@ pub fn build_pg_connection_string(
 /// `RQA_TIME_ZONE`, or the columns of a CSV file as text, without points
 ///
 /// * `source_path` - `.gpkg` or `.csv` file
-/// * `layer` - Layer to load, the only one of the file when `None`
 /// * `schema` - Schema of the staging table
 /// * `staging_table` - Name of the staging table
-pub(crate) fn run_ogr2ogr(
-    source_path: &Path,
-    layer: Option<&str>,
-    schema: &str,
-    staging_table: &str,
-) -> Result<()> {
+pub(crate) fn run_ogr2ogr(source_path: &Path, schema: &str, staging_table: &str) -> Result<()> {
     let host = config::get_env_value("DB_HOST", "localhost");
     let port = config::get_env_value("DB_PORT", "5432");
     let user = config::get_env_value("DB_USER", "postgres");
@@ -354,7 +195,6 @@ pub(crate) fn run_ogr2ogr(
         .arg("PostgreSQL")
         .arg(&pg)
         .arg(source_path)
-        .args(layer)
         .args(["-nln", staging_table])
         .arg("-overwrite")
         .arg("-progress");
@@ -389,18 +229,16 @@ pub(crate) fn run_ogr2ogr(
     Ok(())
 }
 
-/// Copy the rows of the staging table of a GPKG in the addresses table
+/// Copy the rows of the staging table of a GPKG in the addresses table, emptied before
 ///
 /// * `executor` - Pool, or transaction of the import
-/// * `truncated` - Whether the addresses table is empty; otherwise the addresses it already has are updated
 pub(crate) async fn copy_staging_into_addresses(
     executor: impl PgExecutor<'_>,
     schema: &str,
     table_name: &str,
     staging_table: &str,
-    truncated: bool,
 ) -> Result<()> {
-    let sql = build_copy_sql(schema, table_name, staging_table, truncated);
+    let sql = build_copy_sql(schema, table_name, staging_table);
     println!("Copying staging rows into {}.{}...", schema, table_name);
     let started = Instant::now();
     sqlx::query(&sql)
@@ -411,12 +249,7 @@ pub(crate) async fn copy_staging_into_addresses(
     Ok(())
 }
 
-pub fn build_copy_sql(
-    schema: &str,
-    table_name: &str,
-    staging_table: &str,
-    truncated: bool,
-) -> String {
+pub fn build_copy_sql(schema: &str, table_name: &str, staging_table: &str) -> String {
     let dest_cols = format!("{}, municipality_code, geog", RQA_SOURCE_COLUMNS.join(", "));
     let source_cols: Vec<String> = RQA_SOURCE_COLUMNS
         .iter()
@@ -430,24 +263,10 @@ pub fn build_copy_sql(
         source_cols.join(", ")
     );
 
-    let mut sql = format!(
+    format!(
         "INSERT INTO \"{}\".\"{}\" ({}) SELECT {} FROM \"{}\".\"{}\"",
         schema, table_name, dest_cols, select_cols, schema, staging_table
-    );
-
-    if !truncated {
-        let updates: Vec<String> = RQA_SOURCE_COLUMNS
-            .iter()
-            .filter(|col| **col != "identifiant_unique_adresse")
-            .map(|col| format!("{} = EXCLUDED.{}", col, col))
-            .collect();
-        sql.push_str(&format!(
-            " ON CONFLICT (identifiant_unique_adresse) DO UPDATE SET {}, municipality_code = EXCLUDED.municipality_code, geog = EXCLUDED.geog",
-            updates.join(", ")
-        ));
-    }
-
-    sql
+    )
 }
 
 pub(crate) async fn drop_staging_table(
@@ -477,36 +296,6 @@ pub(crate) async fn refresh_street_names(executor: impl PgExecutor<'_>) -> Resul
     Ok(())
 }
 
-async fn ensure_table_exists(pool: &Pool<Postgres>, schema: &str, table_name: &str) -> Result<()> {
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2",
-    )
-    .bind(schema)
-    .bind(table_name)
-    .fetch_one(pool)
-    .await
-    .context("Failed to check whether the RQA table exists")?;
-
-    if count == 0 {
-        return Err(anyhow::anyhow!(
-            "Table {}.{} does not exist. Run `yarn migrate:rqa` first.",
-            schema,
-            table_name
-        ));
-    }
-    Ok(())
-}
-
-fn confirm_truncate(schema: &str, table_name: &str, yes: bool) -> Result<()> {
-    if !confirm(
-        &format!("Truncate {}.{} before import?", schema, table_name),
-        yes,
-    )? {
-        return Err(anyhow::anyhow!("Import cancelled"));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,21 +321,12 @@ mod tests {
     }
 
     #[test]
-    fn test_copy_sql_truncate_has_no_conflict_clause() {
-        let sql = build_copy_sql("rqa_2026", "addresses", "addresses_ogr_import", true);
+    fn test_copy_sql() {
+        let sql = build_copy_sql("rqa_2026", "addresses", "addresses_ogr_import");
         assert!(sql.starts_with("INSERT INTO \"rqa_2026\".\"addresses\""));
         assert!(sql.contains("municipality_code"));
         assert!(sql.contains("ST_Force2D(wkb_geometry)::geography"));
         assert!(sql.contains("NULLIF(matricule_unite_evaluation, 'Inconnu')"));
-        assert!(!sql.contains("ON CONFLICT"));
-    }
-
-    #[test]
-    fn test_copy_sql_upsert_on_identifiant() {
-        let sql = build_copy_sql("rqa_2026", "addresses", "addresses_ogr_import", false);
-        assert!(sql.contains("ON CONFLICT (identifiant_unique_adresse) DO UPDATE SET"));
-        assert!(sql.contains("odonyme_recompose_normal = EXCLUDED.odonyme_recompose_normal"));
-        assert!(sql.contains("geog = EXCLUDED.geog"));
     }
 
     #[test]

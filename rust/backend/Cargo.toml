@@ -63,10 +63,6 @@ name = "import-osm"
 path = "src/bin/import_osm.rs"
 
 [[bin]]
-name = "import-rqa"
-path = "src/bin/import_rqa.rs"
-
-[[bin]]
 name = "update-rqa"
 path = "src/bin/update_rqa.rs"
 
