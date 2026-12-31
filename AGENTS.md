@@ -52,6 +52,7 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Confirmation of the edits sent to OSM (checkboxes, authorization)           | UI `OsmEditConfirmation.tsx`                                                                              |
 | Socket.IO request from the UI                                               | `frontend/src/socket.ts` (`request`, ack `{status, result}`)                                              |
 | Source row text (civic, units, postal codes)                                | `frontend/src/components/sourceRowSummary.ts`                                                             |
+| Toggle button on the map                                                    | `frontend/src/components/MapToggleControl.tsx`                                                            |
 | Base maps, glyphs                                                           | `frontend/src/config/baseMapLayers.ts`                                                                    |
 | Map view in the URL                                                         | `frontend/src/map/urlView.ts`                                                                             |
 | Knex configuration of the migrations of a source (`knexfile.ts`)            | `backend/src/db/knexConfig.ts` (`knexConfig`)                                                             |

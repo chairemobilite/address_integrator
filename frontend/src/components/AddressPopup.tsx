@@ -5,13 +5,14 @@ import { useTranslation } from 'react-i18next';
 import i18n from '../i18n.js';
 import { unmatchedReasonText } from './unmatchedReasons.js';
 import { osmStatusText, type OsmAddressStatus } from './osmAddressStatus.js';
+import { rqaVersionMonth } from './sourceRowDates.js';
 
 /** Clicked or hovered address point: its source and its GeoJSON properties */
 export type ClickedAddress = {
     longitude: number;
     latitude: number;
     /** `matched`: address combined from several sources, `unmatched`: not yet (see `MatchedAddresses`) */
-    source: 'rqa' | 'pr' | 'matched' | 'unmatched' | 'osm';
+    source: 'rqa' | 'rqa_removed' | 'pr' | 'matched' | 'unmatched' | 'osm';
     properties: Record<string, unknown>;
 };
 
@@ -21,6 +22,16 @@ export type ClickedAddress = {
  */
 const PROPERTIES: Record<ClickedAddress['source'], string[]> = {
     rqa: ['numero', 'unite', 'odonyme', 'code_postal', 'identifiant_unique_adresse'],
+    rqa_removed: [
+        'adresse',
+        'code_postal',
+        'premiere_version',
+        'derniere_version',
+        'version_suivante',
+        'date_fin',
+        'remplacee',
+        'identifiant_unique_adresse',
+    ],
     pr: ['adresses', 'odonyme', 'section', 'distance_m', 'liaison', 'id_provinc'],
     matched: ['sources', 'rue', 'unites', 'code_postal', 'distance_rqa_m', 'osm'],
     unmatched: ['sources', 'raison'],
@@ -39,11 +50,16 @@ const addressSources = (properties: Record<string, unknown>, combined: boolean):
         .join(', ') +
     (combined && !properties.logements ? ` ${i18n.t('addressPopup.noDwellings')}` : '');
 
-/** Value of a property, yes or no for a boolean */
-const formatValue = (value: unknown): string =>
+/** Properties which are versions of the RQA */
+const VERSION_PROPERTIES = ['premiere_version', 'derniere_version', 'version_suivante'];
+
+/** Value of a property: yes or no for a boolean, the month of a version of the RQA */
+const formatValue = (key: string, value: unknown): string =>
     typeof value === 'boolean'
         ? i18n.t(value ? 'addressPopup.yes' : 'addressPopup.no')
-        : String(value);
+        : VERSION_PROPERTIES.includes(key)
+          ? rqaVersionMonth(String(value))
+          : String(value);
 
 /**
  * Popup of the properties of a clicked RQA address or property registry unit, or of a hovered matched address,
@@ -97,7 +113,7 @@ const AddressPopup = ({
                         .map((key) => (
                             <tr key={key}>
                                 <th>{t(`addressPopup.labels.${address.source}.${key}`)}</th>
-                                <td>{formatValue(properties[key])}</td>
+                                <td>{formatValue(key, properties[key])}</td>
                             </tr>
                         ))}
                 </tbody>
