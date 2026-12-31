@@ -778,7 +778,7 @@ const App = (): JSX.Element => {
                                 isViewLoading={isViewLoading}
                                 onLocate={setStreetBounds}
                                 openAddress={matchedAddress}
-                                // Centered without zooming in: the next ones are in the same view
+                                // Centered and zoomed in
                                 onOpen={(address) => {
                                     const [longitude, latitude] = address.geometry.coordinates;
                                     setFocusPoint([longitude, latitude]);
