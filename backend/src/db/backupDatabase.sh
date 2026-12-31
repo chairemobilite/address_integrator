@@ -8,7 +8,10 @@
 # property registries are in no part: the previous copies (<schema>_old_*), and the remote one with its postgres_fdw
 # extension and server, and its view created by `yarn link:propertyRegistry` (pr_addresses_remote).
 #
-# Usage: backend/src/db/backupDatabase.sh <propertyRegistry|rqa|others|all> [output directory, default: backups]
+# Each zip is prepared in backups/, then moved to the output directory once complete: it can be a synchronized folder.
+#
+# Usage: backend/src/db/backupDatabase.sh <propertyRegistry|rqa|others|all> [output directory, default: DB_BACKUP_DIR,
+#        or backups when it is empty]
 set -euo pipefail
 
 USAGE="Usage: $0 <propertyRegistry|rqa|others|all> [output directory]"
@@ -18,11 +21,15 @@ propertyRegistry | rqa | others) PARTS=("$1") ;;
 all) PARTS=(propertyRegistry rqa others) ;;
 *) echo "❌ Unknown part: $1. $USAGE" && exit 1 ;;
 esac
-OUTPUT_DIR="${2:-$ROOT_DIR/backups}"
 set -a
 # shellcheck disable=SC1091
 source "$ROOT_DIR/.env"
 set +a
+WORK_DIR="$ROOT_DIR/backups"
+mkdir -p "$WORK_DIR"
+OUTPUT_DIR="${2:-${DB_BACKUP_DIR:-$WORK_DIR}}"
+# Not created when missing: a wrong path, or a synchronized folder not available, would go unnoticed
+[ -d "$OUTPUT_DIR" ] || { echo "❌ Output directory not found: $OUTPUT_DIR"; exit 1; }
 export PGPASSWORD="${DB_PASSWORD:-}"
 PSQL_BIN="${PSQL_PATH:-psql}"
 # pg_dump of the same installation as psql, whose version must not be older than the server
@@ -43,7 +50,6 @@ while read -r extension; do
     EXTENSION_OPTIONS+=(--extension="\"$extension\"")
 done <<<"$EXTENSIONS"
 
-mkdir -p "$OUTPUT_DIR"
 TIMESTAMP="$(date +%Y%m%dT%H%M%S)"
 SQL_FILE=""
 ZIP_FILE=""
@@ -59,8 +65,8 @@ dump_schemas() {
     for schema in "$@"; do
         schema_options+=(--schema="\"$schema\"")
     done
-    SQL_FILE="$OUTPUT_DIR/$name.sql"
-    ZIP_FILE="$OUTPUT_DIR/$name.zip"
+    SQL_FILE="$WORK_DIR/$name.sql"
+    ZIP_FILE="$WORK_DIR/$name.zip"
 
     echo "⏳ Dumping $* of $DB_NAME into $SQL_FILE..."
     # The public schema, selected like the others, is created by pg_dump, while every new database already has it
@@ -69,10 +75,12 @@ dump_schemas() {
         sed 's/^CREATE SCHEMA public;$/CREATE SCHEMA IF NOT EXISTS public;/' >"$SQL_FILE"
 
     echo "⏳ Zipping into $ZIP_FILE..."
-    (cd "$OUTPUT_DIR" && zip -q "$name.zip" "$name.sql")
-    echo "✅ Done: $ZIP_FILE ($(du -h "$ZIP_FILE" | cut -f1))"
-    ZIP_FILE=""
+    (cd "$WORK_DIR" && zip -q "$name.zip" "$name.sql")
     rm -f "$SQL_FILE"
+    # Complete: kept even if it cannot be moved
+    ZIP_FILE=""
+    [ "$OUTPUT_DIR" -ef "$WORK_DIR" ] || mv "$WORK_DIR/$name.zip" "$OUTPUT_DIR/"
+    echo "✅ Done: $OUTPUT_DIR/$name.zip ($(du -h "$OUTPUT_DIR/$name.zip" | cut -f1))"
 }
 
 for part in "${PARTS[@]}"; do

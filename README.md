@@ -497,11 +497,13 @@ yarn migrate:test
 ### Database Backup
 
 ```bash
-yarn backup:db [output directory, default: backups]                # the three parts, one after the other
-yarn backup:propertyRegistry [output directory, default: backups]  # after moving points of the property registry
-yarn backup:rqa [output directory, default: backups]               # after `yarn update:rqa`
-yarn backup:others [output directory, default: backups]            # all the other schemas, ex: the validated streets
+yarn backup:db [output directory]                # the three parts, one after the other
+yarn backup:propertyRegistry [output directory]  # after moving points of the property registry
+yarn backup:rqa [output directory]               # after `yarn update:rqa`
+yarn backup:others [output directory]            # all the other schemas, ex: the validated streets
 ```
+
+The output directory, which must exist, is `DB_BACKUP_DIR` of `.env` by default, or `backups/` when it is empty. It can be a synchronized folder (ex: of a cloud storage): each zip is moved to it only once complete.
 
 [`backupDatabase.sh`](backend/src/db/backupDatabase.sh) writes `<DB_NAME>_<part>_<date>.zip` for each part, holding one plain SQL `pg_dump` file: the schemas, with their tables, data, migrations tables and the extensions they use, without owner nor privileges. The part is `DB_PROPERTY_REGISTRY_SCHEMA`, `DB_RQA_SCHEMA` or `others`. The previous copies of the property registry (`<schema>_old_*`), the remote one (`postgres_fdw`) and the view reading it are in none of them. The other schemas include the licensed ones (ex: the cadastre lots and their owners): keep this file private.
 
