@@ -506,12 +506,13 @@ yarn backup:cadastre [output directory]          # after loading a new version o
 
 The output directory, which must exist, is `DB_BACKUP_DIR` of `.env` by default, or `backups/` when it is empty. It can be a synchronized folder (ex: of a cloud storage): each zip is moved to it only once complete.
 
-[`backupDatabase.sh`](backend/src/db/backupDatabase.sh) writes `<DB_NAME>_<part>_<date>.zip` for each part, holding one plain SQL `pg_dump` file: the schemas, with their tables, data, migrations tables and the extensions they use, without owner nor privileges. The part is `DB_PROPERTY_REGISTRY_SCHEMA`, `DB_RQA_SCHEMA`, `others` or `cadastre` (the schemas named `cadastre*`). The previous copies of the property registry (`<schema>_old_*`), the remote one (`postgres_fdw`) and the view reading it are in none of them. The file of the [cadastre](#quebec-cadastre-optional) names the owners of the lots: keep it private.
+[`backupDatabase.sh`](backend/src/db/backupDatabase.sh) writes `<DB_NAME>_<part>_<date>.zip` for each part, holding one plain SQL `pg_dump` file: the schemas, with their tables, data, migrations tables and the extensions they use, without owner nor privileges. The tables of the DGEQ and of the ODA and the road segments of the RQRR are dumped without their data. The part is `DB_PROPERTY_REGISTRY_SCHEMA`, `DB_RQA_SCHEMA`, `others` or `cadastre` (the schemas named `cadastre*`). The previous copies of the property registry (`<schema>_old_*`), the remote one (`postgres_fdw`) and the view reading it are in none of them. The file of the [cadastre](#quebec-cadastre-optional) names the owners of the lots: keep it private.
 
 To restore them in a new database:
 
 1. Run the SQL files in this order, as the views of the other schemas read the first two: `unzip -p <backup>.zip | psql -d <database> -v ON_ERROR_STOP=1` for the property registry, the RQA, then the others. The one of the cadastre can be run at any time.
-2. With `DB_PROPERTY_REGISTRY_REMOTE=true`: `yarn link:propertyRegistry`.
+2. Import the DGEQ and ODA addresses (see step 7 of the installation) and the RQRR (`yarn import:rqrr`) again.
+3. With `DB_PROPERTY_REGISTRY_REMOTE=true`: `yarn link:propertyRegistry`.
 
 ### Typical Workflow
 
