@@ -26,6 +26,15 @@ pub(crate) fn is_removed_sql(h: &str) -> String {
     )
 }
 
+/// SQL of the last version of the history without the address of its table alias `h` before its first one, null for an
+/// address of the first version of the history. The history can miss versions between both.
+pub(crate) fn previous_version_sql(h: &str) -> String {
+    format!(
+        "(SELECT max(version) FROM {} WHERE version < {h}.first_version)",
+        get_full_address_versions_table()
+    )
+}
+
 /// SQL of the first version of the history without the address of its table alias `h` after its last one, null for an
 /// address of the latest version. The history can miss versions between both.
 pub(crate) fn next_version_sql(h: &str) -> String {

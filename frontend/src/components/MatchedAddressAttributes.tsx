@@ -136,7 +136,8 @@ export type MatchedAddress = OsmAddressStatus & {
 
 /** Row of a source of the matched address, as returned by `addresses.matchedAttributes` */
 export type SourceRow = {
-    source: 'combined' | 'pr' | 'pr_address' | 'rqa' | 'dgeq' | 'osm';
+    /** `rqa_removed`: address which the RQA had in a former version, for an address without RQA address */
+    source: 'combined' | 'pr' | 'pr_address' | 'rqa' | 'rqa_removed' | 'dgeq' | 'osm';
     /** `[column, value]` pairs in the table column order */
     attributes: [string, unknown][];
     /** `[longitude, latitude]` of the property registry unit, of the RQA addresses and of the OSM address */

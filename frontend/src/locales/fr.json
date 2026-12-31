@@ -53,7 +53,10 @@
         "noBuildYear": "sans année de construction",
         "created": "créée {{day}}",
         "modified": "modifiée {{day}}",
-        "updated": "mise à jour {{day}}"
+        "updated": "mise à jour {{day}}",
+        "addedBetween": "ajoutée au RQA entre {{from}} et {{to}}",
+        "ended": "date de fin {{day}}",
+        "removedBetween": "retirée du RQA entre {{from}} et {{to}}"
     },
     "streetLanguageSelect": {
         "label": "Langue du nom:",
@@ -373,6 +376,7 @@
             "pr": "PR point",
             "pr_address": "PR adresse",
             "rqa": "RQA",
+            "rqa_removed": "RQA (retirée)",
             "dgeq": "DGEQ",
             "osm": "OSM"
         },

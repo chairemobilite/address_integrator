@@ -85,6 +85,7 @@ cargo test --tests
 - `osm_street_links_integration_tests.rs`: Links of the OSM streets to the sections of a split street, kept when the OSM streets are downloaded again
 - `street_validation_actions_integration_tests.rs`: Street validation actions (keep, future, perfect match, split, replace, add alternate, edit, ignore, errored) saved in the combined tables
 - `rqa_history_integration_tests.rs`: Versions of the RQA added to the history of its addresses, `update-rqa` CLI, in rolled-back transactions
+- `rqa_removed_address_integration_tests.rs`: Rows of the addresses removed from the RQA among the sources of an address
 - `quebec_odonyms_integration_tests.rs`: Quebec odonyms CSV import, street names (discriminator of the duplicated names), reported differences
 - `quebec_toponyms_integration_tests.rs`: `import-quebec-toponyms` CLI (rows replaced, invalid file), on copies of the desofficialized toponyms table
 - `quebec_municipalities_integration_tests.rs`: `syncFromBoundaries.sql` of the municipality boundaries import, on copies of the tables in a rolled-back transaction

@@ -39,6 +39,16 @@ test.each([
         '5A Chemin Ernest',
     ],
     [
+        'address removed from the RQA',
+        row('rqa_removed', {
+            numero_unite: '2',
+            numero_municipal: 5,
+            numero_municipal_suffixe: 'A',
+            odonyme_recompose_normal: 'Chemin Ernest',
+        }),
+        '2-5A Chemin Ernest',
+    ],
+    [
         'DGEQ with a unit suffix',
         row('dgeq', {
             unit_number: '3',
@@ -93,6 +103,7 @@ test('sourcesByUnit lists the sources of each unit, the address without unit und
         row('rqa', { unite_corrigee: null }),
         row('pr_address', { address_app_number: null }),
         row('pr', { addresses_text: '5 CHEMIN ERNEST' }),
+        row('rqa_removed', { numero_unite: '2' }),
     ];
     expect(sourcesByUnit(rows)).toEqual(
         new Map([

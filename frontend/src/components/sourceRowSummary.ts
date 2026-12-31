@@ -7,6 +7,7 @@ const SOURCE_ORDER: readonly SourceRow['source'][] = [
     'pr',
     'pr_address',
     'rqa',
+    'rqa_removed',
     'dgeq',
     'osm',
 ];
@@ -39,6 +40,12 @@ const ADDRESS_COLUMNS: Partial<
         unit: ['unite_corrigee'],
         civic: 'numero_municipal',
         suffix: 'suffixe_corrige',
+        street: 'odonyme_recompose_normal',
+    },
+    rqa_removed: {
+        unit: ['numero_unite'],
+        civic: 'numero_municipal',
+        suffix: 'numero_municipal_suffixe',
         street: 'odonyme_recompose_normal',
     },
     dgeq: {
@@ -183,13 +190,15 @@ export const sortedSourceRows = (
         );
 
 /**
- * Abbreviations of the sources having each unit of an address, in the order of `SOURCE_ORDER`
+ * Abbreviations of the sources having each unit of an address, in the order of `SOURCE_ORDER`. The RQA no longer has
+ * the units of its removed addresses.
  * @param rows Rows of the sources of the address
  * @returns The abbreviations by unit, the address without unit under an empty unit
  */
 export const sourcesByUnit = (rows: SourceRow[]): Map<string, string[]> => {
     const sources = new Map<string, string[]>();
-    for (const { row } of sortedSourceRows(rows, '')) {
+    const currentRows = rows.filter((row) => row.source !== 'rqa_removed');
+    for (const { row } of sortedSourceRows(currentRows, '')) {
         for (const unit of sourceRowUnits(row) ?? []) {
             const abbreviations = sources.get(unit) ?? [];
             sources.set(unit, [...new Set([...abbreviations, sourceAbbreviation(row.source)])]);
