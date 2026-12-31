@@ -171,6 +171,44 @@ describe('AddressValidation: lists of the addresses in view', () => {
         expect(onOpen).toHaveBeenCalledWith(ignored);
     });
 
+    test.each([
+        {
+            description: 'ignored: its reports and its moved point are kept',
+            properties: { decision: 'ignore', signalee: true },
+            event: 'addresses.undoAction',
+        },
+        {
+            description: 'postponed: its reports and its moved point are kept',
+            properties: { decision: 'postpone', signalee: true },
+            event: 'addresses.undoAction',
+        },
+        {
+            description: 'only reported: its whole decision is deleted',
+            properties: { decision: null, signalee: true },
+            event: 'addresses.undoDecision',
+        },
+    ])('cancels the decision of an address $description', ({ properties, event }) => {
+        vi.mocked(request).mockReset().mockResolvedValueOnce(undefined);
+        const decided = address(2, { id_provinc: '1', ...properties });
+        render(
+            <AddressValidation
+                municipalityCode={MUNICIPALITY_CODE}
+                municipalityName="Grosse-Île"
+                isViewLoading={false}
+                addresses={{ type: 'FeatureCollection', features: [decided] }}
+                onLocate={vi.fn()}
+                onOpen={vi.fn()}
+                onDecisionChange={vi.fn()}
+                addressesVersion={0}
+                onError={vi.fn()}
+            />
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+        expect(vi.mocked(request).mock.calls).toEqual([
+            [event, { source: 'pr', id_provinc: '1', numero: 2, odonyme: 'Chemin Head' }],
+        ]);
+    });
+
     test('lists each address with its civic suffix and its unit', () => {
         render(
             <AddressValidation

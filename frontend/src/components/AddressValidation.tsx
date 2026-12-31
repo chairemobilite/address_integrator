@@ -248,18 +248,21 @@ const AddressValidation = ({
         () => municipalityAddresses && addressesInView(municipalityAddresses),
         [municipalityAddresses]
     );
-    const undo = (feature: Feature<Point>) => {
+    // In the lists of the ignored and postponed addresses, the action is cancelled alone: the reports and the moved
+    // point of the address are kept
+    const undo = (feature: Feature<Point>, decision: AddressAction) => {
         const { id_provinc, numero, odonyme, identifiant_unique_adresse } =
             feature.properties ?? {};
         // A RQA address without property registry address has its decision on its RQA id
         const address = id_provinc
             ? { source: 'pr', id_provinc, numero, odonyme }
             : { source: 'rqa', identifiant_unique_adresse };
-        request('addresses.undoDecision', address)
+        request(decision === 'report' ? 'addresses.undoDecision' : 'addresses.undoAction', address)
             .then(onDecisionChange)
             .catch((e: Error) => onError(e.message));
     };
-    const item = (feature: Feature<Point>, decided: boolean) => {
+    // `decision`: the one of the list of the address, none in the list of those without decision (see `LISTS`)
+    const item = (feature: Feature<Point>, decision: AddressAction | null) => {
         const {
             numero,
             etiquette,
@@ -283,7 +286,7 @@ const AddressValidation = ({
                 {label} {odonyme}
             </button>
         );
-        if (decided) {
+        if (decision) {
             // Compact, as the streets of a `StreetList`: its reason below the address
             const note = ignoree_auto ? autoIgnoredReasonText() : raison_decision;
             return (
@@ -299,7 +302,7 @@ const AddressValidation = ({
                         <button
                             type="button"
                             className="street-action"
-                            onClick={() => undo(feature)}
+                            onClick={() => undo(feature, decision)}
                         >
                             {t('common.cancel')}
                         </button>
@@ -554,7 +557,7 @@ const AddressValidation = ({
                                             : 'search-results decided-addresses'
                                     }
                                 >
-                                    {features.map((feature) => item(feature, decision !== null))}
+                                    {features.map((feature) => item(feature, decision))}
                                 </ul>
                             </React.Fragment>
                         ))}
