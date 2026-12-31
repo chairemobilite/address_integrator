@@ -333,6 +333,7 @@ body,
 }
 
 /* Full width, between the note and the save button */
+.address-decision small,
 .address-decision label {
     flex-basis: 100%;
 }

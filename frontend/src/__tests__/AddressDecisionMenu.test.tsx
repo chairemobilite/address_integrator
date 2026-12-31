@@ -38,6 +38,28 @@ const decision = (values: Partial<SavedDecision>): SavedDecision => ({ ...NO_DEC
 
 const RQA_REPORT = 'À signaler au RQA (exporté dans les signalements RQA)';
 
+describe('AddressDecisionMenu: ignored civic number', () => {
+    afterEach(cleanup);
+
+    test.each([
+        { description: 'ignored', action: 'ignore' as const, warnings: 1 },
+        { description: 'postponed', action: 'postpone' as const, warnings: 0 },
+        { description: 'without decision', action: null, warnings: 0 },
+    ])('warns that its units are ignored together: $description', ({ action, warnings }) => {
+        render(
+            <AddressDecisionMenu
+                address={rqaAddress('6')}
+                title="Que faire de cette adresse ?"
+                actions={['ignore', 'postpone']}
+                saved={action ? decision({ action }) : undefined}
+                onChange={vi.fn()}
+                onError={vi.fn()}
+            />
+        );
+        expect(screen.queryAllByText(/^Tout le numéro civique est ignoré/)).toHaveLength(warnings);
+    });
+});
+
 describe('AddressDecisionMenu with other units', () => {
     const onChange = vi.fn();
     beforeEach(() => {

@@ -560,6 +560,7 @@
             "force_osm": "OSM correct tel quel: accepté malgré ses différences (à revalider si l’adresse OSM change)"
         },
         "allUnits": "Transposer la prochaine décision à toutes les unités de ce numéro civique",
+        "ignoredCivic": "Tout le numéro civique est ignoré: annuler ou remplacer cette décision l’annule aussi pour ses autres unités et efface la raison.",
         "cancelDecision": "{{title}} (annuler la décision)",
         "reason": "Raison (optionnelle)",
         "reportReason": "Raison du signalement (optionnelle)",

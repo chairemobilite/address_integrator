@@ -560,6 +560,7 @@
             "force_osm": "OSM correct as is: accepted despite its differences (to validate again if the OSM address changes)"
         },
         "allUnits": "Apply the next decision to all the units of this civic number",
+        "ignoredCivic": "The whole civic number is ignored: cancelling or replacing this decision cancels it for its other units too and deletes the reason.",
         "cancelDecision": "{{title}} (cancel the decision)",
         "reason": "Reason (optional)",
         "reportReason": "Reason of the report (optional)",

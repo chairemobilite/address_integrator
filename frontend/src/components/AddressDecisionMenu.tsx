@@ -322,6 +322,8 @@ const AddressDecisionMenu = ({
             ) : (
                 <span className="address-decision-title">{title}</span>
             )}
+            {/* An address is ignored by street and civic number, for all its units */}
+            {selected === 'ignore' && <small>{t('addressDecisionMenu.ignoredCivic')}</small>}
             {noteAction && (
                 <>
                     <WaTextarea
