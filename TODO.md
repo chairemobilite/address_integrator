@@ -40,7 +40,6 @@ Compare with OSM, RQA, DGEQ, property registry, Canada Post and the Commission d
 
 - [ ] To decide: add a button for the `ignoreAll` action, accepted by `streetValidation.action`, or remove it from the API: it ignores the name in the whole province, including the municipalities already validated (see `AUDIT_TODO.md`, section 4.6)
 - [ ] To decide: save "validate later" in the database (the terminal validator did; skipping a street in the UI is not saved)
-- [ ] To decide: CSV export of the streets of each source (removed with the terminal validator)
 - [ ] After an OSM download, the UI only runs `refresh_completeness`; the terminal validator ran `update_osm_names_in_combined_streets` and `cleanup_obsolete_osm_validations` (`db/combined/osm_sync_queries.rs`, kept without caller). Verified on 2026-12-08 in 1023, 1042 and 98020: no effect on the results, the differences between the RQRR and OSM being computed from the OSM streets themselves. `osm_name` keeps the spelling of the validation for 8 streets of 1023 corrected in OSM since (`Chemin Noel` for `Chemin Noël`), and `is_in_osm` is false for 11 ignored streets now in OSM. Call the first query after a download or remove both (the cleanup deletes streets still in the RQRR: it does not read `is_in_rqrr`)
 - [ ] Add a button in the UI to fill the `combined_addresses` table of a municipality once its addresses are validated, from the addresses matched on the map (`matched_addresses/`). The table is empty for now, even for the completed municipalities (1023, 1042, 98020): its writer (`combined_addresses_queries.rs`) is kept without caller, and `survey-address-matcher` reads it, so the survey mailings cannot be checked against it
 - [ ] Link by hand (`method = manual`) the doubtful source links, listed as « Section douteuse » in the address validation (e.g. 371 Route 199 in 1023, 204 m from Route 199 (Fatima)): the manual links are read (`source_links`) but nothing writes them; a RQA address with the same civic number near the unit could suggest the section
@@ -88,6 +87,55 @@ survey sent to the address without unit are refused or lost.
       has a real one
 - [ ] Keep the result and its date with the address without unit in `combined_addresses`, and leave out of the
       survey mailings the ones which are not a delivery address; the ones not checked yet are listed apart
+
+## Property registry points in iD
+
+- [ ] Laval (65005) has no check mark in the street validation (last saved on 2026-12-24), without which iD refuses to
+      place its points (branches `feat/registry-validated-streets`): download its OSM streets again, since `Quad` and
+      `Futur A-19 Sud`, in OSM only and postponed (`future`), are probably no longer there, then check whether they
+      leave the combined streets. Its queue also has 70 streets missing from a required source, besides those in
+      Odonymie Québec only (e.g. `Rue PROJETEE (CHOMEDEY)`, the service roads of the A-440): decide on the ones neither
+      reported nor postponed
+
+## Warnings of iD to settle before a sector is complete
+
+- [ ] Each warning of the two sections below keeps its municipality or sector (borough, former municipality) from being
+      complete, until the user corrects it or marks it as checked. The warnings are listed for the whole sector by the
+      API, not only for the map: import the points of interest and the entrances of OSM first, the local copy having only
+      the addresses. Until all of them exist, iD does not tell that a sector is complete
+
+## Points of interest of OSM and their doors
+
+A node of OSM is a door when it is an entrance or has only an address. Anything else on it makes it a point of interest,
+linked to one door at most. A point of interest which is an area or on a building (school, hospital, shops of an indoor
+mall) is linked to its only `entrance=main` or, when it has several, to the one with `routing:entrance=main`, which should
+be unique. This door can be on the outline or inside, e.g. under a portico which is part of the building.
+
+- [ ] Warn about an area without such a door, or with several of them
+- [ ] Link each point of interest to its door, by its address first: chosen as the nearest door, the check of the distance
+      below would always pass. Without address, propose the nearest door, to confirm by hand
+- [ ] Check its address against the one of its door: missing, different or incomplete, each with its own style and warning
+      in iD. A door without address (most of the entrances) is compared by the addresses of the units and RQA points on it
+- [ ] Check its distance to its door: nearer than any door with another address, and at most 20 m, to adjust later. From its
+      outline when it is an area, not from its center
+
+## Addresses of OSM to correct in iD
+
+- [ ] Warn about an entrance which is also a point of interest, e.g. a shop: the maps drawn from OSM show only one of the
+      two. Propose to move the point of interest to its own node
+- [ ] Warn about an address on a building in Quebec: the addresses are on the doors, more precise. Once the building has its
+      doors, move its address to them. A building which is itself a point of interest, e.g. a school, is left out: its
+      address is the one of the point of interest
+- [ ] Delete the address interpolation lines of a municipality or a sector (borough, former municipality, district of
+      Laval) with one button, in a changeset, once it is complete, without any warning left: they stay until then. The
+      lines to delete are already found (`rust/backend/src/db/combined/interpolation_lines.rs`); their nodes go with them,
+      unless another way uses them
+
+## Changesets of OSM in Quebec
+
+- [ ] Check the OSM changesets of Quebec, to detect the addresses added, moved or deleted by any contributor. The moved RQA
+      points linked to an OSM node keep its id and the position it had: a difference tells that a linked address was moved
+      or deleted. The additions are only found by following the changesets themselves
 
 ## Buildings with several doors in OSM
 
