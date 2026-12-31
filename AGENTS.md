@@ -36,12 +36,15 @@ Sources folders: `combined`, `dgeq`, `openStreetMap`, `propertyRegistry`, `quebe
 | Parse, correct, normalize a street name                                     | `rust/backend/src/utils/street_names.rs` (`parse_street`, `correct_street_name`, `normalize_street_name`) |
 | Database pool                                                               | `db::get_shared_pool` (`rust/backend/src/db/mod.rs`), honours `TEST_MODE`                                 |
 | Schema and table names from the environment, schema-qualified names         | `rust/backend/src/db/env_names.rs` (`env_names!`, `qualified_table`)                                      |
+| Cadastre lots and their owners (licensed, never published)                  | `rust/backend/src/db/cadastre/lots.rs` (`lots_in_bounds`)                                                 |
 | Municipality codes                                                          | `rust/backend/src/utils/municipality.rs`                                                                  |
 | Postal code, full address text                                              | `rust/shared/src/utils.rs`                                                                                |
 | Versions of the RQA and history of its addresses                            | `rust/backend/src/db/rqa/address_versions.rs`, `address_history.rs`, `rust/backend/src/cli/update_rqa.rs` |
 | RQA corrected units and suffixes                                            | `rust/backend/src/db/rqa/corrected_units.rs`                                                              |
 | Combined addresses on the map, PR units and ranges                          | `rust/backend/src/db/combined/matched_addresses/`, `missing_rqa_units.rs`                                 |
+| OSM tags of a combined address (`etiquettes_osm`)                           | `rust/backend/src/db/combined/matched_addresses/osm_tags.rs`                                              |
 | Address decisions (ignore, postpone, report)                                | `rust/backend/src/db/combined/address_decisions.rs`, `decision_versions.rs`, UI `AddressDecisionMenu.tsx` |
+| Units and RQA points in iD: tile, sector, points, decisions, warnings       | `rust/backend/src/db/combined/registry_alignment/`                                                        |
 | Report of a municipality (counts and lists of its streets and addresses)    | `rust/backend/src/db/combined/municipality_report/`, UI `MunicipalityReport.tsx`, `reportMarkdown.ts`     |
 | Ignored addresses, source fingerprints to validate them again               | `rust/backend/src/db/combined/matched_addresses/ignored.rs`                                               |
 | OSM address interpolation lines (import, state, lines to delete)            | `rust/backend/src/db/openstreetmap/interpolations_import.rs`, `db/combined/interpolation_lines.rs`        |

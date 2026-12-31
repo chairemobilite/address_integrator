@@ -92,6 +92,19 @@ The [Open Database of Addresses](https://www.statcan.gc.ca/en/lode/databases/oda
 
 Contains property assessment information including addresses for properties in Quebec municipalities (no postal code). Available for free at [Données Québec](https://www.donneesquebec.ca/recherche/dataset/roles-d-evaluation-fonciere-du-quebec)
 
+### Quebec Cadastre (optional)
+
+The lots and their owners help to place the property registry points on the doors, in the [address validation in iD](#address-validation-in-id). The other tools do not use them.
+
+**These data are licensed and name the owners. They stay in the local database: never publish them, commit them, nor copy them to OSM.**
+
+They are read from two tables, set by the `DB_CADASTRE_*` variables of `.env`:
+
+- `DB_CADASTRE_TABLE_LOTS`, the most recent lots: `no_lot` (lot number) and `shape` (MultiPolygon, SRID 4326)
+- `DB_CADASTRE_FORMER_TABLE_LOTS`, the last lots with their owners: the same columns, and `proprios` (names separated by `|`). It can be missing. A lot with a new number gets the owners of the former lots it replaces.
+
+Each table needs an index on `no_lot` and a GiST index on `shape`. Without the first table, the lots are not shown.
+
 ### Référentiel québécois des adresses (RQA)
 
 Official provincial address-point database (MRNF), published monthly as a GPKG/CSV flat file on [Données Québec](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-des-adresses). Each row is a complete address with odonym components already split. `yarn update:rqa` (after `yarn migrate:rqa`) downloads the published version when it is a new one, replaces the addresses and adds the version to the history of the addresses: when each one appeared, until when it was in the RQA, and what changed in it.
@@ -346,6 +359,8 @@ Each component is normalized for consistent comparison and matching across data 
 
 The web interface (`frontend/`, React + Vite) talks to the Rust Socket.IO server `api-server` (port `API_PORT`, default 3001). The Vite dev server proxies `/socket.io` to it. The server listens on `127.0.0.1` and refuses the requests of web pages not served from this computer (`Origin` other than `localhost` or a loopback address).
 
+`API_ALLOWED_ORIGINS` (`.env`, empty by default) lists the origins of other pages to accept, e.g. an online iD editor with the address validation. Every page of a listed origin can write in the databases while the server runs, and send edits to OSM with the account authorized in the web interface: never add an origin shared with other people's pages.
+
 ```bash
 yarn start:api  # terminal 1: Rust api-server
 yarn build:dev  # terminal 2: Vite dev server, then open the URL it prints
@@ -366,6 +381,78 @@ Its « Ajouter les adresses manquantes de la vue dans OSM… » button adds the 
 Each selected municipality has a « Rues combinées » section. Its « Valider les rues » button saves the streets whose normalized name is in RQRR, the property registry and OSM (perfect matches) to `combined_streets`, the same rule as the CLI, except those differing between RQRR and OSM until corrected or ignored, and shows how many streets are left to validate. Once validated, the streets that can be combined after a download of the OSM streets or after a difference is ignored or reported, e.g. a difference corrected in OSM, are saved the same way without the button. The municipality gets a green check mark next to its name once no street is left to confirm, to correct or incomplete, and only after a whole validation confirmed it: the validation starts by itself when nothing is left, and is not run again when the municipality is opened later without a change. A « Prochaine rue à corriger » button above goes from south to north through the RQRR road segments and OSM streets differing from the other source, then through the streets not combined or combined with an error; once a street is decided, it carries on from there, by itself when « Passer à la suivante après une décision » is checked. A street whose OSM streets miss the discriminator of the RQRR (`official_name` to add in OSM) is a single stop, given once. Four lists follow, each street with its sources: the confirmed combined streets (green check mark, no RQRR / OSM difference), the streets in RQRR, PR and OSM but to check first (RQRR segments in parts more than 100 m apart, or ambiguous discriminator), with a « Confirmer » button, the streets in RQRR, PR and OSM but differing between RQRR and OSM (geometry or discriminator), the streets not in all of RQRR, PR and OSM (after a validation) and the ignored streets. A click selects the RQRR street and fits the map to its segments.
 
 The selected street shows its RQA address points (dark purple) and the points of its property registry units (pink). The left panel gives the number of addresses of its combined street in DGEQ, PR (units), RQA and ODA, or « ? » when the combined street has no name in the source (not matched yet, so the count is unknown rather than 0).
+
+### Address Validation in iD
+
+The [iD fork of the maintainer](https://github.com/kaligrafy/iD) shows the property registry units, the lots of the [cadastre](#quebec-cadastre-optional) and the RQA points over the OSM data, to put the point of each unit on its door. It talks to the same `api-server` as the web interface:
+
+1. Start the server: `yarn start:api`. Restart it after each update. The points can only be saved when `DB_PROPERTY_REGISTRY_IS_REFERENCE=true` (see above).
+2. When iD is not served from this computer, add its exact origin to `API_ALLOWED_ORIGINS` (see above), then restart the server.
+3. In iD, « Map data » pane, « Property registry points » section, enter the address of the server, e.g. `http://127.0.0.1:3001`. Only an address of this computer is accepted. iD remembers it and connects by itself. Once connected, another address, or an empty one to turn the validation off, is used after the page is reloaded. The browser can ask to allow the page to reach the local network.
+
+The units are loaded with the map, at the zoom levels where iD shows the OSM data. An address of OSM is a pale white ring instead of the marker of iD, and the units to align a ring around it, with the color of their number of flats. The middle stays visible, to see the door: 2 m around it, but at least 2 pixels. Once aligned, the units are only a small dot of this color, shown from zoom 17 without the ring of their OSM address, and half transparent with its texts once it is saved. A dashed red ring goes around the aligned units whose address is not in OSM: at least one number of each of their addresses is missing there. A dotted orange ring goes around the OSM doors whose address has no city, postal code, suburb or borough while the RQA gives it: all its addresses with this number and street within 150 m have the same value. A tag with another value in OSM is not missing. « Complete the address », in the right click menu of the address, adds these tags, and the « Complete the addresses » button does it for all the ones of the view, in one step to undo: they are OSM edits, to save with the changeset. From zoom 18, the texts beside give the addresses. A point being dragged is only a red dot, under the center of a cursor open in the middle: its rings and all the texts are hidden until it is dropped. The cursor is the same as soon as Shift is pressed in a lot whose units can be placed, and while an aligned point or its OSM address is selected. Then:
+
+| Gesture               | Effect                                                                                                                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shift+click           | Puts the units of the clicked lot there with their OSM door, when they are all at the same place. On an OSM door, or when their own door is on a building outline, the units go to the door instead. Without cadastre, it selects as in iD.             |
+| Drag a point          | Moves the property registry point, its RQA point and its OSM door together, whichever of the three is dragged, with the snapping of iD. A door on a building outline is only moved by dragging the door itself: otherwise the two others go back to it. |
+| `M` on an OSM door    | The « Move » operation of iD: its property registry and RQA points follow                                                                                                                                                                               |
+| Alt+drag              | Same as without Alt, without snapping, as in iD                                                                                                                                                                                                         |
+| Right click on a door | « Separate from the registry »: they no longer follow each other. Units dropped on a door are linked again.                                                                                                                                             |
+| Right click, address  | « Accept the other lot » when it is to check, also on its unit: as the button of its panel. « Complete the address » with a dotted orange ring: adds the tags given by the RQA. No street-level imagery in this menu.                                   |
+| Click on a point      | Selects its OSM door, saved or not, instead of the units or of the RQA point. Units without door have their own panel, with their warnings and the number of the lot.                                                                                   |
+| `+`                   | Saves the points, then goes to the next unit to align, from south to north, in the borough or former municipality of the map, otherwise in its municipality; once all are aligned, to the next address to check                                         |
+| Ctrl+Z / ⌘Z           | Undoes a move, with the OSM edits, in their order                                                                                                                                                                                                       |
+| Ctrl+Shift+S / ⌘⇧S    | Saves the points in the property registry only, nothing is sent to OSM                                                                                                                                                                                  |
+
+A door is an OSM entrance, or a node with only an address: not a shop with an address, nor the end of an address interpolation line. It is linked to units at the same point, or, when their lot has a single door with an address and a single place of units, to those with its civic number; a line joins them until they are at the same point. The RQA point of a house follows its units when it is the only one of the lot, with the same civic number. A lot without units nor another number, of 100 m at most, which touches the lot of a single house with exactly the same owners, is a part of the lot of this house. The moved doors are OSM edits: they are saved with the changeset, not with the points.
+
+Under the panel of iD, an OSM address or entrance has a section for each source with this address, collapsed until opened: its units with the number of the lot, to compare with the one declared by the RQA, then the columns of the RQA and of the DGEQ. The warnings of its units are always open. The values shared by the units of a building are written once.
+
+When Shift+click or a drag puts units somewhere else in their lot, and OSM has none of their addresses, the ones of the RQA are added to OSM there, in the same step, as another OSM edit to save with the changeset: on new nodes, the first one being instead the entrance where the units are put, if any. They are the addresses of the numbers of the units, or of their range, then the other ones of the lot on the same street, except the ones of the units of another place and of vacant lots. By default:
+
+- The units of a number share one node, and are not written in OSM.
+- Each civic number and each suffix has its own node, beside the first one: 1.1 m apart, in the lot, as units up to 1 m apart are at the same place. The units of a number go to its node.
+
+Nothing is added when OSM has an address in the lot that neither the property registry nor the RQA has there. The street of the addresses must be combined, their postal code known and unique, and their city not to choose: otherwise a message tells that they are not added.
+
+The « Add the addresses » button of the bar does the same for all the units of the map view which are already on their door, e.g. aligned before iD added their address: the addresses missing in OSM are added in one step to undo, only moving the units whose number is on a node beside. An address that two places of the view have is left out. The message gives how many aligned points are still without address.
+
+The panel of aligned units and the one of an OSM address have buttons to choose otherwise, before or after. They only change the OSM edits and the points of the registry, in one step to undo, and name what differs: the suffixes, the units, the civic numbers, or the addresses when several of them do.
+
+- « Create the OSM address »: the only missing one, on one node.
+- « Separate … into distinct address nodes »: the selected node keeps its place, its other tags and its first number. Its other numbers, and the addresses of the lot which are missing in OSM, have their own node beside. For an address with 2 to 10 units in the RQA, one node for each, with the same tags. It is not proposed when OSM already has this address on several nodes, e.g. for the units of separate buildings.
+- « Group … into a single address node »: the nodes of the lot with the missing addresses, or only the selected ones, e.g. with the lasso of iD (Shift+drag). The node with their numbers, e.g. `12;12A`, is at their center, or on the entrance or the building corner that one of them is. The oldest node is kept, with the other tags of all of them. An entrance left aside only loses its address. The street, the city and the postal code must be the same.
+
+An address node dropped on another one also joins it, as any node in iD, unless Alt is pressed.
+
+An address which is in the property registry but not in the RQA is added by hand: with its units on their door and no other address in their lot, their panel, or the one of the entrance where they are, has an « Add to OSM » button with the postal code to type. The field first has the one of the DGEQ, when it has a single one for this address. The city, the suburb and the borough are the ones its RQA neighbours share on this street, within 150 m.
+
+The RQA addresses whose building was destroyed, unless the RQA still has them elsewhere, are a red cross with their date from zoom 18, and are named in the panel of the units of their lot. The RQA only gives the ones of the year before its publication: an older one is simply missing.
+
+The « Actions and notes » section of the panel of an address is where its decisions are taken, with a menu, a text and a list of the saved ones, each with a button to undo it. They are the ones of the web interface (table `combined_address_decisions`), for all the units and RQA addresses at this door:
+
+| Action                       | Effect                                                                                                                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Note                         | Keeps the text, without any other effect. The web interface does not show it.                                                                                                                                              |
+| Postpone                     | See below. The text is the reason.                                                                                                                                                                                         |
+| Building probably demolished | Postpones the address with this reason, followed by the text                                                                                                                                                               |
+| Report to the RQA            | Exported with the RQA reports of the web interface, with the text: the RQA addresses (`adresse_signalee`), or else the address the RQA does not have (`adresse_manquante`, « Keep and combine »), then no longer postponed |
+| Report to the MAMH           | Exported with the MAMH reports of the web interface, with the text: the property registry addresses, or else the RQA addresses that the property registry does not have                                                    |
+
+A postponed address cannot be settled yet: « Postpone » and « Building probably demolished » are also in the right click menu of the address. The units are postponed once their moves are saved. They have no dashed red ring, are not added to OSM, no longer count in the units to align, and their texts give the reason. Once the property registry changes one of these units (its point, use, building value, flats or addresses), it is to validate again, in orange. This includes a point moved afterwards in iD.
+
+The changesets of iD adding or correcting addresses have their sources: `RQA;MRNF` when the RQA has one of these addresses or gave their missing tags, `MAMH;Rôle d'évaluation foncière` when the property registry has one. They can be changed in the panel to save.
+
+Each address, on the map and in the side panel, has the corrected name of its combined street, then its sources: `12 Rue Bach · OSM PR RQA DGEQ` (PR: property registry). A source is there when it has the civic number on this street, both ends for a range. OSM is as edited in iD, within 150 m, without the address interpolation lines. An address without sources is on a street which is not combined: it keeps the name of its source. An OSM address different from the one of the units or RQA points at its place is written too, with `OSM` only. The RQA points which are not on a ring are small dots, except the only one of a lot whose unit already has its address with `RQA` in its texts: it is hidden.
+
+An address of the RQA or of OSM in a lot where no unit has its number, while a unit within 100 m has it on the same street, is to check, unless the two lots touch with exactly the same owners and only the one of the unit has a civic number: it is highlighted in blue on the map, and an orange dotted line goes to this unit. The warning goes away once corrected, or with the « Checked, keep as is » button in the panel of the unit, until its source changes (table `combined_checked_warnings`). A sector is done only when its units are aligned and its warnings are settled.
+
+The bar over the map gives the active sector, how many units are left to align and addresses to check there (a click goes to the next one), and the points to save. Another sector of the municipality can be chosen in it. With OSM elements selected other than the door of units, Shift+click and `+` typed with Shift keep their effect in iD; `+` of the numeric pad does not. A moved unit is marked as aligned on its door (`geog_changed_entrance_aligned`). The moves are kept in the browser until they are saved: with the shortcut, the button of the bar, `+`, or after the OSM edits are saved. When a save fails, they stay to be saved. When the page is loaded again, they are put back in one step, which can be undone, or after the choice made in iD to restore or discard the OSM edits. As for these edits, only one tab at a time keeps them. Neither the units, the lots nor the owners are ever sent to OSM.
+
+Two tables are saved with the points, in the same transaction: `moved_points` (RQA schema) has the new points of the RQA addresses, each with the unit, the lot and the OSM node it was placed with, and `combined_separated_units` the units which do not follow their OSM door. The RQA itself stays as imported, and the combination of the addresses does not read these new points.
+
+The addresses are still combined in the web interface, which also has the other decisions.
 
 ### CLI Tools Reference
 

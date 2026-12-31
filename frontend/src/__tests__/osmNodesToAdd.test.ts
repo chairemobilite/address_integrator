@@ -5,6 +5,14 @@ import { distance } from '@turf/turf';
 
 import { osmNodesToAdd, tagValueLists } from '../components/osmNodesToAdd.js';
 
+/** OSM tags of the address of `address` */
+const tags = {
+    'addr:housenumber': '50',
+    'addr:street': 'Chemin Principal',
+    'addr:postcode': 'G4T 6A6',
+    'addr:city': 'Grosse-Île',
+};
+
 /** Combined address at (-61.5, 47.6), or at these coordinates, not in OSM, to add as a node, with these properties
  * replaced */
 const address = (properties: GeoJsonProperties, coordinates = [-61.5, 47.6]): Feature => ({
@@ -13,20 +21,22 @@ const address = (properties: GeoJsonProperties, coordinates = [-61.5, 47.6]): Fe
         combinee: true,
         osm: 'absente',
         ajout_osm: 'noeud',
-        numero: 50,
-        rue: 'Chemin Principal',
         code_postal: 'G4T 6A6',
-        ville: 'Grosse-Île',
+        etiquettes_osm: tags,
         ...properties,
     },
     geometry: { type: 'Point', coordinates },
 });
 
-const tags = {
-    'addr:housenumber': '50',
-    'addr:street': 'Chemin Principal',
-    'addr:postcode': 'G4T 6A6',
-    'addr:city': 'Grosse-Île',
+/** OSM tags of an address with the ones of `tags` replaced */
+const withTags = (changes: Record<string, string>) => ({ etiquettes_osm: { ...tags, ...changes } });
+
+const OTHER_TAGS = {
+    ...tags,
+    'addr:housenumber': '12A',
+    'addr:street': 'Chemin Central',
+    'addr:suburb': 'Fatima',
+    'addr:borough': 'Lachine',
 };
 
 /** Options of `osmNodesToAdd` copying the postal codes and the units */
@@ -48,7 +58,12 @@ const NONE_SKIPPED = {
 describe('osmNodesToAdd', () => {
     test.each<[string, GeoJsonProperties, Record<string, string> | undefined, string | undefined]>([
         ['to add as a node', {}, tags, undefined],
-        ['civic suffix', { suffixe: 'A' }, { ...tags, 'addr:housenumber': '50A' }, undefined],
+        [
+            'other tags',
+            { numero: 50, rue: 'Chemin Principal', etiquettes_osm: OTHER_TAGS },
+            OTHER_TAGS,
+            undefined,
+        ],
         ['units', { unites: '1, 2, 3' }, { ...tags, 'addr:flats': '1;2;3' }, undefined],
         [
             'units and the address without unit',
@@ -57,42 +72,15 @@ describe('osmNodesToAdd', () => {
             undefined,
         ],
         [
-            'street in sections: its discriminator',
-            { rue: 'Chemin Central (Havre-aux-Maisons)', ville: 'Havre-aux-Maisons' },
-            { ...tags, 'addr:street': 'Chemin Central', 'addr:city': 'Havre-aux-Maisons' },
-            undefined,
-        ],
-        [
-            'in a former municipality',
-            { ville: 'Laval', ancienne_municipalite: 'Chomedey' },
-            { ...tags, 'addr:city': 'Laval', 'addr:suburb': 'Chomedey' },
-            undefined,
-        ],
-        [
-            'in a borough',
-            { ville: 'Montréal', arrondissement: 'Lachine' },
-            { ...tags, 'addr:city': 'Montréal', 'addr:borough': 'Lachine' },
-            undefined,
-        ],
-        [
             'one of the distinct doors of its civic number',
             { portes_distinctes: true },
             undefined,
             'portes_distinctes',
         ],
-        [
-            'without city',
-            { ville: null },
-            {
-                'addr:housenumber': '50',
-                'addr:street': 'Chemin Principal',
-                'addr:postcode': 'G4T 6A6',
-            },
-            undefined,
-        ],
         ['in a building with an entrance (iD)', { ajout_osm: 'porte' }, undefined, undefined],
         ['already in OSM', { osm: 'presente', ajout_osm: null }, undefined, undefined],
         ['not combined', { combinee: false }, undefined, undefined],
+        ['without tags', { etiquettes_osm: null }, undefined, undefined],
         ['without postal code', { code_postal: null }, undefined, 'sans_code_postal'],
         [
             'addr:city to choose by hand',
@@ -212,12 +200,14 @@ describe('osmNodesToAdd', () => {
     test.each([
         {
             description: 'civic number and suffix',
-            others: [{ suffixe: 'A' }],
+            others: [withTags({ 'addr:housenumber': '50A' })],
             housenumbers: '50;50A',
         },
         {
             description: 'several civic numbers, in numeric order',
-            others: [{ numero: 100 }, { numero: 6 }, { numero: 52 }],
+            others: ['100', '6', '52'].map((housenumber) =>
+                withTags({ 'addr:housenumber': housenumber })
+            ),
             housenumbers: '6;50;52;100',
         },
     ])('same point, $description', ({ others, housenumbers }) => {
@@ -240,7 +230,7 @@ describe('osmNodesToAdd', () => {
     test.each([
         {
             description: 'units of one of them',
-            other: { suffixe: 'B' },
+            other: withTags({ 'addr:housenumber': '50B' }),
             first: { unites: '1' },
             expected: [
                 { 'addr:housenumber': '50', 'addr:flats': '1' },
@@ -249,7 +239,10 @@ describe('osmNodesToAdd', () => {
         },
         {
             description: 'another street',
-            other: { numero: 12, rue: 'Chemin Secondaire' },
+            other: withTags({
+                'addr:housenumber': '12',
+                'addr:street': 'Chemin Secondaire',
+            }),
             first: {},
             expected: [
                 { 'addr:housenumber': '12', 'addr:street': 'Chemin Secondaire' },
@@ -290,7 +283,7 @@ describe('osmNodesToAdd', () => {
                 {
                     type: 'FeatureCollection',
                     features: Array.from({ length: count }, (_, index) =>
-                        address({ numero: 1000 + index })
+                        address(withTags({ 'addr:housenumber': String(1000 + index) }))
                     ),
                 },
                 WITH_ALL

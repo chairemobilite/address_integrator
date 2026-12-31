@@ -1,4 +1,5 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
+use backend::api::{parse_allowed_origins, router};
 use backend::cli::update_rqa::log_new_published_file;
 use clap::Parser;
 use dotenv::dotenv;
@@ -20,11 +21,13 @@ async fn main() -> Result<()> {
         Some(port) => port.to_string(),
         None => config::get_env_value("API_PORT", "3001"),
     };
+    let allowed_origins = parse_allowed_origins(&config::get_env_value("API_ALLOWED_ORIGINS", ""))
+        .context("API_ALLOWED_ORIGINS")?;
     let address = format!("127.0.0.1:{port}");
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!("API listening on http://{address}");
     // The server does not wait for the site of the MRNF
     tokio::spawn(log_new_published_file());
-    axum::serve(listener, backend::api::router()).await?;
+    axum::serve(listener, router(allowed_origins)).await?;
     Ok(())
 }
