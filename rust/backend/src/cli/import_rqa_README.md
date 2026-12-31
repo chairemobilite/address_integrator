@@ -60,6 +60,8 @@ yarn update:rqa
 yarn update:rqa --file /path/to/2026-10/RQA_CSV.zip /path/to/2026-12/RQA_CSV.zip
 ```
 
+`yarn start:api` also compares the published file with the history, and tells in its log when there is a new version to add. It downloads nothing.
+
 A CSV file only fills the history: those of the first versions do not have all the columns of the addresses table. The versions are added from the oldest one to the latest one: a version older than the latest one of the history is refused, and a version it already has is skipped. Without the version of a month, what changed in this month is in the changes of the next version added.
 
 ### Tables of the history

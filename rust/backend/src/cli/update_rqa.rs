@@ -95,6 +95,31 @@ async fn published_file_path(
         .join(file_name))
 }
 
+/// Path of the published file in `directory` (see `published_file_path`), `None` when it is already in the history
+pub async fn new_published_file(
+    client: &reqwest::Client,
+    url: &str,
+    directory: &Path,
+) -> Result<Option<PathBuf>> {
+    let file = published_file_path(client, url, directory).await?;
+    let mut conn = get_shared_pool().await.acquire().await?;
+    let is_known = has_file(&mut conn, &name_with_directory(&file)).await?;
+    Ok((!is_known).then_some(file))
+}
+
+/// Log a message when the published file is not in the history, without downloading it. A failure is only logged.
+pub async fn log_new_published_file() {
+    let directory = Path::new("");
+    match new_published_file(&reqwest::Client::new(), PUBLISHED_FILE_URL, directory).await {
+        Ok(Some(file)) => tracing::warn!(
+            "New version of the RQA published, {}: `yarn update:rqa` adds it",
+            file.display()
+        ),
+        Ok(None) => {}
+        Err(error) => tracing::warn!("Failed to look for a new version of the RQA: {error:#}"),
+    }
+}
+
 /// Download the file, under another name until it is complete
 async fn download(client: &reqwest::Client, url: &str, file: &Path) -> Result<()> {
     let mut response = client.get(url).send().await?.error_for_status()?;
@@ -300,11 +325,11 @@ pub async fn update_rqa(options: UpdateRqaOptions) -> Result<()> {
     let mut files = options.files;
     if files.is_empty() {
         let client = reqwest::Client::new();
-        let file = published_file_path(&client, &options.url, &options.directory).await?;
-        if has_file(&mut *pool.acquire().await?, &name_with_directory(&file)).await? {
+        let Some(file) = new_published_file(&client, &options.url, &options.directory).await?
+        else {
             println!("The published file is already in the history");
             return Ok(());
-        }
+        };
         if !file.exists() {
             println!("Downloading {} to {}", options.url, file.display());
             download(&client, &options.url, &file).await?;

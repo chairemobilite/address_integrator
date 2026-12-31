@@ -3,8 +3,9 @@
 
 mod common;
 
+use axum::{http::header, routing::get, Router};
 use backend::cli::import_rqa::staging_table_name;
-use backend::cli::update_rqa::{add_loaded_file, load_file, LoadedFile};
+use backend::cli::update_rqa::{add_loaded_file, load_file, new_published_file, LoadedFile};
 use backend::db::combined::connection::get_full_combined_street_validation_summaries_table;
 use backend::db::rqa::address_history::{
     get_address_changes, get_removed_addresses_geojson, get_version_change_counts,
@@ -718,6 +719,37 @@ async fn test_add_gpkg_replaces_current_addresses() {
     assert!(update.added.is_none());
     assert!(!update.is_current_replaced);
     tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn test_new_published_file() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let router = Router::new().route(
+        "/RQA.zip",
+        get(async || [(header::LAST_MODIFIED, "Mon, 01 Jan 1900 12:00:00 GMT")]),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/RQA.zip", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::new();
+    let find = || new_published_file(&client, &url, Path::new("rqa"));
+
+    let versions = get_full_address_versions_table();
+    let delete_version = format!("DELETE FROM {versions} WHERE version = '1900-01-01'");
+    sqlx::query(&delete_version).execute(&pool).await.unwrap();
+    let before = find().await.unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {versions} (version, file_name, address_count) VALUES ('1900-01-01', '1900-01-01/RQA.zip', 0)"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let after = find().await.unwrap();
+    sqlx::query(&delete_version).execute(&pool).await.unwrap();
+
+    assert_eq!(before, Some(PathBuf::from("rqa/1900-01-01/RQA.zip")));
+    assert_eq!(after, None);
 }
 
 /// The current addresses are not replaced by a GPKG with fewer addresses, even when the history cannot tell it: an empty

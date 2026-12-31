@@ -1,4 +1,5 @@
 use anyhow::Result;
+use backend::cli::update_rqa::log_new_published_file;
 use clap::Parser;
 use dotenv::dotenv;
 use shared::config;
@@ -22,6 +23,8 @@ async fn main() -> Result<()> {
     let address = format!("127.0.0.1:{port}");
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!("API listening on http://{address}");
+    // The server does not wait for the site of the MRNF
+    tokio::spawn(log_new_published_file());
     axum::serve(listener, backend::api::router()).await?;
     Ok(())
 }
