@@ -448,8 +448,9 @@ async fn insert_batch(
 
     // Use tokio::time::timeout to execute with a warning after a delay
     let timeout_duration = Duration::from_secs(3);
-    let query_result =
-        tokio::time::timeout(timeout_duration, query_with_params.execute(conn)).await;
+    let insertion = query_with_params.execute(conn);
+    tokio::pin!(insertion);
+    let query_result = tokio::time::timeout(timeout_duration, &mut insertion).await;
 
     // Handle the timeout or query result
     let result = match query_result {
@@ -477,9 +478,8 @@ async fn insert_batch(
                 "Query still executing after {} seconds, waiting for completion...",
                 timeout_duration.as_secs()
             );
-            // Continue waiting for the query to complete (rebuild the query since the original was moved)
-            let conn = &mut **transaction;
-            match create_query(&query, records).execute(conn).await {
+            // Continue waiting for the same query: sent again, it would insert the records twice
+            match insertion.await {
                 Ok(result) => {
                     println!("Database query completed successfully");
                     result

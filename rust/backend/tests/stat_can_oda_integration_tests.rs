@@ -701,3 +701,48 @@ async fn test_failed_import_keeps_the_existing_addresses() {
     assert!(import.is_err());
     assert_eq!(stored, ["test-failed-import-existing"]);
 }
+
+/// A batch longer than the delay before the warning is waited for, and inserted once
+#[tokio::test]
+async fn test_import_of_a_slow_batch() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let table = get_full_addresses_table();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(
+        file.path(),
+        "id,latitude,longitude\ntest-slow-batch-1,45.5,-73.5\n",
+    )
+    .unwrap();
+    // The insertion waits for the end of this transaction, which has the same unique id
+    let mut other = pool.begin().await.unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO {table} (original_id) VALUES ('test-slow-batch-1')"
+    ))
+    .execute(&mut *other)
+    .await
+    .unwrap();
+
+    let (import, _) = tokio::join!(
+        import_stat_can_oda(ImportStatCanOdaOptions {
+            file: file.path().to_str().unwrap().to_string(),
+            batch_size: 1,
+            dry_run: false,
+            truncate: false,
+            skip_db: false,
+        }),
+        async {
+            tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+            other.rollback().await.unwrap();
+        }
+    );
+    let deleted = sqlx::query(&format!(
+        "DELETE FROM {table} WHERE original_id = 'test-slow-batch-1'"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(import.err().map(|error| error.to_string()), None);
+    assert_eq!(deleted.rows_affected(), 1);
+}
