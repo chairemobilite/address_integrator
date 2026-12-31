@@ -67,93 +67,6 @@ pub struct OsmStreetWithIdAndTags {
     pub localized_tags: HashMap<String, HashMap<String, String>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_db_openstreetmap_street_record() {
-        let db_record = DbOpenStreetMapStreetRecord {
-            osm_id: "way/12345".to_string(),
-            element_type: "way".to_string(),
-            element_id: 12345,
-            municipality_code: Some(66023),
-            tags: HashMap::from([
-                ("highway", "residential".to_string()),
-                ("name", "Rue Sainte-Catherine".to_string()),
-            ]),
-            official_names_disagree: false,
-        };
-
-        assert_eq!(db_record.osm_id, "way/12345");
-        assert_eq!(db_record.element_type, "way");
-        assert_eq!(db_record.element_id, 12345);
-        assert_eq!(db_record.municipality_code, Some(66023));
-        assert_eq!(db_record.tags["highway"], "residential");
-        assert_eq!(db_record.tags["name"], "Rue Sainte-Catherine");
-    }
-
-    #[test]
-    fn test_multiple_osm_localized_tags() {
-        let mut tags = HashMap::new();
-        let mut fr_tags = HashMap::new();
-        fr_tags.insert("name".to_string(), "Rue Sainte-Catherine".to_string());
-        fr_tags.insert("alt_name".to_string(), "Ste-Catherine".to_string());
-
-        let mut en_tags = HashMap::new();
-        en_tags.insert("name".to_string(), "Saint Catherine Street".to_string());
-
-        tags.insert("fr".to_string(), fr_tags);
-        tags.insert("en".to_string(), en_tags);
-
-        let street_with_tags = OsmStreetWithIdAndTags {
-            id: 1,
-            osm_id: "way/12345".to_string(),
-            element_type: "way".to_string(),
-            element_id: 12345,
-            municipality_code: Some(66023),
-            highway: Some("residential".to_string()),
-            name: Some("Rue Sainte-Catherine".to_string()),
-            name_left: None,
-            name_right: None,
-            int_name: None,
-            loc_name: None,
-            nat_name: None,
-            official_name: None,
-            old_name: None,
-            ref_name: None,
-            reg_name: None,
-            short_name: None,
-            sorting_name: None,
-            alt_name: None,
-            nickname: None,
-            proposed_name: None,
-            localized_tags: tags,
-        };
-
-        assert_eq!(street_with_tags.id, 1);
-        assert_eq!(street_with_tags.osm_id, "way/12345");
-        assert_eq!(
-            street_with_tags
-                .localized_tags
-                .get("fr")
-                .unwrap()
-                .get("name")
-                .unwrap(),
-            "Rue Sainte-Catherine"
-        );
-        assert_eq!(
-            street_with_tags
-                .localized_tags
-                .get("en")
-                .unwrap()
-                .get("name")
-                .unwrap(),
-            "Saint Catherine Street"
-        );
-    }
-}
-
 /// Database wrapper for OsmStreetWithIdAndTags with localized tags array from single query
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "database", derive(FromRow))]
@@ -240,5 +153,92 @@ impl From<OsmStreetWithIdAndTagsDb> for OsmStreetWithIdAndTags {
             proposed_name: db.proposed_name,
             localized_tags,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_db_openstreetmap_street_record() {
+        let db_record = DbOpenStreetMapStreetRecord {
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            municipality_code: Some(66023),
+            tags: HashMap::from([
+                ("highway", "residential".to_string()),
+                ("name", "Rue Sainte-Catherine".to_string()),
+            ]),
+            official_names_disagree: false,
+        };
+
+        assert_eq!(db_record.osm_id, "way/12345");
+        assert_eq!(db_record.element_type, "way");
+        assert_eq!(db_record.element_id, 12345);
+        assert_eq!(db_record.municipality_code, Some(66023));
+        assert_eq!(db_record.tags["highway"], "residential");
+        assert_eq!(db_record.tags["name"], "Rue Sainte-Catherine");
+    }
+
+    #[test]
+    fn test_multiple_osm_localized_tags() {
+        let mut tags = HashMap::new();
+        let mut fr_tags = HashMap::new();
+        fr_tags.insert("name".to_string(), "Rue Sainte-Catherine".to_string());
+        fr_tags.insert("alt_name".to_string(), "Ste-Catherine".to_string());
+
+        let mut en_tags = HashMap::new();
+        en_tags.insert("name".to_string(), "Saint Catherine Street".to_string());
+
+        tags.insert("fr".to_string(), fr_tags);
+        tags.insert("en".to_string(), en_tags);
+
+        let street_with_tags = OsmStreetWithIdAndTags {
+            id: 1,
+            osm_id: "way/12345".to_string(),
+            element_type: "way".to_string(),
+            element_id: 12345,
+            municipality_code: Some(66023),
+            highway: Some("residential".to_string()),
+            name: Some("Rue Sainte-Catherine".to_string()),
+            name_left: None,
+            name_right: None,
+            int_name: None,
+            loc_name: None,
+            nat_name: None,
+            official_name: None,
+            old_name: None,
+            ref_name: None,
+            reg_name: None,
+            short_name: None,
+            sorting_name: None,
+            alt_name: None,
+            nickname: None,
+            proposed_name: None,
+            localized_tags: tags,
+        };
+
+        assert_eq!(street_with_tags.id, 1);
+        assert_eq!(street_with_tags.osm_id, "way/12345");
+        assert_eq!(
+            street_with_tags
+                .localized_tags
+                .get("fr")
+                .unwrap()
+                .get("name")
+                .unwrap(),
+            "Rue Sainte-Catherine"
+        );
+        assert_eq!(
+            street_with_tags
+                .localized_tags
+                .get("en")
+                .unwrap()
+                .get("name")
+                .unwrap(),
+            "Saint Catherine Street"
+        );
     }
 }
