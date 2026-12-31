@@ -420,12 +420,14 @@ A door is an OSM entrance, or a node with only an address: not a shop with an ad
 
 Under the panel of iD, an OSM address or entrance has a section for each source with this address, collapsed until opened: its units with the number of the lot, to compare with the one declared by the RQA, then the columns of the RQA and of the DGEQ. The warnings of its units are always open. The values shared by the units of a building are written once.
 
-When Shift+click or a drag puts units somewhere else in their lot, and OSM has none of their addresses, the ones of the RQA are added to OSM there, in the same step, as another OSM edit to save with the changeset: on new nodes, the first one being instead the entrance where the units are put, if any. They are the addresses of the numbers of the units, or of their range, then the other ones of the lot on the same street, except the ones of the units of another place and of vacant lots. By default:
+When Shift+click puts units somewhere else in their lot, or a drag anywhere, and OSM has none of their addresses, the ones of the RQA are added to OSM there, in the same step, as another OSM edit to save with the changeset: on new nodes, the first one being instead the entrance where the units are put, if any. They are the addresses of the numbers of the units, or of their range, then the other ones of the lot on the same street, except the ones of the units of another place and of vacant lots. By default:
 
 - The units of a number share one node, and are not written in OSM.
 - Each civic number and each suffix has its own node, beside the first one: 1.1 m apart, in the lot, as units up to 1 m apart are at the same place. The units of a number go to its node.
 
-Nothing is added when OSM has an address in the lot that neither the property registry nor the RQA has there. The street of the addresses must be combined, their postal code known and unique, and their city not to choose: otherwise a message tells that they are not added.
+A house can be on two lots, or its unit in a lot across the street from its door: drag the unit to the door. The lot of the door keeps its own units: Shift+click there only places them. The panel then gives the « Original lot » of the unit, which `moved_points` keeps with its RQA point. It is not known for a unit without RQA point.
+
+Nothing is added when OSM has an address in the lot of the units that neither the property registry nor the RQA has there. The street of the addresses must be combined, their postal code known and unique, and their city not to choose: otherwise a message tells that they are not added.
 
 The « Add the addresses » button of the bar does the same for all the units of the map view which are already on their door, e.g. aligned before iD added their address: the addresses missing in OSM are added in one step to undo, only moving the units whose number is on a node beside. An address that two places of the view have is left out. The message gives how many aligned points are still without address.
 
