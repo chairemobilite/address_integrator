@@ -50,6 +50,7 @@ pub mod openstreetmap {
     pub mod streets_import;
 }
 pub mod rqa {
+    pub mod address_versions;
     pub mod connection;
     pub mod corrected_units;
     pub mod queries;
