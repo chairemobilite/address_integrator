@@ -11,6 +11,7 @@ use crate::db::combined::registry_alignment::details::address_details;
 use crate::db::combined::registry_alignment::points::{save_points, RqaPointMove, UnitsPoint};
 use crate::db::combined::registry_alignment::sector::{sector_at, sector_named};
 use crate::db::combined::registry_alignment::tile::registry_tile;
+use crate::db::combined::registry_alignment::to_process::sector_addresses_to_process;
 use crate::db::combined::registry_alignment::warnings::{
     check_warning, sector_warnings, WarningKind, WarningSource,
 };
@@ -150,6 +151,15 @@ pub fn register(socket: &SocketRef) {
         async |Payload(sector): Payload<SectorName>, ack: AckSender| {
             ack.send(&Status::from(
                 sector_warnings(sector.municipality_code, &sector.name).await,
+            ))
+            .ok();
+        },
+    );
+    socket.on(
+        "propertyRegistry.addressesToProcess",
+        async |Payload(sector): Payload<SectorName>, ack: AckSender| {
+            ack.send(&Status::from(
+                sector_addresses_to_process(sector.municipality_code, &sector.name).await,
             ))
             .ok();
         },

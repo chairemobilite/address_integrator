@@ -1,6 +1,6 @@
 //! Alignment of the points of the property registry units on the doors, from the map of an editor: what it shows, by
-//! tile, the units to align and the warnings to check of a sector, the points to save, and the decisions on the
-//! addresses
+//! tile, the units to align, the warnings to check and the addresses to process of a sector, the points to save, and the
+//! decisions on the addresses
 
 pub mod addresses;
 mod civics;
@@ -10,4 +10,5 @@ pub mod new_units;
 pub mod points;
 pub mod sector;
 pub mod tile;
+pub mod to_process;
 pub mod warnings;
