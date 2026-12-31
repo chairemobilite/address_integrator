@@ -1214,8 +1214,8 @@ async fn test_registry_tile_moved_rqa_points() {
                 vec![format!("{ID_PREFIX}{id}")],
                 lon_lat(expected?),
                 moved.map(|_| RqaLink {
-                    unit_id: "unit".to_string(),
-                    lot: "1 234 567".to_string(),
+                    unit_id: Some("unit".to_string()),
+                    lot: Some("1 234 567".to_string()),
                     osm_node_id: Some(42),
                 }),
             ))
@@ -1481,7 +1481,7 @@ fn rqa_move(ids: &[&str], moved: Option<(Place, Option<i64>)>) -> RqaPointMove {
         ids: ids.iter().map(|id| format!("{ID_PREFIX}{id}")).collect(),
         moved: moved.map(|(place, osm_node_id)| {
             let (lon, lat) = lon_lat(place);
-            let (unit_id, lot) = ("unit".to_string(), "1 234 567".to_string());
+            let (unit_id, lot) = (Some("unit".to_string()), Some("1 234 567".to_string()));
             MovedRqaPoint {
                 lon,
                 lat,
@@ -1496,7 +1496,14 @@ fn rqa_move(ids: &[&str], moved: Option<(Place, Option<i64>)>) -> RqaPointMove {
 }
 
 /// Id after `ID_PREFIX`, longitude, latitude, unit, lot and OSM door of the moved test RQA addresses, by id
-type MovedRqaRow = (String, f64, f64, String, String, Option<i64>);
+type MovedRqaRow = (
+    String,
+    f64,
+    f64,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+);
 
 async fn moved_rqa_points(pool: &Pool<Postgres>) -> Vec<MovedRqaRow> {
     sqlx::query_as(&format!(
@@ -1519,7 +1526,7 @@ async fn test_save_points_rqa() {
     }
     let row = |id: &str, place, osm_node_id| {
         let (lon, lat) = lon_lat(place);
-        let (unit, lot) = ("unit".to_string(), "1 234 567".to_string());
+        let (unit, lot) = (Some("unit".to_string()), Some("1 234 567".to_string()));
         (id.to_string(), lon, lat, unit, lot, osm_node_id)
     };
     // (description, moves, expected moved addresses), one after the other
@@ -1572,6 +1579,45 @@ async fn test_save_points_rqa() {
     .await
     .unwrap();
     assert_eq!(at_first_place, 3, "the points of the RQA stay as imported");
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_save_points_rqa_without_unit() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_rqa_address(&pool, "a", (1.0, 1.0), "categorie = 'RESI'").await;
+    let (lon, lat) = lon_lat((2.0, 2.0));
+    // (description, lot)
+    let cases = [
+        ("in a lot", Some("1 234 567".to_string())),
+        ("outside any lot", None),
+    ];
+    for (description, lot) in cases {
+        let link = RqaLink {
+            unit_id: None,
+            lot: lot.clone(),
+            osm_node_id: None,
+        };
+        let point = RqaPointMove {
+            ids: vec![format!("{ID_PREFIX}a")],
+            moved: Some(MovedRqaPoint {
+                lon,
+                lat,
+                link: link.clone(),
+            }),
+        };
+        save_points(&[], &[point], true).await.unwrap();
+        assert_eq!(
+            moved_rqa_points(&pool).await,
+            [("a".to_string(), lon, lat, None, lot, None)],
+            "{description}"
+        );
+        let points = rqa_points_from_west().await;
+        assert_eq!(points.len(), 1, "{description}");
+        assert_eq!((points[0].lon, points[0].lat), (lon, lat), "{description}");
+        assert_eq!(points[0].link, Some(link), "{description}");
+    }
     delete_units(&pool).await;
 }
 
