@@ -137,6 +137,13 @@ pub(super) fn rqa_civic_sql(a: &str) -> String {
     )
 }
 
+/// SQL of the civic number of an OSM address having a single one, ex: `12A` for `12 a`
+///
+/// * `o` - Alias of the addresses
+pub(super) fn osm_civic_sql(o: &str) -> String {
+    format!("upper(regexp_replace({o}.housenumber, '[- ]', '', 'g'))")
+}
+
 /// SQL of a civic number with its suffix, null without number. A suffix which is not letters stays apart: `12 1/2`
 /// and `12 1` are neither 121/2 nor 121.
 ///

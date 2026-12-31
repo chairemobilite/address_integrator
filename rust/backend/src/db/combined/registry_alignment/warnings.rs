@@ -7,7 +7,9 @@ use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use shared::types::address_validation::distance_meters;
 
-use super::civics::{rqa_civic_sql, unit_numbers_columns, unit_street_sql, UnitNumbers};
+use super::civics::{
+    osm_civic_sql, rqa_civic_sql, unit_numbers_columns, unit_street_sql, UnitNumbers,
+};
 use super::points::ensure_reference;
 use super::sector::{in_part_sql, parts_sql, sector_key, SectorKey};
 use super::tile::{alignable_units_sql, placed_rqa_sql};
@@ -22,7 +24,7 @@ use crate::db::rqrr::osm_endpoint_gaps::street_key;
 
 /// Farthest unit with the number and street of an address where the address can belong, in meters. Chosen by us: a few
 /// lots, as in the shifts along a street seen in the RQA, and not another section of the street.
-const MAX_DISTANCE_M: f64 = 100.0;
+pub(super) const MAX_DISTANCE_M: f64 = 100.0;
 
 /// Margin around a sector where its lots and the units near them are, in degrees: more than `MAX_DISTANCE_M` in the
 /// whole of Quebec
@@ -199,7 +201,7 @@ async fn without_same_owners(misplaced: Vec<MisplacedAddress>) -> Result<Vec<War
 /// SQL of the numbers of the lots where `geog` is, as an array, empty outside any lot
 ///
 /// * `geog` - Column, ex: `u.geog`
-fn lots_sql(geog: &str) -> String {
+pub(super) fn lots_sql(geog: &str) -> String {
     format!(
         "ARRAY(SELECT l.no_lot::text FROM {} l WHERE ST_Intersects(l.shape, {geog}::geometry))",
         get_full_lots_table()
@@ -219,7 +221,7 @@ async fn address_points((code, kind, name): &SectorKey) -> Result<Vec<AddressPoi
              FROM rqa GROUP BY place, civic, street, text \
              UNION ALL \
              SELECT DISTINCT 'osm', ARRAY[o.osm_id::text], o.geog, \
-                 upper(regexp_replace(o.housenumber, '[- ]', '', 'g')), o.street::text, \
+                 {osm_civic}, o.street::text, \
                  o.housenumber || ' ' || o.street \
              FROM parts, {osm} o WHERE {in_part} AND o.element_type = 'node' \
              AND o.housenumber ~ '^[0-9]+[- ]?[A-Za-z]?$') \
@@ -229,6 +231,7 @@ async fn address_points((code, kind, name): &SectorKey) -> Result<Vec<AddressPoi
          WHERE lots <> '{{}}' ORDER BY lat, ids, civic",
         parts = parts_sql(),
         civic = rqa_civic_sql("placed"),
+        osm_civic = osm_civic_sql("o"),
         placed = placed_rqa_sql("parts, ", in_part_sql),
         osm = get_full_osm_table(),
         in_part = in_part_sql("o.geog"),

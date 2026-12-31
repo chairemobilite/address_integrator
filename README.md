@@ -328,6 +328,15 @@ Address database maintained by the Quebec Directeur général des élections (no
 
     The dump is the source of truth: column differences are only reported as warnings. The previous schema is kept as `<schema>_old_<timestamp>` until you drop it manually. Views of other schemas reading the property registry (ex: combined `pr_addresses`) are recreated on the new schema during the swap, so dropping the previous schema with `CASCADE` does not drop them. The indexes the dump has twice under different names are dropped (`dropDuplicateIndexes.sql`). The dump carries its migrations table: run `yarn migrate:propertyRegistry` afterwards to apply the migrations it does not have. The units of the unorganized territories, grouped by MRC under a `NRxxx` code without `code_int` in the dump, then get the `code_int` of the municipality boundary containing them (`yarn assign:propertyRegistry:unorganizedTerritories`, also run alone after a new import of the boundaries).
 
+    Then place the new units whose building was already placed in iD (see « New buildings » in [Address Validation in iD](#address-validation-in-id)), with a recent OSM import and `DB_PROPERTY_REGISTRY_IS_REFERENCE=true`:
+
+    ```
+    yarn place:newUnits --dry-run   # only prints what would be done
+    yarn place:newUnits
+    ```
+
+    A unit is placed only when its lot has a single place of units, all with only the civic number and street of the RQA point, and a single OSM node within 100 m has this address. The others are listed with the reason, to place by hand in iD, and the points whose lot has no unit yet are counted.
+
     To read the property registry of another server instead of the local one, the other schemas staying local, set `DB_PROPERTY_REGISTRY_REMOTE_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASSWORD` and `_SCHEMA` in `.env`, then (requires `psql`, see `PSQL_PATH`):
 
     ```
@@ -406,7 +415,7 @@ The units are loaded with the map, at the zoom levels where iD shows the OSM dat
 | Ctrl+Z / ⌘Z           | Undoes a move, with the OSM edits, in their order                                                                                                                                                                                                       |
 | Ctrl+Shift+S / ⌘⇧S    | Saves the points in the property registry only, nothing is sent to OSM                                                                                                                                                                                  |
 
-A door is an OSM entrance, or a node with only an address: not a shop with an address, nor the end of an address interpolation line. It is linked to units at the same point, or, when their lot has a single door with an address and a single place of units, to those with its civic number; a line joins them until they are at the same point. The RQA point of a house follows its units when it is the only one of the lot, with the same civic number. A lot without units nor another number, of 100 m at most, which touches the lot of a single house with exactly the same owners, is a part of the lot of this house. The moved doors are OSM edits: they are saved with the changeset, not with the points.
+A door is an OSM entrance, or a node with only an address: not a shop with an address, nor the end of an address interpolation line. It is linked to units at the same point, or, when their lot has a single door with an address and a single place of units, to those with its civic number; a line joins them until they are at the same point. Shift+click on the door where the units already are moves them with it to the exact click. The RQA point of a house follows its units when it is the only one of the lot, with the same civic number. A lot without units nor another number, of 100 m at most, which touches the lot of a single house with exactly the same owners, is a part of the lot of this house. The moved doors are OSM edits: they are saved with the changeset, not with the points.
 
 Under the panel of iD, an OSM address or entrance has a section for each source with this address, collapsed until opened: its units with the number of the lot, to compare with the one declared by the RQA, then the columns of the RQA and of the DGEQ. The warnings of its units are always open. The values shared by the units of a building are written once.
 
@@ -426,6 +435,8 @@ The panel of aligned units and the one of an OSM address have buttons to choose 
 - « Group … into a single address node »: the nodes of the lot with the missing addresses, or only the selected ones, e.g. with the lasso of iD (Shift+drag). The node with their numbers, e.g. `12;12A`, is at their center, or on the entrance or the building corner that one of them is. The oldest node is kept, with the other tags of all of them. An entrance left aside only loses its address. The street, the city and the postal code must be the same.
 
 An address node dropped on another one also joins it, as any node in iD, unless Alt is pressed.
+
+New buildings: a RQA point which no unit follows, as the property registry does not have the building yet, is selected by a click and dragged to its door by itself. Its address is added to OSM there in the same step, on the door under the mouse or on a new node, unless OSM already has it within 150 m. A door with another address keeps it: a message tells that nothing is added. The point is saved in `moved_points` without unit. Once the property registry has the unit, `yarn place:newUnits` (see the CLI tools) puts it on the OSM node with the RQA point.
 
 An address which is in the property registry but not in the RQA is added by hand: with its units on their door and no other address in their lot, their panel, or the one of the entrance where they are, has an « Add to OSM » button with the postal code to type. The field first has the one of the DGEQ, when it has a single one for this address. The city, the suburb and the borough are the ones its RQA neighbours share on this street, within 150 m.
 
@@ -451,7 +462,7 @@ An address of the RQA or of OSM in a lot where no unit has its number, while a u
 
 The bar over the map gives the active sector, how many units are left to align and addresses to check there (a click goes to the next one), and the points to save. Another sector of the municipality can be chosen in it. With OSM elements selected other than the door of units, Shift+click and `+` typed with Shift keep their effect in iD; `+` of the numeric pad does not. A moved unit is marked as aligned on its door (`geog_changed_entrance_aligned`). The moves are kept in the browser until they are saved: with the shortcut, the button of the bar, `+`, or after the OSM edits are saved. When a save fails, they stay to be saved. When the page is loaded again, they are put back in one step, which can be undone, or after the choice made in iD to restore or discard the OSM edits. As for these edits, only one tab at a time keeps them. Neither the units, the lots nor the owners are ever sent to OSM.
 
-Two tables are saved with the points, in the same transaction: `moved_points` (RQA schema) has the new points of the RQA addresses, each with the unit, the lot and the OSM node it was placed with, and `combined_separated_units` the units which do not follow their OSM door. The RQA itself stays as imported, and the combination of the addresses does not read these new points.
+Two tables are saved with the points, in the same transaction: `moved_points` (RQA schema) has the new points of the RQA addresses, each with the unit, the lot and the OSM node it was placed with, and `combined_separated_units` the units which do not follow their OSM door. The unit and the lot are empty for a RQA point placed without unit, see « New buildings ». The RQA itself stays as imported, and the combination of the addresses does not read these new points.
 
 The addresses are still combined in the web interface, which also has the other decisions.
 
@@ -465,6 +476,7 @@ The addresses are still combined in the web interface, which also has the other 
 | `import-dgeq`               | Import electoral addresses                                    | `cargo run --bin import-dgeq`                                        |
 | `import-osm`                | Import OpenStreetMap data                                     | `cargo run --bin import-osm`                                         |
 | `update-rqa`                | Add RQA versions to the history, replace the RQA addresses    | `yarn update:rqa`                                                    |
+| `place-new-units`           | Place the new units on the address added before them in iD    | `yarn place:newUnits --dry-run`                                      |
 | `report-qo-renamed-streets` | CSV of combined streets with a desofficialized name (renamed) | `cargo run --bin report-qo-renamed-streets > renamed.csv`            |
 
 All CLI tools are located in `rust/backend/src/cli/` with corresponding README files for detailed documentation.

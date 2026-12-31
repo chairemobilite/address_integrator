@@ -74,10 +74,10 @@ pub struct RegistryUnit {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RqaLink {
-    /// Property registry unit (`id_provinc`)
-    pub unit_id: String,
-    /// Number of the lot
-    pub lot: String,
+    /// Property registry unit (`id_provinc`), None for an address without unit yet, ex: a new building
+    pub unit_id: Option<String>,
+    /// Number of the lot, None outside any lot
+    pub lot: Option<String>,
     /// Door, None without one in OSM, or when its node was not sent to OSM yet
     pub osm_node_id: Option<i64>,
 }
@@ -278,13 +278,13 @@ async fn rqa_points_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<
          COALESCE(civic, '') AS number, array_remove(ARRAY[civic], NULL) AS civics, \
          mode() WITHIN GROUP (ORDER BY categorie) AS category, count(DISTINCT numero_unite) AS unit_count, \
          array_remove(array_agg(DISTINCT NULLIF(code_postal, '')), NULL) AS postal_codes, \
-         COALESCE(string_agg(DISTINCT numero_lot, ','), '') AS lots, unit_id, lot, osm_node_id \
+         COALESCE(string_agg(DISTINCT numero_lot, ','), '') AS lots, is_moved, unit_id, lot, osm_node_id \
          FROM (SELECT identifiant_unique_adresse::text AS id, municipality_code, \
                  ST_X(place::geometry) AS lon, ST_Y(place::geometry) AS lat, categorie, numero_unite, numero_lot, \
                  code_postal, {} AS civic, odonyme_recompose_normal::text AS street, \
-                 unit_id::text, lot::text, osm_node_id \
+                 is_moved, unit_id::text, lot::text, osm_node_id \
              FROM ({}) AS placed) AS current \
-         GROUP BY lon, lat, civic, municipality_code, street, unit_id, lot, osm_node_id",
+         GROUP BY lon, lat, civic, municipality_code, street, is_moved, unit_id, lot, osm_node_id",
         rqa_civic_sql("placed"),
         placed_rqa_sql("", in_bounds_sql)
     ))
@@ -327,7 +327,7 @@ async fn destroyed_addresses_in_bounds(
 }
 
 fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
-    let unit_id: Option<String> = row.get("unit_id");
+    let is_moved: bool = row.get("is_moved");
     RqaPoint {
         ids: row.get("ids"),
         lon: row.get("lon"),
@@ -337,8 +337,8 @@ fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
         category: row.get("category"),
         unit_count: row.get("unit_count"),
         declared_lots: listed_lot_numbers(row.get("lots")),
-        link: unit_id.map(|unit_id| RqaLink {
-            unit_id,
+        link: is_moved.then(|| RqaLink {
+            unit_id: row.get("unit_id"),
             lot: row.get("lot"),
             osm_node_id: row.get("osm_node_id"),
         }),
@@ -374,8 +374,8 @@ async fn set_osm_tags(points: &mut [RqaPoint], rows: &[PgRow]) -> Result<()> {
     Ok(())
 }
 
-/// SQL of the current RQA addresses of an area, with their point in `place`: the one placed by hand, with its `unit_id`,
-/// `lot` and `osm_node_id` (see `RqaLink`), or the one of the RQA
+/// SQL of the current RQA addresses of an area, with their point in `place`: the one placed by hand (`is_moved`), with its
+/// `unit_id`, `lot` and `osm_node_id` (see `RqaLink`), or the one of the RQA
 ///
 /// * `from` - Tables of the area, ex: `parts, `, empty without any
 /// * `is_in_area_sql` - SQL condition true when a column is in the area
@@ -384,12 +384,12 @@ pub(super) fn placed_rqa_sql(from: &str, is_in_area_sql: impl Fn(&str) -> String
     let is_ended = is_ended_sql("a.date_fin");
     // The addresses at the point of the RQA and the moved ones apart: each search uses the index of its points
     format!(
-        "SELECT a.*, a.geog AS place, NULL AS unit_id, NULL AS lot, NULL::bigint AS osm_node_id \
+        "SELECT a.*, a.geog AS place, false AS is_moved, NULL AS unit_id, NULL AS lot, NULL::bigint AS osm_node_id \
              FROM {from}{addresses} a WHERE {} AND NOT {is_ended} \
              AND NOT EXISTS (SELECT 1 FROM {moved} m \
                  WHERE m.identifiant_unique_adresse = a.identifiant_unique_adresse) \
          UNION ALL \
-         SELECT a.*, m.geog, m.id_provinc, m.no_lot, m.osm_node_id \
+         SELECT a.*, m.geog, true, m.id_provinc, m.no_lot, m.osm_node_id \
              FROM {from}{moved} m, {addresses} a \
              WHERE {} AND a.identifiant_unique_adresse = m.identifiant_unique_adresse AND NOT {is_ended}",
         is_in_area_sql("a.geog"),
