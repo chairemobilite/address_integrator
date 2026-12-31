@@ -21,6 +21,7 @@ use backend::db::combined::registry_alignment::decisions::{
 use backend::db::combined::registry_alignment::details::{
     address_details, AddressDetails, DgeqAddressDetails,
 };
+use backend::db::combined::registry_alignment::new_units::{place_new_units, NewUnitsReport};
 use backend::db::combined::registry_alignment::points::{
     save_points, MovedRqaPoint, RqaPointMove, UnitsPoint,
 };
@@ -1618,6 +1619,219 @@ async fn test_save_points_rqa_without_unit() {
         assert_eq!((points[0].lon, points[0].lat), (lon, lat), "{description}");
         assert_eq!(points[0].link, Some(link), "{description}");
     }
+    delete_units(&pool).await;
+}
+
+/// Place a RQA address by hand without unit, saved with the lot where it is
+async fn place_without_unit(id: &str, place: Place) {
+    let (lon, lat) = lon_lat(place);
+    let link = RqaLink {
+        unit_id: None,
+        lot: Some("1 000 001".to_string()),
+        osm_node_id: None,
+    };
+    let moved = Some(MovedRqaPoint { lon, lat, link });
+    let ids = vec![format!("{ID_PREFIX}{id}")];
+    save_points(&[], &[RqaPointMove { ids, moved }], true)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn test_place_new_units() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_cadastre(&pool, &WARNING_LOTS, None).await;
+    let node: Place = (1.15, 1.15);
+    let (lon, lat) = lon_lat(node);
+    add_rqa_address(&pool, "rqa", FAR_LOT, "municipality_code = 65005").await;
+    place_without_unit("rqa", FIRST_LOT).await;
+    add_osm_address(&pool, "node", "node", node, "12").await;
+    for id in ["a", "b"] {
+        add_house(&pool, id, (1.2, 1.2), "12, NULL, NULL").await;
+    }
+    let report = NewUnitsReport {
+        placed: strings(&["12 Rue A"]),
+        ..Default::default()
+    };
+
+    assert_eq!(place_new_units(false, true).await.unwrap(), report);
+    let error = place_new_units(false, false).await.unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("DB_PROPERTY_REGISTRY_IS_REFERENCE"));
+    assert_eq!(
+        count_units(&pool, node, Some(true)).await,
+        0,
+        "nothing written"
+    );
+
+    assert_eq!(place_new_units(true, false).await.unwrap(), report);
+    assert_eq!(count_units(&pool, node, Some(true)).await, 2);
+    let (unit, lot) = (Some(format!("{ID_PREFIX}a")), Some("1 000 001".to_string()));
+    assert_eq!(
+        moved_rqa_points(&pool).await,
+        [("rqa".to_string(), lon, lat, unit, lot, Some(-1))]
+    );
+    assert_eq!(
+        place_new_units(true, false).await.unwrap(),
+        NewUnitsReport::default(),
+        "nothing left"
+    );
+
+    delete_cadastre(&pool).await;
+    let error = place_new_units(true, false).await.unwrap_err();
+    assert!(error.to_string().contains("cadastre is missing"));
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_place_new_units_left() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_cadastre(&pool, &WARNING_LOTS, None).await;
+    let unit_place: Place = (1.2, 1.2);
+    let house = ("a", unit_place, "12, NULL, NULL");
+    /// Id, place and civic numbers of a house
+    type House = (&'static str, Place, &'static str);
+    struct Case {
+        description: &'static str,
+        /// Where the RQA point is placed
+        point: Place,
+        houses: Vec<House>,
+        /// Type of the elements with the address, and their place
+        osm: Vec<(&'static str, Place)>,
+        /// SQL run after the rest
+        change: String,
+        /// Why it is left, None when it waits for its unit
+        reason: Option<&'static str>,
+    }
+    let case = |description, reason| Case {
+        description,
+        point: FIRST_LOT,
+        houses: vec![house],
+        osm: vec![("node", FIRST_LOT)],
+        change: String::new(),
+        reason,
+    };
+    let units = get_full_property_registry_table();
+    let cases = [
+        Case {
+            houses: vec![("neighbour", NEIGHBOUR_LOT, "12, NULL, NULL")],
+            ..case("no unit in its lot yet", None)
+        },
+        Case {
+            change: format!(
+                "UPDATE {units} SET code_utilisation = 9100 WHERE id_provinc = '{ID_PREFIX}a'"
+            ),
+            ..case("vacant land", None)
+        },
+        Case {
+            point: (0.5, 1.2),
+            ..case("outside any lot", Some("not in a single lot"))
+        },
+        Case {
+            houses: vec![house, ("b", (1.3, 1.2), "12, NULL, NULL")],
+            ..case("two places", Some("units at several places in its lot"))
+        },
+        Case {
+            houses: vec![house, ("b", unit_place, "14, NULL, NULL")],
+            ..case(
+                "unit with another number",
+                Some("units with another address in its lot"),
+            )
+        },
+        Case {
+            houses: vec![("a", unit_place, "12, 16, NULL")],
+            ..case(
+                "range of numbers",
+                Some("units with another address in its lot"),
+            )
+        },
+        Case {
+            change: format!(
+                "DELETE FROM {} WHERE id_provinc = '{ID_PREFIX}a'",
+                get_full_pr_addresses_table()
+            ),
+            ..case(
+                "unit without address",
+                Some("units with another address in its lot"),
+            )
+        },
+        Case {
+            change: format!(
+                "UPDATE {} SET odonyme_recompose_normal = 'Rue B' WHERE identifiant_unique_adresse = '{ID_PREFIX}rqa'",
+                get_full_rqa_table()
+            ),
+            ..case("another street", Some("units with another address in its lot"))
+        },
+        Case {
+            change: format!(
+                "UPDATE {units} SET geog_changed_entrance_aligned = true WHERE id_provinc = '{ID_PREFIX}a'"
+            ),
+            ..case("aligned unit", Some("units already aligned, separated or postponed"))
+        },
+        Case {
+            change: format!(
+                "INSERT INTO {} (id_provinc) VALUES ('{ID_PREFIX}a')",
+                get_full_combined_separated_units_table()
+            ),
+            ..case("separated unit", Some("units already aligned, separated or postponed"))
+        },
+        Case {
+            osm: vec![("way", FIRST_LOT), ("node", FAR_LOT)],
+            ..case(
+                "address on a building, and on a node farther than 100 m",
+                Some("no OSM node with its address"),
+            )
+        },
+        Case {
+            osm: vec![("node", FIRST_LOT), ("node", unit_place)],
+            ..case("two nodes", Some("several OSM nodes with its address"))
+        },
+    ];
+    for case in cases {
+        let description = case.description;
+        add_rqa_address(&pool, "rqa", FAR_LOT, "municipality_code = 65005").await;
+        place_without_unit("rqa", case.point).await;
+        for (id, place, number) in case.houses {
+            add_house(&pool, id, place, number).await;
+        }
+        for (index, (element_type, place)) in case.osm.into_iter().enumerate() {
+            add_osm_address(&pool, &format!("osm{index}"), element_type, place, "12").await;
+        }
+        if !case.change.is_empty() {
+            execute(&pool, &case.change).await;
+        }
+        let before = moved_rqa_points(&pool).await;
+        let report = place_new_units(true, false).await.unwrap();
+        assert!(report.placed.is_empty(), "{description}");
+        assert_eq!(
+            Vec::from_iter(report.left.iter().map(|(_, reason)| *reason)),
+            Vec::from_iter(case.reason),
+            "{description}"
+        );
+        assert_eq!(
+            report.waiting.len(),
+            usize::from(case.reason.is_none()),
+            "{description}"
+        );
+        assert_eq!(moved_rqa_points(&pool).await, before, "{description}");
+        delete_units(&pool).await;
+    }
+
+    // Two RQA points in the lot of the same units
+    add_rqa_address(&pool, "rqa", FAR_LOT, "municipality_code = 65005").await;
+    add_rqa_address(&pool, "other", FAR_LOT, "numero_municipal = 14").await;
+    place_without_unit("rqa", FIRST_LOT).await;
+    place_without_unit("other", unit_place).await;
+    add_house(&pool, "a", unit_place, "12, NULL, NULL").await;
+    let report = place_new_units(true, false).await.unwrap();
+    assert_eq!(
+        Vec::from_iter(report.left.iter().map(|(_, reason)| *reason)),
+        ["several RQA points without unit in its lot"; 2]
+    );
+    delete_cadastre(&pool).await;
     delete_units(&pool).await;
 }
 

@@ -67,6 +67,10 @@ name = "update-rqa"
 path = "src/bin/update_rqa.rs"
 
 [[bin]]
+name = "place-new-units"
+path = "src/bin/place_new_units.rs"
+
+[[bin]]
 name = "parse-street"
 path = "src/bin/parse_street.rs"
 
