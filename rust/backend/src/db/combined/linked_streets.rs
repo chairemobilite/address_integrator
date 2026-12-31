@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use serde::Serialize;
-use sqlx::Row;
+use sqlx::{PgConnection, Row};
 
 use crate::db::combined::connection::{
     get_full_combined_street_validations_table, get_full_combined_streets_table,
@@ -67,16 +67,21 @@ pub async fn get_linked_streets(municipality_code: i32) -> Result<Vec<LinkedStre
 }
 
 /// Undo the link of the street `normalized` to another name: delete its link validations, then the
-/// combined streets left without other validation (the correction of an edit), and the target created
-/// only for this link with its validation
+/// combined streets left without other validation, decision nor correction to their name (the correction of an
+/// edit), and the target created only for this link with its validation. The sources of a target which stays are not
+/// changed here, see `ValidationData::unlink`.
 /// Returns the number of validations deleted
-pub async fn delete_link(municipality_code: i32, normalized: &str) -> Result<u64> {
+pub async fn delete_link(
+    municipality_code: i32,
+    normalized: &str,
+    conn: &mut PgConnection,
+) -> Result<u64> {
     let result = sqlx::query(&format!(
         r#"
         WITH links AS (
             DELETE FROM {validations}
             WHERE municipality_code = $1 AND old_normalized = $2 AND action = ANY($3)
-            RETURNING id, combined_street_id
+            RETURNING id, combined_street_id, action, new_normalized
         ), bases AS (
             DELETE FROM {validations} b
             WHERE b.combined_street_id IN (SELECT combined_street_id FROM links)
@@ -89,10 +94,16 @@ pub async fn delete_link(municipality_code: i32, normalized: &str) -> Result<u64
             RETURNING id
         ), streets AS (
             DELETE FROM {streets} s
-            WHERE s.id IN (SELECT combined_street_id FROM links)
+            -- The correction of a street already combined is saved on this one, not on the street of the new name
+            WHERE (s.id IN (SELECT combined_street_id FROM links)
+                    OR (s.municipality_code = $1
+                        AND s.normalized IN (SELECT new_normalized FROM links WHERE action = 'edit')))
+                -- Decisions saved on the street, without validation
+                AND NOT s.is_ignored AND NOT s.is_errored
                 AND NOT EXISTS (
                     SELECT 1 FROM {validations} o
-                    WHERE o.combined_street_id = s.id
+                    WHERE (o.combined_street_id = s.id
+                            OR (o.municipality_code = $1 AND o.action = 'edit' AND o.new_normalized = s.normalized))
                         AND o.id NOT IN (SELECT id FROM links UNION ALL SELECT id FROM bases)
                 )
         )
@@ -104,7 +115,7 @@ pub async fn delete_link(municipality_code: i32, normalized: &str) -> Result<u64
     .bind(municipality_code)
     .bind(normalized)
     .bind(&LINK_ACTIONS[..])
-    .fetch_one(&get_shared_pool().await)
+    .fetch_one(conn)
     .await?;
     Ok(result.get::<i64, _>("count") as u64)
 }

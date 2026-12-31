@@ -15,6 +15,7 @@ mod common;
 // - test_attach_from_a_section: 98722
 // - test_edit_to_the_name_of_a_street: 98728, and 98729 (other municipality)
 // - test_delete_error: 98707 to 98709
+// - test_unlink: 98736
 // The validate_later action saves nothing (the street comes back in the next session).
 //
 // Run with: RUN_INTEGRATION_TESTS=true cargo test --test street_validation_actions_integration_tests
@@ -40,6 +41,7 @@ use backend::db::combined::streets_crud::get_combined_streets_by_municipality;
 use backend::db::combined::validations_queries::{
     delete_confirmation, get_validations_by_old_normalized_by_municipality,
 };
+use backend::db::dgeq::queries::DgeqStreet;
 use backend::utils::street_names::parse_street;
 use shared::types::combined_street_validations::CombinedStreetValidation;
 use shared::types::CombinedStreet;
@@ -623,6 +625,192 @@ async fn test_edit_to_the_name_of_a_street() {
             (state == "street corrected to this name").then_some("Rue des Chennes");
         assert_eq!(street.osm_name.as_deref(), expected_osm_name, "{state}");
         assert!(!street.is_ignored, "{state}");
+    }
+    pool.close().await;
+}
+
+/// Undo of a correction, a replacement or an alternate name: the other name stays only for another reason, and
+/// without the sources it had from the unlinked name
+#[tokio::test]
+async fn test_unlink() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let code = 98736;
+    // In no source: only the correction of the next ones
+    const MARCONI: &str = "Rue Marconi";
+    let (osm_name, rqrr_name, other_rqrr_name) = ("Rue Marcony", "Rue Marconni", "Rue Marcconi");
+    let (moulin_name, osm_moulin_name) = ("Rue du Moulin", "Rue du Moullin");
+    let parsed = parsed_streets(
+        code,
+        &[
+            ("OpenStreetMap", osm_name),
+            ("RQRR", rqrr_name),
+            ("RQRR", other_rqrr_name),
+            ("DGEQ", rqrr_name),
+            ("RQRR", moulin_name),
+            ("OpenStreetMap", osm_moulin_name),
+        ],
+    );
+    let mut streets = AllStreetsByDataSource::default();
+    streets.dgeq.insert(
+        normalized(rqrr_name, code),
+        DgeqStreet {
+            municipality_code: code,
+            street_name: rqrr_name.to_string(),
+            dgeq_odonym_no_sequence: 7,
+            address_count: None,
+        },
+    );
+
+    enum Action {
+        Keep,
+        Ignore,
+        Edit(&'static str),
+        Link(&'static str, LinkKind),
+    }
+    use Action::{Edit, Ignore, Keep, Link};
+    struct Case {
+        description: &'static str,
+        /// Actions before, on each name
+        actions: Vec<(&'static str, Action)>,
+        unlinked: &'static str,
+        target: &'static str,
+        /// (OSM name, RQRR name, DGEQ number) of the target, `None` when it is deleted
+        expected: Option<(Option<&'static str>, Option<&'static str>, Option<i32>)>,
+    }
+    let cases = [
+        Case {
+            description: "only correction to this name",
+            actions: vec![(rqrr_name, Edit(MARCONI))],
+            unlinked: rqrr_name,
+            target: MARCONI,
+            expected: None,
+        },
+        Case {
+            description: "correction from other sources",
+            actions: vec![(osm_name, Edit(MARCONI)), (rqrr_name, Edit(MARCONI))],
+            unlinked: rqrr_name,
+            target: MARCONI,
+            expected: Some((Some(osm_name), None, None)),
+        },
+        Case {
+            description: "correction from the same source",
+            actions: vec![(rqrr_name, Edit(MARCONI)), (other_rqrr_name, Edit(MARCONI))],
+            unlinked: rqrr_name,
+            target: MARCONI,
+            expected: Some((None, Some(other_rqrr_name), None)),
+        },
+        Case {
+            description: "correction of a confirmed street",
+            actions: vec![(rqrr_name, Keep), (rqrr_name, Edit(MARCONI))],
+            unlinked: rqrr_name,
+            target: MARCONI,
+            expected: None,
+        },
+        Case {
+            description: "correction beside the one of a confirmed street",
+            actions: vec![
+                (osm_name, Edit(MARCONI)),
+                (rqrr_name, Keep),
+                (rqrr_name, Edit(MARCONI)),
+            ],
+            unlinked: osm_name,
+            target: MARCONI,
+            expected: Some((None, Some(rqrr_name), Some(7))),
+        },
+        Case {
+            description: "correction to a name ignored since",
+            actions: vec![(rqrr_name, Edit(MARCONI)), (MARCONI, Ignore)],
+            unlinked: rqrr_name,
+            target: MARCONI,
+            expected: Some((None, None, None)),
+        },
+        Case {
+            description: "replacement by a confirmed street",
+            actions: vec![
+                (moulin_name, Keep),
+                (osm_moulin_name, Link(moulin_name, LinkKind::Replace)),
+            ],
+            unlinked: osm_moulin_name,
+            target: moulin_name,
+            expected: Some((None, Some(moulin_name), None)),
+        },
+        Case {
+            description: "alternate name of a confirmed street",
+            actions: vec![
+                (moulin_name, Keep),
+                (osm_moulin_name, Link(moulin_name, LinkKind::Replace)),
+                (osm_name, Link(moulin_name, LinkKind::AddAlternate)),
+            ],
+            unlinked: osm_name,
+            target: moulin_name,
+            expected: Some((Some(osm_moulin_name), Some(moulin_name), None)),
+        },
+    ];
+    for case in cases {
+        reset_municipality(&pool, code).await;
+        for (original, action) in &case.actions {
+            let existing = group(code).await;
+            let data = ValidationData {
+                municipality_code: code,
+                existing_data: &existing,
+                all_streets_by_data_source: &streets,
+                all_parsed_streets_by_data_source: &parsed,
+            };
+            let name = normalized(original, code);
+            match action {
+                Keep => data.keep(&name).await.map(|_| ()),
+                Ignore => save_ignored_street(original, code, None).await,
+                Edit(corrected) => data.edit(&name, corrected).await.map(|_| ()),
+                Link(target, kind) => data
+                    .link(&name, &normalized(target, code), *kind, None, false)
+                    .await
+                    .map(|_| ()),
+            }
+            .unwrap();
+        }
+        let existing = group(code).await;
+        let data = ValidationData {
+            municipality_code: code,
+            existing_data: &existing,
+            all_streets_by_data_source: &streets,
+            all_parsed_streets_by_data_source: &parsed,
+        };
+        let unlinked = normalized(case.unlinked, code);
+
+        let undone = data.unlink(&unlinked).await.unwrap();
+
+        let combined = combined_streets(code).await;
+        let validations = validations(code).await;
+        delete_municipality(&pool, code).await;
+
+        let description = case.description;
+        assert_eq!(undone, 1, "{description}");
+        let is_linked = validations
+            .get(&unlinked)
+            .is_some_and(|saved| saved.iter().any(|validation| validation.action != "keep"));
+        assert!(!is_linked, "{description}");
+        let target = combined.get(&normalized(case.target, code));
+        assert_eq!(
+            target.map(|street| (
+                street.osm_name.as_deref(),
+                street.rqrr_name.as_deref(),
+                street.dgeq_odonym_no_sequence
+            )),
+            case.expected,
+            "{description}"
+        );
+        if let Some(street) = target {
+            assert_eq!(
+                (street.is_in_osm, street.is_in_rqrr, street.is_in_dgeq),
+                (
+                    street.osm_name.is_some(),
+                    street.rqrr_name.is_some(),
+                    street.dgeq_odonym_no_sequence.is_some()
+                ),
+                "{description}"
+            );
+        }
     }
     pool.close().await;
 }

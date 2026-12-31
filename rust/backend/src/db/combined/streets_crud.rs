@@ -299,6 +299,35 @@ pub async fn upsert_combined_with_connection(
     }
 }
 
+/// Replace the sources of a saved combined street and their names by those of `street`, with the same id. Unlike
+/// `upsert_combined_with_connection`, which only adds sources, those `street` is not in are removed.
+pub async fn replace_sources(street: &CombinedStreet, conn: &mut PgConnection) -> Result<()> {
+    sqlx::query(&format!(
+        "UPDATE {} SET is_in_pr = $2, pr_name = $3, is_in_osm = $4, osm_name = $5, is_in_rqa = $6, rqa_name = $7, \
+         is_in_oda = $8, oda_name = $9, is_in_qo = $10, qo_name = $11, is_in_dgeq = $12, \
+         dgeq_odonym_no_sequence = $13, is_in_rqrr = $14, rqrr_name = $15 WHERE id = $1",
+        get_full_combined_streets_table()
+    ))
+    .bind(street.id)
+    .bind(street.is_in_pr)
+    .bind(&street.pr_name)
+    .bind(street.is_in_osm)
+    .bind(&street.osm_name)
+    .bind(street.is_in_rqa)
+    .bind(&street.rqa_name)
+    .bind(street.is_in_oda)
+    .bind(&street.oda_name)
+    .bind(street.is_in_qo)
+    .bind(&street.qo_name)
+    .bind(street.is_in_dgeq)
+    .bind(street.dgeq_odonym_no_sequence)
+    .bind(street.is_in_rqrr)
+    .bind(&street.rqrr_name)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Delete the combined streets of the municipality saved automatically with `details` (perfect
 /// matches) for these old normalized names, unless they also have another validation
 /// Returns the number of combined streets deleted

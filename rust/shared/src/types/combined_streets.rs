@@ -177,6 +177,33 @@ impl CombinedStreet {
         self
     }
 
+    /// Remove the sources in which the street has one of the names `is_removed`, or the DGEQ number `dgeq_odonym_no`,
+    /// with their names. A source without a name is kept.
+    pub fn without_sources_named(
+        mut self,
+        is_removed: impl Fn(&str) -> bool,
+        dgeq_odonym_no: Option<i32>,
+    ) -> Self {
+        for (is_in, name) in [
+            (&mut self.is_in_pr, &mut self.pr_name),
+            (&mut self.is_in_osm, &mut self.osm_name),
+            (&mut self.is_in_rqa, &mut self.rqa_name),
+            (&mut self.is_in_oda, &mut self.oda_name),
+            (&mut self.is_in_qo, &mut self.qo_name),
+            (&mut self.is_in_rqrr, &mut self.rqrr_name),
+        ] {
+            if name.as_deref().is_some_and(&is_removed) {
+                *is_in = false;
+                *name = None;
+            }
+        }
+        if dgeq_odonym_no.is_some() && self.dgeq_odonym_no_sequence == dgeq_odonym_no {
+            self.is_in_dgeq = false;
+            self.dgeq_odonym_no_sequence = None;
+        }
+        self
+    }
+
     /// Set status flags for ignored street
     pub fn with_ignored_status(mut self, is_ignored: bool, reason: Option<&str>) -> Self {
         self.is_ignored = is_ignored;

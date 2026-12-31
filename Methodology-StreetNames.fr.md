@@ -122,7 +122,9 @@ L'utilisateur peut choisir parmi les actions suivantes pour résoudre les diverg
 
 Une confirmation, un remplacement, un nom alternatif, une correction, une mise en erreur, une scission et un
 rattachement peuvent être annulés: la rue est alors à vérifier de nouveau. Annuler une confirmation supprime la
-rue combinée, avec ses adresses combinées, sauf si une autre rue est remplacée par elle.
+rue combinée, avec ses adresses combinées, sauf si une autre rue est remplacée par elle. Annuler un remplacement ou
+une correction retire de la rue de l'autre nom les sources qu'elle avait seulement par le nom annulé, ou supprime
+cette rue si plus rien ne la garde.
 
 ### Enregistrements des rues combinées
 
@@ -136,8 +138,8 @@ Le système conserve des enregistrements de rues combinées qui comprennent:
 
 À chaque validation, et après chaque téléchargement OSM ou décision sur une différence, une rue déjà combinée
 reçoit les sources où son nom se trouve et qui lui manquaient, ex. OSM une fois son `official_name` ajouté.
-Une source n'est jamais retirée d'une rue combinée. Les sections d'une rue scindée gardent les sources qui
-leur sont liées.
+Sauf à l'annulation d'un remplacement ou d'une correction, une source n'est jamais retirée d'une rue combinée.
+Les sections d'une rue scindée gardent les sources qui leur sont liées.
 
 Pour qu'aucune rue ne soit perdue entre les sources et les rues combinées, le rapport d'une municipalité
 compte ses segments RQRR et ses rues OSM par état, chacun dans un seul état: exclu (sans nom, pas une rue,

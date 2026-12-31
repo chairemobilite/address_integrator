@@ -12,9 +12,10 @@ use crate::cli::street_validation::combine_data_manager::CombinedStreetGroup;
 use crate::cli::street_validation::helpers::{find_parsed_street, get_sources_for_normalized};
 use crate::cli::street_validation::models::{AllParsedStreetsByDataSource, AllStreetsByDataSource};
 use crate::cli::street_validation::street_processing::collect_source_names;
+use crate::db::combined::linked_streets::delete_link;
 use crate::db::combined::source_links::get_section_ids;
 use crate::db::combined::split_streets::{remove_section_segments, set_proposed_section};
-use crate::db::combined::streets_crud::upsert_combined_with_connection;
+use crate::db::combined::streets_crud::{replace_sources, upsert_combined_with_connection};
 use crate::db::combined::validations_queries::upsert_validation_with_connection;
 use crate::db::get_shared_pool;
 use crate::utils::street_names::parse_street;
@@ -25,6 +26,10 @@ pub const PERFECT_MATCH_DETAILS: &str =
 
 /// Details of the validation of a street confirmed by the user
 pub const KEEP_DETAILS: &str = "User selected to keep this street name";
+
+/// Validation actions giving the sources of a street to the one it is linked to (see `ValidationData::link` and
+/// `ValidationData::edit`)
+const GIVING_SOURCES: [&str; 2] = ["replace", "edit"];
 
 /// How a street is linked to another (target) street
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -522,6 +527,63 @@ impl ValidationData<'_> {
         upsert_validation_with_connection(&validation, &mut tx).await?;
         tx.commit().await?;
         Ok(id)
+    }
+
+    /// Undo the link of the street to another name (see `delete_link`). When the street of this other name stays, it
+    /// loses the sources it is in by the unlinked name only: not those it is in by its own name, or by the one of
+    /// another street corrected to it or replaced by it. The sections of a split street are left as they are: their
+    /// sources are those linked to them.
+    /// Returns the number of validations deleted
+    pub async fn unlink(&self, normalized: &str) -> Result<u64> {
+        let section_ids = get_section_ids(self.municipality_code).await?;
+        let validations = &self.existing_data.validations_simplified_by_old_normalized;
+        let is_unlinked_name = |name: &str| {
+            parse_street(name, self.municipality_code)
+                .is_ok_and(|street| street.normalized == normalized)
+        };
+        let unlinked_dgeq = self.all_streets_by_data_source.dgeq.get(normalized);
+        let targets: HashSet<&String> = validations
+            .get(normalized)
+            .into_iter()
+            .flatten()
+            .filter_map(|validation| validation.new_normalized.as_ref())
+            // A correction of the accents only is saved on the street itself, which keeps its sources
+            .filter(|target| target.as_str() != normalized)
+            .collect();
+
+        let mut tx = get_shared_pool().await.begin().await?;
+        let deleted = delete_link(self.municipality_code, normalized, &mut tx).await?;
+        for target in targets {
+            let Some(street) = self
+                .existing_data
+                .get_combined_street(target)
+                .filter(|street| street.id.is_some_and(|id| !section_ids.contains(&id)))
+            else {
+                continue;
+            };
+            let mut street = street.clone().without_sources_named(
+                is_unlinked_name,
+                unlinked_dgeq.map(|street| street.dgeq_odonym_no_sequence),
+            );
+            let other_names = validations
+                .iter()
+                .filter(|(name, validations)| {
+                    name.as_str() != normalized
+                        && validations.iter().any(|validation| {
+                            GIVING_SOURCES.contains(&validation.action.as_str())
+                                && validation.new_normalized.as_ref() == Some(target)
+                        })
+                })
+                .map(|(name, _)| name);
+            for name in std::iter::once(target).chain(other_names) {
+                if let Ok(parsed) = self.parsed_street(name) {
+                    street = street.with_missing_sources_of(&self.combined_street(name, parsed));
+                }
+            }
+            replace_sources(&street, &mut tx).await?;
+        }
+        tx.commit().await?;
+        Ok(deleted)
     }
 }
 

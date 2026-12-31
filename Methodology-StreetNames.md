@@ -118,7 +118,8 @@ Users can choose from the following actions when resolving street name discrepan
 
 A confirmation, a replacement, an alternate name, a correction, an error, a split and an attachment can be
 undone: the street is then to check again. Undoing a confirmation deletes the combined street, with its combined
-addresses, unless another street is replaced by it.
+addresses, unless another street is replaced by it. Undoing a replacement or a correction removes from the street
+of the other name the sources it had only from the undone name, or deletes this street when nothing else keeps it.
 
 ### Combined Street Records
 
@@ -131,8 +132,9 @@ The system maintains combined street records that include:
 - **Alternative Names**: OSM alternative names and user-defined alternates
 
 At each validation, and after each OSM download or decision on a difference, a street already combined gets
-the sources its name is in and it lacked, e.g. OSM once its `official_name` is added there. A source is never
-removed from a combined street. The sections of a split street keep the sources linked to them.
+the sources its name is in and it lacked, e.g. OSM once its `official_name` is added there. Except when
+a replacement or a correction is undone, a source is never removed from a combined street. The sections of a
+split street keep the sources linked to them.
 
 So that no street is lost between the sources and the combined streets, the report of a municipality counts
 its RQRR road segments and its OSM streets by state, each one in a single state: excluded (unnamed, not a

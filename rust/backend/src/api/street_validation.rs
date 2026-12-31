@@ -16,7 +16,7 @@ use crate::cli::street_validation::session::{SessionSummary, ValidationSession};
 use crate::db::combined::address_counts::{get_address_counts, get_address_counts_by_key};
 use crate::db::combined::combination_errors::{get_street_combinations, CombinationError};
 use crate::db::combined::completeness::{get_complete_ids, refresh_completeness};
-use crate::db::combined::linked_streets::{delete_link, get_linked_streets};
+use crate::db::combined::linked_streets::get_linked_streets;
 use crate::db::combined::manual_actions::{get_manual_actions, CONFIRMED_DESCRIPTION};
 use crate::db::combined::reset::{get_reset_counts, reset_municipality};
 use crate::db::combined::source_links::{get_section_ids, link_sources};
@@ -694,7 +694,7 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
             delete_split(code, normalized).await?;
         }
         StreetAction::Unlink => {
-            delete_link(code, normalized).await?;
+            data.unlink(normalized).await?;
         }
         StreetAction::Unconfirm => {
             delete_confirmation(code, normalized).await?;
