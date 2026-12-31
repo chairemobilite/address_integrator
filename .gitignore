@@ -133,7 +133,6 @@ article/references/
 # Rust default ignores
 /rust/**/target/
 **/*.rs.bk
-/rust/**Cargo.lock
 /rust/**.cargo-ok
 
 # Debug and IDE files

@@ -49,8 +49,7 @@ distinctes (`quebec_odonyms` et `rqrr`).
 
 ### 2.1 Important
 
-- Pas de CI et `Cargo.lock` ignoré: clippy, tests et format reposent sur la discipline, et les
-  binaires ne sont pas reproductibles.
+- Pas de CI: clippy, tests et format reposent sur la discipline.
 - Requêtes sans délai d'expiration: `request()` dans `frontend/src/socket.ts` utilise `emitWithAck`
   sans timeout, donc la promesse reste en attente si le serveur tombe.
 - Session perdue à la reconnexion: la session de validation est liée au socket et le frontend n'a
