@@ -301,8 +301,6 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
   foncier) ignorent `TEST_MODE` et utilisent toujours `DB_NAME`.
 - `remote.sh` passe le mot de passe distant sur la ligne de commande de `psql`, comme `import_rqa`
   dans l'argument `PG:`.
-- La procédure de restauration du README lance `replace:propertyRegistry` avant que la table des
-  municipalités existe.
 - Le `down` de `2025_004` (rôle foncier) supprime des tables que son `up` n'a pas créées.
 - Index en double créés par les migrations: `increments().unique().primary()`, et `unique()` avec
   `index()` sur la même colonne.

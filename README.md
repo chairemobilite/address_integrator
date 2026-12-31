@@ -497,16 +497,18 @@ yarn migrate:test
 ### Database Backup
 
 ```bash
-yarn backup:db [output directory, default: backups]
+yarn backup:db [output directory, default: backups]                # the three parts, one after the other
+yarn backup:propertyRegistry [output directory, default: backups]  # after moving points of the property registry
+yarn backup:rqa [output directory, default: backups]               # after `yarn update:rqa`
+yarn backup:others [output directory, default: backups]            # all the other schemas, ex: the validated streets
 ```
 
-[`backupDatabase.sh`](backend/src/db/backupDatabase.sh) writes `<DB_NAME>_<date>.zip`, holding one plain SQL `pg_dump` file: all the schemas, with their tables, data, migrations tables and the extensions they use, without owner nor privileges. The property registry, restored from its own source, is left out: its schemas, the remote one (`postgres_fdw`) and the view reading it.
+[`backupDatabase.sh`](backend/src/db/backupDatabase.sh) writes `<DB_NAME>_<part>_<date>.zip` for each part, holding one plain SQL `pg_dump` file: the schemas, with their tables, data, migrations tables and the extensions they use, without owner nor privileges. The part is `DB_PROPERTY_REGISTRY_SCHEMA`, `DB_RQA_SCHEMA` or `others`. The previous copies of the property registry (`<schema>_old_*`), the remote one (`postgres_fdw`) and the view reading it are in none of them. The other schemas include the licensed ones (ex: the cadastre lots and their owners): keep this file private.
 
-To restore it in a new database:
+To restore them in a new database:
 
-1. Load the property registry: `yarn replace:propertyRegistry` (the view `pr_addresses` of the combined schema reads it).
-2. Run the SQL file: `unzip -p <backup>.zip | psql -d <database> -v ON_ERROR_STOP=1`.
-3. With `DB_PROPERTY_REGISTRY_REMOTE=true`: `yarn link:propertyRegistry`.
+1. Run the SQL files in this order, as the views of the other schemas read the first two: `unzip -p <backup>.zip | psql -d <database> -v ON_ERROR_STOP=1` for the property registry, the RQA, then the others.
+2. With `DB_PROPERTY_REGISTRY_REMOTE=true`: `yarn link:propertyRegistry`.
 
 ### Typical Workflow
 
