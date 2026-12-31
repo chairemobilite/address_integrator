@@ -681,7 +681,14 @@ const App = (): JSX.Element => {
                         })}
                     </p>
                 )}
-                {error && <p className="error app-error">{error}</p>}
+                {error && (
+                    <p className="error app-error">
+                        {error}{' '}
+                        <WaButton size="s" appearance="plain" onClick={() => setError(undefined)}>
+                            {t('common.close')}
+                        </WaButton>
+                    </p>
+                )}
             </aside>
             <WaSplitPanel
                 slot="end"

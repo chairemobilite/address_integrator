@@ -58,6 +58,15 @@ describe('App', () => {
         expect(screen.getByText(/Validateur d'odonymes et d'adresses/i)).toBeDefined();
     });
 
+    test('the message of an error is shown until it is closed', () => {
+        render(<App />);
+        act(() => map.props.onError('Address not found'));
+        expect(screen.queryByText('Address not found')).not.toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+
+        expect(screen.queryByText('Address not found')).toBeNull();
+    });
+
     test('a municipality removed before its outline arrives is not outlined', async () => {
         let sendOutline: (outline: Geometry) => void = () => {};
         vi.mocked(request).mockImplementation((event) =>
