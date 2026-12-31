@@ -305,7 +305,6 @@ foncier et 7 975 entités de la carte. Un seul constat avait des cas.
 
 ### 4.9 Code mort
 
-- Interface: `setAnimationEnabled`, `disableAnimation` et `arrowSpacing` d'`AnimatedArrowPathLayer`.
 - Événements sans appelant: `addresses.doubtful`, `addresses.related` (et `doubtful_addresses.rs`).
 - `Postpone` et `postponed` n'ont pas d'effet dans l'interface: « passer » fait un aller-retour pour
   rien.
