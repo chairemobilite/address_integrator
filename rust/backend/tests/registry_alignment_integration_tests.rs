@@ -10,9 +10,9 @@ use backend::db::combined::address_decisions::{
     undo_address_report, unforce_osm_address, AddressAction, DecidedAddress, PrAddressKey,
 };
 use backend::db::combined::connection::{
-    get_full_combined_address_decisions_table, get_full_combined_checked_warnings_table,
-    get_full_combined_separated_units_table, get_full_combined_street_source_links_table,
-    get_full_combined_streets_table,
+    get_full_combined_address_decisions_table, get_full_combined_addresses_to_process_table,
+    get_full_combined_checked_warnings_table, get_full_combined_separated_units_table,
+    get_full_combined_street_source_links_table, get_full_combined_streets_table,
 };
 use backend::db::combined::matched_addresses::AddressProblem;
 use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
@@ -30,7 +30,9 @@ use backend::db::combined::registry_alignment::sector::{sector_at, sector_named,
 use backend::db::combined::registry_alignment::tile::{
     registry_tile, DestroyedAddress, RegistryUnit, RqaLink, RqaPoint,
 };
-use backend::db::combined::registry_alignment::to_process::sector_addresses_to_process;
+use backend::db::combined::registry_alignment::to_process::{
+    saved_addresses_to_process, sector_addresses_to_process,
+};
 use backend::db::combined::registry_alignment::warnings::{
     check_warning, sector_warnings, Warning, WarningKind, WarningSource,
 };
@@ -2251,10 +2253,15 @@ async fn test_sector_addresses_to_process() {
     )
     .await
     .unwrap();
-    let addresses = sector_addresses_to_process(MERGED_CITY, "West Town").await;
+    let saved = || async { (saved_addresses_to_process(MERGED_CITY, "West Town").await).unwrap() };
+    assert_eq!(saved().await, None);
+    let addresses = (sector_addresses_to_process(MERGED_CITY, "West Town").await)
+        .unwrap()
+        .unwrap();
+    let as_sent = serde_json::to_value(&addresses).unwrap();
+    assert_eq!(saved().await, Some(as_sent));
     let found = Vec::from_iter(
-        (addresses.unwrap().unwrap().into_iter())
-            .map(|address| (address.unit_id.unwrap(), address.problem)),
+        (addresses.into_iter()).map(|address| (address.unit_id.unwrap(), address.problem)),
     );
     let expected = ids_of(&["south", "north"]).into_iter();
     assert_eq!(
@@ -2267,7 +2274,16 @@ async fn test_sector_addresses_to_process() {
             .unwrap(),
         None
     );
+
+    // Nothing is left to process: the list saved before is replaced
     delete_units(&pool).await;
+    sector_addresses_to_process(MERGED_CITY, "West Town")
+        .await
+        .unwrap();
+    assert_eq!(saved().await, Some(json!([])));
+    let table = get_full_combined_addresses_to_process_table();
+    let clean = format!("DELETE FROM {table} WHERE municipality_code = {MERGED_CITY}");
+    execute(&pool, &clean).await;
     delete_streets(&pool).await;
     execute(&pool, &refresh_names).await;
     delete_municipalities(&pool).await;

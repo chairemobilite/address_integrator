@@ -1,14 +1,17 @@
 //! Addresses of a sector left to validate in the address validation, or missing from OSM
 
 use anyhow::Result;
+use serde_json::Value;
 
 use super::decisions::postponed_ids_sql;
 use super::sector::{parts_sql, sector_key, SectorKey};
+use crate::db::combined::connection::get_full_combined_addresses_to_process_table;
 use crate::db::combined::matched_addresses::{addresses_to_process, AddressToProcess};
 use crate::db::get_shared_pool;
 
 /// Addresses of a sector left to validate or to add to OSM, from south to north, without those of the postponed units.
-/// None when the sector does not exist.
+/// None when the sector does not exist. The list is saved for `saved_addresses_to_process`: when it cannot be, it is
+/// returned all the same.
 ///
 /// * `municipality_code`, `name` - See `sector::sector_named`
 pub async fn sector_addresses_to_process(
@@ -20,11 +23,54 @@ pub async fn sector_addresses_to_process(
     };
     let addresses = addresses_to_process(key.0, sector_bounds(&key).await?).await?;
     let is_kept = are_kept(&key, &addresses).await?;
-    Ok(Some(
+    let addresses = Vec::from_iter(
         (addresses.into_iter().zip(is_kept))
-            .filter_map(|(address, is_kept)| is_kept.then_some(address))
-            .collect(),
+            .filter_map(|(address, is_kept)| is_kept.then_some(address)),
+    );
+    if let Err(error) = save_addresses_to_process(municipality_code, name, &addresses).await {
+        tracing::error!("The addresses to process of {name} are not saved: {error:#}");
+    }
+    Ok(Some(addresses))
+}
+
+/// Last list made by `sector_addresses_to_process` for a sector, as sent to iD: an address can be settled since.
+/// None when there is none.
+///
+/// * `municipality_code`, `name` - See `sector::sector_named`
+pub async fn saved_addresses_to_process(
+    municipality_code: i32,
+    name: &str,
+) -> Result<Option<Value>> {
+    let addresses: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT addresses::text FROM {} WHERE municipality_code = $1 AND sector_name = $2",
+        get_full_combined_addresses_to_process_table()
     ))
+    .bind(municipality_code)
+    .bind(name)
+    .fetch_optional(&get_shared_pool().await)
+    .await?;
+    Ok(addresses
+        .map(|addresses| serde_json::from_str(&addresses))
+        .transpose()?)
+}
+
+/// Save the list of a sector, instead of its last one
+async fn save_addresses_to_process(
+    municipality_code: i32,
+    name: &str,
+    addresses: &[AddressToProcess],
+) -> Result<()> {
+    sqlx::query(&format!(
+        "INSERT INTO {} (municipality_code, sector_name, addresses) VALUES ($1, $2, $3::jsonb) \
+         ON CONFLICT (municipality_code, sector_name) DO UPDATE SET addresses = EXCLUDED.addresses",
+        get_full_combined_addresses_to_process_table()
+    ))
+    .bind(municipality_code)
+    .bind(name)
+    .bind(serde_json::to_string(addresses)?)
+    .execute(&get_shared_pool().await)
+    .await?;
+    Ok(())
 }
 
 /// West, south, east and north limits of a sector
