@@ -6,6 +6,9 @@ mod common;
 use backend::cli::import_rqa::staging_table_name;
 use backend::cli::update_rqa::{add_loaded_file, load_file, LoadedFile};
 use backend::db::combined::connection::get_full_combined_street_validation_summaries_table;
+use backend::db::rqa::address_history::{
+    get_address_changes, get_removed_addresses_geojson, get_version_change_counts,
+};
 use backend::db::rqa::address_versions::{
     add_version, check_snapshot, has_file, latest_addresses_sql, load_snapshot, AddedVersion,
 };
@@ -14,6 +17,7 @@ use backend::db::rqa::connection::{
     get_full_address_versions_table, get_full_addresses_table, get_full_street_names_view,
     get_schema,
 };
+use serde_json::json;
 use sqlx::{PgConnection, Row};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -768,4 +772,158 @@ async fn test_incomplete_gpkg_does_not_replace_current_addresses() {
         assert!(update.is_current_replaced);
         tx.rollback().await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn test_read_history_of_municipality() {
+    skip_if_no_integration_tests!();
+    let pool = common::create_test_pool().await;
+    let mut tx = pool.begin().await.unwrap();
+    empty_history(&mut tx).await;
+    assert_eq!(
+        get_version_change_counts(98795, &mut *tx).await.unwrap(),
+        []
+    );
+
+    let other_municipality = FileAddress {
+        municipality: "98798",
+        ..address("other_municipality")
+    };
+    let gone = FileAddress {
+        civic: "12",
+        suffix: "A",
+        unit: "3",
+        ..address("gone")
+    };
+    let same = address("same");
+    for (version, addresses) in [
+        (
+            "20260201",
+            vec![
+                address("ended"),
+                gone,
+                same.clone(),
+                other_municipality.clone(),
+            ],
+        ),
+        (
+            "20260301",
+            vec![
+                FileAddress {
+                    end_date: "2026-02-12",
+                    ..address("ended")
+                },
+                FileAddress {
+                    civic: "8",
+                    latitude: "47.00000",
+                    ..address("new")
+                },
+                same.clone(),
+            ],
+        ),
+        (
+            "20260401",
+            vec![
+                FileAddress {
+                    end_date: "2026-02-12",
+                    ..address("ended")
+                },
+                FileAddress {
+                    civic: "8",
+                    latitude: "47.00015",
+                    ..address("new")
+                },
+                same,
+            ],
+        ),
+    ] {
+        add(&mut tx, version, &addresses).await.unwrap();
+    }
+    // The current address with the civic number of the ended one
+    sqlx::query(&format!(
+        "INSERT INTO {} (identifiant_unique_adresse, municipality_code, numero_municipal, \
+         odonyme_recompose_normal, geog) VALUES ('same', 98795, 10, 'Rue des Tests', \
+         ST_GeogFromText('POINT(-70 47)'))",
+        get_full_addresses_table()
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    let removed = get_removed_addresses_geojson(98795, &mut *tx)
+        .await
+        .unwrap();
+    let properties: Vec<_> = removed["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|feature| feature["properties"].clone())
+        .collect();
+    assert_eq!(
+        properties,
+        [
+            json!({
+                "adresse": "10 Rue des Tests",
+                "etiquette": "10",
+                "code_postal": "A1A1A1",
+                "premiere_version": null,
+                "derniere_version": null,
+                "version_suivante": null,
+                "date_fin": "2026-02-12",
+                "remplacee": true,
+                "identifiant_unique_adresse": "ended",
+            }),
+            json!({
+                "adresse": "3-12A Rue des Tests",
+                "etiquette": "3-12A",
+                "code_postal": "A1A1A1",
+                "premiere_version": null,
+                "derniere_version": "2026-02-01",
+                "version_suivante": "2026-03-01",
+                "date_fin": null,
+                "remplacee": false,
+                "identifiant_unique_adresse": "gone",
+            }),
+        ]
+    );
+    assert_eq!(
+        removed["features"][0]["geometry"]["coordinates"],
+        json!([-70, 47])
+    );
+
+    // The first version is not a change, and the addresses of the other municipality are left out
+    let counts: Vec<String> = get_version_change_counts(98795, &mut *tx)
+        .await
+        .unwrap()
+        .iter()
+        .map(|version| format!("{} {:?}", version.version, version.counts))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            r#"2026-03-01 {"absent": 1, "added": 1, "end_date": 1}"#,
+            r#"2026-04-01 {"point": 1}"#,
+        ]
+    );
+    let changes: Vec<String> = get_address_changes(98795, &mut *tx)
+        .await
+        .unwrap()
+        .iter()
+        .map(|change| {
+            format!(
+                "{} {} {} {:?} {:?}",
+                change.version, change.address, change.kind, change.old_value, change.new_value
+            )
+        })
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            "2026-03-01 8 Rue des Tests added None None",
+            r#"2026-03-01 10 Rue des Tests end_date None Some("2026-02-12")"#,
+            "2026-03-01 3-12A Rue des Tests absent None None",
+            r#"2026-04-01 8 Rue des Tests point None Some("17")"#,
+        ]
+    );
+    tx.rollback().await.unwrap();
 }

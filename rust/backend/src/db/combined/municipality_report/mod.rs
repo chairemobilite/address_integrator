@@ -13,14 +13,17 @@ use super::matched_addresses::get_municipality_addresses_geojson;
 use super::split_streets::get_split_streets;
 use super::streets_crud::get_combined_streets_by_municipality;
 use super::validation_summaries::get_validation_summary;
+use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::queries::get_municipality_by_code;
 use crate::db::quebec_odonyms::reported_differences::get_reports as get_qo_reports;
+use crate::db::rqa::address_history::{get_address_changes, get_version_change_counts};
 use crate::db::rqrr::ignored_differences::get_lapsed_ignored_differences;
 use crate::db::rqrr::reported_differences::{get_intervention_counts, get_reported_rqrr_names};
 
 mod addresses;
 mod coverage;
 mod interpolations;
+mod rqa_changes;
 mod streets;
 
 /// Table of a report: counts (a label and its number) or a list (e.g. the ignored addresses with their reason)
@@ -83,7 +86,9 @@ pub struct MunicipalityReport {
 /// `get_municipality_addresses_geojson`). All the addresses of the municipality are matched: long in a large one.
 /// A municipality with OSM address interpolation lines has their state, with those to delete from OSM (see
 /// `interpolations::interpolations_section`). Once its street names are validated, the report also has the
-/// coverage of its RQRR road segments and OSM streets (see `coverage::coverage_section`).
+/// coverage of its RQRR road segments and OSM streets (see `coverage::coverage_section`). With several versions of the
+/// RQA in its history, the report ends with what changed in the addresses of the municipality in each one (see
+/// `rqa_changes::rqa_changes_section`).
 ///
 /// * `municipality_code` - Municipality of the report
 pub async fn get_municipality_report(municipality_code: i32) -> Result<MunicipalityReport> {
@@ -138,6 +143,11 @@ pub async fn get_municipality_report(municipality_code: i32) -> Result<Municipal
         &line_states(&lines, features, municipality_code),
     ));
     sections.extend(coverage);
+    let pool = get_shared_pool().await;
+    sections.extend(rqa_changes::rqa_changes_section(
+        &get_version_change_counts(municipality_code, &pool).await?,
+        &get_address_changes(municipality_code, &pool).await?,
+    ));
     Ok(MunicipalityReport {
         municipality_code,
         municipality_name,
