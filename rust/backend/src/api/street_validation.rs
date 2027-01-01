@@ -164,6 +164,17 @@ pub struct StartSummary {
     saved_perfect_matches: usize,
 }
 
+impl StartSummary {
+    /// Same summary, fully validated if the one saved before was and has the same streets: nothing changed
+    /// since. A perfect match saved is a change.
+    fn still_fully_validated(mut self, mut previous: serde_json::Value) -> Result<Self> {
+        self.summary.fully_validated = true;
+        previous["saved_perfect_matches"] = 0.into();
+        self.summary.fully_validated = serde_json::to_value(&self)? == previous;
+        Ok(self)
+    }
+}
+
 /// Combined street of `combinedStreets.list`
 #[derive(Debug, Serialize)]
 pub struct ListedCombinedStreet {
@@ -407,12 +418,12 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
     forget_nearby_streets();
     let mut session = ValidationSession::load(code).await?;
     progress("saving_perfect_matches");
-    let saved_perfect_matches = session.save_perfect_matches().await?;
+    let saved = session.save_perfect_matches().await?;
     // Saved before the next steps, which do not change it: the streets saved are then in the summary even
     // when one of them fails
     let mut summary = StartSummary {
         summary: session.summary(),
-        saved_perfect_matches,
+        saved_perfect_matches: saved.perfect_matches,
     };
     save_validation_summary(code, &summary).await?;
     progress("linking_sources");
@@ -432,22 +443,26 @@ async fn start(shared: SharedSession, code: i32, progress: impl Fn(&str)) -> Res
 /// of the municipality were never validated. The session is held meanwhile: the other events wait for it.
 /// The sources are linked to the sections again only when the streets in sections changed: unlike `start`,
 /// this follows each OSM download and each decision, and linking takes minutes in a large municipality.
+/// A municipality fully validated stays so when nothing changed, e.g. when the UI opens.
 async fn refresh(shared: &SharedSession, code: i32) -> Result<Option<StartSummary>> {
     let _municipality = lock_municipality(code).await;
     let mut guard = shared.lock().await;
-    if get_validation_summary(code).await?.is_none() {
+    let Some(previous) = get_validation_summary(code).await? else {
         return Ok(None);
-    }
+    };
     // The session read before is dropped: after a failure, the next event reads the streets again. The
     // summary is saved before the next steps, as in `start`.
     guard.take();
     let section_ids = get_section_ids(code).await?;
     let mut session = ValidationSession::load(code).await?;
-    let saved_perfect_matches = session.save_perfect_matches().await?;
-    let summary = StartSummary {
+    let saved = session.save_perfect_matches().await?;
+    let mut summary = StartSummary {
         summary: session.summary(),
-        saved_perfect_matches,
+        saved_perfect_matches: saved.perfect_matches,
     };
+    if saved.with_new_sources == 0 {
+        summary = summary.still_fully_validated(previous)?;
+    }
     save_validation_summary(code, &summary).await?;
     if get_section_ids(code).await? != section_ids {
         link_sources(code).await?;
@@ -720,6 +735,7 @@ async fn apply_action(shared: &SharedSession, request: ActionRequest) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::street_validation::session::StreetSummary;
     use std::time::Duration;
 
     #[test]
@@ -757,6 +773,78 @@ mod tests {
             StreetAction::AddAlternate { target, similarity: None, via_search: true }
                 if target == "chemin du cap"
         ));
+    }
+
+    #[test]
+    fn test_still_fully_validated() {
+        let street = |name: &str| StreetSummary {
+            normalized: name.to_lowercase(),
+            name: name.to_string(),
+            rqrr_name: None,
+            sources: vec!["OSM"],
+            has_invalid_parentheses: false,
+        };
+        let summary = |queue: &[&str], saved_perfect_matches, fully_validated| StartSummary {
+            summary: SessionSummary {
+                municipality_code: 1023,
+                perfect_matches_to_save: 0,
+                osm_mismatched: vec![],
+                to_check: vec![],
+                osm_without_discriminator: vec![],
+                queue: Vec::from_iter(queue.iter().map(|name| street(name))),
+                fully_validated,
+            },
+            saved_perfect_matches,
+        };
+        // (description, summary saved before, streets and perfect matches of the new one, expected)
+        let cases = [
+            (
+                "same streets",
+                summary(&["Rue A"], 0, true),
+                (["Rue A"], 0),
+                true,
+            ),
+            (
+                "same streets, perfect matches saved by the whole validation",
+                summary(&["Rue A"], 12, true),
+                (["Rue A"], 0),
+                true,
+            ),
+            (
+                "not fully validated before",
+                summary(&["Rue A"], 0, false),
+                (["Rue A"], 0),
+                false,
+            ),
+            (
+                "another street",
+                summary(&["Rue A"], 0, true),
+                (["Rue B"], 0),
+                false,
+            ),
+            (
+                "street missing before",
+                summary(&[], 0, true),
+                (["Rue A"], 0),
+                false,
+            ),
+            (
+                "perfect match saved",
+                summary(&["Rue A"], 0, true),
+                (["Rue A"], 1),
+                false,
+            ),
+        ];
+        for (description, previous, (queue, saved_perfect_matches), expected) in cases {
+            let current = summary(&queue, saved_perfect_matches, false)
+                .still_fully_validated(serde_json::to_value(previous).unwrap())
+                .unwrap();
+            assert_eq!(current.summary.fully_validated, expected, "{description}");
+            assert_eq!(
+                current.saved_perfect_matches, saved_perfect_matches,
+                "{description}"
+            );
+        }
     }
 
     #[tokio::test]
