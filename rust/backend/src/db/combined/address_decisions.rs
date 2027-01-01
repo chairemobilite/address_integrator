@@ -2,8 +2,8 @@
 //! `matched_addresses`): a property registry address postponed, or a RQA address whose civic suffix is
 //! invalid (see `corrected_units`) put in the unit or the suffix, or postponed. An ignored address is ignored in
 //! every source, not only on its source address (see `matched_addresses::ignore_address`). A postponed address is to
-//! validate again later, e.g. under construction or not yet in the official data: once its source changes (see
-//! `decision_versions`). The property registry address of
+//! validate again later, e.g. under construction or not yet in the official data: once its source changes, or after
+//! a year (see `decision_versions`). The property registry address of
 //! a combined address can have its OSM address accepted: the point of its unit is to correct in the corrected
 //! property registry of the Chaire Mobilité (see `pr_reports`), or its RQA address accepted when the point of its unit
 //! is on the wrong lot. A civic number of a property registry range missing
@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::decision_versions::{osm_version_sql, revalidate_sql, source_version_sql};
-use crate::db::combined::matched_addresses::{ignore_address, unignore_address};
+use crate::db::combined::matched_addresses::{ignore_address, unignore_address, OsmAfterIgnore};
 use crate::db::end_dates::is_ended_sql;
 use crate::db::get_shared_pool;
 use crate::db::openstreetmap::connection::get_full_addresses_table as get_full_osm_addresses_table;
@@ -118,7 +118,7 @@ pub struct SavedDecision {
     pub forced_osm: Option<ForcedOsm>,
     /// Reason of the OSM address accepted as it is
     pub forced_osm_reason: Option<String>,
-    /// Postponed address whose source changed since (see `decision_versions`), to validate again: its action is
+    /// Postponed address whose source changed since, or postponed for a year (see `decision_versions`), to validate again: its action is
     /// none, its reason kept
     pub revalidate: bool,
     /// (longitude, latitude) of the point of its unit moved by hand on a copy of the property registry (see
@@ -198,7 +198,7 @@ pub async fn decide_address(
         "The accepted RQA id is required with the accept_rqa and accept_rqa_street decisions only"
     );
     if action == AddressAction::Ignore {
-        return ignore_address(address, reason).await;
+        return ignore_address(address, reason, OsmAfterIgnore::Kept).await;
     }
     // Civic number, street name and municipality code of the address, from its source table
     let select = match address {
@@ -245,7 +245,7 @@ pub async fn decide_address(
         INSERT INTO {table} AS t
             (source, source_id, civic_number, source_street_name, municipality_code, action, report, report_mamh,
              reason, report_reason, report_mamh_reason, forced_osm_reason, accepted_osm_reason, accepted_osm_id,
-             accepted_rqa_id, source_version, forced_osm_id, forced_osm_version, note)
+             accepted_rqa_id, source_version, forced_osm_id, forced_osm_version, note, postponed_at)
         SELECT $1, $2, s.*,
             CASE WHEN $5 IN ('report', 'report_mamh', 'force_osm', 'accept_osm_but_update_pr', 'note') THEN NULL
                 ELSE $5 END,
@@ -257,7 +257,8 @@ pub async fn decide_address(
             CASE WHEN $5 = 'force_osm' THEN NULLIF(TRIM($6), '') END,
             CASE WHEN $5 = 'accept_osm_but_update_pr' THEN NULLIF(TRIM($6), '') END,
             CASE WHEN $5 = 'accept_osm_but_update_pr' THEN $7 END, $8, {version}, o.osm_id, o.version,
-            CASE WHEN $5 = 'note' THEN NULLIF(TRIM($6), '') END
+            CASE WHEN $5 = 'note' THEN NULLIF(TRIM($6), '') END,
+            CASE WHEN $5 = 'postpone' THEN now() END
         FROM ({select}) s
         LEFT JOIN LATERAL (SELECT a.osm_id, {osm_version} AS version FROM {osm} a
             WHERE $5 = 'force_osm' AND a.osm_id = $7 LIMIT 1) o ON true
@@ -283,7 +284,9 @@ pub async fn decide_address(
             forced_osm_id = COALESCE(EXCLUDED.forced_osm_id, t.forced_osm_id),
             forced_osm_version = CASE WHEN EXCLUDED.forced_osm_id IS NULL THEN t.forced_osm_version
                 ELSE EXCLUDED.forced_osm_version END,
-            note = COALESCE(EXCLUDED.note, t.note)
+            note = COALESCE(EXCLUDED.note, t.note),
+            postponed_at = CASE WHEN EXCLUDED.action IS NULL THEN t.postponed_at
+                ELSE EXCLUDED.postponed_at END
         "#,
         table = get_full_combined_address_decisions_table(),
         version = source_version_sql("$1::text", "$2::text"),

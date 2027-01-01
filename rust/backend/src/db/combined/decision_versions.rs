@@ -1,7 +1,7 @@
 //! Versions of the source addresses of the decisions taken by hand (see `address_decisions`). The version of the
 //! source address is saved with the decision: a postponed address (e.g. a building under construction, or an
 //! address not yet in the RQA) whose source changed since is to validate again, shown again as not combined with
-//! its previous reason. So is a RQA address accepted without property registry address, or whose point was moved
+//! its previous reason. So is an address postponed for a year (see `POSTPONEMENT_SQL`), even without change, and a RQA address accepted without property registry address, or whose point was moved
 //! by hand (see `move_rqa_address`): the RQA may have corrected it.
 //!
 //! * RQA address: its modification date (`date_modification` of the RQA), none once it is no longer current
@@ -69,13 +69,17 @@ pub fn source_version_sql(source: &str, id: &str) -> String {
     )
 }
 
-/// SQL of whether the decision of the table alias `d` is on an address whose source changed since (or with no saved
-/// version), to validate again: a postponed address, a RQA address accepted without property registry address or
+/// SQL interval after which a postponed address is to validate again, even when its source did not change (chosen by us)
+const POSTPONEMENT_SQL: &str = "interval '1 year'";
+
+/// SQL of whether the decision of the table alias `d` is on an address postponed for more than `POSTPONEMENT_SQL`, or
+/// whose source changed since (or with no saved version), to validate again: a postponed address, a RQA address accepted without property registry address or
 /// one whose point was moved by hand; false without decision. The current version of the source is read for these
 /// decisions only: for a property registry address, it is a lookup in the property registry, which can be remote.
 pub fn revalidate_sql(d: &str) -> String {
     format!(
-        "CASE WHEN {d}.action IN ('postpone', 'accept_without_pr') OR {d}.moved_geog IS NOT NULL \
+        "CASE WHEN {d}.action = 'postpone' AND {d}.postponed_at <= now() - {POSTPONEMENT_SQL} THEN true \
+         WHEN {d}.action IN ('postpone', 'accept_without_pr') OR {d}.moved_geog IS NOT NULL \
          THEN {d}.source_version IS DISTINCT FROM {} ELSE false END",
         source_version_sql(&format!("{d}.source"), &format!("{d}.source_id"))
     )

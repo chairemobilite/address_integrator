@@ -6,6 +6,7 @@ pub mod addresses;
 mod civics;
 pub mod decisions;
 pub mod details;
+mod ignored;
 pub mod new_units;
 pub mod points;
 pub mod sector;

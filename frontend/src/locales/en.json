@@ -134,7 +134,7 @@
             "osm": "OSM"
         },
         "ignoredToRevalidate": "Ignored, to validate again: {{sources}} changed since",
-        "postponedToRevalidate": "Postponed, to validate again: the source changed since"
+        "postponedToRevalidate": "Postponed, to validate again: the source changed since, or a year has passed"
     },
     "rqaCategories": {
         "AGRI": "Agricultural",

@@ -1,5 +1,5 @@
 //! Decisions on the addresses of a door, from its panel in the map editor: to validate them again later, e.g. a building
-//! probably demolished, to report them to the RQA or to the MAMH, or a note. They are the ones of the address validation
+//! probably demolished, to ignore them, to report them to the RQA or to the MAMH, or a note. They are the ones of the address validation
 //! (see `address_decisions`), taken on all the addresses of the door.
 
 use std::collections::HashMap;
@@ -8,6 +8,7 @@ use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 
 use super::civics::unit_street_sql;
+use super::ignored::{ignored_rqa_addresses, ignored_units};
 use super::points::ensure_reference;
 use crate::db::combined::address_decisions::{
     decide_address, remove_address_note, undo_address_action, undo_address_report, AddressAction,
@@ -15,6 +16,7 @@ use crate::db::combined::address_decisions::{
 };
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::decision_versions::revalidate_sql;
+use crate::db::combined::matched_addresses::{ignore_address, unignore_address, OsmAfterIgnore};
 use crate::db::get_shared_pool;
 use crate::db::property_registry::connection::get_full_addresses_table as get_full_pr_addresses_table;
 
@@ -32,26 +34,30 @@ pub struct DoorAddresses {
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum DoorDecision {
-    /// To validate again once the property registry changes the units
+    /// To validate again once their source changes, or after a year: the property registry addresses, or else the RQA
+    /// addresses without unit
     Postpone,
     /// Report to the RQA: of its addresses, or else of the property registry addresses it does not have (see
     /// `AddressAction::Keep`), which are then no longer postponed
     Report,
     /// Report to the MAMH, of the property registry addresses, or else of the RQA addresses it does not have
     ReportMamh,
+    /// Not addresses, in any source: the property registry ones and the RQA ones, which are then no longer postponed. The
+    /// editor removes them from OSM.
+    Ignore,
     /// Free text
     Note,
 }
 
-/// Decision postponing the addresses of a unit
-#[derive(Debug, PartialEq, Serialize)]
+/// Decision postponing the addresses of a unit, or a RQA address
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Postponed {
     pub reason: Option<String>,
-    /// Whether the unit changed since: it is to validate again
+    /// Whether its source changed since, or a year passed: it is to validate again
     pub revalidate: bool,
 }
 
-/// Report or note on an address
+/// Report or note on an address, or the reason why it is ignored
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Remark {
     pub kind: DoorDecision,
@@ -73,6 +79,8 @@ pub struct SavedDecisions {
     pub units: HashMap<String, UnitDecisions>,
     /// By `identifiant_unique_adresse`
     pub rqa: HashMap<String, Vec<Remark>>,
+    /// RQA addresses postponed, by `identifiant_unique_adresse`
+    pub rqa_postponed: HashMap<String, Postponed>,
 }
 
 /// Save a decision on the addresses of a door. Without effect on a unit without civic number when another one has one.
@@ -96,26 +104,40 @@ pub async fn decide(
         "Note without text"
     );
     let of_units = unit_addresses(&door.unit_ids).await?;
-    let is_on_rqa = match decision {
-        DoorDecision::Postpone => false,
-        DoorDecision::Report => !door.rqa_ids.is_empty(),
-        DoorDecision::ReportMamh | DoorDecision::Note => of_units.is_empty(),
+    let (is_on_rqa, action) = match decision {
+        DoorDecision::Postpone => (of_units.is_empty(), AddressAction::Postpone),
+        DoorDecision::Report if !door.rqa_ids.is_empty() => (true, AddressAction::Report),
+        DoorDecision::Report => (false, AddressAction::Keep),
+        DoorDecision::ReportMamh => (of_units.is_empty(), AddressAction::ReportMamh),
+        DoorDecision::Ignore => return ignore(door, of_units, text).await,
+        DoorDecision::Note => (of_units.is_empty(), AddressAction::Note),
     };
     let addresses = if is_on_rqa {
         Vec::from_iter(door.rqa_ids.iter().map(|id| rqa_address(id)))
     } else {
         of_units
     };
-    let action = match decision {
-        DoorDecision::Postpone => AddressAction::Postpone,
-        DoorDecision::Report if is_on_rqa => AddressAction::Report,
-        DoorDecision::Report => AddressAction::Keep,
-        DoorDecision::ReportMamh => AddressAction::ReportMamh,
-        DoorDecision::Note => AddressAction::Note,
-    };
     ensure!(!addresses.is_empty(), "Address not found");
     for address in &addresses {
         decide_address(address, action, text, None, None).await?;
+    }
+    saved_decisions(&door.unit_ids, &door.rqa_ids).await
+}
+
+/// Ignore the addresses of a door, in every source: see `decide`
+///
+/// * `of_units` - Addresses of its units
+async fn ignore(
+    door: &DoorAddresses,
+    of_units: Vec<DecidedAddress>,
+    text: Option<&str>,
+) -> Result<SavedDecisions> {
+    // The RQA ones last: an address is saved with its last street name, and the RQA one can have a section
+    let of_rqa = door.rqa_ids.iter().map(|id| rqa_address(id));
+    let addresses = Vec::from_iter(of_units.into_iter().chain(of_rqa));
+    ensure!(!addresses.is_empty(), "Address not found");
+    for address in &addresses {
+        ignore_address(address, text, OsmAfterIgnore::Removed).await?;
     }
     saved_decisions(&door.unit_ids, &door.rqa_ids).await
 }
@@ -153,6 +175,12 @@ pub async fn undo_decision(
                 undo_address_report(&address, AddressAction::ReportMamh).await?;
             }
         }
+        DoorDecision::Ignore => {
+            let of_rqa = door.rqa_ids.iter().map(|id| rqa_address(id));
+            for address in (unit_addresses(&door.unit_ids).await?.into_iter()).chain(of_rqa) {
+                unignore_address(&address).await?;
+            }
+        }
         DoorDecision::Note => {
             for address in decided_addresses(door, "note IS NOT NULL").await? {
                 remove_address_note(&address).await?;
@@ -162,8 +190,8 @@ pub async fn undo_decision(
     saved_decisions(&door.unit_ids, &door.rqa_ids).await
 }
 
-/// SQL condition of the decisions postponing a property registry address
-const POSTPONED_SQL: &str = "source = 'pr' AND action = 'postpone'";
+/// SQL condition of the decisions postponing an address
+const POSTPONED_SQL: &str = "action = 'postpone'";
 
 /// SQL condition of the decisions on units ($1) and RQA addresses ($2)
 const OF_DOOR_SQL: &str = "(source, source_id) IN \
@@ -229,8 +257,8 @@ pub(super) async fn saved_decisions(
     let pool = get_shared_pool().await;
     let table = get_full_combined_address_decisions_table();
     let postponed_sql = format!(
-        "SELECT source_id, string_agg(DISTINCT reason, '; '), bool_or({}) FROM {table} d \
-         WHERE {POSTPONED_SQL} AND source_id IN (SELECT unnest($1::text[])) GROUP BY source_id",
+        "SELECT source, source_id, string_agg(DISTINCT reason, '; '), bool_or({}) FROM {table} d \
+         WHERE {POSTPONED_SQL} AND {OF_DOOR_SQL} GROUP BY source, source_id",
         revalidate_sql("d")
     );
     // The reason of a kept address is the one of its report
@@ -243,17 +271,27 @@ pub(super) async fn saved_decisions(
          WHERE is_saved AND {OF_DOOR_SQL} ORDER BY kind, text"
     );
     let (postponed, remarks) = tokio::try_join!(
-        sqlx::query_as::<_, (String, Option<String>, bool)>(&postponed_sql)
+        sqlx::query_as::<_, (String, String, Option<String>, bool)>(&postponed_sql)
             .bind(unit_ids)
+            .bind(rqa_ids)
             .fetch_all(&pool),
         sqlx::query_as::<_, (String, String, DoorDecision, Option<String>)>(&remarks_sql)
             .bind(unit_ids)
             .bind(rqa_ids)
             .fetch_all(&pool)
     )?;
+    let (ignored_units, ignored_rqa) = tokio::try_join!(
+        ignored_units(Some(unit_ids)),
+        ignored_rqa_addresses(rqa_ids)
+    )?;
     let mut saved = SavedDecisions::default();
-    for (id, reason, revalidate) in postponed {
-        saved.units.entry(id).or_default().postponed = Some(Postponed { reason, revalidate });
+    for (source, id, reason, revalidate) in postponed {
+        let postponed = Postponed { reason, revalidate };
+        if source == "rqa" {
+            saved.rqa_postponed.insert(id, postponed);
+        } else {
+            saved.units.entry(id).or_default().postponed = Some(postponed);
+        }
     }
     for (source, id, kind, text) in remarks {
         let of_address = match source.as_str() {
@@ -262,13 +300,24 @@ pub(super) async fn saved_decisions(
         };
         of_address.push(Remark { kind, text });
     }
+    let ignored = |text| Remark {
+        kind: DoorDecision::Ignore,
+        text,
+    };
+    for (id, reason) in ignored_units {
+        let of_unit = saved.units.entry(id).or_default();
+        of_unit.remarks.push(ignored(reason));
+    }
+    for (id, reason) in ignored_rqa {
+        saved.rqa.entry(id).or_default().push(ignored(reason));
+    }
     Ok(saved)
 }
 
 /// SQL of the `id_provinc` of the units postponed, without those to validate again, to use as a subquery
 pub(super) fn postponed_ids_sql() -> String {
     format!(
-        "SELECT source_id FROM {} d WHERE {POSTPONED_SQL} AND NOT ({})",
+        "SELECT source_id FROM {} d WHERE source = 'pr' AND {POSTPONED_SQL} AND NOT ({})",
         get_full_combined_address_decisions_table(),
         revalidate_sql("d")
     )

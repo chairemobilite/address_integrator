@@ -104,6 +104,8 @@ pub struct RqaPoint {
     pub link: Option<RqaLink>,
     /// Tags of its address when it is added to OSM, None when it is not to add as it is (see `rqa_osm_tags`)
     pub osm_tags: Option<Value>,
+    /// Decision postponing its addresses, None when none of them is
+    pub postponed: Option<Postponed>,
     /// Reports and notes on its addresses, once each
     pub remarks: Vec<Remark>,
 }
@@ -173,6 +175,8 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
         unit.addresses = by_unit.remove(unit.id.as_str()).unwrap_or_default();
     }
     for point in &mut rqa_points {
+        // Postponed together from the map editor: the same decision
+        point.postponed = (point.ids.iter()).find_map(|id| decisions.rqa_postponed.remove(id));
         for remark in (point.ids.iter()).flat_map(|id| decisions.rqa.remove(id).unwrap_or_default())
         {
             if !point.remarks.contains(&remark) {
@@ -343,6 +347,7 @@ fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
             osm_node_id: row.get("osm_node_id"),
         }),
         osm_tags: None,
+        postponed: None,
         remarks: vec![],
     }
 }
