@@ -70,6 +70,12 @@ describe('osmNodesToAdd', () => {
             undefined,
             'portes_distinctes',
         ],
+        [
+            'on an approximate point',
+            { erreur_max_m: 42 },
+            { ...tags, 'accuracy:meters': '42' },
+            undefined,
+        ],
         ['in a building with an entrance (iD)', { ajout_osm: 'porte' }, undefined, undefined],
         ['already in OSM', { osm: 'presente', ajout_osm: null }, undefined, undefined],
         ['not combined', { combinee: false }, undefined, undefined],

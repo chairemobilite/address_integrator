@@ -473,6 +473,8 @@ The bar over the map gives the active sector, how many units are left to align a
 
 Two tables are saved with the points, in the same transaction: `moved_points` (RQA schema) has the new points of the RQA addresses, each with the unit, the lot and the OSM node it was placed with, and `combined_separated_units` the units which do not follow their OSM door. The unit and the lot are empty for a RQA point placed without unit, see « New buildings ». The RQA itself stays as imported, and the combination of the addresses does not read these new points.
 
+When the door of a unit cannot be seen, « Approximate point » in the menu of the actions of its panel marks its point as approximate (`geog_approximate`), with the largest distance to the right place, in metres (`geog_approximate_max_error_distance_m`). The distance to the farthest corner of its lot is proposed, with a yellow line whose end can be dragged, even out of the lot, until the distance is confirmed. The point is then done, with a halo of pink dots on the map. The address of this point in OSM has the distance in its `accuracy:meters` tag: both change together, and without this tag the point is exact again. Units put on another OSM address are as approximate as it is. The combined address keeps the approximation (`geog_approximate`, `geog_approximate_max_error_distance_m`) as long as its point is the one of this unit. An OSM address without unit, e.g. a station, has the same choice: its distance is then only in this tag.
+
 The addresses are still combined in the web interface, which also has the other decisions.
 
 ### CLI Tools Reference

@@ -46,6 +46,15 @@ async fn insert_address(pool: &Pool<Postgres>, street_id: i32, civic_number: i32
     .unwrap()
 }
 
+/// Longitude, latitude, entrance aligned, approximate and largest error of a combined address
+type SavedGeog = (
+    Option<f64>,
+    Option<f64>,
+    Option<bool>,
+    Option<bool>,
+    Option<i32>,
+);
+
 #[tokio::test]
 async fn test_update_combined_address_geogs() {
     skip_if_no_integration_tests!();
@@ -67,32 +76,37 @@ async fn test_update_combined_address_geogs() {
     let second = insert_address(&pool, street_id, 20).await;
     let untouched = insert_address(&pool, street_id, 30).await;
 
-    // (id, longitude, latitude, entrance aligned); the last id does not exist
+    // (id, longitude, latitude, entrance aligned, largest error of an approximate point); the last id does not exist
     let cases = [
-        (first, -73.5, 45.5, Some(true)),
-        (second, -73.6, 45.6, None),
-        (-1, -73.7, 45.7, Some(false)),
+        (first, -73.5, 45.5, Some(true), Some(30)),
+        (second, -73.6, 45.6, None, None),
+        (-1, -73.7, 45.7, Some(false), None),
     ];
     let updates: Vec<GeogUpdate> = cases
         .iter()
-        .map(|&(id, longitude, latitude, entrance_aligned)| GeogUpdate {
-            id,
-            wkt: format!("POINT({longitude} {latitude})"),
-            entrance_aligned,
-        })
+        .map(
+            |&(id, longitude, latitude, entrance_aligned, max_error_m)| GeogUpdate {
+                id,
+                wkt: format!("POINT({longitude} {latitude})"),
+                entrance_aligned,
+                approximate: max_error_m.map(|_| true),
+                max_error_m,
+            },
+        )
         .collect();
     assert_eq!(update_combined_address_geogs(&updates).await.unwrap(), 2);
     assert_eq!(update_combined_address_geogs(&[]).await.unwrap(), 0);
 
     let expected = [
-        (first, Some((-73.5, 45.5)), Some(true)),
-        (second, Some((-73.6, 45.6)), None),
-        (untouched, None, None),
+        (first, Some((-73.5, 45.5)), Some(true), Some(30)),
+        (second, Some((-73.6, 45.6)), None, None),
+        (untouched, None, None, None),
     ];
-    for (id, point, entrance_aligned) in expected {
-        let (longitude, latitude, aligned): (Option<f64>, Option<f64>, Option<bool>) =
-            sqlx::query_as(&format!(
-                "SELECT ST_X(geog::geometry), ST_Y(geog::geometry), geog_entrance_aligned
+    for (id, point, entrance_aligned, max_error_m) in expected {
+        let (longitude, latitude, aligned, approximate, error) =
+            sqlx::query_as::<_, SavedGeog>(&format!(
+                "SELECT ST_X(geog::geometry), ST_Y(geog::geometry), geog_entrance_aligned,
+                     geog_approximate, geog_approximate_max_error_distance_m
                  FROM {} WHERE id = $1",
                 get_full_combined_addresses_table()
             ))
@@ -102,6 +116,11 @@ async fn test_update_combined_address_geogs() {
             .unwrap();
         assert_eq!(longitude.zip(latitude), point, "{id}");
         assert_eq!(aligned, entrance_aligned, "{id}");
+        assert_eq!(
+            (approximate, error),
+            (max_error_m.map(|_| true), max_error_m),
+            "{id}"
+        );
     }
 
     cleanup(&pool, MUNICIPALITY_CODE).await;
@@ -141,6 +160,8 @@ async fn test_save_validated_addresses() {
         address.pr_latitude = Some(45.5);
         address.pr_longitude = Some(-73.5);
         address.pr_geog_changed_entrance_aligned = Some(entrance_aligned);
+        address.pr_geog_approximate = Some(true);
+        address.pr_geog_approximate_max_error_distance_m = Some(42);
         address
     });
     assert_eq!(
@@ -178,6 +199,8 @@ async fn test_save_validated_addresses() {
             "stat_can_oda_original_id": null,
             "rqa_id": "rqa-10",
             "geog_entrance_aligned": true,
+            "geog_approximate": true,
+            "geog_approximate_max_error_distance_m": 42,
             "point": "POINT(-73.5 45.5)",
             "updated_at": null
         })]

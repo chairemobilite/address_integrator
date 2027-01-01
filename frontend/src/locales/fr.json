@@ -635,6 +635,8 @@
         "sourceRows": "Enregistrements des sources ({{count}})",
         "combinedAddresses": "Adresses combinées ({{count}})",
         "rqaPrDistance": "Distance RQA–PR: {{distance}} m",
+        "approximate": "Point approximatif du rôle foncier.",
+        "approximateWithin": "Point approximatif du rôle foncier: à {{distance}} m au plus du bon point.",
         "moved": "Point déplacé à la main sur la porte.",
         "onRqaPoint": "Point du RQA, pas sur la porte.",
         "dragMarker": "Glisser le marqueur de la carte pour placer l’adresse sur sa porte.",

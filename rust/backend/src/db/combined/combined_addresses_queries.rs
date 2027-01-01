@@ -24,10 +24,11 @@ pub async fn insert_combined_address_with_transaction(
             combined_street_id, unit_number, civic_number, civic_number_suffix,
             municipality_code, postal_code, postal_municipality_name, is_in_pr, is_in_dgeq, is_in_osm,
             is_in_rqa, is_in_oda, dgeq_no_sequence,
-            stat_can_oda_original_id, geog, updated_at, rqa_id, geog_entrance_aligned
+            stat_can_oda_original_id, geog, updated_at, rqa_id, geog_entrance_aligned,
+            geog_approximate, geog_approximate_max_error_distance_m
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-            ST_GeogFromText($15), NULL, $16, $17
+            ST_GeogFromText($15), NULL, $16, $17, $18, $19
         )
         RETURNING id
         "#,
@@ -52,6 +53,8 @@ pub async fn insert_combined_address_with_transaction(
         .bind(&address.geog)
         .bind(&address.rqa_id)
         .bind(address.geog_entrance_aligned)
+        .bind(address.geog_approximate)
+        .bind(address.geog_approximate_max_error_distance_m)
         .fetch_one(&mut **transaction)
         .await?;
 
@@ -288,6 +291,10 @@ pub struct GeogUpdate {
     pub wkt: String,
     /// The point is on the building entrance
     pub entrance_aligned: Option<bool>,
+    /// The point is only approximate
+    pub approximate: Option<bool>,
+    /// Largest distance between the approximate point and the right one, in metres
+    pub max_error_m: Option<i32>,
 }
 
 /// Overwrite geog on already-saved rows (null or different from current PR).
@@ -305,8 +312,10 @@ pub async fn update_combined_address_geogs(updates: &[GeogUpdate]) -> Result<usi
     let pool = get_shared_pool().await;
     let query = format!(
         "UPDATE {} AS address
-         SET geog = ST_GeogFromText(new.wkt), geog_entrance_aligned = new.entrance_aligned
-         FROM unnest($1::int[], $2::text[], $3::bool[]) AS new(id, wkt, entrance_aligned)
+         SET geog = ST_GeogFromText(new.wkt), geog_entrance_aligned = new.entrance_aligned,
+             geog_approximate = new.approximate, geog_approximate_max_error_distance_m = new.max_error_m
+         FROM unnest($1::int[], $2::text[], $3::bool[], $4::bool[], $5::int[])
+             AS new(id, wkt, entrance_aligned, approximate, max_error_m)
          WHERE address.id = new.id",
         get_full_combined_addresses_table()
     );
@@ -324,6 +333,12 @@ pub async fn update_combined_address_geogs(updates: &[GeogUpdate]) -> Result<usi
                 .map(|update| update.entrance_aligned)
                 .collect::<Vec<_>>(),
         )
+        .bind(Vec::from_iter(
+            updates.iter().map(|update| update.approximate),
+        ))
+        .bind(Vec::from_iter(
+            updates.iter().map(|update| update.max_error_m),
+        ))
         .execute(&pool)
         .await?;
     Ok(result.rows_affected() as usize)

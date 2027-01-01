@@ -40,8 +40,10 @@ pub struct RegistryUnit {
     pub aligned: Option<bool>,
     /// Whether it was separated by hand from its OSM door
     pub separated: bool,
-    /// Whether its original point is approximate
+    /// Whether its point is approximate
     pub approximate: bool,
+    /// Largest distance between its approximate point and the right one, in meters, None when unknown
+    pub max_error_m: Option<i32>,
     pub flats: Option<i16>,
     pub rental_rooms: Option<i16>,
     /// Spaces which are not flats, ex: shops
@@ -219,6 +221,7 @@ async fn units_in_bounds([west, south, east, north]: Bounds) -> Result<Vec<Regis
     let units = sqlx::query_as(&format!(
         "SELECT id_provinc AS id, ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
          geog_changed_entrance_aligned AS aligned, COALESCE(geog_approximate, false) AS approximate, \
+         CASE WHEN geog_approximate THEN geog_approximate_max_error_distance_m END AS max_error_m, \
          building_flats AS flats, building_rental_rooms AS rental_rooms, building_non_flats_spaces AS other_spaces, \
          building_levels AS levels, building_start_date AS built_year, \
          building_levels_area_sq_m::float8 AS levels_area_m2, land_area_sq_m::float8 AS land_area_m2, \

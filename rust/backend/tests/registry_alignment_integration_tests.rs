@@ -542,7 +542,7 @@ async fn test_registry_tile_unit_attributes() {
         (1.0, 1.0),
         "building_flats = 6, building_rental_rooms = 2, building_non_flats_spaces = 1, building_levels = 3, \
          building_start_date = 1965, building_levels_area_sq_m = 812.4, land_area_sq_m = 1010.25, \
-         code_utilisation_description = 'Logement', geog_approximate = true",
+         code_utilisation_description = 'Logement', geog_approximate = true, geog_approximate_max_error_distance_m = 30",
     )
     .await;
     for number in [3, 1, 3] {
@@ -562,6 +562,7 @@ async fn test_registry_tile_unit_attributes() {
                 aligned: None,
                 separated: false,
                 approximate: true,
+                max_error_m: Some(30),
                 flats: Some(6),
                 rental_rooms: Some(2),
                 other_spaces: Some(1),
@@ -587,6 +588,7 @@ async fn test_registry_tile_unit_attributes() {
                 aligned: None,
                 separated: false,
                 approximate: false,
+                max_error_m: None,
                 flats: None,
                 rental_rooms: None,
                 other_spaces: None,
@@ -1258,6 +1260,8 @@ fn units_point(ids: &[&str], place: Place, aligned: Option<bool>) -> UnitsPoint 
         lat,
         aligned,
         separated: false,
+        approximate: false,
+        max_error_m: None,
     }
 }
 
@@ -1323,6 +1327,33 @@ async fn test_save_points() {
     delete_units(&pool).await;
 }
 
+/// The approximation of a point is saved with it, until it is an exact point again
+#[tokio::test]
+async fn test_save_points_approximate() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_unit(&pool, "a", FIRST_PLACE, "code_utilisation = 1000").await;
+    for (approximate, max_error_m) in [
+        (true, Some(42)),
+        (true, None),
+        (true, Some(60)),
+        (false, None),
+    ] {
+        let point = UnitsPoint {
+            approximate,
+            max_error_m,
+            ..units_point(&["a"], DOOR, Some(true))
+        };
+        save_points(&[point], &[], true).await.unwrap();
+        let unit = registry_tile(BOUNDS).await.unwrap().units.remove(0);
+        assert_eq!(
+            (unit.aligned, unit.approximate, unit.max_error_m),
+            (Some(true), approximate, max_error_m)
+        );
+    }
+    delete_units(&pool).await;
+}
+
 #[tokio::test]
 async fn test_save_points_refused() {
     skip_if_no_integration_tests!();
@@ -1342,7 +1373,24 @@ async fn test_save_points_refused() {
     /// Units and RQA points to save
     type Points = (Vec<UnitsPoint>, Vec<RqaPointMove>);
     // (description, points, reference, text of the error)
-    let cases: [(&str, Points, bool, &str); 12] = [
+    let approximate = |approximate, max_error_m| UnitsPoint {
+        approximate,
+        max_error_m: Some(max_error_m),
+        ..point(&["a"])
+    };
+    let cases: [(&str, Points, bool, &str); 14] = [
+        (
+            "largest error of zero",
+            (vec![approximate(true, 0)], vec![]),
+            true,
+            "Invalid largest error",
+        ),
+        (
+            "largest error of an exact point",
+            (vec![approximate(false, 30)], vec![]),
+            true,
+            "Invalid largest error",
+        ),
         (
             "unknown unit among three",
             (vec![point(&["a", "unknown", "b"])], vec![]),

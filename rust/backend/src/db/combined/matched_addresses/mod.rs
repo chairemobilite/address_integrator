@@ -389,6 +389,16 @@ fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] 
     }
 }
 
+/// Tell whether a combined address is on the approximate point of its unit (see `get_matched_addresses_geojson`)
+///
+/// * `is_on_unit_point` - Whether the address is shown on the point of its unit
+fn set_approximation(feature: &mut Value, address: &PrAddress, is_on_unit_point: bool) {
+    let approximation = address.approximation.filter(|_| is_on_unit_point);
+    feature["properties"]["approximatif"] = json!(approximation.is_some());
+    feature["properties"]["erreur_max_m"] =
+        json!(approximation.and_then(|approximation| approximation.max_error_m));
+}
+
 /// Set the other units of the building of an address, merged with it (see `merge_building_units`), on its feature:
 /// among the units with the same address (`id_provinc_meme_adresse`), and those moved with it
 /// (`id_provinc_meme_batiment`), with whether their doors are to check (`portes_a_verifier`)
@@ -597,7 +607,8 @@ fn match_address(
 /// door (see `PrAddress::to_place`). One whose point is not the one of a unit has `point_hors_role`: a RQA address
 /// accepted without property registry address, or with a civic suffix on its own point, moved by hand or not. Missing
 /// from OSM, it is to add there by hand. The address tags of its OSM element are in `etiquettes_osm`, null for an address
-/// not combined (see `osm_tags`).
+/// not combined (see `osm_tags`). A combined address on the approximate point of its unit has `approximatif`, and the
+/// largest distance to the right point, in metres, in `erreur_max_m`, null when unknown.
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds, None)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -629,6 +640,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             for address in &mut addresses {
                 if let Some(&(lon, lat)) = moved_units.get(&address.id_provinc) {
                     (address.lon, address.lat, address.moved) = (lon, lat, true);
+                    address.approximation = None;
                 }
             }
         }
@@ -797,8 +809,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .filter_map(|key| osm.by_key.get(&(key.clone(), address.civic)))
                 .flatten()
                 .map(|osm| (osm.lon, osm.lat));
-            let (point, on_door) = closest_unit_point(address, osm_points);
+            let (point, on_door, approximation) = closest_unit_point(address, osm_points);
             (address.lon, address.lat) = point;
+            address.approximation = approximation;
             address.to_place = !on_door;
         }
         let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
@@ -1563,8 +1576,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             set_other_units(&mut feature, address);
-            feature["properties"]["a_placer"] =
-                json!(address.to_place && !(is_on_osm_point(address) && on_osm_point.is_some()));
+            let is_shown_in_osm = is_on_osm_point(address) && on_osm_point.is_some();
+            feature["properties"]["a_placer"] = json!(address.to_place && !is_shown_in_osm);
+            set_approximation(&mut feature, address, !is_shown_in_osm);
             feature["properties"]["portes_distinctes"] = json!(!other_doors.is_empty());
             feature["properties"]["plusieurs_rues"] = json!(address.on_several_streets);
             feature["properties"]["point_hors_role"] = json!(address.rqa_id.is_some());
@@ -1711,6 +1725,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     json!(address.rqa_id.is_some() || own_point.is_some() || moved.is_some());
                 feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
                 feature["properties"]["arrondissement"] = json!(borough);
+                let is_on_unit_point = own_point.is_none() && moved.is_none();
+                set_approximation(&mut feature, address, is_on_unit_point);
                 set_other_units(&mut feature, address);
                 osm_status.set_properties(&mut feature);
                 features.push(feature);

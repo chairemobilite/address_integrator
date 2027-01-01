@@ -15,6 +15,10 @@ const MAX_TAG_LENGTH = 255;
  * OSM validators not to report duplicates, the nodes staying within `MAX_SAME_POINT_M` of the point */
 const NODE_SPACING_M = 1;
 
+/** OSM tag with the largest distance between an approximate point and the right one, in metres (`erreur_max_m`), as in
+ * iD */
+const ACCURACY_TAG = 'accuracy:meters';
+
 /** Whether the copies for iD include `addr:postcode`; without it, the postal codes neither are copied nor leave
  * addresses out. The RQA postal codes can go in OSM, for Quebec only (see `CHECK_POSTCODES` in
  * matched_addresses/osm.rs). */
@@ -131,7 +135,7 @@ export const osmNodesToAdd = (
         point_hors_role: 0,
         liste_trop_longue: 0,
     };
-    // Points of each address, by its tags
+    // Points of each address, by its tags but for the accuracy of each point
     const byAddress = new Map<string, Feature<Point>[]>();
     // Those with a point not placed on its door yet
     const toPlace = new Set<string>();
@@ -176,7 +180,14 @@ export const osmNodesToAdd = (
         }
         byAddress.set(key, [
             ...(byAddress.get(key) ?? []),
-            { type: 'Feature', properties: tags, geometry },
+            {
+                type: 'Feature',
+                properties:
+                    properties.erreur_max_m == null
+                        ? tags
+                        : { ...tags, [ACCURACY_TAG]: String(properties.erreur_max_m) },
+                geometry,
+            },
         ]);
     }
     // Nodes by point: several distinct civic numbers can be combined on the same one

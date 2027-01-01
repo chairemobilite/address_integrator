@@ -204,6 +204,8 @@ fn moves_to(
             lat,
             aligned: Some(true),
             separated: false,
+            approximate: false,
+            max_error_m: None,
         },
         RqaPointMove {
             ids: point.ids.clone(),
