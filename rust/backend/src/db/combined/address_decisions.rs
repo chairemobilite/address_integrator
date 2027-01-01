@@ -85,6 +85,11 @@ pub enum AddressAction {
     /// A RQA address which has no postal code of Canada Post, e.g. a station, whatever the RQA has (`no_postal_code` column
     /// of the decisions table): its `addr:postcode` is neither added nor expected in OSM. Kept with the other action.
     NoPostalCode,
+    /// The OSM address is at the right place, even far from the point of its unit, e.g. one of several addresses of the unit,
+    /// or several times in OSM (`osm_place_confirmed` column of the decisions table): it is no longer to correct, but its
+    /// tags are still checked. Unlike with `AddressAction::AcceptOsmButUpdatePr`, the point of the unit is not to correct.
+    /// Kept with the other action.
+    ConfirmOsmPlace,
 }
 
 /// OSM address accepted as it is by hand (see `AddressAction::ForceOsm`)
@@ -121,6 +126,8 @@ pub struct SavedDecision {
     pub forced_osm: Option<ForcedOsm>,
     /// Reason of the OSM address accepted as it is
     pub forced_osm_reason: Option<String>,
+    /// Whether its OSM address is at the right place (see `AddressAction::ConfirmOsmPlace`)
+    pub osm_place_confirmed: bool,
     /// Postponed address whose source changed since, or postponed for a year (see `decision_versions`), to validate again: its action is
     /// none, its reason kept
     pub revalidate: bool,
@@ -167,11 +174,11 @@ impl DecidedAddress {
 /// of an OSM address (see `AddressAction::AcceptOsmButUpdatePr`) or an OSM address accepted as it is (with its
 /// version, see `AddressAction::ForceOsm`) is added to the previous action, and a kept address is reported to the
 /// RQA, until another action replaces the kept one. The reason given with one of them is its own, kept apart from the one
-/// of the action, as are the one of an address without postal code and the text of a note. The version of the source address is saved with the action (see
+/// of the action, as are the ones of an address without postal code and of a confirmed place, and the text of a note. The version of the source address is saved with the action (see
 /// `decision_versions`). A property registry address can only have a note, be ignored, postponed, reported (to the RQA or
-/// the MAMH), kept, accepted out of sequence or have its OSM or RQA address accepted.
+/// the MAMH), kept, accepted out of sequence, or have its OSM or RQA address accepted or its place in OSM confirmed.
 /// An ignored address is saved apart, for every source (see `ignore_address`); any other action than a report, a note,
-/// an address without postal code or an accepted OSM address (its point, or as it is) replaces it: the address is no longer ignored.
+/// an address without postal code, a confirmed place or an accepted OSM address (its point, or as it is) replaces it: the address is no longer ignored.
 ///
 /// * `address` - Source address
 /// * `action` - Decision
@@ -219,9 +226,11 @@ pub async fn decide_address(
                         | AddressAction::ReportMamh
                         | AddressAction::ForceOsm
                         | AddressAction::Note
+                        | AddressAction::ConfirmOsmPlace
                 ),
                 "A property registry address can only have a note, be ignored, postponed, reported (to the RQA or the \
-                 MAMH), kept, accepted out of sequence or have its OSM or RQA address accepted"
+                 MAMH), kept, accepted out of sequence, or have its OSM or RQA address accepted or its place in OSM \
+                 confirmed"
             );
             format!(
                 "SELECT $3::int, $4::text, code_int FROM {} WHERE id_provinc = $2",
@@ -249,7 +258,7 @@ pub async fn decide_address(
             (source, source_id, civic_number, source_street_name, municipality_code, action, report, report_mamh,
              reason, report_reason, report_mamh_reason, forced_osm_reason, accepted_osm_reason, accepted_osm_id,
              accepted_rqa_id, source_version, forced_osm_id, forced_osm_version, note, postponed_at,
-             no_postal_code, no_postal_code_reason)
+             no_postal_code, no_postal_code_reason, osm_place_confirmed, osm_place_confirmed_reason)
         SELECT $1, $2, s.*,
             CASE WHEN $5 IN {kept_apart} THEN NULL ELSE $5 END,
             $5 IN ('report', 'keep'), $5 = 'report_mamh',
@@ -261,7 +270,8 @@ pub async fn decide_address(
             CASE WHEN $5 = 'accept_osm_but_update_pr' THEN $7 END, $8, {version}, o.osm_id, o.version,
             CASE WHEN $5 = 'note' THEN NULLIF(TRIM($6), '') END,
             CASE WHEN $5 = 'postpone' THEN now() END,
-            $5 = 'no_postal_code', CASE WHEN $5 = 'no_postal_code' THEN NULLIF(TRIM($6), '') END
+            $5 = 'no_postal_code', CASE WHEN $5 = 'no_postal_code' THEN NULLIF(TRIM($6), '') END,
+            $5 = 'confirm_osm_place', CASE WHEN $5 = 'confirm_osm_place' THEN NULLIF(TRIM($6), '') END
         FROM ({select}) s
         LEFT JOIN LATERAL (SELECT a.osm_id, {osm_version} AS version FROM {osm} a
             WHERE $5 = 'force_osm' AND a.osm_id = $7 LIMIT 1) o ON true
@@ -291,7 +301,10 @@ pub async fn decide_address(
             postponed_at = CASE WHEN EXCLUDED.action IS NULL THEN t.postponed_at
                 ELSE EXCLUDED.postponed_at END,
             no_postal_code = t.no_postal_code OR EXCLUDED.no_postal_code,
-            no_postal_code_reason = COALESCE(EXCLUDED.no_postal_code_reason, t.no_postal_code_reason)
+            no_postal_code_reason = COALESCE(EXCLUDED.no_postal_code_reason, t.no_postal_code_reason),
+            osm_place_confirmed = t.osm_place_confirmed OR EXCLUDED.osm_place_confirmed,
+            osm_place_confirmed_reason =
+                COALESCE(EXCLUDED.osm_place_confirmed_reason, t.osm_place_confirmed_reason)
         "#,
         table = get_full_combined_address_decisions_table(),
         kept_apart = KEPT_APART_SQL,
@@ -318,6 +331,7 @@ pub async fn decide_address(
             | AddressAction::AcceptOsmButUpdatePr
             | AddressAction::Note
             | AddressAction::NoPostalCode
+            | AddressAction::ConfirmOsmPlace
     ) {
         unignore_address(address).await?;
     }
@@ -465,7 +479,7 @@ pub async fn move_rqa_address(id: &str, (lon, lat): (f64, f64), accept: bool) ->
 /// SQL list of the decisions saved apart from the action, in their own columns
 const KEPT_APART_SQL: &str =
     "('report', 'report_mamh', 'force_osm', 'accept_osm_but_update_pr', 'note', \
-     'no_postal_code')";
+     'no_postal_code', 'confirm_osm_place')";
 
 /// SQL condition of the decisions on a source address: its source `$1`, id `$2`, and for a property registry
 /// address its civic number `$3` and street name `$4` (see `DecidedAddress::key`)
@@ -503,7 +517,8 @@ pub(in crate::db::combined) async fn clear_address_action(address: &DecidedAddre
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
              AND NOT report AND NOT report_mamh AND moved_geog IS NULL AND forced_osm_id IS NULL \
-             AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code"
+             AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code \
+             AND NOT osm_place_confirmed"
         ),
         format!(
             "UPDATE {table} SET action = NULL, reason = NULL, accepted_rqa_id = NULL \
@@ -531,7 +546,8 @@ pub async fn unforce_osm_address(address: &DecidedAddress) -> Result<()> {
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
              AND action IS NULL AND NOT report AND NOT report_mamh AND moved_geog IS NULL \
-             AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code"
+             AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code \
+             AND NOT osm_place_confirmed"
         ),
         format!(
             "UPDATE {table} SET forced_osm_id = NULL, forced_osm_version = NULL, forced_osm_reason = NULL \
@@ -599,7 +615,8 @@ pub async fn unaccept_osm_address(address: &DecidedAddress) -> Result<()> {
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
              AND action IS NULL AND NOT report AND NOT report_mamh AND moved_geog IS NULL \
-             AND forced_osm_id IS NULL AND note IS NULL AND NOT no_postal_code"
+             AND forced_osm_id IS NULL AND note IS NULL AND NOT no_postal_code \
+             AND NOT osm_place_confirmed"
         ),
         format!(
             "UPDATE {table} SET accepted_osm_id = NULL, accepted_osm_reason = NULL \
@@ -641,7 +658,8 @@ pub async fn undo_address_report(address: &DecidedAddress, report: AddressAction
     for sql in [
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} AND action IS NULL AND NOT {other_flag} \
-             AND moved_geog IS NULL AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code"
+             AND moved_geog IS NULL AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code \
+             AND NOT osm_place_confirmed"
         ),
         format!(
             "UPDATE {table} SET {flag} = false, {flag}_reason = NULL WHERE {DECIDED_ADDRESS_SQL}"
@@ -666,7 +684,8 @@ pub async fn remove_address_note(address: &DecidedAddress) -> Result<()> {
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
              AND action IS NULL AND NOT report AND NOT report_mamh AND moved_geog IS NULL \
-             AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND NOT no_postal_code"
+             AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND NOT no_postal_code \
+             AND NOT osm_place_confirmed"
         ),
         format!("UPDATE {table} SET note = NULL WHERE {DECIDED_ADDRESS_SQL}"),
     ] {
@@ -690,10 +709,38 @@ pub async fn undo_no_postal_code(address: &DecidedAddress) -> Result<()> {
         format!(
             "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
              AND action IS NULL AND NOT report AND NOT report_mamh AND moved_geog IS NULL \
-             AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND note IS NULL"
+             AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND note IS NULL \
+             AND NOT osm_place_confirmed"
         ),
         format!(
             "UPDATE {table} SET no_postal_code = false, no_postal_code_reason = NULL \
+             WHERE {DECIDED_ADDRESS_SQL}"
+        ),
+    ] {
+        sqlx::query(&sql)
+            .bind(source)
+            .bind(id)
+            .bind(civic)
+            .bind(name)
+            .execute(&get_shared_pool().await)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The place of the OSM address of a source address is no longer confirmed (see `AddressAction::ConfirmOsmPlace`): the
+/// reason is removed, its decision is kept, a decision without anything else is deleted
+pub async fn unconfirm_osm_place(address: &DecidedAddress) -> Result<()> {
+    let (source, id, civic, name) = address.key();
+    let table = get_full_combined_address_decisions_table();
+    for sql in [
+        format!(
+            "DELETE FROM {table} WHERE {DECIDED_ADDRESS_SQL} \
+             AND action IS NULL AND NOT report AND NOT report_mamh AND moved_geog IS NULL \
+             AND forced_osm_id IS NULL AND accepted_osm_id IS NULL AND note IS NULL AND NOT no_postal_code"
+        ),
+        format!(
+            "UPDATE {table} SET osm_place_confirmed = false, osm_place_confirmed_reason = NULL \
              WHERE {DECIDED_ADDRESS_SQL}"
         ),
     ] {
@@ -715,7 +762,7 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
         "SELECT source_id, civic_number, source_street_name, action::text AS action, report, report_mamh, reason, \
          report_reason, report_mamh_reason, accepted_osm_id, accepted_rqa_id, {revalidate} AS revalidate, \
          ST_X(moved_geog::geometry) AS moved_lon, ST_Y(moved_geog::geometry) AS moved_lat, forced_osm_id, \
-         forced_osm_version, forced_osm_reason, accepted_osm_reason FROM {table} d \
+         forced_osm_version, forced_osm_reason, accepted_osm_reason, osm_place_confirmed FROM {table} d \
          WHERE source = 'pr' AND municipality_code = $1",
         revalidate = revalidate_sql("d"),
         table = get_full_combined_address_decisions_table()
@@ -751,6 +798,7 @@ pub async fn get_pr_address_decisions(municipality_code: i32) -> Result<PrAddres
                         .zip(r.get::<Option<String>, _>("forced_osm_version"))
                         .map(|(osm_id, version)| ForcedOsm { osm_id, version }),
                     forced_osm_reason: r.get("forced_osm_reason"),
+                    osm_place_confirmed: r.get("osm_place_confirmed"),
                     moved: r
                         .get::<Option<f64>, _>("moved_lon")
                         .zip(r.get::<Option<f64>, _>("moved_lat"))

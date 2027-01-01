@@ -39,6 +39,9 @@ pub(in crate::db::combined) struct RqaAddresses {
     pub(in crate::db::combined) postal_codes: RqaPostalCodes,
     /// (Street key, civic number) without postal code, decided by hand (see `AddressAction::NoPostalCode`)
     pub(in crate::db::combined) without_postal_code: HashSet<(String, i32)>,
+    /// (Street key, civic number, civic suffix of one letter) whose OSM address is at the right place, decided by hand
+    /// (see `AddressAction::ConfirmOsmPlace`)
+    pub(super) with_confirmed_osm_place: HashSet<(String, i32, Option<String>)>,
     /// Those with an invalid civic suffix to validate (see `corrected_units`)
     pub(in crate::db::combined) to_validate: ToValidate,
     /// Street keys of the RQA addresses by (matricule of their assessment unit, civic number)
@@ -295,7 +298,9 @@ pub(in crate::db::combined) async fn rqa_addresses(
          ST_X(geog::geometry) AS lon, ST_Y(geog::geometry) AS lat, \
          matricule_unite_evaluation AS matricule, NULLIF(code_postal, '') AS postal_code, \
          EXISTS (SELECT 1 FROM {decisions} d WHERE d.source = 'rqa' \
-             AND d.source_id = a.identifiant_unique_adresse AND d.no_postal_code) AS no_postal_code \
+             AND d.source_id = a.identifiant_unique_adresse AND d.no_postal_code) AS no_postal_code, \
+         EXISTS (SELECT 1 FROM {decisions} d WHERE d.source = 'rqa' \
+             AND d.source_id = a.identifiant_unique_adresse AND d.osm_place_confirmed) AS osm_place_confirmed \
          FROM {table} a {section} WHERE municipality_code = $1 AND NOT {ended} \
          AND numero_municipal IN (SELECT unnest($2::int[])) AND odonyme_recompose_normal IS NOT NULL \
          ORDER BY {suffix} IS NOT NULL, {unit} IS NOT NULL, identifiant_unique_adresse",
@@ -327,6 +332,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
     let mut horizontal_units = RqaHorizontalUnits::new();
     let mut postal_codes = RqaPostalCodes::new();
     let mut without_postal_code = HashSet::new();
+    let mut with_confirmed_osm_place = HashSet::new();
     let mut to_validate = ToValidate::new();
     let mut keys_by_unit = KeysByUnit::new();
     let mut without_matricule = HashSet::new();
@@ -392,6 +398,13 @@ pub(in crate::db::combined) async fn rqa_addresses(
         }
         if r.get("no_postal_code") {
             without_postal_code.insert((key_of(r), r.get("civic")));
+        }
+        if r.get("osm_place_confirmed") {
+            let suffix = letter_suffix(
+                r.get::<Option<String>, _>("suffix").as_deref(),
+                r.get::<Option<String>, _>("unit").is_some(),
+            );
+            with_confirmed_osm_place.insert((key_of(r), r.get("civic"), suffix));
         }
         if r.get("to_validate") {
             to_validate.insert((key_of(r), r.get("civic")));
@@ -483,6 +496,7 @@ pub(in crate::db::combined) async fn rqa_addresses(
         horizontal_units,
         postal_codes,
         without_postal_code,
+        with_confirmed_osm_place,
         to_validate,
         keys_by_unit,
         without_matricule,

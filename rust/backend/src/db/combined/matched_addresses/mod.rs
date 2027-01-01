@@ -370,8 +370,11 @@ const ACCEPT_WITHOUT_PR: &str = "accept_without_pr";
 /// for the civic numbers of the range or the civic suffixes of the unit, each one on its own door in OSM, as for a
 /// unit with addresses on several streets (see `set_on_several_streets`); or the address of several units of a
 /// building (see `merge_building_units`), which can be on several points
-fn is_on_osm_point(address: &PrAddress) -> bool {
-    address.rqa_id.is_some()
+///
+/// * `place_confirmed` - See `OsmComparison::place_confirmed`: its OSM address is not at the point of its unit either
+fn is_on_osm_point(address: &PrAddress, place_confirmed: bool) -> bool {
+    place_confirmed
+        || address.rqa_id.is_some()
         || address.expanded_range().is_some()
         || address.is_pr_suffix_address()
         || address.on_several_streets
@@ -384,9 +387,14 @@ fn is_on_osm_point(address: &PrAddress) -> bool {
 /// point moved by hand, else its RQA point
 ///
 /// * `on_osm_point` - Its OSM address when it is on its point, none when absent or to correct
-fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] {
+/// * `place_confirmed` - See `is_on_osm_point`
+fn point_of(
+    address: &PrAddress,
+    on_osm_point: Option<OsmDistance>,
+    place_confirmed: bool,
+) -> [f64; 2] {
     match on_osm_point {
-        Some((osm, _)) if is_on_osm_point(address) => [osm.lon, osm.lat],
+        Some((osm, _)) if is_on_osm_point(address, place_confirmed) => [osm.lon, osm.lat],
         _ => [address.lon, address.lat],
     }
 }
@@ -555,7 +563,8 @@ fn match_address(
 /// `osm_type`: node, way or relation, `osm_entree` and `distance_osm_m`; see `osm_match`): `osm` is `rue_a_valider` when its combined street is not complete (the streets are validated
 /// first), otherwise `doublon_osm` when several OSM points have the address without entrance (`osm_doublons`),
 /// `presente` within `MAX_OSM_DISTANCE_M` (at any distance for a civic number of an expanded range with one of
-/// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
+/// its civic numbers within it, or at a place confirmed by hand, see
+/// `AddressAction::ConfirmOsmPlace`, or on the OSM address accepted by hand, `osm_accepte`, see
 /// `AddressAction::AcceptOsmButUpdatePr`, with its reason `raison_osm_accepte`, the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
 /// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`, none nor
@@ -729,6 +738,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             horizontal_units,
             postal_codes,
             without_postal_code,
+            with_confirmed_osm_place,
             to_validate: rqa_to_validate,
             keys_by_unit,
             without_matricule,
@@ -1451,6 +1461,15 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 ))
             }) || (address.on_several_streets
                 && address.unit_ids().any(|id| units_on_osm_point.contains(id)));
+            let is_confirmed = |suffix: Option<&str>| {
+                with_confirmed_osm_place.contains(&(
+                    key.clone(),
+                    address.civic,
+                    suffix.map(String::from),
+                ))
+            };
+            let place_confirmed =
+                decision.is_some_and(|d| d.osm_place_confirmed) || is_confirmed(suffix);
             // On the point within `MAX_OSM_DISTANCE_M`, or accepted by hand. A RQA address accepted without property
             // registry address on its RQA point, not moved by hand on its door, is on its OSM point within
             // `MAX_UNMOVED_OSM_DISTANCE_M`: the RQA points are not on the doors
@@ -1509,6 +1528,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 },
                 tolerance,
                 unit_on_point,
+                place_confirmed,
                 on_rqa_point,
                 forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
                 postal_codes: codes,
@@ -1565,13 +1585,13 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     // number, civic suffix or street of the unit
                     // Nor the address of several units of a building, which stays on its OSM address
                     "deplacable": address.rqa_id.is_some()
-                        || !is_on_osm_point(address)
+                        || !is_on_osm_point(address, place_confirmed)
                         || on_osm_point.is_none(),
                     "deplacee": address.moved,
                     "osm_lon": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lon),
                     "osm_lat": in_osm.filter(|_| address.rqa_id.is_some()).map(|(osm, _)| osm.lat),
                 },
-                "geometry": { "type": "Point", "coordinates": point_of(address, on_osm_point) },
+                "geometry": { "type": "Point", "coordinates": point_of(address, on_osm_point, place_confirmed) },
             });
             // Apart: the `json!` macro has a limit of keys
             feature["properties"]["raison_signalement"] = json!(decision
@@ -1585,7 +1605,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             set_other_units(&mut feature, address);
-            let is_shown_in_osm = is_on_osm_point(address) && on_osm_point.is_some();
+            let is_shown_in_osm =
+                is_on_osm_point(address, place_confirmed) && on_osm_point.is_some();
             feature["properties"]["a_placer"] = json!(address.to_place && !is_shown_in_osm);
             set_approximation(&mut feature, address, !is_shown_in_osm);
             feature["properties"]["portes_distinctes"] = json!(!other_doors.is_empty());
@@ -1674,6 +1695,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     same_address: found,
                     tolerance,
                     unit_on_point: false,
+                    place_confirmed: is_confirmed(Some(suffix.as_str())),
                     on_rqa_point,
                     forced_osm: forced_osm.as_ref(),
                     postal_codes: codes,
@@ -2027,34 +2049,43 @@ mod tests {
         let mut on_several_streets = unit.clone();
         on_several_streets.on_several_streets = true;
         let rqa = PrAddress::from_rqa("rqa", 148, None, "Chemin du Test", (1.0, 2.0), None);
-        // (case, address, expected with its OSM address on its point)
+        // (case, address, whether its place is confirmed, expected with its OSM address on its point)
         let cases = [
-            ("property registry unit", unit, [0.0, 0.0]),
+            ("property registry unit", unit.clone(), false, [0.0, 0.0]),
+            ("place confirmed by hand", unit, true, [-61.9, 47.4]),
             (
                 "range not expanded",
                 pr::range_address(148, 152),
+                false,
                 [0.0, 0.0],
             ),
             (
                 "civic number of an expanded range",
                 range_civic,
+                false,
                 [-61.9, 47.4],
             ),
             (
                 "unit with addresses on several streets",
                 on_several_streets,
+                false,
                 [-61.9, 47.4],
             ),
             (
                 "RQA address without property registry address",
                 rqa,
+                false,
                 [-61.9, 47.4],
             ),
         ];
-        for (label, address, expected) in cases {
-            assert_eq!(point_of(&address, Some((&osm, 12.0))), expected, "{label}");
+        for (label, address, place_confirmed, expected) in cases {
             assert_eq!(
-                point_of(&address, None),
+                point_of(&address, Some((&osm, 12.0)), place_confirmed),
+                expected,
+                "{label}"
+            );
+            assert_eq!(
+                point_of(&address, None, place_confirmed),
                 [address.lon, address.lat],
                 "{label}, without OSM address on its point"
             );

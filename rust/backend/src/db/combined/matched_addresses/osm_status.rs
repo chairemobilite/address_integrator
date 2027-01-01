@@ -35,6 +35,9 @@ pub(super) struct OsmComparison<'a> {
     /// several streets with one of its addresses on the point: the property registry has a single point for them,
     /// the others being split on their own points in OSM
     pub(super) unit_on_point: bool,
+    /// Its OSM address is at the right place, decided by hand (see `AddressAction::ConfirmOsmPlace`): accepted whatever its
+    /// distance, even several times in OSM or on another section of its street
+    pub(super) place_confirmed: bool,
     /// On its RQA point, not moved by hand on its door: the RQA points are not on the doors
     pub(super) on_rqa_point: bool,
     /// OSM address accepted as it is by hand for it (see `AddressAction::ForceOsm`)
@@ -60,7 +63,7 @@ pub(in crate::db::combined) enum OsmStatus {
     /// Several OSM points have the address, without entrance
     #[serde(rename = "doublon_osm")]
     Duplicates,
-    /// On its point (within the tolerance, accepted by hand, or a civic number of a range or an address of a unit on
+    /// On its point (within the tolerance, accepted or confirmed by hand, or a civic number of a range or an address of a unit on
     /// several streets on the point), with the whole address
     #[serde(rename = "presente")]
     Present,
@@ -238,6 +241,19 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
                 .or_else(|| osm_match(comparison.found, comparison.point))
         })
         .flatten();
+    let on_other_section = || {
+        osm_match(comparison.on_any_section, comparison.point)
+            .map(|other| other.closest())
+            .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M)
+    };
+    let matched = if comparison.street_complete && comparison.place_confirmed {
+        matched
+            .map(|found| found.closest())
+            .or_else(on_other_section)
+            .map(OsmMatch::Found)
+    } else {
+        matched
+    };
     let tag_differences = |osm: &'a OsmAddress| {
         osm_tag_differences(
             osm,
@@ -251,6 +267,7 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
     let is_on_point = |(_, distance): OsmDistance| {
         comparison.accepted.is_some()
             || comparison.unit_on_point
+            || comparison.place_confirmed
             || distance <= comparison.tolerance
     };
     let mut duplicate_ids: Vec<&String> = Vec::new();
@@ -269,17 +286,13 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
         }
         Some(OsmMatch::Found(found)) if is_on_point(found) => (OsmStatus::ToComplete, Some(found)),
         Some(OsmMatch::Found(found)) => (OsmStatus::ToCorrect, Some(found)),
-        None => {
-            let on_other_section = osm_match(comparison.on_any_section, comparison.point)
-                .map(|other| other.closest())
-                .filter(|(_, distance)| *distance <= MAX_OTHER_SECTION_DISTANCE_M);
-            match on_other_section {
-                Some(other) => (OsmStatus::OtherSection, Some(other)),
-                None => (OsmStatus::Absent, None),
-            }
-        }
+        None => match on_other_section() {
+            Some(other) => (OsmStatus::OtherSection, Some(other)),
+            None => (OsmStatus::Absent, None),
+        },
     };
     let to_check = comparison.on_rqa_point
+        && !comparison.place_confirmed
         && address_on_point(status, address)
             .is_some_and(|(_, distance)| distance > UNMOVED_OSM_WARNING_DISTANCE_M);
     let mut others = address
@@ -356,6 +369,7 @@ mod tests {
             same_address: None,
             tolerance: MAX_OSM_DISTANCE_M,
             unit_on_point: false,
+            place_confirmed: false,
             on_rqa_point: false,
             forced_osm: None,
             postal_codes: &[],
@@ -602,6 +616,52 @@ mod tests {
         assert_eq!(properties["osm"], json!("doublon_osm"));
         assert_eq!(properties["osm_id"], json!(null));
         assert_eq!(properties["osm_doublons"], json!(["node/1", "node/2"]));
+    }
+
+    #[test]
+    fn test_compare_with_osm_confirmed_place() {
+        let far = vec![osm_address("node/1", 600.0)];
+        let without_city = vec![OsmAddress {
+            city: None,
+            ..osm_address("node/1", 600.0)
+        }];
+        let duplicates = vec![osm_address("node/1", 600.0), osm_address("node/2", 700.0)];
+        let other_section = vec![osm_address("node/1", 100.0)];
+        let (none, present) = (
+            (OsmStatus::Absent, None),
+            (OsmStatus::Present, Some("node/1")),
+        );
+        let found = |found| comparison(Some(found));
+        let on_other_section = OsmComparison {
+            on_any_section: Some(&other_section),
+            ..comparison(None)
+        };
+        // (description, comparison, expected status and OSM address)
+        let cases = [
+            ("far", found(&far), present),
+            (
+                "far, with tags to add",
+                found(&without_city),
+                (OsmStatus::ToComplete, Some("node/1")),
+            ),
+            ("several times in OSM", found(&duplicates), present),
+            (
+                "on another section of its street",
+                on_other_section,
+                present,
+            ),
+            ("not in OSM", comparison(None), none),
+        ];
+        for (description, comparison, expected) in cases {
+            let compared = compare_with_osm(&OsmComparison {
+                place_confirmed: true,
+                on_rqa_point: true,
+                ..comparison
+            });
+            let osm_id = compared.address.map(|(osm, _)| osm.osm_id.as_str());
+            assert_eq!((compared.status, osm_id), expected, "{description}");
+            assert!(!compared.to_check, "{description}");
+        }
     }
 
     #[test]
