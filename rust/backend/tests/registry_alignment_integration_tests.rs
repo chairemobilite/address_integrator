@@ -2381,6 +2381,119 @@ async fn test_sector_addresses_to_process() {
     delete_municipalities(&pool).await;
 }
 
+/// Add a unit of `MERGED_CITY` with the addresses 12 and 14 of the Rue A, and its RQA address 14 elsewhere
+async fn add_unit_with_two_addresses(pool: &Pool<Postgres>, place: Place, rqa_place: Place) {
+    add_house(pool, "golf", place, "12, NULL, NULL").await;
+    add_unit_address(pool, "golf", "civic_number_start, street_name", "14, 'A'").await;
+    for (id, place, civic) in [("rqa-12", place, 12), ("rqa-14", rqa_place, 14)] {
+        let changes = format!("municipality_code = {MERGED_CITY}, numero_municipal = {civic}");
+        add_rqa_address(pool, id, place, &changes).await;
+    }
+    execute(
+        pool,
+        &format!(
+            "UPDATE {units} SET code_int = {MERGED_CITY} WHERE id_provinc = '{ID_PREFIX}golf'; \
+             UPDATE {addresses} SET code_int = {MERGED_CITY}, code_generique_adresse = '{STREET_CODE}' \
+             WHERE id_provinc = '{ID_PREFIX}golf'; \
+             INSERT INTO {streets} (municipality_code, normalized, corrected, rqa_name, is_complete) \
+             VALUES ({MERGED_CITY}, 'rue a', 'Rue A', 'Rue A', true); \
+             REFRESH MATERIALIZED VIEW {names}",
+            units = get_full_property_registry_table(),
+            addresses = get_full_pr_addresses_table(),
+            streets = get_full_combined_streets_table(),
+            names = get_full_pr_street_names_view(),
+        ),
+    )
+    .await;
+}
+
+/// The property registry has a single point for the addresses of a unit, whose OSM addresses can be far from each other
+#[tokio::test]
+async fn test_confirm_osm_place() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{ConfirmOsmPlace, Note};
+    /// About 330 m from each other
+    const UNIT: Place = (5.0, 2.0);
+    const OTHER_DOOR: Place = (5.0, 5.0);
+    /// About 20 m from the unit
+    const NEAR_DOOR: Place = (5.0, 2.2);
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    add_unit_with_two_addresses(&pool, UNIT, OTHER_DOOR).await;
+    add_osm_address(&pool, "osm-12", "node", NEAR_DOOR, "12").await;
+    add_osm_address(&pool, "osm-14", "node", OTHER_DOOR, "14").await;
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET municipality_code = {MERGED_CITY} WHERE osm_id LIKE '{ID_PREFIX}%'",
+            get_full_osm_table()
+        ),
+    )
+    .await;
+    let to_process = || async {
+        let addresses = (sector_addresses_to_process(MERGED_CITY, "West Town").await)
+            .unwrap()
+            .unwrap();
+        Vec::from_iter(
+            (addresses.into_iter()).map(|address| (address.problem, (address.lon, address.lat))),
+        )
+    };
+    let to_correct = (AddressProblem::ToCorrectInOsm, lon_lat(UNIT));
+    // Their city is still to add, where they are
+    let to_complete = |place| (AddressProblem::ToComplete, lon_lat(place));
+    assert_eq!(to_process().await, [to_correct, to_correct]);
+
+    // (description, door, whether it is confirmed or undone, expected)
+    let unit = door(&["golf"], &[]);
+    let rqa = door(&[], &["rqa-14"]);
+    let cases = [
+        (
+            "its RQA address only",
+            &rqa,
+            true,
+            [to_correct, to_complete(OTHER_DOOR)],
+        ),
+        ("undone", &rqa, false, [to_correct, to_correct]),
+        (
+            "all the addresses of the unit",
+            &unit,
+            true,
+            [to_complete(NEAR_DOOR), to_complete(OTHER_DOOR)],
+        ),
+    ];
+    for (description, door, is_confirmed, expected) in cases {
+        if is_confirmed {
+            decide(door, ConfirmOsmPlace, None, true).await.unwrap();
+        } else {
+            undo_decision(door, ConfirmOsmPlace, true).await.unwrap();
+        }
+        assert_eq!(to_process().await, expected, "{description}");
+    }
+
+    // Kept apart from the other decisions
+    decide(&unit, Note, Some("A text"), true).await.unwrap();
+    undo_decision(&unit, Note, true).await.unwrap();
+    assert_eq!(
+        to_process().await,
+        [to_complete(NEAR_DOOR), to_complete(OTHER_DOOR)],
+        "once its note is removed"
+    );
+    undo_decision(&unit, ConfirmOsmPlace, true).await.unwrap();
+    assert_eq!(remarks().await, [], "nothing is saved any more");
+
+    delete_units(&pool).await;
+    delete_streets(&pool).await;
+    execute(
+        &pool,
+        &format!(
+            "REFRESH MATERIALIZED VIEW {}",
+            get_full_pr_street_names_view()
+        ),
+    )
+    .await;
+    delete_municipalities(&pool).await;
+}
+
 #[tokio::test]
 async fn test_postponed_addresses_still_in_osm() {
     skip_if_no_integration_tests!();

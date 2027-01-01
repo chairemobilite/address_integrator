@@ -280,6 +280,7 @@ mod tests {
             accepted_rqa_id: None,
             forced_osm: None,
             forced_osm_reason: None,
+            osm_place_confirmed: false,
             revalidate: false,
             moved: None,
         }

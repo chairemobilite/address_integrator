@@ -11,8 +11,8 @@ use super::civics::unit_street_sql;
 use super::ignored::{ignored_rqa_addresses, ignored_units};
 use super::points::ensure_reference;
 use crate::db::combined::address_decisions::{
-    decide_address, remove_address_note, undo_address_action, undo_address_report,
-    undo_no_postal_code, AddressAction, DecidedAddress, PrAddressKey,
+    decide_address, remove_address_note, unconfirm_osm_place, undo_address_action,
+    undo_address_report, undo_no_postal_code, AddressAction, DecidedAddress, PrAddressKey,
 };
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::decision_versions::revalidate_sql;
@@ -47,6 +47,9 @@ pub enum DoorDecision {
     Ignore,
     /// No postal code of Canada Post for the RQA addresses, e.g. of a station: `addr:postcode` is no longer expected in OSM
     NoPostalCode,
+    /// The OSM nodes of the addresses are at the right place, even far from the point of their unit: of the property registry
+    /// addresses and of the RQA ones
+    ConfirmOsmPlace,
     /// Free text
     Note,
 }
@@ -111,6 +114,7 @@ pub async fn decide(
         DoorDecision::Report if !door.rqa_ids.is_empty() => (true, AddressAction::Report),
         DoorDecision::Report => (false, AddressAction::Keep),
         DoorDecision::ReportMamh => (of_units.is_empty(), AddressAction::ReportMamh),
+        DoorDecision::ConfirmOsmPlace => return confirm_osm_place(door, of_units, text).await,
         DoorDecision::Ignore => return ignore(door, of_units, text).await,
         DoorDecision::NoPostalCode => (true, AddressAction::NoPostalCode),
         DoorDecision::Note => (of_units.is_empty(), AddressAction::Note),
@@ -123,6 +127,23 @@ pub async fn decide(
     ensure!(!addresses.is_empty(), "Address not found");
     for address in &addresses {
         decide_address(address, action, text, None, None).await?;
+    }
+    saved_decisions(&door.unit_ids, &door.rqa_ids).await
+}
+
+/// Confirm the place in OSM of the addresses of a door, in both sources: see `decide`
+///
+/// * `of_units` - Addresses of its units
+async fn confirm_osm_place(
+    door: &DoorAddresses,
+    of_units: Vec<DecidedAddress>,
+    text: Option<&str>,
+) -> Result<SavedDecisions> {
+    let of_rqa = door.rqa_ids.iter().map(|id| rqa_address(id));
+    let addresses = Vec::from_iter(of_units.into_iter().chain(of_rqa));
+    ensure!(!addresses.is_empty(), "Address not found");
+    for address in &addresses {
+        decide_address(address, AddressAction::ConfirmOsmPlace, text, None, None).await?;
     }
     saved_decisions(&door.unit_ids, &door.rqa_ids).await
 }
@@ -187,6 +208,11 @@ pub async fn undo_decision(
         DoorDecision::NoPostalCode => {
             for address in decided_addresses(door, "no_postal_code").await? {
                 undo_no_postal_code(&address).await?;
+            }
+        }
+        DoorDecision::ConfirmOsmPlace => {
+            for address in decided_addresses(door, "osm_place_confirmed").await? {
+                unconfirm_osm_place(&address).await?;
             }
         }
         DoorDecision::Note => {
@@ -276,6 +302,7 @@ pub(super) async fn saved_decisions(
              ('report', report, COALESCE(report_reason, CASE WHEN action = 'keep' THEN reason END)), \
              ('report_mamh', report_mamh, report_mamh_reason), \
              ('no_postal_code', no_postal_code, no_postal_code_reason), \
+             ('confirm_osm_place', osm_place_confirmed, osm_place_confirmed_reason), \
              ('note', note IS NOT NULL, note)) AS remarks (kind, is_saved, text) \
          WHERE is_saved AND {OF_DOOR_SQL} ORDER BY kind, text"
     );
