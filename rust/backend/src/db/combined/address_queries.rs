@@ -280,7 +280,9 @@ fn pr_addresses_query(where_clause: &str) -> String {
             v.id_provinc,
             ST_Y(pr.geog::geometry) AS latitude,
             ST_X(pr.geog::geometry) AS longitude,
-            pr.geog_changed_entrance_aligned
+            pr.geog_changed_entrance_aligned,
+            pr.geog_approximate,
+            pr.geog_approximate_max_error_distance_m
         FROM {} v
         LEFT JOIN {} pr ON pr.id_provinc = v.id_provinc
         WHERE v.municipality_code = $1
@@ -298,6 +300,9 @@ fn add_pr_fields(row: &PgRow, address: &mut UniqueAddress) -> Result<(), sqlx::E
     address.pr_latitude = optional_f64(row, "latitude");
     address.pr_longitude = optional_f64(row, "longitude");
     address.pr_geog_changed_entrance_aligned = optional_bool(row, "geog_changed_entrance_aligned");
+    address.pr_geog_approximate = optional_bool(row, "geog_approximate");
+    address.pr_geog_approximate_max_error_distance_m =
+        row.try_get("geog_approximate_max_error_distance_m")?;
     if let Some(id_prov) = row.try_get::<Option<String>, _>("id_provinc")? {
         address.pr_id_provincs.push(id_prov);
     }

@@ -31,6 +31,12 @@ pub struct UniqueAddress {
     pub pr_rqa_distance_m: Option<i32>,
     /// PR parcel geog was moved to the building entrance (required to save).
     pub pr_geog_changed_entrance_aligned: Option<bool>,
+    /// PR point (`pr_latitude`, `pr_longitude`) is only approximate.
+    #[serde(default)]
+    pub pr_geog_approximate: Option<bool>,
+    /// Largest distance in metres between the approximate PR point and the right one, None when unknown.
+    #[serde(default)]
+    pub pr_geog_approximate_max_error_distance_m: Option<i32>,
     /// Assessment unit matricule of an RQA address (`matricule_unite_evaluation`), the
     /// `pr_matricule` of its property registry unit in the same municipality
     #[serde(default)]
@@ -86,6 +92,8 @@ impl UniqueAddress {
             pr_longitude: None,
             pr_rqa_distance_m: None,
             pr_geog_changed_entrance_aligned: None,
+            pr_geog_approximate: None,
+            pr_geog_approximate_max_error_distance_m: None,
             rqa_matricule: None,
         }
     }
@@ -121,6 +129,8 @@ impl UniqueAddress {
             pr_longitude: None,
             pr_rqa_distance_m: None,
             pr_geog_changed_entrance_aligned: None,
+            pr_geog_approximate: None,
+            pr_geog_approximate_max_error_distance_m: None,
             rqa_matricule: None,
         }
     }
@@ -187,6 +197,9 @@ impl UniqueAddress {
         if self.pr_latitude.is_none() {
             self.pr_latitude = other.pr_latitude;
             self.pr_longitude = other.pr_longitude;
+            self.pr_geog_approximate = other.pr_geog_approximate;
+            self.pr_geog_approximate_max_error_distance_m =
+                other.pr_geog_approximate_max_error_distance_m;
         }
     }
 
@@ -494,6 +507,27 @@ mod tests {
         address.merge_pr_geog(&aligned);
         assert_eq!(address.pr_geog_changed_entrance_aligned, Some(true));
         assert_eq!(address.pr_latitude, Some(47.4));
+    }
+
+    #[test]
+    fn merge_pr_geog_keeps_the_approximation_of_the_kept_point() {
+        let approximate = |latitude, distance| {
+            let mut address = UniqueAddress::new(10, None, None, "chemin principal".into(), 1023);
+            address.pr_latitude = latitude;
+            address.pr_geog_approximate = Some(distance > 0);
+            address.pr_geog_approximate_max_error_distance_m = (distance > 0).then_some(distance);
+            address
+        };
+        // (latitude of the address before, expected largest error): without point, it takes the other one
+        for (latitude, expected) in [(None, Some(50)), (Some(47.4), None)] {
+            let mut address = approximate(latitude, 0);
+            address.merge_pr_geog(&approximate(Some(47.5), 50));
+            assert_eq!(
+                address.pr_geog_approximate_max_error_distance_m, expected,
+                "{latitude:?}"
+            );
+            assert_eq!(address.pr_geog_approximate, Some(expected.is_some()));
+        }
     }
 
     #[test]

@@ -385,21 +385,35 @@ async fn delete_ignored(
     Ok(previous_reason)
 }
 
+/// What becomes of the OSM addresses of an ignored address
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::db::combined) enum OsmAfterIgnore {
+    Kept,
+    /// The editor removes them once the address is ignored: their removal is not a change to validate. Until the OSM
+    /// data is imported again, the address is to validate again.
+    Removed,
+}
+
 /// Ignore the civic number of a source address on its street, in every source, with the current fingerprints of
 /// its sources; the action of the decision on the source address is removed (see `clear_address_action`).
 /// Ignoring it again, e.g. once validated again, saves its new fingerprints.
 ///
 /// * `address` - Source address the civic number is ignored on
 /// * `reason` - Optional reason, the previous one being kept without it
+/// * `osm` - Whether its OSM addresses are part of the fingerprints
 pub(in crate::db::combined) async fn ignore_address(
     address: &DecidedAddress,
     reason: Option<&str>,
+    osm: OsmAfterIgnore,
 ) -> Result<()> {
     let (code, name, civic) = ignored_key(address).await?.context("Address not found")?;
-    let versions = source_versions(code, &[(name.clone(), civic)])
+    let mut versions = source_versions(code, &[(name.clone(), civic)])
         .await?
         .pop()
         .unwrap_or_default();
+    if osm == OsmAfterIgnore::Removed {
+        versions.remove("osm");
+    }
     // In one transaction: a failure must not leave the address without its previous ignored row. The address can
     // be ignored at the same time on another of its source addresses (e.g. all the units of a civic number), which
     // inserts the same row: the last one updates it.
@@ -433,6 +447,57 @@ pub(in crate::db::combined) async fn unignore_address(address: &DecidedAddress) 
         transaction.commit().await?;
     }
     Ok(())
+}
+
+/// Addresses ignored by hand in every municipality, whether their sources changed since or not: street name and reason
+/// by municipality code and civic number
+pub(in crate::db::combined) struct IgnoredReasons(HashMap<(i32, i32), Vec<IgnoredStreet>>);
+
+/// Street name and reason of an ignored address
+type IgnoredStreet = (String, Option<String>);
+
+impl IgnoredReasons {
+    pub(in crate::db::combined) async fn load() -> Result<Self> {
+        let rows: Vec<(i32, i32, String, Option<String>)> = sqlx::query_as(&format!(
+            "SELECT municipality_code, civic_number, street_name, reason FROM {}",
+            get_full_combined_ignored_addresses_table()
+        ))
+        .fetch_all(&get_shared_pool().await)
+        .await?;
+        let mut by_civic: HashMap<(i32, i32), Vec<IgnoredStreet>> = HashMap::new();
+        for (code, civic, name, reason) in rows {
+            by_civic
+                .entry((code, civic))
+                .or_default()
+                .push((name, reason));
+        }
+        Ok(Self(by_civic))
+    }
+
+    /// Municipality codes and civic numbers having an ignored address
+    pub(in crate::db::combined) fn codes_and_civics(&self) -> (Vec<i32>, Vec<i32>) {
+        self.0.keys().copied().unzip()
+    }
+
+    /// Reason of an ignored address, None when it is not ignored. An address ignored on a section of a street, with its
+    /// discriminator, is only found by a name with this discriminator: the number can exist on another section.
+    ///
+    /// * `names` - Names of its street, in its source and as combined
+    pub(in crate::db::combined) fn find(
+        &self,
+        code: i32,
+        names: &[&str],
+        civic: i32,
+    ) -> Option<&Option<String>> {
+        let (_, reason) = self.0.get(&(code, civic))?.iter().find(|(saved, _)| {
+            let (saved_key, is_section) = (street_key(saved, code), base_name(saved) != saved);
+            names.iter().any(|name| {
+                street_key(name, code) == saved_key
+                    || (!is_section && street_key(base_name(name), code) == saved_key)
+            })
+        })?;
+        Some(reason)
+    }
 }
 
 /// Give the reports on source addresses ignored by hand their decision (`decision`) and its reason
@@ -485,6 +550,47 @@ mod tests {
             .iter()
             .map(|(source, version)| (source.to_string(), version.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn test_ignored_reasons_find() {
+        let code = 65005;
+        let street = |name: &str| (name.to_string(), Some(name.to_string()));
+        let ignored = IgnoredReasons(HashMap::from([
+            ((code, 12), vec![street("Rue Bach")]),
+            ((code, 14), vec![street("1re Rue (Est)")]),
+        ]));
+        // (description, code, names, civic number, name of the street found)
+        let cases: [(_, _, &[&str], _, _); 8] = [
+            ("same name", code, &["Rue Bach"], 12, Some("Rue Bach")),
+            ("same street", code, &["Rue BACH"], 12, Some("Rue Bach")),
+            (
+                "section of a street ignored without section",
+                code,
+                &["Rue Bach (Est)"],
+                12,
+                Some("Rue Bach"),
+            ),
+            (
+                "section by its combined name",
+                code,
+                &["Rue 1RE", "1re Rue (Est)"],
+                14,
+                Some("1re Rue (Est)"),
+            ),
+            ("section not known", code, &["1re Rue"], 14, None),
+            ("other section", code, &["1re Rue (Ouest)"], 14, None),
+            ("other number", code, &["Rue Bach"], 14, None),
+            ("other municipality", 66023, &["Rue Bach"], 12, None),
+        ];
+        for (description, code, names, civic, expected) in cases {
+            let found = ignored.find(code, names, civic);
+            assert_eq!(
+                found,
+                expected.map(|name| Some(name.to_string())).as_ref(),
+                "{description}"
+            );
+        }
     }
 
     #[test]

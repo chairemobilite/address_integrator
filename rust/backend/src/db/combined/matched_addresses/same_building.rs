@@ -1,7 +1,7 @@
 //! Property registry units with the same civic number, merged in one address per door or per building (e.g. the
 //! condominiums of a tower)
 
-use super::pr::{OtherUnit, PhysicalLink};
+use super::pr::{Approximation, OtherUnit, PhysicalLink};
 use super::rqa::MAX_SAME_BUILDING_DISTANCE_M;
 use super::*;
 use crate::db::combined::address_decisions::PrAddressDecisions;
@@ -166,6 +166,7 @@ fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<P
             id_provinc: unit.id_provinc.clone(),
             point: (unit.lon, unit.lat),
             on_door: is_on_door(unit),
+            approximation: unit.approximation,
         })
         .collect();
     // A unit has one address row per dwelling
@@ -188,6 +189,7 @@ fn merged(mut units: Vec<PrAddress>, decisions: &PrAddressDecisions) -> Option<P
     address.moved = units.iter().any(|unit| unit.moved);
     if let Some(on_door) = units.iter().find(|unit| is_on_door(unit)) {
         (address.lon, address.lat) = (on_door.lon, on_door.lat);
+        address.approximation = on_door.approximation;
     }
     Some(address)
 }
@@ -228,21 +230,29 @@ pub(in crate::db::combined) fn merge_building_units(
     merged_addresses
 }
 
+/// Point of a unit, whether it is on a door, and its approximation
+type UnitPoint = ((f64, f64), bool, Option<Approximation>);
+
 /// Point of the units of an address closest to one of `points` ((longitude, latitude) of its OSM addresses): the
-/// point of its unit without any. With whether this point is on a door (see `is_on_door`).
+/// point of its unit without any. With whether this point is on a door (see `is_on_door`), and
+/// its approximation.
 pub(super) fn closest_unit_point(
     address: &PrAddress,
     points: impl Iterator<Item = (f64, f64)>,
-) -> ((f64, f64), bool) {
-    let own_point = ((address.lon, address.lat), is_on_door(address));
+) -> UnitPoint {
+    let own_point = (
+        (address.lon, address.lat),
+        is_on_door(address),
+        address.approximation,
+    );
     let other_points = address.other_units.iter();
-    let unit_points: Vec<((f64, f64), bool)> = std::iter::once(own_point)
-        .chain(other_points.map(|unit| (unit.point, unit.on_door)))
+    let unit_points: Vec<UnitPoint> = std::iter::once(own_point)
+        .chain(other_points.map(|unit| (unit.point, unit.on_door, unit.approximation)))
         .collect();
     points
         .flat_map(|(lon, lat)| {
             unit_points.iter().map(move |&unit_point| {
-                let ((unit_lon, unit_lat), _) = unit_point;
+                let ((unit_lon, unit_lat), ..) = unit_point;
                 (unit_point, distance_meters(unit_lat, unit_lon, lat, lon))
             })
         })
@@ -600,9 +610,13 @@ mod tests {
 
     #[test]
     fn test_closest_unit_point() {
-        // The unit a is on its door, not the unit b
+        // The unit a is on its door, at an approximate point, not the unit b
         let mut units = vec![unit("a", None, 0.0), unit("b", None, 4.0)];
         units[0].entrance_aligned = true;
+        let approximation = Some(Approximation {
+            max_error_m: Some(30),
+        });
+        units[0].approximation = approximation;
         let address = merge_building_units(units, &PrAddressDecisions::new()).remove(0);
         let point = |north: f64| (-73.0, 45.0 + north * METER);
         // (description, OSM points, expected point, which is on its door when it is the one of a)
@@ -619,7 +633,11 @@ mod tests {
         for (description, osm_points, expected) in cases {
             assert_eq!(
                 closest_unit_point(&address, osm_points.into_iter()),
-                (expected, expected == point(0.0)),
+                (
+                    expected,
+                    expected == point(0.0),
+                    approximation.filter(|_| expected == point(0.0))
+                ),
                 "{description}"
             );
         }

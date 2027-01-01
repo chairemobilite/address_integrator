@@ -51,15 +51,19 @@ mod to_validate;
 
 use homonyms::{closest_homonym_keys, farther_homonym_keys, other_homonym_street};
 pub(in crate::db) use ignored::set_ignored_decisions;
-pub(in crate::db::combined) use ignored::{ignore_address, unignore_address};
+pub(in crate::db::combined) use ignored::{
+    ignore_address, unignore_address, IgnoredReasons, OsmAfterIgnore,
+};
 use ignored::{ignored_addresses, IgnoredAddresses};
 pub(in crate::db) use osm::MAX_OSM_DISTANCE_M;
 use osm::{
     accepted_cities, address_postal_names, closest_street_names, in_buildings_with_entrance,
     is_city_to_choose, osm_addresses, osm_cities, osm_match, own_osm_addresses, spaced_key,
-    with_distance, OsmDistance, OsmIndex, MAX_UNMOVED_OSM_DISTANCE_M,
+    with_distance, OsmDistance, OsmIndex,
 };
-pub(in crate::db::combined) use osm::{osm_street_name_sql, postal_city_names};
+pub(in crate::db::combined) use osm::{
+    osm_street_name_sql, postal_city_names, MAX_UNMOVED_OSM_DISTANCE_M,
+};
 pub(in crate::db::combined) use osm_status::OsmStatus;
 use osm_status::{compare_with_osm, OsmComparison};
 use osm_tags::set_osm_tags;
@@ -387,6 +391,16 @@ fn point_of(address: &PrAddress, on_osm_point: Option<OsmDistance>) -> [f64; 2] 
     }
 }
 
+/// Tell whether a combined address is on the approximate point of its unit (see `get_matched_addresses_geojson`)
+///
+/// * `is_on_unit_point` - Whether the address is shown on the point of its unit
+fn set_approximation(feature: &mut Value, address: &PrAddress, is_on_unit_point: bool) {
+    let approximation = address.approximation.filter(|_| is_on_unit_point);
+    feature["properties"]["approximatif"] = json!(approximation.is_some());
+    feature["properties"]["erreur_max_m"] =
+        json!(approximation.and_then(|approximation| approximation.max_error_m));
+}
+
 /// Set the other units of the building of an address, merged with it (see `merge_building_units`), on its feature:
 /// among the units with the same address (`id_provinc_meme_adresse`), and those moved with it
 /// (`id_provinc_meme_batiment`), with whether their doors are to check (`portes_a_verifier`)
@@ -544,7 +558,8 @@ fn match_address(
 /// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
 /// `AddressAction::AcceptOsmButUpdatePr`, with its reason `raison_osm_accepte`, the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
-/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
+/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`, none nor
+/// expected in OSM with `code_postal_inexistant`, see `AddressAction::NoPostalCode`), another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the names accepted: `ville`, then the Canada
 /// Post names of `villes`, see `osm_cities`; `ville_a_choisir`, its Canada Post names, when the discriminator of
 /// its street is not one of them, see `is_city_to_choose`), another former municipality
@@ -595,7 +610,8 @@ fn match_address(
 /// door (see `PrAddress::to_place`). One whose point is not the one of a unit has `point_hors_role`: a RQA address
 /// accepted without property registry address, or with a civic suffix on its own point, moved by hand or not. Missing
 /// from OSM, it is to add there by hand. The address tags of its OSM element are in `etiquettes_osm`, null for an address
-/// not combined (see `osm_tags`).
+/// not combined (see `osm_tags`). A combined address on the approximate point of its unit has `approximatif`, and the
+/// largest distance to the right point, in metres, in `erreur_max_m`, null when unknown.
 pub async fn get_matched_addresses_geojson(bounds: [f64; 4]) -> Result<Value> {
     let features = matched_features(Area::Bounds(bounds, None)).await?;
     Ok(json!({ "type": "FeatureCollection", "features": features }))
@@ -627,6 +643,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             for address in &mut addresses {
                 if let Some(&(lon, lat)) = moved_units.get(&address.id_provinc) {
                     (address.lon, address.lat, address.moved) = (lon, lat, true);
+                    address.approximation = None;
                 }
             }
         }
@@ -711,6 +728,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             units: rqa_units,
             horizontal_units,
             postal_codes,
+            without_postal_code,
             to_validate: rqa_to_validate,
             keys_by_unit,
             without_matricule,
@@ -795,8 +813,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .filter_map(|key| osm.by_key.get(&(key.clone(), address.civic)))
                 .flatten()
                 .map(|osm| (osm.lon, osm.lat));
-            let (point, on_door) = closest_unit_point(address, osm_points);
+            let (point, on_door, approximation) = closest_unit_point(address, osm_points);
             (address.lon, address.lat) = point;
+            address.approximation = approximation;
             address.to_place = !on_door;
         }
         let unit_links = UnitLinks::new(&addresses, &keys_by_unit, &without_matricule);
@@ -1449,6 +1468,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             let address_postal_names = address_postal_names(codes, &postal_names);
+            // Its postal code still gives its city
+            let has_no_postal_code = without_postal_code.contains(&(key.clone(), address.civic));
+            let codes = if has_no_postal_code { &[] } else { codes };
             let cities = accepted_cities(&municipality_name, &address_postal_names);
             let street = rqa_name.and_then(|name| corrected.get(*name));
             let former_municipality = former_municipalities.get(&point_key(point));
@@ -1490,6 +1512,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 on_rqa_point,
                 forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
                 postal_codes: codes,
+                has_no_postal_code,
                 cities: &osm_cities,
                 suburb: former_municipality.map(String::as_str),
                 borough: borough.map(String::as_str),
@@ -1526,6 +1549,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "dgeq": in_dgeq,
                     "logements": address.has_flats,
                     "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
+                    "code_postal_inexistant": has_no_postal_code,
                     "ville": osm_cities.first(),
                     "villes": cities,
                     "odonyme_pr": address.street_name,
@@ -1561,8 +1585,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             feature["properties"]["raison_osm_force"] =
                 json!(decision.and_then(|d| d.forced_osm_reason.as_ref()));
             set_other_units(&mut feature, address);
-            feature["properties"]["a_placer"] =
-                json!(address.to_place && !(is_on_osm_point(address) && on_osm_point.is_some()));
+            let is_shown_in_osm = is_on_osm_point(address) && on_osm_point.is_some();
+            feature["properties"]["a_placer"] = json!(address.to_place && !is_shown_in_osm);
+            set_approximation(&mut feature, address, !is_shown_in_osm);
             feature["properties"]["portes_distinctes"] = json!(!other_doors.is_empty());
             feature["properties"]["plusieurs_rues"] = json!(address.on_several_streets);
             feature["properties"]["point_hors_role"] = json!(address.rqa_id.is_some());
@@ -1652,6 +1677,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     on_rqa_point,
                     forced_osm: forced_osm.as_ref(),
                     postal_codes: codes,
+                    has_no_postal_code,
                     cities: &osm_cities,
                     suburb: former_municipality.map(String::as_str),
                     borough: borough.map(String::as_str),
@@ -1685,6 +1711,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "dgeq": in_dgeq,
                         "logements": address.has_flats,
                         "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
+                        "code_postal_inexistant": has_no_postal_code,
                         "ville": osm_cities.first(),
                         "villes": cities,
                         "identifiant_unique_adresse": id,
@@ -1709,6 +1736,8 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     json!(address.rqa_id.is_some() || own_point.is_some() || moved.is_some());
                 feature["properties"]["ancienne_municipalite"] = json!(former_municipality);
                 feature["properties"]["arrondissement"] = json!(borough);
+                let is_on_unit_point = own_point.is_none() && moved.is_none();
+                set_approximation(&mut feature, address, is_on_unit_point);
                 set_other_units(&mut feature, address);
                 osm_status.set_properties(&mut feature);
                 features.push(feature);

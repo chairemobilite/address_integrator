@@ -134,7 +134,7 @@
             "osm": "OSM"
         },
         "ignoredToRevalidate": "Ignored, to validate again: {{sources}} changed since",
-        "postponedToRevalidate": "Postponed, to validate again: the source changed since"
+        "postponedToRevalidate": "Postponed, to validate again: the source changed since, or a year has passed"
     },
     "rqaCategories": {
         "AGRI": "Agricultural",
@@ -635,6 +635,8 @@
         "sourceRows": "Source records ({{count}})",
         "combinedAddresses": "Combined addresses ({{count}})",
         "rqaPrDistance": "RQA–PR distance: {{distance}} m",
+        "approximate": "Approximate point of the property registry.",
+        "approximateWithin": "Approximate point of the property registry: up to {{distance}} m from the right one.",
         "moved": "Point moved by hand onto the door.",
         "onRqaPoint": "RQA point, not on the door.",
         "dragMarker": "Drag the marker of the map to place the address on its door.",

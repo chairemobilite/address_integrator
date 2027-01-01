@@ -1,15 +1,17 @@
-//! Addresses of a sector left to validate in the address validation, or missing from OSM
+//! Addresses of a sector left to validate in the address validation, missing from OSM, or postponed and still in OSM
 
 use anyhow::Result;
 use serde_json::Value;
 
 use super::decisions::postponed_ids_sql;
+use super::postponed_in_osm::postponed_in_osm;
 use super::sector::{parts_sql, sector_key, SectorKey};
 use crate::db::combined::connection::get_full_combined_addresses_to_process_table;
 use crate::db::combined::matched_addresses::{addresses_to_process, AddressToProcess};
 use crate::db::get_shared_pool;
 
-/// Addresses of a sector left to validate or to add to OSM, from south to north, without those of the postponed units.
+/// Addresses of a sector left to validate or to add to OSM, from south to north, without those of the postponed units,
+/// which are only there when they are still in OSM.
 /// None when the sector does not exist. The list is saved for `saved_addresses_to_process`: when it cannot be, it is
 /// returned all the same.
 ///
@@ -21,12 +23,16 @@ pub async fn sector_addresses_to_process(
     let Some(key) = sector_key(municipality_code, name).await? else {
         return Ok(None);
     };
-    let addresses = addresses_to_process(key.0, sector_bounds(&key).await?).await?;
+    let bounds = sector_bounds(&key).await?;
+    let (addresses, still_in_osm) =
+        tokio::try_join!(addresses_to_process(key.0, bounds), postponed_in_osm(&key))?;
     let is_kept = are_kept(&key, &addresses).await?;
-    let addresses = Vec::from_iter(
+    let mut addresses = Vec::from_iter(
         (addresses.into_iter().zip(is_kept))
-            .filter_map(|(address, is_kept)| is_kept.then_some(address)),
+            .filter_map(|(address, is_kept)| is_kept.then_some(address))
+            .chain(still_in_osm),
     );
+    addresses.sort_by(|a, b| a.lat.total_cmp(&b.lat));
     if let Err(error) = save_addresses_to_process(municipality_code, name, &addresses).await {
         tracing::error!("The addresses to process of {name} are not saved: {error:#}");
     }

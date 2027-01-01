@@ -8,6 +8,7 @@ use shared::types::address_validation::distance_meters;
 
 use super::civics::{osm_civic_sql, rqa_civic_sql, unit_civic_sql, unit_street_sql};
 use super::decisions::postponed_ids_sql;
+use super::ignored::ignored_units;
 use super::points::{ensure_reference, save_points, MovedRqaPoint, RqaPointMove, UnitsPoint};
 use super::tile::{alignable_units_sql, RqaLink};
 use super::warnings::{lots_sql, MAX_DISTANCE_M};
@@ -58,7 +59,7 @@ struct LotUnit {
     lon: f64,
     lat: f64,
     lot: String,
-    /// Whether it was already aligned, separated or postponed by hand
+    /// Whether it was already aligned, separated, postponed or ignored by hand
     is_settled: bool,
     /// None without civic number, or for several ones
     civic: Option<String>,
@@ -158,7 +159,7 @@ fn node_for_units<'a>(
     };
     let first = units[0];
     if units.iter().any(|unit| unit.is_settled) {
-        return Err("units already aligned, separated or postponed");
+        return Err("units already aligned, separated, postponed or ignored");
     }
     if (units.iter())
         .any(|unit| distance_meters(first.lat, first.lon, unit.lat, unit.lon) > STACKED_DISTANCE_M)
@@ -203,6 +204,8 @@ fn moves_to(
             lat,
             aligned: Some(true),
             separated: false,
+            approximate: false,
+            max_error_m: None,
         },
         RqaPointMove {
             ids: point.ids.clone(),
@@ -235,12 +238,14 @@ async fn pending_points() -> Result<Vec<PendingPoint>> {
 /// Units in the lots of pending points, once by address
 async fn units_of_lots(pending: &[PendingPoint]) -> Result<Vec<LotUnit>> {
     let lots: Vec<&String> = pending.iter().flat_map(|point| &point.lots).collect();
+    let ignored = Vec::from_iter(ignored_units(None).await?.into_keys());
     let (street, street_joins) = unit_street_sql("a");
     let units = sqlx::query_as(&format!(
         "SELECT u.id_provinc::text AS id, ST_X(u.geog::geometry) AS lon, ST_Y(u.geog::geometry) AS lat, \
          l.no_lot::text AS lot, COALESCE(u.geog_changed_entrance_aligned, false) \
              OR EXISTS (SELECT 1 FROM {separated} s WHERE s.id_provinc = u.id_provinc) \
-             OR u.id_provinc::text IN ({postponed}) AS is_settled, \
+             OR u.id_provinc::text IN ({postponed}) \
+             OR u.id_provinc::text IN (SELECT unnest($2::text[])) AS is_settled, \
          {civic} AS civic, {street} AS street \
          FROM {lots_table} l \
          JOIN ({alignable}) AS u ON u.geog && l.shape::geography AND ST_Intersects(l.shape, u.geog::geometry) \
@@ -254,6 +259,7 @@ async fn units_of_lots(pending: &[PendingPoint]) -> Result<Vec<LotUnit>> {
         addresses = get_full_pr_addresses_table(),
     ))
     .bind(lots)
+    .bind(ignored)
     .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(units)

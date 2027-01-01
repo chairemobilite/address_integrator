@@ -11,8 +11,9 @@ use backend::db::combined::address_decisions::{
 };
 use backend::db::combined::connection::{
     get_full_combined_address_decisions_table, get_full_combined_addresses_to_process_table,
-    get_full_combined_checked_warnings_table, get_full_combined_separated_units_table,
-    get_full_combined_street_source_links_table, get_full_combined_streets_table,
+    get_full_combined_checked_warnings_table, get_full_combined_ignored_addresses_table,
+    get_full_combined_separated_units_table, get_full_combined_street_source_links_table,
+    get_full_combined_streets_table,
 };
 use backend::db::combined::matched_addresses::AddressProblem;
 use backend::db::combined::registry_alignment::addresses::{Address, AddressSource};
@@ -541,7 +542,7 @@ async fn test_registry_tile_unit_attributes() {
         (1.0, 1.0),
         "building_flats = 6, building_rental_rooms = 2, building_non_flats_spaces = 1, building_levels = 3, \
          building_start_date = 1965, building_levels_area_sq_m = 812.4, land_area_sq_m = 1010.25, \
-         code_utilisation_description = 'Logement', geog_approximate = true",
+         code_utilisation_description = 'Logement', geog_approximate = true, geog_approximate_max_error_distance_m = 30",
     )
     .await;
     for number in [3, 1, 3] {
@@ -561,6 +562,7 @@ async fn test_registry_tile_unit_attributes() {
                 aligned: None,
                 separated: false,
                 approximate: true,
+                max_error_m: Some(30),
                 flats: Some(6),
                 rental_rooms: Some(2),
                 other_spaces: Some(1),
@@ -586,6 +588,7 @@ async fn test_registry_tile_unit_attributes() {
                 aligned: None,
                 separated: false,
                 approximate: false,
+                max_error_m: None,
                 flats: None,
                 rental_rooms: None,
                 other_spaces: None,
@@ -652,6 +655,7 @@ async fn test_registry_tile_rqa_points() {
             declared_lots: lots.iter().map(|lot| lot.to_string()).collect(),
             link: None,
             osm_tags: None,
+            postponed: None,
             remarks: vec![],
         }
     };
@@ -1168,6 +1172,47 @@ async fn test_registry_tile_osm_tags() {
     delete_municipalities(&pool).await;
 }
 
+/// An address decided without postal code has no `addr:postcode`, whether the RQA has one or not, until it is undone
+#[tokio::test]
+async fn test_decide_no_postal_code() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{NoPostalCode, Note};
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_streets(&pool).await;
+    let combined =
+        format!("odonyme_recompose_normal = 'Rue de L''île', municipality_code = {MERGED_CITY}");
+    let with_code = format!("{combined}, code_postal = 'G4T6A6'");
+    add_rqa_address(&pool, "a-with", (1.0, 1.0), &with_code).await;
+    add_rqa_address(&pool, "b-without", (2.0, 1.0), &combined).await;
+    let whole = serde_json::json!({
+        "addr:housenumber": "12", "addr:street": "Rue de l'Île", "addr:postcode": "G4T 6A6",
+        "addr:city": "Merged City", "addr:suburb": "West Town"
+    });
+    let mut without = whole.clone();
+    without.as_object_mut().unwrap().remove("addr:postcode");
+    let tags = async || {
+        let points = rqa_points_from_west().await;
+        Vec::from_iter(points.into_iter().map(|point| point.osm_tags))
+    };
+    let both = door(&[], &["a-with", "b-without"]);
+
+    decide(&both, NoPostalCode, None, true).await.unwrap();
+    assert_eq!(tags().await, [Some(without.clone()), Some(without.clone())]);
+    decide(&both, Note, Some("A text"), true).await.unwrap();
+    undo_decision(&both, Note, true).await.unwrap();
+    assert_eq!(
+        tags().await,
+        [Some(without.clone()), Some(without)],
+        "once its note is removed"
+    );
+    undo_decision(&both, NoPostalCode, true).await.unwrap();
+    assert_eq!(tags().await, [Some(whole), None], "undone");
+    delete_streets(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
 /// RQA points of the test area, from west to east
 async fn rqa_points_from_west() -> Vec<RqaPoint> {
     let mut points = registry_tile(BOUNDS).await.unwrap().rqa_points;
@@ -1256,6 +1301,8 @@ fn units_point(ids: &[&str], place: Place, aligned: Option<bool>) -> UnitsPoint 
         lat,
         aligned,
         separated: false,
+        approximate: false,
+        max_error_m: None,
     }
 }
 
@@ -1321,6 +1368,33 @@ async fn test_save_points() {
     delete_units(&pool).await;
 }
 
+/// The approximation of a point is saved with it, until it is an exact point again
+#[tokio::test]
+async fn test_save_points_approximate() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_unit(&pool, "a", FIRST_PLACE, "code_utilisation = 1000").await;
+    for (approximate, max_error_m) in [
+        (true, Some(42)),
+        (true, None),
+        (true, Some(60)),
+        (false, None),
+    ] {
+        let point = UnitsPoint {
+            approximate,
+            max_error_m,
+            ..units_point(&["a"], DOOR, Some(true))
+        };
+        save_points(&[point], &[], true).await.unwrap();
+        let unit = registry_tile(BOUNDS).await.unwrap().units.remove(0);
+        assert_eq!(
+            (unit.aligned, unit.approximate, unit.max_error_m),
+            (Some(true), approximate, max_error_m)
+        );
+    }
+    delete_units(&pool).await;
+}
+
 #[tokio::test]
 async fn test_save_points_refused() {
     skip_if_no_integration_tests!();
@@ -1340,7 +1414,24 @@ async fn test_save_points_refused() {
     /// Units and RQA points to save
     type Points = (Vec<UnitsPoint>, Vec<RqaPointMove>);
     // (description, points, reference, text of the error)
-    let cases: [(&str, Points, bool, &str); 12] = [
+    let approximate = |approximate, max_error_m| UnitsPoint {
+        approximate,
+        max_error_m: Some(max_error_m),
+        ..point(&["a"])
+    };
+    let cases: [(&str, Points, bool, &str); 14] = [
+        (
+            "largest error of zero",
+            (vec![approximate(true, 0)], vec![]),
+            true,
+            "Invalid largest error",
+        ),
+        (
+            "largest error of an exact point",
+            (vec![approximate(false, 30)], vec![]),
+            true,
+            "Invalid largest error",
+        ),
         (
             "unknown unit among three",
             (vec![point(&["a", "unknown", "b"])], vec![]),
@@ -1773,14 +1864,14 @@ async fn test_place_new_units_left() {
             change: format!(
                 "UPDATE {units} SET geog_changed_entrance_aligned = true WHERE id_provinc = '{ID_PREFIX}a'"
             ),
-            ..case("aligned unit", Some("units already aligned, separated or postponed"))
+            ..case("aligned unit", Some("units already aligned, separated, postponed or ignored"))
         },
         Case {
             change: format!(
                 "INSERT INTO {} (id_provinc) VALUES ('{ID_PREFIX}a')",
                 get_full_combined_separated_units_table()
             ),
-            ..case("separated unit", Some("units already aligned, separated or postponed"))
+            ..case("separated unit", Some("units already aligned, separated, postponed or ignored"))
         },
         Case {
             osm: vec![("way", FIRST_LOT), ("node", FAR_LOT)],
@@ -1888,11 +1979,13 @@ async fn delete_municipalities(pool: &Pool<Postgres>) {
             "DELETE FROM {} WHERE municipality_code IN ({codes}); \
              DELETE FROM {} WHERE municipality_code::int IN ({codes}); \
              DELETE FROM {} WHERE code_int IN ({codes}); \
+             DELETE FROM {} WHERE municipality_code IN ({codes}); \
              DELETE FROM {} WHERE municipality_code IN ({codes})",
             get_full_districts_table(),
             get_full_boroughs_table(),
             get_full_municipalities_table(),
-            get_full_combined_addresses_to_process_table()
+            get_full_combined_addresses_to_process_table(),
+            get_full_combined_ignored_addresses_table()
         ),
     )
     .await;
@@ -2285,6 +2378,108 @@ async fn test_sector_addresses_to_process() {
     assert_eq!(saved().await, Some(json!([])));
     delete_streets(&pool).await;
     execute(&pool, &refresh_names).await;
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
+async fn test_postponed_addresses_still_in_osm() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    let place = (5.0, 5.0);
+    let (near, far, other_sector) = ((5.5, 5.0), (8.0, 5.0), (15.0, 5.0));
+    /// Source of the postponed address
+    #[derive(Clone, Copy)]
+    enum Source {
+        Unit,
+        Rqa,
+    }
+    // (description, source, its place, whether it is postponed, place and number in OSM, whether it is to remove)
+    let cases = [
+        ("unit", Source::Unit, place, true, near, "12", true),
+        ("RQA address", Source::Rqa, place, true, near, "12", true),
+        (
+            "not postponed",
+            Source::Rqa,
+            place,
+            false,
+            near,
+            "12",
+            false,
+        ),
+        ("other number", Source::Unit, place, true, near, "14", false),
+        (
+            "other suffix",
+            Source::Unit,
+            place,
+            true,
+            near,
+            "12A",
+            false,
+        ),
+        (
+            "farther than 150 m",
+            Source::Unit,
+            place,
+            true,
+            far,
+            "12",
+            false,
+        ),
+        (
+            "other sector",
+            Source::Rqa,
+            other_sector,
+            true,
+            other_sector,
+            "12",
+            false,
+        ),
+    ];
+    for (description, source, place, is_postponed, osm_place, osm_number, expected) in cases {
+        let door = match source {
+            Source::Unit => {
+                add_house(&pool, "postponed", place, "12, NULL, NULL").await;
+                for table in [
+                    get_full_property_registry_table(),
+                    get_full_pr_addresses_table(),
+                ] {
+                    let set_city = format!(
+                        "UPDATE {table} SET code_int = {MERGED_CITY} WHERE id_provinc = '{ID_PREFIX}postponed'"
+                    );
+                    execute(&pool, &set_city).await;
+                }
+                door(&["postponed"], &[])
+            }
+            Source::Rqa => {
+                let city = format!("municipality_code = {MERGED_CITY}");
+                add_rqa_address(&pool, "postponed", place, &city).await;
+                door(&[], &["postponed"])
+            }
+        };
+        add_osm_address(&pool, "address", "node", osm_place, osm_number).await;
+        if is_postponed {
+            decide(&door, DoorDecision::Postpone, None, true)
+                .await
+                .unwrap();
+        }
+        let addresses = (sector_addresses_to_process(MERGED_CITY, "West Town").await)
+            .unwrap()
+            .unwrap();
+        let to_remove = Vec::from_iter(
+            (addresses.into_iter())
+                .filter(|address| address.problem == AddressProblem::ToRemove)
+                .map(|address| (address.unit_id, address.rqa_id)),
+        );
+        let id = Some(format!("{ID_PREFIX}postponed"));
+        let ids = match source {
+            Source::Unit => (id, None),
+            Source::Rqa => (None, id),
+        };
+        let expected = if expected { vec![ids] } else { vec![] };
+        assert_eq!(to_remove, expected, "{description}");
+        delete_units(&pool).await;
+    }
     delete_municipalities(&pool).await;
 }
 
@@ -2835,10 +3030,110 @@ async fn test_postpone_units() {
     delete_municipalities(&pool).await;
 }
 
+/// RQA addresses without unit are postponed on their own
+#[tokio::test]
+async fn test_postpone_rqa_address() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{Note, Postpone};
+    let pool = test_pool().await;
+    add_ignorable_addresses(&pool).await;
+    let point = async || {
+        let points = registry_tile(BOUNDS).await.unwrap().rqa_points;
+        points.into_iter().next().unwrap().postponed
+    };
+    let postponed = |revalidate| {
+        Some(Postponed {
+            reason: Some("Building site".to_string()),
+            revalidate,
+        })
+    };
+    let alone = door(&[], &["12-1"]);
+    let saved = decide(&alone, Postpone, Some("Building site"), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        saved.rqa_postponed.into_values().next(),
+        postponed(false),
+        "answer"
+    );
+    assert_eq!(point().await, postponed(false));
+    assert_eq!(postponed_units().await, [], "not the unit");
+
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET date_modification = '2026-12-01' WHERE identifiant_unique_adresse = '{ID_PREFIX}12-1'",
+            get_full_rqa_table()
+        ),
+    )
+    .await;
+    assert_eq!(point().await, postponed(true), "changed since");
+    decide(&alone, Note, Some("A text"), true).await.unwrap();
+    assert_eq!(point().await, postponed(true), "with a note");
+
+    undo_decision(&alone, Postpone, true).await.unwrap();
+    assert_eq!(point().await, None, "undone");
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// A postponed address is to validate again after a year, whatever was added to it since, until it is postponed again
+#[tokio::test]
+async fn test_postponed_for_a_year() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{Note, Postpone};
+    let pool = test_pool().await;
+    // (description, age of the decision, whether it is to validate again)
+    let cases = [
+        (
+            "less than a year",
+            "interval '1 year' - interval '1 day'",
+            false,
+        ),
+        ("a year", "interval '1 year'", true),
+    ];
+    for (description, age, expected) in cases {
+        add_ignorable_addresses(&pool).await;
+        let (unit, rqa) = (door(&["house"], &[]), door(&[], &["12-1"]));
+        let revalidated = async || {
+            let tile = registry_tile(BOUNDS).await.unwrap();
+            let of_units = tile.units.into_iter().filter_map(|unit| unit.postponed);
+            let of_points = (tile.rqa_points.into_iter()).filter_map(|point| point.postponed);
+            Vec::from_iter((of_units.chain(of_points)).map(|postponed| postponed.revalidate))
+        };
+        for door in [&unit, &rqa] {
+            decide(door, Postpone, None, true).await.unwrap();
+        }
+        execute(
+            &pool,
+            &format!(
+                "UPDATE {} SET postponed_at = now() - ({age}) WHERE source_id LIKE '{ID_PREFIX}%'",
+                get_full_combined_address_decisions_table()
+            ),
+        )
+        .await;
+        for door in [&unit, &rqa] {
+            decide(door, Note, Some("A text"), true).await.unwrap();
+        }
+        assert_eq!(revalidated().await, [expected; 2], "{description}");
+        assert_eq!(
+            west_town_units().await.contains(&"house".to_string()),
+            expected,
+            "{description}: to align"
+        );
+        for door in [&unit, &rqa] {
+            decide(door, Postpone, None, true).await.unwrap();
+        }
+        assert_eq!(revalidated().await, [false; 2], "{description}: again");
+    }
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
 #[tokio::test]
 async fn test_decide_reports_and_notes() {
     skip_if_no_integration_tests!();
-    use DoorDecision::{Note, Report, ReportMamh};
+    use DoorDecision::{NoPostalCode, Note, Report, ReportMamh};
     let pool = test_pool().await;
     let text = Some("A text");
 
@@ -2883,6 +3178,14 @@ async fn test_decide_reports_and_notes() {
             units: &[],
             rqa: &["12-1"],
             expected: &["12-1"],
+            is_kept: false,
+        },
+        Case {
+            description: "RQA addresses without postal code",
+            kind: NoPostalCode,
+            units: &["house"],
+            rqa: &["12-1", "12-2"],
+            expected: &["12-1", "12-2"],
             is_kept: false,
         },
         Case {
@@ -3064,6 +3367,164 @@ async fn test_note_kept_without_the_decisions_of_the_address_validation() {
     delete_municipalities(&pool).await;
 }
 
+/// Units of `add_decidable_units`, all at the number 12 but `range`, which the property registry has in `MERGED_CITY`,
+/// and the RQA address `12-1`
+async fn add_ignorable_addresses(pool: &Pool<Postgres>) {
+    add_decidable_units(pool).await;
+    execute(
+        pool,
+        &format!(
+            "UPDATE {} SET code_int = {MERGED_CITY} WHERE id_provinc LIKE '{ID_PREFIX}%'",
+            get_full_pr_addresses_table()
+        ),
+    )
+    .await;
+    let changes =
+        format!("municipality_code = {MERGED_CITY}, odonyme_recompose_normal = 'Rue Neuve'");
+    add_rqa_address(pool, "12-1", (5.0, 1.0), &changes).await;
+}
+
+#[tokio::test]
+async fn test_ignore_addresses() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{Ignore, Postpone};
+    let pool = test_pool().await;
+    // (description, units, RQA addresses, those then ignored, units left to align): the same number on the same street is
+    // ignored in every source
+    type Case = (
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    );
+    let cases: [Case; 3] = [
+        (
+            "unit and its RQA address",
+            &["house"],
+            &["12-1"],
+            &["house", "12-1"],
+            &["no-number", "range"],
+        ),
+        (
+            "RQA address alone",
+            &[],
+            &["12-1"],
+            &["house", "12-1"],
+            &["no-number", "range"],
+        ),
+        (
+            "range, by its first number",
+            &["range"],
+            &[],
+            &["range"],
+            &["house", "no-number"],
+        ),
+    ];
+    for (description, units, rqa, expected, left) in cases {
+        add_ignorable_addresses(&pool).await;
+        let door = door(units, rqa);
+        if !units.is_empty() {
+            decide(&door, Postpone, None, true).await.unwrap();
+        }
+        let saved = decide(&door, Ignore, Some("Gone"), true).await.unwrap();
+        assert_eq!(saved.units.len(), units.len(), "{description}: answer");
+        assert_eq!(saved.rqa.len(), rqa.len(), "{description}: answer");
+        let ignored = remark(Ignore, Some("Gone"));
+        let expected =
+            Vec::from_iter((expected.iter()).map(|id| (id.to_string(), vec![ignored.clone()])));
+        assert_eq!(remarks().await, expected, "{description}");
+        assert_eq!(
+            postponed_units().await,
+            [],
+            "{description}: no longer postponed"
+        );
+        let mut units_left = west_town_units().await;
+        units_left.sort();
+        assert_eq!(units_left, left, "{description}: to align");
+
+        // Without text, the former one is kept
+        decide(&door, Ignore, None, true).await.unwrap();
+        assert_eq!(remarks().await, expected, "{description}: again");
+        let saved = undo_decision(&door, Ignore, true).await.unwrap();
+        assert!(
+            saved.units.is_empty() && saved.rqa.is_empty(),
+            "{description}: undone"
+        );
+        assert_eq!(remarks().await, [], "{description}: undone");
+        assert_eq!(west_town_units().await.len(), 3, "{description}: undone");
+    }
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// A unit with a number which is not ignored is still to align
+#[tokio::test]
+async fn test_ignored_number_of_a_unit_with_others() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_ignorable_addresses(&pool).await;
+    add_unit_address(
+        &pool,
+        "house",
+        "civic_number_start, street_name",
+        "20, 'Rue NEUVE'",
+    )
+    .await;
+    decide(&door(&[], &["12-1"]), DoorDecision::Ignore, None, true)
+        .await
+        .unwrap();
+    let ignored = remark(DoorDecision::Ignore, None);
+    assert_eq!(remarks().await, [("12-1".to_string(), vec![ignored])]);
+    assert_eq!(west_town_units().await.len(), 3);
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
+/// The map editor removes the address from OSM: its fingerprint there is not saved, unlike in the address validation
+#[tokio::test]
+async fn test_ignored_address_without_osm_fingerprint() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_ignorable_addresses(&pool).await;
+    add_osm_address(&pool, "osm", "node", (1.0, 1.0), "12").await;
+    execute(
+        &pool,
+        &format!(
+            "UPDATE {} SET street = 'Rue Neuve', municipality_code = {MERGED_CITY} WHERE osm_id = '{ID_PREFIX}osm'",
+            get_full_osm_table()
+        ),
+    )
+    .await;
+    let sources = async || {
+        let sources: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT jsonb_object_keys(source_versions) AS source FROM {} WHERE municipality_code = {MERGED_CITY} \
+             ORDER BY source",
+            get_full_combined_ignored_addresses_table()
+        ))
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        sources
+    };
+    let rqa = DecidedAddress::Rqa {
+        identifiant_unique_adresse: format!("{ID_PREFIX}12-1"),
+    };
+    decide_address(&rqa, AddressAction::Ignore, None, None, None)
+        .await
+        .unwrap();
+    let in_address_validation = sources().await;
+    assert!(in_address_validation.contains(&"osm".to_string()));
+    decide(&door(&[], &["12-1"]), DoorDecision::Ignore, None, true)
+        .await
+        .unwrap();
+    let mut without_osm = in_address_validation;
+    without_osm.retain(|source| source != "osm");
+    assert_eq!(sources().await, without_osm);
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
 #[tokio::test]
 async fn test_decisions_refused() {
     skip_if_no_integration_tests!();
@@ -3080,7 +3541,7 @@ async fn test_decisions_refused() {
         bool,
         &'static str,
     );
-    let cases: [Case; 7] = [
+    let cases: [Case; 8] = [
         (
             "copy of the property registry",
             &["house"],
@@ -3118,6 +3579,14 @@ async fn test_decisions_refused() {
             &["no-number"],
             Note,
             Some("A text"),
+            true,
+            "Address not found",
+        ),
+        (
+            "postal code of an address the RQA does not have",
+            &["house"],
+            DoorDecision::NoPostalCode,
+            None,
             true,
             "Address not found",
         ),

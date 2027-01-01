@@ -70,6 +70,18 @@ describe('osmNodesToAdd', () => {
             undefined,
             'portes_distinctes',
         ],
+        [
+            'decided without postal code',
+            { code_postal: null, code_postal_inexistant: true, etiquettes_osm: OTHER_TAGS },
+            OTHER_TAGS,
+            undefined,
+        ],
+        [
+            'on an approximate point',
+            { erreur_max_m: 42 },
+            { ...tags, 'accuracy:meters': '42' },
+            undefined,
+        ],
         ['in a building with an entrance (iD)', { ajout_osm: 'porte' }, undefined, undefined],
         ['already in OSM', { osm: 'presente', ajout_osm: null }, undefined, undefined],
         ['not combined', { combinee: false }, undefined, undefined],

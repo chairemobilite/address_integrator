@@ -97,6 +97,10 @@ export type MatchedAddress = OsmAddressStatus & {
     deplacable?: boolean;
     /** Whether its point was moved by hand */
     deplacee?: boolean;
+    /** Whether its point, the one of its property registry unit, is approximate, with the largest distance to the right
+     * one in metres, null when unknown */
+    approximatif?: boolean;
+    erreur_max_m?: number | null;
     /** Its OSM address is far from its RQA point, not moved: to check */
     osm_a_verifier?: boolean;
     /** Point of its OSM address, to save as its point when the OSM address is the right one */
@@ -582,6 +586,15 @@ const MatchedAddressAttributes = ({
                     {t('matchedAddressAttributes.rqaPrDistance', {
                         distance: address.distance_rqa_m,
                     })}
+                </p>
+            )}
+            {address.approximatif && (
+                <p>
+                    {address.erreur_max_m == null
+                        ? t('matchedAddressAttributes.approximate')
+                        : t('matchedAddressAttributes.approximateWithin', {
+                              distance: address.erreur_max_m,
+                          })}
                 </p>
             )}
             {address.deplacable && (

@@ -18,6 +18,7 @@ use crate::db::rqa::connection::{
 
 /// Units moved to the same point
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UnitsPoint {
     /// `id_provinc` of the units
     pub ids: Vec<String>,
@@ -29,6 +30,11 @@ pub struct UnitsPoint {
     pub aligned: Option<bool>,
     /// Whether they are separated by hand from their OSM door
     pub separated: bool,
+    /// Whether the point is only approximate (`geog_approximate`), e.g. without visible door
+    pub approximate: bool,
+    /// Largest distance between an approximate point and the right one, in meters, None when unknown
+    /// (`geog_approximate_max_error_distance_m`)
+    pub max_error_m: Option<i32>,
 }
 
 /// RQA addresses moved together
@@ -67,7 +73,8 @@ pub(super) fn ensure_reference(reference: bool) -> Result<()> {
 /// # Errors
 ///
 /// When the property registry is a copy, where nothing is written, when a unit or a RQA address is unknown or on two
-/// points, or when a point is not in WGS84 degrees
+/// points, when a point is not in WGS84 degrees, or when the largest error of a point is not positive, or is the one
+/// of a point which is not approximate
 pub async fn save_points(
     points: &[UnitsPoint],
     rqa_points: &[RqaPointMove],
@@ -78,6 +85,10 @@ pub async fn save_points(
     for point in points {
         ensure_point((point.lon, point.lat))?;
         ensure!(!point.ids.is_empty(), "Point without unit");
+        ensure!(
+            (point.max_error_m).is_none_or(|distance| point.approximate && distance > 0),
+            "Invalid largest error of a point"
+        );
         for id in &point.ids {
             ensure!(ids.insert(id), "Property registry unit moved twice");
         }
@@ -110,12 +121,15 @@ pub async fn save_points(
 async fn save_units_point(connection: &mut PgConnection, point: &UnitsPoint) -> Result<()> {
     let table = get_full_property_registry_table();
     let saved = sqlx::query(&format!(
-        "UPDATE {table} SET geog = ST_Point($2, $3, 4326)::geography, geog_changed_entrance_aligned = true \
+        "UPDATE {table} SET geog = ST_Point($2, $3, 4326)::geography, geog_changed_entrance_aligned = true, \
+         geog_approximate = $4, geog_approximate_max_error_distance_m = $5 \
          WHERE id_provinc = ANY($1::text[])"
     ))
     .bind(&point.ids)
     .bind(point.lon)
     .bind(point.lat)
+    .bind(point.approximate)
+    .bind(point.max_error_m)
     .execute(&mut *connection)
     .await?;
     ensure!(

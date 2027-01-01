@@ -15,6 +15,10 @@ const MAX_TAG_LENGTH = 255;
  * OSM validators not to report duplicates, the nodes staying within `MAX_SAME_POINT_M` of the point */
 const NODE_SPACING_M = 1;
 
+/** OSM tag with the largest distance between an approximate point and the right one, in metres (`erreur_max_m`), as in
+ * iD */
+const ACCURACY_TAG = 'accuracy:meters';
+
 /** Whether the copies for iD include `addr:postcode`; without it, the postal codes neither are copied nor leave
  * addresses out. The RQA postal codes can go in OSM, for Quebec only (see `CHECK_POSTCODES` in
  * matched_addresses/osm.rs). */
@@ -104,7 +108,7 @@ const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooL
  * Combined addresses of the map view to add in OSM as nodes, as GeoJSON points with their OSM tags: those not in OSM
  * and not in a building having an entrance (`ajout_osm` = `noeud`; an address in such a building goes on an entrance
  * in iD), on a complete combined street. With the postal codes, an address without a single RQA postal code is left
- * out, the whole address being required in OSM, as is an address whose `addr:city` is to choose by hand, or one of
+ * out, the whole address being required in OSM, unless it is decided in iD that it has none (`code_postal_inexistant`), as is an address whose `addr:city` is to choose by hand, or one of
  * the distinct doors of a civic number. An address of several property registry units (e.g. the units of a lot) is
  * added once when they are on the same point, and left out otherwise. Its units are not added, as decided with the OSM
  * community of Quebec. Distinct civic numbers on the same point go on a single node when their other tags are the same,
@@ -131,7 +135,7 @@ export const osmNodesToAdd = (
         point_hors_role: 0,
         liste_trop_longue: 0,
     };
-    // Points of each address, by its tags
+    // Points of each address, by its tags but for the accuracy of each point
     const byAddress = new Map<string, Feature<Point>[]>();
     // Those with a point not placed on its door yet
     const toPlace = new Set<string>();
@@ -146,7 +150,7 @@ export const osmNodesToAdd = (
             continue;
         }
         const postalCodes: string[] = properties.code_postal?.split(', ') ?? [];
-        if (withPostcode && postalCodes.length !== 1) {
+        if (withPostcode && postalCodes.length !== 1 && !properties.code_postal_inexistant) {
             skipped[postalCodes.length ? 'plusieurs_codes_postaux' : 'sans_code_postal']++;
             continue;
         }
@@ -176,7 +180,14 @@ export const osmNodesToAdd = (
         }
         byAddress.set(key, [
             ...(byAddress.get(key) ?? []),
-            { type: 'Feature', properties: tags, geometry },
+            {
+                type: 'Feature',
+                properties:
+                    properties.erreur_max_m == null
+                        ? tags
+                        : { ...tags, [ACCURACY_TAG]: String(properties.erreur_max_m) },
+                geometry,
+            },
         ]);
     }
     // Nodes by point: several distinct civic numbers can be combined on the same one

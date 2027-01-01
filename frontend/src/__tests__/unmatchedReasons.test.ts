@@ -41,7 +41,7 @@ describe('revalidationText', () => {
         {
             description: 'postponed address',
             changedSources: null,
-            expected: 'Reportée, à revalider: la source a changé depuis',
+            expected: 'Reportée, à revalider: la source a changé depuis, ou un an a passé',
         },
         {
             description: 'ignored address, one source changed',

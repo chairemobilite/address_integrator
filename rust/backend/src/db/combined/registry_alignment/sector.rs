@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use super::decisions::postponed_ids_sql;
+use super::ignored::ignored_units;
 use super::tile::alignable_units_sql;
 use crate::db::get_shared_pool;
 use crate::db::quebec_municipalities::connection::get_full_municipalities_table;
@@ -28,7 +29,7 @@ pub struct Sector {
     /// Where the sector stays the active one: its area and `SECTOR_MARGIN_M` around it (coordinates of a GeoJSON
     /// MultiPolygon). For a municipality with divisions, only its area outside them.
     pub area: serde_json::Value,
-    /// Units not aligned yet nor postponed, from south to north: `id_provinc`, longitude and latitude
+    /// Units not aligned yet, postponed nor ignored, from south to north: `id_provinc`, longitude and latitude
     pub units: Vec<(String, f64, f64)>,
 }
 
@@ -148,13 +149,15 @@ async fn area_and_others((code, kind, name): &SectorKey) -> Result<(String, Vec<
     Ok(area_and_others)
 }
 
-/// Units of a sector not aligned yet nor postponed, from south to north: id, longitude and latitude
+/// Units of a sector not aligned yet, postponed nor ignored, from south to north: id, longitude and latitude
 async fn units_to_align((code, kind, name): &SectorKey) -> Result<Vec<(String, f64, f64)>> {
+    let ignored = Vec::from_iter(ignored_units(None).await?.into_keys());
     let units = sqlx::query_as(&format!(
         "WITH {} \
          SELECT DISTINCT u.id_provinc::text, ST_X(u.geog::geometry), ST_Y(u.geog::geometry) AS lat \
          FROM parts JOIN ({}) AS u ON {} \
          WHERE u.geog_changed_entrance_aligned IS DISTINCT FROM true AND u.id_provinc NOT IN ({}) \
+         AND u.id_provinc NOT IN (SELECT unnest($4::text[])) \
          ORDER BY lat, id_provinc",
         parts_sql(),
         alignable_units_sql(),
@@ -164,6 +167,7 @@ async fn units_to_align((code, kind, name): &SectorKey) -> Result<Vec<(String, f
     .bind(code)
     .bind(kind)
     .bind(name)
+    .bind(ignored)
     .fetch_all(&get_shared_pool().await)
     .await?;
     Ok(units)

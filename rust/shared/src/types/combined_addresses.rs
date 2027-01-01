@@ -30,6 +30,10 @@ pub struct CombinedAddress {
     pub geog: Option<String>, // PostGIS geography as WKT string
     /// The point is on the building entrance
     pub geog_entrance_aligned: Option<bool>,
+    /// The point is only approximate
+    pub geog_approximate: Option<bool>,
+    /// Largest distance between the approximate point and the right one, in metres, None when unknown
+    pub geog_approximate_max_error_distance_m: Option<i32>,
 
     // Collections for many-to-many relationships (not stored in main table, but used for join tables)
     pub rqa_id: Option<String>,
@@ -69,6 +73,9 @@ impl CombinedAddress {
 
             geog: unique_address.pr_geog_wkt(),
             geog_entrance_aligned: unique_address.pr_geog_changed_entrance_aligned,
+            geog_approximate: unique_address.pr_geog_approximate,
+            geog_approximate_max_error_distance_m: unique_address
+                .pr_geog_approximate_max_error_distance_m,
             rqa_id: unique_address.rqa_ids.first().cloned(),
 
             pr_id_provincs: unique_address.pr_id_provincs.clone(),

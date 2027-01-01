@@ -59,6 +59,13 @@ impl PhysicalLink {
     }
 }
 
+/// The point of a unit is only approximate (`geog_approximate`), e.g. placed by hand without visible door
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::db::combined) struct Approximation {
+    /// Largest distance to the right point, in metres, None when unknown
+    pub(super) max_error_m: Option<i32>,
+}
+
 /// Property registry address of a unit, on one of the full street names of the unit
 #[derive(Clone)]
 pub(in crate::db::combined) struct PrAddress {
@@ -90,6 +97,8 @@ pub(in crate::db::combined) struct PrAddress {
     /// Whether the point of the unit is on its entrance (`geog_changed_entrance_aligned`), e.g. moved by hand on its
     /// door in the reference property registry (see `move_pr_address`)
     pub(super) entrance_aligned: bool,
+    /// None when its point is not approximate
+    pub(super) approximation: Option<Approximation>,
     pub(super) in_bounds: bool,
     /// Civic number range of the address, kept on each of its civic numbers (see `expand_ranges`)
     pub(in crate::db::combined) range: Option<CivicRange>,
@@ -115,6 +124,8 @@ pub(in crate::db::combined) struct OtherUnit {
     pub(super) point: (f64, f64),
     /// Whether its point is on its door (see `is_on_door`)
     pub(super) on_door: bool,
+    /// See `PrAddress::approximation`
+    pub(super) approximation: Option<Approximation>,
 }
 
 impl PrAddress {
@@ -148,6 +159,7 @@ impl PrAddress {
             lon,
             lat,
             entrance_aligned: false,
+            approximation: None,
             in_bounds: true,
             range: None,
             other_unit_civics: vec![],
@@ -223,6 +235,7 @@ pub(super) fn range_address(start: i32, end: i32) -> PrAddress {
         lon: 0.0,
         lat: 0.0,
         entrance_aligned: false,
+        approximation: None,
         in_bounds: true,
         range: Some(CivicRange {
             start,
@@ -484,6 +497,8 @@ pub(in crate::db::combined) async fn pr_addresses(
             COALESCE(p.building_flats, 0) > 0 AS has_flats, p.code_lien_physique AS physical_link,
             ST_X(p.geog::geometry) AS lon, ST_Y(p.geog::geometry) AS lat,
             COALESCE(p.geog_changed_entrance_aligned, false) AS entrance_aligned,
+            COALESCE(p.geog_approximate, false) AS approximate,
+            p.geog_approximate_max_error_distance_m AS max_error_m,
             {in_bounds} AS in_bounds
         FROM {addresses} a
         JOIN {units} p ON p.id_provinc = a.id_provinc
@@ -643,6 +658,9 @@ pub(in crate::db::combined) async fn pr_addresses(
                     lon: row.get("lon"),
                     lat: row.get("lat"),
                     entrance_aligned: row.get("entrance_aligned"),
+                    approximation: row.get::<bool, _>("approximate").then(|| Approximation {
+                        max_error_m: row.get("max_error_m"),
+                    }),
                     in_bounds: row.get("in_bounds"),
                     range,
                     other_unit_civics: other_unit_civics.clone(),
@@ -890,6 +908,7 @@ mod tests {
                 lon: 0.0,
                 lat: 0.0,
                 entrance_aligned: false,
+                approximation: None,
                 in_bounds: true,
                 range,
                 other_unit_civics: vec![],
@@ -925,6 +944,7 @@ mod tests {
                         id_provinc: other.to_string(),
                         point: (0.0, 0.0),
                         on_door: false,
+                        approximation: None,
                     })
                     .collect(),
                 ..range_address(8, 8)
@@ -993,6 +1013,7 @@ mod tests {
                 lon: 0.0,
                 lat: 0.0,
                 entrance_aligned: false,
+                approximation: None,
                 in_bounds: true,
                 range,
                 other_unit_civics,

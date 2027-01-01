@@ -137,7 +137,11 @@ pub enum AddressProblem {
     NotInOsm,
     /// In OSM without some address tags (see `OsmStatus::ToComplete`)
     ToComplete,
-    /// To validate for another reason (see `is_to_validate`)
+    /// Postponed, and still in OSM (see `registry_alignment::postponed_in_osm`)
+    ToRemove,
+    /// To correct or check in OSM, e.g. several times there or too far (see `OSM_STATUSES_TO_CORRECT`)
+    ToCorrectInOsm,
+    /// Not combined, and without decision (see `is_to_validate`)
     ToValidate,
 }
 
@@ -153,13 +157,15 @@ impl AddressProblem {
                 .is_ok_and(|status| status == OsmStatus::ToComplete);
         is_to_validate(feature).then_some(if is_to_complete {
             Self::ToComplete
+        } else if properties["combinee"] == true {
+            Self::ToCorrectInOsm
         } else {
             Self::ToValidate
         })
     }
 }
 
-/// Address left to validate or to add to OSM
+/// Address left to validate, to add to OSM or to remove from it
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressToProcess {
@@ -372,6 +378,16 @@ mod tests {
                 47.1,
                 json!({ "osm": "absente", "signalee_mamh": true }),
             ),
+            with(
+                "Too far in OSM",
+                47.2,
+                json!({ "osm": "a_corriger", "id_provinc": "3" }),
+            ),
+            with(
+                "To check in OSM",
+                47.25,
+                json!({ "osm": "a_completer", "osm_a_verifier": true, "id_provinc": "4" }),
+            ),
             with("Not compared", 47.1, json!({ "osm": "rue_a_valider" })),
             with("Unit on its own point", 47.1, json!({})),
             with(
@@ -396,6 +412,8 @@ mod tests {
         assert_eq!(
             to_process(features),
             vec![
+                address(Some("3"), None, 47.2, AddressProblem::ToCorrectInOsm),
+                address(Some("4"), None, 47.25, AddressProblem::ToCorrectInOsm),
                 address(None, Some("rqa-1"), 47.3, AddressProblem::ToValidate),
                 address(Some("2"), None, 47.4, AddressProblem::ToComplete),
                 address(Some("1"), None, 47.5, AddressProblem::NotInOsm),
