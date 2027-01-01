@@ -556,7 +556,8 @@ fn match_address(
 /// its civic numbers within it, or on the OSM address accepted by hand, `osm_accepte`, see
 /// `AddressAction::AcceptOsmButUpdatePr`, with its reason `raison_osm_accepte`, the decision and its reason, the decision key being `id_provinc`, `numero` and the
 /// property registry street name `odonyme_pr`) with the whole address, `a_completer` within it with a missing address tag
-/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`), another
+/// (`osm_tags_manquants`), another postal code (`osm_code_postal`) than those of the RQA (`code_postal`, none nor
+/// expected in OSM with `code_postal_inexistant`, see `AddressAction::NoPostalCode`), another
 /// city (`osm_ville`, a typo of `osm_ville_corrigee` or not one of the names accepted: `ville`, then the Canada
 /// Post names of `villes`, see `osm_cities`; `ville_a_choisir`, its Canada Post names, when the discriminator of
 /// its street is not one of them, see `is_city_to_choose`), another former municipality
@@ -725,6 +726,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
             units: rqa_units,
             horizontal_units,
             postal_codes,
+            without_postal_code,
             to_validate: rqa_to_validate,
             keys_by_unit,
             without_matricule,
@@ -1464,6 +1466,9 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             let address_postal_names = address_postal_names(codes, &postal_names);
+            // Its postal code still gives its city
+            let has_no_postal_code = without_postal_code.contains(&(key.clone(), address.civic));
+            let codes = if has_no_postal_code { &[] } else { codes };
             let cities = accepted_cities(&municipality_name, &address_postal_names);
             let street = rqa_name.and_then(|name| corrected.get(*name));
             let former_municipality = former_municipalities.get(&point_key(point));
@@ -1505,6 +1510,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                 on_rqa_point,
                 forced_osm: decision.and_then(|d| d.forced_osm.as_ref()),
                 postal_codes: codes,
+                has_no_postal_code,
                 cities: &osm_cities,
                 suburb: former_municipality.map(String::as_str),
                 borough: borough.map(String::as_str),
@@ -1541,6 +1547,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     "dgeq": in_dgeq,
                     "logements": address.has_flats,
                     "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
+                    "code_postal_inexistant": has_no_postal_code,
                     "ville": osm_cities.first(),
                     "villes": cities,
                     "odonyme_pr": address.street_name,
@@ -1668,6 +1675,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                     on_rqa_point,
                     forced_osm: forced_osm.as_ref(),
                     postal_codes: codes,
+                    has_no_postal_code,
                     cities: &osm_cities,
                     suburb: former_municipality.map(String::as_str),
                     borough: borough.map(String::as_str),
@@ -1701,6 +1709,7 @@ async fn matched_features(area: Area) -> Result<Vec<Value>> {
                         "dgeq": in_dgeq,
                         "logements": address.has_flats,
                         "code_postal": (!codes.is_empty()).then(|| codes.join(", ")),
+                        "code_postal_inexistant": has_no_postal_code,
                         "ville": osm_cities.first(),
                         "villes": cities,
                         "identifiant_unique_adresse": id,

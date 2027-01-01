@@ -11,6 +11,8 @@ pub(in crate::db::combined) struct RqaAddress<'a> {
     pub street: Option<&'a str>,
     /// Its postal codes, with a space
     pub postal_codes: &'a [String],
+    /// Whether it has none in OSM, decided by hand (see `AddressAction::NoPostalCode`)
+    pub has_no_postal_code: bool,
     /// (longitude, latitude)
     pub point: (f64, f64),
 }
@@ -29,12 +31,14 @@ struct PlaceNames {
 impl PlaceNames {
     /// Tags of an address, the ones of the combined addresses (see `osm_tags`). None when the address would not be
     /// whole in OSM, as in the UI: without combined street, letter or no suffix after its civic number or single postal
-    /// code, or with a city to choose by hand (see `is_city_to_choose`).
+    /// code, unless it is decided that it has none, or with a city to choose by hand (see `is_city_to_choose`).
     fn osm_tags(&self, address: &RqaAddress) -> Option<Value> {
         let civic = address.civic?;
         let suffix = civic.trim_start_matches(|c: char| c.is_ascii_digit());
-        let [postal_code] = address.postal_codes else {
-            return None;
+        let postal_code = match address.postal_codes {
+            _ if address.has_no_postal_code => None,
+            [postal_code] => Some(postal_code),
+            _ => return None,
         };
         if !suffix.chars().all(char::is_alphabetic) {
             return None;
@@ -198,9 +202,33 @@ mod tests {
                 civic: Some(civic),
                 street: Some(street),
                 postal_codes: &postal_codes,
+                has_no_postal_code: false,
                 point: POINT,
             };
             assert_eq!(names.osm_tags(&address), expected, "{description}");
+        }
+    }
+
+    #[test]
+    fn test_osm_tags_decided_without_postal_code() {
+        // (postal codes of the RQA, `addr:city`)
+        let cases = [
+            (vec![], "Les Îles"),
+            (vec!["G4T 6A6"], "Grosse-Île"),
+            (vec!["G4T 6A6", "G4T 6A7"], "Les Îles"),
+        ];
+        for (codes, city) in cases {
+            let postal_codes = Vec::from_iter(codes.iter().map(|code| code.to_string()));
+            let address = RqaAddress {
+                civic: Some("12"),
+                street: Some("Rue A"),
+                postal_codes: &postal_codes,
+                has_no_postal_code: true,
+                point: POINT,
+            };
+            let expected =
+                json!({ "addr:housenumber": "12", "addr:street": "Rue A", "addr:city": city });
+            assert_eq!(names().osm_tags(&address), Some(expected), "{codes:?}");
         }
     }
 
@@ -212,6 +240,7 @@ mod tests {
                 civic,
                 street,
                 postal_codes: &postal_codes,
+                has_no_postal_code: false,
                 point: POINT,
             };
             assert_eq!(names().osm_tags(&address), None, "{address:?}");

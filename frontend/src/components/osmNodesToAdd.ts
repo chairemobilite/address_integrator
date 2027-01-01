@@ -108,7 +108,7 @@ const nodesOfPoint = (nodes: Feature<Point>[]): { merged: Feature<Point>[]; tooL
  * Combined addresses of the map view to add in OSM as nodes, as GeoJSON points with their OSM tags: those not in OSM
  * and not in a building having an entrance (`ajout_osm` = `noeud`; an address in such a building goes on an entrance
  * in iD), on a complete combined street. With the postal codes, an address without a single RQA postal code is left
- * out, the whole address being required in OSM, as is an address whose `addr:city` is to choose by hand, or one of
+ * out, the whole address being required in OSM, unless it is decided in iD that it has none (`code_postal_inexistant`), as is an address whose `addr:city` is to choose by hand, or one of
  * the distinct doors of a civic number. An address of several property registry units (e.g. the units of a lot) is
  * added once when they are on the same point, and left out otherwise. Its units are not added, as decided with the OSM
  * community of Quebec. Distinct civic numbers on the same point go on a single node when their other tags are the same,
@@ -150,7 +150,7 @@ export const osmNodesToAdd = (
             continue;
         }
         const postalCodes: string[] = properties.code_postal?.split(', ') ?? [];
-        if (withPostcode && postalCodes.length !== 1) {
+        if (withPostcode && postalCodes.length !== 1 && !properties.code_postal_inexistant) {
             skipped[postalCodes.length ? 'plusieurs_codes_postaux' : 'sans_code_postal']++;
             continue;
         }

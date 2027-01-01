@@ -1172,6 +1172,47 @@ async fn test_registry_tile_osm_tags() {
     delete_municipalities(&pool).await;
 }
 
+/// An address decided without postal code has no `addr:postcode`, whether the RQA has one or not, until it is undone
+#[tokio::test]
+async fn test_decide_no_postal_code() {
+    skip_if_no_integration_tests!();
+    use DoorDecision::{NoPostalCode, Note};
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    create_streets(&pool).await;
+    let combined =
+        format!("odonyme_recompose_normal = 'Rue de L''île', municipality_code = {MERGED_CITY}");
+    let with_code = format!("{combined}, code_postal = 'G4T6A6'");
+    add_rqa_address(&pool, "a-with", (1.0, 1.0), &with_code).await;
+    add_rqa_address(&pool, "b-without", (2.0, 1.0), &combined).await;
+    let whole = serde_json::json!({
+        "addr:housenumber": "12", "addr:street": "Rue de l'Île", "addr:postcode": "G4T 6A6",
+        "addr:city": "Merged City", "addr:suburb": "West Town"
+    });
+    let mut without = whole.clone();
+    without.as_object_mut().unwrap().remove("addr:postcode");
+    let tags = async || {
+        let points = rqa_points_from_west().await;
+        Vec::from_iter(points.into_iter().map(|point| point.osm_tags))
+    };
+    let both = door(&[], &["a-with", "b-without"]);
+
+    decide(&both, NoPostalCode, None, true).await.unwrap();
+    assert_eq!(tags().await, [Some(without.clone()), Some(without.clone())]);
+    decide(&both, Note, Some("A text"), true).await.unwrap();
+    undo_decision(&both, Note, true).await.unwrap();
+    assert_eq!(
+        tags().await,
+        [Some(without.clone()), Some(without)],
+        "once its note is removed"
+    );
+    undo_decision(&both, NoPostalCode, true).await.unwrap();
+    assert_eq!(tags().await, [Some(whole), None], "undone");
+    delete_streets(&pool).await;
+    delete_units(&pool).await;
+    delete_municipalities(&pool).await;
+}
+
 /// RQA points of the test area, from west to east
 async fn rqa_points_from_west() -> Vec<RqaPoint> {
     let mut points = registry_tile(BOUNDS).await.unwrap().rqa_points;
@@ -2990,7 +3031,7 @@ async fn test_postponed_for_a_year() {
 #[tokio::test]
 async fn test_decide_reports_and_notes() {
     skip_if_no_integration_tests!();
-    use DoorDecision::{Note, Report, ReportMamh};
+    use DoorDecision::{NoPostalCode, Note, Report, ReportMamh};
     let pool = test_pool().await;
     let text = Some("A text");
 
@@ -3035,6 +3076,14 @@ async fn test_decide_reports_and_notes() {
             units: &[],
             rqa: &["12-1"],
             expected: &["12-1"],
+            is_kept: false,
+        },
+        Case {
+            description: "RQA addresses without postal code",
+            kind: NoPostalCode,
+            units: &["house"],
+            rqa: &["12-1", "12-2"],
+            expected: &["12-1", "12-2"],
             is_kept: false,
         },
         Case {
@@ -3390,7 +3439,7 @@ async fn test_decisions_refused() {
         bool,
         &'static str,
     );
-    let cases: [Case; 7] = [
+    let cases: [Case; 8] = [
         (
             "copy of the property registry",
             &["house"],
@@ -3428,6 +3477,14 @@ async fn test_decisions_refused() {
             &["no-number"],
             Note,
             Some("A text"),
+            true,
+            "Address not found",
+        ),
+        (
+            "postal code of an address the RQA does not have",
+            &["house"],
+            DoorDecision::NoPostalCode,
+            None,
             true,
             "Address not found",
         ),

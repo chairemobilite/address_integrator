@@ -11,8 +11,8 @@ use super::civics::unit_street_sql;
 use super::ignored::{ignored_rqa_addresses, ignored_units};
 use super::points::ensure_reference;
 use crate::db::combined::address_decisions::{
-    decide_address, remove_address_note, undo_address_action, undo_address_report, AddressAction,
-    DecidedAddress, PrAddressKey,
+    decide_address, remove_address_note, undo_address_action, undo_address_report,
+    undo_no_postal_code, AddressAction, DecidedAddress, PrAddressKey,
 };
 use crate::db::combined::connection::get_full_combined_address_decisions_table;
 use crate::db::combined::decision_versions::revalidate_sql;
@@ -45,6 +45,8 @@ pub enum DoorDecision {
     /// Not addresses, in any source: the property registry ones and the RQA ones, which are then no longer postponed. The
     /// editor removes them from OSM.
     Ignore,
+    /// No postal code of Canada Post for the RQA addresses, e.g. of a station: `addr:postcode` is no longer expected in OSM
+    NoPostalCode,
     /// Free text
     Note,
 }
@@ -110,6 +112,7 @@ pub async fn decide(
         DoorDecision::Report => (false, AddressAction::Keep),
         DoorDecision::ReportMamh => (of_units.is_empty(), AddressAction::ReportMamh),
         DoorDecision::Ignore => return ignore(door, of_units, text).await,
+        DoorDecision::NoPostalCode => (true, AddressAction::NoPostalCode),
         DoorDecision::Note => (of_units.is_empty(), AddressAction::Note),
     };
     let addresses = if is_on_rqa {
@@ -179,6 +182,11 @@ pub async fn undo_decision(
             let of_rqa = door.rqa_ids.iter().map(|id| rqa_address(id));
             for address in (unit_addresses(&door.unit_ids).await?.into_iter()).chain(of_rqa) {
                 unignore_address(&address).await?;
+            }
+        }
+        DoorDecision::NoPostalCode => {
+            for address in decided_addresses(door, "no_postal_code").await? {
+                undo_no_postal_code(&address).await?;
             }
         }
         DoorDecision::Note => {
@@ -267,6 +275,7 @@ pub(super) async fn saved_decisions(
          CROSS JOIN LATERAL (VALUES \
              ('report', report, COALESCE(report_reason, CASE WHEN action = 'keep' THEN reason END)), \
              ('report_mamh', report_mamh, report_mamh_reason), \
+             ('no_postal_code', no_postal_code, no_postal_code_reason), \
              ('note', note IS NOT NULL, note)) AS remarks (kind, is_saved, text) \
          WHERE is_saved AND {OF_DOOR_SQL} ORDER BY kind, text"
     );

@@ -13,7 +13,7 @@ use super::addresses::{named_addresses, Address, SourceAddress};
 use super::civics::{
     rqa_civic_sql, unit_civic_sql, unit_civics_sql, unit_number_text_sql, unit_street_sql,
 };
-use super::decisions::{saved_decisions, Postponed, Remark};
+use super::decisions::{saved_decisions, DoorDecision, Postponed, Remark};
 use crate::db::cadastre::connection::former_year;
 use crate::db::cadastre::lots::{listed_lot_numbers, lots_in_bounds, Bounds, Lot};
 use crate::db::combined::connection::get_full_combined_separated_units_table;
@@ -159,7 +159,6 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
     let mut rqa_points: Vec<RqaPoint> = (rqa_rows.iter().zip(rqa_named))
         .map(|(row, address)| rqa_point(row, address))
         .collect();
-    set_osm_tags(&mut rqa_points, &rqa_rows).await?;
     let mut by_unit: HashMap<&str, Vec<Address>> = HashMap::new();
     for (SourceAddress { id, .. }, address) in unit_addresses.iter().zip(named) {
         let addresses = by_unit.entry(id).or_default();
@@ -186,6 +185,7 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
             }
         }
     }
+    set_osm_tags(&mut rqa_points, &rqa_rows).await?;
     Ok(RegistryTile {
         lots,
         former_year: former_year(),
@@ -355,7 +355,7 @@ fn rqa_point(row: &PgRow, address: Address) -> RqaPoint {
     }
 }
 
-/// Set the OSM tags of RQA points, from their rows, in the same order
+/// Set the OSM tags of RQA points having their decisions, from their rows, in the same order
 async fn set_osm_tags(points: &mut [RqaPoint], rows: &[PgRow]) -> Result<()> {
     let mut by_municipality: HashMap<i32, Vec<usize>> = HashMap::new();
     for (index, row) in rows.iter().enumerate() {
@@ -368,11 +368,15 @@ async fn set_osm_tags(points: &mut [RqaPoint], rows: &[PgRow]) -> Result<()> {
         Vec::from_iter((codes.iter()).map(|code| format_postal_code_with_space(code)))
     }));
     for (code, indexes) in by_municipality {
-        let addresses = Vec::from_iter(indexes.iter().map(|&index| RqaAddress {
-            civic: points[index].civic.as_deref(),
-            street: points[index].address.street.as_deref(),
-            postal_codes: &postal_codes[index],
-            point: (points[index].lon, points[index].lat),
+        let addresses = Vec::from_iter(indexes.iter().map(|&index| {
+            RqaAddress {
+                civic: points[index].civic.as_deref(),
+                street: points[index].address.street.as_deref(),
+                postal_codes: &postal_codes[index],
+                has_no_postal_code: (points[index].remarks.iter())
+                    .any(|remark| remark.kind == DoorDecision::NoPostalCode),
+                point: (points[index].lon, points[index].lat),
+            }
         }));
         let tags = rqa_osm_tags(code, &addresses).await?;
         for (index, tags) in indexes.into_iter().zip(tags) {

@@ -71,6 +71,12 @@ describe('osmNodesToAdd', () => {
             'portes_distinctes',
         ],
         [
+            'decided without postal code',
+            { code_postal: null, code_postal_inexistant: true, etiquettes_osm: OTHER_TAGS },
+            OTHER_TAGS,
+            undefined,
+        ],
+        [
             'on an approximate point',
             { erreur_max_m: 42 },
             { ...tags, 'accuracy:meters': '42' },

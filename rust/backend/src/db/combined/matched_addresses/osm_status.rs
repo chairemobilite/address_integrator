@@ -41,6 +41,8 @@ pub(super) struct OsmComparison<'a> {
     pub(super) forced_osm: Option<&'a ForcedOsm>,
     /// Its postal codes, with a space
     pub(super) postal_codes: &'a [String],
+    /// Without postal code, decided by hand (see `AddressAction::NoPostalCode`): its `addr:postcode` is not checked
+    pub(super) has_no_postal_code: bool,
     /// Its accepted city names (see `osm_cities`)
     pub(super) cities: &'a [String],
     /// Its former municipality, its `addr:suburb` in OSM, none outside the former municipalities
@@ -243,7 +245,7 @@ pub(super) fn compare_with_osm<'a>(comparison: &OsmComparison<'a>) -> ComparedAd
             comparison.cities,
             comparison.suburb,
             comparison.borough,
-            CHECK_POSTCODES,
+            CHECK_POSTCODES && !comparison.has_no_postal_code,
         )
     };
     let is_on_point = |(_, distance): OsmDistance| {
@@ -357,6 +359,7 @@ mod tests {
             on_rqa_point: false,
             forced_osm: None,
             postal_codes: &[],
+            has_no_postal_code: false,
             cities: &[],
             suburb: None,
             borough: None,
@@ -599,6 +602,32 @@ mod tests {
         assert_eq!(properties["osm"], json!("doublon_osm"));
         assert_eq!(properties["osm_id"], json!(null));
         assert_eq!(properties["osm_doublons"], json!(["node/1", "node/2"]));
+    }
+
+    #[test]
+    fn test_compare_with_osm_without_postal_code() {
+        // (postal code in OSM, whether it is decided that the address has none, expected `osm`)
+        let cases = [
+            (None, false, "a_completer"),
+            (None, true, "presente"),
+            (Some("G4T 1A1"), true, "presente"),
+        ];
+        for (postcode, has_no_postal_code, expected) in cases {
+            let in_osm = vec![OsmAddress {
+                postcode: postcode.map(str::to_string),
+                ..osm_address("node/1", 1.0)
+            }];
+            let status = compare_with_osm(&OsmComparison {
+                has_no_postal_code,
+                ..comparison(Some(&in_osm))
+            });
+            let mut feature = json!({ "properties": {} });
+            status.set_properties(&mut feature);
+            assert_eq!(
+                feature["properties"]["osm"], expected,
+                "{postcode:?}, {has_no_postal_code}"
+            );
+        }
     }
 
     #[test]
