@@ -325,8 +325,14 @@ pub(super) async fn saved_decisions(
 
 /// SQL of the `id_provinc` of the units postponed, without those to validate again, to use as a subquery
 pub(super) fn postponed_ids_sql() -> String {
+    postponed_source_ids_sql("pr")
+}
+
+/// SQL of the ids of the addresses of a source (`pr` or `rqa`) postponed, without those to validate again, to use as a
+/// subquery
+pub(super) fn postponed_source_ids_sql(source: &str) -> String {
     format!(
-        "SELECT source_id FROM {} d WHERE source = 'pr' AND {POSTPONED_SQL} AND NOT ({})",
+        "SELECT source_id FROM {} d WHERE source = '{source}' AND {POSTPONED_SQL} AND NOT ({})",
         get_full_combined_address_decisions_table(),
         revalidate_sql("d")
     )

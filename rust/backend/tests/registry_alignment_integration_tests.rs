@@ -2382,6 +2382,108 @@ async fn test_sector_addresses_to_process() {
 }
 
 #[tokio::test]
+async fn test_postponed_addresses_still_in_osm() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    create_municipalities(&pool).await;
+    let place = (5.0, 5.0);
+    let (near, far, other_sector) = ((5.5, 5.0), (8.0, 5.0), (15.0, 5.0));
+    /// Source of the postponed address
+    #[derive(Clone, Copy)]
+    enum Source {
+        Unit,
+        Rqa,
+    }
+    // (description, source, its place, whether it is postponed, place and number in OSM, whether it is to remove)
+    let cases = [
+        ("unit", Source::Unit, place, true, near, "12", true),
+        ("RQA address", Source::Rqa, place, true, near, "12", true),
+        (
+            "not postponed",
+            Source::Rqa,
+            place,
+            false,
+            near,
+            "12",
+            false,
+        ),
+        ("other number", Source::Unit, place, true, near, "14", false),
+        (
+            "other suffix",
+            Source::Unit,
+            place,
+            true,
+            near,
+            "12A",
+            false,
+        ),
+        (
+            "farther than 150 m",
+            Source::Unit,
+            place,
+            true,
+            far,
+            "12",
+            false,
+        ),
+        (
+            "other sector",
+            Source::Rqa,
+            other_sector,
+            true,
+            other_sector,
+            "12",
+            false,
+        ),
+    ];
+    for (description, source, place, is_postponed, osm_place, osm_number, expected) in cases {
+        let door = match source {
+            Source::Unit => {
+                add_house(&pool, "postponed", place, "12, NULL, NULL").await;
+                for table in [
+                    get_full_property_registry_table(),
+                    get_full_pr_addresses_table(),
+                ] {
+                    let set_city = format!(
+                        "UPDATE {table} SET code_int = {MERGED_CITY} WHERE id_provinc = '{ID_PREFIX}postponed'"
+                    );
+                    execute(&pool, &set_city).await;
+                }
+                door(&["postponed"], &[])
+            }
+            Source::Rqa => {
+                let city = format!("municipality_code = {MERGED_CITY}");
+                add_rqa_address(&pool, "postponed", place, &city).await;
+                door(&[], &["postponed"])
+            }
+        };
+        add_osm_address(&pool, "address", "node", osm_place, osm_number).await;
+        if is_postponed {
+            decide(&door, DoorDecision::Postpone, None, true)
+                .await
+                .unwrap();
+        }
+        let addresses = (sector_addresses_to_process(MERGED_CITY, "West Town").await)
+            .unwrap()
+            .unwrap();
+        let to_remove = Vec::from_iter(
+            (addresses.into_iter())
+                .filter(|address| address.problem == AddressProblem::ToRemove)
+                .map(|address| (address.unit_id, address.rqa_id)),
+        );
+        let id = Some(format!("{ID_PREFIX}postponed"));
+        let ids = match source {
+            Source::Unit => (id, None),
+            Source::Rqa => (None, id),
+        };
+        let expected = if expected { vec![ids] } else { vec![] };
+        assert_eq!(to_remove, expected, "{description}");
+        delete_units(&pool).await;
+    }
+    delete_municipalities(&pool).await;
+}
+
+#[tokio::test]
 async fn test_sector_warnings() {
     skip_if_no_integration_tests!();
     let pool = test_pool().await;

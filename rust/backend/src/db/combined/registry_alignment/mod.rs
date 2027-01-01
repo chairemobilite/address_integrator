@@ -9,6 +9,7 @@ pub mod details;
 mod ignored;
 pub mod new_units;
 pub mod points;
+mod postponed_in_osm;
 pub mod sector;
 pub mod tile;
 pub mod to_process;

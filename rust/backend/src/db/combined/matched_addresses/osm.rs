@@ -25,7 +25,7 @@ pub(in crate::db) const MAX_OSM_DISTANCE_M: f64 = 5.0;
 /// registry units (5 m from them in half of the combined addresses of Les Îles-de-la-Madeleine, within 80 m in
 /// 99 % of them, November 2026). Chosen by us, to limit the addresses to check: farther, the OSM address is to
 /// correct.
-pub(super) const MAX_UNMOVED_OSM_DISTANCE_M: f64 = 150.0;
+pub(in crate::db::combined) const MAX_UNMOVED_OSM_DISTANCE_M: f64 = 150.0;
 
 /// Distance, in metres, from which the OSM address of a RQA address on its RQA point, not moved by hand, is to
 /// check (a warning), within `MAX_UNMOVED_OSM_DISTANCE_M`. Chosen by us: 2 % of the combined addresses of Les

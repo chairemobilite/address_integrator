@@ -137,6 +137,8 @@ pub enum AddressProblem {
     NotInOsm,
     /// In OSM without some address tags (see `OsmStatus::ToComplete`)
     ToComplete,
+    /// Postponed, and still in OSM (see `registry_alignment::postponed_in_osm`)
+    ToRemove,
     /// To correct or check in OSM, e.g. several times there or too far (see `OSM_STATUSES_TO_CORRECT`)
     ToCorrectInOsm,
     /// Not combined, and without decision (see `is_to_validate`)
@@ -163,7 +165,7 @@ impl AddressProblem {
     }
 }
 
-/// Address left to validate or to add to OSM
+/// Address left to validate, to add to OSM or to remove from it
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressToProcess {
