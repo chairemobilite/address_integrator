@@ -29,7 +29,7 @@ use backend::db::combined::registry_alignment::points::{
 };
 use backend::db::combined::registry_alignment::sector::{sector_at, sector_named, Sector};
 use backend::db::combined::registry_alignment::tile::{
-    registry_tile, DestroyedAddress, RegistryUnit, RqaLink, RqaPoint,
+    registry_tile, DestroyedAddress, RegistryUnit, RemovedAddress, RqaLink, RqaPoint,
 };
 use backend::db::combined::registry_alignment::to_process::{
     saved_addresses_to_process, sector_addresses_to_process,
@@ -49,10 +49,14 @@ use backend::db::property_registry::connection::{
 use backend::db::quebec_municipalities::connection::{
     get_full_boroughs_table, get_full_districts_table, get_full_municipalities_table,
 };
+use backend::db::rqa::address_history::AddressChange;
 use backend::db::rqa::connection::{
-    get_full_addresses_table as get_full_rqa_table, get_full_moved_points_table,
+    get_full_address_changes_table, get_full_address_history_table,
+    get_full_address_versions_table, get_full_addresses_table as get_full_rqa_table,
+    get_full_moved_points_table,
 };
 use backend::db::rqa::reports::get_reports_geojson;
+use chrono::NaiveDate;
 use serde_json::json;
 use sqlx::{Pool, Postgres};
 
@@ -134,6 +138,9 @@ async fn delete_units(pool: &Pool<Postgres>) {
              DELETE FROM {units} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
              DELETE FROM {rqa} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
              DELETE FROM {moved} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {changes} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {history} WHERE identifiant_unique_adresse LIKE '{ID_PREFIX}%'; \
+             DELETE FROM {versions} WHERE file_name = '{ID_PREFIX}'; \
              DELETE FROM {separated} WHERE id_provinc LIKE '{ID_PREFIX}%'; \
              DELETE FROM {osm} WHERE osm_id LIKE '{ID_PREFIX}%'; \
              DELETE FROM {checked} WHERE source_id LIKE '{ID_PREFIX}%'; \
@@ -144,6 +151,9 @@ async fn delete_units(pool: &Pool<Postgres>) {
             unit_addresses = get_full_pr_addresses_table(),
             rqa = get_full_rqa_table(),
             moved = get_full_moved_points_table(),
+            changes = get_full_address_changes_table(),
+            history = get_full_address_history_table(),
+            versions = get_full_address_versions_table(),
             separated = get_full_combined_separated_units_table(),
             osm = get_full_osm_table(),
             checked = get_full_combined_checked_warnings_table(),
@@ -726,6 +736,174 @@ async fn test_registry_tile_destroyed_addresses() {
     delete_units(&pool).await;
 }
 
+/// Versions of the history added by the tests, older than any real one
+const VERSIONS: [&str; 3] = ["1900-01-01", "1900-02-01", "1900-04-01"];
+
+fn date(text: &str) -> NaiveDate {
+    text.parse().unwrap()
+}
+
+async fn add_versions(pool: &Pool<Postgres>) {
+    for version in VERSIONS {
+        execute(
+            pool,
+            &format!(
+                "INSERT INTO {} (version, file_name, address_count) VALUES ('{version}', '{ID_PREFIX}', 0)",
+                get_full_address_versions_table()
+            ),
+        )
+        .await;
+    }
+}
+
+/// Add to the history the address `12 Rue A`, in all its versions, then change some of its columns, e.g.
+/// `last_version = '1900-01-01'`
+async fn add_to_history(pool: &Pool<Postgres>, id: &str, place: Place, changes: &str) {
+    let (lon, lat) = lon_lat(place);
+    let history = get_full_address_history_table();
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO {history} (identifiant_unique_adresse, first_version, numero_municipal, \
+             odonyme_recompose_normal, geog) \
+             VALUES ('{ID_PREFIX}{id}', '{}', 12, 'Rue A', 'POINT({lon} {lat})'); \
+             UPDATE {history} SET {changes} WHERE identifiant_unique_adresse = '{ID_PREFIX}{id}'",
+            VERSIONS[0]
+        ),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn test_registry_tile_removed_addresses() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_versions(&pool).await;
+    let [first, second, _] = VERSIONS;
+    let removed = format!("last_version = '{first}'");
+    for (id, place, changes) in [
+        ("unit-2", (1.0, 1.0), format!("{removed}, numero_unite = '2'")),
+        ("unit-1", (1.0, 1.0), format!("first_version = '{second}', last_version = '{second}', numero_unite = '1'")),
+        ("destroyed", (2.0, 1.0), format!("first_version = '{second}', last_version = '{second}', date_fin = '1900-01-15', numero_municipal_suffixe = 'A'")),
+        ("no-number", (3.0, 1.0), format!("{removed}, numero_municipal = NULL")),
+        // The RQA still has these numbers, under another id, the second one as destroyed
+        ("replaced", (4.0, 1.0), format!("{removed}, numero_municipal = 14")),
+        ("still-destroyed", (5.0, 1.0), format!("{removed}, numero_municipal = 16")),
+        ("other-street", (6.0, 1.0), format!("{removed}, numero_municipal = 14, odonyme_recompose_normal = 'Rue B'")),
+        ("in-latest", (7.0, 1.0), "numero_municipal = 18, date_fin = '1900-01-15'".to_string()),
+        ("out", (10.0, 1.0), format!("{removed}, numero_municipal = 20")),
+    ] {
+        add_to_history(&pool, id, place, &changes).await;
+    }
+    add_rqa_address(&pool, "current", (4.0, 1.0), "numero_municipal = 14").await;
+    add_rqa_address(
+        &pool,
+        "ended",
+        (5.0, 1.0),
+        "numero_municipal = 16, etat = 'Détruite', date_fin = '2026-02-01'",
+    )
+    .await;
+
+    let mut addresses = registry_tile(BOUNDS).await.unwrap().removed_addresses;
+    addresses.sort_by(|a, b| a.lon.total_cmp(&b.lon));
+    let address = |id: &str, place: Place, text: &str| {
+        let (lon, lat) = lon_lat(place);
+        RemovedAddress {
+            id: format!("{ID_PREFIX}{id}"),
+            lon,
+            lat,
+            text: text.to_string(),
+            first_version: None,
+            last_version: date(first),
+            destroyed_on: None,
+        }
+    };
+    assert_eq!(
+        addresses,
+        [
+            RemovedAddress {
+                last_version: date(second),
+                ..address("unit-1", (1.0, 1.0), "12 Rue A")
+            },
+            RemovedAddress {
+                first_version: Some(date(second)),
+                last_version: date(second),
+                destroyed_on: Some(date("1900-01-15")),
+                ..address("destroyed", (2.0, 1.0), "12A Rue A")
+            },
+            address("no-number", (3.0, 1.0), "Rue A"),
+            address("other-street", (6.0, 1.0), "14 Rue B"),
+        ]
+    );
+    delete_units(&pool).await;
+}
+
+#[tokio::test]
+async fn test_address_details_rqa_changes() {
+    skip_if_no_integration_tests!();
+    let pool = test_pool().await;
+    add_versions(&pool).await;
+    let [_, second, third] = VERSIONS;
+    for (id, changes) in [
+        ("unit-1", "numero_unite = '1'".to_string()),
+        ("unit-2", "numero_unite = '2'".to_string()),
+        (
+            "added",
+            format!("first_version = '{second}', numero_municipal_suffixe = 'A'"),
+        ),
+        ("other", "numero_municipal = 14".to_string()),
+    ] {
+        add_to_history(&pool, id, (1.0, 1.0), &changes).await;
+    }
+    for (id, version, kind, old, new) in [
+        ("unit-1", third, "postal_code", "G4T6A6", "G4T6A7"),
+        ("unit-2", third, "postal_code", "G4T6A6", "G4T6A7"),
+        (
+            "unit-1",
+            second,
+            "point",
+            "POINT(-50 47)",
+            "POINT(-50 47.001)",
+        ),
+        ("other", second, "postal_code", "G4T6A6", "G4T6A8"),
+    ] {
+        execute(
+            &pool,
+            &format!(
+                "INSERT INTO {} (identifiant_unique_adresse, version, kind, old_value, new_value) \
+                 VALUES ('{ID_PREFIX}{id}', '{version}', '{kind}', '{old}', '{new}')",
+                get_full_address_changes_table()
+            ),
+        )
+        .await;
+    }
+    let change =
+        |version, address: &str, kind: &str, old: Option<&str>, new: Option<&str>| AddressChange {
+            version: date(version),
+            address: address.to_string(),
+            kind: kind.to_string(),
+            old_value: old.map(str::to_string),
+            new_value: new.map(str::to_string),
+        };
+    let ids = ids_of(&["unit-1", "unit-2", "added"]);
+    assert_eq!(
+        address_details(&[], &ids, &[]).await.unwrap().rqa_changes,
+        [
+            change(second, "12 Rue A", "point", None, Some("111")),
+            change(second, "12A Rue A", "added", None, None),
+            // Once for both units
+            change(
+                third,
+                "12 Rue A",
+                "postal_code",
+                Some("G4T6A6"),
+                Some("G4T6A7")
+            ),
+        ]
+    );
+    delete_units(&pool).await;
+}
+
 /// Address of a unit or of a RQA point, see `Address`
 fn address(
     text: &str,
@@ -1017,7 +1195,8 @@ async fn test_address_details_rqa() {
         add_rqa_address(&pool, id, (1.0, 1.0), changes).await;
     }
     let ids = ids_of(&["none", "all", "unit-10", "unit-9", "unknown"]);
-    let AddressDetails { rqa, dgeq } = address_details(&[], &ids, &strings(&["12"])).await.unwrap();
+    let AddressDetails { rqa, dgeq, .. } =
+        address_details(&[], &ids, &strings(&["12"])).await.unwrap();
     assert_eq!(dgeq, []);
     assert_eq!(
         Vec::from_iter(rqa.iter().map(|address| address.id.clone())),

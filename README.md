@@ -450,6 +450,11 @@ An address which is in the property registry but not in the RQA is added by hand
 
 The RQA addresses whose building was destroyed, unless the RQA still has them elsewhere, are a red cross with their date from zoom 18, and are named in the panel of the units of their lot. The RQA only gives the ones of the year before its publication: an older one is simply missing.
 
+« Show the former RQA addresses », in the address validation section of the map data, hidden by default, adds what the history of the RQA has (see `yarn update:rqa`):
+
+- The addresses which are no longer in the RQA at all, neither current nor destroyed: a grey cross at their last known point, with the first version, `…` when they can be older than the history, and the last one with them. They are also named in the panel of their lot. The RQA does not tell why it removed most of them: the building can still be there. The few ones with an end date are shown as destroyed.
+- What changed in the RQA addresses of the door from a version to another, in their RQA section: the last changes first, e.g. a point moved, or another postal code.
+
 The « Actions and notes » section of the panel of an address is where its decisions are taken, with a menu, a text and a list of the saved ones, each with a button to undo it. They are the ones of the web interface (table `combined_address_decisions`), for all the units and RQA addresses at this door:
 
 | Action                       | Effect                                                                                                                                                                                                                                                                                                                                                                                                 |

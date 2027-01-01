@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shared::utils::format_postal_code_with_space;
@@ -24,6 +25,7 @@ use crate::db::property_registry::connection::{
     get_full_addresses_table as get_full_pr_addresses_table, get_full_pr_used_units_view,
 };
 use crate::db::rqa::connection::{
+    get_full_address_history_table, get_full_address_versions_table,
     get_full_addresses_table as get_full_rqa_table, get_full_moved_points_table,
 };
 
@@ -128,6 +130,25 @@ pub struct DestroyedAddress {
     pub destroyed_on: String,
 }
 
+/// RQA addresses with the same last known point, civic number and street name, missing from the latest version of the RQA
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedAddress {
+    /// First `identifiant_unique_adresse` of the addresses
+    pub id: String,
+    /// WGS84 degrees
+    pub lon: f64,
+    pub lat: f64,
+    /// Civic number and street name in the RQA
+    pub text: String,
+    /// First version with them, None for the first one of the history: they can be older
+    pub first_version: Option<NaiveDate>,
+    /// Last version with one of them
+    pub last_version: NaiveDate,
+    /// End date of the last one, None for most of them: the RQA does not tell why it removed them
+    pub destroyed_on: Option<NaiveDate>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryTile {
@@ -140,17 +161,20 @@ pub struct RegistryTile {
     pub rqa_points: Vec<RqaPoint>,
     /// Without those whose civic number and street name are still in the RQA
     pub destroyed_addresses: Vec<DestroyedAddress>,
+    /// Without those whose civic number and street name are still in the RQA, destroyed or not
+    pub removed_addresses: Vec<RemovedAddress>,
 }
 
 /// Lots, units and RQA addresses in these bounds. A lot can be larger than the bounds; a unit or an address on the
 /// east or north limit is in the next tile only.
 pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
-    let (lots, mut units, unit_addresses, rqa_rows, destroyed_addresses) = tokio::try_join!(
+    let (lots, mut units, unit_addresses, rqa_rows, destroyed_addresses, removed_addresses) = tokio::try_join!(
         lots_in_bounds(bounds),
         units_in_bounds(bounds),
         unit_addresses_in_bounds(bounds),
         rqa_points_in_bounds(bounds),
-        destroyed_addresses_in_bounds(bounds)
+        destroyed_addresses_in_bounds(bounds),
+        removed_addresses_in_bounds(bounds)
     )?;
     let rqa_addresses = (rqa_rows.iter())
         .map(SourceAddress::from_row)
@@ -192,6 +216,7 @@ pub async fn registry_tile(bounds: Bounds) -> Result<RegistryTile> {
         units,
         rqa_points,
         destroyed_addresses,
+        removed_addresses,
     })
 }
 
@@ -323,6 +348,37 @@ async fn destroyed_addresses_in_bounds(
         is_ended_sql("a.date_fin"),
         rqa_civic_sql("c"),
         is_ended_sql("c.date_fin")
+    ))
+    .bind(west)
+    .bind(south)
+    .bind(east)
+    .bind(north)
+    .fetch_all(&get_shared_pool().await)
+    .await?;
+    Ok(addresses)
+}
+
+async fn removed_addresses_in_bounds(
+    [west, south, east, north]: Bounds,
+) -> Result<Vec<RemovedAddress>> {
+    let civic = rqa_civic_sql("h");
+    let addresses = sqlx::query_as(&format!(
+        "SELECT min(h.identifiant_unique_adresse)::text AS id, \
+         ST_X(h.geog::geometry) AS lon, ST_Y(h.geog::geometry) AS lat, \
+         concat_ws(' ', {civic}, h.odonyme_recompose_normal) AS text, \
+         NULLIF(min(h.first_version), (SELECT min(version) FROM {versions})) AS first_version, \
+         max(h.last_version) AS last_version, max(h.date_fin) AS destroyed_on \
+         FROM {history} h WHERE {} AND h.last_version IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM {} c \
+             WHERE c.odonyme_recompose_normal = h.odonyme_recompose_normal \
+             AND c.municipality_code IS NOT DISTINCT FROM h.municipality_code \
+             AND {} IS NOT DISTINCT FROM {civic}) \
+         GROUP BY lon, lat, text",
+        in_bounds_sql("h.geog"),
+        get_full_rqa_table(),
+        rqa_civic_sql("c"),
+        versions = get_full_address_versions_table(),
+        history = get_full_address_history_table(),
     ))
     .bind(west)
     .bind(south)

@@ -3,6 +3,7 @@
 
 use anyhow::{Context, Result};
 use chrono::NaiveDate;
+use serde::Serialize;
 use serde_json::Value;
 use sqlx::{PgExecutor, Row};
 use std::collections::BTreeMap;
@@ -151,7 +152,8 @@ pub async fn get_version_change_counts(
 }
 
 /// Change of an address in a version
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct AddressChange {
     pub version: NaiveDate,
     /// Address in its last known state
@@ -163,42 +165,65 @@ pub struct AddressChange {
     pub new_value: Option<String>,
 }
 
+/// SQL of the changes of addresses, those added after the first version of the history included, to use as a subquery:
+/// the columns of `AddressChange`, with the street and the civic number to sort them
+/// * `address` - SQL of the address of the history table alias `h`
+/// * `condition` - SQL condition of the addresses of the history table alias `h`
+fn changes_sql(address: &str, condition: &str) -> String {
+    format!(
+        "SELECT c.version, h.odonyme_recompose_normal, h.numero_municipal, {address} AS address, c.kind, \
+             CASE WHEN c.kind <> 'point' THEN c.old_value END AS old_value, \
+             CASE WHEN c.kind = 'point' \
+                 THEN round(ST_Distance(ST_GeogFromText(c.old_value), ST_GeogFromText(c.new_value)))::text \
+                 ELSE c.new_value END AS new_value \
+         FROM {history} h JOIN {changes} c USING (identifiant_unique_adresse) WHERE {condition} \
+         UNION ALL \
+         SELECT h.first_version, h.odonyme_recompose_normal, h.numero_municipal, {address}, \
+             '{ADDED_KIND}', NULL, NULL \
+         FROM {history} h WHERE {condition} AND h.first_version > (SELECT min(version) FROM {versions})",
+        history = get_full_address_history_table(),
+        changes = get_full_address_changes_table(),
+        versions = get_full_address_versions_table(),
+    )
+}
+
 /// Changes of the addresses of the municipality, those added after the first version of the history included, by
 /// version then by address
 pub async fn get_address_changes(
     municipality_code: i32,
     executor: impl PgExecutor<'_>,
 ) -> Result<Vec<AddressChange>> {
-    let rows = sqlx::query(&format!(
-        "SELECT version, address, kind, old_value, new_value FROM ( \
-             SELECT c.version, h.odonyme_recompose_normal, h.numero_municipal, {address} AS address, c.kind, \
-                 CASE WHEN c.kind <> 'point' THEN c.old_value END AS old_value, \
-                 CASE WHEN c.kind = 'point' \
-                     THEN round(ST_Distance(ST_GeogFromText(c.old_value), ST_GeogFromText(c.new_value)))::text \
-                     ELSE c.new_value END AS new_value \
-             FROM {history} h JOIN {changes} c USING (identifiant_unique_adresse) WHERE h.municipality_code = $1 \
-             UNION ALL \
-             SELECT h.first_version, h.odonyme_recompose_normal, h.numero_municipal, {address}, \
-                 '{ADDED_KIND}', NULL, NULL \
-             FROM {history} h WHERE h.municipality_code = $1 \
-             AND h.first_version > (SELECT min(version) FROM {versions}) \
-         ) changes ORDER BY version, odonyme_recompose_normal, numero_municipal, address, kind",
-        address = address_sql("h"),
-        history = get_full_address_history_table(),
-        changes = get_full_address_changes_table(),
-        versions = get_full_address_versions_table(),
+    let changes = sqlx::query_as(&format!(
+        "SELECT version, address, kind, old_value, new_value FROM ({}) changes \
+         ORDER BY version, odonyme_recompose_normal, numero_municipal, address, kind",
+        changes_sql(&address_sql("h"), "h.municipality_code = $1")
     ))
     .bind(municipality_code)
     .fetch_all(executor)
     .await?;
-    Ok(rows
-        .iter()
-        .map(|row| AddressChange {
-            version: row.get("version"),
-            address: row.get("address"),
-            kind: row.get("kind"),
-            old_value: row.get("old_value"),
-            new_value: row.get("new_value"),
-        })
-        .collect())
+    Ok(changes)
+}
+
+/// Changes of these addresses (`identifiant_unique_adresse`) as in `get_address_changes`, with their address without its
+/// unit: the same change of several units of a building is given once
+pub async fn get_changes_of_addresses(
+    ids: &[String],
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<AddressChange>> {
+    let address = format!(
+        "CONCAT({}, ' ', h.odonyme_recompose_normal)",
+        civic_with_suffix_sql("h")
+    );
+    let changes = sqlx::query_as(&format!(
+        "SELECT DISTINCT version, address, kind, old_value, new_value FROM ({}) changes \
+         ORDER BY version, address, kind, old_value, new_value",
+        changes_sql(
+            &address,
+            "h.identifiant_unique_adresse IN (SELECT unnest($1::text[]))"
+        )
+    ))
+    .bind(ids)
+    .fetch_all(executor)
+    .await?;
+    Ok(changes)
 }
