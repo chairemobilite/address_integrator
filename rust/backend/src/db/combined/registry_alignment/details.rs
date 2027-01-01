@@ -11,6 +11,7 @@ use crate::db::dgeq::connection::{
     get_full_addresses_table as get_full_dgeq_table, get_full_element_code_values_table,
 };
 use crate::db::get_shared_pool;
+use crate::db::rqa::address_history::{get_changes_of_addresses, AddressChange};
 use crate::db::rqa::connection::get_full_addresses_table as get_full_rqa_table;
 
 /// Address of the RQA, with the values of its columns as they are: None when they are empty
@@ -69,6 +70,8 @@ pub struct DgeqAddressDetails {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct AddressDetails {
     pub rqa: Vec<RqaAddressDetails>,
+    /// What changed in the RQA addresses, by version
+    pub rqa_changes: Vec<AddressChange>,
     pub dgeq: Vec<DgeqAddressDetails>,
 }
 
@@ -83,11 +86,17 @@ pub async fn address_details(
     rqa_ids: &[String],
     civics: &[String],
 ) -> Result<AddressDetails> {
-    let (rqa, dgeq) = tokio::try_join!(
+    let pool = get_shared_pool().await;
+    let (rqa, rqa_changes, dgeq) = tokio::try_join!(
         rqa_details(rqa_ids),
+        get_changes_of_addresses(rqa_ids, &pool),
         dgeq_details(unit_ids, rqa_ids, civics)
     )?;
-    Ok(AddressDetails { rqa, dgeq })
+    Ok(AddressDetails {
+        rqa,
+        rqa_changes,
+        dgeq,
+    })
 }
 
 /// SQL of a text column, null when it is empty
